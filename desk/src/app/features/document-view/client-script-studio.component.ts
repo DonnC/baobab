@@ -272,7 +272,8 @@ export class ClientScriptStudioComponent {
         { label: 'frm.set_button_label', code: "frm.set_button_label('submit', 'Send Now');" },
         { label: 'frm.set_button_action', code: "frm.set_button_action('decline', async (frm) => {\n  if (frm.get_value('comment')) return true;\n  const vals = await frm.prompt([\n    { label: 'Reason', fieldname: 'comment', fieldtype: 'Text', mandatory: 1 }\n  ], undefined, 'Decline Reason');\n  if (!vals?.comment) return false;\n  frm.set_value('comment', vals.comment);\n  return true;\n});" },
         { label: 'baobab.get_doc', code: "const doc = await baobab.get_doc('Project', 'PROJECT-0001');\nconsole.log(doc);" },
-        { label: 'baobab.new_doc', code: "await baobab.new_doc('Project');" }
+        { label: 'baobab.new_doc', code: "await baobab.new_doc('Project');" },
+        { label: 'baobab.go_to', code: "await baobab.go_to('/desk/workflows');" }
       ]
     },
     {

@@ -89,6 +89,9 @@ async function tryIt(frm) {
 frm.on('refresh', async (_value, frm) => {
   frm.clear_custom_buttons();
   showRoute(frm);
+  // The visual builder draws the same workflow; it edits the tables of a guided draft and reads the rest.
+  if (!frm.is_new() && frm.metadata.document_name)
+    frm.add_custom_button('Builder', () => { window.baobab?.go_to(`/desk/workflows/builder/${encodeURIComponent(frm.metadata.document_name)}`); return false; }, 'secondary', false);
   if (frm.metadata.read_only) return;
   const status = String(frm.get_value('status') ?? 'Draft');
   const shipped = Boolean(frm.get_value('app'));

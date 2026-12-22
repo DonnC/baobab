@@ -233,6 +233,29 @@ The rules:
   duplicate it, change the copy and publish it: it becomes the next version and the old one retires. Records already
   on a version keep it until they finish, even when it is disabled.
 
+### Visual builder
+
+**Builder** on a saved Workflow record opens the same workflow as a diagram, laid out top to bottom from its first
+step. It draws the workflow's JSON definition, so it shows the same thing however the workflow was written: the guided
+tables, the JSON editor, an app's file or the assistant.
+
+- Each step is a card with who approves it ("Role · Credit Committee · 2 needed", "Manager · the maker's manager"), its
+  due time and its buttons. Lines are the buttons that move a request forward, labelled with the button and, when it
+  has one, its condition ("amount > 1000000"); a step with several conditional moves branches. Returns, rejects and
+  timed actions are labels on the card, not lines, so a long chain stays readable. Corrections steps sit beside the
+  step that sends work to them.
+- On a guided draft, click a card to change its name, kind, due time, reminder, approvers and buttons in a side panel
+  with the same choices as the tables, or press **+** on a card to add a step after it. **Save** stores the tables;
+  the server turns them into the JSON as a save from the form does. Problems show above the diagram and on their card
+  as you work, before anything is saved.
+- **Try it** asks for the values the conditions use and lights the path a record would take.
+- A shipped, published or JSON-edited workflow opens read-only. **Form** goes back to the tables and the JSON.
+
+The builder adds no data of its own: positions are worked out each time, and everything it changes is a row in the
+Steps, Approvers or Moves table. Apps and the assistant keep working with the same record. Its compile step is
+`POST /api/workflow/editor/compile` (the tables, or a definition to read), which returns the definition, each move with
+what pressing it means (`approve`, `return`, `reject` or `move`) and any problems, and saves nothing.
+
 ## In Desk
 
 - A record in a workflow shows its state above the form: who it is waiting for ("Project Lead 0 of 1"), its due date,

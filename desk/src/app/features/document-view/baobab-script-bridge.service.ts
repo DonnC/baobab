@@ -59,6 +59,8 @@ export class BaobabScriptBridgeService {
       set_route: (documentTypeValue: string, documentName: string | null = null) =>
         this.navigateToDocument(documentTypeValue, documentName),
       new_doc: (documentTypeValue: string, builder = false) => this.navigateToNewDocument(documentTypeValue, builder),
+      // Opens another Desk page by its address; only Desk's own pages.
+      go_to: (path: string) => path.startsWith(`/${DESK_ROUTE}/`) && !path.includes('..') ? this.router.navigateByUrl(path) : Promise.resolve(false),
       today: () => formatDate(new Date(), 'yyyy-MM-dd', DEFAULT_SCRIPT_DATE_LOCALE),
       now: () => new Date().toISOString(),
       format_date: (value: string | Date, pattern = 'mediumDate') =>

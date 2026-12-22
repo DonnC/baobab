@@ -1,0 +1,190 @@
+<section class="wb">
+  <header class="wb-bar">
+    <a class="bb-btn bb-btn-ghost" [routerLink]="formLink" title="Back to the Workflow form, with the tables and the JSON">
+      <bb-icon name="chevron-left" [size]="14"></bb-icon> Form
+    </a>
+    <div class="wb-title">
+      <h1>{{ record()?.['workflow_name'] || 'Workflow' }}</h1>
+      <span>{{ record()?.['document_type'] }} · {{ record()?.['status'] }}</span>
+    </div>
+    @if (readOnly() && record()) { <span class="wb-note">{{ readOnlyReason() }}</span> }
+    <span class="wb-grow"></span>
+    @if (problems().length) {
+      <span class="bb-badge bb-badge-danger" [title]="problems().join('\n')">{{ problems().length }} to fix</span>
+    }
+    @if (dirty()) { <span class="wb-note">Unsaved changes</span> }
+    <button type="button" class="bb-btn" (click)="fit()" title="Fit the workflow on screen"><bb-icon name="layout-grid" [size]="14"></bb-icon></button>
+    <button type="button" class="bb-btn" (click)="startTry()" [disabled]="!record()">Try it</button>
+    @if (!readOnly()) {
+      <button type="button" class="bb-btn bb-btn-primary" (click)="save()" [disabled]="!dirty() || saving()">Save</button>
+    }
+  </header>
+
+  @if (tryValues(); as values) {
+    <div class="wb-try">
+      @for (field of tryFields(); track field.name) {
+        <label class="wb-field"><span>{{ field.label }}</span>
+          <input class="bb-input" [value]="values[field.name] ?? ''" (input)="setTryValue(field.name, value($event))" />
+        </label>
+      } @empty { <span class="wb-muted">No conditions to fill in.</span> }
+      <button type="button" class="bb-btn bb-btn-primary" (click)="runTry()">Show the path</button>
+      <button type="button" class="bb-btn bb-btn-ghost" (click)="tryValues.set(null)">Cancel</button>
+    </div>
+  }
+  @if (problems().length) {
+    <ul class="wb-problems">@for (problem of problems(); track problem) { <li>{{ problem }}</li> }</ul>
+  }
+
+  <div class="wb-body">
+    <f-flow fDraggable class="wb-flow" (fFullRendered)="fit()">
+      <f-canvas fZoom>
+        <ng-container ngProjectAs="[fConnections]">
+          @for (edge of graph().edges; track edge.id) {
+            <f-connection [fConnectionId]="edge.id" [fSourceId]="edge.from + '-out'" [fTargetId]="edge.to + '-in'" [fType]="lineType"
+                          fBehavior="fixed" [fReassignDisabled]="true" [fSelectionDisabled]="true" [fRadius]="10">
+              <f-connection-marker-arrow type="f-connection-marker-end-all-states"></f-connection-marker-arrow>
+              <div fConnectionContent [position]="0.5" class="wb-line-label">
+                {{ edge.action }}@if (edge.when) { <em>{{ edge.when }}</em> }
+              </div>
+            </f-connection>
+          }
+        </ng-container>
+        <ng-container ngProjectAs="[fNodes]">
+          @for (node of graph().nodes; track node.id) {
+            <div fNode [fNodeId]="node.id" [fNodePosition]="{ x: node.x, y: node.y }" [fNodeDraggingDisabled]="true"
+                 class="wb-card" [class.wb-final]="node.kind === 'final'" [class.wb-rejected]="node.outcome === 'rejected'"
+                 [class.wb-corrections]="node.kind === 'corrections'" [class.wb-selected]="selected() === node.name"
+                 [class.wb-on-path]="path().has(node.name)" [class.wb-off-path]="path().size > 0 && !path().has(node.name)"
+                 [class.wb-has-problem]="node.problems.length > 0" [style.width.px]="cardWidth"
+                 role="button" tabindex="0" [attr.aria-label]="node.name" (click)="select(node)" (keydown.enter)="select(node)">
+              <div fConnector [fConnectorId]="node.id + '-in'" fConnectorType="target" [fConnectorConnectableSide]="top" class="wb-port wb-port-in"></div>
+              <div class="wb-card-head">
+                <strong>{{ node.name }}</strong>
+                <span class="wb-kind">{{ node.kind === 'final' ? (node.outcome === 'rejected' ? 'Rejected' : 'Done') : node.kind }}</span>
+              </div>
+              @for (who of node.who; track $index) { <div class="wb-who">{{ who }}</div> }
+              @if (node.due) { <div class="wb-meta">Due within {{ node.due }}</div> }
+              @if (node.badges.length || node.timed) {
+                <div class="wb-badges">
+                  @for (badge of node.badges; track $index) {
+                    <span class="wb-badge" [class.wb-badge-reject]="badge.decision === 'reject'" [title]="badge.action + ' → ' + badge.to">
+                      {{ badgeIcon(badge.decision) }} {{ badge.action }}
+                    </span>
+                  }
+                  @if (node.timed) { <span class="wb-badge wb-badge-time">⏱ {{ node.timed }}</span> }
+                </div>
+              }
+              @for (problem of node.problems; track problem) { <div class="wb-card-problem">{{ problem }}</div> }
+              <div fConnector [fConnectorId]="node.id + '-out'" fConnectorType="source" [fConnectorConnectableSide]="bottom" class="wb-port wb-port-out"></div>
+              @if (!readOnly() && (node.kind === 'draft' || node.kind === 'review')) {
+                <button type="button" fDragBlocker class="wb-add" title="Add a step after this one" (click)="addAfter(node, $event)">+</button>
+              }
+            </div>
+          }
+        </ng-container>
+      </f-canvas>
+    </f-flow>
+
+    @if (selected(); as name) {
+      <aside class="wb-panel" aria-label="Step settings">
+        <div class="wb-panel-head">
+          <strong>{{ name }}</strong>
+          <button type="button" class="bb-btn bb-btn-ghost bb-btn-icon" title="Close" (click)="selected.set(null)"><bb-icon name="x" [size]="14"></bb-icon></button>
+        </div>
+        @if (selectedStep(); as step) {
+          <fieldset [disabled]="readOnly()">
+            <label class="wb-field"><span>Name</span>
+              <input class="bb-input" [value]="step.step_name" (change)="rename(step.step_name, value($event))" />
+            </label>
+            <label class="wb-field"><span>Kind</span>
+              <select class="bb-select" [value]="step.kind" (change)="setStep('kind', value($event))">
+                @for (kind of kinds; track kind) { <option [value]="kind" [selected]="kind === step.kind">{{ kind }}</option> }
+              </select>
+            </label>
+            @if (step.kind === 'Review') {
+              <div class="wb-pair">
+                <label class="wb-field"><span>Due within</span>
+                  <input class="bb-input" placeholder="2d" [value]="step.due ?? ''" (change)="setStep('due', value($event))" />
+                </label>
+                <label class="wb-field"><span>Remind before</span>
+                  <input class="bb-input" placeholder="4h" [value]="step.remind_before ?? ''" (change)="setStep('remind_before', value($event))" />
+                </label>
+              </div>
+              <label class="wb-field"><span>Help for approvers</span>
+                <input class="bb-input" [value]="step.help ?? ''" (change)="setStep('help', value($event))" />
+              </label>
+
+              <h3>Who approves</h3>
+              @for (entry of stepApprovers(); track entry.index) {
+                <div class="wb-row">
+                  <select class="bb-select" (change)="setApprover(entry.index, 'who', value($event))" aria-label="Who">
+                    <option value="" [selected]="!entry.row.who">Choose…</option>
+                    @for (choice of whoChoices(); track choice.value) {
+                      <option [value]="choice.value" [selected]="choice.value === entry.row.who">{{ choice.label }}</option>
+                    }
+                    @if (entry.row.who && !hasChoice(entry.row.who)) {
+                      <option [value]="entry.row.who" selected>{{ entry.row.who }}</option>
+                    }
+                  </select>
+                  <input class="bb-input wb-small" title="How many: 1, 2, all or 51%" [value]="entry.row.how_many ?? '1'"
+                         (change)="setApprover(entry.index, 'how_many', value($event))" aria-label="How many" />
+                  <button type="button" class="bb-btn bb-btn-ghost bb-btn-icon" title="Remove" (click)="removeApprover(entry.index)"><bb-icon name="x" [size]="14"></bb-icon></button>
+                </div>
+              }
+              @if (stepApprovers().length > 1) {
+                <label class="wb-field"><span>Groups</span>
+                  <select class="bb-select" (change)="setStep('combine', value($event))">
+                    <option value="All agree" [selected]="step.combine !== 'Any one group agree'">All agree</option>
+                    <option value="Any one group agree" [selected]="step.combine === 'Any one group agree'">Any one group agree</option>
+                  </select>
+                </label>
+              }
+              <button type="button" class="bb-btn bb-btn-ghost" (click)="addApprover()">+ Approver</button>
+            }
+
+            @if (step.kind !== 'Final') {
+              <h3>Buttons</h3>
+              @for (entry of stepMoves(); track entry.index) {
+                <div class="wb-move">
+                  <div class="wb-row">
+                    <input class="bb-input" [value]="entry.row.action" (change)="setMove(entry.index, 'action', value($event))" aria-label="Button" />
+                    <span class="wb-muted">→</span>
+                    <select class="bb-select" (change)="setMove(entry.index, 'to_step', value($event))" aria-label="Goes to">
+                      <option value="" [selected]="!entry.row.to_step">Choose…</option>
+                      @for (other of stepNames(); track other) { <option [value]="other" [selected]="other === entry.row.to_step">{{ other }}</option> }
+                    </select>
+                    <button type="button" class="bb-btn bb-btn-ghost bb-btn-icon" title="Remove" (click)="removeMove(entry.index)"><bb-icon name="x" [size]="14"></bb-icon></button>
+                  </div>
+                  <div class="wb-row wb-checks">
+                    <label><input type="checkbox" [checked]="checked(entry.row.needs_reason)" (change)="setMove(entry.index, 'needs_reason', $any($event.target).checked ? 1 : 0)" /> Needs a reason</label>
+                    <label><input type="checkbox" [checked]="checked(entry.row.only_maker)" (change)="setMove(entry.index, 'only_maker', $any($event.target).checked ? 1 : 0)" /> Only the maker</label>
+                  </div>
+                  <div class="wb-row">
+                    <span class="wb-muted">Only when</span>
+                    <select class="bb-select" (change)="setMove(entry.index, 'when_field', value($event))" aria-label="Field">
+                      <option value="" [selected]="!entry.row.when_field">always</option>
+                      @for (field of fieldChoices(); track field.value) { <option [value]="field.value" [selected]="field.value === entry.row.when_field">{{ field.label }}</option> }
+                    </select>
+                    @if (entry.row.when_field) {
+                      <select class="bb-select wb-small" (change)="setMove(entry.index, 'when_operator', value($event))" aria-label="Operator">
+                        @for (op of operators; track op) { <option [value]="op" [selected]="op === (entry.row.when_operator || '=')">{{ op }}</option> }
+                      </select>
+                      <input class="bb-input wb-small" [value]="entry.row.when_value ?? ''" (change)="setMove(entry.index, 'when_value', value($event))" aria-label="Value" />
+                    }
+                  </div>
+                </div>
+              }
+              <button type="button" class="bb-btn bb-btn-ghost" (click)="addMove()">+ Button</button>
+            }
+            <div class="wb-panel-foot">
+              <button type="button" class="bb-btn bb-btn-danger" (click)="removeStep()">Delete step</button>
+            </div>
+          </fieldset>
+        } @else if (selectedNode(); as node) {
+          @for (who of node.who; track $index) { <div class="wb-who">{{ who }}</div> }
+          @for (badge of node.badges; track $index) { <div class="wb-meta">{{ badgeIcon(badge.decision) }} {{ badge.action }} → {{ badge.to }}</div> }
+        }
+      </aside>
+    }
+  </div>
+</section>

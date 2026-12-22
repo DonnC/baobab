@@ -134,7 +134,8 @@ public record WorkflowDefinition(
         return moves.isEmpty() ? Decision.MOVE : decision(moves.getFirst(), from);
     }
 
-    static String outcomeOf(String name, @Nullable String written) {
+    /** A final state's outcome: the one written, otherwise rejected when its name says so, otherwise approved. */
+    public static String outcomeOf(String name, @Nullable String written) {
         if (written != null && !written.isBlank()) return written.trim().toLowerCase(Locale.ROOT);
         String lower = name.toLowerCase(Locale.ROOT);
         return lower.contains("reject") || lower.contains("declin") || lower.contains("cancel") ? "rejected" : "approved";

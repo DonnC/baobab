@@ -19,6 +19,7 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.WorkflowService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.workflow.WorkflowDefinition;
+import org.jspecify.annotations.Nullable;
 import com.baobab.server.authoring.BaobabDocumentDefinitionService;
 import com.baobab.core.cache.BaobabCaches;
 import org.springframework.stereotype.Component;
@@ -152,6 +153,70 @@ class WorkflowSetup {
         if (!Workflow.DRAFT.equals(row.getStatus()))
             throw new BaobabValidationException("Only a draft workflow can be deleted. Disable it instead, so people can go back to it.");
         requireAllowed(row.getDocumentType());
+    }
+
+    /** One move as the builder draws it: what pressing it means, worked out by the engine's own rule. */
+    record Line(String from, String action, String to, String decision, List<List<Object>> when, boolean reason, @Nullable String by) {}
+
+    /** What the tables compile to, without saving: the definition, its moves with their meaning, and any problems. */
+    record Compiled(@Nullable JsonNode definition, List<Line> lines, List<String> problems) {}
+
+    /**
+     * Compiles the guided tables as a save would, without saving, for the visual builder; given a definition and no
+     * rows, only reads it (a shipped, published or JSON workflow, drawn read-only): the caller must be allowed
+     * to set workflows up for the document. Problems come back as a list instead of an error.
+     */
+    Compiled compile(String name, String document, String description, Object steps, Object approvers, Object moves, @Nullable JsonNode given) {
+        boolean drawOnly = given != null && given.isObject() && !WorkflowEditor.hasRows(steps, approvers, moves);
+        String documentType = drawOnly ? given.path("document").asString(document) : document;
+        requireAllowed(documentType);
+        JsonNode definition;
+        try {
+            definition = drawOnly ? given : editor.compile(name, document, description, steps, approvers, moves, null, this::personEmail);
+        } catch (BaobabValidationException invalid) {
+            return new Compiled(null, List.of(), List.of(invalid.getMessage()));
+        }
+        List<String> problems = catalog.validate(definition);
+        return new Compiled(definition, problems.isEmpty() ? lines(catalog.parse(definition.toString())) : roughLines(definition), problems);
+    }
+
+    private static List<Line> lines(WorkflowDefinition parsed) {
+        List<Line> lines = new java.util.ArrayList<>();
+        for (WorkflowDefinition.Transition move : parsed.transitions())
+            for (String from : move.from())
+                lines.add(new Line(from, move.action(), move.to(), parsed.decision(move, from).name().toLowerCase(java.util.Locale.ROOT),
+                        move.when(), move.reason(), move.by()));
+        return lines;
+    }
+
+    /**
+     * Moves of a definition that does not pass yet, so the builder can still draw it while someone works on it: a move
+     * into a rejected final rejects, into corrections or a draft returns, anything else goes forward.
+     */
+    @SuppressWarnings("unchecked")
+    private List<Line> roughLines(JsonNode definition) {
+        java.util.Map<String, String> kinds = new java.util.HashMap<>();
+        java.util.Set<String> rejected = new java.util.HashSet<>();
+        for (JsonNode state : definition.path("states")) {
+            String name = state.path("name").asString("");
+            kinds.put(name, state.path("kind").asString(""));
+            if ("rejected".equals(WorkflowDefinition.outcomeOf(name, state.path("outcome").asString(null)))) rejected.add(name);
+        }
+        List<Line> lines = new java.util.ArrayList<>();
+        for (JsonNode move : definition.path("transitions")) {
+            String to = move.path("to").asString("");
+            List<String> from = move.path("from").isArray() ? mapper.convertValue(move.path("from"), List.class) : List.of(move.path("from").asString(""));
+            List<List<Object>> when = move.path("when").isArray() ? mapper.convertValue(move.path("when"), List.class) : List.of();
+            for (String source : from) {
+                String kind = kinds.getOrDefault(to, "");
+                String decision = "final".equals(kind) && rejected.contains(to) ? "reject"
+                        : ("corrections".equals(kind) || "draft".equals(kind)) && !"draft".equals(kinds.get(source)) ? "return"
+                        : "draft".equals(kinds.get(source)) || "corrections".equals(kinds.get(source)) ? "move" : "approve";
+                lines.add(new Line(source, move.path("action").asString(""), to, decision, when, move.path("reason").asBoolean(false),
+                        move.path("by").asString(null)));
+            }
+        }
+        return lines;
     }
 
     private void requireAllowed(String documentType) {

@@ -97,6 +97,10 @@ which runs after the workflow's buttons each time the status loads; act with `fr
 Portals: `@baobab/web` `workflowStatus`, `workflowAct(doc, name, action, {reason, expectedStep, to, idempotencyKey})`,
 `workflowJourney`, `workflowPreview`, `workflowPending`, `workflowDecided`. A delegation with no document covers all of
 that person's approvals. Settings › Workflows is a built-in App Home with id `workflows` (`/desk/workflows`).
+Visual builder: `/desk/workflows/builder/{name}` (Builder button on the Workflow form) draws the definition top-down
+(forward moves as lines, returns/rejects/timed actions as card labels) and edits only the guided tables of a draft;
+no positions are stored. `POST /api/workflow/editor/compile` takes the tables (or a `definition` to read) and returns
+`definition`, `lines` (from, action, to, decision approve|return|reject|move, when, reason, by) and `problems`; it saves nothing.
 
 ## Explaining a workflow to people
 

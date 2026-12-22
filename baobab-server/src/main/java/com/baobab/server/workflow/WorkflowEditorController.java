@@ -102,6 +102,16 @@ class WorkflowEditorController {
         return new Options(types, roles, fields, catalog.ruleNames(), capped);
     }
 
+    record CompileRequest(String workflow_name, String document_type, String description, Object steps, Object approvers, Object moves,
+            tools.jackson.databind.JsonNode definition) {}
+
+    /** What unsaved guided tables compile to (or a given definition reads as), with each move's meaning and any problems; saves nothing. */
+    @PostMapping("/compile")
+    WorkflowSetup.Compiled compile(@RequestBody CompileRequest request) {
+        return setup.compile(request.workflow_name(), request.document_type(), request.description(), request.steps(), request.approvers(),
+                request.moves(), request.definition());
+    }
+
     /** The path a record with these values would take through this saved workflow, draft or not. */
     @PostMapping("/{name}/try")
     BaobabWorkflows.Route tryIt(@PathVariable String name, @RequestBody(required = false) Map<String, Object> values) {

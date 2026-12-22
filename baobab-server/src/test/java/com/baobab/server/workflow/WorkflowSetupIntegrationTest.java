@@ -164,6 +164,42 @@ class WorkflowSetupIntegrationTest {
     }
 
     @Test
+    void theBuilderCompilesUnsavedTablesWithEachMovesMeaning() throws Exception {
+        String tables = "{\"workflow_name\": \"Builder\", \"document_type\": \"Project\","
+                + "\"steps\": [{\"step_name\": \"Draft\", \"kind\": \"Draft\"}, {\"step_name\": \"Review\", \"kind\": \"Review\"},"
+                + "{\"step_name\": \"Corrections\", \"kind\": \"Corrections\"}, {\"step_name\": \"Approved\", \"kind\": \"Final\"},"
+                + "{\"step_name\": \"Rejected\", \"kind\": \"Final\"}],"
+                + "\"approvers\": [{\"step\": \"Review\", \"who\": \"role:Project Lead\", \"how_many\": \"1\"}],"
+                + "\"moves\": [{\"from_steps\": [\"Draft\"], \"to_step\": \"Review\", \"action\": \"Submit\"},"
+                + "{\"from_steps\": [\"Review\"], \"to_step\": \"Approved\", \"action\": \"Approve\"},"
+                + "{\"from_steps\": [\"Review\"], \"to_step\": \"Corrections\", \"action\": \"Return\", \"needs_reason\": 1},"
+                + "{\"from_steps\": [\"Corrections\"], \"to_step\": \"Review\", \"action\": \"Resubmit\"},"
+                + "{\"from_steps\": [\"Review\"], \"to_step\": \"Rejected\", \"action\": \"Reject\", \"needs_reason\": 1}]}";
+        as(post("/api/workflow/editor/compile").contentType(MediaType.APPLICATION_JSON).content(tables), ADMIN)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.problems").isEmpty())
+                .andExpect(jsonPath("$.definition.states.length()").value(5))
+                .andExpect(jsonPath("$.lines[?(@.action == 'Approve')].decision").value(org.hamcrest.Matchers.hasItem("approve")))
+                .andExpect(jsonPath("$.lines[?(@.action == 'Return')].decision").value(org.hamcrest.Matchers.hasItem("return")))
+                .andExpect(jsonPath("$.lines[?(@.action == 'Reject')].decision").value(org.hamcrest.Matchers.hasItem("reject")));
+        // A definition alone is read for drawing, as for a shipped workflow.
+        String given = "{\"definition\": " + definition("Drawn", "Project Lead", "") + "}";
+        as(post("/api/workflow/editor/compile").contentType(MediaType.APPLICATION_JSON).content(given), ADMIN)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.problems").isEmpty())
+                .andExpect(jsonPath("$.lines[?(@.action == 'Submit')].decision").value(org.hamcrest.Matchers.hasItem("move")));
+        // A broken table comes back as problems, not an error.
+        String broken = tables.replace("\"to_step\": \"Approved\"", "\"to_step\": \"Nowhere\"");
+        as(post("/api/workflow/editor/compile").contentType(MediaType.APPLICATION_JSON).content(broken), ADMIN)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.problems").isNotEmpty());
+        // A step without approvers yet is still drawn, with its moves, while it is being built.
+        String unfinished = tables.replace("[{\"step\": \"Review\", \"who\": \"role:Project Lead\", \"how_many\": \"1\"}]", "[]");
+        as(post("/api/workflow/editor/compile").contentType(MediaType.APPLICATION_JSON).content(unfinished), ADMIN)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.problems").isNotEmpty())
+                .andExpect(jsonPath("$.lines[?(@.action == 'Reject')].decision").value(org.hamcrest.Matchers.hasItem("reject")))
+                .andExpect(jsonPath("$.lines[?(@.action == 'Return')].decision").value(org.hamcrest.Matchers.hasItem("return")));
+    }
+
+    @Test
     void settingUpNeedsTheWorkflowActionAndADocumentThatAllowsIt() throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String designers = role("Designers " + suffix);
