@@ -6,6 +6,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Platform
 
+- Desk fetches what a screen shows. Home and app homes list documents from `GET /api/core/document` instead of every full definition; list link titles come from `GET /api/core/document/{document}/titles` in one request per type instead of whole linked records; forms ask `GET /api/notifications/access` instead of the delivery catalogue; an app's document counts load only when its documents view opens. List pages ask for the shown columns (`fields`) and title only the shown link columns, falling back to whole rows when a column is not stored; an app home asks for its own documents with `?module=`. [Document API](docs/build/document-api.mdx)
 - Lists show the most recently changed records first, so a record you just saved is at the top of Desk's list. REST, `Baobab` list calls and the assistant follow the same default; a chosen sort still wins. [Document API](docs/build/document-api.mdx)
 - A portal Baobab serves stays signed in across reloads and new tabs: `new BaobabApi(tenant, baseUrl, { session: 'cookie' })` signs in with Desk's HttpOnly session cookie and `api.resume()` carries it on. The Task portal uses it. Portals on another site keep the in-memory token. [Portals](docs/build/portals.mdx)
 - A project whose `baobab.json` was written by hand gets the Maven wrapper the first time a command runs in it; before, only a project made through the prompt had it, so its apps did not build.

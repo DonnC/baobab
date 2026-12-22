@@ -475,7 +475,7 @@ export class DocumentViewComponent {
       untracked(() => registerUserApiFormButtons(frm, allowed && frm.get_value('email') === email, enabled,
         () => this.runUserCredentialCommand('generate'), () => this.runUserCredentialCommand('revoke')));
     });
-    void firstValueFrom(this.http.getNotificationOptions())
+    void firstValueFrom(this.schemaCache.getNotificationAccess())
       .then(options => this.notifyAccess.set({ send: !!options.can_send, external: !!options.can_send_external }))
       .catch(() => undefined);
     effect(() => {

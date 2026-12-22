@@ -88,6 +88,7 @@ The body is Spring's `ProblemDetail` (`application/problem+json`): `title`, `sta
 ### Form metadata
 
 `/api/core/document/{document}/schema`, `/options`, `/authoring`, `/client-script` and `/form-runtime`. A schema describes a document type, not a record.
+`GET /api/core/document[?module=app]` lists the types you may see without fields (menus, pickers); `GET /api/core/document/{document}/titles?ids=` names up to 100 linked records you may read. Use these instead of full schemas or records when only a name is shown.
 
 Other routes: `GET /api/system/status`, `GET /api/system/apps`.
 

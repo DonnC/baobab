@@ -6,6 +6,18 @@ export interface RequestContext {
   accessToken: string | null;
 }
 
+/** A document type as menus and home pages show it, without its fields: `GET /api/core/document`. */
+export interface BaobabDocumentSummary {
+  resource_name: string;
+  resource_label: string;
+  module: string;
+  single: boolean;
+  user_cannot_create: boolean;
+  virtual_document: boolean;
+  /** Held by another document as table rows, so it opens inside its parent. */
+  child: boolean;
+}
+
 export interface BaobabAppSummary {
   appId: string;
   appName: string;

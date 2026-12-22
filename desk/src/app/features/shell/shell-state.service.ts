@@ -4,7 +4,7 @@ import { BreakpointObserver } from '@angular/cdk/layout';
 import { Observable, catchError, combineLatest, of, shareReplay, map, switchMap, startWith, Subject } from 'rxjs';
 
 import { RealtimeService } from '../../core/realtime/realtime.service';
-import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
+import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import {
   BaobabAppSummary,
   BaobabSystemStatus,
@@ -42,7 +42,7 @@ const EMPTY_STATUS: BaobabSystemStatus = {
 
 @Injectable({ providedIn: 'root' })
 export class ShellStateService {
-  private readonly http = inject(BaobabHttpService);
+  private readonly cache = inject(SchemaCacheService);
   private readonly requestContext = inject(RequestContextService);
   private readonly realtime = inject(RealtimeService);
   private readonly narrow = toSignal(inject(BreakpointObserver).observe('(max-width: 767px)').pipe(map(value => value.matches)), { initialValue: false });
@@ -51,12 +51,13 @@ export class ShellStateService {
   private readonly changes$ = combineLatest([toObservable(this.requestContext.context), this.refreshTrigger.pipe(startWith(void 0))]);
 
   readonly status$: Observable<BaobabSystemStatus> = this.changes$.pipe(
-    switchMap(() => this.http.getSystemStatus().pipe(catchError(() => of(EMPTY_STATUS)), startWith(EMPTY_STATUS))),
+    // The first read is shared with screens that ask the cache; a refresh or a new context reads afresh.
+    switchMap((_, index) => (index === 0 ? this.cache.getSystemStatus() : this.cache.reloadSystemStatus()).pipe(catchError(() => of(EMPTY_STATUS)), startWith(EMPTY_STATUS))),
     shareReplay(1)
   );
 
   readonly apps$: Observable<BaobabAppSummary[]> = this.changes$.pipe(
-    switchMap(() => this.http.getApps().pipe(catchError(() => of([])), startWith([]))),
+    switchMap((_, index) => (index === 0 ? this.cache.getApps() : this.cache.reloadApps()).pipe(catchError(() => of([])), startWith([]))),
     shareReplay(1)
   );
 

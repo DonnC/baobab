@@ -20,3 +20,30 @@ describe('Polymorphic reference lists', () => {
     expect(cache.getDocument).not.toHaveBeenCalled();
   });
 });
+
+describe('List pages', () => {
+  it('ask only for the shown columns and title only the shown links', async () => {
+    const fields = [
+      { fieldname: 'subject', label: 'Subject', fieldtype: 'data', storage: 'physical', in_list_view: true },
+      { fieldname: 'project', label: 'Project', fieldtype: 'Link', options: 'Project', storage: 'physical', in_list_view: true },
+      { fieldname: 'owner_team', label: 'Team', fieldtype: 'Link', options: 'Team', storage: 'physical', in_list_view: false },
+      { fieldname: 'notes', label: 'Notes', fieldtype: 'text', storage: 'json', in_list_view: false }
+    ];
+    const rows = [{ name: 'T-1', subject: 'A', project: 'p-1', owner_team: 't-1' }];
+    const http = { getListResult: vi.fn().mockReturnValue(of({ rows, total: 1 })) };
+    const cache = { getSchema: vi.fn().mockReturnValue(of({ resource_name: 'Task', fields })),
+      getAuthoring: vi.fn().mockReturnValue(of(null)), getTitles: vi.fn().mockReturnValue(of({ 'p-1': 'Office refit' })) };
+    TestBed.configureTestingModule({ providers: [ListViewFacade, { provide: SchemaCacheService, useValue: cache },
+      { provide: BaobabHttpService, useValue: http }] });
+    const facade = TestBed.inject(ListViewFacade);
+
+    const result = await firstValueFrom(facade.load('Task', 0, 20));
+    expect(http.getListResult.mock.calls[0][1].fields).toEqual(['name', 'id', 'version', 'modified_at', 'subject', 'project']);
+    expect(cache.getTitles).toHaveBeenCalledTimes(1);
+    expect(cache.getTitles).toHaveBeenCalledWith('Project', ['p-1']);
+    expect(result.rows[0]['__display']).toEqual({ project: 'Office refit' });
+
+    await firstValueFrom(facade.load('Task', 0, 20, [], null, '', ['name', 'notes']));
+    expect(http.getListResult.mock.calls[1][1].fields).toBeUndefined();
+  });
+});

@@ -7,7 +7,9 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.module.BaobabAppRegistry;
+import com.baobab.core.security.BaobabReadableRecords;
 import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.core.service.DocumentService;
 import com.baobab.server.authoring.BaobabClientScriptDefinition;
 import com.baobab.server.authoring.BaobabClientScriptService;
@@ -32,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.baobab.core.cache.BaobabCaches;
 
 import java.util.Comparator;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -40,6 +43,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/core/document")
 public class BaobabMetadataController {
+    private static final int MAX_TITLES = 100;
+
 
     private final BResourceRegistry resourceRegistry;
     private final BaobabAppRegistry appRegistry;
@@ -52,6 +57,7 @@ public class BaobabMetadataController {
     private final BaobabCaches caches;
     private final BaobabFieldPolicies fieldPolicies;
     private final AuthorizedDocumentWriter writer;
+    private final BaobabReadableRecords readableRecords;
 
     public BaobabMetadataController(
             BResourceRegistry resourceRegistry,
@@ -64,7 +70,8 @@ public class BaobabMetadataController {
             BaobabRuntimeModeGuard runtimeModeGuard,
             BaobabCaches caches,
             BaobabFieldPolicies fieldPolicies,
-            AuthorizedDocumentWriter writer) {
+            AuthorizedDocumentWriter writer,
+            BaobabReadableRecords readableRecords) {
         this.resourceRegistry = resourceRegistry;
         this.appRegistry = appRegistry;
         this.securityService = securityService;
@@ -76,6 +83,14 @@ public class BaobabMetadataController {
         this.caches = caches;
         this.fieldPolicies = fieldPolicies;
         this.writer = writer;
+        this.readableRecords = readableRecords;
+    }
+
+    /** Every document type the caller may see, or one app's, as a summary without fields: for menus, home pages and pickers. */
+    @GetMapping
+    public List<BaobabDocumentSummary> summaries(@RequestParam(required = false) String module) {
+        List<BaobabDocumentSummary> all = BaobabDocumentSummary.of(resourceRegistry.listAll(), Set.copyOf(securityService.visibleDocuments()));
+        return module == null || module.isBlank() ? all : all.stream().filter(summary -> summary.module().equals(module.trim())).toList();
     }
 
     @GetMapping("/{documentType}/schema")
@@ -93,6 +108,26 @@ public class BaobabMetadataController {
                     return ResponseEntity.ok(schema);
                 })
                 .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException("Document type", documentType));
+    }
+
+    /**
+     * The titles of up to {@value #MAX_TITLES} records by id, for showing links. Only records within the caller's reach
+     * are named, with field rules applied; others, and values that are not ids, are left out.
+     */
+    @GetMapping("/{documentType}/titles")
+    public Map<String, String> titles(@PathVariable String documentType, @RequestParam List<String> ids) {
+        if (ids.size() > MAX_TITLES) {
+            throw new com.baobab.core.exception.BaobabValidationException("Ask for at most " + MAX_TITLES + " titles at a time.");
+        }
+        BResourceDefinition definition = resourceRegistry.find(documentType)
+                .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException("Document type", documentType));
+        List<java.util.UUID> found = ids.stream().map(BaobabUuidUtils::parseUuid).flatMap(java.util.Optional::stream).distinct().toList();
+        Map<String, String> titles = new LinkedHashMap<>();
+        if (!found.isEmpty()) {
+            readableRecords.of(documentType).load(found)
+                    .forEach((id, payload) -> titles.put(id.toString(), RecordTitle.of(definition, payload)));
+        }
+        return titles;
     }
 
     @GetMapping("/{documentType}/options")

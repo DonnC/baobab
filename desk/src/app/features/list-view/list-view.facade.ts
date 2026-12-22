@@ -38,30 +38,38 @@ export class ListViewFacade {
     pageSize: number,
     filters: ListFilter[] = [],
     order: ListOrder | null = null,
-    search = ''
+    search = '',
+    chosenColumns: string[] | null = null
   ): Observable<ListViewVm> {
     return combineLatest({
       schema: this.cache.getSchema(documentType, true),
       authoring: this.cache.getAuthoring(documentType, true).pipe(catchError(() => of(null)))
     }).pipe(
-      switchMap(({ schema, authoring }) => this.http.getListResult(documentType, {
-        limit: pageSize,
-        offset: page * pageSize,
-        filters: toServerFilters(withSearch(schema, filters, search)),
-        orderBy: order?.field ?? null,
-        order: order?.direction
-      }).pipe(
+      switchMap(({ schema, authoring }) => {
+        const request = {
+          limit: pageSize,
+          offset: page * pageSize,
+          filters: toServerFilters(withSearch(schema, filters, search)),
+          orderBy: order?.field ?? null,
+          order: order?.direction
+        };
+        const fields = listFields(this.mergeSchemaWithAuthoring(schema, authoring), chosenColumns, order);
+        // A narrowed page, or the whole rows when the server cannot narrow this document's list.
+        const page$ = fields
+          ? this.http.getListResult(documentType, { ...request, fields }).pipe(catchError(() => this.http.getListResult(documentType, request)))
+          : this.http.getListResult(documentType, request);
+        return page$.pipe(
         map(result => ({ schema, authoring, result: { ...result, error: null as string | null } })),
         catchError((error: { error?: { detail?: string } }) => of({
           schema,
           authoring,
           result: { rows: [] as BaobabDocument[], total: null, error: error?.error?.detail ?? 'The list could not be loaded.' }
-        }))
-      )),
+        })));
+      }),
       switchMap(({ schema, authoring, result }) => {
         const { rows, total, error } = result;
         const mergedSchema = this.mergeSchemaWithAuthoring(schema, authoring);
-        return this.hydrateRows(documentType, mergedSchema, rows).pipe(
+        return this.hydrateRows(documentType, mergedSchema, rows, shownColumns(mergedSchema, chosenColumns)).pipe(
           map(hydratedRows => ({
             documentType,
             schema: mergedSchema,
@@ -113,13 +121,14 @@ export class ListViewFacade {
   private hydrateRows(
     _documentType: string,
     schema: BaobabResourceDefinition,
-    rows: BaobabDocument[]
+    rows: BaobabDocument[],
+    shown: Set<string>
   ): Observable<BaobabDocument[]> {
     if (rows.length === 0) {
       return of(rows);
     }
 
-    return this.hydrateLinkedDisplayRows(schema, rows).pipe(
+    return this.hydrateLinkedDisplayRows(schema, rows, shown).pipe(
       map(displayRows =>
         rows.map((row, index) => {
           const display = (displayRows[index]['__display'] as Record<string, string> | undefined) ?? {};
@@ -133,50 +142,43 @@ export class ListViewFacade {
 
   private hydrateLinkedDisplayRows(
     schema: BaobabResourceDefinition,
-    rows: BaobabDocument[]
+    rows: BaobabDocument[],
+    shown: Set<string>
   ): Observable<BaobabDocument[]> {
-    const linkFields = schema.fields.filter(field =>
-      field.fieldtype?.trim().toLowerCase() === 'link' && !!field.options
+    // Only the link columns on screen get titles.
+    const linkFields = schema.fields.filter(field => shown.has(field.fieldname) &&
+      field.fieldtype?.trim().toLowerCase() === 'link' && !!field.options && !isDynamicLink(field.options)
     );
     if (linkFields.length === 0) {
       return of(rows);
     }
 
-    const lookups = linkFields.flatMap(field => {
-      const targetDocumentType = field.options?.trim();
-      if (!targetDocumentType) {
-        return [];
+    // One titles request per linked document type, for the ids on this page: no whole records.
+    const idsByType = new Map<string, Set<string>>();
+    for (const field of linkFields) {
+      const target = field.options!.trim();
+      for (const row of rows) {
+        const value = row[field.fieldname];
+        if (typeof value === 'string' && value.trim()) {
+          idsByType.set(target, (idsByType.get(target) ?? new Set()).add(value));
+        }
       }
-
-      const uniqueNames = [...new Set(
-        rows
-          .map(row => row[field.fieldname])
-          .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
-      )];
-
-      return uniqueNames.map(name => ({ fieldname: field.fieldname, targetDocumentType, name }));
-    });
-
-    if (lookups.length === 0) {
+    }
+    if (idsByType.size === 0) {
       return of(rows);
     }
 
     return forkJoin(
-      lookups.map(lookup =>
-        // A linked record the user may not open shows as stored; the other links still get their titles.
-        this.cache.getSchema(lookup.targetDocumentType, true).pipe(
-          switchMap(targetSchema => this.cache.getDocument(lookup.targetDocumentType, lookup.name).pipe(
-            map(targetDocument => this.resolveLinkedDisplayValue(targetSchema, targetDocument, lookup.name))
-          )),
-          catchError(() => of(lookup.name)),
-          map(display => ({ ...lookup, display }))
+      [...idsByType].map(([target, ids]) =>
+        // Links the user may not open show as stored; the other types still get their titles.
+        this.cache.getTitles(target, [...ids].slice(0, 100)).pipe(
+          catchError(() => of({} as Record<string, string>)),
+          map(titles => [target, titles] as const)
         )
       )
     ).pipe(
       map(resolved => {
-        const displayMap = new Map(
-          resolved.map(entry => [`${entry.fieldname}:${entry.name}`, entry.display] as const)
-        );
+        const titlesByType = new Map(resolved);
         return rows.map(row => {
           const displayEntries = Object.fromEntries(
             linkFields.flatMap(field => {
@@ -184,7 +186,7 @@ export class ListViewFacade {
               if (typeof raw !== 'string' || !raw.trim()) {
                 return [];
               }
-              const display = displayMap.get(`${field.fieldname}:${raw}`);
+              const display = titlesByType.get(field.options!.trim())?.[raw];
               return display ? [[field.fieldname, display]] : [];
             })
           );
@@ -197,33 +199,29 @@ export class ListViewFacade {
       catchError(() => of(rows))
     );
   }
+}
 
-  private resolveLinkedDisplayValue(
-    schema: BaobabResourceDefinition,
-    document: BaobabDocument | null,
-    fallbackName: string
-  ): string {
-    if (!document) {
-      return fallbackName;
-    }
+/** Columns that are always read: the record's identity and when it last changed. */
+const ROW_IDENTITY = ['name', 'id', 'version', 'modified_at'];
+const SYSTEM_COLUMNS = new Set([...ROW_IDENTITY, 'created_at', 'owner', 'created_by', 'modified_by']);
+const MAX_PROJECTED = 32;
 
-    const autoname = schema.autoname?.trim() ?? '';
-    if (autoname.startsWith('field:')) {
-      const fieldname = autoname.slice('field:'.length).trim();
-      const value = document[fieldname];
-      if (typeof value === 'string' && value.trim().length > 0) {
-        return value;
-      }
-    }
+/** The columns on screen: the person's choice, or the list's defaults. */
+function shownColumns(schema: BaobabResourceDefinition, chosen: string[] | null): Set<string> {
+  return new Set(chosen ?? buildListColumns(schema).map(column => column.key));
+}
 
-    const humanFields = ['title', 'subject', 'display_name', 'project_name', 'name'];
-    for (const fieldname of humanFields) {
-      const value = document[fieldname];
-      if (typeof value === 'string' && value.trim().length > 0) {
-        return value;
-      }
-    }
-
-    return fallbackName;
-  }
+/**
+ * The fields a list page needs, so wide documents do not send every field for every row. Undefined (the whole row)
+ * when a shown column is not a stored column, or there are too many to select.
+ */
+function listFields(schema: BaobabResourceDefinition, chosen: string[] | null, order: ListOrder | null): string[] | undefined {
+  const stored = new Map(schema.fields.map(field => [field.fieldname, field]));
+  const wanted = [...new Set([...ROW_IDENTITY, ...shownColumns(schema, chosen), ...(order ? [order.field] : [])])];
+  const selectable = wanted.every(key => {
+    if (SYSTEM_COLUMNS.has(key)) return true;
+    const field = stored.get(key);
+    return !!field && (field.storage === 'physical' || field.storage === 'system' || field.fieldtype?.toLowerCase() === 'link');
+  });
+  return selectable && wanted.length <= MAX_PROJECTED ? wanted : undefined;
 }

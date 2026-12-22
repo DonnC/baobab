@@ -373,7 +373,7 @@ Add `"send_at": "2026-12-11T08:00:00Z"` to send later, `"template"` to use a Not
 
 `GET /api/notifications/recipients?q=ann` finds the people and roles someone who may send can choose. Each `id` can be sent as a recipient.
 
-`GET /api/notifications/options` lists the installed channel types with their providers, the declared events, and the document types a rule can watch.
+`GET /api/notifications/access` says only whether you may send (`can_send`) and send outside Baobab (`can_send_external`). `GET /api/notifications/options` lists the installed channel types with their providers, the declared events, and the document types a rule can watch.
 
 | Permission on Notification | Allows |
 | --- | --- |

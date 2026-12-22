@@ -15,6 +15,7 @@ import {
   BAOBAB_FILE_UPLOAD_FORM_STORAGE_PROVIDER
 } from '../../utils/constants/baobab-media.const';
 import {
+  DOCUMENT_TYPE_API_PREFIX,
   API_BASE_URL,
   FILE_UPLOAD_PATH,
   SYSTEM_APPS_PATH,
@@ -34,6 +35,7 @@ import {
 } from '../../utils/constants/api-endpoints.const';
 import {
   BaobabAppSummary,
+  BaobabDocumentSummary,
   BaobabClientScriptDefinition,
   BaobabDocument,
   BaobabDocumentRuntimeDescriptor,
@@ -104,6 +106,23 @@ export class BaobabHttpService {
     return this.http.get<BaobabSystemStatus>(this.toUrl(SYSTEM_STATUS_PATH), {
       context: silentHttpContext()
     });
+  }
+
+  /** Whether the user may send notifications, and outside Baobab. */
+  getNotificationAccess(): Observable<{ can_send: boolean; can_send_external: boolean }> {
+    return this.http.get<{ can_send: boolean; can_send_external: boolean }>(this.toUrl('/api/notifications/access'), { context: silentHttpContext() });
+  }
+
+  /** Titles of records by id, for showing links: only records the user may read come back. */
+  getTitles(documentType: string, ids: string[]): Observable<Record<string, string>> {
+    return this.http.get<Record<string, string>>(this.toUrl(`${DOCUMENT_TYPE_API_PREFIX}/${encodeURIComponent(documentType)}/titles`),
+      { params: new HttpParams().set('ids', ids.join(',')), context: silentHttpContext() });
+  }
+
+  /** Every document type the user may see, without fields. */
+  getDocumentSummaries(module?: string): Observable<BaobabDocumentSummary[]> {
+    return this.http.get<BaobabDocumentSummary[]>(this.toUrl(DOCUMENT_TYPE_API_PREFIX),
+      module ? { params: new HttpParams().set('module', module) } : undefined);
   }
 
   getApps(limit?: number, offset?: number): Observable<BaobabAppSummary[]> {

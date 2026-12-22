@@ -228,6 +228,13 @@ A field that a [field policy](/build/security) hides from the caller cannot be f
 
 `/api/core/document/{document}` exposes `schema`, `options`, `authoring`, `client-script` and `form-runtime` subroutes with their respective checks.
 
+Two narrow reads serve menus and lists without loading full definitions or records:
+
+| Route | Returns |
+| --- | --- |
+| `GET /api/core/document[?module=app]` | Every document type you may see, or one app's, without fields: `resource_name`, `resource_label`, `module`, `single`, `user_cannot_create`, `virtual_document`, and `child` when another document holds it as table rows |
+| `GET /api/core/document/{document}/titles?ids=a,b` | Titles of up to 100 records by id, for showing links. Records outside your reach, and values that are not ids, are left out |
+
 Desk loads a runtime descriptor containing `vant_schema`, `document_schema`, `client_script`, `script_editor` and `runtime_metadata`; then it fetches the record separately. A schema describes a document, not one customer's record.
 
 Use [app command APIs](/build/integrations) for ownership-aware operations, approvals and restricted submissions. Keep bearer tokens private; a frontend must not embed machine-client secrets.

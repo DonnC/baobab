@@ -88,7 +88,8 @@ export class ListViewComponent {
           DEFAULT_LIST_PAGE_SIZE,
           this.filters(),
           this.order(),
-          this.search()
+          this.search(),
+          storedColumns(documentType)
         ).pipe(catchError((error: unknown) => {
           this.loadFailure.set(loadFailure(error));
           return of(null);
@@ -430,6 +431,7 @@ export class ListViewComponent {
       globalThis.localStorage?.removeItem(`baobab:list-columns:${documentType}`);
     }
     this.selectedColumnKeys.set([]);
+    this.refresh();
     this.columnMenuOpen.set(false);
   }
 
@@ -476,6 +478,7 @@ export class ListViewComponent {
     }
     this.selectedColumnKeys.set(keys);
     globalThis.localStorage?.setItem(`baobab:list-columns:${documentType}`, JSON.stringify(keys));
+    this.refresh();
   }
 
   private toCsv(headers: string[], rows: Array<Record<string, string>>): string {
@@ -494,5 +497,15 @@ export class ListViewComponent {
     link.download = filename;
     link.click();
     URL.revokeObjectURL(url);
+  }
+}
+
+/** The columns this person chose for a list, or null for its defaults. */
+function storedColumns(documentType: string): string[] | null {
+  try {
+    const parsed = JSON.parse(globalThis.localStorage?.getItem(`baobab:list-columns:${documentType}`) ?? 'null');
+    return Array.isArray(parsed) && parsed.length ? parsed.filter(key => typeof key === 'string') : null;
+  } catch {
+    return null;
   }
 }

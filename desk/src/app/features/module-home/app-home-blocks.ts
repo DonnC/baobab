@@ -75,11 +75,9 @@ export class AppHomeChoices {
   };
 
   private async documents(): Promise<Array<{ id: string; title: string }>> {
-    const status = await firstValueFrom(this.cache.getSystemStatus());
-    const readable = status.loaded_document_types.filter(type => status.security?.documents?.[type]?.read);
-    const schemas = await Promise.all(readable.map(type => firstValueFrom(this.cache.getSchema(type, true)).catch(() => null)));
-    return schemas.filter(schema => schema !== null)
-      .map(schema => ({ id: schema.resource_name, title: schema.resource_label }))
+    const [status, documents] = await Promise.all([firstValueFrom(this.cache.getSystemStatus()), firstValueFrom(this.cache.getDocumentSummaries())]);
+    return documents.filter(document => status.security?.documents?.[document.resource_name]?.read)
+      .map(document => ({ id: document.resource_name, title: document.resource_label }))
       .sort((a, b) => a.title.localeCompare(b.title));
   }
 
