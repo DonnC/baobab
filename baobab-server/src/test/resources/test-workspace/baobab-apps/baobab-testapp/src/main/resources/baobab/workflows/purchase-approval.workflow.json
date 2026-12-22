@@ -1,0 +1,118 @@
+{
+  "workflow": "Purchase Approval",
+  "document": "PurchaseRequest",
+  "description": "Manager, then two of the committee above 1,000",
+  "material_fields": [
+    "amount"
+  ],
+  "states": [
+    {
+      "name": "Draft",
+      "kind": "draft",
+      "editable_by": "maker",
+      "help": "Fill it in, then Submit."
+    },
+    {
+      "name": "Manager Approval",
+      "kind": "review",
+      "due": "2d",
+      "approvers": {
+        "role": "Purchase Manager"
+      },
+      "help": "A purchase manager checks it."
+    },
+    {
+      "name": "Committee",
+      "kind": "review",
+      "approvers": {
+        "role": "Purchase Committee",
+        "need": 2
+      },
+      "editable": [
+        "notes"
+      ],
+      "help": "Two committee members must approve."
+    },
+    {
+      "name": "Corrections",
+      "kind": "corrections",
+      "editable_by": "maker",
+      "help": "Make the changes asked for, then Resubmit."
+    },
+    {
+      "name": "Approved",
+      "kind": "final"
+    },
+    {
+      "name": "Rejected",
+      "kind": "final"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "Draft",
+      "action": "Submit",
+      "to": "Manager Approval"
+    },
+    {
+      "from": "Manager Approval",
+      "action": "Approve",
+      "to": "Committee",
+      "when": [
+        [
+          "amount",
+          ">",
+          1000
+        ]
+      ]
+    },
+    {
+      "from": "Manager Approval",
+      "action": "Approve",
+      "to": "Approved"
+    },
+    {
+      "from": "Committee",
+      "action": "Approve",
+      "to": "Approved"
+    },
+    {
+      "from": "Committee",
+      "action": "Ask manager",
+      "to": "Manager Approval",
+      "then": "back_to_returner",
+      "reason": true,
+      "help": "Ask the manager a question; it comes back here."
+    },
+    {
+      "from": [
+        "Manager Approval",
+        "Committee"
+      ],
+      "action": "Return for corrections",
+      "to": "Corrections",
+      "reason": true
+    },
+    {
+      "from": "Corrections",
+      "action": "Resubmit",
+      "to": "Manager Approval",
+      "then": "restart"
+    },
+    {
+      "from": [
+        "Manager Approval",
+        "Committee"
+      ],
+      "action": "Reject",
+      "to": "Rejected",
+      "reason": true
+    },
+    {
+      "from": "Draft",
+      "action": "Cancel",
+      "to": "Rejected",
+      "by": "maker"
+    }
+  ]
+}

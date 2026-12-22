@@ -1,0 +1,62 @@
+{
+  "name": "PurchaseRequest",
+  "module": "testapp",
+  "description": "A purchase the workflow tests approve",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Purchase Request",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "table_name": "tabPurchaseRequest",
+    "autoname": "UUID"
+  },
+  "sections": [
+    {
+      "id": "main",
+      "label": "Main",
+      "description": "",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "left",
+          "fields": [
+            {
+              "id": "purchase-request-title",
+              "fieldname": "title",
+              "fieldtype": "Data",
+              "label": "Title",
+              "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "purchase-request-amount",
+              "fieldname": "amount",
+              "fieldtype": "Float",
+              "label": "Amount",
+              "in_list_view": true
+            },
+            {
+              "id": "purchase-request-notes",
+              "fieldname": "notes",
+              "fieldtype": "Text",
+              "label": "Notes"
+            },
+            {
+              "id": "purchase-request-workflow-state",
+              "fieldname": "workflow_state",
+              "fieldtype": "Data",
+              "label": "Status",
+              "in_list_view": true,
+              "read_only": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

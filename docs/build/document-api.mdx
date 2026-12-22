@@ -159,6 +159,11 @@ A code is short enough to read out. The first digit is the area: 1 signing in, 2
 | `BB-60` | 409 | The assistant is off or not set up. |
 | `BB-61` | 502 | The assistant could not answer. |
 | `BB-62` | 429 | The assistant's limit is used up. |
+| `BB-70` | 403 | You may not take this workflow action now, such as approving your own request. |
+| `BB-71` | 409 | The request moved on since you opened it. Reload it. |
+| `BB-72` | 422 | The workflow refused the action: a reason is missing, the action is unknown here, or a check failed. |
+| `BB-73` | 422 | The field is locked while the request is in review. Return it for corrections to change it. |
+| `BB-74` | 500 | The workflow is set up wrongly, such as approvers that can never be met. |
 | `BB-90` | 500 | Something went wrong on the server. |
 | `BB-91` | 500 | The database refused or did not answer. |
 | `BB-92` | 500 | The server is not set up for this. |

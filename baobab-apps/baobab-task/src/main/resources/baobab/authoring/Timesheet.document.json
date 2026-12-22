@@ -1,141 +1,137 @@
 {
-    "name":  "Timesheet",
-    "module":  "task",
-    "description":  "Timesheet",
-    "version":  "1",
-    "is_child_table":  false,
-    "is_stepper":  false,
-    "show_section_navigator":  false,
-    "intro_color":  "blue",
-    "metadata":  {
-                     "resource_label": "Timesheet",
-                     "resource_type":  "document",
-                     "tenant_scoped":  true,
-                     "track_changes":  false,
-                     "table_name":  "tabTimesheet",
-                     "autoname":  "autoincrement"
-                 },
-    "sections":  [
-                     {
-                         "id":  "generated_main",
-                         "label":  "Main",
-                         "description":  "",
-                         "columns_count":  2,
-                         "columns":  [
-                                         {
-                                             "id":  "generated_left",
-                                             "fields":  [
-                                                            {
-                                                                "id":  "timesheet-user",
-                                                                "fieldname":  "user_id",
-                                                                "fieldtype":  "Data",
-                                                                "label":  "User",
-                                                                "mandatory":  true,
-                                                                "indexed":  true,
-                                                                "in_list_view":  true
-                                                            },
-                                                            {
-                                                                "id":  "timesheet-task",
-                                                                "fieldname":  "task",
-                                                                "fieldtype":  "Link",
-                                                                "label":  "Task",
-                                                                "indexed":  true,
-                                                                "in_list_view":  true,
-                                                                "options":  "Task",
-                                                                "link_config":  {
-                                                                                    "data_source":  "/api/core/document/Task/options",
-                                                                                    "mapping":  {
-                                                                                                    "id":  "id",
-                                                                                                    "title":  "title",
-                                                                                                    "description":  "description"
-                                                                                                },
-                                                                                    "method":  "GET",
-                                                                                    "search_param":  "q",
-                                                                                    "limit_param":  "limit",
-                                                                                    "results_path":  "items",
-                                                                                    "cache":  true,
-                                                                                    "min_query_length":  0,
-                                                                                    "page_size":  20
-                                                                                },
-                                                                "baobab":  {
-                                                                               "virtual":  false,
-                                                                               "index":  true
-                                                                           }
-                                                            },
-                                                            {
-                                                                "id":  "timesheet-date",
-                                                                "fieldname":  "log_date",
-                                                                "fieldtype":  "Date",
-                                                                "label":  "Date",
-                                                                "mandatory":  true,
-                                                                "indexed":  true,
-                                                                "in_list_view":  true
-                                                            }
-                                                        ]
-                                         },
-                                         {
-                                             "id":  "generated_right",
-                                             "fields":  [
-                                                            {
-                                                                "id":  "timesheet-project",
-                                                                "fieldname":  "project",
-                                                                "fetch_from": "task.project",
-                                                                "fieldtype":  "Link",
-                                                                "label":  "Project",
-                                                                "mandatory":  true,
-                                                                "indexed":  true,
-                                                                "in_list_view":  true,
-                                                                "options":  "Project",
-                                                                "link_config":  {
-                                                                                    "data_source":  "/api/core/document/Project/options",
-                                                                                    "mapping":  {
-                                                                                                    "id":  "id",
-                                                                                                    "title":  "title",
-                                                                                                    "description":  "description"
-                                                                                                },
-                                                                                    "method":  "GET",
-                                                                                    "search_param":  "q",
-                                                                                    "limit_param":  "limit",
-                                                                                    "results_path":  "items",
-                                                                                    "cache":  true,
-                                                                                    "min_query_length":  0,
-                                                                                    "page_size":  20
-                                                                                },
-                                                                "baobab":  {
-                                                                               "virtual":  false,
-                                                                               "index":  true
-                                                                           }
-                                                            },
-                                                            {
-                                                                "id":  "timesheet-hours",
-                                                                "fieldname":  "hours",
-                                                                "fieldtype":  "Float",
-                                                                "label":  "Hours",
-                                                                "mandatory":  true,
-                                                                "in_list_view":  true
-                                                            },
-                                                            {
-                                                                "id":  "timesheet-notes",
-                                                                "fieldname":  "notes",
-                                                                "fieldtype":  "Text",
-                                                                "label":  "Notes",
-                                                                "virtual":  true
-                                                            }
-                                                        ]
-                                         }
-                                     ]
-                     }
-                 ],
-    "actions":  {
-                    "save":  {
-                                 "label":  "Save Draft",
-                                 "visible":  true,
-                                 "type":  "secondary"
-                             },
-                    "submit":  {
-                                   "label":  "Save",
-                                   "visible":  true,
-                                   "type":  "primary"
-                               }
-                }
+  "name" : "Timesheet",
+  "module" : "task",
+  "description" : "Timesheet",
+  "version" : "1",
+  "is_child_table" : false,
+  "is_stepper" : false,
+  "show_section_navigator" : false,
+  "intro_color" : "blue",
+  "metadata" : {
+    "resource_label" : "Timesheet",
+    "resource_type" : "document",
+    "tenant_scoped" : true,
+    "track_changes" : false,
+    "table_name" : "tabTimesheet",
+    "autoname" : "autoincrement"
+  },
+  "sections" : [ {
+    "id" : "generated_main",
+    "label" : "Main",
+    "description" : "",
+    "columns_count" : 2,
+    "columns" : [ {
+      "id" : "generated_left",
+      "fields" : [ {
+        "id" : "timesheet-user",
+        "fieldname" : "user_id",
+        "fieldtype" : "Data",
+        "label" : "User",
+        "mandatory" : true,
+        "indexed" : true,
+        "in_list_view" : true
+      }, {
+        "id" : "timesheet-task",
+        "fieldname" : "task",
+        "fieldtype" : "Link",
+        "label" : "Task",
+        "indexed" : true,
+        "in_list_view" : true,
+        "options" : "Task",
+        "link_config" : {
+          "data_source" : "/api/core/document/Task/options",
+          "mapping" : {
+            "id" : "id",
+            "title" : "title",
+            "description" : "description"
+          },
+          "method" : "GET",
+          "search_param" : "q",
+          "limit_param" : "limit",
+          "results_path" : "items",
+          "cache" : true,
+          "min_query_length" : 0,
+          "page_size" : 20
+        },
+        "baobab" : {
+          "virtual" : false,
+          "index" : true
+        }
+      }, {
+        "id" : "timesheet-date",
+        "fieldname" : "log_date",
+        "fieldtype" : "Date",
+        "label" : "Date",
+        "mandatory" : true,
+        "indexed" : true,
+        "in_list_view" : true
+      } ]
+    }, {
+      "id" : "generated_right",
+      "fields" : [ {
+        "id" : "timesheet-project",
+        "fieldname" : "project",
+        "fetch_from" : "task.project",
+        "fieldtype" : "Link",
+        "label" : "Project",
+        "mandatory" : true,
+        "indexed" : true,
+        "in_list_view" : true,
+        "options" : "Project",
+        "link_config" : {
+          "data_source" : "/api/core/document/Project/options",
+          "mapping" : {
+            "id" : "id",
+            "title" : "title",
+            "description" : "description"
+          },
+          "method" : "GET",
+          "search_param" : "q",
+          "limit_param" : "limit",
+          "results_path" : "items",
+          "cache" : true,
+          "min_query_length" : 0,
+          "page_size" : 20
+        },
+        "baobab" : {
+          "virtual" : false,
+          "index" : true
+        }
+      }, {
+        "id" : "timesheet-hours",
+        "fieldname" : "hours",
+        "fieldtype" : "Float",
+        "label" : "Hours",
+        "mandatory" : true,
+        "in_list_view" : true
+      }, {
+        "id" : "timesheet-notes",
+        "fieldname" : "notes",
+        "fieldtype" : "Text",
+        "label" : "Notes",
+        "virtual" : true
+      }, {
+        "id" : "timesheet-workflow-state",
+        "fieldname" : "workflow_state",
+        "fieldtype" : "Data",
+        "label" : "Approval",
+        "read_only" : true,
+        "in_list_view" : true,
+        "indexed" : true,
+        "description" : "Set by the Timesheet Approval workflow."
+      } ]
+    } ]
+  } ],
+  "actions" : {
+    "save" : {
+      "label" : "Save Draft",
+      "visible" : true,
+      "type" : "secondary"
+    },
+    "submit" : {
+      "label" : "Save",
+      "visible" : true,
+      "type" : "primary"
+    }
+  }
 }

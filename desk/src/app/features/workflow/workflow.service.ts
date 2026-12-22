@@ -1,0 +1,62 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject, signal } from '@angular/core';
+import { Observable } from 'rxjs';
+
+import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
+import { API_BASE_URL } from '../../utils/constants/api-endpoints.const';
+
+const BASE = `${API_BASE_URL}/api/workflow`;
+
+export interface WorkflowAction { action: string; decision: 'approve' | 'reject' | 'return' | 'move'; reason: boolean; help: string | null; }
+export interface WorkflowNeeded { who: string; need: number; done: number; }
+export interface WorkflowStatus {
+  workflow: string; version: number; state: string; kind: string; round: number; revision: number;
+  step: string | null; since: string | null; due: string | null; status: string; outcome: string | null; help: string | null;
+  needed: WorkflowNeeded[]; my_part: 'maker' | 'approver' | 'decided' | 'viewer'; why: string | null;
+  actions: WorkflowAction[]; returned: { by: string; reason: string; from: string } | null;
+}
+export interface WorkflowResult { document_type: string; name: string; action: string; ok: boolean; moved: boolean; state: string; error: string | null; message: string | null; }
+export interface WorkflowDecision { by: string; action: string; decision: string; reason: string | null; at: string; }
+export interface WorkflowStep { step: string; state: string; round: number; revision: number; status: string; outcome: string | null; entered: string; closed: string | null; decisions: WorkflowDecision[]; }
+export interface WorkflowJourney { steps: WorkflowStep[]; more: boolean; }
+export interface WorkflowTask { document_type: string; name: string; title: string; state: string; round: number; entered: string; due: string | null; overdue: boolean; }
+
+/** Desk's client for /api/workflow: the same service apps, portals and the assistant use. */
+@Injectable({ providedIn: 'root' })
+export class WorkflowService {
+  private readonly http = inject(HttpClient);
+  /** My approvals count for the sidebar badge; refreshed after the user acts, never polled. */
+  readonly count = signal<number | null>(null);
+
+  refreshCount(): void {
+    this.pendingCount().subscribe({ next: result => this.count.set(result.count), error: () => undefined });
+  }
+
+  status(type: string, name: string): Observable<WorkflowStatus | null> {
+    return this.http.get<WorkflowStatus | null>(`${BASE}/${enc(type)}/${enc(name)}`, { context: silentHttpContext() });
+  }
+
+  act(type: string, name: string, action: string, reason: string | null, expectedStep: string | null): Observable<WorkflowResult> {
+    return this.http.post<WorkflowResult>(`${BASE}/${enc(type)}/${enc(name)}/actions`,
+      { action, reason, expected_step: expectedStep }, { headers: { 'Idempotency-Key': crypto.randomUUID() } });
+  }
+
+  journey(type: string, name: string, page = 0): Observable<WorkflowJourney> {
+    return this.http.get<WorkflowJourney>(`${BASE}/${enc(type)}/${enc(name)}/journey`, { params: { page } });
+  }
+
+  pending(limit: number, offset: number, overdue = false): Observable<WorkflowTask[]> {
+    return this.http.get<WorkflowTask[]>(`${BASE}/pending`, { params: { limit, offset, overdue } });
+  }
+
+  pendingCount(): Observable<{ count: number }> {
+    return this.http.get<{ count: number }>(`${BASE}/pending/count`, { context: silentHttpContext() });
+  }
+
+  actMany(type: string, names: string[], action: string, reason: string | null): Observable<WorkflowResult[]> {
+    return this.http.post<WorkflowResult[]>(`${BASE}/actions`, { document_type: type, names, action, reason },
+      { headers: { 'Idempotency-Key': crypto.randomUUID() } });
+  }
+}
+
+function enc(value: string): string { return encodeURIComponent(value); }

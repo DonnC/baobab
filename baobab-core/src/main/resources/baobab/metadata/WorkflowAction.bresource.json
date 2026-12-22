@@ -42,7 +42,7 @@
       "label": "Next State",
       "fieldtype": "data",
       "storage": "physical",
-      "required": true,
+      "required": false,
       "indexed": false,
       "in_list_view": true
     },
@@ -63,6 +63,86 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-action-reference-name",
+      "fieldname": "reference_name",
+      "label": "Record",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-action-step",
+      "fieldname": "step",
+      "label": "Workflow Step",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-action-round",
+      "fieldname": "round",
+      "label": "Round",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-action-revision",
+      "fieldname": "revision",
+      "label": "Revision",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-action-decision",
+      "fieldname": "decision",
+      "label": "Decision",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-action-reason",
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-action-idempotency-key",
+      "fieldname": "idempotency_key",
+      "label": "Request Key",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-action-acted-at",
+      "fieldname": "acted_at",
+      "label": "Acted At",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
       "indexed": false,
       "in_list_view": true
     }

@@ -36,6 +36,7 @@
       {"title": "Change documents that hold data", "href": "/build/schema-changes"},
       {"title": "Relations", "href": "/build/relations"},
       {"title": "Lifecycle and business rules", "href": "/build/lifecycle"},
+      {"title": "Workflows and approvals", "href": "/build/workflows"},
       {"title": "Document REST API", "href": "/build/document-api"},
       {"title": "Persistence and fetch planning", "href": "/build/persistence"},
       {"title": "Realtime delivery", "href": "/build/realtime"},

@@ -1,0 +1,198 @@
+package com.baobab.server.workflow;
+
+import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.document.GenericDocument;
+import com.baobab.core.document.WorkflowAction;
+import com.baobab.core.document.WorkflowInstance;
+import com.baobab.core.document.WorkflowStep;
+import com.baobab.core.document.WorkflowStepPool;
+import com.baobab.core.exception.BaobabWorkflowException;
+import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.security.BaobabRecordAccess;
+import com.baobab.core.service.GenericDocumentService;
+import com.baobab.core.utils.BaobabConditions;
+import com.baobab.core.workflow.BaobabWorkflows;
+import com.baobab.core.workflow.Gate;
+import com.baobab.core.workflow.WorkflowDefinition;
+import com.baobab.server.api.RecordTitle;
+import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * The workflow reads: a record's journey, My approvals and route previews. My approvals reads candidate steps from the
+ * pool index by the person's keys (their email and roles), then the steps, instances, decisions and records of a whole
+ * page in a few batched queries, and keeps those the person may act on now.
+ */
+@Component
+class WorkflowQueries {
+    /** Most candidate rows My approvals looks at for one page or count. */
+    static final int SCAN = 500;
+    private static final int JOURNEY_PAGE = 50;
+
+    private final WorkflowStore store;
+    private final WorkflowSteps steps;
+    private final WorkflowPeople people;
+    private final WorkflowCatalog catalog;
+    private final GenericDocumentService documents;
+    private final BResourceRegistry registry;
+    private final BaobabRecordAccess access;
+
+    WorkflowQueries(WorkflowStore store, WorkflowSteps steps, WorkflowPeople people, WorkflowCatalog catalog, GenericDocumentService documents,
+            BResourceRegistry registry, BaobabRecordAccess access) {
+        this.store = store;
+        this.steps = steps;
+        this.people = people;
+        this.catalog = catalog;
+        this.documents = documents;
+        this.registry = registry;
+        this.access = access;
+    }
+
+    BaobabWorkflows.Journey journey(String documentType, String name, int page) {
+        BaobabDocument record = steps.readable(documentType, name);
+        Optional<WorkflowInstance> instance = store.instance(documentType, record.getId().toString());
+        if (instance.isEmpty()) return new BaobabWorkflows.Journey(List.of(), false);
+        List<WorkflowStep> rows = store.steps(instance.get().getName(), JOURNEY_PAGE + 1, Math.max(0, page) * JOURNEY_PAGE);
+        boolean more = rows.size() > JOURNEY_PAGE;
+        if (more) rows = rows.subList(0, JOURNEY_PAGE);
+        Map<String, List<WorkflowAction>> byStep = store.decisions(rows.stream().map(WorkflowStep::getName).toList()).stream()
+                .collect(Collectors.groupingBy(WorkflowAction::getStep, LinkedHashMap::new, Collectors.toList()));
+        List<BaobabWorkflows.Step> result = new ArrayList<>();
+        for (WorkflowStep step : rows) {
+            List<BaobabWorkflows.Decision> decisions = byStep.getOrDefault(step.getName(), List.of()).stream()
+                    .map(d -> new BaobabWorkflows.Decision(d.getCompletedBy(), d.getAction(), d.getDecision(), d.getReason(), d.getActedAt())).toList();
+            result.add(new BaobabWorkflows.Step(step.getName(), step.getState(), step.getRound(), step.getRevision(), step.getStatus(), step.getOutcome(),
+                    step.getEnteredAt(), step.getClosedAt(), decisions));
+        }
+        return new BaobabWorkflows.Journey(result, more);
+    }
+
+    List<BaobabWorkflows.Task> pending(BaobabWorkflows.Pending query) {
+        int limit = Math.max(1, Math.min(100, query.limit()));
+        List<BaobabWorkflows.Task> tasks = eligible(query.documentType(), query.overdueOnly(), Math.max(0, query.offset()) + limit);
+        return tasks.subList(Math.min(tasks.size(), Math.max(0, query.offset())), tasks.size());
+    }
+
+    long pendingCount() {
+        return eligible(null, false, SCAN).size();
+    }
+
+    /** Up to {@code wanted} tasks the person may act on now, oldest first. */
+    private List<BaobabWorkflows.Task> eligible(String documentType, boolean overdueOnly, int wanted) {
+        Optional<WorkflowSteps.Me> me = steps.me();
+        if (me.isEmpty()) return List.of();
+        List<String> keys = people.poolKeys(me.get().email(), me.get().roles());
+        Map<String, WorkflowStepPool> candidates = new LinkedHashMap<>();
+        for (WorkflowStepPool pool : store.openPools(keys, documentType, overdueOnly, SCAN, 0)) candidates.putIfAbsent(pool.getStep(), pool);
+        if (candidates.isEmpty()) return List.of();
+
+        Map<String, WorkflowStep> stepsByName = index(store.steps(candidates.keySet()), WorkflowStep::getName);
+        Map<String, WorkflowInstance> instances = index(store.instances(stepsByName.values().stream().map(WorkflowStep::getInstance).toList()),
+                WorkflowInstance::getName);
+        Map<String, List<WorkflowAction>> decisions = store.decisions(candidates.keySet()).stream()
+                .collect(Collectors.groupingBy(WorkflowAction::getStep));
+        Map<String, Map<String, BaobabDocument>> records = new LinkedHashMap<>();
+        candidates.values().stream().collect(Collectors.groupingBy(WorkflowStepPool::getReferenceType,
+                Collectors.mapping(WorkflowStepPool::getReferenceName, Collectors.toList())))
+                .forEach((type, names) -> records.put(type, index(documents.getList(type,
+                        List.of(new FilterCriterion("name", SqlFilterOperator.IN, names)), names.size(), 0), BaobabDocument::getName)));
+
+        List<BaobabWorkflows.Task> tasks = new ArrayList<>();
+        Instant now = Instant.now();
+        for (WorkflowStepPool pool : candidates.values()) {
+            WorkflowStep step = stepsByName.get(pool.getStep());
+            WorkflowInstance instance = step == null ? null : instances.get(step.getInstance());
+            BaobabDocument record = records.getOrDefault(pool.getReferenceType(), Map.of()).get(pool.getReferenceName());
+            if (step == null || instance == null || record == null || !step.getName().equals(instance.getCurrentStep())) continue;
+            if (!access.allows(pool.getReferenceType(), BaobabRecordAccess.READ, record)) continue;
+            WorkflowSteps.Situation situation;
+            try {
+                situation = steps.situation(instance, catalog.version(instance.getWorkflow()), record, step,
+                        decisions.getOrDefault(step.getName(), List.of()), me);
+            } catch (BaobabWorkflowException broken) {
+                continue;
+            }
+            if (situation.actions().isEmpty()) continue;
+            String title = RecordTitle.of(registry.getRequired(pool.getReferenceType()), documents.toDocumentMap(pool.getReferenceType(), record));
+            tasks.add(new BaobabWorkflows.Task(pool.getReferenceType(), record.getName(), title, step.getState(), step.getRound(), step.getEnteredAt(),
+                    step.getDueAt(), step.getDueAt() != null && step.getDueAt().isBefore(now)));
+            if (tasks.size() >= wanted) break;
+        }
+        return tasks;
+    }
+
+    /** The path a record with these values would take; app conditions run on an unsaved copy and are noted if they cannot. */
+    BaobabWorkflows.Route preview(String documentType, Map<String, Object> values) {
+        WorkflowDefinition definition = catalog.forDocument(documentType).map(WorkflowCatalog.Published::definition)
+                .orElseThrow(() -> new BaobabWorkflowException(BaobabWorkflowException.Reason.NO_WORKFLOW, documentType + " has no workflow."));
+        BaobabDocument draft = documents.hydrateDocument(documentType, new GenericDocument(), values == null ? Map.of() : values);
+        List<BaobabWorkflows.RouteStep> route = new ArrayList<>();
+        WorkflowDefinition.State state = definition.first();
+        for (int guard = 0; guard < definition.states().size() + 1; guard++) {
+            String note = null;
+            String action = forward(definition, state);
+            WorkflowDefinition.State next = null;
+            if (!state.isFinal() && action != null) {
+                for (WorkflowDefinition.Transition move : definition.moves(state.name(), action)) {
+                    if (!move.conditional()) { next = definition.requireState(move.to()); break; }
+                    if (move.whenRule() != null) {
+                        try {
+                            if (catalog.condition(move.whenRule()).orElseThrow().test(draft)) { next = definition.requireState(move.to()); break; }
+                        } catch (RuntimeException cannot) {
+                            note = "Depends on the app rule \"" + move.whenRule() + "\"; shown without it.";
+                        }
+                    } else if (BaobabConditions.matches(move.when(), draft)) {
+                        next = definition.requireState(move.to());
+                        break;
+                    }
+                }
+            }
+            route.add(new BaobabWorkflows.RouteStep(state.name(), WorkflowEngine.kind(state), describe(state.approvers()), due(state.due()), note));
+            if (next == null) break;
+            state = next;
+        }
+        return new BaobabWorkflows.Route(definition.name(), route);
+    }
+
+    /** The action that moves a record forward from a state: the maker's first move, or the approvers' approval. */
+    private static String forward(WorkflowDefinition definition, WorkflowDefinition.State state) {
+        for (String action : definition.actions(state.name())) {
+            WorkflowDefinition.Decision decision = definition.decision(state.name(), action);
+            if (decision == WorkflowDefinition.Decision.MOVE || decision == WorkflowDefinition.Decision.APPROVE) return action;
+        }
+        return null;
+    }
+
+    static String describe(Gate gate) {
+        if (gate == null) return "";
+        return switch (gate) {
+            case Gate.Leaf leaf -> leaf.describe() + (leaf.scope() == null ? "" : " (" + leaf.scope() + ")");
+            case Gate.AllOf all -> all.gates().stream().map(WorkflowQueries::describe).collect(Collectors.joining(" and "));
+            case Gate.AnyOf any -> "either " + any.gates().stream().map(WorkflowQueries::describe).collect(Collectors.joining(" or "));
+        };
+    }
+
+    private static String due(Duration due) {
+        if (due == null) return null;
+        if (due.toDays() > 0 && due.toHours() % 24 == 0) return due.toDays() + "d";
+        if (due.toHours() > 0 && due.toMinutes() % 60 == 0) return due.toHours() + "h";
+        return due.toMinutes() + "m";
+    }
+
+    private static <T> Map<String, T> index(List<? extends T> rows, Function<T, String> key) {
+        Map<String, T> map = new LinkedHashMap<>();
+        for (T row : rows) map.put(key.apply(row), row);
+        return map;
+    }
+}

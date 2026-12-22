@@ -15,7 +15,8 @@ Baobab is plumbing. It gives interfaces and enforcement points; it holds no doma
 | --- | --- |
 | Create an app, structure it, depend on another app, add a library, build a release ZIP | `baobab-apps` |
 | Define or change a document, fields, naming, links, child tables, migrations | `baobab-documents` |
-| Business rules, services, hooks, `@BaobabMethod`, commands, approvals | `baobab-business-logic` |
+| Business rules, services, hooks, `@BaobabMethod`, commands | `baobab-business-logic` |
+| Approval workflows, committees, returns, My approvals | `baobab-workflows` |
 | REST API, files, `Baobab.*`, `BaobabDB`, raw SQL, filtering, performance of reads | `baobab-data-access` |
 | Sign-in, identity providers, tokens, roles, record scopes, field policies, tenants | `baobab-security` |
 | Desk forms, form layout, client scripts, `frm`, custom buttons | `baobab-forms` |

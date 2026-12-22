@@ -2,10 +2,11 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output, si
 import { AutomationService } from '../../automation/automation.service';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { BbIcon } from '@baobab/ui-angular';
+import { WorkflowService } from '../../workflow/workflow.service';
 import { BrandingService } from '../../../core/branding/branding.service';
 
 import { BaobabSystemStatus, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
-import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE, SHARED_ROUTE } from '../../../utils/constants/routes.const';
+import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE, SHARED_ROUTE, APPROVALS_ROUTE } from '../../../utils/constants/routes.const';
 import { isWorkspaceBuilder } from '../../../utils/helpers/workspace-catalog.helper';
 
 const COLLAPSED_GROUPS_KEY = 'baobab.desk.sidebar.collapsed';
@@ -43,6 +44,13 @@ export class SidebarComponent {
 
   protected readonly deskRoute = DESK_ROUTE;
   protected readonly sharedRoute = SHARED_ROUTE;
+  protected readonly approvalsRoute = APPROVALS_ROUTE;
+  private readonly workflows = inject(WorkflowService);
+  protected readonly approvals = this.workflows.count;
+
+  constructor() {
+    this.workflows.refreshCount();
+  }
   protected readonly appRoute = APP_ROUTE;
   protected readonly coreDocumentsRoute = CORE_DOCUMENTS_ROUTE;
   protected readonly devRoute = DEV_ROUTE;

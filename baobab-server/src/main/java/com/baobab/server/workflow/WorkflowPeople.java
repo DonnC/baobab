@@ -1,0 +1,170 @@
+package com.baobab.server.workflow;
+
+import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabWorkflowException;
+import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.service.GenericDocumentService;
+import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.workflow.Gate;
+import com.baobab.core.workflow.GateEvaluator;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Who belongs to an approver pool. When a step opens, each pool is remembered as the people in it then (minus the
+ * maker and anyone who approved an earlier level of the same submission), up to {@link #REMEMBERED} people; a larger
+ * role stays open and is checked when someone acts. Scopes narrow both.
+ */
+@Component
+class WorkflowPeople {
+    static final int REMEMBERED = 1000;
+    static final int MAX_RULE_PEOPLE = 200;
+
+    private final JdbcTemplate jdbc;
+    private final BaobabDB db;
+    private final GenericDocumentService documents;
+    private final WorkflowCatalog catalog;
+
+    WorkflowPeople(JdbcTemplate jdbc, BaobabDB db, GenericDocumentService documents, WorkflowCatalog catalog) {
+        this.jdbc = jdbc;
+        this.db = db;
+        this.documents = documents;
+        this.catalog = catalog;
+    }
+
+    /** The people of one leaf when a step opens: emails, or null for a role too large to remember. */
+    Set<String> remember(Gate.Leaf leaf, BaobabDocument record, Set<String> excluded) {
+        Set<String> people = switch (leaf.pool()) {
+            case ROLE -> roleMembers(leaf.value());
+            case USER -> Set.of(normal(leaf.value()));
+            case FIELD -> fieldUser(record, leaf.value()).map(Set::of).orElse(Set.of());
+            case RULE -> ruleUsers(leaf.value(), record);
+        };
+        if (people == null) return null;
+        Set<String> kept = new LinkedHashSet<>();
+        for (String person : people) if (!excluded.contains(person) && inScope(leaf, person, record)) kept.add(person);
+        return kept;
+    }
+
+    /** Whether someone may fill a leaf now: in the remembered pool (or holding the role, for an open one), in scope, not excluded. */
+    boolean member(Gate.Leaf leaf, String email, BaobabDocument record, Set<String> remembered, Set<String> excluded, Map<String, Set<String>> rolesCache) {
+        if (excluded.contains(email)) return false;
+        if (remembered != null && !remembered.contains(email)) return false;
+        if (leaf.pool() == Gate.Pool.ROLE && !rolesOf(email, rolesCache).contains(leaf.value())) return false;
+        if (remembered == null && leaf.pool() != Gate.Pool.ROLE) return false;
+        return inScope(leaf, email, record);
+    }
+
+    /** The evaluator's view of a step: remembered pools and live membership, with exclusions applied. */
+    GateEvaluator.People view(Gate gate, BaobabDocument record, List<Set<String>> remembered, Set<String> excluded) {
+        List<Gate.Leaf> leaves = gate.leaves();
+        Map<String, Set<String>> roles = new HashMap<>();
+        return new GateEvaluator.People() {
+            public boolean member(Gate.Leaf leaf, String user) {
+                return WorkflowPeople.this.member(leaf, user, record, remembered.get(index(leaf)), excluded, roles);
+            }
+
+            public Set<String> snapshot(Gate.Leaf leaf) {
+                return remembered.get(index(leaf));
+            }
+
+            private int index(Gate.Leaf leaf) {
+                for (int i = 0; i < leaves.size(); i++) if (leaves.get(i) == leaf) return i;
+                return leaves.indexOf(leaf);
+            }
+        };
+    }
+
+    /** Keys My approvals matches for someone: {@code user:email} and {@code role:Name} for each role they hold. */
+    List<String> poolKeys(String email, Iterable<String> roles) {
+        List<String> keys = new ArrayList<>();
+        keys.add("user:" + normal(email));
+        for (String role : roles) keys.add("role:" + role);
+        return keys;
+    }
+
+    /** Pool keys a leaf files its step under: a role stays one key; a single person or app rule is filed per person. */
+    List<String> keysOf(Gate.Leaf leaf, Set<String> remembered) {
+        if (leaf.pool() == Gate.Pool.ROLE) return List.of(leaf.poolKey());
+        return remembered == null ? List.of() : remembered.stream().map(person -> "user:" + person).toList();
+    }
+
+    Set<String> rolesOf(String email, Map<String, Set<String>> cache) {
+        return cache.computeIfAbsent(normal(email), key -> {
+            List<String> names = jdbc.queryForList("SELECT r.role_name FROM " + db.table(BaobabConstants.Resources.ROLE) + " r WHERE r.tenant_id = ? AND r.id IN ("
+                    + " SELECT u.primary_role FROM " + db.table(BaobabConstants.Resources.USER) + " u WHERE u.tenant_id = ? AND LOWER(u.email) = ?"
+                    + " UNION SELECT a.role FROM " + db.table(BaobabConstants.Resources.USER_ROLE_ASSIGNMENT) + " a JOIN " + db.table(BaobabConstants.Resources.USER)
+                    + " u ON u.id = a.parent_id WHERE u.tenant_id = ? AND LOWER(u.email) = ? AND a.parenttype = 'User')",
+                    String.class, tenant(), tenant(), key, tenant(), key);
+            return Set.copyOf(names);
+        });
+    }
+
+    /** Active users holding a role, or null when there are more than {@link #REMEMBERED}. */
+    private Set<String> roleMembers(String roleName) {
+        List<Object> ids = jdbc.queryForList("SELECT id FROM " + db.table(BaobabConstants.Resources.ROLE) + " WHERE tenant_id = ? AND role_name = ?",
+                Object.class, tenant(), roleName);
+        if (ids.isEmpty()) return Set.of();
+        Object roleId = ids.getFirst();
+        List<String> emails = jdbc.queryForList("SELECT email FROM " + db.table(BaobabConstants.Resources.USER) + " WHERE tenant_id = ?"
+                        + " AND (enabled IS NULL OR enabled = TRUE) AND (status IS NULL OR status <> 'Disabled')"
+                        + " AND (primary_role = ? OR id IN (SELECT parent_id FROM " + db.table(BaobabConstants.Resources.USER_ROLE_ASSIGNMENT)
+                        + " WHERE role = ? AND parenttype = 'User')) ORDER BY email",
+                String.class, tenant(), roleId, roleId);
+        if (emails.size() > REMEMBERED) return null;
+        Set<String> people = new LinkedHashSet<>();
+        emails.forEach(email -> people.add(normal(email)));
+        return people;
+    }
+
+    /** The email of the user a Link-to-User field names. */
+    Optional<String> fieldUser(BaobabDocument record, String field) {
+        Object value = record.fieldValue(field);
+        if (value == null || value.toString().isBlank()) return Optional.empty();
+        String key = value.toString().trim();
+        if (key.contains("@")) return Optional.of(normal(key));
+        return documents.getDocument(BaobabConstants.Resources.USER, key)
+                .map(user -> user.fieldValue("email")).map(Object::toString).map(WorkflowPeople::normal);
+    }
+
+    private Set<String> ruleUsers(String rule, BaobabDocument record) {
+        List<String> people;
+        try {
+            people = catalog.approvers(rule).orElseThrow().approvers(record);
+        } catch (RuntimeException failure) {
+            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, "The approver rule \"" + rule + "\" failed: " + failure.getMessage(), List.of(), failure);
+        }
+        if (people.size() > MAX_RULE_PEOPLE)
+            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, "The approver rule \"" + rule + "\" named more than " + MAX_RULE_PEOPLE + " people. Use a role.");
+        Set<String> result = new LinkedHashSet<>();
+        people.forEach(person -> result.add(normal(person)));
+        return result;
+    }
+
+    private boolean inScope(Gate.Leaf leaf, String email, BaobabDocument record) {
+        if (leaf.scope() == null) return true;
+        try {
+            return catalog.scope(leaf.scope()).orElseThrow().covers(email, record);
+        } catch (RuntimeException failure) {
+            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, "The scope \"" + leaf.scope() + "\" failed: " + failure.getMessage(), List.of(), failure);
+        }
+    }
+
+    static String normal(String email) {
+        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static String tenant() {
+        return TenantContext.requireTenantId();
+    }
+}

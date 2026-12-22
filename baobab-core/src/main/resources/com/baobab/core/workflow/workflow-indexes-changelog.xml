@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+  <changeSet id="workflow-indexes-1" author="baobab">
+    <createIndex tableName="tabWorkflowInstance" indexName="idx_workflow_instance_record" unique="true"><column name="tenant_id"/><column name="reference_type"/><column name="reference_id"/></createIndex>
+    <createIndex tableName="tabWorkflowStep" indexName="idx_workflow_step_instance"><column name="tenant_id"/><column name="instance"/><column name="entered_at"/></createIndex>
+    <createIndex tableName="tabWorkflowStepPool" indexName="idx_workflow_pool_inbox"><column name="tenant_id"/><column name="pool_key"/><column name="status"/><column name="entered_at"/></createIndex>
+    <createIndex tableName="tabWorkflowStepPool" indexName="idx_workflow_pool_step"><column name="tenant_id"/><column name="step"/></createIndex>
+    <createIndex tableName="tabWorkflowAction" indexName="idx_workflow_action_step"><column name="tenant_id"/><column name="step"/></createIndex>
+    <createIndex tableName="tabWorkflowAction" indexName="idx_workflow_action_record"><column name="tenant_id"/><column name="reference_type"/><column name="reference_id"/></createIndex>
+    <createIndex tableName="tabWorkflowAction" indexName="idx_workflow_action_key" unique="true"><column name="tenant_id"/><column name="idempotency_key"/></createIndex>
+    <createIndex tableName="tabWorkflow" indexName="idx_workflow_name_version"><column name="tenant_id"/><column name="workflow_name"/><column name="workflow_version"/></createIndex>
+  </changeSet>
+</databaseChangeLog>

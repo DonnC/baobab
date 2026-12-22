@@ -1,0 +1,106 @@
+{
+  "resource_name": "WorkflowStepPool",
+  "resource_label": "Workflow Step Pool",
+  "module": "core",
+  "table_name": "tabWorkflowStepPool",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": false,
+  "user_cannot_create": true,
+  "virtual_document": false,
+  "fields": [
+    {
+      "field_id": "workflow-step-pool-step",
+      "fieldname": "step",
+      "label": "Workflow Step",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-step-pool-instance",
+      "fieldname": "instance",
+      "label": "Workflow Instance",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-step-pool-reference-type",
+      "fieldname": "reference_type",
+      "label": "Document Type",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-step-pool-reference-name",
+      "fieldname": "reference_name",
+      "label": "Record",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-step-pool-state",
+      "fieldname": "state",
+      "label": "State",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-step-pool-pool-key",
+      "fieldname": "pool_key",
+      "label": "Approvers",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-step-pool-status",
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true,
+      "options": "Open\nDone"
+    },
+    {
+      "field_id": "workflow-step-pool-entered-at",
+      "fieldname": "entered_at",
+      "label": "Entered",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-step-pool-due-at",
+      "fieldname": "due_at",
+      "label": "Due",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ],
+  "authoring_editable": false,
+  "core_document": true
+}

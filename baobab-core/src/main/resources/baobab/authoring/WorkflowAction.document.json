@@ -70,7 +70,6 @@
               "fieldname": "next_state",
               "fieldtype": "Data",
               "label": "Next State",
-              "mandatory": true,
               "in_list_view": true
             },
             {
@@ -79,6 +78,57 @@
               "fieldtype": "Data",
               "label": "Completed By",
               "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-action-reference-name",
+              "fieldname": "reference_name",
+              "fieldtype": "Data",
+              "label": "Record",
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-action-step",
+              "fieldname": "step",
+              "fieldtype": "Data",
+              "label": "Workflow Step"
+            },
+            {
+              "id": "workflow-action-round",
+              "fieldname": "round",
+              "fieldtype": "Int",
+              "label": "Round"
+            },
+            {
+              "id": "workflow-action-revision",
+              "fieldname": "revision",
+              "fieldtype": "Int",
+              "label": "Revision"
+            },
+            {
+              "id": "workflow-action-decision",
+              "fieldname": "decision",
+              "fieldtype": "Data",
+              "label": "Decision",
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-action-reason",
+              "fieldname": "reason",
+              "fieldtype": "Text",
+              "label": "Reason"
+            },
+            {
+              "id": "workflow-action-idempotency-key",
+              "fieldname": "idempotency_key",
+              "fieldtype": "Data",
+              "label": "Request Key"
+            },
+            {
+              "id": "workflow-action-acted-at",
+              "fieldname": "acted_at",
+              "fieldtype": "Datetime",
+              "label": "Acted At",
               "in_list_view": true
             }
           ]

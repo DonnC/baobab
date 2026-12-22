@@ -1,0 +1,103 @@
+{
+  "name": "Workflow",
+  "module": "core",
+  "description": "Approval workflows: one published version per row",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Workflow",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabWorkflow",
+    "autoname": "UUID",
+    "user_cannot_create": true
+  },
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "workflow-workflow-name",
+              "fieldname": "workflow_name",
+              "fieldtype": "Data",
+              "label": "Workflow",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-document-type",
+              "fieldname": "document_type",
+              "fieldtype": "Data",
+              "label": "Document Type",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-app",
+              "fieldname": "app",
+              "fieldtype": "Data",
+              "label": "App",
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-workflow-version",
+              "fieldname": "workflow_version",
+              "fieldtype": "Int",
+              "label": "Version",
+              "mandatory": true,
+              "in_list_view": true
+            }
+          ]
+        },
+        {
+          "id": "generated_right",
+          "fields": [
+            {
+              "id": "workflow-status",
+              "fieldname": "status",
+              "fieldtype": "Select",
+              "label": "Status",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "options": "Published\nRetired"
+            },
+            {
+              "id": "workflow-checksum",
+              "fieldname": "checksum",
+              "fieldtype": "Data",
+              "label": "Checksum",
+              "mandatory": true
+            },
+            {
+              "id": "workflow-description",
+              "fieldname": "description",
+              "fieldtype": "Data",
+              "label": "Description"
+            },
+            {
+              "id": "workflow-definition",
+              "fieldname": "definition",
+              "fieldtype": "Code",
+              "label": "Definition",
+              "mandatory": true,
+              "options": "JSON"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

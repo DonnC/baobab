@@ -1,0 +1,96 @@
+{
+  "resource_name": "Workflow",
+  "resource_label": "Workflow",
+  "module": "core",
+  "table_name": "tabWorkflow",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": false,
+  "user_cannot_create": true,
+  "virtual_document": false,
+  "fields": [
+    {
+      "field_id": "workflow-workflow-name",
+      "fieldname": "workflow_name",
+      "label": "Workflow",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-document-type",
+      "fieldname": "document_type",
+      "label": "Document Type",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-app",
+      "fieldname": "app",
+      "label": "App",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-workflow-version",
+      "fieldname": "workflow_version",
+      "label": "Version",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-status",
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true,
+      "options": "Published\nRetired"
+    },
+    {
+      "field_id": "workflow-checksum",
+      "fieldname": "checksum",
+      "label": "Checksum",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-description",
+      "fieldname": "description",
+      "label": "Description",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-definition",
+      "fieldname": "definition",
+      "label": "Definition",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ],
+  "authoring_editable": false,
+  "core_document": true
+}

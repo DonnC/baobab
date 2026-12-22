@@ -50,6 +50,8 @@ import { mergeRuntimeMetadataWithDocumentChoices } from '../../utils/helpers/doc
 import { BAOBAB_ATTACHMENT_DRAFT_ID_FIELD } from '../../utils/constants/baobab-media.const';
 import { DOCSTATUS_CANCELLED, DOCSTATUS_SUBMITTED } from '../../utils/constants/docstatus.const';
 import { registerUserApiFormButtons } from '../users/user-api-form-buttons';
+import { askReason, registerWorkflowButtons, showJourney } from '../workflow/workflow-form';
+import { WorkflowAction, WorkflowService, WorkflowStatus } from '../workflow/workflow.service';
 import { promptNotify } from '../notifications/notification-form-options';
 import { AssistantRecordPanelComponent } from '../assistant/assistant-record-panel.component';
 import { AI_SETTINGS_DOCUMENT_TYPE, AssistantService } from '../assistant/assistant.service';
@@ -194,6 +196,9 @@ export class DocumentViewComponent {
   private readonly nativeForm = signal<VfFormContext | null>(null, {equal: () => false});
   protected formReady(frm: VfFormContext): void { this.nativeForm.set(frm); }
   private readonly assistant = inject(AssistantService);
+  private readonly workflows = inject(WorkflowService);
+  private workflowButtons = new Set<string>();
+  private workflowStatus: WorkflowStatus | null = null;
   /** The record chat panel beside the form, opened from the Assistant button next to Activity. */
   protected readonly assistantOpen = signal(false);
   /** `?assistant=<conversation>` opens the record chat on that conversation, as links from the Assistant page do. */
@@ -214,6 +219,36 @@ export class DocumentViewComponent {
     const frm = this.nativeForm();
     if (!frm || this.readonly()) return;
     frm.set_value(values);
+  }
+
+  /** Status, buttons and intro for a record in a workflow; only asked for when its document has one. */
+  private async loadWorkflow(frm: VfFormContext, type: string, name: string): Promise<void> {
+    const status = await firstValueFrom(this.workflows.status(type, name)).catch(() => null);
+    this.workflowStatus = status;
+    this.workflowButtons = registerWorkflowButtons(frm, status, this.workflowButtons,
+      action => this.runWorkflowAction(frm, type, name, action),
+      async () => {
+        const journey = await firstValueFrom(this.workflows.journey(type, name)).catch(() => null);
+        if (journey) await showJourney(frm, journey);
+      });
+  }
+
+  private async runWorkflowAction(frm: VfFormContext, type: string, name: string, action: WorkflowAction): Promise<void> {
+    if (this.hasUnsavedChanges()) {
+      this.overlay.showInfo('Save first', `Save your changes before you ${action.action.toLowerCase()}.`);
+      return;
+    }
+    const reason = await askReason(frm, action);
+    if (reason === undefined) return;
+    try {
+      const result = await firstValueFrom(this.workflows.act(type, name, action.action, reason, this.workflowStatus?.step ?? null));
+      if (!result.moved) this.overlay.showInfo(action.action, `Counted. ${result.state} still needs more approvals.`);
+    } catch {
+      return; // The request interceptor already said why.
+    } finally {
+      this.workflows.refreshCount();
+    }
+    this.reload$.next();
   }
 
   private async runUserCredentialCommand(action: 'generate' | 'revoke'): Promise<void> {
@@ -474,6 +509,15 @@ export class DocumentViewComponent {
       if (!frm || current?.documentType !== 'User') return;
       untracked(() => registerUserApiFormButtons(frm, allowed && frm.get_value('email') === email, enabled,
         () => this.runUserCredentialCommand('generate'), () => this.runUserCredentialCommand('revoke')));
+    });
+    effect(() => {
+      const frm = this.nativeForm();
+      const current = this.vm();
+      if (!frm || !current) return;
+      const name = current.documentName;
+      const governed = !!current.metadata?.['workflow'] && !!name;
+      untracked(() => governed ? void this.loadWorkflow(frm, current.documentType, name!)
+        : (this.workflowButtons = registerWorkflowButtons(frm, null, this.workflowButtons, async () => undefined, async () => undefined)));
     });
     void firstValueFrom(this.schemaCache.getNotificationAccess())
       .then(options => this.notifyAccess.set({ send: !!options.can_send, external: !!options.can_send_external }))

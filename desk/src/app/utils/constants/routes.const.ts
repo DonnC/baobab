@@ -12,6 +12,7 @@ export const TIMELINE_ROUTE = 'timeline';
 export const ASSISTANT_ROUTE = 'assistant';
 export const DEFAULT_DOCUMENT_VIEW_DATA_KEY = 'defaultDocumentView';
 export const SHARED_ROUTE = 'shared';
+export const APPROVALS_ROUTE = 'approvals';
 export const NEW_DOCUMENT_KEY = 'new';
 export const DEV_MODE_QUERY_PARAM = 'mode';
 export const DEV_MODE_VALUE = 'dev';

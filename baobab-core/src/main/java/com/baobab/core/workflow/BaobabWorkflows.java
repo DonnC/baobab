@@ -1,0 +1,130 @@
+package com.baobab.core.workflow;
+
+import com.baobab.core.document.BaobabDocument;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Approval workflows from app code: {@code Baobab.workflow().act(loan, "Approve", Act.reason("Within limit"))}. Desk,
+ * REST, portals and the assistant use the same service, as the signed-in user, with the same checks.
+ *
+ * <p>A record gets its workflow when it is created, if its document has one. {@link #act} is the only way its state
+ * changes; a normal save cannot change the state field, or business fields while the record is in review.</p>
+ */
+public interface BaobabWorkflows {
+
+    /** Where the record is and what the current user may do, or empty when it has no workflow. */
+    Optional<Status> status(String documentType, String name);
+
+    /** Takes an action. Approvals are counted and move the record once the state's approvers are met. */
+    Result act(String documentType, String name, String action, Act act);
+
+    /** History by round, newest first, 50 steps a page; only for people who may read the record. */
+    Journey journey(String documentType, String name, int page);
+
+    /** The path a record with these values would take, and who would approve each level. Changes nothing. */
+    Route preview(String documentType, Map<String, Object> values);
+
+    /** What is waiting for the current user, oldest due first. */
+    List<Task> pending(Pending query);
+
+    long pendingCount();
+
+    /** The same action on up to 100 records of one type, each on its own; one result each. */
+    List<Result> actMany(String documentType, List<String> names, String action, Act act);
+
+    /** The published workflow of a document type. */
+    Optional<WorkflowDefinition> definition(String documentType);
+
+    /** Problems a workflow file has; empty when it would publish. */
+    List<String> validate(JsonNode file);
+
+    default Optional<Status> status(BaobabDocument record) {
+        return status(record.getResourceType(), record.getName());
+    }
+
+    default Result act(BaobabDocument record, String action, Act act) {
+        return act(record.getResourceType(), record.getName(), action, act);
+    }
+
+    /**
+     * How an action is taken. {@code expectedStep} refuses the action if someone moved the record first; {@code key}
+     * makes a repeated request return the first result instead of acting twice.
+     */
+    record Act(@Nullable String reason, @Nullable String expectedStep, @Nullable String key) {
+        public static Act none() {
+            return new Act(null, null, null);
+        }
+
+        public static Act reason(String reason) {
+            return new Act(reason, null, null);
+        }
+
+        public Act expecting(String step) {
+            return new Act(reason, step, key);
+        }
+
+        public Act key(String key) {
+            return new Act(reason, expectedStep, key);
+        }
+    }
+
+    /** One requirement still to meet: "2 of Credit Committee, 1 done". */
+    record Needed(String who, int need, int done) {}
+
+    /** An action the current user may take now. {@code decision} is approve, reject, return or move. */
+    record Action(String action, String decision, boolean reason, String help) {}
+
+    /**
+     * {@code myPart}: {@code maker}, {@code approver}, {@code decided}, {@code viewer}. {@code returned} holds the reason
+     * and who returned it, while the record is back with its maker.
+     */
+    record Status(String workflow, int version, String state, String kind, int round, int revision, @Nullable String step,
+            @Nullable Instant since, @Nullable Instant due, String status, @Nullable String outcome, String help,
+            List<Needed> needed, @JsonProperty("my_part") String myPart, @Nullable String why, List<Action> actions, @Nullable Returned returned) {}
+
+    record Returned(String by, String reason, String from) {}
+
+    /** {@code moved} is false when the action was counted but the state's approvers are not met yet. */
+    record Result(@JsonProperty("document_type") String documentType, String name, String action, boolean ok, boolean moved, String state,
+            @Nullable String error, @Nullable String message) {}
+
+    record Decision(String by, String action, String decision, @Nullable String reason, Instant at) {}
+
+    record Step(String step, String state, int round, int revision, String status, @Nullable String outcome,
+            Instant entered, @Nullable Instant closed, List<Decision> decisions) {}
+
+    record Journey(List<Step> steps, boolean more) {}
+
+    record RouteStep(String state, String kind, String approvers, @Nullable String due, @Nullable String note) {}
+
+    record Route(String workflow, List<RouteStep> steps) {}
+
+    record Task(@JsonProperty("document_type") String documentType, String name, String title, String state, int round, Instant entered, @Nullable Instant due,
+            boolean overdue) {}
+
+    /** A page of My approvals, optionally for one document type or only what is overdue. Limit 1 to 100. */
+    record Pending(@Nullable String documentType, boolean overdueOnly, int limit, int offset) {
+        public static Pending mine() {
+            return new Pending(null, false, 50, 0);
+        }
+
+        public Pending of(String documentType) {
+            return new Pending(documentType, overdueOnly, limit, offset);
+        }
+
+        public Pending overdue() {
+            return new Pending(documentType, true, limit, offset);
+        }
+
+        public Pending page(int limit, int offset) {
+            return new Pending(documentType, overdueOnly, limit, offset);
+        }
+    }
+}

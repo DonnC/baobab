@@ -1,0 +1,197 @@
+---
+title: Workflows and approvals
+description: Route a document through approvals, returns and rejections, with committees, conditions and a full journey.
+---
+
+A workflow moves a record through states, such as Draft, Manager Approval, Committee and Approved. People act on it with
+buttons, such as Approve, Return for corrections or Reject. An app ships each workflow as a file. The server checks it at
+start, records every decision, and shows the same buttons in Desk, over REST, in portals and to the assistant.
+
+## Workflows in plain words
+
+- **A state** is where a request is now. Each state is one of four kinds:
+  - **draft**: the maker fills it in;
+  - **review**: approvers decide;
+  - **corrections**: the maker fixes what reviewers asked for;
+  - **final**: the request is finished, such as Approved or Rejected.
+- **An action** moves a request from one state to another. A review state moves on only when enough of its approvers
+  agree; until then each approval is counted.
+- **Approvers** are roles or people. A committee is a role. A state can ask for one person, a number such as 2 of the
+  committee, everyone in a role, or a share such as 51%.
+- **A veto.** By default one rejection in a review state ends it. A state can instead count rejections, so it fails only
+  when approval can no longer be reached.
+- **A return** sends a request back:
+  - for a question, then straight back to whoever asked (`back_to_returner`);
+  - or for corrections, after which it walks the levels again (`restart`).
+- **A round** starts with each return; **a revision** starts with each resubmission after corrections. Old approvals stay
+  in the journey; new ones are collected for the new revision.
+- **The maker** is whoever created the record. The maker never approves their own request, and one person never
+  approves two levels of the same revision.
+- **Locked fields.** In review and final states, a record's fields cannot be edited, except fields a state lists as
+  `editable`. To change anything else, a reviewer returns it for corrections.
+
+## A workflow file
+
+Put the file in your app at `src/main/resources/baobab/workflows/<name>.workflow.json`. This one ships with the Task app:
+
+```json
+{
+  "workflow": "Timesheet Approval",
+  "document": "Timesheet",
+  "description": "A project lead approves logged hours before they count.",
+  "material_fields": ["hours", "log_date", "task"],
+  "states": [
+    { "name": "Draft", "kind": "draft", "editable_by": "maker", "help": "Log your hours, then Submit." },
+    { "name": "Lead Approval", "kind": "review", "due": "3d", "approvers": { "role": "Project Lead" },
+      "editable": ["notes"], "help": "A project lead checks the hours against the task." },
+    { "name": "Corrections", "kind": "corrections", "editable_by": "maker", "help": "Make the changes asked for, then Resubmit." },
+    { "name": "Approved", "kind": "final" },
+    { "name": "Rejected", "kind": "final" }
+  ],
+  "transitions": [
+    { "from": "Draft", "action": "Submit", "to": "Lead Approval" },
+    { "from": "Lead Approval", "action": "Approve", "to": "Approved" },
+    { "from": "Lead Approval", "action": "Return for corrections", "to": "Corrections", "reason": true },
+    { "from": "Corrections", "action": "Resubmit", "to": "Lead Approval", "then": "restart" },
+    { "from": "Lead Approval", "action": "Reject", "to": "Rejected", "reason": true }
+  ]
+}
+```
+
+The document needs a field for the state, `workflow_state` by default. Add it in the form builder, or with
+`baobab document export` and `baobab document import`, as a read-only Data field. The workflow sets it; a normal save
+that tries to change it is refused.
+
+### Top-level keys
+
+| Key | Meaning |
+| --- | --- |
+| `workflow` | The workflow's name. |
+| `document` | The document type it governs. One workflow per document type. |
+| `description` | One line, shown to people and the assistant. |
+| `applies_when` | Conditions a new record must meet to start the workflow, such as `[["amount", ">", 0]]`. |
+| `material_fields` | Fields whose change counts as a material change, so a `back_to_returner` return walks the levels again. |
+| `state_field` | The field holding the state. Default `workflow_state`. |
+| `visibility` | `participants` (default): a step's approvers get read access to the record while it waits for them. `everyone_in_workflow`: everyone who may act in any state does. |
+
+### States
+
+| Key | Meaning |
+| --- | --- |
+| `name` | Shown on the record and in My approvals. |
+| `kind` | `draft`, `review`, `corrections` or `final`. The first state must be a draft. |
+| `approvers` | Who decides in a review state. See below. |
+| `editable` | Fields reviewers may still change in this state. |
+| `editable_by` | `maker` for draft and corrections states. |
+| `due` | How long the state should take, such as `4h` or `3d`. Shown as a due date. |
+| `help` | One line telling people what happens here. |
+| `outcome` | For a final state: `approved` or `rejected`. Names containing reject, decline or cancel default to `rejected`. |
+
+### Approvers
+
+One rule, or several combined with `all_of` and `any_of`:
+
+```json
+{ "all_of": [ { "role": "Credit Committee", "need": 2 }, { "role": "Risk Officer" } ] }
+```
+
+| Key | Meaning |
+| --- | --- |
+| `role` | Members of a role. Write a committee or group as a role. |
+| `user` | One person, by email. |
+| `field` | The person named in a field of the record, such as `"field": "line_manager"`. |
+| `rule` | A named Java rule in your app that lists approvers (`WorkflowApprovers`), for branch or authority limits. |
+| `need` | `1` (default), a number such as `2`, `"all"`, or a share such as `"51%"`. With `"all"` and shares, members are counted when the state starts. |
+| `reject_at` | How many rejections end the state. `1` by default (a veto); `"none"` counts rejections, so the state fails only when approval can no longer be reached. |
+| `scope` | A named Java rule (`WorkflowScope`) that says whether an approver covers this record, such as the same branch. |
+
+Someone in two roles of the same rule counts once.
+
+### Transitions
+
+| Key | Meaning |
+| --- | --- |
+| `from` | A state, or a list of states. |
+| `action` | The button. Several transitions may share an action; the first whose `when` matches is taken, and the last must have no `when`. |
+| `to` | The next state. |
+| `when` | Conditions on the record, in the same `[field, op, value]` form as list filters. Operators: `= != > >= < <= like in is`. |
+| `then` | For returns: `back_to_returner` or `restart`. |
+| `reason` | `true` to make the person give a reason. |
+| `check` | A named Java check (`WorkflowCheck`) that may refuse the move, such as "the application is complete". |
+| `by` | `maker` for moves only the maker makes, such as Submit and Resubmit. |
+| `help` | What happens when the button is used, shown before acting. |
+
+The server refuses to start when a workflow file is wrong, and lists every problem at once, so a broken route never
+reaches users. `POST /api/workflow/definitions/validate` checks a file without installing it.
+
+### Java rules
+
+Named rules are Spring beans in your app:
+
+```java
+@Component
+class SameBranch implements WorkflowScope {
+    public String name() { return "same-branch"; }
+    public boolean covers(String email, BaobabDocument record) {
+        return branches.of(email).contains(String.valueOf(record.fieldValue("branch")));
+    }
+}
+```
+
+`WorkflowCondition`, `WorkflowApprovers`, `WorkflowScope` and `WorkflowCheck` are in `com.baobab.core.workflow`.
+`WorkflowApprovers` may return at most 200 people.
+
+## In Desk
+
+- A record in a workflow shows its state above the form: who it is waiting for ("Project Lead 0 of 1"), its due date,
+  and why you can or cannot act ("You submitted this request").
+- Buttons appear only for actions you may take now. An action that needs a reason asks for it first.
+- **Journey** lists each round and step, who decided, their reason and when.
+- **My approvals** in the sidebar lists records waiting for you, oldest first, with a count. Select several records of
+  one document type to approve them together.
+- Unsaved changes must be saved before acting; an action saves on the server by itself.
+
+## In Java
+
+```java
+BaobabWorkflows wf = Baobab.workflow();
+wf.status("Timesheet", name);                          // where it is, who is needed, what I may do
+wf.act("Timesheet", name, "Approve", Act.none());      // the only way the state changes
+wf.journey("Timesheet", name, 0);                      // rounds, steps and decisions, 50 per page
+wf.preview("Timesheet", Map.of("hours", 12));          // the route a record would take, touching nothing
+wf.pending(Pending.mine());                            // My approvals
+wf.actMany("Timesheet", names, "Approve", Act.none()); // up to 100
+```
+
+`act` runs in one transaction. If two people act at once, the second is told the request moved on. An
+`Idempotency-Key` makes a repeated request count once. Hooks can listen to `WORKFLOW_TRANSITION` (before a move; it may
+refuse) and `WORKFLOW_TRANSITIONED` (after).
+
+## Over REST
+
+| Method and path | Does |
+| --- | --- |
+| `GET /api/workflow/{document}/{name}` | Status and your actions. 204 when the document has no workflow. |
+| `POST /api/workflow/{document}/{name}/actions` | `{"action": "Approve", "reason": null, "expected_step": "<step>"}`. Send `Idempotency-Key`. |
+| `GET /api/workflow/{document}/{name}/journey?page=0` | The journey. |
+| `POST /api/workflow/{document}/preview` | Field values in, the route out. |
+| `GET /api/workflow/pending?document=&overdue=&limit=&offset=` | My approvals. |
+| `GET /api/workflow/pending/count` | The count for a badge. |
+| `POST /api/workflow/actions` | Approve many: `{"document_type", "names", "action", "reason"}`, up to 100. |
+| `GET /api/workflow/definitions/{document}` | The workflow file, for people who may read the document. |
+| `POST /api/workflow/definitions/validate` | Checks a file and lists its problems. |
+
+Errors use codes `BB-70` to `BB-74`; see [error codes](document-api.mdx#error-codes).
+
+## The assistant
+
+The assistant can explain a document's workflow, say where a record is and why, show the route a request would take,
+list your approvals, and act for you after you confirm. It sees only what you may see, and its decisions are recorded
+as yours.
+
+## Limits
+
+- One workflow per document type. Records created before a workflow was added stay outside it.
+- My approvals reads at most 500 waiting steps per request before paging; approve-many takes up to 100 records.
+- A role with more than 1,000 members cannot be counted with `"all"` or a share.
+- `due` is shown and stored; reminders and escalation when it passes are not built yet.

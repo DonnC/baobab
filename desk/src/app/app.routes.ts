@@ -13,7 +13,7 @@ import {
   DEV_ROUTE,
   LOGIN_ROUTE,
   MODULE_ROUTE,
-  SHARED_ROUTE,
+  SHARED_ROUTE, APPROVALS_ROUTE,
   SIGNUP_ROUTE,
   CHANGE_PASSWORD_ROUTE
 } from './utils/constants/routes.const';
@@ -47,6 +47,7 @@ export const routes: Routes = [
       { path: 'automation', loadComponent: () => import('./features/automation/automation.component').then(m => m.AutomationComponent) },
       { path: '', pathMatch: 'full', redirectTo: DEV_ROUTE },
       { path: DEV_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.DESK_HOME_ROUTES) },
+      { path: APPROVALS_ROUTE, loadComponent: () => import('./features/workflow/my-approvals.component').then(m => m.MyApprovalsComponent) },
       { path: SHARED_ROUTE, loadComponent: () => import('./features/sharing/shared-with-me.component').then(m => m.SharedWithMeComponent) },
       { path: CORE_DOCUMENTS_ROUTE, loadComponent: () => import('./features/core-documents/core-documents.component').then(m => m.CoreDocumentsComponent) },
       { path: `${CORE_DOCUMENTS_ROUTE}/:documentType`, data: { [DEFAULT_DOCUMENT_VIEW_DATA_KEY]: true }, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },

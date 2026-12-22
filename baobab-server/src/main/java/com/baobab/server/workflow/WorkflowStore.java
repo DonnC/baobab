@@ -1,0 +1,155 @@
+package com.baobab.server.workflow;
+
+import com.baobab.core.document.WorkflowAction;
+import com.baobab.core.document.WorkflowInstance;
+import com.baobab.core.document.WorkflowStep;
+import com.baobab.core.document.WorkflowStepPool;
+import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.ListOrder;
+import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.service.WorkflowActionService;
+import com.baobab.core.service.WorkflowInstanceService;
+import com.baobab.core.service.WorkflowStepPoolService;
+import com.baobab.core.service.WorkflowStepService;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
+import static com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW_ACTION;
+import static com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW_INSTANCE;
+import static com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW_STEP;
+import static com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW_STEP_POOL;
+
+/** Reads and writes the workflow records. Only the workflow engine calls it; Desk and REST see them read-only. */
+@Component
+class WorkflowStore {
+    private final WorkflowInstanceService instances;
+    private final WorkflowStepService steps;
+    private final WorkflowStepPoolService pools;
+    private final WorkflowActionService actions;
+    private final JdbcTemplate jdbc;
+    private final BaobabDB db;
+
+    WorkflowStore(WorkflowInstanceService instances, WorkflowStepService steps, WorkflowStepPoolService pools,
+            WorkflowActionService actions, JdbcTemplate jdbc, BaobabDB db) {
+        this.instances = instances;
+        this.steps = steps;
+        this.pools = pools;
+        this.actions = actions;
+        this.jdbc = jdbc;
+        this.db = db;
+    }
+
+    Optional<WorkflowInstance> instance(String documentType, String recordId) {
+        return instances.getList(WORKFLOW_INSTANCE, List.of(
+                new FilterCriterion(WorkflowInstance.REFERENCE_TYPE, SqlFilterOperator.EQ, documentType),
+                new FilterCriterion(WorkflowInstance.REFERENCE_ID, SqlFilterOperator.EQ, recordId)), 1, 0).stream().findFirst();
+    }
+
+    List<WorkflowInstance> instances(Collection<String> names) {
+        return names.isEmpty() ? List.of() : instances.getList(WORKFLOW_INSTANCE,
+                List.of(new FilterCriterion("name", SqlFilterOperator.IN, List.copyOf(names))), names.size(), 0);
+    }
+
+    /** Holds the instance's row until the transaction ends, so two people acting at once take turns. */
+    void lock(WorkflowInstance instance) {
+        jdbc.queryForList("SELECT id FROM " + db.table(WORKFLOW_INSTANCE) + " WHERE tenant_id = ? AND id = ? FOR UPDATE",
+                TenantContext.requireTenantId(), instance.getId());
+    }
+
+    /** The instance as stored now, read after taking the lock. */
+    WorkflowInstance reload(WorkflowInstance instance) {
+        return instances.findById(instance.getId()).orElse(instance);
+    }
+
+    WorkflowInstance insert(WorkflowInstance instance) {
+        instance.setResourceType(WORKFLOW_INSTANCE);
+        return instances.insert(WORKFLOW_INSTANCE, instance);
+    }
+
+    WorkflowInstance save(WorkflowInstance instance) {
+        return instances.save(instance);
+    }
+
+    Optional<WorkflowStep> step(String name) {
+        return name == null ? Optional.empty() : steps.getDocument(WORKFLOW_STEP, name);
+    }
+
+    List<WorkflowStep> steps(Collection<String> names) {
+        return names.isEmpty() ? List.of() : steps.getList(WORKFLOW_STEP,
+                List.of(new FilterCriterion("name", SqlFilterOperator.IN, List.copyOf(names))), names.size(), 0);
+    }
+
+    /** Steps of one instance, newest first. */
+    List<WorkflowStep> steps(String instance, int limit, int offset) {
+        return steps.getList(WORKFLOW_STEP, List.of(new FilterCriterion(WorkflowStep.INSTANCE, SqlFilterOperator.EQ, instance)),
+                ListOrder.descending("entered_at"), limit, offset);
+    }
+
+    WorkflowStep insert(WorkflowStep step) {
+        step.setResourceType(WORKFLOW_STEP);
+        return steps.insert(WORKFLOW_STEP, step);
+    }
+
+    WorkflowStep save(WorkflowStep step) {
+        return steps.save(step);
+    }
+
+    void insert(WorkflowStepPool pool) {
+        pool.setResourceType(WORKFLOW_STEP_POOL);
+        pools.insert(WORKFLOW_STEP_POOL, pool);
+    }
+
+    /** Takes a step off My approvals once it closes. */
+    void closePools(String step) {
+        jdbc.update("UPDATE " + db.table(WORKFLOW_STEP_POOL) + " SET status = ?, modified_at = ? WHERE tenant_id = ? AND step = ?",
+                WorkflowStep.DONE, java.sql.Timestamp.from(Instant.now()), TenantContext.requireTenantId(), step);
+    }
+
+    /** Open pool rows for the given keys, oldest first; a page of candidates for My approvals. */
+    List<WorkflowStepPool> openPools(Collection<String> keys, String documentType, boolean overdueOnly, int limit, int offset) {
+        List<FilterCriterion> filters = new java.util.ArrayList<>(List.of(
+                new FilterCriterion(WorkflowStepPool.STATUS, SqlFilterOperator.EQ, WorkflowStep.OPEN),
+                new FilterCriterion(WorkflowStepPool.POOL_KEY, SqlFilterOperator.IN, List.copyOf(keys))));
+        if (documentType != null && !documentType.isBlank()) filters.add(new FilterCriterion("reference_type", SqlFilterOperator.EQ, documentType));
+        if (overdueOnly) filters.add(new FilterCriterion("due_at", SqlFilterOperator.LT, Instant.now()));
+        return pools.getList(WORKFLOW_STEP_POOL, filters, ListOrder.ascending(WorkflowStepPool.ENTERED_AT), limit, offset);
+    }
+
+    List<WorkflowAction> decisions(String step) {
+        return actions.getList(WORKFLOW_ACTION, List.of(new FilterCriterion(WorkflowAction.STEP, SqlFilterOperator.EQ, step)),
+                ListOrder.ascending("acted_at"), 500, 0);
+    }
+
+    List<WorkflowAction> decisions(Collection<String> steps) {
+        return steps.isEmpty() ? List.of() : actions.getList(WORKFLOW_ACTION,
+                List.of(new FilterCriterion(WorkflowAction.STEP, SqlFilterOperator.IN, List.copyOf(steps))), ListOrder.ascending("acted_at"), 5000, 0);
+    }
+
+    /** Every decision on one record, oldest first; bounded. */
+    List<WorkflowAction> history(String documentType, String recordId) {
+        return actions.getList(WORKFLOW_ACTION, List.of(
+                new FilterCriterion(WorkflowAction.REFERENCE_TYPE, SqlFilterOperator.EQ, documentType),
+                new FilterCriterion(WorkflowAction.REFERENCE_ID, SqlFilterOperator.EQ, recordId)), ListOrder.ascending("acted_at"), 2000, 0);
+    }
+
+    Optional<WorkflowAction> byKey(String key) {
+        return actions.getList(WORKFLOW_ACTION, List.of(new FilterCriterion(WorkflowAction.IDEMPOTENCY_KEY, SqlFilterOperator.EQ, key)), 1, 0)
+                .stream().findFirst();
+    }
+
+    WorkflowAction insert(WorkflowAction action) {
+        action.setResourceType(WORKFLOW_ACTION);
+        return actions.insert(WORKFLOW_ACTION, action);
+    }
+
+    WorkflowAction save(WorkflowAction action) {
+        return actions.save(action);
+    }
+}

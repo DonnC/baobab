@@ -1,0 +1,68 @@
+---
+name: baobab-workflows
+description: Build and explain Baobab approval workflows. Use when adding a workflow file to an app, routing a document through review, committees (2 of 5, all of a role, a share), vetoes, returns for corrections or questions, conditions on amounts, branch or authority rules, My approvals, Baobab.workflow(), /api/workflow, or when explaining to someone how a request gets approved and why it is waiting.
+---
+
+# Baobab workflows
+
+Full reference: [docs/build/workflows.mdx](../../../docs/build/workflows.mdx). A workflow is a file in the app; the
+framework checks it, runs it and records every decision. Do not build approval stages, counters or status fields by hand.
+
+## Add one
+
+1. Give the document a read-only Data field `workflow_state` (form builder, or `baobab document export` then
+   `baobab document import`).
+2. Write `src/main/resources/baobab/workflows/<name>.workflow.json`: `workflow`, `document`, `states`, `transitions`.
+3. Make each approving committee a role in the app's `baobab/roles/`. Approvers need no extra permission: while a step
+   waits for them, the record is shared with them.
+4. `baobab up`. The server refuses to start and lists every problem when the file is wrong;
+   `POST /api/workflow/definitions/validate` checks a file without starting.
+
+## Shape
+
+```json
+{ "workflow": "Loan Approval", "document": "LoanApplication", "material_fields": ["amount"],
+  "states": [
+    { "name": "Draft", "kind": "draft", "editable_by": "maker" },
+    { "name": "Credit Committee", "kind": "review", "due": "5d",
+      "approvers": { "all_of": [ { "role": "Credit Committee", "need": 2 }, { "role": "Risk Officer" } ] } },
+    { "name": "Corrections", "kind": "corrections", "editable_by": "maker" },
+    { "name": "Approved", "kind": "final" }, { "name": "Rejected", "kind": "final" } ],
+  "transitions": [
+    { "from": "Draft", "action": "Submit", "to": "Credit Committee" },
+    { "from": "Credit Committee", "action": "Approve", "to": "Board", "when": [["amount", ">", 1000000]] },
+    { "from": "Credit Committee", "action": "Approve", "to": "Approved" },
+    { "from": "Credit Committee", "action": "Return for corrections", "to": "Corrections", "reason": true },
+    { "from": "Corrections", "action": "Resubmit", "to": "Credit Committee", "then": "restart" },
+    { "from": "Credit Committee", "action": "Reject", "to": "Rejected", "reason": true } ] }
+```
+
+- Kinds: `draft`, `review`, `corrections`, `final`. The first state is a draft.
+- Approver rules: `role`, `user`, `field`, `rule` (Java `WorkflowApprovers`), with `need` (`2`, `"all"`, `"51%"`),
+  `reject_at` (`1` veto by default, or `"none"`), `scope` (Java `WorkflowScope`), combined with `all_of` / `any_of`.
+  There is no `group` key: a group is a role.
+- Several transitions may share an action; the first matching `when` wins and the last has no `when`.
+- Returns: `then: "back_to_returner"` (question, comes straight back unless a material field changed) or
+  `then: "restart"` (walk every level again).
+- Fixed rules: the maker never approves; one person never approves two levels of a revision; review and final states
+  lock fields except `editable`; a normal save cannot change `workflow_state`; a draft-only record may be deleted.
+
+## Code and REST
+
+`Baobab.workflow()` is `BaobabWorkflows`: `status`, `act`, `journey`, `preview`, `pending`, `pendingCount`, `actMany`
+(100 at most), `definition`, `validate`. REST under `/api/workflow` mirrors it. `act` is the only way the state changes;
+send `expected_step` and an `Idempotency-Key`. Hooks: `HookEvent.WORKFLOW_TRANSITION` (sync, may refuse) and
+`WORKFLOW_TRANSITIONED`. Errors `BB-70` (not yours), `BB-71` (moved on), `BB-72` (refused), `BB-73` (locked),
+`BB-74` (set up wrongly).
+
+## Explaining a workflow to people
+
+Answer in plain words from the file and the record, never from guesses: which levels exist, who approves each and how
+many, what amount or field changes the route, what a return does, and why a record waits ("Credit Committee: 1 of 2
+approved, waiting 3 days; Risk Officer not yet"). Use `workflowRecord` for one record and `workflowPreview` for "who
+would approve X". Name people only when the reader may see them.
+
+## Limits
+
+One workflow per document type; records made before it was added stay outside it. My approvals scans at most 500
+waiting steps per request. `"all"` and shares refuse roles above 1,000 members. `due` is shown, not yet enforced.

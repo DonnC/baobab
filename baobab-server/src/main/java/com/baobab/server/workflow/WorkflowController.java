@@ -1,0 +1,89 @@
+package com.baobab.server.workflow;
+
+import com.baobab.core.workflow.BaobabWorkflows;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
+
+import com.baobab.core.utils.BaobabJsonUtils;
+import org.springframework.security.access.prepost.PreAuthorize;
+
+import java.util.List;
+import java.util.Map;
+
+/** Workflows over REST, as the signed-in user. The same service Desk, portals and app code use. */
+@RestController
+@RequestMapping("/api/workflow")
+class WorkflowController {
+    private final BaobabWorkflows workflows;
+    private final WorkflowCatalog catalog;
+
+    WorkflowController(BaobabWorkflows workflows, WorkflowCatalog catalog) {
+        this.workflows = workflows;
+        this.catalog = catalog;
+    }
+
+    record ActRequest(String action, String reason, String expected_step) {}
+
+    record BulkRequest(String document_type, List<String> names, String action, String reason) {}
+
+    /** Where the record is and the actions the caller may take; 204 when it has no workflow. */
+    @GetMapping("/{documentType}/{name}")
+    ResponseEntity<BaobabWorkflows.Status> status(@PathVariable String documentType, @PathVariable String name) {
+        return workflows.status(documentType, name).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @PostMapping("/{documentType}/{name}/actions")
+    BaobabWorkflows.Result act(@PathVariable String documentType, @PathVariable String name, @RequestBody ActRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        return workflows.act(documentType, name, request.action(), new BaobabWorkflows.Act(request.reason(), request.expected_step(), key));
+    }
+
+    @GetMapping("/{documentType}/{name}/journey")
+    BaobabWorkflows.Journey journey(@PathVariable String documentType, @PathVariable String name, @RequestParam(defaultValue = "0") int page) {
+        return workflows.journey(documentType, name, page);
+    }
+
+    @PostMapping("/{documentType}/preview")
+    BaobabWorkflows.Route preview(@PathVariable String documentType, @RequestBody(required = false) Map<String, Object> values) {
+        return workflows.preview(documentType, values == null ? Map.of() : values);
+    }
+
+    @GetMapping("/pending")
+    List<BaobabWorkflows.Task> pending(@RequestParam(required = false) String document, @RequestParam(defaultValue = "false") boolean overdue,
+            @RequestParam(defaultValue = "50") int limit, @RequestParam(defaultValue = "0") int offset) {
+        return workflows.pending(new BaobabWorkflows.Pending(document, overdue, limit, offset));
+    }
+
+    @GetMapping("/pending/count")
+    Map<String, Long> pendingCount() {
+        return Map.of("count", workflows.pendingCount());
+    }
+
+    @PostMapping("/actions")
+    List<BaobabWorkflows.Result> actMany(@RequestBody BulkRequest request, @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        return workflows.actMany(request.document_type(), request.names() == null ? List.of() : request.names(), request.action(),
+                new BaobabWorkflows.Act(request.reason(), null, key));
+    }
+
+    /** The published workflow of a document type, for anyone who may read the document. */
+    @GetMapping("/definitions/{documentType}")
+    @PreAuthorize("hasPermission(#documentType, 'READ')")
+    ResponseEntity<JsonNode> definition(@PathVariable String documentType) {
+        return catalog.source(documentType).map(json -> ResponseEntity.ok(BaobabJsonUtils.fromJson(json, JsonNode.class)))
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    @PostMapping("/definitions/validate")
+    Map<String, Object> validate(@RequestBody JsonNode file) {
+        List<String> problems = workflows.validate(file);
+        return Map.of("valid", problems.isEmpty(), "problems", problems);
+    }
+}

@@ -2,7 +2,12 @@ package com.baobab.server.authoring;
 
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.server.workflow.WorkflowCatalog;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @Service
 public class BaobabDocumentRuntimeService {
@@ -11,13 +16,16 @@ public class BaobabDocumentRuntimeService {
     private final BaobabClientScriptService clientScriptService;
     private final BaobabSecurityService securityService;
     private final BaobabDocumentCustomizationService customizationService;
+    private final ObjectProvider<WorkflowCatalog> workflows;
 
     public BaobabDocumentRuntimeService(
             BaobabDocumentDefinitionService documentDefinitionService,
             BaobabClientScriptService clientScriptService,
             BaobabSecurityService securityService,
-            BaobabDocumentCustomizationService customizationService) {
+            BaobabDocumentCustomizationService customizationService,
+            ObjectProvider<WorkflowCatalog> workflows) {
         this.customizationService = customizationService;
+        this.workflows = workflows;
         this.documentDefinitionService = documentDefinitionService;
         this.clientScriptService = clientScriptService;
         this.securityService = securityService;
@@ -37,10 +45,21 @@ public class BaobabDocumentRuntimeService {
                             com.baobab.core.utils.BaobabConstants.ClientScriptEditor.RUNTIME_API,
                             true,
                             true),
-                    securityService.buildRuntimeMetadata(documentType),
+                    withWorkflow(documentType, securityService.buildRuntimeMetadata(documentType)),
                     customizationService.vantCustomizations(documentType));
         } catch (IllegalArgumentException exception) {
             throw new BaobabConfigurationException(exception.getMessage());
         }
+    }
+
+    /** Tells a form whether its document has a workflow, so forms without one never ask for workflow status. */
+    private Map<String, Object> withWorkflow(String documentType, Map<String, Object> metadata) {
+        WorkflowCatalog catalog = workflows.getIfAvailable();
+        if (catalog == null || !catalog.governs(documentType)) {
+            return metadata;
+        }
+        Map<String, Object> copy = new LinkedHashMap<>(metadata == null ? Map.of() : metadata);
+        copy.put("workflow", true);
+        return copy;
     }
 }

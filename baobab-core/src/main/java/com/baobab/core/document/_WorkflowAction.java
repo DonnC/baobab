@@ -17,4 +17,19 @@ public abstract class _WorkflowAction extends BaobabDocument {
     private String nextState;
     private String action;
     private String completedBy;
+    private String referenceName;
+    private String step;
+    private Integer round;
+    private Integer revision;
+    private String decision;
+    private String idempotencyKey;
+    private java.time.Instant actedAt;
+
+    public String getReason() {
+        return readDataValue("reason", String.class);
+    }
+
+    public void setReason(String reason) {
+        putDataValue("reason", reason);
+    }
 }

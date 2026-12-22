@@ -246,10 +246,10 @@ public class HookManager {
 
     private void validateExecutionMode(HookEvent event, HookExecutionMode executionMode) {
         if (executionMode == HookExecutionMode.ASYNC && switch (event) {
-            case BEFORE_VALIDATE, BEFORE_SAVE, BEFORE_DELETE -> true;
-            case AFTER_SAVE, AFTER_DELETE -> false;
+            case BEFORE_VALIDATE, BEFORE_SAVE, BEFORE_DELETE, WORKFLOW_TRANSITION -> true;
+            case AFTER_SAVE, AFTER_DELETE, WORKFLOW_TRANSITIONED -> false;
         }) {
-            throw new BaobabValidationException("Async hooks are only supported for AFTER_* lifecycle events");
+            throw new BaobabValidationException("Async hooks are only supported for AFTER_* and WORKFLOW_TRANSITIONED events");
         }
     }
 
