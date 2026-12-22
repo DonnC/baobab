@@ -145,6 +145,16 @@
       "required": false,
       "indexed": false,
       "in_list_view": true
+    },
+    {
+      "field_id": "workflowaction-acted-by",
+      "fieldname": "acted_by",
+      "label": "Acted By",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
     }
   ]
 }

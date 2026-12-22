@@ -119,6 +119,36 @@
               "fieldtype": "Code",
               "label": "Approvers at Start",
               "options": "JSON"
+            },
+            {
+              "id": "workflowstep-remind-at",
+              "fieldname": "remind_at",
+              "fieldtype": "Datetime",
+              "label": "Reminder Due"
+            },
+            {
+              "id": "workflowstep-reminded-at",
+              "fieldname": "reminded_at",
+              "fieldtype": "Datetime",
+              "label": "Reminded"
+            },
+            {
+              "id": "workflowstep-overdue-at",
+              "fieldname": "overdue_at",
+              "fieldtype": "Datetime",
+              "label": "Overdue Handled"
+            },
+            {
+              "id": "workflowstep-held-since",
+              "fieldname": "held_since",
+              "fieldtype": "Datetime",
+              "label": "On Hold Since"
+            },
+            {
+              "id": "workflowstep-held-reason",
+              "fieldname": "held_reason",
+              "fieldtype": "Text",
+              "label": "Hold Reason"
             }
           ]
         }

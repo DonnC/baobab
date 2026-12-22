@@ -35,6 +35,8 @@ const RECENT = 5;
         } @else {
         <div class="mb-6 flex items-center gap-3">
           <h1 class="flex-1 text-xl font-semibold tracking-tight text-foreground">My approvals</h1>
+          <a [routerLink]="['/', deskRoute, 'documents', 'WorkflowDelegation']" class="text-xs text-primary hover:underline"
+            title="Let someone decide your approvals while you are away">Delegate my approvals</a>
           <label class="flex items-center gap-2 text-xs text-muted-foreground">
             <input type="checkbox" [checked]="overdueOnly()" (change)="toggleOverdue()"> Overdue only
           </label>

@@ -10,6 +10,8 @@ import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.hooks.HookManager;
 import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.notification.SystemEvents;
+import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.BaobabRecordAccess;
 import com.baobab.core.security.BaobabRecordSharing;
 import com.baobab.core.security.RecordGrant;
@@ -63,10 +65,17 @@ public class WorkflowEngine implements BaobabWorkflows {
     private final HookManager hooks;
     private final TransactionTemplate transaction;
     private final TransactionTemplate eachOnItsOwn;
+    private final WorkflowNotices notices;
+    private final WorkflowDelegations delegations;
+    private final BaobabSecurityService security;
 
     public WorkflowEngine(WorkflowCatalog catalog, WorkflowStore store, WorkflowPeople people, WorkflowSteps steps, WorkflowQueries queries,
             GenericDocumentService documents, BaobabRecordAccess access, BaobabRecordSharing sharing, BResourceRegistry registry,
-            HookManager hooks, PlatformTransactionManager transactions) {
+            HookManager hooks, PlatformTransactionManager transactions, WorkflowNotices notices, WorkflowDelegations delegations,
+            BaobabSecurityService security) {
+        this.notices = notices;
+        this.delegations = delegations;
+        this.security = security;
         this.catalog = catalog;
         this.store = store;
         this.people = people;
@@ -127,7 +136,7 @@ public class WorkflowEngine implements BaobabWorkflows {
         return store.instance(documentType, record.getId().toString()).map(instance -> {
             WorkflowDefinition definition = catalog.version(instance.getWorkflow());
             WorkflowSteps.Situation now = steps.situation(instance, definition, record);
-            return steps.status(instance, definition, now, record);
+            return steps.status(instance, definition, now, record, manage(instance, now));
         });
     }
 
@@ -175,6 +184,7 @@ public class WorkflowEngine implements BaobabWorkflows {
             throw new BaobabWorkflowException(BaobabWorkflowException.Reason.STALE, "This request moved on since you opened it. Reload to continue.");
         WorkflowDefinition definition = catalog.version(instance.getWorkflow());
         WorkflowDefinition.State state = definition.requireState(instance.getState());
+        if (MANAGE.contains(action)) return manage(instance, definition, state, record, action, act);
         List<WorkflowDefinition.Transition> moves = definition.moves(state.name(), action);
         if (moves.isEmpty())
             throw new BaobabWorkflowException(BaobabWorkflowException.Reason.UNKNOWN_ACTION, "\"" + action + "\" is not an action at " + state.name() + ".");
@@ -198,7 +208,7 @@ public class WorkflowEngine implements BaobabWorkflows {
 
         WorkflowDefinition.Transition move = pick(moves, record);
         if (move.check() != null) runCheck(move.check(), record, action);
-        String target = moveTo(instance, definition, state, move, decision, record);
+        String target = moveTo(instance, definition, state, move, decision, record, reason);
         taken.setNextState(target);
         store.save(taken);
         return new Result(documentType, record.getName(), action, true, true, target, null, "Moved to " + target + ".");
@@ -206,7 +216,7 @@ public class WorkflowEngine implements BaobabWorkflows {
 
     /** Applies a move: closes the step, opens the next one (or finishes), and writes the state on the record. */
     private String moveTo(WorkflowInstance instance, WorkflowDefinition definition, WorkflowDefinition.State from,
-            WorkflowDefinition.Transition move, WorkflowDefinition.Decision decision, BaobabDocument record) {
+            WorkflowDefinition.Transition move, WorkflowDefinition.Decision decision, BaobabDocument record, String reason) {
         String target = move.to();
         String returnTo = instance.getReturnTo();
         if (returnTo != null && (decision == WorkflowDefinition.Decision.APPROVE || decision == WorkflowDefinition.Decision.MOVE) && !steps.materialChanged(instance, definition, record))
@@ -235,16 +245,25 @@ public class WorkflowEngine implements BaobabWorkflows {
         steps.close(instance.getCurrentStep(), decision.name().toLowerCase());
         instance.setState(next.name());
         instance.setStateKind(kind(next));
+        String actor = steps.me().map(WorkflowSteps.Me::email).orElse("system");
+        String why = reason == null ? "" : reason;
         if (next.isFinal()) {
             instance.setStatus(WorkflowInstance.DONE);
             instance.setOutcome(next.outcome());
             instance.setFinishedAt(Instant.now());
             instance.setCurrentStep(null);
+            notices.send("rejected".equals(next.outcome()) ? SystemEvents.WORKFLOW_REJECTED : SystemEvents.WORKFLOW_APPROVED,
+                    instance.getReferenceType(), record, List.of(), List.of(instance.getMaker() == null ? "" : instance.getMaker()), next.name(),
+                    Map.of("by", actor, "reason", why));
         } else {
             WorkflowStep step = steps.open(instance, definition, next, record);
             instance.setCurrentStep(step.getName());
             if (definition.visibility() == WorkflowDefinition.Visibility.PARTICIPANTS || !next.editable().isEmpty())
                 shareWithStep(instance.getReferenceType(), record, step, !next.editable().isEmpty());
+            if (next.kind() == WorkflowDefinition.Kind.REVIEW) waiting(instance, record, step, SystemEvents.WORKFLOW_WAITING, Map.of());
+            else if (decision == WorkflowDefinition.Decision.RETURN && next.makerState())
+                notices.send(SystemEvents.WORKFLOW_RETURNED, instance.getReferenceType(), record, List.of(),
+                        List.of(instance.getMaker() == null ? "" : instance.getMaker()), next.name(), Map.of("by", actor, "reason", why));
         }
         store.save(instance);
         writeState(instance.getReferenceType(), record, definition, next.name());
@@ -288,6 +307,164 @@ public class WorkflowEngine implements BaobabWorkflows {
         } finally {
             WRITING.set(false);
         }
+    }
+
+    // ---------------------------------------------------------------- manage: hold, release, reassign
+
+    private static final Set<String> MANAGE = Set.of(HOLD, RELEASE, REASSIGN);
+
+    /** Hold, Release and Reassign, when the current user manages this document's workflows and the step is a review. */
+    private List<String> manage(WorkflowInstance instance, WorkflowSteps.Situation now) {
+        WorkflowStep step = now.step();
+        if (step == null || now.state().kind() != WorkflowDefinition.Kind.REVIEW || !WorkflowInstance.ACTIVE.equals(instance.getStatus())) return List.of();
+        if (steps.me().isPresent() && !security.hasDocumentPermission(instance.getReferenceType(), WorkflowSetup.ACTION)) return List.of();
+        return step.getHeldSince() != null ? List.of(RELEASE) : List.of(HOLD, REASSIGN);
+    }
+
+    private Result manage(WorkflowInstance instance, WorkflowDefinition definition, WorkflowDefinition.State state, BaobabDocument record,
+            String action, Act act) {
+        WorkflowStep step = store.step(instance.getCurrentStep()).orElse(null);
+        WorkflowSteps.Situation now = steps.situation(instance, definition, record);
+        if (!manage(instance, now).contains(action))
+            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.NOT_ELIGIBLE, step != null && step.getHeldSince() == null && RELEASE.equals(action)
+                    ? "This step is not on hold." : "Only people who manage " + instance.getReferenceType() + " workflows can " + action.toLowerCase() + " a review step.");
+        String reason = act.reason() == null ? "" : act.reason().trim();
+        if (reason.length() > MAX_REASON) reason = reason.substring(0, MAX_REASON);
+        if (!RELEASE.equals(action) && reason.isEmpty())
+            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.REASON_REQUIRED, "Give a reason to " + action.toLowerCase() + ".");
+        Instant moment = Instant.now();
+        switch (action) {
+            case HOLD -> {
+                step.setHeldSince(moment);
+                step.setHeldReason(reason);
+                store.save(step);
+                steps.note(instance, record, action, "hold", reason);
+                notices.send(SystemEvents.WORKFLOW_HELD, instance.getReferenceType(), record, steps.waitingKeys(step),
+                        List.of(instance.getMaker() == null ? "" : instance.getMaker()), state.name(), Map.of("what", "was put on hold", "reason", reason));
+                return new Result(instance.getReferenceType(), record.getName(), action, true, false, state.name(), null, "On hold.");
+            }
+            case RELEASE -> {
+                java.time.Duration held = java.time.Duration.between(step.getHeldSince(), moment);
+                if (step.getDueAt() != null) step.setDueAt(step.getDueAt().plus(held));
+                if (step.getRemindAt() != null && step.getRemindedAt() == null) step.setRemindAt(step.getRemindAt().plus(held));
+                step.setHeldSince(null);
+                step.setHeldReason(null);
+                store.save(step);
+                store.moveDue(step.getName(), step.getDueAt());
+                steps.note(instance, record, action, "release", reason.isEmpty() ? null : reason);
+                notices.send(SystemEvents.WORKFLOW_HELD, instance.getReferenceType(), record, steps.waitingKeys(step),
+                        List.of(instance.getMaker() == null ? "" : instance.getMaker()), state.name(),
+                        Map.of("what", "was released", "reason", reason.isEmpty() ? "it can be decided again" : reason));
+                return new Result(instance.getReferenceType(), record.getName(), action, true, false, state.name(), null, "Released.");
+            }
+            default -> {
+                String to = act.to() == null ? "" : act.to().trim();
+                if (!to.isEmpty() && !to.contains("@"))  // a user picked in Desk arrives by id
+                    to = documents.getDocument(com.baobab.core.utils.BaobabConstants.Resources.USER, to).map(user -> user.fieldValue("email"))
+                            .map(Object::toString).orElse("");
+                to = WorkflowPeople.normal(to);
+                if (to.isEmpty() || !to.contains("@"))
+                    throw new BaobabWorkflowException(BaobabWorkflowException.Reason.CHECK_FAILED, "Name the person to reassign it to, by email.");
+                if (to.equals(instance.getMaker()) || now.excluded().contains(to))
+                    throw new BaobabWorkflowException(BaobabWorkflowException.Reason.NOT_ELIGIBLE, to + " submitted this request or approved another level, so cannot decide it.");
+                List<String> added = steps.addAlternative(step, new Gate.Leaf(Gate.Pool.USER, to, Gate.Need.ONE, 1, null), record, "Reassigned: " + reason, instance.getMaker());
+                steps.note(instance, record, action, "reassign", to + ": " + reason);
+                share(record, "user:" + to, !state.editable().isEmpty());
+                notices.send(SystemEvents.WORKFLOW_ESCALATED, instance.getReferenceType(), record, added.isEmpty() ? List.of("user:" + to) : added,
+                        List.of(), state.name(), Map.of("reason", reason));
+                return new Result(instance.getReferenceType(), record.getName(), action, true, false, state.name(), null, "Reassigned to " + to + ".");
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- timers
+
+    /** Sends a step's reminder, once. Called by {@link WorkflowTimers} after it claimed the reminder. */
+    void remind(String stepName) {
+        transaction.executeWithoutResult(status -> current(stepName).ifPresent(at -> {
+            WorkflowStep step = at.step();
+            waiting(at.instance(), at.record(), step, SystemEvents.WORKFLOW_REMINDER, Map.of());
+            steps.note(at.instance(), at.record(), "Reminder", "remind", "Due " + WorkflowNotices.when(step.getDueAt()));
+        }));
+    }
+
+    /**
+     * Handles a step past its due time, once: tells the people still waiting and anyone on_overdue names, escalates,
+     * and takes the timed move. Called by {@link WorkflowTimers} after it claimed the step.
+     */
+    void overdue(String stepName) {
+        transaction.executeWithoutResult(status -> current(stepName).ifPresent(at -> {
+            WorkflowInstance instance = at.instance();
+            WorkflowStep step = at.step();
+            BaobabDocument record = at.record();
+            WorkflowDefinition definition = catalog.version(instance.getWorkflow());
+            WorkflowDefinition.State state = definition.requireState(instance.getState());
+            WorkflowDefinition.Overdue rules = state.overdue();
+            List<String> extra = new ArrayList<>();
+            if (rules != null) for (Gate.Leaf leaf : rules.tell()) extra.addAll(steps.keysFor(leaf, record, instance.getMaker()));
+            Map<String, Object> data = Map.of("since", WorkflowNotices.when(step.getEnteredAt()));
+            List<String> keys = new ArrayList<>(steps.waitingKeys(step));
+            keys.addAll(extra);
+            notices.send(SystemEvents.WORKFLOW_OVERDUE, instance.getReferenceType(), record, keys, delegatesOf(instance, record, step), state.name(), data);
+            steps.note(instance, record, "Overdue", "overdue", "No decision by " + WorkflowNotices.when(step.getDueAt()));
+            if (rules != null && rules.escalateTo() != null) {
+                List<String> added = steps.addAlternative(step, rules.escalateTo(), record, "Escalated after the due time", instance.getMaker());
+                for (String key : added) share(record, key, !state.editable().isEmpty());
+                steps.note(instance, record, "Escalate", "escalate", "Passed to " + rules.escalateTo().describe());
+                notices.send(SystemEvents.WORKFLOW_ESCALATED, instance.getReferenceType(), record, added, List.of(), state.name(),
+                        Map.of("reason", "it was not decided by " + WorkflowNotices.when(step.getDueAt())));
+            }
+            if (rules != null && rules.action() != null) {
+                List<WorkflowDefinition.Transition> moves = definition.moves(state.name(), rules.action());
+                WorkflowDefinition.Decision decision = definition.decision(state.name(), rules.action());
+                if (moves.isEmpty() || decision == WorkflowDefinition.Decision.APPROVE) return;
+                String why = "No decision within " + formatted(state.due());
+                WorkflowAction taken = steps.note(instance, record, rules.action(), decision.name().toLowerCase(), why);
+                String target = moveTo(instance, definition, state, pick(moves, record), decision, record, why);
+                taken.setNextState(target);
+                store.save(taken);
+            }
+        }));
+    }
+
+    private record Current(WorkflowInstance instance, WorkflowStep step, BaobabDocument record) {}
+
+    /** The open, unheld step's instance (locked) and record, when the step is still the instance's current one. */
+    private Optional<Current> current(String stepName) {
+        Optional<WorkflowStep> found = store.step(stepName);
+        if (found.isEmpty() || !WorkflowStep.OPEN.equals(found.get().getStatus())) return Optional.empty();
+        Optional<WorkflowInstance> owner = store.instances(List.of(found.get().getInstance())).stream().findFirst();
+        if (owner.isEmpty()) return Optional.empty();
+        store.lock(owner.get());
+        WorkflowInstance instance = store.reload(owner.get());
+        WorkflowStep step = store.step(stepName).orElseThrow();
+        if (!stepName.equals(instance.getCurrentStep()) || !WorkflowStep.OPEN.equals(step.getStatus()) || step.getHeldSince() != null) return Optional.empty();
+        return documents.getDocument(instance.getReferenceType(), instance.getReferenceName()).map(record -> new Current(instance, step, record));
+    }
+
+    /** Tells the people still to decide a step, and their delegates, who also get to open the record. */
+    private void waiting(WorkflowInstance instance, BaobabDocument record, WorkflowStep step, String event, Map<String, Object> data) {
+        Map<String, Object> all = new LinkedHashMap<>(data);
+        all.put("due_text", WorkflowNotices.dueText(step.getDueAt()));
+        notices.send(event, instance.getReferenceType(), record, steps.waitingKeys(step), delegatesOf(instance, record, step), step.getState(), all);
+    }
+
+    /** Delegates of the people in a step's pools; each may open the record until their delegation ends. */
+    private List<String> delegatesOf(WorkflowInstance instance, BaobabDocument record, WorkflowStep step) {
+        List<String> emails = new ArrayList<>();
+        for (WorkflowDelegations.Active delegation : delegations.matching(steps.poolKeys(step.getName()), instance.getReferenceType())) {
+            if (delegation.delegate().equals(instance.getMaker())) continue;
+            delegations.share(delegation, record);
+            emails.add(delegation.delegate());
+        }
+        return emails;
+    }
+
+    private static String formatted(java.time.Duration due) {
+        if (due == null) return "the due time";
+        if (due.toDays() > 0 && due.toHours() % 24 == 0) return due.toDays() + "d";
+        if (due.toHours() > 0 && due.toMinutes() % 60 == 0) return due.toHours() + "h";
+        return due.toMinutes() + "m";
     }
 
     // ---------------------------------------------------------------- sharing

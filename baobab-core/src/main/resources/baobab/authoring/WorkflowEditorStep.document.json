@@ -79,6 +79,33 @@
               "placeholder": "3d"
             },
             {
+              "id": "workflow-editor-step-remind-before",
+              "fieldname": "remind_before",
+              "fieldtype": "Data",
+              "label": "Remind before",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "Reminds the approvers still waiting this long before Due, such as 4h."
+            },
+            {
+              "id": "workflow-editor-step-escalate-to",
+              "fieldname": "escalate_to",
+              "fieldtype": "Select",
+              "label": "If overdue, pass to",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "After Due, this person or group may decide as well."
+            },
+            {
+              "id": "workflow-editor-step-overdue-action",
+              "fieldname": "overdue_action",
+              "fieldtype": "Data",
+              "label": "If overdue, press",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "After Due, Baobab presses this button, such as Reject or Return for corrections. Never Approve."
+            },
+            {
               "id": "workflow-editor-step-editable-fields",
               "fieldname": "editable_fields",
               "fieldtype": "MultiSelect",

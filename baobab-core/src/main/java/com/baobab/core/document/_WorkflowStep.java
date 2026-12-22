@@ -23,6 +23,10 @@ public abstract class _WorkflowStep extends BaobabDocument {
     private java.time.Instant enteredAt;
     private java.time.Instant dueAt;
     private java.time.Instant closedAt;
+    private java.time.Instant remindAt;
+    private java.time.Instant remindedAt;
+    private java.time.Instant overdueAt;
+    private java.time.Instant heldSince;
 
     public String getSnapshot() {
         return readDataValue("snapshot", String.class);
@@ -30,5 +34,13 @@ public abstract class _WorkflowStep extends BaobabDocument {
 
     public void setSnapshot(String snapshot) {
         putDataValue("snapshot", snapshot);
+    }
+
+    public String getHeldReason() {
+        return readDataValue("held_reason", String.class);
+    }
+
+    public void setHeldReason(String heldReason) {
+        putDataValue("held_reason", heldReason);
     }
 }

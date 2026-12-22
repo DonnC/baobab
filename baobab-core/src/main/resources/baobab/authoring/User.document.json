@@ -147,6 +147,31 @@
               }
             },
             {
+              "id": "user-reports-to",
+              "fieldname": "reports_to",
+              "fieldtype": "Link",
+              "label": "Reports To",
+              "mandatory": false,
+              "in_list_view": false,
+              "options": "User",
+              "link_config": {
+                "data_source": "/api/core/document/User/options",
+                "mapping": {
+                  "id": "id",
+                  "title": "title",
+                  "description": "description"
+                },
+                "method": "GET",
+                "search_param": "q",
+                "limit_param": "limit",
+                "results_path": "items",
+                "cache": true,
+                "min_query_length": 0,
+                "page_size": 20
+              },
+              "description": "Their manager. Workflows that need the maker's manager to approve ask this person."
+            },
+            {
               "id": "user-role-assignments",
               "fieldname": "role_assignments",
               "fieldtype": "ChildTable",

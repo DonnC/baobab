@@ -30,7 +30,8 @@ class WorkflowController {
         this.catalog = catalog;
     }
 
-    record ActRequest(String action, String reason, String expected_step) {}
+    /** {@code to}: the person, by email, a Reassign gives the step to. */
+    record ActRequest(String action, String reason, String expected_step, String to) {}
 
     record BulkRequest(String document_type, List<String> names, String action, String reason) {}
 
@@ -43,7 +44,7 @@ class WorkflowController {
     @PostMapping("/{documentType}/{name}/actions")
     BaobabWorkflows.Result act(@PathVariable String documentType, @PathVariable String name, @RequestBody ActRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String key) {
-        return workflows.act(documentType, name, request.action(), new BaobabWorkflows.Act(request.reason(), request.expected_step(), key));
+        return workflows.act(documentType, name, request.action(), new BaobabWorkflows.Act(request.reason(), request.expected_step(), key, request.to()));
     }
 
     @GetMapping("/{documentType}/{name}/journey")

@@ -60,9 +60,18 @@ public interface BaobabWorkflows {
      * How an action is taken. {@code expectedStep} refuses the action if someone moved the record first; {@code key}
      * makes a repeated request return the first result instead of acting twice.
      */
-    record Act(@Nullable String reason, @Nullable String expectedStep, @Nullable String key) {
+    record Act(@Nullable String reason, @Nullable String expectedStep, @Nullable String key, @Nullable String to) {
+        public Act(@Nullable String reason, @Nullable String expectedStep, @Nullable String key) {
+            this(reason, expectedStep, key, null);
+        }
+
         public static Act none() {
             return new Act(null, null, null);
+        }
+
+        /** The person a {@link #REASSIGN} gives the step to, by email. */
+        public Act to(String email) {
+            return new Act(reason, expectedStep, key, email);
         }
 
         public static Act reason(String reason) {
@@ -70,13 +79,20 @@ public interface BaobabWorkflows {
         }
 
         public Act expecting(String step) {
-            return new Act(reason, step, key);
+            return new Act(reason, step, key, to);
         }
 
         public Act key(String key) {
-            return new Act(reason, expectedStep, key);
+            return new Act(reason, expectedStep, key, to);
         }
     }
+
+    /** Pauses a step: nobody may act and its due time stops until {@link #RELEASE}. Needs a reason. */
+    String HOLD = "Hold";
+    /** Ends a hold; the due time moves on by the time it was held. */
+    String RELEASE = "Release";
+    /** Lets one more person decide the step, given with {@link Act#to}. Needs a reason. */
+    String REASSIGN = "Reassign";
 
     /** One requirement still to meet: "2 of Credit Committee, 1 done". */
     record Needed(String who, int need, int done) {}
@@ -85,12 +101,18 @@ public interface BaobabWorkflows {
     record Action(String action, String decision, boolean reason, String help) {}
 
     /**
-     * {@code myPart}: {@code maker}, {@code approver}, {@code decided}, {@code viewer}. {@code returned} holds the reason
+     * {@code myPart}: {@code maker}, {@code approver}, {@code delegate} (deciding for {@code onBehalfOf}), {@code decided},
+     * {@code viewer}. {@code manage} lists Hold, Release and Reassign when the current user manages this document's
+     * workflows. {@code returned} holds the reason
      * and who returned it, while the record is back with its maker.
      */
     record Status(String workflow, int version, String state, String kind, int round, int revision, @Nullable String step,
             @Nullable Instant since, @Nullable Instant due, String status, @Nullable String outcome, String help,
-            List<Needed> needed, @JsonProperty("my_part") String myPart, @Nullable String why, List<Action> actions, @Nullable Returned returned) {}
+            List<Needed> needed, @JsonProperty("my_part") String myPart, @Nullable String why, List<Action> actions, @Nullable Returned returned,
+            @Nullable Held held, @JsonProperty("on_behalf_of") @Nullable String onBehalfOf, List<String> manage) {}
+
+    /** A step on hold: since when, why, and who held it. */
+    record Held(Instant since, String reason, String by) {}
 
     record Returned(String by, String reason, String from) {}
 
@@ -99,7 +121,8 @@ public interface BaobabWorkflows {
             @Nullable String error, @Nullable String message) {}
 
     /** One decision; {@code name} is the person's display name when they have one. */
-    record Decision(String by, @Nullable String name, String action, String decision, @Nullable String reason, Instant at) {}
+    record Decision(String by, @Nullable String name, String action, String decision, @Nullable String reason, Instant at,
+            @JsonProperty("acted_by") @Nullable String actedBy) {}
 
     record Step(String step, String state, int round, int revision, String status, @Nullable String outcome,
             Instant entered, @Nullable Instant closed, List<Decision> decisions) {}

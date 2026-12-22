@@ -19,6 +19,8 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.Optional;
 
 import static com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW_ACTION;
@@ -110,6 +112,38 @@ class WorkflowStore {
     void closePools(String step) {
         jdbc.update("UPDATE " + db.table(WORKFLOW_STEP_POOL) + " SET status = ?, modified_at = ? WHERE tenant_id = ? AND step = ?",
                 WorkflowStep.DONE, java.sql.Timestamp.from(Instant.now()), TenantContext.requireTenantId(), step);
+    }
+
+    /** Moves the due time of a step's pool rows, after a hold, so My approvals' overdue filter stays right. */
+    void moveDue(String step, Instant due) {
+        jdbc.update("UPDATE " + db.table(WORKFLOW_STEP_POOL) + " SET due_at = ?, modified_at = ? WHERE tenant_id = ? AND step = ?",
+                due == null ? null : java.sql.Timestamp.from(due), java.sql.Timestamp.from(Instant.now()), TenantContext.requireTenantId(), step);
+    }
+
+    /**
+     * Claims a step's reminder or overdue handling for this server: sets the marker only if it is still unset, the step
+     * open and not held, so two servers sweeping at once act once. {@code marker} is reminded_at or overdue_at.
+     */
+    boolean claim(Object stepId, String marker) {
+        if (!"reminded_at".equals(marker) && !"overdue_at".equals(marker)) throw new IllegalArgumentException(marker);
+        return jdbc.update("UPDATE " + db.table(WORKFLOW_STEP) + " SET " + marker + " = ? WHERE tenant_id = ? AND id = ? AND " + marker
+                + " IS NULL AND status = ? AND held_since IS NULL", java.sql.Timestamp.from(Instant.now()), TenantContext.requireTenantId(),
+                stepId, WorkflowStep.OPEN) == 1;
+    }
+
+    /** Open, unheld steps whose reminder or due time has passed and which were not handled yet; a page, oldest first. */
+    List<Map<String, Object>> dueSteps(String timeColumn, String marker, Instant now, int limit) {
+        if (!Set.of("remind_at", "due_at").contains(timeColumn) || !Set.of("reminded_at", "overdue_at").contains(marker)) throw new IllegalArgumentException(timeColumn);
+        return jdbc.queryForList("SELECT id, name FROM " + db.table(WORKFLOW_STEP) + " WHERE tenant_id = ? AND status = ? AND " + timeColumn
+                + " <= ? AND " + marker + " IS NULL AND held_since IS NULL ORDER BY " + timeColumn + " LIMIT ?", TenantContext.requireTenantId(),
+                WorkflowStep.OPEN, java.sql.Timestamp.from(now), limit);
+    }
+
+    /** Workspaces with steps whose reminder or due time has passed and which were not handled yet. */
+    List<String> tenantsWithDueSteps(Instant now) {
+        return jdbc.queryForList("SELECT DISTINCT tenant_id FROM " + db.table(WORKFLOW_STEP) + " WHERE status = ? AND held_since IS NULL AND"
+                + " ((remind_at <= ? AND reminded_at IS NULL) OR (due_at <= ? AND overdue_at IS NULL))", String.class, WorkflowStep.OPEN,
+                java.sql.Timestamp.from(now), java.sql.Timestamp.from(now));
     }
 
     /** Open pool rows for the given keys, oldest first; a page of candidates for My approvals. */

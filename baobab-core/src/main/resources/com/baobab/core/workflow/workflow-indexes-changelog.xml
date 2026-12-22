@@ -13,4 +13,9 @@
   <changeSet id="workflow-indexes-2" author="baobab">
     <createIndex tableName="tabWorkflowAction" indexName="idx_workflow_action_actor"><column name="tenant_id"/><column name="completed_by"/><column name="acted_at"/></createIndex>
   </changeSet>
+  <changeSet id="workflow-indexes-3" author="baobab">
+    <createIndex tableName="tabWorkflowStep" indexName="idx_workflow_step_due"><column name="tenant_id"/><column name="status"/><column name="due_at"/></createIndex>
+    <createIndex tableName="tabWorkflowStep" indexName="idx_workflow_step_remind"><column name="tenant_id"/><column name="status"/><column name="remind_at"/></createIndex>
+    <createIndex tableName="tabWorkflowDelegation" indexName="idx_workflow_delegation_delegate"><column name="tenant_id"/><column name="enabled"/><column name="ends_on"/></createIndex>
+  </changeSet>
 </databaseChangeLog>

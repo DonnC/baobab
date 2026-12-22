@@ -130,6 +130,12 @@
               "fieldtype": "Datetime",
               "label": "Acted At",
               "in_list_view": true
+            },
+            {
+              "id": "workflowaction-acted-by",
+              "fieldname": "acted_by",
+              "fieldtype": "Data",
+              "label": "Acted By"
             }
           ]
         }

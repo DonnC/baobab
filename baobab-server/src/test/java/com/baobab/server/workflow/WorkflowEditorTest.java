@@ -19,7 +19,8 @@ class WorkflowEditorTest {
 
     private static final List<Map<String, Object>> STEPS = List.of(
             Map.of("step_name", "Draft", "kind", "Draft"),
-            Map.of("step_name", "Committee", "kind", "Review", "combine", "All agree", "due", "5d"),
+            Map.of("step_name", "Committee", "kind", "Review", "combine", "All agree", "due", "5d", "remind_before", "1d",
+                    "escalate_to", "manager:maker", "overdue_action", "Return for corrections"),
             Map.of("step_name", "Board", "kind", "Review"),
             Map.of("step_name", "Corrections", "kind", "Corrections"),
             Map.of("step_name", "Approved", "kind", "Final"),
@@ -35,7 +36,8 @@ class WorkflowEditorTest {
             Map.of("from_steps", "Board", "action", "Approve", "to_step", "Approved"),
             Map.of("from_steps", List.of("Committee", "Board"), "action", "Return for corrections", "to_step", "Corrections", "needs_reason", true),
             Map.of("from_steps", "Corrections", "action", "Resubmit", "to_step", "Committee", "after", "Start approval again"),
-            Map.of("from_steps", List.of("Committee", "Board"), "action", "Reject", "to_step", "Rejected", "needs_reason", true));
+            Map.of("from_steps", List.of("Committee", "Board"), "action", "Reject", "to_step", "Rejected", "needs_reason", true),
+            Map.of("from_steps", "Draft", "action", "Cancel", "to_step", "Rejected", "only_maker", true));
 
     @Test
     void tablesCompileToAValidDefinitionAndBack() {
@@ -49,6 +51,10 @@ class WorkflowEditorTest {
         assertThat(definition.path("transitions").get(1).path("when").get(0).get(2).asInt()).isEqualTo(1000000);
         assertThat(definition.path("transitions").get(4).path("from").size()).isEqualTo(2);
         assertThat(definition.path("states").get(0).path("editable_by").asString()).isEqualTo("maker");
+        assertThat(committee.path("on_overdue").path("escalate_to").path("manager").asString()).isEqualTo("maker");
+        assertThat(committee.path("on_overdue").path("action").asString()).isEqualTo("Return for corrections");
+        assertThat(committee.path("remind_before").asString()).isEqualTo("1d");
+        assertThat(definition.path("transitions").get(7).path("by").asString()).isEqualTo("maker");
 
         WorkflowEditor.Tables tables = editor.decompile(definition, java.util.function.UnaryOperator.identity());
         assertThat(tables.unsupported()).isEmpty();

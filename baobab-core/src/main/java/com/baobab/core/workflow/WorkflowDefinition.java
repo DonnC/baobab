@@ -62,8 +62,19 @@ public record WorkflowDefinition(
         BACK_TO_RETURNER
     }
 
+    /**
+     * What happens when a review state passes its due time. Waiting approvers are always told; {@code tell} (the file's "notify") tells more
+     * people, {@code escalateTo} lets another pool decide as well, and {@code action} is a move the timer takes, never
+     * an approval.
+     */
+    public record Overdue(List<Gate.Leaf> tell, Gate.@Nullable Leaf escalateTo, @Nullable String action) {
+        public Overdue {
+            tell = tell == null ? List.of() : List.copyOf(tell);
+        }
+    }
+
     public record State(String name, Kind kind, @Nullable Gate approvers, @Nullable Duration due, List<String> editable,
-            @Nullable String editableBy, String help, String outcome) {
+            @Nullable String editableBy, String help, String outcome, @Nullable Duration remindBefore, @Nullable Overdue overdue) {
         public boolean isFinal() {
             return kind == Kind.FINAL;
         }

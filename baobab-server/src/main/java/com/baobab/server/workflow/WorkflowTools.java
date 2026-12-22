@@ -67,12 +67,15 @@ class WorkflowTools {
     }
 
     @Tool(description = "Take a workflow action on a record for the user, such as Approve, Reject or Return for "
-            + "corrections. Only actions workflowRecord lists for the user work; give a reason when the action needs "
-            + "one. The user confirms first, and the decision is recorded as theirs.", requiresConfirmation = true)
+            + "corrections. Only actions workflowRecord lists for the user work (its actions, or its manage list: Hold, "
+            + "Release, Reassign); give a reason when the action needs one, and for Reassign the person's email. A "
+            + "delegate's decision counts for the person they stand in for. The user confirms first, and the decision is "
+            + "recorded as theirs.", requiresConfirmation = true)
     public BaobabWorkflows.Result workflowAct(@ToolParam(description = "Document type") String documentType,
             @ToolParam(description = "Record name") String name, @ToolParam(description = "Action name") String action,
-            @ToolParam(description = "Reason, when the action needs one", required = false) String reason) {
-        return workflows.act(documentType, name, action, new BaobabWorkflows.Act(reason, null, null));
+            @ToolParam(description = "Reason, when the action needs one", required = false) String reason,
+            @ToolParam(description = "For Reassign: the email of the person who may decide it", required = false) String to) {
+        return workflows.act(documentType, name, action, new BaobabWorkflows.Act(reason, null, null, to));
     }
 
     @Tool(description = "What a new workflow may use, before drafting one: the documents the user may set workflows up "

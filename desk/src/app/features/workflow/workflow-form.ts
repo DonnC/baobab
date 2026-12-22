@@ -13,13 +13,14 @@ export function workflowIntro(status: WorkflowStatus): { text: string; color: 'b
     return { text: `${status.state}${status.outcome ? ` (${status.outcome})` : ''}`, color: rejected ? 'red' : 'green' };
   }
   const parts = [status.state];
+  if (status.on_behalf_of) parts.push(`You decide for ${status.on_behalf_of}`);
   if (status.returned) parts.push(`Returned by ${status.returned.by}: "${status.returned.reason}"`);
   const waiting = status.needed.filter(n => n.done < n.need).map(n => `${n.who} ${n.done} of ${n.need}`);
   if (waiting.length) parts.push(`Waiting for ${waiting.join(', ')}`);
   if (status.due) parts.push(`due ${new Date(status.due).toLocaleDateString()}`);
   if (status.why) parts.push(status.why);
   else if (status.help) parts.push(status.help);
-  return { text: parts.join(' · '), color: status.returned ? 'orange' : 'blue' };
+  return { text: parts.join(' · '), color: status.held ? 'gray' : status.returned ? 'orange' : 'blue' };
 }
 
 /**
@@ -39,7 +40,33 @@ export function registerWorkflowButtons(
     frm.add_custom_button(action.action, async () => { await act(action); return false; }, BUTTON_TYPE[action.decision] ?? 'secondary', false);
     next.add(action.action);
   }
+  for (const label of status.manage ?? []) {
+    const action = MANAGE[label];
+    if (!action) continue;
+    frm.add_custom_button(label, async () => { await act(action); return false; }, 'secondary', false);
+    next.add(label);
+  }
   return next;
+}
+
+/** What people who manage a document's workflows can do to a review step. */
+const MANAGE: Record<string, WorkflowAction> = {
+  Hold: { action: 'Hold', decision: 'move', reason: true, manage: true, help: 'Nobody can act and the due time stops until it is released.' },
+  Release: { action: 'Release', decision: 'move', reason: false, manage: true, help: null },
+  Reassign: { action: 'Reassign', decision: 'move', reason: true, manage: true, help: 'This person can decide the step as well, alone.' }
+};
+
+/** The person and reason for a Reassign. */
+async function askReassign(frm: VfFormContext): Promise<{ to: string; reason: string } | undefined> {
+  const values = await frm.prompt([
+    { id: 'to', fieldname: 'to', label: 'Give it to', fieldtype: 'Link', options: 'User', mandatory: true,
+      link_config: { data_source: '/api/core/document/User/options', mapping: { id: 'id', title: 'title', description: 'description' },
+        method: 'GET', search_param: 'q', limit_param: 'limit', results_path: 'items', cache: true, min_query_length: 0, page_size: 20 } } as unknown as DocumentField,
+    { id: 'reason', fieldname: 'reason', label: 'Reason', fieldtype: 'Text', mandatory: true, description: MANAGE['Reassign'].help ?? undefined } as DocumentField
+  ], undefined, 'Reassign');
+  const to = typeof values?.to === 'string' ? values.to.trim() : '';
+  const reason = typeof values?.reason === 'string' ? values.reason.trim() : '';
+  return to && reason ? { to, reason } : undefined;
 }
 
 /** The reason box for actions that need one, worded with what will happen next. */
@@ -62,11 +89,20 @@ export async function actOnWorkflow(frm: VfFormContext, workflows: WorkflowServi
     overlay.showInfo('Save first', `Save your changes before you ${action.action.toLowerCase()}.`);
     return false;
   }
-  const reason = await askReason(frm, action);
+  let to: string | null = null;
+  let reason: string | null | undefined;
+  if (action.action === 'Reassign' && action.manage) {
+    const answer = await askReassign(frm);
+    if (!answer) return false;
+    ({ to, reason } = answer);
+  } else {
+    reason = await askReason(frm, action);
+  }
   if (reason === undefined) return false;
   try {
-    const result = await firstValueFrom(workflows.act(type, name, action.action, reason, step));
-    if (!result.moved) overlay.showInfo(action.action, `Counted. ${result.state} still needs more approvals.`);
+    const result = await firstValueFrom(workflows.act(type, name, action.action, reason, step, to));
+    if (action.manage) overlay.showInfo(action.action, result.message ?? 'Done.');
+    else if (!result.moved) overlay.showInfo(action.action, `Counted. ${result.state} still needs more approvals.`);
     return true;
   } catch {
     return false; // The request interceptor already said why.

@@ -129,6 +129,56 @@
       "required": false,
       "indexed": false,
       "in_list_view": false
+    },
+    {
+      "field_id": "workflowstep-remind-at",
+      "fieldname": "remind_at",
+      "label": "Reminder Due",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflowstep-reminded-at",
+      "fieldname": "reminded_at",
+      "label": "Reminded",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflowstep-overdue-at",
+      "fieldname": "overdue_at",
+      "label": "Overdue Handled",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflowstep-held-since",
+      "fieldname": "held_since",
+      "label": "On Hold Since",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflowstep-held-reason",
+      "fieldname": "held_reason",
+      "label": "Hold Reason",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
     }
   ],
   "authoring_editable": false,

@@ -19,7 +19,12 @@ public sealed interface Gate {
         /** The user named in a Link-to-User field of the record, such as {@code line_manager}. */
         FIELD,
         /** The users an app's {@link WorkflowApprovers} bean returns for the record. */
-        RULE
+        RULE,
+        /**
+         * A person's superior: {@code maker} for the person who submitted it, or a Link-to-User field for the person it
+         * names. Found by a {@link WorkflowSuperiors} bean; by default the user's Reports To.
+         */
+        MANAGER
     }
 
     /** How many approvals a leaf needs: a count, everyone, or a percentage of the people in the pool when the step opened. */
@@ -73,6 +78,7 @@ public sealed interface Gate {
                 case USER -> value;
                 case FIELD -> "the " + value.replace('_', ' ');
                 case RULE -> value;
+                case MANAGER -> "maker".equals(value) ? "the maker's manager" : "the manager of the " + value.replace('_', ' ');
             };
             return (need.all() ? "all of " : need.percent() > 0 ? need.percent() + "% of " : need.count() == 1 ? "" : need.count() + " of ") + who;
         }

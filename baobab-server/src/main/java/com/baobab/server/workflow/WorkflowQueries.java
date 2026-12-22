@@ -48,8 +48,11 @@ class WorkflowQueries {
     private final BResourceRegistry registry;
     private final BaobabRecordAccess access;
 
+    private final WorkflowDelegations delegations;
+
     WorkflowQueries(WorkflowStore store, WorkflowSteps steps, WorkflowPeople people, WorkflowCatalog catalog, GenericDocumentService documents,
-            BResourceRegistry registry, BaobabRecordAccess access) {
+            BResourceRegistry registry, BaobabRecordAccess access, WorkflowDelegations delegations) {
+        this.delegations = delegations;
         this.store = store;
         this.steps = steps;
         this.people = people;
@@ -69,12 +72,12 @@ class WorkflowQueries {
         Map<String, List<WorkflowAction>> byStep = store.decisions(rows.stream().map(WorkflowStep::getName).toList()).stream()
                 .collect(Collectors.groupingBy(WorkflowAction::getStep, LinkedHashMap::new, Collectors.toList()));
         Map<String, String> names = displayNames(byStep.values().stream().flatMap(List::stream)
-                .map(WorkflowAction::getCompletedBy).filter(java.util.Objects::nonNull).collect(Collectors.toSet()));
+                .flatMap(d -> java.util.stream.Stream.of(d.getCompletedBy(), d.getActedBy())).filter(java.util.Objects::nonNull).collect(Collectors.toSet()));
         List<BaobabWorkflows.Step> result = new ArrayList<>();
         for (WorkflowStep step : rows) {
             List<BaobabWorkflows.Decision> decisions = byStep.getOrDefault(step.getName(), List.of()).stream()
                     .map(d -> new BaobabWorkflows.Decision(d.getCompletedBy(), names.get(d.getCompletedBy()), d.getAction(), d.getDecision(),
-                            d.getReason(), d.getActedAt())).toList();
+                            d.getReason(), d.getActedAt(), d.getActedBy() == null ? null : names.getOrDefault(d.getActedBy(), d.getActedBy()))).toList();
             result.add(new BaobabWorkflows.Step(step.getName(), step.getState(), step.getRound(), step.getRevision(), step.getStatus(), step.getOutcome(),
                     step.getEnteredAt(), step.getClosedAt(), decisions));
         }
@@ -135,7 +138,10 @@ class WorkflowQueries {
     private List<BaobabWorkflows.Task> eligible(String documentType, boolean overdueOnly, int wanted) {
         Optional<WorkflowSteps.Me> me = steps.me();
         if (me.isEmpty()) return List.of();
-        List<String> keys = people.poolKeys(me.get().email(), me.get().roles());
+        List<String> keys = new ArrayList<>(people.poolKeys(me.get().email(), me.get().roles()));
+        Map<String, java.util.Set<String>> roles = new java.util.HashMap<>();
+        for (WorkflowDelegations.Active delegation : delegations.forDelegate(me.get().email(), documentType))
+            for (String key : delegations.delegatorKeys(delegation, roles)) if (!keys.contains(key)) keys.add(key);
         Map<String, WorkflowStepPool> candidates = new LinkedHashMap<>();
         for (WorkflowStepPool pool : store.openPools(keys, documentType, overdueOnly, SCAN, 0)) candidates.putIfAbsent(pool.getStep(), pool);
         if (candidates.isEmpty()) return List.of();

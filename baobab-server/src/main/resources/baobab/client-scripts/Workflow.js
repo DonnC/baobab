@@ -26,11 +26,15 @@ async function loadOptions(frm) {
   frm.set_df_property('moves', 'options', lines(fields), 'when_field');
   const people = options.fields.filter(field => field.fieldtype === 'link' && field.options === 'User')
     .map(field => ({ value: `field:${field.fieldname}`, label: `Field · ${field.label}` }));
-  frm.set_df_property('approvers', 'options', lines([
+  const who = [
+    { value: 'manager:maker', label: "Manager · the maker's manager" },
     ...options.roles.map(role => ({ value: `role:${role}`, label: `Role · ${role}` })),
     ...people,
+    ...people.map(person => ({ value: `manager:${person.value.slice(6)}`, label: `Manager · of ${person.label.slice(8)}` })),
     ...(options.rules.approvers ?? []).map(rule => ({ value: `rule:${rule}`, label: `App rule · ${rule}` }))
-  ]), 'who');
+  ];
+  frm.set_df_property('approvers', 'options', lines(who), 'who');
+  frm.set_df_property('steps', 'options', lines(who), 'escalate_to');
   showSteps(frm);
 }
 

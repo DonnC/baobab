@@ -12,7 +12,13 @@ const TONES: Record<string, Tone> = {
   approve: { text: 'text-success', badge: { icon: 'check', class: 'bg-success text-white' } },
   reject: { text: 'text-destructive', badge: { icon: 'x', class: 'bg-destructive text-white' } },
   return: { text: 'text-warning', badge: { icon: 'chevron-left', class: 'bg-warning text-white' } },
-  move: { text: 'text-foreground', badge: { icon: 'arrow-right', class: 'bg-muted-foreground text-white' } }
+  move: { text: 'text-foreground', badge: { icon: 'arrow-right', class: 'bg-muted-foreground text-white' } },
+  hold: { text: 'text-muted-foreground', badge: { icon: 'pause', class: 'bg-muted-foreground text-white' } },
+  release: { text: 'text-foreground', badge: { icon: 'play', class: 'bg-brand text-white' } },
+  reassign: { text: 'text-foreground', badge: { icon: 'user', class: 'bg-brand text-white' } },
+  remind: { text: 'text-muted-foreground', badge: { icon: 'bell', class: 'bg-muted-foreground text-white' } },
+  overdue: { text: 'text-destructive', badge: { icon: 'timer', class: 'bg-destructive text-white' } },
+  escalate: { text: 'text-warning', badge: { icon: 'users', class: 'bg-warning text-white' } }
 };
 
 /**
@@ -60,6 +66,7 @@ const TONES: Record<string, Tone> = {
                   @if (now.due) { · <span [class.text-destructive]="overdue(now.due)">due {{ now.due | date: 'd MMM' }}</span> }
                 </p>
                 @if (now.why) { <p class="mt-1.5 text-xs text-foreground">{{ now.why }}</p> }
+                @if (now.on_behalf_of) { <p class="mt-1.5 text-xs text-foreground">You decide for {{ now.on_behalf_of }}; it counts as their decision.</p> }
               </div>
             </div>
           }
@@ -71,7 +78,7 @@ const TONES: Record<string, Tone> = {
           <ol class="space-y-4">
             @for (entry of entries(); track entry.decision.at + entry.decision.by) {
               <li>
-                <app-feed-entry [actor]="entry.decision.name || entry.decision.by" [label]="entry.decision.name || entry.decision.by"
+                <app-feed-entry [actor]="actor(entry.decision)" [label]="who(entry.decision)"
                   [action]="entry.decision.action" [actionClass]="tone(entry.decision).text" [context]="entry.state"
                   [at]="entry.decision.at" [badge]="tone(entry.decision).badge">
                   @if (entry.decision.reason) {
@@ -122,6 +129,16 @@ export class WorkflowJourneyComponent {
 
   protected tone(decision: WorkflowDecision): Tone {
     return TONES[decision.decision] ?? TONES['move'];
+  }
+
+  /** "Baobab" for the timer; "Ann for Bob" when a delegate decided. */
+  protected who(decision: WorkflowDecision): string {
+    const person = decision.by === 'system' ? 'Baobab' : decision.name || decision.by;
+    return decision.acted_by ? `${decision.acted_by} for ${person}` : person;
+  }
+
+  protected actor(decision: WorkflowDecision): string {
+    return decision.acted_by || (decision.by === 'system' ? 'Baobab' : decision.name || decision.by);
   }
 
   protected isGroup(who: string): boolean {

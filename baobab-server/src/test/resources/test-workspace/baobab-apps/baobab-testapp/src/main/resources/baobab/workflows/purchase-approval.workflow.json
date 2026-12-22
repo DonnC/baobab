@@ -19,7 +19,18 @@
       "approvers": {
         "role": "Purchase Manager"
       },
-      "help": "A purchase manager checks it."
+      "help": "A purchase manager checks it.",
+      "remind_before": "4h",
+      "on_overdue": {
+        "notify": [
+          {
+            "role": "Purchase Committee"
+          }
+        ],
+        "escalate_to": {
+          "manager": "maker"
+        }
+      }
     },
     {
       "name": "Committee",
@@ -31,7 +42,11 @@
       "editable": [
         "notes"
       ],
-      "help": "Two committee members must approve."
+      "help": "Two committee members must approve.",
+      "due": "3d",
+      "on_overdue": {
+        "action": "Reject"
+      }
     },
     {
       "name": "Corrections",

@@ -7,6 +7,7 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.GenericDocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.workflow.Gate;
+import com.baobab.core.workflow.WorkflowSuperiors;
 import com.baobab.core.workflow.GateEvaluator;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -35,7 +36,12 @@ class WorkflowPeople {
     private final GenericDocumentService documents;
     private final WorkflowCatalog catalog;
 
-    WorkflowPeople(JdbcTemplate jdbc, BaobabDB db, GenericDocumentService documents, WorkflowCatalog catalog) {
+    private final WorkflowSuperiors superiors;
+
+    WorkflowPeople(JdbcTemplate jdbc, BaobabDB db, GenericDocumentService documents, WorkflowCatalog catalog,
+            org.springframework.beans.factory.ObjectProvider<WorkflowSuperiors> declared) {
+        WorkflowSuperiors app = declared.orderedStream().findFirst().orElse(null);
+        this.superiors = app != null ? app : this::reportsTo;
         this.jdbc = jdbc;
         this.db = db;
         this.documents = documents;
@@ -43,8 +49,10 @@ class WorkflowPeople {
     }
 
     /** The people of one leaf when a step opens: emails, or null for a role too large to remember. */
-    Set<String> remember(Gate.Leaf leaf, BaobabDocument record, Set<String> excluded) {
+    Set<String> remember(Gate.Leaf leaf, BaobabDocument record, Set<String> excluded, String maker) {
         Set<String> people = switch (leaf.pool()) {
+            case MANAGER -> ("maker".equals(leaf.value()) ? Optional.ofNullable(maker).filter(m -> !m.isBlank()).map(WorkflowPeople::normal)
+                    : fieldUser(record, leaf.value())).flatMap(this::superiorOf).map(Set::of).orElse(Set.of());
             case ROLE -> roleMembers(leaf.value());
             case USER -> Set.of(normal(leaf.value()));
             case FIELD -> fieldUser(record, leaf.value()).map(Set::of).orElse(Set.of());
@@ -158,6 +166,22 @@ class WorkflowPeople {
         } catch (RuntimeException failure) {
             throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, "The scope \"" + leaf.scope() + "\" failed: " + failure.getMessage(), List.of(), failure);
         }
+    }
+
+    /** A person's superior: an app's {@link WorkflowSuperiors} if it declares one, otherwise their Reports To. */
+    Optional<String> superiorOf(String email) {
+        try {
+            return superiors.superiorOf(email).map(WorkflowPeople::normal).filter(found -> !found.isBlank() && !found.equals(email));
+        } catch (RuntimeException failure) {
+            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, "Finding the manager of " + email + " failed: " + failure.getMessage(), List.of(), failure);
+        }
+    }
+
+    /** Baobab's own: the user's Reports To. */
+    private Optional<String> reportsTo(String email) {
+        List<String> emails = jdbc.queryForList("SELECT m.email FROM " + db.table(BaobabConstants.Resources.USER) + " u JOIN " + db.table(BaobabConstants.Resources.USER)
+                + " m ON m.id = u.reports_to AND m.tenant_id = u.tenant_id WHERE u.tenant_id = ? AND LOWER(u.email) = ?", String.class, tenant(), normal(email));
+        return emails.isEmpty() || emails.getFirst() == null ? Optional.empty() : Optional.of(emails.getFirst());
     }
 
     static String normal(String email) {

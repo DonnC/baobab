@@ -97,4 +97,25 @@ class WorkflowDefinitionParserTest {
         String wrong = LOAN.replace("{\"role\": \"Branch Manager\", \"scope\": \"same-branch\"}", "{\"field\": \"line_manager\", \"need\": \"all\"}");
         assertThatThrownBy(() -> WorkflowDefinitionParser.parse(json(wrong))).hasMessageContaining("needs a role or rule");
     }
+
+    @Test
+    void deadlinesRemindEscalateAndMoveButNeverApprove() {
+        String timed = LOAN.replace("\"due\": \"2d\", \"approvers\": {\"role\": \"Branch Manager\", \"scope\": \"same-branch\"}}",
+                "\"due\": \"2d\", \"remind_before\": \"4h\", \"approvers\": {\"role\": \"Branch Manager\"},"
+                        + " \"on_overdue\": {\"notify\": [{\"role\": \"Regional Manager\"}], \"escalate_to\": {\"manager\": \"maker\"}, \"action\": \"Reject\"}}");
+        WorkflowDefinition definition = WorkflowDefinitionParser.parse(json(timed));
+        WorkflowDefinition.State branch = definition.requireState("Branch Approval");
+        assertThat(branch.remindBefore()).isEqualTo(java.time.Duration.ofHours(4));
+        assertThat(branch.overdue().tell()).hasSize(1);
+        assertThat(branch.overdue().escalateTo().pool()).isEqualTo(Gate.Pool.MANAGER);
+        assertThat(branch.overdue().escalateTo().describe()).isEqualTo("the maker's manager");
+        assertThat(branch.overdue().action()).isEqualTo("Reject");
+
+        assertThatThrownBy(() -> WorkflowDefinitionParser.parse(json(timed.replace("\"action\": \"Reject\"", "\"action\": \"Approve\""))))
+                .hasMessageContaining("on_overdue cannot approve");
+        assertThatThrownBy(() -> WorkflowDefinitionParser.parse(json(timed.replace("\"remind_before\": \"4h\"", "\"remind_before\": \"3d\""))))
+                .hasMessageContaining("must be shorter than");
+        assertThatThrownBy(() -> WorkflowDefinitionParser.parse(json(timed.replace("\"due\": \"2d\", ", ""))))
+                .hasMessageContaining("need a \"due\" time");
+    }
 }

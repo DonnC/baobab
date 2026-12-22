@@ -89,7 +89,9 @@ like any other. `GET /api/core/document` marks each document type a workflow gov
 | `approvers` | Who decides in a review state. See below. |
 | `editable` | Fields reviewers may still change in this state. |
 | `editable_by` | `maker` for draft and corrections states. |
-| `due` | How long the state should take, such as `4h` or `3d`. Shown as a due date. |
+| `due` | How long the state should take, such as `4h` or `3d`. Shown as a due date; see [Deadlines](#deadlines). |
+| `remind_before` | For a review state with `due`: reminds the approvers still waiting this long before it, such as `4h`. |
+| `on_overdue` | For a review state with `due`: what happens when it passes. See [Deadlines](#deadlines). |
 | `help` | One line telling people what happens here. |
 | `outcome` | For a final state: `approved` or `rejected`. Names containing reject, decline or cancel default to `rejected`. |
 
@@ -107,6 +109,7 @@ One rule, or several combined with `all_of` and `any_of`:
 | `user` | One person, by email. |
 | `field` | The person named in a field of the record, such as `"field": "line_manager"`. |
 | `rule` | A named Java rule in your app that lists approvers (`WorkflowApprovers`), for branch or authority limits. |
+| `manager` | A person's superior: `"manager": "maker"` for the person who submitted it, or a field naming a person, such as `"manager": "requested_for"`. It is the user's **Reports To**, unless an app declares a `WorkflowSuperiors` bean, such as an organization app with branches. |
 | `need` | `1` (default), a number such as `2`, `"all"`, or a share such as `"51%"`. With `"all"` and shares, members are counted when the state starts. |
 | `reject_at` | How many rejections end the state. `1` by default (a veto); `"none"` counts rejections, so the state fails only when approval can no longer be reached. |
 | `scope` | A named Java rule (`WorkflowScope`) that says whether an approver covers this record, such as the same branch. |
@@ -124,8 +127,35 @@ Someone in two roles of the same rule counts once.
 | `then` | For returns: `back_to_returner` or `restart`. |
 | `reason` | `true` to make the person give a reason. |
 | `check` | A named Java check (`WorkflowCheck`) that may refuse the move, such as "the application is complete". |
-| `by` | `maker` for moves only the maker makes, such as Submit and Resubmit. |
+| `by` | `maker` for moves only the maker makes, such as Cancel. In the guided editor, tick **Only the maker**. |
 | `help` | What happens when the button is used, shown before acting. |
+
+### Deadlines
+
+```json
+{ "name": "Branch Approval", "kind": "review", "due": "2d", "remind_before": "4h",
+  "approvers": { "role": "Branch Manager" },
+  "on_overdue": { "notify": [ { "role": "Regional Manager" } ], "escalate_to": { "manager": "maker" }, "action": "Return for corrections" } }
+```
+
+When a review step reaches `remind_before`, the approvers still waiting get a reminder. When it passes `due`:
+
+- the approvers still waiting, and anyone `notify` names, are told it is overdue;
+- `escalate_to` (one role, person, field, manager or rule) may now decide the step as well, alone. The maker and people
+  who approved another level still may not;
+- `action` is a move from that state that Baobab takes for them, recorded as Baobab with the reason "No decision within
+  2d". It may return or reject, never approve.
+
+Baobab checks every five minutes (`baobab.workflow.timer-cron`), by index, at most 200 steps of each kind per workspace
+a run. Each step is handled once, even with several servers. Steps on hold wait. Every reminder, overdue notice and
+escalation shows in the record's Approval panel.
+
+### Approval by a superior
+
+Some steps need the maker's own manager. Add a review state whose approvers are `{ "manager": "maker" }`, and route to it
+only when needed with `when`, such as amounts above a limit. Set each person's **Reports To** on their User record, or let
+an app answer with a `WorkflowSuperiors` bean. If the maker has no manager, Submit is refused with the reason, so the
+request never waits for nobody.
 
 The server refuses to start when a workflow file is wrong, and lists every problem at once, so a broken route never
 reaches users. `POST /api/workflow/definitions/validate` checks a file without installing it.
@@ -154,7 +184,8 @@ Administrators and managers can set up workflows on a running Baobab, on any app
 1. Open **Settings › Workflows** and create one. Give it a name and the document it routes, then fill in the tables. A
    **Draft** can be saved part done.
    - **Steps**, in order: the first is Draft, review steps need approvers, finals end it (name one Approved and one
-     Rejected). Each step can have a due time (`8h`, `3d`), fields reviewers may still edit, and help text.
+     Rejected). Each step can have a due time (`8h`, `3d`), fields reviewers may still edit, and help text. Open a
+     step's row for **Remind before**, **If overdue, pass to** and **If overdue, press** (see [Deadlines](#deadlines)).
    - **Approvers**: one line per approver. **Who** lists the roles, the record's fields that hold a person, and the
      app rules the server has; **Person** picks one user instead. **How many** says how many must approve (`1`,
      `2`, `all` or a share such as `51%`). Two lines on one step, such as 2 of Credit Committee and 1 Risk Officer,
@@ -218,6 +249,30 @@ The rules:
 - An App Home can link to My approvals with a Shortcut (`"open": "address", "target": "/desk/approvals"`) and list
   records waiting at a state with a List block filtered on `workflow_state`. Task's home does both.
 - Unsaved changes must be saved before acting; an action saves on the server by itself.
+- People who manage a document's workflows (its `workflow` action) see **Hold** and **Reassign** on a review step, and
+  **Release** on one on hold. Hold needs a reason; nobody can act and the due time stops until it is released, then
+  moves on by the time it was held. Reassign names a person who may then decide the step alone, and tells them.
+- **Delegate my approvals**, on My approvals, opens **Workflow Delegation**: whose approvals, who handles them, from and
+  until, and optionally one document. While it is active the delegate sees those requests in My approvals and can open
+  them; a decision counts as the person they stand in for and shows as "Ann for Bob". Neither may decide a request they
+  submitted, and nobody decides twice on one step. Anyone may delegate their own approvals; people who manage workflows
+  (rights on Workflow) may set it up for others. Administrators give roles rights on Workflow Delegation as usual.
+
+## Notifications
+
+Each move sends a notification event that templates, rules and channels already handle:
+
+| Event | Sent to |
+| --- | --- |
+| `baobab.workflow.waiting` | The approvers of a step that a request reaches, and their delegates. |
+| `baobab.workflow.returned` | The maker, with who returned it and why. |
+| `baobab.workflow.approved`, `baobab.workflow.rejected` | The maker, when it ends. |
+| `baobab.workflow.reminder` | Approvers still waiting, `remind_before` ahead of the due time. |
+| `baobab.workflow.overdue` | Approvers still waiting and anyone `on_overdue.notify` names. |
+| `baobab.workflow.escalated` | People who may now decide, after an escalation or a Reassign. |
+| `baobab.workflow.held` | The maker and approvers, when a step is held or released. |
+
+Replace their wording with a Notification Template; people can mute them, as with any event.
 
 ## In Java
 
@@ -230,6 +285,8 @@ wf.preview("Timesheet", Map.of("hours", 12));          // the route a record wou
 wf.pending(Pending.mine());                            // My approvals
 wf.decided(20, 0);                                     // my decisions, newest first
 wf.actMany("Timesheet", names, "Approve", Act.none()); // up to 100
+wf.act("Loan", name, BaobabWorkflows.HOLD, Act.reason("Waiting for the valuation"));
+wf.act("Loan", name, BaobabWorkflows.REASSIGN, Act.reason("Branch manager on leave").to("deputy@bank.example"));
 ```
 
 `act` runs in one transaction. If two people act at once, the second is told the request moved on. An
@@ -241,7 +298,7 @@ refuse) and `WORKFLOW_TRANSITIONED` (after).
 | Method and path | Does |
 | --- | --- |
 | `GET /api/workflow/{document}/{name}` | Status and your actions. 204 when the document has no workflow. |
-| `POST /api/workflow/{document}/{name}/actions` | `{"action": "Approve", "reason": null, "expected_step": "<step>"}`. Send `Idempotency-Key`. |
+| `POST /api/workflow/{document}/{name}/actions` | `{"action": "Approve", "reason": null, "expected_step": "<step>"}`. Send `Idempotency-Key`. `Hold`, `Release` and `Reassign` (with `"to": "<email>"`) work here too; the status lists them in `manage` for people who may use them. |
 | `GET /api/workflow/{document}/{name}/journey?page=0` | The journey. |
 | `POST /api/workflow/{document}/preview` | Field values in, the route out. |
 | `GET /api/workflow/pending?document=&overdue=&limit=&offset=` | My approvals. |
@@ -256,7 +313,8 @@ Errors use codes `BB-70` to `BB-74`; see [error codes](document-api.mdx#error-co
 ## The assistant
 
 The assistant can explain a document's workflow, say where a record is and why, show the route a request would take,
-list your approvals, and act for you after you confirm. It sees only what you may see, and its decisions are recorded
+list your approvals, and act for you after you confirm, including Hold, Release and Reassign when you manage the
+workflow. It sees only what you may see, and its decisions are recorded
 as yours.
 
 ## Limits
@@ -266,4 +324,6 @@ as yours.
   servers, the others see a change when they restart or next read the workspace.
 - My approvals reads at most 500 waiting steps per request before paging; approve-many takes up to 100 records.
 - A role with more than 1,000 members cannot be counted with `"all"` or a share.
-- `due` is shown and stored; reminders and escalation when it passes are not built yet.
+- Deadlines are checked every five minutes, so a reminder or escalation can come up to five minutes late; each run
+  handles at most 200 steps of each kind per workspace and leaves the rest for the next.
+- A delegate stands in for at most 20 people at once; a workspace has at most 500 active delegations.

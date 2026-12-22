@@ -79,6 +79,7 @@ public final class BaobabConstants {
         public static final String WORKFLOW_INSTANCE = "WorkflowInstance";
         public static final String WORKFLOW_STEP = "WorkflowStep";
         public static final String WORKFLOW_STEP_POOL = "WorkflowStepPool";
+        public static final String WORKFLOW_DELEGATION = "WorkflowDelegation";
         public static final String BACKGROUND_JOB = "BackgroundJob";
         public static final String CLIENT_SCRIPT = "ClientScript";
         public static final String INSTALLED_APP = "InstalledApp";

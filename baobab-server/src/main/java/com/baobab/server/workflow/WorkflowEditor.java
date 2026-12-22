@@ -28,7 +28,7 @@ import java.util.regex.Pattern;
 class WorkflowEditor {
     static final int MAX_ROWS = 100;
     /** The kinds of approver line, by the prefix a Who value carries, such as {@code role:Credit Committee}. */
-    static final List<String> KINDS = List.of("role", "field", "rule", "user");
+    static final List<String> KINDS = List.of("role", "field", "rule", "user", "manager");
     private static final Map<String, String> THEN = Map.of("Back to whoever returned it", "back_to_returner", "Start approval again", "restart");
     private static final Set<String> KEPT = Set.of("description", "applies_when", "visibility", "material_fields", "state_field");
     private static final Pattern NUMBER = Pattern.compile("-?\\d+(\\.\\d+)?");
@@ -86,6 +86,18 @@ class WorkflowEditor {
                     state.putObject("approvers").set(group, mapper.valueToTree(leaves));
                 }
             }
+            if (!text(row.path("remind_before")).isEmpty()) state.put("remind_before", text(row.path("remind_before")));
+            String escalate = text(row.path("escalate_to"));
+            String timed = text(row.path("overdue_action"));
+            if (!escalate.isEmpty() || !timed.isEmpty()) {
+                ObjectNode overdue = state.putObject("on_overdue");
+                if (!escalate.isEmpty()) {
+                    ObjectNode to = mapper.createObjectNode();
+                    to.put("who", escalate);
+                    overdue.set("escalate_to", leaf(to, personEmail));
+                }
+                if (!timed.isEmpty()) overdue.put("action", timed);
+            }
             if (!text(row.path("help")).isEmpty()) state.put("help", text(row.path("help")));
         }
 
@@ -98,6 +110,7 @@ class WorkflowEditor {
             move.put("action", text(row.path("action")));
             move.put("to", text(row.path("to_step")));
             if (row.path("needs_reason").asBoolean(false) || "1".equals(text(row.path("needs_reason")))) move.put("reason", true);
+            if (row.path("only_maker").asBoolean(false) || "1".equals(text(row.path("only_maker")))) move.put("by", "maker");
             String field = text(row.path("when_field"));
             if (!field.isEmpty()) {
                 String operator = text(row.path("when_operator")).isEmpty() ? "=" : text(row.path("when_operator"));
@@ -131,6 +144,14 @@ class WorkflowEditor {
             if (state.has("due")) row.put("due", state.path("due").asString(""));
             if (state.has("editable")) row.set("editable_fields", state.path("editable"));
             if (state.has("help")) row.put("help", state.path("help").asString(""));
+            if (state.has("remind_before")) row.put("remind_before", state.path("remind_before").asString(""));
+            JsonNode overdue = state.path("on_overdue");
+            if (overdue.has("notify")) unsupported.add("\"" + name + "\" tells more people when overdue");
+            if (overdue.has("action")) row.put("overdue_action", overdue.path("action").asString(""));
+            JsonNode escalate = overdue.path("escalate_to");
+            for (String type : KINDS)
+                if (escalate.has(type)) row.put("escalate_to", type + ":" + escalate.path(type).asString(""));
+            if (escalate.has("need") || escalate.has("scope")) unsupported.add("\"" + name + "\" escalates with a count or scope");
             if (state.has("outcome")) unsupported.add("\"" + name + "\" sets an outcome");
             String editableBy = state.path("editable_by").asString(null);
             if (editableBy != null && !editableBy.equals("maker")) unsupported.add("\"" + name + "\" is editable by " + editableBy);
@@ -180,7 +201,9 @@ class WorkflowEditor {
             }
             String then = transition.path("then").asString("");
             THEN.forEach((label, value) -> { if (value.equals(then)) row.put("after", label); });
-            if (transition.has("check") || transition.has("by")) unsupported.add("\"" + action + "\" uses an app check");
+            if ("maker".equals(transition.path("by").asString(""))) row.put("only_maker", true);
+            if (transition.has("check") || transition.has("by") && !"maker".equals(transition.path("by").asString("")))
+                unsupported.add("\"" + action + "\" uses an app check");
         }
         return new Tables(steps, approvers, moves, List.copyOf(new LinkedHashSet<>(unsupported)));
     }

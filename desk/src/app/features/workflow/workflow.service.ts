@@ -7,16 +7,17 @@ import { API_BASE_URL } from '../../utils/constants/api-endpoints.const';
 
 const BASE = `${API_BASE_URL}/api/workflow`;
 
-export interface WorkflowAction { action: string; decision: 'approve' | 'reject' | 'return' | 'move'; reason: boolean; help: string | null; }
+export interface WorkflowAction { action: string; decision: 'approve' | 'reject' | 'return' | 'move'; reason: boolean; help: string | null; manage?: boolean; }
 export interface WorkflowNeeded { who: string; need: number; done: number; }
 export interface WorkflowStatus {
   workflow: string; version: number; state: string; kind: string; round: number; revision: number;
   step: string | null; since: string | null; due: string | null; status: string; outcome: string | null; help: string | null;
-  needed: WorkflowNeeded[]; my_part: 'maker' | 'approver' | 'decided' | 'viewer'; why: string | null;
+  needed: WorkflowNeeded[]; my_part: 'maker' | 'approver' | 'delegate' | 'decided' | 'viewer'; why: string | null;
   actions: WorkflowAction[]; returned: { by: string; reason: string; from: string } | null;
+  held: { since: string; reason: string; by: string } | null; on_behalf_of: string | null; manage: string[];
 }
 export interface WorkflowResult { document_type: string; name: string; action: string; ok: boolean; moved: boolean; state: string; error: string | null; message: string | null; }
-export interface WorkflowDecision { by: string; name: string | null; action: string; decision: string; reason: string | null; at: string; }
+export interface WorkflowDecision { by: string; name: string | null; action: string; decision: string; reason: string | null; at: string; acted_by: string | null; }
 export interface WorkflowStep { step: string; state: string; round: number; revision: number; status: string; outcome: string | null; entered: string; closed: string | null; decisions: WorkflowDecision[]; }
 export interface WorkflowJourney { steps: WorkflowStep[]; more: boolean; }
 export interface WorkflowDone { document_type: string; name: string; title: string; state: string; action: string; decision: string; reason: string | null; at: string; }
@@ -37,9 +38,10 @@ export class WorkflowService {
     return this.http.get<WorkflowStatus | null>(`${BASE}/${enc(type)}/${enc(name)}`, { context: silentHttpContext() });
   }
 
-  act(type: string, name: string, action: string, reason: string | null, expectedStep: string | null): Observable<WorkflowResult> {
+  /** {@code to}: the person a Reassign gives the step to. */
+  act(type: string, name: string, action: string, reason: string | null, expectedStep: string | null, to: string | null = null): Observable<WorkflowResult> {
     return this.http.post<WorkflowResult>(`${BASE}/${enc(type)}/${enc(name)}/actions`,
-      { action, reason, expected_step: expectedStep }, { headers: { 'Idempotency-Key': crypto.randomUUID() } });
+      { action, reason, expected_step: expectedStep, to }, { headers: { 'Idempotency-Key': crypto.randomUUID() } });
   }
 
   journey(type: string, name: string, page = 0): Observable<WorkflowJourney> {

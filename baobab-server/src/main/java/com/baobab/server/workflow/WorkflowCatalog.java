@@ -236,8 +236,13 @@ public class WorkflowCatalog implements ApplicationRunner {
         definition.materialFields().forEach(field);
         for (WorkflowDefinition.State state : definition.states()) {
             state.editable().forEach(field);
-            if (state.approvers() != null) for (Gate.Leaf leaf : state.approvers().leaves()) {
-                if (leaf.pool() == Gate.Pool.FIELD) field.accept(leaf.value());
+            List<Gate.Leaf> leaves = new java.util.ArrayList<>(state.approvers() == null ? List.of() : state.approvers().leaves());
+            if (state.overdue() != null) {
+                leaves.addAll(state.overdue().tell());
+                if (state.overdue().escalateTo() != null) leaves.add(state.overdue().escalateTo());
+            }
+            for (Gate.Leaf leaf : leaves) {
+                if (leaf.pool() == Gate.Pool.FIELD || leaf.pool() == Gate.Pool.MANAGER && !"maker".equals(leaf.value())) field.accept(leaf.value());
                 if (leaf.pool() == Gate.Pool.RULE && !approvers.containsKey(leaf.value()))
                     problems.add("no app rule named \"" + leaf.value() + "\" gives approvers (a WorkflowApprovers bean)");
                 if (leaf.scope() != null && !scopes.containsKey(leaf.scope()))

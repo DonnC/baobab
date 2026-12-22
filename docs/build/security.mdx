@@ -342,7 +342,7 @@ The installer asks for both passwords. `developer-secret` exists only in fresh l
 
 ## Roles and permissions
 
-`Role` documents name security groups; `RolePermission` documents grant them capabilities. A user has a `primary_role` and may have more in `role_assignments`. Their effective permissions are the **union** of every assigned role.
+`Role` documents name security groups; `RolePermission` documents grant them capabilities. A user has a `primary_role` and may have more in `role_assignments`. Their optional `reports_to` names their manager, which workflows use for approval by a superior ([Workflows](workflows.mdx#approval-by-a-superior)). Their effective permissions are the **union** of every assigned role.
 
 In Desk, the **Role Permission** manager edits these grants for a role, module by module:
 

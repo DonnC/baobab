@@ -18,9 +18,10 @@ Permission `actions`) and rights on Workflow; the document's `allow_workflow` fo
 app documents yes, framework documents no). A workflow naming a Java rule the server lacks is refused with the rule's
 name. The catalog keeps each workspace's workflows in memory until a Workflow record changes.
 Guided editor (`editor` = Guided, the default for new ones without a definition): rows in `steps`
-(WorkflowEditorStep: step_name, kind Draft/Review/Corrections/Final, combine, due, editable_fields, help), `approvers`
+(WorkflowEditorStep: step_name, kind Draft/Review/Corrections/Final, combine, due, remind_before, escalate_to,
+overdue_action, editable_fields, help), `approvers`
 (WorkflowEditorApprover: step, who `role:X`/`field:x`/`rule:x` (bare = role), person (User link), how_many,
-count_rejections) and `moves` (WorkflowEditorMove: from_steps, to_step, action default Submit, needs_reason,
+count_rejections) and `moves` (WorkflowEditorMove: from_steps, to_step, action default Submit, needs_reason, only_maker,
 when_field/when_operator/when_value, after, help) compile into `definition` on each Draft save (`WorkflowEditor`); `route` holds the workflow in words. JSON mode
 covers nesting, scopes, checks and rule conditions; switching to Guided decompiles or names what does not fit. A
 definition sent alone over REST keeps JSON mode. Max 100 rows per table. The form's dropdowns come from
@@ -61,9 +62,14 @@ person confirms; returns the route and problems; never publishes).
 ```
 
 - Kinds: `draft`, `review`, `corrections`, `final`. The first state is a draft.
-- Approver rules: `role`, `user`, `field`, `rule` (Java `WorkflowApprovers`), with `need` (`2`, `"all"`, `"51%"`),
+- Approver rules: `role`, `user`, `field`, `rule` (Java `WorkflowApprovers`), `manager` (`"maker"` or a person field:
+  their superior, from User `reports_to` or an app's `WorkflowSuperiors` bean), with `need` (`2`, `"all"`, `"51%"`),
   `reject_at` (`1` veto by default, or `"none"`), `scope` (Java `WorkflowScope`), combined with `all_of` / `any_of`.
   There is no `group` key: a group is a role.
+- Deadlines, review states with `due` only: `remind_before` (`"4h"`) and `on_overdue` `{notify: [leaf], escalate_to:
+  leaf, action: "<move>"}`. Escalation lets that pool decide alone as well; `action` may return or reject, never
+  approve, and is recorded as `system`. `WorkflowTimers` sweeps every 5 minutes (`baobab.workflow.timer-cron`), 200
+  steps per kind per workspace, claiming each with a conditional update; held steps wait.
 - Several transitions may share an action; the first matching `when` wins and the last has no `when`.
 - Returns: `then: "back_to_returner"` (question, comes straight back unless a material field changed) or
   `then: "restart"` (walk every level again).
@@ -74,7 +80,13 @@ person confirms; returns the route and problems; never publishes).
 ## Code and REST
 
 `Baobab.workflow()` is `BaobabWorkflows`: `status`, `act`, `journey`, `preview`, `pending`, `pendingCount`, `decided`, `actMany`
-(100 at most), `definition`, `validate`. REST under `/api/workflow` mirrors it. `act` is the only way the state changes;
+(100 at most), `definition`, `validate`. Manager actions go through `act`: `HOLD` (reason; pauses the step and its
+due time), `RELEASE`, `REASSIGN` (`Act.reason(..).to(email)`; adds that person as an alternative approver). They need
+the document's `workflow` action; `status().manage()` lists them. Delegation is the `WorkflowDelegation` document
+(delegator, delegate, starts_on, ends_on, document_type, reason, enabled): the delegate decides as the delegator
+(`completed_by` = delegator, `acted_by` = delegate; status `my_part` `delegate`, `on_behalf_of`); only managers
+(write on Workflow) delegate for others. Notification events `baobab.workflow.waiting|returned|approved|rejected|
+reminder|overdue|escalated|held`. REST under `/api/workflow` mirrors it. `act` is the only way the state changes;
 send `expected_step` and an `Idempotency-Key`. Hooks: `HookEvent.WORKFLOW_TRANSITION` (sync, may refuse) and
 `WORKFLOW_TRANSITIONED`. Errors `BB-70` (not yours), `BB-71` (moved on), `BB-72` (refused), `BB-73` (locked),
 `BB-74` (set up wrongly).
@@ -89,4 +101,5 @@ would approve X". Name people only when the reader may see them.
 ## Limits
 
 One workflow per document type; records made before it was added stay outside it. My approvals scans at most 500
-waiting steps per request. `"all"` and shares refuse roles above 1,000 members. `due` is shown, not yet enforced.
+waiting steps per request. `"all"` and shares refuse roles above 1,000 members. Deadlines may fire up to 5 minutes late. A delegate covers at most
+20 people; 500 active delegations per workspace.

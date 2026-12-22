@@ -43,7 +43,15 @@ class WorkflowSteps {
 
     /** Everything about the current step that decides who may act and whether it can move. */
     record Situation(WorkflowDefinition.State state, WorkflowStep step, List<WorkflowAction> decisions, List<Set<String>> remembered,
-            Set<String> excluded, GateEvaluator.Result evaluation, String myPart, List<String> actions, String why) {}
+            Set<String> excluded, GateEvaluator.Result evaluation, String myPart, List<String> actions, String why, String onBehalfOf) {
+        Situation(WorkflowDefinition.State state, WorkflowStep step, List<WorkflowAction> decisions, List<Set<String>> remembered,
+                Set<String> excluded, GateEvaluator.Result evaluation, String myPart, List<String> actions, String why) {
+            this(state, step, decisions, remembered, excluded, evaluation, myPart, actions, why, null);
+        }
+    }
+
+    /** Decisions that count as a person's vote on a step; holds, reassignments and timer notes do not. */
+    static final Set<String> VOTES = Set.of("approve", "reject", "return", "move");
 
     private final WorkflowStore store;
     private final WorkflowPeople people;
@@ -51,9 +59,11 @@ class WorkflowSteps {
     private final BaobabRecordAccess access;
     private final BaobabSecurityService security;
     private final ObjectMapper mapper;
+    private final WorkflowDelegations delegations;
 
     WorkflowSteps(WorkflowStore store, WorkflowPeople people, GenericDocumentService documents, BaobabRecordAccess access,
-            BaobabSecurityService security, ObjectMapper mapper) {
+            BaobabSecurityService security, ObjectMapper mapper, WorkflowDelegations delegations) {
+        this.delegations = delegations;
         this.store = store;
         this.people = people;
         this.documents = documents;
@@ -101,8 +111,8 @@ class WorkflowSteps {
         }
 
         Snapshot snapshot = snapshot(step);
-        Gate gate = state.approvers();
-        GateEvaluator.People view = people.view(gate, record, snapshot.leaves(), snapshot.excluded());
+        Gate gate = gate(state, snapshot);
+        GateEvaluator.People view = people.view(gate, record, remembered(snapshot), snapshot.excluded());
         List<String> approvers = new ArrayList<>();
         List<String> rejecters = new ArrayList<>();
         for (WorkflowAction decision : decisions) {
@@ -110,21 +120,33 @@ class WorkflowSteps {
             if ("reject".equals(decision.getDecision())) rejecters.add(decision.getCompletedBy());
         }
         GateEvaluator.Result evaluation = GateEvaluator.evaluate(gate, view, approvers, rejecters);
+        if (step != null && step.getHeldSince() != null)
+            return new Situation(state, step, decisions, snapshot.leaves(), snapshot.excluded(), evaluation, "viewer", List.of(),
+                    "On hold: " + (step.getHeldReason() == null ? "" : step.getHeldReason()));
         if (me.isEmpty())
             return new Situation(state, step, decisions, snapshot.leaves(), snapshot.excluded(), evaluation, "approver", definition.actions(state.name()), null);
         String email = me.get().email();
-        boolean decided = decisions.stream().anyMatch(d -> email.equals(d.getCompletedBy()));
+        boolean decided = decisions.stream().anyMatch(d -> VOTES.contains(d.getDecision()) && (email.equals(d.getCompletedBy()) || email.equals(d.getActedBy())));
         boolean eligible = gate.leaves().stream().anyMatch(leaf -> view.member(leaf, email));
         if (decided)
             return new Situation(state, step, decisions, snapshot.leaves(), snapshot.excluded(), evaluation, "decided", List.of(), "You already decided on this step.");
         if (eligible)
             return new Situation(state, step, decisions, snapshot.leaves(), snapshot.excluded(), evaluation, "approver", definition.actions(state.name()), null);
         boolean maker = email.equals(instance.getMaker());
+        if (!maker && !snapshot.excluded().contains(email)) {
+            for (WorkflowDelegations.Active delegation : delegations.forDelegate(email, instance.getReferenceType())) {
+                String other = delegation.delegator();
+                boolean theyDecided = decisions.stream().anyMatch(d -> VOTES.contains(d.getDecision()) && other.equals(d.getCompletedBy()));
+                if (!theyDecided && gate.leaves().stream().anyMatch(leaf -> view.member(leaf, other)))
+                    return new Situation(state, step, decisions, snapshot.leaves(), snapshot.excluded(), evaluation, "delegate",
+                            definition.actions(state.name()), null, other);
+            }
+        }
         String why = maker ? "You submitted this request, so someone else approves it." : "Waiting for " + waitingFor(evaluation) + ".";
         return new Situation(state, step, decisions, snapshot.leaves(), snapshot.excluded(), evaluation, maker ? "maker" : "viewer", List.of(), why);
     }
 
-    BaobabWorkflows.Status status(WorkflowInstance instance, WorkflowDefinition definition, Situation now, BaobabDocument record) {
+    BaobabWorkflows.Status status(WorkflowInstance instance, WorkflowDefinition definition, Situation now, BaobabDocument record, List<String> manage) {
         List<BaobabWorkflows.Needed> needed = new ArrayList<>();
         if (now.evaluation() != null)
             for (GateEvaluator.LeafStatus leaf : now.evaluation().leaves()) needed.add(new BaobabWorkflows.Needed(leaf.leaf().describe(), leaf.need(), leaf.approved()));
@@ -147,7 +169,16 @@ class WorkflowSteps {
         return new BaobabWorkflows.Status(definition.name(), instance.getWorkflowVersion(), instance.getState(), instance.getStateKind(),
                 instance.getRound(), instance.getRevision(), instance.getCurrentStep(), step == null ? null : step.getEnteredAt(),
                 step == null ? null : step.getDueAt(), instance.getStatus(), instance.getOutcome(), now.state().help(), needed,
-                now.myPart(), now.why(), actions, returned);
+                now.myPart(), now.why(), actions, returned,
+                step != null && step.getHeldSince() != null ? new BaobabWorkflows.Held(step.getHeldSince(), step.getHeldReason() == null ? "" : step.getHeldReason(), heldBy(step)) : null,
+                now.onBehalfOf(), manage);
+    }
+
+    private String heldBy(WorkflowStep step) {
+        List<WorkflowAction> decisions = store.decisions(step.getName());
+        for (int i = decisions.size() - 1; i >= 0; i--)
+            if ("hold".equals(decisions.get(i).getDecision())) return decisions.get(i).getCompletedBy();
+        return "";
     }
 
     /** Opens a step for a state: remembers the approvers, files it for My approvals, and refuses a step nobody can approve. */
@@ -163,12 +194,13 @@ class WorkflowSteps {
         Instant now = Instant.now();
         step.setEnteredAt(now);
         step.setDueAt(state.due() == null ? null : now.plus(state.due()));
+        step.setRemindAt(step.getDueAt() == null || state.remindBefore() == null ? null : step.getDueAt().minus(state.remindBefore()));
         Set<String> keys = new LinkedHashSet<>();
         if (state.kind() == WorkflowDefinition.Kind.REVIEW) {
             Set<String> excluded = excluded(instance, state.name());
             List<Set<String>> remembered = new ArrayList<>();
             for (Gate.Leaf leaf : state.approvers().leaves()) {
-                Set<String> pool = people.remember(leaf, record, excluded);
+                Set<String> pool = people.remember(leaf, record, excluded, instance.getMaker());
                 remembered.add(pool);
                 keys.addAll(people.keysOf(leaf, pool));
             }
@@ -177,10 +209,10 @@ class WorkflowSteps {
             if (possible.outcome() == GateEvaluator.Outcome.FAILED)
                 throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, "Nobody can approve at " + state.name() + ": "
                         + waitingFor(possible) + " has nobody who may act. Ask an administrator to assign the role.");
-            step.setSnapshot(write(new Snapshot(remembered, excluded, List.copyOf(keys))));
+            step.setSnapshot(write(new Snapshot(remembered, excluded, List.copyOf(keys), List.of())));
         } else if (state.kind() == WorkflowDefinition.Kind.CORRECTIONS && instance.getMaker() != null) {
             keys.add("user:" + instance.getMaker());
-            step.setSnapshot(write(new Snapshot(List.of(), Set.of(), List.copyOf(keys))));
+            step.setSnapshot(write(new Snapshot(List.of(), Set.of(), List.copyOf(keys), List.of())));
         }
         WorkflowStep saved = store.insert(step);
         for (String key : keys) {
@@ -226,9 +258,93 @@ class WorkflowSteps {
         taken.setDecision(decision.name().toLowerCase());
         taken.setReason(reason == null || reason.isEmpty() ? null : reason);
         taken.setIdempotencyKey(key == null || key.isBlank() ? null : key.trim());
+        String actor = me().map(Me::email).orElse("system");
+        if (now != null && now.onBehalfOf() != null) {
+            taken.setCompletedBy(now.onBehalfOf());
+            taken.setActedBy(actor);
+        } else {
+            taken.setCompletedBy(actor);
+        }
+        taken.setActedAt(Instant.now());
+        return store.insert(taken);
+    }
+
+    /** A note on a step that is not a vote: a hold, release, reassignment, reminder, escalation or timer move. */
+    WorkflowAction note(WorkflowInstance instance, BaobabDocument record, String action, String decision, String reason) {
+        WorkflowAction taken = new WorkflowAction();
+        taken.setReferenceType(instance.getReferenceType());
+        taken.setReferenceId(instance.getReferenceId());
+        taken.setReferenceName(record.getName());
+        taken.setStep(instance.getCurrentStep());
+        taken.setRound(instance.getRound());
+        taken.setRevision(instance.getRevision());
+        taken.setCurrentState(instance.getState());
+        taken.setAction(action);
+        taken.setDecision(decision);
+        taken.setReason(reason == null || reason.isBlank() ? null : reason);
         taken.setCompletedBy(me().map(Me::email).orElse("system"));
         taken.setActedAt(Instant.now());
         return store.insert(taken);
+    }
+
+    /**
+     * Lets one more pool decide an open step, as an alternative to its approvers: escalation and reassignment. Files the
+     * step for them in My approvals and returns their pool keys; the maker and earlier-level approvers stay excluded.
+     */
+    List<String> addAlternative(WorkflowStep step, Gate.Leaf leaf, BaobabDocument record, String why, String maker) {
+        Snapshot snapshot = snapshot(step);
+        Set<String> pool = people.remember(leaf, record, snapshot.excluded(), maker);
+        List<String> added = new ArrayList<>();
+        for (String key : people.keysOf(leaf, pool)) if (!snapshot.keys().contains(key)) added.add(key);
+        List<Extra> extra = new ArrayList<>(snapshot.extra());
+        extra.add(new Extra(leaf.pool().name().toLowerCase(java.util.Locale.ROOT), leaf.value(), pool, why));
+        List<String> keys = new ArrayList<>(snapshot.keys());
+        keys.addAll(added);
+        step.setSnapshot(write(new Snapshot(snapshot.leaves(), snapshot.excluded(), keys, extra)));
+        store.save(step);
+        for (String key : added) {
+            WorkflowStepPool row = new WorkflowStepPool();
+            row.setStep(step.getName());
+            row.setInstance(step.getInstance());
+            row.setReferenceType(step.getReferenceType());
+            row.setReferenceName(step.getReferenceName());
+            row.setState(step.getState());
+            row.setPoolKey(key);
+            row.setStatus(WorkflowStep.OPEN);
+            row.setEnteredAt(Instant.now());
+            row.setDueAt(step.getDueAt());
+            store.insert(row);
+        }
+        return added;
+    }
+
+    /** Approvers a leaf names right now, for notices that are not the step's own pool (on_overdue notify). */
+    List<String> keysFor(Gate.Leaf leaf, BaobabDocument record, String maker) {
+        return people.keysOf(leaf, people.remember(leaf, record, Set.of(), maker));
+    }
+
+    /** The step's gate: its state's approvers, or any of them and the people it was escalated or reassigned to. */
+    private static Gate gate(WorkflowDefinition.State state, Snapshot snapshot) {
+        if (snapshot.extra().isEmpty()) return state.approvers();
+        List<Gate> options = new ArrayList<>();
+        options.add(state.approvers());
+        for (Extra extra : snapshot.extra())
+            options.add(new Gate.Leaf(Gate.Pool.valueOf(extra.pool().toUpperCase(java.util.Locale.ROOT)), extra.value(), Gate.Need.ONE, 1, null));
+        return new Gate.AnyOf(options);
+    }
+
+    private static List<Set<String>> remembered(Snapshot snapshot) {
+        List<Set<String>> all = new ArrayList<>(snapshot.leaves());
+        snapshot.extra().forEach(extra -> all.add(extra.people()));
+        return all;
+    }
+
+    /** Pool keys of the people still to decide: the step's keys, less the people who already voted. */
+    List<String> waitingKeys(WorkflowStep step) {
+        Set<String> voted = new LinkedHashSet<>();
+        for (WorkflowAction decision : store.decisions(step.getName()))
+            if (VOTES.contains(decision.getDecision())) voted.add("user:" + decision.getCompletedBy());
+        return snapshot(step).keys().stream().filter(key -> !voted.contains(key)).toList();
     }
 
     String materialValues(WorkflowDefinition definition, BaobabDocument record) {
@@ -259,10 +375,13 @@ class WorkflowSteps {
         return parts.isEmpty() ? "the approvers" : String.join(" and ", parts);
     }
 
-    record Snapshot(List<Set<String>> leaves, Set<String> excluded, List<String> keys) {}
+    record Snapshot(List<Set<String>> leaves, Set<String> excluded, List<String> keys, List<Extra> extra) {}
+
+    /** An alternative pool added to a step: who, the people remembered, and why (escalated, reassigned). */
+    record Extra(String pool, String value, Set<String> people, String why) {}
 
     private Snapshot snapshot(WorkflowStep step) {
-        if (step == null || step.getSnapshot() == null || step.getSnapshot().isBlank()) return new Snapshot(List.of(), Set.of(), List.of());
+        if (step == null || step.getSnapshot() == null || step.getSnapshot().isBlank()) return new Snapshot(List.of(), Set.of(), List.of(), List.of());
         JsonNode node = mapper.readTree(step.getSnapshot());
         List<Set<String>> leaves = new ArrayList<>();
         for (JsonNode leaf : node.path("leaves")) {
@@ -277,7 +396,13 @@ class WorkflowSteps {
         node.path("excluded").forEach(person -> excluded.add(person.asString()));
         List<String> keys = new ArrayList<>();
         node.path("keys").forEach(key -> keys.add(key.asString()));
-        return new Snapshot(leaves, excluded, keys);
+        List<Extra> extra = new ArrayList<>();
+        for (JsonNode one : node.path("extra")) {
+            Set<String> people = one.path("people").isArray() ? new LinkedHashSet<>() : null;
+            if (people != null) one.path("people").forEach(person -> people.add(person.asString()));
+            extra.add(new Extra(one.path("pool").asString(""), one.path("value").asString(""), people, one.path("why").asString("")));
+        }
+        return new Snapshot(leaves, excluded, keys, extra);
     }
 
     private String write(Snapshot snapshot) {
@@ -285,6 +410,7 @@ class WorkflowSteps {
         json.put("leaves", snapshot.leaves());
         json.put("excluded", snapshot.excluded());
         json.put("keys", snapshot.keys());
+        if (!snapshot.extra().isEmpty()) json.put("extra", snapshot.extra());
         return mapper.writeValueAsString(json);
     }
 }

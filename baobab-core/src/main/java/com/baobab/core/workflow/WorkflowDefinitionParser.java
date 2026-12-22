@@ -27,7 +27,9 @@ import java.util.regex.Pattern;
 public final class WorkflowDefinitionParser {
     private static final Pattern DURATION = Pattern.compile("(\\d+)\\s*([mhd])");
     private static final Pattern PERCENT = Pattern.compile("(\\d{1,3})%");
-    private static final Set<String> STATE_KEYS = Set.of("name", "kind", "editable_by", "editable", "due", "approvers", "help", "outcome");
+    private static final Set<String> STATE_KEYS = Set.of("name", "kind", "editable_by", "editable", "due", "approvers", "help", "outcome",
+            "remind_before", "on_overdue");
+    private static final Set<String> OVERDUE_KEYS = Set.of("notify", "escalate_to", "action");
     private static final Set<String> MOVE_KEYS = Set.of("from", "action", "to", "when", "then", "reason", "check", "by", "help");
     private static final Set<String> TOP_KEYS = Set.of("workflow", "document", "description", "applies_when", "visibility", "material_fields",
             "state_field", "states", "transitions");
@@ -120,8 +122,42 @@ public final class WorkflowDefinitionParser {
         String editableBy = node.path("editable_by").asString(null);
         if (editableBy != null && !editableBy.equals("maker") && !editableBy.equals("editors"))
             problems.add(where + ": \"editable_by\" must be maker or editors");
+        Duration remind = node.path("remind_before").isMissingNode() ? null : duration(node.path("remind_before").asString(""), where);
+        WorkflowDefinition.Overdue overdue = node.path("on_overdue").isMissingNode() ? null : overdue(node.path("on_overdue"), where);
+        if ((remind != null || overdue != null) && kind != WorkflowDefinition.Kind.REVIEW)
+            problems.add(where + ": only review states have \"remind_before\" and \"on_overdue\"");
+        else if ((remind != null || overdue != null) && due == null)
+            problems.add(where + ": \"remind_before\" and \"on_overdue\" need a \"due\" time");
+        if (remind != null && due != null && remind.compareTo(due) >= 0)
+            problems.add(where + ": \"remind_before\" must be shorter than \"due\"");
         return new WorkflowDefinition.State(name, kind, gate, due, strings(node.path("editable"), where + " editable"), editableBy,
-                node.path("help").asString(""), outcome);
+                node.path("help").asString(""), outcome, remind, overdue);
+    }
+
+    private WorkflowDefinition.@Nullable Overdue overdue(JsonNode node, String where) {
+        if (!node.isObject()) {
+            problems.add(where + ": \"on_overdue\" must be an object");
+            return null;
+        }
+        unknown(node, OVERDUE_KEYS, where + " on_overdue");
+        List<Gate.Leaf> notify = new ArrayList<>();
+        JsonNode people = node.path("notify");
+        if (!people.isMissingNode()) {
+            if (!people.isArray()) problems.add(where + ": \"notify\" lists people such as [{\"role\": \"Branch Manager\"}]");
+            else for (JsonNode one : people) {
+                Gate leaf = gate(one, where + " notify");
+                if (leaf instanceof Gate.Leaf single) notify.add(single);
+                else if (leaf != null) problems.add(where + ": \"notify\" lists single roles, users or fields, not groups");
+            }
+        }
+        Gate.Leaf escalate = null;
+        if (!node.path("escalate_to").isMissingNode()) {
+            Gate leaf = gate(node.path("escalate_to"), where + " escalate_to");
+            if (leaf instanceof Gate.Leaf single) escalate = single;
+            else if (leaf != null) problems.add(where + ": \"escalate_to\" is one role, user, field or rule");
+        }
+        String action = node.path("action").asString(null);
+        return new WorkflowDefinition.Overdue(notify, escalate, action == null || action.isBlank() ? null : action.trim());
     }
 
     private @Nullable Gate gate(JsonNode node, String where) {
@@ -170,6 +206,7 @@ public final class WorkflowDefinitionParser {
             else problems.add(where + ": \"reject_at\" must be a number of 1 or more, or \"none\"");
         }
         String scope = node.path("scope").asString(null);
+        if (pool == Gate.Pool.MANAGER && need.counted()) problems.add(where + ": a manager is one person; leave out \"need\"");
         if (need.counted() && (pool == Gate.Pool.USER || pool == Gate.Pool.FIELD))
             problems.add(where + ": \"" + need + "\" needs a role or rule, not a single person");
         return new Gate.Leaf(pool, value, need, rejectAt, scope == null || scope.isBlank() ? null : scope.trim());
@@ -233,6 +270,13 @@ public final class WorkflowDefinitionParser {
             if (meanings.size() > 1) problems.add("\"" + key + "\": its moves must all approve, all reject or all return");
         });
         for (WorkflowDefinition.State state : definition.states()) {
+            String timed = state.overdue() == null ? null : state.overdue().action();
+            if (timed != null) {
+                if (definition.moves(state.name(), timed).isEmpty())
+                    problems.add("state \"" + state.name() + "\": on_overdue action \"" + timed + "\" is not a move from it");
+                else if (definition.decision(state.name(), timed) == WorkflowDefinition.Decision.APPROVE)
+                    problems.add("state \"" + state.name() + "\": on_overdue cannot approve; use a return or a rejection");
+            }
             if (state.kind() == WorkflowDefinition.Kind.REVIEW && definition.actions(state.name()).isEmpty())
                 problems.add("state \"" + state.name() + "\" has no moves out of it");
             if (state.makerState() && definition.actions(state.name()).isEmpty())
@@ -287,7 +331,7 @@ public final class WorkflowDefinitionParser {
     private @Nullable Duration duration(String text, String where) {
         Matcher matcher = DURATION.matcher(text.trim());
         if (!matcher.matches()) {
-            problems.add(where + ": \"due\" must look like 30m, 4h or 2d");
+            problems.add(where + ": times must look like 30m, 4h or 2d");
             return null;
         }
         long amount = Long.parseLong(matcher.group(1));

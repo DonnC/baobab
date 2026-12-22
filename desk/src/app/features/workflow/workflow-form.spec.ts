@@ -10,7 +10,7 @@ function status(overrides: Partial<WorkflowStatus> = {}): WorkflowStatus {
     needed: [{ who: 'Purchase Committee', need: 2, done: 1 }], my_part: 'approver', why: null,
     actions: [{ action: 'Approve', decision: 'approve', reason: false, help: null },
       { action: 'Reject', decision: 'reject', reason: true, help: null }],
-    returned: null, ...overrides
+    returned: null, held: null, on_behalf_of: null, manage: [], ...overrides
   };
 }
 
@@ -51,5 +51,15 @@ describe('workflow form', () => {
     expect(returned.color).toBe('orange');
     expect(returned.text).toContain('Fix the amount');
     expect(workflowIntro(status({ status: 'Done', state: 'Rejected', outcome: 'rejected' })).color).toBe('red');
+  });
+
+  it('adds Hold and Reassign for managers, and says who a delegate decides for', () => {
+    const frm = fakeForm();
+    registerWorkflowButtons(frm as never, status({ manage: ['Hold', 'Reassign'], on_behalf_of: 'bob@example.org' }), new Set(), async () => undefined);
+    expect(frm.customButtons().map(button => button.label)).toEqual(['App button', 'Approve', 'Reject', 'Hold', 'Reassign']);
+    expect(frm.intro.text).toContain('You decide for bob@example.org');
+    const held = workflowIntro(status({ held: { since: '2026-12-22T10:00:00Z', reason: 'Budget', by: 'admin' }, why: 'On hold: Budget' }));
+    expect(held.color).toBe('gray');
+    expect(held.text).toContain('On hold: Budget');
   });
 });

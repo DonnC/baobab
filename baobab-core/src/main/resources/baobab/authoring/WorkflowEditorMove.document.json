@@ -73,6 +73,15 @@
               "in_list_view": true
             },
             {
+              "id": "workflow-editor-move-only-maker",
+              "fieldname": "only_maker",
+              "fieldtype": "Check",
+              "label": "Only the maker",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "Only the person who submitted it sees this button, such as Cancel."
+            },
+            {
               "id": "workflow-editor-move-when-field",
               "fieldname": "when_field",
               "fieldtype": "Select",
