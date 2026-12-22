@@ -171,6 +171,14 @@
               "label": "Route",
               "read_only": true,
               "depends_on": "false"
+            },
+            {
+              "id": "workflow-layout",
+              "fieldname": "layout",
+              "fieldtype": "Text",
+              "label": "Layout",
+              "description": "Where the visual builder shows each step. Drawing only: the workflow never reads it.",
+              "depends_on": "false"
             }
           ]
         }

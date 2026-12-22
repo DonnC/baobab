@@ -25,11 +25,19 @@ export interface GraphNode {
   /** Who decides, one short line each: "Role · Credit Committee 2", "the maker's manager". */
   who: string[];
   due: string | null; timed: string | null; outcome: string | null;
-  /** Returns, rejects and timed actions: labels on the card, not lines. */
+  /** Unused since every button became a line; kept empty for callers. */
   badges: Badge[];
+  remind: string | null;
   problems: string[];
 }
-export interface GraphEdge { id: string; from: string; to: string; action: string; when: string | null; }
+/** forward runs down the page; back loops round the side (returns, resubmits); reject drops to a rejected end. */
+export type EdgeKind = 'forward' | 'back' | 'reject';
+export interface GraphEdge { id: string; from: string; to: string; action: string; when: string | null; kind: EdgeKind;
+  /** Connector ids at each end: which side of the card the line leaves and arrives. */
+  source: string; target: string;
+  /** The step names and button the line stands for, to find its row in the Moves table. */
+  fromStep: string; toStep: string; }
+export type Positions = Record<string, { x: number; y: number }>;
 export interface Graph { nodes: GraphNode[]; edges: GraphEdge[]; width: number; height: number; }
 
 export const CARD_WIDTH = 260;
@@ -37,7 +45,7 @@ const COLUMN = 300;
 const ROW = 200;
 
 /** Lays a workflow out top-down from its first step: forward moves are lines, everything else is a badge. */
-export function layout(definition: WorkflowJson | null, lines: Line[], problems: string[]): Graph {
+export function layout(definition: WorkflowJson | null, lines: Line[], problems: string[], saved: Positions = {}): Graph {
   const states = definition?.states ?? [];
   if (!states.length) return { nodes: [], edges: [], width: 0, height: 0 };
   const byName = new Map(states.map(state => [state.name, state]));
@@ -83,25 +91,32 @@ export function layout(definition: WorkflowJson | null, lines: Line[], problems:
   }
 
   const id = (name: string) => `s${states.findIndex(state => state.name === name)}`;
-  const edges: GraphEdge[] = [];
-  const badges = new Map<string, Badge[]>();
-  lines.forEach((line, i) => {
-    const drawn = forward(line, kind) && (depth.get(line.to) ?? -1) > (depth.get(line.from) ?? 0) && kind(line.to) !== 'corrections'
-      && byName.get(line.to)?.outcome !== 'rejected' && !/reject/i.test(line.to);
-    if (drawn) edges.push({ id: `e${i}`, from: id(line.from), to: id(line.to), action: line.action, when: whenText(line.when) });
-    else badges.set(line.from, [...(badges.get(line.from) ?? []), { action: line.action, to: line.to, decision: line.decision }]);
+  const at = (name: string) => saved[name] ?? position.get(name) ?? { x: 0, y: 0 };
+  // Every button is a line, so the diagram alone shows where each one leads.
+  const edges: GraphEdge[] = lines.filter(line => byName.has(line.from) && byName.has(line.to)).map((line, i) => {
+    const rejects = line.decision === 'reject' || byName.get(line.to)?.outcome === 'rejected';
+    const down = forward(line, kind) && (depth.get(line.to) ?? -1) > (depth.get(line.from) ?? 0) && kind(line.to) !== 'corrections';
+    const edgeKind: EdgeKind = rejects ? 'reject' : down ? 'forward' : 'back';
+    const from = id(line.from), to = id(line.to);
+    // Lines that go back leave and arrive by the side facing the other step; straight up loops round the right.
+    const dx = at(line.to).x - at(line.from).x;
+    const [source, target] = edgeKind !== 'back' ? [`${from}-out`, `${to}-in`]
+      : dx < -40 ? [`${from}-lout`, `${to}-right`] : dx > 40 ? [`${from}-rout`, `${to}-left`] : [`${from}-rout`, `${to}-right`];
+    return { id: `e${i}`, from, to, action: line.action, when: whenText(line.when), kind: edgeKind,
+      source, target, fromStep: line.from, toStep: line.to };
   });
 
   const nodes = states.map(state => {
-    const at = position.get(state.name)!;
+    const place = at(state.name);
     const own = problems.filter(problem => problem.includes(`"${state.name}"`) || problem.includes(` ${state.name}:`) || problem.startsWith(`${state.name}:`));
     return {
-      id: id(state.name), name: state.name, kind: state.kind, x: at.x, y: at.y,
+      id: id(state.name), name: state.name, kind: state.kind, x: place.x, y: place.y,
       who: state.approvers ? describeGate(state.approvers) : [],
       due: state.due ?? null,
+      remind: state.remind_before ?? null,
       timed: state.on_overdue?.action ? `after ${state.due ?? 'due'}: ${state.on_overdue.action}` : null,
       outcome: state.kind === 'final' ? (state.outcome ?? (/reject/i.test(state.name) ? 'rejected' : 'approved')) : null,
-      badges: badges.get(state.name) ?? [],
+      badges: [],
       problems: unreached.includes(state) ? [...own, 'Nothing leads here'] : own
     };
   });
@@ -139,6 +154,40 @@ export function describeGate(gate: Record<string, unknown>): string[] {
     return [`${label} · ${value}${count}`];
   }
   return [];
+}
+
+/** What a step does, in one plain sentence for the side panel. */
+export function summary(node: GraphNode): string {
+  switch (node.kind) {
+    case 'draft': return 'The person who starts the request fills it in, then presses one of the buttons below.';
+    case 'corrections': return 'The request goes back to the person who started it, to correct and send again.';
+    case 'final': return node.outcome === 'rejected' ? 'The request ends here, rejected.' : 'The request ends here, approved.';
+    default: {
+      const who = node.who.filter(line => !/must agree|any one group/.test(line));
+      const decides = who.length ? `${who.join(who.length > 1 ? (node.who.includes('any one group') ? ' or ' : ' and ') : '')} decide${who.length > 1 ? '' : 's'}` : 'Nobody is chosen to decide yet';
+      return `${decides}${node.due ? `, within ${node.due}` : ''}.`;
+    }
+  }
+}
+
+/** Removes the button a line stands for; a button shared by several steps keeps the others. */
+export function deleteLine(tables: Tables, from: string, to: string, action: string): Tables {
+  const moves = tables.moves.flatMap(move => {
+    if (move.to_step !== to || move.action !== action || !move.from_steps.includes(from)) return [move];
+    const rest = move.from_steps.filter(name => name !== from);
+    return rest.length ? [{ ...move, from_steps: rest }] : [];
+  });
+  return { ...tables, moves };
+}
+
+/** A new button from one step to another, drawn by joining two cards. */
+export function addLine(tables: Tables, from: string, to: string): Tables {
+  if (from === to || tables.moves.some(move => move.from_steps.includes(from) && move.to_step === to)) return tables;
+  const kind = tables.steps.find(step => step.step_name === from)?.kind;
+  const target = tables.steps.find(step => step.step_name === to)?.kind;
+  const action = kind === 'Draft' || kind === 'Corrections' ? 'Submit' : target === 'Corrections' ? 'Return for corrections'
+    : /reject/i.test(to) ? 'Reject' : 'Approve';
+  return { ...tables, moves: [...tables.moves, { from_steps: [from], to_step: to, action, ...(action === 'Reject' || action === 'Return for corrections' ? { needs_reason: 1 } : {}) }] };
 }
 
 // ---- Edits: each returns new tables; the server compiles them. ----

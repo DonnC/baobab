@@ -98,8 +98,9 @@ Portals: `@baobab/web` `workflowStatus`, `workflowAct(doc, name, action, {reason
 `workflowJourney`, `workflowPreview`, `workflowPending`, `workflowDecided`. A delegation with no document covers all of
 that person's approvals. Settings › Workflows is a built-in App Home with id `workflows` (`/desk/workflows`).
 Visual builder: `/desk/workflows/builder/{name}` (Builder button on the Workflow form) draws the definition top-down
-(forward moves as lines, returns/rejects/timed actions as card labels) and edits only the guided tables of a draft;
-no positions are stored. `POST /api/workflow/editor/compile` takes the tables (or a `definition` to read) and returns
+with a line for every button (forward grey, back amber, reject red) and edits only the guided tables of a draft:
+drag cards (positions saved in the Workflow's `layout` field, a JSON map of step name to {x, y} that only the builder
+reads; Tidy up clears it), drag between cards to add a button, select a line to edit or delete it, undo/redo. `POST /api/workflow/editor/compile` takes the tables (or a `definition` to read) and returns
 `definition`, `lines` (from, action, to, decision approve|return|reject|move, when, reason, by) and `problems`; it saves nothing.
 
 ## Explaining a workflow to people

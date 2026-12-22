@@ -1,16 +1,18 @@
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, ViewEncapsulation, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { EFConnectableSide, EFConnectionType, FCanvasComponent, FFlowModule } from '@foblex/flow';
+import { EFConnectableSide, EFConnectionType, FCanvasComponent, FCreateConnectionEvent, FFlowModule, FMoveNodesEvent, FSelectionChangeEvent, FZoomDirective } from '@foblex/flow';
 import { BbIcon, BbOverlay } from '@baobab/ui-angular';
 import { debounceTime, firstValueFrom, of, switchMap, catchError } from 'rxjs';
 
 import { BaobabHttpService } from '../../../data-access/api/baobab-http.service';
+import { ResizablePanelDirective } from '../../../shared/ui/resizable/resizable-panel.directive';
 import { DESK_ROUTE, APP_ROUTE } from '../../../utils/constants/routes.const';
 import {
-  APPROVER_KEYS, ApproverRow, CARD_WIDTH, Compiled, GraphNode, MOVE_KEYS, MoveRow, STEP_KEYS, StepRow, Tables,
-  cleanRows, deleteStep, insertStep, layout, renameStep
+  APPROVER_KEYS, ApproverRow, CARD_WIDTH, Compiled, GraphEdge, GraphNode, MOVE_KEYS, MoveRow, Positions, STEP_KEYS, StepRow, Tables,
+  addLine, cleanRows, deleteLine, deleteStep, insertStep, layout, renameStep, summary
 } from './workflow-graph';
 
 interface EditorOptions { roles: string[]; fields: { fieldname: string; label: string; fieldtype: string; options: string | null }[];
@@ -29,8 +31,9 @@ const AFTER = ['Back to whoever returned it', 'Start approval again'];
  */
 @Component({
   selector: 'app-workflow-builder',
-  imports: [FFlowModule, BbIcon, RouterLink],
+  imports: [FFlowModule, BbIcon, RouterLink, ResizablePanelDirective, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(document:keydown)': 'keys($event)', '(document:click)': 'menuFor.set(null)' },
   // The canvas draws outside Angular's view styles, so its theme is global, loaded only with this page.
   encapsulation: ViewEncapsulation.None,
   templateUrl: './workflow-builder.component.html',
@@ -41,6 +44,14 @@ export class WorkflowBuilderComponent {
   private readonly api = inject(BaobabHttpService);
   private readonly overlay = inject(BbOverlay);
   private readonly canvas = viewChild(FCanvasComponent);
+  private readonly zoom = viewChild(FZoomDirective);
+  /** Earlier and undone versions of the tables and positions, for Undo and Redo; at most 50 each. */
+  private readonly undoStack = signal<{ tables: Tables; positions: Positions }[]>([]);
+  private readonly redoStack = signal<{ tables: Tables; positions: Positions }[]>([]);
+  protected readonly canUndo = computed(() => this.undoStack().length > 0);
+  protected readonly canRedo = computed(() => this.redoStack().length > 0);
+  /** The card whose + menu is open. */
+  protected readonly menuFor = signal<string | null>(null);
 
   protected readonly name = inject(ActivatedRoute).snapshot.paramMap.get('name') ?? '';
   protected readonly formLink = ['/', DESK_ROUTE, APP_ROUTE, 'Workflow', this.name];
@@ -51,6 +62,12 @@ export class WorkflowBuilderComponent {
   protected readonly dirty = signal(false);
   protected readonly saving = signal(false);
   protected readonly selected = signal<string | null>(null);
+  /** The line picked on the canvas: one button from one step to another. */
+  protected readonly selectedLine = signal<GraphEdge | null>(null);
+  /** The button opened for editing in the side panel, by its row in the Moves table. */
+  protected readonly openMove = signal<number | null>(null);
+  /** Where people dragged steps, by step name; steps not dragged keep the worked-out place. */
+  protected readonly positions = signal<Positions>({});
   protected readonly path = signal<ReadonlySet<string>>(new Set());
   protected readonly tryValues = signal<Record<string, string> | null>(null);
   private readonly options = signal<EditorOptions | null>(null);
@@ -62,6 +79,8 @@ export class WorkflowBuilderComponent {
   protected readonly lineType = EFConnectionType.SEGMENT;
   protected readonly bottom = EFConnectableSide.BOTTOM;
   protected readonly top = EFConnectableSide.TOP;
+  protected readonly left = EFConnectableSide.LEFT;
+  protected readonly right = EFConnectableSide.RIGHT;
 
   protected readonly readOnly = computed(() => {
     const record = this.record();
@@ -78,7 +97,14 @@ export class WorkflowBuilderComponent {
   protected readonly problems = computed(() => this.compiled()?.problems ?? []);
   protected readonly graph = computed(() => {
     const shown = this.compiled()?.definition ? this.compiled()! : this.lastGood();
-    return layout(shown?.definition ?? null, shown?.lines ?? [], this.problems());
+    return layout(shown?.definition ?? null, shown?.lines ?? [], this.problems(), this.positions());
+  });
+  protected readonly selectedSummary = computed(() => { const node = this.selectedNode(); return node ? summary(node) : ''; });
+  protected readonly lineMove = computed(() => {
+    const line = this.selectedLine();
+    if (!line) return null;
+    const index = this.tables().moves.findIndex(move => move.from_steps.includes(line.fromStep) && move.to_step === line.toStep && move.action === line.action);
+    return index < 0 ? null : { index, row: this.tables().moves[index] };
   });
   protected readonly selectedStep = computed(() => this.tables().steps.find(step => step.step_name === this.selected()) ?? null);
   protected readonly selectedNode = computed(() => this.graph().nodes.find(node => node.name === this.selected()) ?? null);
@@ -124,6 +150,7 @@ export class WorkflowBuilderComponent {
     const document = String(record['document_type'] ?? '');
     firstValueFrom(this.http.get<EditorOptions>('/api/workflow/editor/options', { params: document ? { document } : {} }))
       .then(options => this.options.set(options)).catch(() => undefined);
+    this.positions.set(parsePositions(record['layout']));
     this.tables.set({
       steps: cleanRows<StepRow>(record['steps'], STEP_KEYS),
       approvers: cleanRows<ApproverRow>(record['approvers'], APPROVER_KEYS),
@@ -148,17 +175,138 @@ export class WorkflowBuilderComponent {
 
   protected edit(change: (tables: Tables) => Tables): void {
     if (this.readOnly()) return;
+    this.remember();
     this.tables.update(change);
     this.dirty.set(true);
     this.path.set(new Set());
   }
 
   protected select(node: GraphNode): void {
-    this.selected.set(this.selected() === node.name ? null : node.name);
+    this.selectedLine.set(null);
+    this.openMove.set(null);
+    this.selected.set(node.name);
+  }
+
+  protected closePanel(): void {
+    this.selected.set(null);
+    this.selectedLine.set(null);
+    this.openMove.set(null);
+  }
+
+  private remember(): void {
+    this.undoStack.update(stack => [...stack.slice(-49), { tables: this.tables(), positions: this.positions() }]);
+    this.redoStack.set([]);
+  }
+
+  protected undo(): void {
+    const last = this.undoStack().at(-1);
+    if (!last) return;
+    this.redoStack.update(stack => [...stack, { tables: this.tables(), positions: this.positions() }]);
+    this.undoStack.update(stack => stack.slice(0, -1));
+    this.restore(last);
+  }
+
+  protected redo(): void {
+    const next = this.redoStack().at(-1);
+    if (!next) return;
+    this.undoStack.update(stack => [...stack, { tables: this.tables(), positions: this.positions() }]);
+    this.redoStack.update(stack => stack.slice(0, -1));
+    this.restore(next);
+  }
+
+  private restore(state: { tables: Tables; positions: Positions }): void {
+    this.tables.set(state.tables);
+    this.positions.set(state.positions);
+    this.dirty.set(this.undoStack().length > 0);
+    this.selectedLine.set(null);
+    if (this.selected() && !state.tables.steps.some(step => step.step_name === this.selected())) this.selected.set(null);
+  }
+
+  /** Ctrl or Cmd with Z undoes, with Shift (or Y) redoes; not while typing in the panel. */
+  protected keys(event: KeyboardEvent): void {
+    if (!(event.ctrlKey || event.metaKey) || (event.target as HTMLElement).closest('input, select, textarea')) return;
+    const key = event.key.toLowerCase();
+    if (key === 'z' && !event.shiftKey) { event.preventDefault(); this.undo(); }
+    else if ((key === 'z' && event.shiftKey) || key === 'y') { event.preventDefault(); this.redo(); }
+  }
+
+  protected zoomIn(): void { this.zoom()?.zoomIn(); }
+  protected zoomOut(): void { this.zoom()?.zoomOut(); }
+
+  protected toggleMenu(node: GraphNode, event: Event): void {
+    event.stopPropagation();
+    this.menuFor.set(this.menuFor() === node.name ? null : node.name);
+  }
+
+  /** From a card's + menu: a new button on this step, opened for editing. */
+  protected addButtonTo(node: GraphNode, event: Event): void {
+    event.stopPropagation();
+    this.menuFor.set(null);
+    this.select(node);
+    this.addMove();
+  }
+
+  /** Keeps where a step was dragged; only drafts save it, others just move on screen. */
+  protected moved(event: FMoveNodesEvent): void {
+    const names = new Map(this.graph().nodes.map(node => [node.id, node.name]));
+    const next = { ...this.positions() };
+    for (const node of event.nodes) {
+      const name = names.get(node.id);
+      if (name) next[name] = { x: Math.round(node.position.x), y: Math.round(node.position.y) };
+    }
+    if (!this.readOnly()) this.remember();
+    this.positions.set(next);
+    if (!this.readOnly()) this.dirty.set(true);
+  }
+
+  /** Puts every step back where the builder would place it. */
+  protected tidy(): void {
+    if (!this.readOnly()) this.remember();
+    this.positions.set({});
+    if (!this.readOnly()) this.dirty.set(true);
+    this.fit();
+  }
+
+  protected selectionChanged(event: FSelectionChangeEvent): void {
+    const line = this.graph().edges.find(edge => edge.id === event.connectionIds[0]) ?? null;
+    if (!line) return;
+    this.selected.set(null);
+    this.selectedLine.set(line);
+  }
+
+  /** Joining two cards adds a button from the first step to the second. */
+  protected connect(event: FCreateConnectionEvent): void {
+    if (!event.targetId) return;
+    const names = new Map(this.graph().nodes.map(node => [node.id, node.name]));
+    const from = names.get(event.sourceId.replace(/-out$/, ''));
+    const to = names.get(event.targetId.replace(/-in$/, ''));
+    if (from && to) this.edit(tables => addLine(tables, from, to));
+  }
+
+  /** The Delete key on a picked line asks first; the panel's button is already a deliberate choice. */
+  protected deleteKey(): void {
+    const line = this.selectedLine();
+    if (!line || this.readOnly()) return;
+    this.overlay.confirm(`Delete the button ${line.action} from ${line.fromStep} to ${line.toStep}?`, 'Delete button')
+      .subscribe(confirmed => { if (confirmed) this.removeLine(); });
+  }
+
+  protected removeLine(): void {
+    const line = this.selectedLine();
+    if (!line) return;
+    this.edit(tables => deleteLine(tables, line.fromStep, line.toStep, line.action));
+    this.selectedLine.set(null);
+  }
+
+  protected moveSummary(row: MoveRow): string {
+    const tags = [this.checked(row.needs_reason) ? 'asks for a reason' : '', this.checked(row.only_maker) ? 'only the person who started it' : '',
+      row.when_field ? `shown only when ${this.fieldLabel(row.when_field)} ${row.when_operator || '='} ${row.when_value ?? ''}` : ''].filter(Boolean);
+    return tags.join(' · ');
   }
 
   protected addAfter(node: GraphNode, event?: Event): void {
     event?.stopPropagation();
+    this.menuFor.set(null);
     const lines = (this.compiled() ?? this.lastGood())?.lines ?? [];
     this.edit(tables => insertStep(tables, node.name, lines));
   }
@@ -171,6 +319,8 @@ export class WorkflowBuilderComponent {
       return;
     }
     this.edit(tables => renameStep(tables, from, name));
+    const { [from]: place, ...rest } = this.positions();
+    if (place) this.positions.set({ ...rest, [name]: place });
     this.selected.set(name);
   }
 
@@ -204,7 +354,9 @@ export class WorkflowBuilderComponent {
 
   protected addMove(): void {
     const from = this.selected();
-    if (from) this.edit(tables => ({ ...tables, moves: [...tables.moves, { from_steps: [from], to_step: '', action: 'Approve' }] }));
+    if (!from) return;
+    this.edit(tables => ({ ...tables, moves: [...tables.moves, { from_steps: [from], to_step: '', action: 'Approve' }] }));
+    this.openMove.set(this.tables().moves.length - 1);
   }
 
   protected setMove(index: number, field: keyof MoveRow, value: unknown): void {
@@ -221,7 +373,8 @@ export class WorkflowBuilderComponent {
     this.saving.set(true);
     try {
       const record = this.record()!;
-      await firstValueFrom(this.api.updateDocument('Workflow', this.name, { ...this.tables(), editor: 'Guided', version: record['version'] }));
+      await firstValueFrom(this.api.updateDocument('Workflow', this.name, { ...this.tables(), editor: 'Guided', layout: JSON.stringify(this.positions()),
+        version: record['version'] }));
       await this.load();
       this.overlay.showSuccess('Saved', 'The workflow was saved.');
       return true;
@@ -258,6 +411,10 @@ export class WorkflowBuilderComponent {
     return decision === 'reject' ? '✕' : decision === 'return' ? '↩' : '→';
   }
 
+  protected fieldLabel(name: string): string {
+    return this.options()?.fields.find(field => field.fieldname === name)?.label ?? name;
+  }
+
   protected hasChoice(value: string): boolean {
     return this.whoChoices().some(choice => choice.value === value);
   }
@@ -269,6 +426,11 @@ export class WorkflowBuilderComponent {
   protected value(event: Event): string {
     return (event.target as HTMLInputElement).value;
   }
+}
+
+function parsePositions(value: unknown): Positions {
+  const parsed = parseJson(value);
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Positions : {};
 }
 
 function parseJson(value: unknown): unknown {

@@ -60,4 +60,13 @@ public abstract class _Workflow extends BaobabDocument {
     public void setRoute(String route) {
         putDataValue("route", route);
     }
+
+    /** Where the visual builder shows each step, by step name; drawing only. */
+    public String getLayout() {
+        return readDataValue("layout", String.class);
+    }
+
+    public void setLayout(String layout) {
+        putDataValue("layout", layout);
+    }
 }

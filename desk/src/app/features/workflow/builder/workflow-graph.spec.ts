@@ -1,4 +1,4 @@
-import { Line, Tables, WorkflowJson, deleteStep, describeGate, insertStep, layout, renameStep } from './workflow-graph';
+import { Line, Tables, WorkflowJson, addLine, deleteLine, deleteStep, describeGate, insertStep, layout, renameStep } from './workflow-graph';
 
 const definition: WorkflowJson = {
   states: [
@@ -26,15 +26,18 @@ const lines: Line[] = [
 ];
 
 describe('workflow graph', () => {
-  it('lays forward moves out top-down and turns returns and rejects into badges', () => {
+  it('lays forward moves out top-down and draws returns and rejects as their own lines', () => {
     const graph = layout(definition, lines, []);
     const at = (name: string) => graph.nodes.find(node => node.name === name)!;
     expect(at('Draft').y).toBeLessThan(at('Branch').y);
     expect(at('Committee').y).toBeLessThan(at('Board').y);
     expect(at('Approved').y).toBe(at('Rejected').y);
-    expect(graph.edges.map(edge => edge.action)).toEqual(['Submit', 'Approve', 'Approve', 'Approve', 'Approve']);
+    expect(graph.edges.map(edge => `${edge.action}:${edge.kind}`)).toEqual(['Submit:forward', 'Approve:forward', 'Approve:forward',
+      'Approve:forward', 'Approve:forward', 'Return to branch:back', 'Return for corrections:back', 'Resubmit:back', 'Reject:reject']);
     expect(graph.edges.find(edge => edge.when)?.when).toBe('amount > 1000000');
-    expect(at('Committee').badges.map(badge => badge.action)).toEqual(['Return to branch', 'Reject']);
+    const back = graph.edges.find(edge => edge.action === 'Return to branch')!;
+    expect([back.source, back.target]).toEqual([`${at('Committee').id}-rout`, `${at('Branch').id}-right`]);
+    expect(graph.edges.find(edge => edge.action === 'Return for corrections')!.target).toBe(`${at('Corrections').id}-left`);
     expect(at('Committee').timed).toBe('after 5d: Reject');
     expect(at('Corrections').x).toBeGreaterThan(at('Branch').x);
     expect(at('Committee').who).toEqual(['Group · Credit · 2 needed', 'Role · Risk', 'all must agree']);
@@ -44,6 +47,11 @@ describe('workflow graph', () => {
   it('marks a step nothing leads to', () => {
     const graph = layout({ states: [...definition.states!, { name: 'Orphan', kind: 'review' }] }, lines, []);
     expect(graph.nodes.find(node => node.name === 'Orphan')!.problems).toContain('Nothing leads here');
+  });
+
+  it('keeps a dragged step where it was put', () => {
+    const graph = layout(definition, lines, [], { Board: { x: 900, y: 40 } });
+    expect(graph.nodes.find(node => node.name === 'Board')).toEqual(expect.objectContaining({ x: 900, y: 40 }));
   });
 
   it('describes managers, percentages and all', () => {
@@ -67,6 +75,9 @@ describe('workflow graph', () => {
     const renamed = renameStep(tables, 'Review', 'Lead review');
     expect(renamed.approvers[0].step).toBe('Lead review');
     expect(renamed.moves[0].to_step).toBe('Lead review');
+
+    expect(addLine(tables, 'Review', 'Draft').moves.at(-1)).toEqual({ from_steps: ['Review'], to_step: 'Draft', action: 'Approve' });
+    expect(deleteLine(tables, 'Review', 'Approved', 'Approve').moves).toEqual([tables.moves[0]]);
 
     const deleted = deleteStep(tables, 'Review');
     expect(deleted.approvers).toEqual([]);

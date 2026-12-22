@@ -16,7 +16,7 @@ app-workflow-builder {
 @include flow-theme.connection();
 
 app-workflow-builder { display: flex; flex: 1; min-height: 0; }
-app-workflow-builder .f-marker * { fill: #94a3b8; stroke: #94a3b8; }
+app-workflow-builder .f-marker * { fill: var(--ff-connection-color); stroke: var(--ff-connection-color); }
 
 .wb { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--color-muted, #f8fafc); }
 .wb-bar { display: flex; align-items: center; gap: .5rem; padding: .6rem 1rem; border-bottom: 1px solid var(--color-border, #e5e7eb); background: var(--color-background, #fff); }
@@ -29,7 +29,7 @@ app-workflow-builder .f-marker * { fill: #94a3b8; stroke: #94a3b8; }
 .wb-flow { display: block; flex: 1; height: 100%; min-height: 480px; }
 
 .wb-card.f-node, .wb-card { box-sizing: border-box; width: 260px; min-width: 260px; }
-.wb-card { position: relative; padding: .7rem .8rem .9rem; border: 1px solid var(--color-border, #e2e8f0); border-left: 4px solid #3b82f6; border-radius: .6rem;
+.wb-card { position: relative; user-select: none; padding: .7rem .8rem .9rem; border: 1px solid var(--color-border, #e2e8f0); border-left: 4px solid #3b82f6; border-radius: .6rem;
   background: var(--color-background, #fff); box-shadow: 0 1px 2px rgb(0 0 0 / .05); font-size: .8rem; cursor: pointer; }
 .wb-card:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 .wb-card.wb-final { border-left-color: #16a34a; }
@@ -44,30 +44,38 @@ app-workflow-builder .f-marker * { fill: #94a3b8; stroke: #94a3b8; }
 .wb-kind { font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: var(--color-muted-foreground, #64748b); }
 .wb-who { margin-top: .15rem; padding: .1rem .45rem; border-radius: 999px; background: #eff6ff; color: #1e40af; display: inline-block; margin-right: .25rem; }
 .wb-meta { margin-top: .3rem; color: var(--color-muted-foreground, #64748b); }
-.wb-badges { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .45rem; }
-.wb-badge { padding: .05rem .45rem; border-radius: .35rem; background: #fffbeb; color: #92400e; border: 1px solid #fde68a; font-size: .72rem; }
-.wb-badge-reject { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
-.wb-badge-time { background: #f1f5f9; color: #334155; border-color: #e2e8f0; }
 .wb-card-problem { margin-top: .35rem; color: #b91c1c; font-size: .72rem; }
-.wb-port { position: absolute; left: 50%; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #94a3b8; }
+.wb-port { position: absolute; left: 50%; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #94a3b8; }
 .wb-port-in { top: -5px; }
-.wb-port-out { bottom: -5px; }
+.wb-port-out { bottom: -5px; cursor: crosshair; }
+.wb-port-out:hover { background: #2563eb; }
+.wb-side { position: absolute; width: 1px; height: 1px; }
+.wb-l1, .wb-l2 { left: 0; } .wb-r1, .wb-r2 { right: 0; } .wb-l1, .wb-r1 { top: 35%; } .wb-l2, .wb-r2 { top: 65%; }
 .wb-add { position: absolute; right: -11px; bottom: -11px; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #cbd5e1;
   background: #fff; color: #334155; line-height: 1; font-size: 15px; cursor: pointer; z-index: 2; }
 .wb-add:hover { background: #2563eb; color: #fff; border-color: #2563eb; }
 .wb-line-label { white-space: nowrap; }
 .wb-line-label em { margin-left: .3rem; color: #7c3aed; font-style: normal; }
 
-.wb-panel { width: 360px; max-width: 70vw; overflow-y: auto; padding: .8rem 1rem 1.2rem; border-left: 1px solid var(--color-border, #e5e7eb);
-  background: var(--color-background, #fff); font-size: .85rem; }
-.wb-panel fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-.wb-panel h3 { margin: 1rem 0 .4rem; font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #475569; }
-.wb-panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .6rem; }
-.wb-panel-foot { margin-top: 1.2rem; padding-top: .8rem; border-top: 1px solid #f1f5f9; }
-.wb-field { display: flex; flex-direction: column; gap: .2rem; margin-bottom: .55rem; font-size: .75rem; color: #475569; }
-.wb-pair { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.wb-section { border-top: 1px solid #f1f5f9; padding: .6rem 0; }
+.wb-section > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: .4rem; margin-bottom: .5rem;
+  font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #475569; }
+.wb-section > summary::-webkit-details-marker { display: none; }
+.wb-section > summary::before { content: '▸'; font-size: .7rem; transition: transform .15s; }
+.wb-section[open] > summary::before { transform: rotate(90deg); }
 .wb-row { display: flex; align-items: center; gap: .35rem; margin-bottom: .35rem; }
 .wb-row > .bb-select, .wb-row > .bb-input { flex: 1; min-width: 0; }
 .wb-row > .wb-small { flex: 0 0 4.5rem; }
-.wb-move { padding: .5rem; margin-bottom: .5rem; border: 1px solid #f1f5f9; border-radius: .5rem; }
+.wb-move { margin-bottom: .35rem; border: 1px solid #e2e8f0; border-radius: .5rem; }
+.wb-move-open { padding-bottom: .5rem; border-color: #93c5fd; }
+.wb-move-open > :not(.wb-move-line) { margin-left: .6rem; margin-right: .6rem; }
 .wb-checks label { display: flex; align-items: center; gap: .25rem; font-size: .75rem; margin-right: .6rem; }
+
+// Lines move gently in the direction a request goes; still for people who ask for less motion.
+app-workflow-builder .f-connection .f-connection-path { stroke-dasharray: 6 5; animation: wb-flow 1.2s linear infinite; }
+app-workflow-builder .f-connection.wb-line-picked .f-connection-path, app-workflow-builder .f-connection.f-selected .f-connection-path { stroke: #2563eb; stroke-width: 2.5px; }
+app-workflow-builder .wb-line-back { --ff-connection-color: #d97706; }
+app-workflow-builder .wb-line-reject { --ff-connection-color: #dc2626; }
+app-workflow-builder .f-connection.wb-line-on-path .f-connection-path { stroke: #16a34a; stroke-width: 2.5px; }
+@keyframes wb-flow { to { stroke-dashoffset: -22; } }
+@media (prefers-reduced-motion: reduce) { app-workflow-builder .f-connection .f-connection-path { animation: none; } }

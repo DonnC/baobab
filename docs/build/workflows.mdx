@@ -240,19 +240,28 @@ step. It draws the workflow's JSON definition, so it shows the same thing howeve
 tables, the JSON editor, an app's file or the assistant.
 
 - Each step is a card with who approves it ("Role · Credit Committee · 2 needed", "Manager · the maker's manager"), its
-  due time and its buttons. Lines are the buttons that move a request forward, labelled with the button and, when it
-  has one, its condition ("amount > 1000000"); a step with several conditional moves branches. Returns, rejects and
-  timed actions are labels on the card, not lines, so a long chain stays readable. Corrections steps sit beside the
-  step that sends work to them.
-- On a guided draft, click a card to change its name, kind, due time, reminder, approvers and buttons in a side panel
-  with the same choices as the tables, or press **+** on a card to add a step after it. **Save** stores the tables;
-  the server turns them into the JSON as a save from the form does. Problems show above the diagram and on their card
-  as you work, before anything is saved.
-- **Try it** asks for the values the conditions use and lights the path a record would take.
+  due time and reminder. Every button is a line labelled with its name and, when it has one, its condition
+  ("amount > 1000000"): grey lines move a request on, amber lines go back (returns and resubmits, round the side of the
+  cards) and red lines reject. The lines move gently in the direction a request goes; they stay still for people whose
+  system asks for less motion. Corrections steps sit beside the step that sends work to them.
+- Drag a card to place it; **Tidy up** puts every step back in its worked-out place. On a draft the places are saved
+  with the workflow (in its Layout field, which only the builder reads); elsewhere dragging only moves the view.
+- On a guided draft:
+  - Click a card to edit it in a side panel: a sentence saying what the step does, then its name, kind, due time and
+    reminder, **Who decides** (and how many of them), and its **Buttons**, each shown as "Approve → Approved" with
+    what it needs ("asks for a reason"); click a button to edit it. Drag the panel's edge to widen it.
+  - **+** on a card adds a step after it or a button on it. Drag from a card's bottom dot to another card to add a
+    button between them.
+  - Click a line to edit or delete that button; the Delete key deletes it after asking.
+  - **Undo** and **Redo** (Ctrl+Z, Ctrl+Shift+Z) step back through your changes until you save.
+  - **Save** stores the tables and the layout; the server turns the tables into the JSON as a save from the form does.
+    Problems show above the diagram and on their card as you work, before anything is saved.
+- **Try it** asks for the values the conditions use and lights the path a record would take. Zoom with the buttons at
+  the bottom left or the mouse wheel; the grid button fits the whole workflow on screen.
 - A shipped, published or JSON-edited workflow opens read-only. **Form** goes back to the tables and the JSON.
 
-The builder adds no data of its own: positions are worked out each time, and everything it changes is a row in the
-Steps, Approvers or Moves table. Apps and the assistant keep working with the same record. Its compile step is
+The builder adds nothing the workflow reads: everything it changes is a row in the Steps, Approvers or Moves table,
+plus where the cards sit. Apps and the assistant keep working with the same record. Its compile step is
 `POST /api/workflow/editor/compile` (the tables, or a definition to read), which returns the definition, each move with
 what pressing it means (`approve`, `return`, `reject` or `move`) and any problems, and saves nothing.
 
