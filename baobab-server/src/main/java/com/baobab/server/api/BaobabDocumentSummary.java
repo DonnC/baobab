@@ -22,12 +22,19 @@ public record BaobabDocumentSummary(
         @JsonProperty("single") boolean single,
         @JsonProperty("user_cannot_create") boolean userCannotCreate,
         @JsonProperty("virtual_document") boolean virtualDocument,
-        @JsonProperty("child") boolean child) {
+        @JsonProperty("child") boolean child,
+        @JsonProperty("workflow") boolean workflow) {
 
     private static final Set<String> CHILD_FIELDS = Set.of("parent", "parenttype", "parentfield");
 
     /** Summaries of the {@code visible} types, sorted by name. A type is a child when another holds it as table rows. */
     public static List<BaobabDocumentSummary> of(Collection<BResourceDefinition> all, Set<String> visible) {
+        return of(all, visible, type -> false);
+    }
+
+    /** As {@link #of(Collection, Set)}, marking the types a workflow governs. */
+    public static List<BaobabDocumentSummary> of(Collection<BResourceDefinition> all, Set<String> visible,
+            java.util.function.Predicate<String> workflow) {
         Set<String> held = all.stream().flatMap(definition -> definition.fields().stream())
                 .filter(field -> field.fieldtype() == BFieldType.TABLE && field.options() != null)
                 .map(field -> field.options().trim())
@@ -37,7 +44,8 @@ public record BaobabDocumentSummary(
                 .map(definition -> new BaobabDocumentSummary(definition.resourceName(), definition.resourceLabel(),
                         definition.module(), definition.single(), definition.userCannotCreate(),
                         definition.virtualDocument(), held.contains(definition.resourceName())
-                                || definition.fields().stream().map(BFieldDefinition::fieldname).anyMatch(CHILD_FIELDS::contains)))
+                                || definition.fields().stream().map(BFieldDefinition::fieldname).anyMatch(CHILD_FIELDS::contains),
+                        workflow.test(definition.resourceName())))
                 .sorted(java.util.Comparator.comparing(BaobabDocumentSummary::resourceName))
                 .toList();
     }

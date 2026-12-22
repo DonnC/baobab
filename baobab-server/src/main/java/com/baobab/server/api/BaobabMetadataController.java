@@ -108,7 +108,8 @@ public class BaobabMetadataController {
     /** Every document type the caller may see, or one app's, as a summary without fields: for menus, home pages and pickers. */
     @GetMapping
     public List<BaobabDocumentSummary> summaries(@RequestParam(required = false) String module) {
-        List<BaobabDocumentSummary> all = BaobabDocumentSummary.of(resourceRegistry.listAll(), Set.copyOf(securityService.visibleDocuments()));
+        List<BaobabDocumentSummary> all = BaobabDocumentSummary.of(resourceRegistry.listAll(), Set.copyOf(securityService.visibleDocuments()),
+                type -> workflowForm != null && workflowForm.governs(type));
         return module == null || module.isBlank() ? all : all.stream().filter(summary -> summary.module().equals(module.trim())).toList();
     }
 

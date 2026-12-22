@@ -63,10 +63,10 @@ Put the file in your app at `src/main/resources/baobab/workflows/<name>.workflow
 ```
 
 The document needs no extra field. The workflow adds its state field, `workflow_state` by default, to the document
-and its table when the server starts, and shows it in a read-only **Approval** section at the top of the form. That
+and keeps it in the record's JSON data, so adding a workflow never changes a table or the app's files. It shows it in a read-only **Approval** section at the top of the form. That
 section belongs to the workflow: the form builder shows it locked, and a design save leaves it out of the app's
 files, so nobody can move, rename or remove it. The field can be a list column, a filter and a List block filter
-like any other. A normal save that tries to change it is refused.
+like any other. `GET /api/core/document` marks each document type a workflow governs with `"workflow": true`. A normal save that tries to change it is refused.
 
 ### Top-level keys
 

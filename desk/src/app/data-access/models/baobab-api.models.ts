@@ -19,6 +19,8 @@ export interface BaobabDocumentSummary {
   virtual_document: boolean;
   /** Held by another document as table rows, so it opens inside its parent. */
   child: boolean;
+  /** A workflow governs this type. */
+  workflow?: boolean;
 }
 
 export interface BaobabAppSummary {

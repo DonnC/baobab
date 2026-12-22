@@ -11,8 +11,9 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
- * Before tables are synced, gives every document with a workflow its state field and turns on change and view
- * tracking. The document's own files stay as they are; the rule holds again whenever its design is saved.
+ * Gives every document with a workflow its state field and turns on change and view tracking. The state is kept in the
+ * record's JSON data, so adding a workflow never changes a table: it works on any app's document, without a design
+ * change. The document's own files stay as they are; the rule holds again whenever its design is saved.
  */
 @Component
 @Order(190)
@@ -39,7 +40,7 @@ class WorkflowFields implements ApplicationRunner {
     }
 
     static BFieldDefinition stateField(String fieldname) {
-        return new BFieldDefinition("baobab-workflow-" + fieldname, fieldname, LABEL, BFieldType.DATA, FieldStorage.PHYSICAL,
-                false, null, true, true, null, false, null, true);
+        return new BFieldDefinition("baobab-workflow-" + fieldname, fieldname, LABEL, BFieldType.DATA, FieldStorage.JSONB,
+                false, null, false, true, null, false, null, true);
     }
 }

@@ -22,6 +22,11 @@ public class WorkflowForm {
         this.catalog = catalog;
     }
 
+    /** Whether a workflow governs the type; cheap, from memory. */
+    public boolean governs(String documentType) {
+        return catalog.governs(documentType);
+    }
+
     /** The form as people see it: tracking on, and the Approval section first. Unchanged without a workflow. */
     public JsonNode present(String documentType, JsonNode schema) {
         Optional<String> stateField = catalog.stateField(documentType);

@@ -115,6 +115,11 @@ class WorkflowIntegrationTest {
         String name = create("Pens", 50);
         act(name, "Submit", null, maker);
         act(name, "Approve", null, manager).andExpect(jsonPath("$.state").value("Approved"));
+        // The state lives in the record's JSON data and filters like any field; the type is marked in the document list.
+        as(get("/api/document/" + TYPE).param("filters", "[[\"workflow_state\",\"=\",\"Approved\"]]"), maker).andExpect(jsonPath("$[*].name", contains(name)));
+        as(get("/api/core/document"), ADMIN).andExpect(jsonPath("$[?(@.resource_name == '" + TYPE + "')].workflow", contains(true)));
+        org.junit.jupiter.api.Assertions.assertEquals(com.baobab.core.metadata.FieldStorage.JSONB,
+                registry.getRequired(TYPE).fieldMap().get("workflow_state").storage());
     }
 
     @Test
