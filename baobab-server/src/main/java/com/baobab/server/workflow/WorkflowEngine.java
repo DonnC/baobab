@@ -243,7 +243,8 @@ public class WorkflowEngine implements BaobabWorkflows {
         } else {
             WorkflowStep step = steps.open(instance, definition, next, record);
             instance.setCurrentStep(step.getName());
-            if (definition.visibility() == WorkflowDefinition.Visibility.PARTICIPANTS) shareWithStep(instance.getReferenceType(), record, step);
+            if (definition.visibility() == WorkflowDefinition.Visibility.PARTICIPANTS || !next.editable().isEmpty())
+                shareWithStep(instance.getReferenceType(), record, step, !next.editable().isEmpty());
         }
         store.save(instance);
         writeState(instance.getReferenceType(), record, definition, next.name());
@@ -291,9 +292,10 @@ public class WorkflowEngine implements BaobabWorkflows {
 
     // ---------------------------------------------------------------- sharing
 
-    private void shareWithStep(String documentType, BaobabDocument record, WorkflowStep step) {
+    /** Reviewers may read the request; at a step that opens fields to them they may also save it, and the guard keeps them to those fields. */
+    private void shareWithStep(String documentType, BaobabDocument record, WorkflowStep step, boolean edit) {
         if (!registry.getRequired(documentType).shareable()) return;
-        for (String key : steps.poolKeys(step.getName())) share(record, key);
+        for (String key : steps.poolKeys(step.getName())) share(record, key, edit);
     }
 
     private void shareWithEveryone(String documentType, BaobabDocument record, WorkflowDefinition definition) {
@@ -302,12 +304,13 @@ public class WorkflowEngine implements BaobabWorkflows {
         for (WorkflowDefinition.State state : definition.states())
             if (state.approvers() != null) for (Gate.Leaf leaf : state.approvers().leaves())
                 if (leaf.pool() == Gate.Pool.ROLE || leaf.pool() == Gate.Pool.USER) keys.add(leaf.poolKey());
-        keys.forEach(key -> share(record, key));
+        keys.forEach(key -> share(record, key, false));
     }
 
-    private void share(BaobabDocument record, String key) {
+    private void share(BaobabDocument record, String key, boolean edit) {
         String value = key.substring(key.indexOf(':') + 1);
-        RecordGrant grant = key.startsWith("role:") ? RecordGrant.role(value) : RecordGrant.user(value);
+        RecordGrant who = key.startsWith("role:") ? RecordGrant.role(value) : RecordGrant.user(value);
+        RecordGrant grant = edit ? who.edit() : who;
         try {
             TenantContext.callAs(TenantContext.system(TenantContext.requireTenantId()),
                     () -> sharing.share(record, grant.because("Workflow approver")));

@@ -1,97 +1,73 @@
 {
-  "resource_name" : "Timesheet",
-  "resource_label" : "Timesheet",
-  "module" : "task",
-  "table_name" : "tabTimesheet",
-  "tenant_scoped" : true,
-  "autoname" : "autoincrement",
-  "track_changes" : false,
-  "user_cannot_create" : false,
-  "virtual_document" : false,
-  "single" : false,
-  "track_views" : false,
-  "fields" : [ {
-    "field_id" : "timesheet-user",
-    "fieldname" : "user_id",
-    "label" : "User",
-    "fieldtype" : "data",
-    "storage" : "physical",
-    "required" : true,
-    "indexed" : true,
-    "in_list_view" : true,
-    "unique" : false,
-    "no_copy" : false
-  }, {
-    "field_id" : "timesheet-task",
-    "fieldname" : "task",
-    "label" : "Task",
-    "fieldtype" : "link",
-    "storage" : "physical",
-    "required" : false,
-    "indexed" : true,
-    "in_list_view" : true,
-    "options" : "Task",
-    "unique" : false,
-    "no_copy" : false
-  }, {
-    "field_id" : "timesheet-date",
-    "fieldname" : "log_date",
-    "label" : "Date",
-    "fieldtype" : "date",
-    "storage" : "physical",
-    "required" : true,
-    "indexed" : true,
-    "in_list_view" : true,
-    "unique" : false,
-    "no_copy" : false
-  }, {
-    "field_id" : "timesheet-project",
-    "fieldname" : "project",
-    "label" : "Project",
-    "fieldtype" : "link",
-    "storage" : "physical",
-    "required" : true,
-    "indexed" : true,
-    "in_list_view" : true,
-    "options" : "Project",
-    "unique" : false,
-    "fetch_from" : "task.project",
-    "no_copy" : false
-  }, {
-    "field_id" : "timesheet-hours",
-    "fieldname" : "hours",
-    "label" : "Hours",
-    "fieldtype" : "float",
-    "storage" : "physical",
-    "required" : true,
-    "indexed" : false,
-    "in_list_view" : true,
-    "unique" : false,
-    "no_copy" : false
-  }, {
-    "field_id" : "timesheet-notes",
-    "fieldname" : "notes",
-    "label" : "Notes",
-    "fieldtype" : "text",
-    "storage" : "jsonb",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false,
-    "unique" : false,
-    "no_copy" : false
-  }, {
-    "field_id" : "timesheet-workflow-state",
-    "fieldname" : "workflow_state",
-    "label" : "Approval",
-    "fieldtype" : "data",
-    "storage" : "physical",
-    "required" : false,
-    "indexed" : true,
-    "in_list_view" : true,
-    "unique" : false,
-    "no_copy" : false
-  } ],
-  "core_document" : false,
-  "authoring_editable" : true,
-  "read_only" : false
+    "resource_name": "Timesheet",
+    "resource_label": "Timesheet",
+    "module": "task",
+    "table_name": "tabTimesheet",
+    "tenant_scoped": true,
+    "autoname": "autoincrement",
+    "fields": [
+        {
+            "field_id": "timesheet-user",
+            "fieldname": "user_id",
+            "label": "User",
+            "fieldtype": "data",
+            "storage": "physical",
+            "required": true,
+            "indexed": true,
+            "in_list_view": true
+        },
+        {
+            "field_id": "timesheet-project",
+            "fieldname": "project",
+            "fetch_from": "task.project",
+            "label": "Project",
+            "fieldtype": "link",
+            "storage": "physical",
+            "required": true,
+            "indexed": true,
+            "in_list_view": true,
+            "options": "Project"
+        },
+        {
+            "field_id": "timesheet-task",
+            "fieldname": "task",
+            "label": "Task",
+            "fieldtype": "link",
+            "storage": "physical",
+            "required": false,
+            "indexed": true,
+            "in_list_view": true,
+            "options": "Task"
+        },
+        {
+            "field_id": "timesheet-hours",
+            "fieldname": "hours",
+            "label": "Hours",
+            "fieldtype": "float",
+            "storage": "physical",
+            "required": true,
+            "indexed": false,
+            "in_list_view": true
+        },
+        {
+            "field_id": "timesheet-date",
+            "fieldname": "log_date",
+            "label": "Date",
+            "fieldtype": "date",
+            "storage": "physical",
+            "required": true,
+            "indexed": true,
+            "in_list_view": true
+        },
+        {
+            "field_id": "timesheet-notes",
+            "fieldname": "notes",
+            "label": "Notes",
+            "fieldtype": "text",
+            "storage": "jsonb",
+            "required": false,
+            "indexed": false,
+            "in_list_view": false
+        }
+    ]
 }

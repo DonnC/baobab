@@ -3,11 +3,11 @@ package com.baobab.server.authoring;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.server.workflow.WorkflowCatalog;
+import com.baobab.server.workflow.WorkflowForm;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.ObjectNode;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -20,13 +20,16 @@ public class BaobabDocumentRuntimeService {
     private final BaobabSecurityService securityService;
     private final BaobabDocumentCustomizationService customizationService;
     private final ObjectProvider<WorkflowCatalog> workflows;
+    private final ObjectProvider<WorkflowForm> workflowForm;
 
     public BaobabDocumentRuntimeService(
             BaobabDocumentDefinitionService documentDefinitionService,
             BaobabClientScriptService clientScriptService,
             BaobabSecurityService securityService,
             BaobabDocumentCustomizationService customizationService,
-            ObjectProvider<WorkflowCatalog> workflows) {
+            ObjectProvider<WorkflowCatalog> workflows,
+            ObjectProvider<WorkflowForm> workflowForm) {
+        this.workflowForm = workflowForm;
         this.customizationService = customizationService;
         this.workflows = workflows;
         this.documentDefinitionService = documentDefinitionService;
@@ -66,17 +69,9 @@ public class BaobabDocumentRuntimeService {
         return copy;
     }
 
-    /** A form with a workflow shows its change history and records views, as the server does for it. */
+    /** A form with a workflow shows its Approval section and its change history, as the server keeps them. */
     private JsonNode tracked(String documentType, JsonNode schema) {
-        WorkflowCatalog catalog = workflows.getIfAvailable();
-        if (catalog == null || !catalog.governs(documentType) || !(schema instanceof ObjectNode object)) {
-            return schema;
-        }
-        ObjectNode copy = object.deepCopy();
-        JsonNode metadata = copy.get("metadata");
-        ObjectNode target = metadata instanceof ObjectNode node ? node : copy.putObject("metadata");
-        target.put("track_changes", true);
-        target.put("track_views", true);
-        return copy;
+        WorkflowForm form = workflowForm.getIfAvailable();
+        return form == null ? schema : form.present(documentType, schema);
     }
 }

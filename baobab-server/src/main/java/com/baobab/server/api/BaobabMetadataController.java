@@ -58,6 +58,25 @@ public class BaobabMetadataController {
     private final BaobabFieldPolicies fieldPolicies;
     private final AuthorizedDocumentWriter writer;
     private final BaobabReadableRecords readableRecords;
+    private com.baobab.server.workflow.WorkflowForm workflowForm;
+
+    /** The workflow owns its Approval section: the builder shows it locked, and a save leaves it out. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setWorkflowForm(com.baobab.server.workflow.WorkflowForm workflowForm) {
+        this.workflowForm = workflowForm;
+    }
+
+    private BaobabDocumentAuthoringRequest withoutWorkflowParts(String documentType, BaobabDocumentAuthoringRequest request) {
+        if (workflowForm == null || request == null) return request;
+        return new BaobabDocumentAuthoringRequest(workflowForm.strip(documentType, request.vantSchema()),
+                workflowForm.strip(documentType, request.extractedSchema()), request.clientScript());
+    }
+
+    private BaobabDocumentAuthoringRecord withWorkflowParts(BaobabDocumentAuthoringRecord record) {
+        if (workflowForm == null || record == null) return record;
+        return new BaobabDocumentAuthoringRecord(record.documentType(), workflowForm.present(record.documentType(), record.vantSchema()),
+                record.extractedSchema(), record.clientScript());
+    }
 
     public BaobabMetadataController(
             BResourceRegistry resourceRegistry,
@@ -202,6 +221,7 @@ public class BaobabMetadataController {
             @RequestBody BaobabDocumentAuthoringRequest request) {
         runtimeModeGuard.requireAuthoringMutationAllowed();
         requireAuthoringEditable(documentType);
+        request = withoutWorkflowParts(documentType, request);
         if (check) {
             return ResponseEntity.ok(authoringService.check(documentType, request));
         }
@@ -216,7 +236,7 @@ public class BaobabMetadataController {
         caches.shared(BaobabConstants.CacheRegions.METADATA_AUTHORING).evict(documentType);
         caches.workspace(BaobabConstants.CacheRegions.METADATA_FORM_RUNTIME).clear();
 
-        return ResponseEntity.ok(record);
+        return ResponseEntity.ok(withWorkflowParts(record));
     }
 
     /**
@@ -257,7 +277,7 @@ public class BaobabMetadataController {
     @GetMapping("/{documentType}/authoring")
     @PreAuthorize("hasPermission(#documentType, 'DESIGN')")
     public ResponseEntity<BaobabDocumentAuthoringRecord> getAuthoring(@PathVariable String documentType) {
-        return ResponseEntity.ok(authoring(documentType));
+        return ResponseEntity.ok(withWorkflowParts(authoring(documentType)));
     }
 
     @DeleteMapping("/{documentType}/authoring")

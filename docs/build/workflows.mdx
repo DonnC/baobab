@@ -30,7 +30,9 @@ start, records every decision, and shows the same buttons in Desk, over REST, in
 - **History.** A document with a workflow always records field changes and views, whatever its own settings, so the
   journey has the Activity history beside it.
 - **Locked fields.** In review and final states, a record's fields cannot be edited, except fields a state lists as
-  `editable`. To change anything else, a reviewer returns it for corrections.
+  `editable`, and only by the people reviewing that step: not the maker, and not others who may write the document.
+  At such a step the reviewers may save the record even without write rights on the document; the lock keeps them to
+  those fields. To change anything else, a reviewer returns it for corrections.
 
 ## A workflow file
 
@@ -60,9 +62,11 @@ Put the file in your app at `src/main/resources/baobab/workflows/<name>.workflow
 }
 ```
 
-The document needs a field for the state, `workflow_state` by default. Add it in the form builder, or with
-`baobab document export` and `baobab document import`, as a read-only Data field. The workflow sets it; a normal save
-that tries to change it is refused.
+The document needs no extra field. The workflow adds its state field, `workflow_state` by default, to the document
+and its table when the server starts, and shows it in a read-only **Approval** section at the top of the form. That
+section belongs to the workflow: the form builder shows it locked, and a design save leaves it out of the app's
+files, so nobody can move, rename or remove it. The field can be a list column, a filter and a List block filter
+like any other. A normal save that tries to change it is refused.
 
 ### Top-level keys
 
@@ -148,8 +152,10 @@ class SameBranch implements WorkflowScope {
 - A record in a workflow shows its state above the form: who it is waiting for ("Project Lead 0 of 1"), its due date,
   and why you can or cannot act ("You submitted this request").
 - Buttons appear only for actions you may take now. An action that needs a reason asks for it first.
-- **Approval journey**, a closed section at the top of the form, lists each round and step, who decided, their reason
-  and when. It loads only when opened.
+- **Approval journey**, a closed section at the top of the form, shows each round as a timeline: every step with its
+  outcome (approved, returned, rejected, in progress), how long it took or has been waiting, who decided and their
+  reason. The current step shows its progress, such as "1 of 2 · Purchase Committee". A later round says what
+  started it, such as "Return for corrections by …". It loads only when opened.
 - **My approvals** in the sidebar lists records waiting for you, oldest first, with a count. Select several records of
   one document type to approve them together. Below them are your five latest decisions, with a link to all of them.
 - An App Home can link to My approvals with a Shortcut (`"open": "address", "target": "/desk/approvals"`) and list

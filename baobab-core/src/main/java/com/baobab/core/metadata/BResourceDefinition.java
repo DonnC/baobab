@@ -180,4 +180,13 @@ public record BResourceDefinition(
         return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, true,
                 userCannotCreate, virtualDocument, persistenceAdapter, single, true, fields);
     }
+
+    /** This definition with {@code field} added at the end, unless a field of that name is already there. */
+    public BResourceDefinition withField(BFieldDefinition field) {
+        if (fields.stream().anyMatch(existing -> existing.fieldname().equals(field.fieldname()))) return this;
+        List<BFieldDefinition> more = new java.util.ArrayList<>(fields);
+        more.add(field);
+        return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges,
+                userCannotCreate, virtualDocument, persistenceAdapter, single, trackViews, more);
+    }
 }

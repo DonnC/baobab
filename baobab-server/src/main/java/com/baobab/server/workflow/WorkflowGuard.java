@@ -34,9 +34,11 @@ class WorkflowGuard {
     private final WorkflowEngine engine;
     private final BResourceRegistry registry;
     private final GenericDocumentService documents;
+    private final WorkflowSteps steps;
 
     WorkflowGuard(WorkflowCatalog catalog, WorkflowStore store, WorkflowEngine engine, BResourceRegistry registry,
-            GenericDocumentService documents, HookManager hooks) {
+            GenericDocumentService documents, WorkflowSteps steps, HookManager hooks) {
+        this.steps = steps;
         this.catalog = catalog;
         this.store = store;
         this.engine = engine;
@@ -64,6 +66,7 @@ class WorkflowGuard {
         WorkflowDefinition definition = catalog.version(instance.get().getWorkflow());
         WorkflowDefinition.State state = definition.requireState(instance.get().getState());
         Map<String, BFieldDefinition> fields = registry.getRequired(type).fieldMap();
+        Boolean reviewer = null;
         for (BFieldDefinition field : fields.values()) {
             String name = field.fieldname();
             if (SYSTEM_FIELDS.contains(name) || same(record.fieldValue(name), old.fieldValue(name), field.fieldtype())) continue;
@@ -72,7 +75,20 @@ class WorkflowGuard {
             if (!state.makerState() && !state.editable().contains(name))
                 throw new BaobabWorkflowException(BaobabWorkflowException.Reason.FIELD_LOCKED, label(field) + " cannot change while this request is at "
                         + state.name() + (state.isFinal() ? "." : ". Ask a reviewer to return it for corrections."));
+            if (!state.makerState()) {
+                // A field a review state opens is for that step's reviewers, not for the maker or anyone else who may write.
+                if (reviewer == null) reviewer = reviewer(instance.get(), definition, old);
+                if (!reviewer)
+                    throw new BaobabWorkflowException(BaobabWorkflowException.Reason.FIELD_LOCKED, label(field) + " can change at "
+                            + state.name() + " only by the people reviewing it.");
+            }
         }
+    }
+
+    private boolean reviewer(WorkflowInstance instance, WorkflowDefinition definition, BaobabDocument record) {
+        if (steps.me().isEmpty()) return true;
+        String part = steps.situation(instance, definition, record).myPart();
+        return "approver".equals(part) || "decided".equals(part);
     }
 
     private void afterSave(Document document, HookContext context) {

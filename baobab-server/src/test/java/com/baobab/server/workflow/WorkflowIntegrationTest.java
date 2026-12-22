@@ -71,6 +71,9 @@ class WorkflowIntegrationTest {
         act(name, "Approve", null, maker).andExpect(status().isForbidden());
 
         act(name, "Approve", null, manager).andExpect(jsonPath("$.state").value("Committee"));
+        // Notes open at Committee for the committee only; the maker, who may write the request, cannot change them.
+        as(put("/api/document/" + TYPE + "/" + name).contentType(MediaType.APPLICATION_JSON).content("{\"notes\": \"from the maker\"}"), maker)
+                .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("BB-73"));
         String first = committee.get(0);
         // The committee has no rights on purchases; the workflow shares each request with the people of its step.
         as(get("/api/workflow/pending"), first).andExpect(status().isOk()).andExpect(jsonPath("$[*].name", hasItem(name)));
@@ -82,6 +85,8 @@ class WorkflowIntegrationTest {
         as(post("/api/workflow/" + TYPE + "/" + name + "/actions").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"action\": \"Approve\", \"expected_step\": \"not-" + step + "\"}"), committee.get(1)).andExpect(status().isConflict());
         as(put("/api/document/" + TYPE + "/" + name).contentType(MediaType.APPLICATION_JSON).content("{\"notes\": \"Checked the quote\"}"), ADMIN)
+                .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("BB-73"));
+        as(put("/api/document/" + TYPE + "/" + name).contentType(MediaType.APPLICATION_JSON).content("{\"notes\": \"Checked the quote\"}"), committee.get(1))
                 .andExpect(status().isOk());
 
         act(name, "Ask manager", null, committee.get(1)).andExpect(status().isUnprocessableContent());
@@ -158,7 +163,15 @@ class WorkflowIntegrationTest {
         as(get("/api/core/document/" + TYPE + "/form-runtime"), ADMIN)
                 .andExpect(jsonPath("$.runtime_metadata.workflow").value(true))
                 .andExpect(jsonPath("$.vant_schema.metadata.track_changes").value(true))
-                .andExpect(jsonPath("$.vant_schema.metadata.track_views").value(true));
+                .andExpect(jsonPath("$.vant_schema.metadata.track_views").value(true))
+                .andExpect(jsonPath("$.vant_schema.sections[0].id").value("baobab_workflow"))
+                .andExpect(jsonPath("$.vant_schema.sections[0].locked").value(true))
+                .andExpect(jsonPath("$.vant_schema.sections[0].columns[0].fields[0].fieldname").value("workflow_state"));
+        // The builder sees the section locked, and a design save leaves it and the state field out of the app's files.
+        as(get("/api/core/document/" + TYPE + "/authoring"), ADMIN)
+                .andExpect(jsonPath("$.vant_schema.sections[0].id").value("baobab_workflow"));
+        org.junit.jupiter.api.Assertions.assertTrue(registry.getRequired(TYPE).fields().stream()
+                .anyMatch(field -> field.fieldname().equals("workflow_state")), "the workflow adds its state field");
     }
 
     @Test

@@ -12,11 +12,16 @@ public interface BResourceRegistry {
     void unregister(String resourceName);
 
     /**
-     * Records every change and every view of a document type, whatever its own settings say, now and each time it is
-     * registered again, such as after a design change. A workflow does this for the document it governs, so its
-     * journey always has the field history and views beside it.
+     * Applies {@code rule} to a document type's definition now and each time it is registered again, such as after a
+     * design change. The framework uses it for what a document must have whatever its own file says: a workflow adds
+     * its state field and turns on change and view tracking.
      */
+    default void require(String resourceName, java.util.function.UnaryOperator<BResourceDefinition> rule) {
+    }
+
+    /** Records every change and every view of a document type, whatever its own settings say. */
     default void requireTracking(String resourceName) {
+        require(resourceName, BResourceDefinition::withTracking);
     }
 
     Optional<BResourceDefinition> find(String resourceName);

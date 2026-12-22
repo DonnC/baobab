@@ -45,14 +45,6 @@
               "fieldname": "notes",
               "fieldtype": "Text",
               "label": "Notes"
-            },
-            {
-              "id": "purchase-request-workflow-state",
-              "fieldname": "workflow_state",
-              "fieldtype": "Data",
-              "label": "Status",
-              "in_list_view": true,
-              "read_only": true
             }
           ]
         }

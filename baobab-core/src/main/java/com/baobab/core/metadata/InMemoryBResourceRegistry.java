@@ -8,17 +8,25 @@ import java.util.concurrent.ConcurrentHashMap;
 public class InMemoryBResourceRegistry implements BResourceRegistry {
 
     private final Map<String, BResourceDefinition> definitions = new ConcurrentHashMap<>();
-    private final java.util.Set<String> tracked = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Map<String, java.util.List<java.util.function.UnaryOperator<BResourceDefinition>>> rules = new ConcurrentHashMap<>();
 
     @Override
     public void register(BResourceDefinition definition) {
-        definitions.put(definition.resourceName(), tracked.contains(definition.resourceName()) ? definition.withTracking() : definition);
+        definitions.put(definition.resourceName(), applyRules(definition));
     }
 
     @Override
-    public void requireTracking(String resourceName) {
-        tracked.add(resourceName);
-        definitions.computeIfPresent(resourceName, (name, definition) -> definition.withTracking());
+    public void require(String resourceName, java.util.function.UnaryOperator<BResourceDefinition> rule) {
+        rules.computeIfAbsent(resourceName, name -> new java.util.concurrent.CopyOnWriteArrayList<>()).add(rule);
+        definitions.computeIfPresent(resourceName, (name, definition) -> rule.apply(definition));
+    }
+
+    private BResourceDefinition applyRules(BResourceDefinition definition) {
+        BResourceDefinition result = definition;
+        for (java.util.function.UnaryOperator<BResourceDefinition> rule : rules.getOrDefault(definition.resourceName(), java.util.List.of())) {
+            result = rule.apply(result);
+        }
+        return result;
     }
 
     @Override

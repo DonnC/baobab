@@ -10,8 +10,9 @@ framework checks it, runs it and records every decision. Do not build approval s
 
 ## Add one
 
-1. Give the document a read-only Data field `workflow_state` (form builder, or `baobab document export` then
-   `baobab document import`).
+1. Add no field: the workflow adds `workflow_state` (or its `state_field`) to the document and table at start, and
+   shows it in a locked **Approval** section at the top of the form. Design saves drop that section and field, so do
+   not add them to the document's files.
 2. Write `src/main/resources/baobab/workflows/<name>.workflow.json`: `workflow`, `document`, `states`, `transitions`.
 3. Make each approving committee a role in the app's `baobab/roles/`. Approvers need no extra permission: while a step
    waits for them, the record is shared with them.
@@ -45,7 +46,8 @@ framework checks it, runs it and records every decision. Do not build approval s
 - Returns: `then: "back_to_returner"` (question, comes straight back unless a material field changed) or
   `then: "restart"` (walk every level again).
 - Fixed rules: the maker never approves; one person never approves two levels of a revision; review and final states
-  lock fields except `editable`; the document always records changes and views (no need to set `track_changes`); a normal save cannot change `workflow_state`; a draft-only record may be deleted.
+  lock fields except `editable`, and those only for the step's reviewers (who get edit access to the record at that
+  step); the document always records changes and views (no need to set `track_changes`); a normal save cannot change `workflow_state`; a draft-only record may be deleted.
 
 ## Code and REST
 

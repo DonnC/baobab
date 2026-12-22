@@ -101,8 +101,6 @@ public class WorkflowCatalog implements ApplicationRunner {
             loaded.put(definition.document(), new Loaded(file.appId(), file.fileName(), sha256(json), json, definition));
         }
         byDocument = Map.copyOf(loaded);
-        // A workflow's journey needs the field history and views beside it, whatever the document's own settings.
-        loaded.keySet().forEach(registry::requireTracking);
         publishedByTenant.clear();
         for (String tenant : tenants.seededTenants()) published(tenant);
         if (!loaded.isEmpty()) log.info("Workflows: {}", loaded.values().stream().map(l -> l.definition().name() + " (" + l.definition().document() + ")").toList());
@@ -117,6 +115,11 @@ public class WorkflowCatalog implements ApplicationRunner {
     /** The workflow file of a document type exactly as its app ships it, for REST and the assistant. */
     public Optional<String> source(String documentType) {
         return Optional.ofNullable(byDocument.get(documentType)).map(Loaded::json);
+    }
+
+    /** The field holding the state of a document's workflow, or empty when it has none. */
+    public Optional<String> stateField(String documentType) {
+        return Optional.ofNullable(byDocument.get(documentType)).map(loaded -> loaded.definition().stateField());
     }
 
     /** Whether a document type has a workflow at all; cheap, for hooks that run on every save. */
@@ -230,7 +233,7 @@ public class WorkflowCatalog implements ApplicationRunner {
     }
 
     /** Workflow files on the classpath (apps built into the server), then installed app folders; the folder wins. */
-    private List<WorkspaceAppResourceLoader.AppRoleFile> files() {
+    List<WorkspaceAppResourceLoader.AppRoleFile> files() {
         Map<String, WorkspaceAppResourceLoader.AppRoleFile> byName = new LinkedHashMap<>();
         try {
             for (Resource resource : new PathMatchingResourcePatternResolver().getResources(PATTERN)) {

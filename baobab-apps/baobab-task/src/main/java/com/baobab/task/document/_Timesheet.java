@@ -5,14 +5,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
-import com.baobab.task.document.Project;
-import com.baobab.task.document.Task;
 
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -31,7 +24,6 @@ public abstract class _Timesheet extends BaobabDocument {
     private UUID project;
     private Project projectDoc;
     private java.math.BigDecimal hours;
-    private String workflowState;
 
     public String getNotes() {
         return readDataValue("notes", String.class);

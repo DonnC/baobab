@@ -25,6 +25,7 @@ import { BaobabDocument } from '../../../data-access/models/baobab-api.models';
 import { MentionInputComponent } from '../../mentions/mention-input.component';
 import { MentionTextComponent } from '../../mentions/mention-text.component';
 import { DocumentAutomationComponent } from '../../automation/document-automation.component';
+import { ResizablePanelDirective } from '../../../shared/ui/resizable/resizable-panel.directive';
 
 export type ActivityTab = 'trail' | 'comments' | 'automation';
 
@@ -55,12 +56,12 @@ interface VersionRecord {
 @Component({
   selector: 'app-activity-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Tab, TabList, TabPanel, Tabs, RouterLink, BbIcon, BbDatetime, DocumentAutomationComponent, MentionInputComponent, MentionTextComponent],
+  imports: [ResizablePanelDirective, Tab, TabList, TabPanel, Tabs, RouterLink, BbIcon, BbDatetime, DocumentAutomationComponent, MentionInputComponent, MentionTextComponent],
   template: `
     @if (collapsed()) {
       <div class="h-full w-3 shrink-0 border-l border-border bg-card"></div>
     } @else {
-      <aside ngTabs class="flex h-full w-80 shrink-0 flex-col overflow-hidden border-l border-border bg-card">
+      <aside ngTabs bbResizablePanel="activity" class="relative flex h-full w-80 shrink-0 flex-col overflow-hidden border-l border-border bg-card">
         <div class="flex shrink-0 items-center gap-3 border-b border-border px-4 py-2.5">
           <div ngTabList class="flex items-center gap-3" aria-label="Activity and comments" [selectedTab]="activeTab()" (selectedTabChange)="activeTab.set($any($event))">
             <button type="button" ngTab value="trail"
