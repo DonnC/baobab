@@ -44,10 +44,14 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Publishes the workflow files apps ship ({@code baobab/workflows/*.workflow.json}) and hands out the published
- * versions. A file is checked in full when the server starts, and a server with an invalid one does not start: a
- * document meant to be approved must never run without its approvals. A changed file publishes the next version;
- * records already in a workflow keep the version they started with.
+ * The workflows in force in each workspace. Apps ship files ({@code baobab/workflows/*.workflow.json}); a file is checked
+ * in full when the server starts, and a server with an invalid one does not start. People with the {@code workflow}
+ * action on a document can also make workflows in Desk as Workflow records. One workflow is published per document in
+ * a workspace; the others are Disabled. A changed file publishes the next version unless the workspace turned that
+ * workflow off or uses another one; records already in a workflow keep the version they started with.
+ *
+ * <p>Each workspace's workflows are read once and kept in memory until a Workflow record changes. With several
+ * servers, a change takes effect on the others when they restart or read the workspace again.
  */
 @Component
 @Order(240)
@@ -70,8 +74,15 @@ public class WorkflowCatalog implements ApplicationRunner {
     private final Map<String, WorkflowScope> scopes;
     private final Map<String, WorkflowCheck> checks;
 
+    /** A workspace's workflows: the published one per document, and every document with a published or disabled one. */
+    private record InForce(Map<String, Published> active, Set<String> involved) {}
+
+    private static final int MAX_WORKFLOWS = 5000;
+    private static final ThreadLocal<Boolean> SYNCING = ThreadLocal.withInitial(() -> false);
+
     private volatile Map<String, Loaded> byDocument = Map.of();
-    private final Map<String, Map<String, Published>> publishedByTenant = new ConcurrentHashMap<>();
+    private final Map<String, InForce> publishedByTenant = new ConcurrentHashMap<>();
+    private final Set<String> fielded = ConcurrentHashMap.newKeySet();
     private final Map<String, WorkflowDefinition> byRecord = new ConcurrentHashMap<>();
 
     public WorkflowCatalog(WorkspaceAppResourceLoader appResources, BaobabSecurityBootstrapper tenants, BResourceRegistry registry,
@@ -108,23 +119,62 @@ public class WorkflowCatalog implements ApplicationRunner {
 
     /** The published workflow of a document type, in the current workspace. */
     public Optional<Published> forDocument(String documentType) {
-        if (!byDocument.containsKey(documentType)) return Optional.empty();
-        return Optional.ofNullable(published(TenantContext.requireTenantId()).get(documentType));
+        return inForce().map(now -> now.active().get(documentType));
     }
 
-    /** The workflow file of a document type exactly as its app ships it, for REST and the assistant. */
+    /** The published workflow of a document type as JSON, in the file format, for REST and the assistant. */
     public Optional<String> source(String documentType) {
-        return Optional.ofNullable(byDocument.get(documentType)).map(Loaded::json);
+        return forDocument(documentType).flatMap(published -> workflows.getDocument(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW,
+                published.record())).map(Workflow::getDefinition);
     }
 
-    /** The field holding the state of a document's workflow, or empty when it has none. */
+    /** The field holding the state of a document's workflow, or empty when it has none in this workspace. */
     public Optional<String> stateField(String documentType) {
-        return Optional.ofNullable(byDocument.get(documentType)).map(loaded -> loaded.definition().stateField());
+        Optional<String> active = forDocument(documentType).map(published -> published.definition().stateField());
+        if (active.isPresent() || !involves(documentType)) return active;
+        return Optional.ofNullable(byDocument.get(documentType)).map(loaded -> loaded.definition().stateField())
+                .or(() -> Optional.of(WorkflowDefinition.DEFAULT_STATE_FIELD));
     }
 
-    /** Whether a document type has a workflow at all; cheap, for hooks that run on every save. */
+    /** Whether new records of a document type start a workflow in this workspace; cheap, for hooks on every save. */
     public boolean governs(String documentType) {
-        return byDocument.containsKey(documentType);
+        return forDocument(documentType).isPresent();
+    }
+
+    /**
+     * Whether a document type has a published or disabled workflow in this workspace: its records may be part way
+     * through one, so they stay locked and show their state even while no workflow starts new ones.
+     */
+    public boolean involves(String documentType) {
+        return inForce().map(now -> now.involved().contains(documentType)).orElse(false);
+    }
+
+    /** Reads the workspace's workflows again on next use; called after a Workflow record changes. */
+    public void forget(String tenant) {
+        if (!SYNCING.get()) publishedByTenant.remove(tenant);
+    }
+
+    /** True while the catalog writes Workflow records itself, so their guard lets it. */
+    static boolean syncing() {
+        return SYNCING.get();
+    }
+
+    /** Gives a document its state field and tracking, once, the first time any workspace uses a workflow on it. */
+    void requireFields(String documentType, String stateField) {
+        if (fielded.add(documentType + "|" + stateField)) {
+            com.baobab.core.metadata.BFieldDefinition field = WorkflowFields.stateField(stateField);
+            registry.require(documentType, definition -> definition.withTracking().withField(field));
+        }
+    }
+
+    /** Parses a stored definition, checked as for publishing; problems name what to fix. */
+    public WorkflowDefinition parse(String json) {
+        return WorkflowDefinitionParser.parse(mapper.readTree(json));
+    }
+
+    private Optional<InForce> inForce() {
+        if (SYNCING.get()) return Optional.empty();
+        return TenantContext.current().map(com.baobab.core.security.TenantExecution::tenantId).map(this::published);
     }
 
     /** A published version by its Workflow record, for records still running on it. */
@@ -195,23 +245,52 @@ public class WorkflowCatalog implements ApplicationRunner {
     }
 
     /** The versions in force in a workspace, publishing a changed file as the next version the first time it is asked. */
-    private Map<String, Published> published(String tenant) {
-        return publishedByTenant.computeIfAbsent(tenant, key -> TenantContext.callAs(TenantContext.system(key), () -> {
-            Map<String, Published> result = new LinkedHashMap<>();
-            for (Loaded file : byDocument.values()) result.put(file.definition().document(), publish(file));
-            return Map.copyOf(result);
-        }));
+    private InForce published(String tenant) {
+        InForce known = publishedByTenant.get(tenant);
+        if (known != null) return known;
+        InForce read = TenantContext.callAs(TenantContext.system(tenant), () -> {
+            SYNCING.set(true);
+            try {
+                for (Loaded file : byDocument.values()) sync(file);
+            } finally {
+                SYNCING.set(false);
+            }
+            Map<String, Published> active = new LinkedHashMap<>();
+            Set<String> involved = new java.util.HashSet<>();
+            for (Workflow row : workflows.getList(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW,
+                    List.of(new FilterCriterion(Workflow.STATUS, SqlFilterOperator.IN, List.of(Workflow.PUBLISHED, Workflow.DISABLED))),
+                    ListOrder.descending("workflow_version"), MAX_WORKFLOWS, 0)) {
+                involved.add(row.getDocumentType());
+                if (!Workflow.PUBLISHED.equals(row.getStatus()) || active.containsKey(row.getDocumentType())) continue;
+                WorkflowDefinition definition = byRecord.computeIfAbsent(row.getName(), key -> parse(row.getDefinition()));
+                active.put(row.getDocumentType(), new Published(row.getName(), row.getWorkflowVersion(), definition));
+                requireFields(row.getDocumentType(), definition.stateField());
+            }
+            return new InForce(Map.copyOf(active), Set.copyOf(involved));
+        });
+        InForce raced = publishedByTenant.putIfAbsent(tenant, read);
+        return raced == null ? read : raced;
     }
 
-    private Published publish(Loaded file) {
+    /**
+     * Records a shipped file as a Workflow version in the current workspace. An unchanged file keeps its row, whatever
+     * its status. A changed one becomes the next version: published, unless the workspace turned that workflow off or
+     * publishes another workflow for the document, in which case it is added as Disabled.
+     */
+    private void sync(Loaded file) {
         List<Workflow> rows = workflows.getList(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW,
                 List.of(new FilterCriterion(Workflow.WORKFLOW_NAME, SqlFilterOperator.EQ, file.definition().name())),
                 ListOrder.descending("workflow_version"), 1, 0);
         Workflow latest = rows.isEmpty() ? null : rows.getFirst();
         if (latest != null && file.checksum().equals(latest.getChecksum())) {
             byRecord.putIfAbsent(latest.getName(), file.definition());
-            return new Published(latest.getName(), latest.getWorkflowVersion(), file.definition());
+            return;
         }
+        boolean off = latest != null && Workflow.DISABLED.equals(latest.getStatus())
+                || !workflows.getList(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW, List.of(
+                        new FilterCriterion(Workflow.DOCUMENT_TYPE, SqlFilterOperator.EQ, file.definition().document()),
+                        new FilterCriterion(Workflow.STATUS, SqlFilterOperator.EQ, Workflow.PUBLISHED),
+                        new FilterCriterion(Workflow.WORKFLOW_NAME, SqlFilterOperator.NE, file.definition().name())), 1, 0).isEmpty();
         if (latest != null && Workflow.PUBLISHED.equals(latest.getStatus())) {
             latest.setStatus(Workflow.RETIRED);
             workflows.save(latest);
@@ -222,14 +301,14 @@ public class WorkflowCatalog implements ApplicationRunner {
         row.setDocumentType(file.definition().document());
         row.setApp(file.app());
         row.setWorkflowVersion(latest == null ? 1 : latest.getWorkflowVersion() + 1);
-        row.setStatus(Workflow.PUBLISHED);
+        row.setStatus(off ? Workflow.DISABLED : Workflow.PUBLISHED);
         row.setChecksum(file.checksum());
         row.setDescription(file.definition().description());
         row.setDefinition(file.json());
         Workflow saved = workflows.insert(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW, row);
         byRecord.put(saved.getName(), file.definition());
-        log.info("Published workflow {} version {} from {}/{}", saved.getWorkflowName(), saved.getWorkflowVersion(), file.app(), file.file());
-        return new Published(saved.getName(), saved.getWorkflowVersion(), file.definition());
+        log.info("{} workflow {} version {} from {}/{}", off ? "Added (disabled)" : "Published", saved.getWorkflowName(),
+                saved.getWorkflowVersion(), file.app(), file.file());
     }
 
     /** Workflow files on the classpath (apps built into the server), then installed app folders; the folder wins. */
@@ -263,5 +342,10 @@ public class WorkflowCatalog implements ApplicationRunner {
 
     Set<String> documents() {
         return byDocument.keySet();
+    }
+
+    /** Checksum of a definition, as stored on its Workflow record. */
+    static String checksum(String json) {
+        return sha256(json);
     }
 }

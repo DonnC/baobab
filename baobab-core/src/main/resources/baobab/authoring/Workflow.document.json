@@ -1,7 +1,7 @@
 {
   "name": "Workflow",
   "module": "core",
-  "description": "Approval workflows: one published version per row",
+  "description": "Approval workflows. Shipped by apps or made here; one is published per document at a time.",
   "version": "1",
   "is_child_table": false,
   "is_stepper": false,
@@ -14,7 +14,7 @@
     "track_changes": false,
     "table_name": "tabWorkflow",
     "autoname": "UUID",
-    "user_cannot_create": true
+    "user_cannot_create": false
   },
   "sections": [
     {
@@ -31,33 +31,38 @@
               "fieldname": "workflow_name",
               "fieldtype": "Data",
               "label": "Workflow",
-              "mandatory": true,
+              "mandatory": false,
               "indexed": true,
-              "in_list_view": true
+              "in_list_view": true,
+              "read_only": true,
+              "description": "Set from the definition."
             },
             {
               "id": "workflow-document-type",
               "fieldname": "document_type",
               "fieldtype": "Data",
               "label": "Document Type",
-              "mandatory": true,
+              "mandatory": false,
               "indexed": true,
-              "in_list_view": true
+              "in_list_view": true,
+              "read_only": true
             },
             {
               "id": "workflow-app",
               "fieldname": "app",
               "fieldtype": "Data",
               "label": "App",
-              "in_list_view": true
+              "in_list_view": true,
+              "read_only": true
             },
             {
               "id": "workflow-workflow-version",
               "fieldname": "workflow_version",
               "fieldtype": "Int",
               "label": "Version",
-              "mandatory": true,
-              "in_list_view": true
+              "mandatory": false,
+              "in_list_view": true,
+              "read_only": true
             }
           ]
         },
@@ -72,14 +77,16 @@
               "mandatory": true,
               "indexed": true,
               "in_list_view": true,
-              "options": "Published\nRetired"
+              "options": "Draft\nPublished\nDisabled\nRetired",
+              "default": "Draft"
             },
             {
               "id": "workflow-checksum",
               "fieldname": "checksum",
               "fieldtype": "Data",
               "label": "Checksum",
-              "mandatory": true
+              "mandatory": false,
+              "read_only": true
             },
             {
               "id": "workflow-description",
@@ -93,7 +100,8 @@
               "fieldtype": "Code",
               "label": "Definition",
               "mandatory": true,
-              "options": "JSON"
+              "options": "JSON",
+              "description": "The workflow as JSON, in the same format as an app's workflow file. Its \"workflow\" and \"document\" set the name and document. Checked when you publish."
             }
           ]
         }

@@ -6,7 +6,7 @@
   "tenant_scoped": true,
   "autoname": "UUID",
   "track_changes": false,
-  "user_cannot_create": true,
+  "user_cannot_create": false,
   "virtual_document": false,
   "fields": [
     {
@@ -17,7 +17,8 @@
       "storage": "physical",
       "required": true,
       "indexed": true,
-      "in_list_view": true
+      "in_list_view": true,
+      "mandatory": false
     },
     {
       "field_id": "workflow-document-type",
@@ -27,7 +28,8 @@
       "storage": "physical",
       "required": true,
       "indexed": true,
-      "in_list_view": true
+      "in_list_view": true,
+      "mandatory": false
     },
     {
       "field_id": "workflow-app",
@@ -47,7 +49,8 @@
       "storage": "physical",
       "required": true,
       "indexed": false,
-      "in_list_view": true
+      "in_list_view": true,
+      "mandatory": false
     },
     {
       "field_id": "workflow-status",
@@ -58,7 +61,7 @@
       "required": true,
       "indexed": true,
       "in_list_view": true,
-      "options": "Published\nRetired"
+      "options": "Draft\nPublished\nDisabled\nRetired"
     },
     {
       "field_id": "workflow-checksum",
@@ -68,7 +71,8 @@
       "storage": "physical",
       "required": true,
       "indexed": false,
-      "in_list_view": false
+      "in_list_view": false,
+      "mandatory": false
     },
     {
       "field_id": "workflow-description",

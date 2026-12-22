@@ -52,9 +52,10 @@ class WorkflowGuard {
     private void beforeSave(Document document, HookContext context) {
         if (!(document instanceof BaobabDocument record)) return;
         String type = context.documentType();
-        if (type == null || !catalog.governs(type) || WorkflowEngine.WRITING.get()) return;
+        if (type == null || WorkflowEngine.WRITING.get() || !catalog.involves(type)) return;
         BaobabDocument old = context.oldDocument();
         if (old == null) {
+            if (!catalog.governs(type)) return;
             engine.firstState(type, record).ifPresent(first -> {
                 String field = catalog.forDocument(type).orElseThrow().definition().stateField();
                 if (registry.getRequired(type).fieldMap().containsKey(field)) documents.applyInput(type, record, Map.of(field, first));
@@ -101,7 +102,7 @@ class WorkflowGuard {
     private void beforeDelete(Document document, HookContext context) {
         if (!(document instanceof BaobabDocument record)) return;
         String type = context.documentType();
-        if (type == null || !catalog.governs(type) || record.getId() == null) return;
+        if (type == null || record.getId() == null || !catalog.involves(type)) return;
         store.instance(type, record.getId().toString()).ifPresent(instance -> {
             if (!WorkflowDefinition.Kind.DRAFT.name().equalsIgnoreCase(instance.getStateKind()))
                 throw new BaobabWorkflowException(BaobabWorkflowException.Reason.FIELD_LOCKED,

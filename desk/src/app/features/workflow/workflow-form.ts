@@ -1,6 +1,8 @@
+import { firstValueFrom } from 'rxjs';
+import { BbOverlay } from '@baobab/ui-angular';
 import { DocumentField, VfFormContext } from 'vant-flow';
 
-import { WorkflowAction, WorkflowStatus } from './workflow.service';
+import { WorkflowAction, WorkflowService, WorkflowStatus } from './workflow.service';
 
 const BUTTON_TYPE: Record<WorkflowAction['decision'], string> = { approve: 'primary', move: 'primary', return: 'secondary', reject: 'danger' };
 
@@ -48,4 +50,27 @@ export async function askReason(frm: VfFormContext, action: WorkflowAction): Pro
   ], undefined, action.action);
   const reason = typeof values?.reason === 'string' ? values.reason.trim() : '';
   return reason ? reason : undefined;
+}
+
+/**
+ * Takes a workflow action from a form button: asks to save first, asks for a reason when the action needs one, then
+ * acts. Resolves true when the record moved or was counted, so the form reloads.
+ */
+export async function actOnWorkflow(frm: VfFormContext, workflows: WorkflowService, overlay: BbOverlay, type: string, name: string,
+    action: WorkflowAction, step: string | null, unsaved: boolean): Promise<boolean> {
+  if (unsaved) {
+    overlay.showInfo('Save first', `Save your changes before you ${action.action.toLowerCase()}.`);
+    return false;
+  }
+  const reason = await askReason(frm, action);
+  if (reason === undefined) return false;
+  try {
+    const result = await firstValueFrom(workflows.act(type, name, action.action, reason, step));
+    if (!result.moved) overlay.showInfo(action.action, `Counted. ${result.state} still needs more approvals.`);
+    return true;
+  } catch {
+    return false; // The request interceptor already said why.
+  } finally {
+    workflows.refreshCount();
+  }
 }

@@ -68,14 +68,33 @@ class WorkflowQueries {
         if (more) rows = rows.subList(0, JOURNEY_PAGE);
         Map<String, List<WorkflowAction>> byStep = store.decisions(rows.stream().map(WorkflowStep::getName).toList()).stream()
                 .collect(Collectors.groupingBy(WorkflowAction::getStep, LinkedHashMap::new, Collectors.toList()));
+        Map<String, String> names = displayNames(byStep.values().stream().flatMap(List::stream)
+                .map(WorkflowAction::getCompletedBy).filter(java.util.Objects::nonNull).collect(Collectors.toSet()));
         List<BaobabWorkflows.Step> result = new ArrayList<>();
         for (WorkflowStep step : rows) {
             List<BaobabWorkflows.Decision> decisions = byStep.getOrDefault(step.getName(), List.of()).stream()
-                    .map(d -> new BaobabWorkflows.Decision(d.getCompletedBy(), d.getAction(), d.getDecision(), d.getReason(), d.getActedAt())).toList();
+                    .map(d -> new BaobabWorkflows.Decision(d.getCompletedBy(), names.get(d.getCompletedBy()), d.getAction(), d.getDecision(),
+                            d.getReason(), d.getActedAt())).toList();
             result.add(new BaobabWorkflows.Step(step.getName(), step.getState(), step.getRound(), step.getRevision(), step.getStatus(), step.getOutcome(),
                     step.getEnteredAt(), step.getClosedAt(), decisions));
         }
         return new BaobabWorkflows.Journey(result, more);
+    }
+
+    /** Display names of the people on a journey page, in one query; people without one are left out. */
+    private Map<String, String> displayNames(java.util.Set<String> emails) {
+        if (emails.isEmpty()) return Map.of();
+        List<BaobabDocument> users = com.baobab.core.security.TenantContext.callAs(
+                com.baobab.core.security.TenantContext.system(com.baobab.core.security.TenantContext.requireTenantId()),
+                () -> documents.getList(com.baobab.core.utils.BaobabConstants.Resources.USER,
+                        List.of(new FilterCriterion("email", SqlFilterOperator.IN, List.copyOf(emails))), emails.size(), 0));
+        Map<String, String> names = new java.util.HashMap<>();
+        for (BaobabDocument user : users) {
+            Object email = user.fieldValue("email");
+            Object name = user.fieldValue("display_name");
+            if (email != null && name != null && !name.toString().isBlank()) names.put(email.toString(), name.toString());
+        }
+        return names;
     }
 
     List<BaobabWorkflows.Task> pending(BaobabWorkflows.Pending query) {

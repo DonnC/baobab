@@ -24,7 +24,7 @@ public class WorkflowForm {
 
     /** Whether a workflow governs the type; cheap, from memory. */
     public boolean governs(String documentType) {
-        return catalog.governs(documentType);
+        return catalog.involves(documentType);
     }
 
     /** The form as people see it: tracking on, and the Approval section first. Unchanged without a workflow. */

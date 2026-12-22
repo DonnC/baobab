@@ -1,0 +1,166 @@
+package com.baobab.server.workflow;
+
+import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.server.BaobabServerApplication;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
+import java.util.List;
+import java.util.UUID;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** Workflows made in Desk: drafts, publishing, one published per document, disabling, and who may set them up. */
+@SpringBootTest(classes = BaobabServerApplication.class)
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+class WorkflowSetupIntegrationTest {
+    private static final String TENANT = "default";
+    private static final String ADMIN = BaobabSecurityService.ADMIN_EMAIL;
+
+    @Autowired private MockMvc mvc;
+
+    private static String definition(String name, String approverRole, String extra) {
+        return ("{\"workflow\": \"" + name + "\", \"document\": \"Project\", \"states\": ["
+                + "{\"name\": \"Draft\", \"kind\": \"draft\", \"editable_by\": \"maker\"},"
+                + "{\"name\": \"Review\", \"kind\": \"review\", \"approvers\": {\"role\": \"" + approverRole + "\"" + extra + "}},"
+                + "{\"name\": \"Approved\", \"kind\": \"final\"}],"
+                + "\"transitions\": [{\"from\": \"Draft\", \"action\": \"Submit\", \"to\": \"Review\"},"
+                + "{\"from\": \"Review\", \"action\": \"Approve\", \"to\": \"Approved\"}]}");
+    }
+
+    private static String body(String definition, String status) {
+        return "{\"definition\": " + com.baobab.core.utils.BaobabJsonUtils.toJson(definition) + (status == null ? "" : ", \"status\": \"" + status + "\"") + "}";
+    }
+
+    @Test
+    void anAdministratorMakesPublishesAndSwapsWorkflows() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String reviewers = role("Reviewers " + suffix);
+
+        // A draft can be saved part done; it governs nothing yet.
+        String first = id(as(post("/api/document/Workflow").contentType(MediaType.APPLICATION_JSON)
+                .content(body("{\"workflow\": \"Sign-off " + suffix + "\", \"document\": \"Project\"}", null)), ADMIN)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("Draft"))
+                .andExpect(jsonPath("$.workflow_name").value("Sign-off " + suffix)));
+        as(get("/api/core/document"), ADMIN).andExpect(jsonPath("$[?(@.resource_name == 'Project')].workflow", contains(false)));
+
+        // Publishing checks it in full; a missing app rule says to ask a developer.
+        as(put("/api/document/Workflow/" + first).contentType(MediaType.APPLICATION_JSON)
+                .content(body(definition("Sign-off " + suffix, reviewers, ", \"scope\": \"no.such.scope\""), "Published")), ADMIN)
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("Ask a developer")));
+        as(put("/api/document/Workflow/" + first).contentType(MediaType.APPLICATION_JSON)
+                .content(body(definition("Sign-off " + suffix, reviewers, ""), "Published")), ADMIN)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.workflow_version").value(1));
+        as(get("/api/core/document"), ADMIN).andExpect(jsonPath("$[?(@.resource_name == 'Project')].workflow", contains(true)));
+
+        // New records now start it.
+        String project = id(as(post("/api/document/Project").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"project_name\": \"P " + suffix + "\"}"), ADMIN).andExpect(status().isCreated()));
+        as(get("/api/document/Project/" + project), ADMIN).andExpect(jsonPath("$.workflow_state").value("Draft"));
+
+        // A published version never changes, and it is disabled, not deleted.
+        as(put("/api/document/Workflow/" + first).contentType(MediaType.APPLICATION_JSON)
+                .content(body(definition("Sign-off " + suffix, reviewers, ", \"need\": 1"), null)), ADMIN)
+                .andExpect(status().isBadRequest());
+        as(delete("/api/document/Workflow/" + first), ADMIN).andExpect(status().isBadRequest());
+
+        // One published workflow per document: another is refused until the first is disabled.
+        String second = id(as(post("/api/document/Workflow").contentType(MediaType.APPLICATION_JSON)
+                .content(body(definition("Fast track " + suffix, reviewers, ""), null)), ADMIN).andExpect(status().isCreated()));
+        as(put("/api/document/Workflow/" + second).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Published\"}"), ADMIN)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.detail", containsString("Disable it first")));
+        as(put("/api/document/Workflow/" + first).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Disabled\"}"), ADMIN)
+                .andExpect(status().isOk());
+        as(put("/api/document/Workflow/" + second).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Published\"}"), ADMIN)
+                .andExpect(status().isOk());
+        // The record started on the first one keeps it and its state.
+        as(get("/api/workflow/Project/" + project), ADMIN).andExpect(jsonPath("$.workflow").value("Sign-off " + suffix));
+
+        // Back to the first: disable the second, enable the first.
+        as(put("/api/document/Workflow/" + second).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Disabled\"}"), ADMIN).andExpect(status().isOk());
+        as(put("/api/document/Workflow/" + first).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Published\"}"), ADMIN).andExpect(status().isOk());
+        as(put("/api/document/Workflow/" + first).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Disabled\"}"), ADMIN).andExpect(status().isOk());
+    }
+
+    @Test
+    void aShippedWorkflowGivesWayWhenDisabled() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String shipped = JsonPath.<List<String>>read(as(get("/api/document/Workflow").param("filters",
+                "[[\"workflow_name\",\"=\",\"Purchase Approval\"],[\"status\",\"=\",\"Published\"]]"), ADMIN)
+                .andReturn().getResponse().getContentAsString(), "$[*].id").getFirst();
+        String mine = id(as(post("/api/document/Workflow").contentType(MediaType.APPLICATION_JSON)
+                .content(body(definition("Mine " + suffix, role("R " + suffix), "").replace("\"Project\"", "\"PurchaseRequest\""), null)), ADMIN)
+                .andExpect(status().isCreated()));
+        as(put("/api/document/Workflow/" + mine).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Published\"}"), ADMIN)
+                .andExpect(status().isConflict());
+        // A shipped workflow can only be turned off and on.
+        as(put("/api/document/Workflow/" + shipped).contentType(MediaType.APPLICATION_JSON).content(body("{\"workflow\": \"x\", \"document\": \"PurchaseRequest\"}", null)), ADMIN)
+                .andExpect(status().isBadRequest());
+        as(put("/api/document/Workflow/" + shipped).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Disabled\"}"), ADMIN).andExpect(status().isOk());
+        as(put("/api/document/Workflow/" + mine).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Published\"}"), ADMIN).andExpect(status().isOk());
+        as(put("/api/document/Workflow/" + mine).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Disabled\"}"), ADMIN).andExpect(status().isOk());
+        as(put("/api/document/Workflow/" + shipped).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Published\"}"), ADMIN).andExpect(status().isOk());
+    }
+
+    @Test
+    void settingUpNeedsTheWorkflowActionAndADocumentThatAllowsIt() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String designers = role("Designers " + suffix);
+        grant(designers, "Workflow", "\"has_read\": true, \"has_write\": true, \"has_create\": true, \"has_delete\": true");
+        grant(designers, "Project", "\"has_read\": true");
+        String designer = user("designer-" + suffix, designers);
+        String draft = body("{\"workflow\": \"Try " + suffix + "\", \"document\": \"Project\"}", null);
+        as(post("/api/document/Workflow").contentType(MediaType.APPLICATION_JSON).content(draft), designer).andExpect(status().isForbidden());
+
+        String setters = role("Workflow setters " + suffix);
+        grant(setters, "Workflow", "\"has_read\": true, \"has_write\": true, \"has_create\": true, \"has_delete\": true");
+        grant(setters, "Project", "\"has_read\": true, \"actions\": \"workflow\"");
+        String setter = user("setter-" + suffix, setters);
+        String made = id(as(post("/api/document/Workflow").contentType(MediaType.APPLICATION_JSON).content(draft), setter).andExpect(status().isCreated()));
+        as(delete("/api/document/Workflow/" + made), setter).andExpect(status().isNoContent());
+
+        // The framework's own documents do not take workflows.
+        as(post("/api/document/Workflow").contentType(MediaType.APPLICATION_JSON)
+                .content(body("{\"workflow\": \"Users " + suffix + "\", \"document\": \"User\"}", null)), ADMIN)
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("does not allow workflows")));
+    }
+
+    private String id(ResultActions result) throws Exception {
+        return JsonPath.read(result.andReturn().getResponse().getContentAsString(), "$.id");
+    }
+    private String role(String name) throws Exception {
+        return JsonPath.read(as(post("/api/document/Role").contentType(MediaType.APPLICATION_JSON).content("{\"role_name\": \"" + name + "\"}"), ADMIN)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+    }
+    private void grant(String roleId, String documentType, String rights) throws Exception {
+        as(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON).content("{\"role\": \"" + roleId
+                + "\", \"document_type\": \"" + documentType + "\", " + rights + "}"), ADMIN).andExpect(status().isCreated());
+    }
+    private String user(String prefix, String roleId) throws Exception {
+        String email = prefix + "@example.org";
+        as(post("/api/document/User").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"email\": \"" + email + "\", \"first_name\": \"" + prefix + "\", \"primary_role\": \"" + roleId + "\"}"), ADMIN)
+                .andExpect(status().isCreated());
+        return email;
+    }
+    private ResultActions as(AbstractMockHttpServletRequestBuilder<?> request, String actor) throws Exception {
+        return mvc.perform(request.header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", actor));
+    }
+}

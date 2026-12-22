@@ -8,6 +8,16 @@ description: Build and explain Baobab approval workflows. Use when adding a work
 Full reference: [docs/build/workflows.mdx](../../../docs/build/workflows.mdx). A workflow is a file in the app; the
 framework checks it, runs it and records every decision. Do not build approval stages, counters or status fields by hand.
 
+## Made in Desk
+
+Administrators can make workflows on a running Baobab as Workflow records (Definition = the file's JSON; Status
+Draft, Published, Disabled; Retired is set by the server). Publishing checks the definition in full and refuses while
+another workflow is published for the document (disable it first; shipped ones too). Published versions never change
+and only drafts can be deleted: duplicate to change. A person needs the `workflow` action on the document (Role
+Permission `actions`) and rights on Workflow; the document's `allow_workflow` form setting must allow it (default:
+app documents yes, framework documents no). A workflow naming a Java rule the server lacks is refused with the rule's
+name. The catalog keeps each workspace's workflows in memory until a Workflow record changes.
+
 ## Add one
 
 1. Add no field: the workflow adds `workflow_state` (or its `state_field`) to the document, kept in the record's JSON

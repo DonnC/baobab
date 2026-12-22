@@ -1,90 +1,109 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { BbIcon } from '@baobab/ui-angular';
+import { BbIcon, IconName, initials } from '@baobab/ui-angular';
 
-import { WorkflowJourney, WorkflowService, WorkflowStatus, WorkflowStep } from './workflow.service';
+import { WorkflowDecision, WorkflowJourney, WorkflowService, WorkflowStatus } from './workflow.service';
 
-interface Round { round: number; steps: WorkflowStep[]; why: string | null; }
-interface Tone { label: string; dot: string; text: string; }
+interface Entry { decision: WorkflowDecision; state: string; }
+interface Tone { icon: IconName; ring: string; text: string; }
 
 const TONES: Record<string, Tone> = {
-  now: { label: 'In progress', dot: 'border-brand bg-brand/20 animate-pulse', text: 'text-brand' },
-  approve: { label: 'Approved', dot: 'border-success bg-success', text: 'text-success' },
-  reject: { label: 'Rejected', dot: 'border-destructive bg-destructive', text: 'text-destructive' },
-  return: { label: 'Returned', dot: 'border-warning bg-warning', text: 'text-warning' },
-  move: { label: 'Done', dot: 'border-muted-foreground bg-muted-foreground', text: 'text-muted-foreground' }
+  approve: { icon: 'check', ring: 'bg-success text-white', text: 'text-success' },
+  reject: { icon: 'x', ring: 'bg-destructive text-white', text: 'text-destructive' },
+  return: { icon: 'chevron-left', ring: 'bg-warning text-white', text: 'text-warning' },
+  move: { icon: 'arrow-right', ring: 'bg-muted-foreground text-white', text: 'text-foreground' }
 };
 
 /**
- * The approval journey above a form in a workflow: closed by default, with a one-line summary, and loaded only when a
- * person opens it. Reloads after the record moves.
+ * The Approval tab of the side panel: who the request waits for now, then every decision newest first, with the
+ * person, what they did, where, when and their reason. It names people and groups, never rounds or levels. It loads
+ * when the tab opens and again after the record moves.
  */
 @Component({
   selector: 'app-workflow-journey',
   imports: [DatePipe, BbIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="mx-6 mb-4 overflow-hidden rounded-lg border border-border bg-card">
-      <button type="button" (click)="toggle()" [attr.aria-expanded]="open()"
-        class="flex w-full items-center gap-2 px-4 py-2.5 text-left transition-colors hover:bg-accent">
-        <bb-icon [name]="open() ? 'chevron-down' : 'chevron-right'" [size]="14" class="text-muted-foreground"></bb-icon>
-        <span class="text-sm font-medium text-foreground">Approval journey</span>
-        <span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">{{ summary() }}</span>
-        <span class="text-xs text-muted-foreground">{{ open() ? 'Hide' : 'Show who decided what, and when' }}</span>
-      </button>
-      @if (open()) {
-        <div class="border-t border-border px-4 py-3">
-          @if (journey(); as data) {
-            @for (round of rounds(); track round.round) {
-              @if (rounds().length > 1) {
-                <h3 class="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  Round {{ round.round }}@if (round.why) { <span class="ml-1 font-normal normal-case tracking-normal">· {{ round.why }}</span> }
-                </h3>
-              }
-              <ol class="mb-3">
-                @for (step of round.steps; track step.step; let last = $last) {
-                  <li class="relative flex gap-3 pb-3">
-                    @if (!last) { <span class="absolute left-[7px] top-5 h-full w-px bg-border" aria-hidden="true"></span> }
-                    <span class="relative mt-1 flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-full border-2"
-                      [class]="tone(step).dot" [title]="tone(step).label"></span>
-                    <div class="min-w-0 flex-1">
-                      <div class="flex flex-wrap items-baseline gap-x-2">
-                        <span class="text-sm font-medium text-foreground">{{ step.state }}</span>
-                        <span class="text-xs" [class]="tone(step).text">{{ tone(step).label }}</span>
-                        @if (step.revision > 1) { <span class="text-xs text-muted-foreground">· revision {{ step.revision }}</span> }
-                        <span class="ml-auto text-xs text-muted-foreground" [title]="(step.entered | date: 'medium') ?? ''">{{ duration(step) }}</span>
-                      </div>
-                      @if (!step.closed && current(); as now) {
-                        @for (need of now.needed; track need.who) {
-                          <div class="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                            <span class="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
-                              <span class="block h-full rounded-full bg-brand" [style.width.%]="need.need ? (100 * need.done / need.need) : 0"></span>
-                            </span>
-                            {{ need.done }} of {{ need.need }} · {{ need.who }}
-                          </div>
-                        }
-                      }
-                      @for (decision of step.decisions; track decision.at + decision.by) {
-                        <p class="mt-1 text-xs text-foreground">
-                          <span class="font-medium">{{ decision.action }}</span> by {{ decision.by }}
-                          <span class="text-muted-foreground" [title]="(decision.at | date: 'medium') ?? ''">· {{ decision.at | date: 'd MMM, HH:mm' }}</span>
-                          @if (decision.reason) { <span class="mt-0.5 block border-l-2 border-border pl-2 text-muted-foreground">{{ decision.reason }}</span> }
-                        </p>
-                      }
-                    </div>
-                  </li>
-                }
-              </ol>
-            }
-            @if (data.more) {
-              <button type="button" class="bb-btn" (click)="more()">Show older steps</button>
-            }
+    <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+      @if (status(); as now) {
+        <section class="rounded-lg border border-border bg-muted/40 p-3">
+          @if (now.kind === 'final') {
+            <div class="flex items-center gap-3">
+              <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                [class]="now.outcome === 'rejected' ? 'bg-destructive/15 text-destructive' : 'bg-success/15 text-success'">
+                <bb-icon [name]="now.outcome === 'rejected' ? 'x' : 'check'" [size]="18"></bb-icon>
+              </span>
+              <div class="min-w-0">
+                <p class="text-sm font-medium text-foreground">{{ now.state }}</p>
+                @if (now.since) { <p class="text-xs text-muted-foreground" [title]="(now.since | date: 'medium') ?? ''">{{ now.since | date: 'd MMM y, HH:mm' }}</p> }
+              </div>
+            </div>
           } @else {
-            <p class="text-xs text-muted-foreground">Loading…</p>
+            <div class="flex items-start gap-3">
+              <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brand" aria-hidden="true">
+                <bb-icon [name]="now.needed.length === 1 && now.needed[0].need === 1 && !isGroup(now.needed[0].who) ? 'user' : 'users'" [size]="16"></bb-icon>
+              </span>
+              <div class="min-w-0 flex-1">
+                <p class="text-xs text-muted-foreground">{{ now.state }}</p>
+                <p class="text-sm font-medium text-foreground">Waiting for {{ waitingFor(now) }}</p>
+                @for (need of now.needed; track need.who) {
+                  <div class="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
+                    <span class="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
+                      <span class="block h-full rounded-full bg-brand" [style.width.%]="need.need ? (100 * need.done / need.need) : 0"></span>
+                    </span>
+                    {{ need.done }} of {{ need.need }} approved@if (now.needed.length > 1) { · {{ need.who }} }
+                  </div>
+                }
+                <p class="mt-1.5 text-xs text-muted-foreground">
+                  @if (now.since) { <span [title]="(now.since | date: 'medium') ?? ''">{{ waited(now.since) }}</span> }
+                  @if (now.due) { · <span [class.text-destructive]="overdue(now.due)">due {{ now.due | date: 'd MMM' }}</span> }
+                </p>
+                @if (now.why) { <p class="mt-1.5 text-xs text-foreground">{{ now.why }}</p> }
+              </div>
+            </div>
           }
-        </div>
+        </section>
       }
-    </section>
+
+      @if (journey(); as data) {
+        @if (entries().length) {
+          <ol class="relative space-y-4">
+            <span class="absolute bottom-2 left-[15px] top-2 w-px bg-border" aria-hidden="true"></span>
+            @for (entry of entries(); track entry.decision.at + entry.decision.by) {
+              <li class="relative flex gap-3">
+                <span class="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-foreground ring-2 ring-card"
+                  [title]="entry.decision.by">
+                  {{ avatar(entry.decision) }}
+                  <span class="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full ring-2 ring-card"
+                    [class]="tone(entry.decision).ring" aria-hidden="true">
+                    <bb-icon [name]="tone(entry.decision).icon" [size]="9"></bb-icon>
+                  </span>
+                </span>
+                <div class="min-w-0 flex-1 pt-0.5">
+                  <p class="text-sm leading-5">
+                    <span class="font-medium text-foreground">{{ entry.decision.name || entry.decision.by }}</span>
+                    <span [class]="tone(entry.decision).text"> · {{ entry.decision.action }}</span>
+                  </p>
+                  <p class="text-xs text-muted-foreground">
+                    {{ entry.state }} · <span [title]="(entry.decision.at | date: 'medium') ?? ''">{{ entry.decision.at | date: 'd MMM, HH:mm' }}</span>
+                  </p>
+                  @if (entry.decision.reason) {
+                    <p class="mt-1.5 rounded-md bg-muted/60 px-2.5 py-1.5 text-xs text-foreground">{{ entry.decision.reason }}</p>
+                  }
+                </div>
+              </li>
+            }
+          </ol>
+        } @else {
+          <p class="text-xs text-muted-foreground">No decisions yet.</p>
+        }
+        @if (data.more) {
+          <button type="button" class="bb-btn self-start" (click)="more()">Show earlier</button>
+        }
+      } @else {
+        <p class="text-xs text-muted-foreground">Loading…</p>
+      }
+    </div>
   `
 })
 export class WorkflowJourneyComponent {
@@ -92,64 +111,54 @@ export class WorkflowJourneyComponent {
   readonly documentType = input.required<string>();
   readonly name = input.required<string>();
   readonly status = input<WorkflowStatus | null>(null);
-  protected readonly open = signal(false);
+  /** Bumped by the panel's refresh button. */
+  readonly refresh = input(0);
   protected readonly journey = signal<WorkflowJourney | null>(null);
   private page = 0;
 
-  protected readonly summary = computed(() => {
-    const status = this.status();
-    if (!status) return '';
-    const parts = [status.state];
-    if (status.round > 1) parts.push(`round ${status.round}`);
-    if (status.revision > 1) parts.push(`revision ${status.revision}`);
-    return parts.join(' · ');
+  /** Every decision, newest first, with the state it was made at. */
+  protected readonly entries = computed<Entry[]>(() => {
+    const entries: Entry[] = [];
+    for (const step of this.journey()?.steps ?? [])
+      for (const decision of step.decisions) entries.push({ decision, state: step.state });
+    return entries.sort((a, b) => b.decision.at.localeCompare(a.decision.at));
   });
-
-  protected readonly current = computed(() => this.status());
-
-  /** Steps by round; a later round says what started it, such as a return with its reason. */
-  protected readonly rounds = computed<Round[]>(() => {
-    const rounds: Round[] = [];
-    let previous: WorkflowStep | null = null;
-    for (const step of this.journey()?.steps ?? []) {
-      const last = rounds[rounds.length - 1];
-      if (last?.round === step.round) last.steps.push(step);
-      else {
-        const ended = previous?.decisions[previous.decisions.length - 1];
-        rounds.push({ round: step.round, steps: [step], why: ended ? `${ended.action} by ${ended.by}` : null });
-      }
-      previous = step;
-    }
-    return rounds;
-  });
-
-  protected tone(step: WorkflowStep): Tone {
-    if (!step.closed) return TONES['now'];
-    const last = step.decisions[step.decisions.length - 1]?.decision;
-    return TONES[last ?? 'move'] ?? TONES['move'];
-  }
-
-  /** How long a step took, or has been waiting. */
-  protected duration(step: WorkflowStep): string {
-    const start = Date.parse(step.entered);
-    const end = step.closed ? Date.parse(step.closed) : Date.now();
-    if (Number.isNaN(start) || Number.isNaN(end)) return '';
-    const minutes = Math.max(0, Math.round((end - start) / 60000));
-    const span = minutes < 60 ? `${minutes} min` : minutes < 2880 ? `${Math.round(minutes / 60)} h` : `${Math.round(minutes / 1440)} d`;
-    return step.closed ? `took ${span}` : `waiting ${span}`;
-  }
 
   constructor() {
-    // A move changes the status: reload what is open, keep closed sections closed and unfetched.
+    // A move changes the status; the refresh button bumps refresh. Either reloads from the first page.
     effect(() => {
       this.status();
-      untracked(() => { this.journey.set(null); this.page = 0; if (this.open()) this.load(); });
+      this.refresh();
+      untracked(() => { this.page = 0; this.load(); });
     });
   }
 
-  protected toggle(): void {
-    this.open.update(value => !value);
-    if (this.open() && !this.journey()) this.load();
+  protected avatar(decision: WorkflowDecision): string {
+    return initials(decision.name || decision.by.split('@')[0].replace(/[._-]+/g, ' '));
+  }
+
+  protected tone(decision: WorkflowDecision): Tone {
+    return TONES[decision.decision] ?? TONES['move'];
+  }
+
+  protected isGroup(who: string): boolean {
+    return !who.includes('@');
+  }
+
+  protected waitingFor(status: WorkflowStatus): string {
+    if (!status.needed.length) return 'the next step';
+    return status.needed.map(need => need.who).join(' and ');
+  }
+
+  protected waited(since: string): string {
+    const minutes = Math.max(0, Math.round((Date.now() - Date.parse(since)) / 60000));
+    if (Number.isNaN(minutes)) return '';
+    const span = minutes < 60 ? `${minutes} min` : minutes < 2880 ? `${Math.round(minutes / 60)} h` : `${Math.round(minutes / 1440)} days`;
+    return `Waiting ${span}`;
+  }
+
+  protected overdue(due: string): boolean {
+    return Date.parse(due) < Date.now();
   }
 
   protected more(): void {

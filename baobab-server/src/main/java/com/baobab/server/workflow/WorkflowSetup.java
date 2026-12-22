@@ -1,0 +1,206 @@
+package com.baobab.server.workflow;
+
+import com.baobab.core.document.Document;
+import com.baobab.core.document.Workflow;
+import com.baobab.core.exception.BaobabConflictException;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.hooks.HookContext;
+import com.baobab.core.hooks.HookEvent;
+import com.baobab.core.hooks.HookManager;
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.ListOrder;
+import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.service.WorkflowService;
+import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.workflow.WorkflowDefinition;
+import com.baobab.server.authoring.BaobabDocumentDefinitionService;
+import com.baobab.core.cache.BaobabCaches;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * The rules for Workflow records, whoever saves them. A person needs the {@code workflow} action on the document, and
+ * the document must allow workflows. A Draft can change freely; publishing checks it in full and refuses while another
+ * workflow is published for the document. A published, disabled or retired version never changes: only its status
+ * moves between Published and Disabled. Only drafts can be deleted, so people can always go back.
+ */
+@Component
+class WorkflowSetup {
+    /** The action, on a document, that lets a person set up its workflows. Administrators grant it to roles of their choice. */
+    static final String ACTION = "workflow";
+
+    private final WorkflowCatalog catalog;
+    private final WorkflowService workflows;
+    private final BResourceRegistry registry;
+    private final BaobabSecurityService security;
+    private final BaobabDocumentDefinitionService definitions;
+    private final BaobabCaches caches;
+    private final ObjectMapper mapper;
+
+    WorkflowSetup(WorkflowCatalog catalog, WorkflowService workflows, BResourceRegistry registry, BaobabSecurityService security,
+            BaobabDocumentDefinitionService definitions, BaobabCaches caches, ObjectMapper mapper, HookManager hooks) {
+        this.catalog = catalog;
+        this.workflows = workflows;
+        this.registry = registry;
+        this.security = security;
+        this.definitions = definitions;
+        this.caches = caches;
+        this.mapper = mapper;
+        hooks.registerSystemHook(HookEvent.BEFORE_SAVE, this::beforeSave);
+        hooks.registerSystemHook(HookEvent.AFTER_SAVE, this::afterSave);
+        hooks.registerSystemHook(HookEvent.BEFORE_DELETE, this::beforeDelete);
+    }
+
+    /**
+     * Whether a document type may have workflows: its form's {@code allow_workflow} setting when set; otherwise every
+     * app document may, and the framework's own documents may not.
+     */
+    boolean allows(String documentType) {
+        BResourceDefinition definition = registry.find(documentType).orElse(null);
+        if (definition == null || definition.single() || definition.virtualDocument()) return false;
+        JsonNode setting = definitions.resolveForRuntime(documentType).path("metadata").path("allow_workflow");
+        if (setting.isBoolean()) return setting.asBoolean();
+        return !"core".equalsIgnoreCase(definition.module());
+    }
+
+    private void beforeSave(Document document, HookContext context) {
+        if (!(document instanceof Workflow row) || !BaobabConstants.Resources.WORKFLOW.equals(context.documentType())
+                || WorkflowCatalog.syncing() || RETIRING.get()) return;
+        Workflow old = context.oldDocument() instanceof Workflow before ? before : null;
+        String status = row.getStatus() == null || row.getStatus().isBlank() ? Workflow.DRAFT : row.getStatus();
+        row.setStatus(status);
+
+        if (old == null) {
+            row.setApp(null);
+            if (!Workflow.DRAFT.equals(status) && !Workflow.PUBLISHED.equals(status))
+                throw new BaobabValidationException("A new workflow starts as Draft or Published.");
+        } else {
+            String was = old.getStatus();
+            if (Workflow.RETIRED.equals(was)) throw new BaobabValidationException("A retired version cannot change.");
+            if (Workflow.RETIRED.equals(status)) throw new BaobabValidationException("Versions retire on their own when a newer one is published.");
+            if (!Workflow.DRAFT.equals(was)) {
+                if (!Objects.equals(old.getDefinition(), row.getDefinition()) || !Objects.equals(old.getWorkflowName(), row.getWorkflowName())
+                        || !Objects.equals(old.getDocumentType(), row.getDocumentType()))
+                    throw new BaobabValidationException("A published workflow cannot change. Duplicate it, change the copy and publish it.");
+                if (Workflow.DRAFT.equals(status)) throw new BaobabValidationException("A published workflow cannot go back to Draft.");
+            } else if (old.getApp() != null && !old.getApp().isBlank()) {
+                throw new BaobabValidationException("A workflow an app ships can only be published or disabled.");
+            }
+            row.setApp(old.getApp());
+        }
+
+        WorkflowDefinition definition = Workflow.DRAFT.equals(status) ? lenient(row) : checked(row);
+        requireAllowed(row.getDocumentType());
+        if (Workflow.PUBLISHED.equals(status) && (old == null || !Workflow.PUBLISHED.equals(old.getStatus()))) {
+            otherPublished(row).ifPresent(other -> {
+                throw new BaobabConflictException("\"" + other.getWorkflowName() + "\" is the published workflow for " + row.getDocumentType()
+                        + ". Disable it first; a document has one published workflow at a time.");
+            });
+            if (old == null || Workflow.DRAFT.equals(old.getStatus())) row.setWorkflowVersion(nextVersion(row.getWorkflowName()));
+        }
+        if (row.getWorkflowVersion() == null) row.setWorkflowVersion(0);
+        if (definition != null) row.setChecksum(WorkflowCatalog.checksum(row.getDefinition()));
+    }
+
+    private void afterSave(Document document, HookContext context) {
+        if (!(document instanceof Workflow row) || !BaobabConstants.Resources.WORKFLOW.equals(context.documentType()) || WorkflowCatalog.syncing()) return;
+        if (Workflow.PUBLISHED.equals(row.getStatus())) {
+            // A newer version of the same workflow replaces the one before it; records running on that one keep it.
+            for (Workflow older : workflows.getList(BaobabConstants.Resources.WORKFLOW, List.of(
+                    new FilterCriterion(Workflow.WORKFLOW_NAME, SqlFilterOperator.EQ, row.getWorkflowName()),
+                    new FilterCriterion(Workflow.STATUS, SqlFilterOperator.IN, List.of(Workflow.PUBLISHED, Workflow.DISABLED)),
+                    new FilterCriterion("name", SqlFilterOperator.NE, row.getName())), 100, 0)) {
+                older.setStatus(Workflow.RETIRED);
+                TenantContext.runAs(TenantContext.system(TenantContext.requireTenantId()), () -> retire(older));
+            }
+            catalog.requireFields(row.getDocumentType(), catalog.parse(row.getDefinition()).stateField());
+        }
+        catalog.forget(TenantContext.requireTenantId());
+        caches.workspace(BaobabConstants.CacheRegions.METADATA_FORM_RUNTIME).clear();
+    }
+
+    private void retire(Workflow older) {
+        RETIRING.set(true);
+        try {
+            workflows.save(older);
+        } finally {
+            RETIRING.set(false);
+        }
+    }
+
+    private static final ThreadLocal<Boolean> RETIRING = ThreadLocal.withInitial(() -> false);
+
+    private void beforeDelete(Document document, HookContext context) {
+        if (!(document instanceof Workflow row) || !BaobabConstants.Resources.WORKFLOW.equals(context.documentType())) return;
+        if (!Workflow.DRAFT.equals(row.getStatus()))
+            throw new BaobabValidationException("Only a draft workflow can be deleted. Disable it instead, so people can go back to it.");
+        requireAllowed(row.getDocumentType());
+    }
+
+    private void requireAllowed(String documentType) {
+        if (RETIRING.get()) return;
+        if (documentType == null || registry.find(documentType).isEmpty())
+            throw new BaobabValidationException("Document \"" + documentType + "\" does not exist.");
+        if (!allows(documentType)) throw new BaobabValidationException(documentType + " does not allow workflows.");
+        if (!security.hasDocumentPermission(documentType, ACTION))
+            throw new BaobabPermissionDeniedException("You may not set up workflows for " + documentType + ". Ask for the \"" + ACTION
+                    + "\" action on it.");
+    }
+
+    /** A draft needs only its name and document, so it can be saved part done. */
+    private WorkflowDefinition lenient(Workflow row) {
+        JsonNode json = json(row);
+        String name = json.path("workflow").asString("").trim();
+        String document = json.path("document").asString("").trim();
+        if (name.isEmpty() || document.isEmpty())
+            throw new BaobabValidationException("The definition needs a \"workflow\" name and the \"document\" it applies to.");
+        row.setWorkflowName(name);
+        row.setDocumentType(document);
+        return null;
+    }
+
+    private WorkflowDefinition checked(Workflow row) {
+        JsonNode json = json(row);
+        List<String> problems = catalog.validate(json);
+        if (!problems.isEmpty())
+            throw new BaobabValidationException("This workflow cannot be published: " + String.join("; ", problems)
+                    + (problems.stream().anyMatch(problem -> problem.startsWith("no app ")) ? ". Ask a developer to ship the missing rule." : "."));
+        WorkflowDefinition definition = catalog.parse(row.getDefinition());
+        row.setWorkflowName(definition.name());
+        row.setDocumentType(definition.document());
+        return definition;
+    }
+
+    private JsonNode json(Workflow row) {
+        try {
+            JsonNode json = mapper.readTree(row.getDefinition() == null ? "" : row.getDefinition());
+            if (json == null || !json.isObject()) throw new BaobabValidationException("The definition must be a JSON object.");
+            return json;
+        } catch (tools.jackson.core.JacksonException invalid) {
+            throw new BaobabValidationException("The definition is not valid JSON: " + invalid.getOriginalMessage());
+        }
+    }
+
+    private java.util.Optional<Workflow> otherPublished(Workflow row) {
+        return workflows.getList(BaobabConstants.Resources.WORKFLOW, List.of(
+                new FilterCriterion(Workflow.DOCUMENT_TYPE, SqlFilterOperator.EQ, row.getDocumentType()),
+                new FilterCriterion(Workflow.STATUS, SqlFilterOperator.EQ, Workflow.PUBLISHED),
+                new FilterCriterion(Workflow.WORKFLOW_NAME, SqlFilterOperator.NE, row.getWorkflowName())), 1, 0).stream().findFirst();
+    }
+
+    private int nextVersion(String workflowName) {
+        List<Workflow> latest = workflows.getList(BaobabConstants.Resources.WORKFLOW,
+                List.of(new FilterCriterion(Workflow.WORKFLOW_NAME, SqlFilterOperator.EQ, workflowName)),
+                ListOrder.descending("workflow_version"), 1, 0);
+        return latest.isEmpty() || latest.getFirst().getWorkflowVersion() == null ? 1 : latest.getFirst().getWorkflowVersion() + 1;
+    }
+}

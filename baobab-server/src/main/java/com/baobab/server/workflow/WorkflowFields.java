@@ -2,7 +2,6 @@ package com.baobab.server.workflow;
 
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
-import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.workflow.WorkflowDefinition;
 import org.springframework.boot.ApplicationArguments;
@@ -21,11 +20,9 @@ class WorkflowFields implements ApplicationRunner {
     static final String LABEL = "Approval";
 
     private final WorkflowCatalog catalog;
-    private final BResourceRegistry registry;
 
-    WorkflowFields(WorkflowCatalog catalog, BResourceRegistry registry) {
+    WorkflowFields(WorkflowCatalog catalog) {
         this.catalog = catalog;
-        this.registry = registry;
     }
 
     @Override
@@ -33,9 +30,7 @@ class WorkflowFields implements ApplicationRunner {
         for (var file : catalog.files()) {
             String document = file.role().path("document").asString("").trim();
             if (document.isEmpty()) continue;
-            String stateField = file.role().path("state_field").asString(WorkflowDefinition.DEFAULT_STATE_FIELD).trim();
-            BFieldDefinition field = stateField(stateField);
-            registry.require(document, definition -> definition.withTracking().withField(field));
+            catalog.requireFields(document, file.role().path("state_field").asString(WorkflowDefinition.DEFAULT_STATE_FIELD).trim());
         }
     }
 

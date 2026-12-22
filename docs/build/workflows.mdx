@@ -147,15 +147,40 @@ class SameBranch implements WorkflowScope {
 `WorkflowCondition`, `WorkflowApprovers`, `WorkflowScope` and `WorkflowCheck` are in `com.baobab.core.workflow`.
 `WorkflowApprovers` may return at most 200 people.
 
+## Make a workflow in Desk
+
+Administrators and managers can set up workflows on a running Baobab, on any app's document, without a developer.
+
+1. Open **Workflow** and create one. **Definition** takes the same JSON as a workflow file; its `workflow` and
+   `document` set the name and document. A **Draft** can be saved part done.
+2. Set **Status** to **Published** and save. It is checked in full, as a shipped file is when the server starts, and
+   refused with every problem listed. A workflow that names a Java rule the server does not have is refused with the
+   rule's name, so you know what to ask a developer for.
+3. New records of the document start it straight away; the form shows the Approval section and button.
+
+The rules:
+
+- **Who may set one up.** A person needs the `workflow` action on the document (in its Role Permission's actions) and
+  rights on Workflow. Baobab never decides which roles those are.
+- **Which documents.** A document's **Allow workflows** setting decides. Without it, app documents allow workflows and
+  the framework's own documents do not.
+- **One published per document.** Publishing another is refused until you set the current one to **Disabled**. A shipped
+  workflow follows the same rule, so disabling it lets yours take over, and enabling it again later brings it back.
+- **Nothing is lost.** Published versions never change, and only drafts can be deleted. To change a published workflow,
+  duplicate it, change the copy and publish it: it becomes the next version and the old one retires. Records already
+  on a version keep it until they finish, even when it is disabled.
+
 ## In Desk
 
 - A record in a workflow shows its state above the form: who it is waiting for ("Project Lead 0 of 1"), its due date,
   and why you can or cannot act ("You submitted this request").
 - Buttons appear only for actions you may take now. An action that needs a reason asks for it first.
-- **Approval journey**, a closed section at the top of the form, shows each round as a timeline: every step with its
-  outcome (approved, returned, rejected, in progress), how long it took or has been waiting, who decided and their
-  reason. The current step shows its progress, such as "1 of 2 · Purchase Committee". A later round says what
-  started it, such as "Return for corrections by …". It loads only when opened.
+- An **Approval** button beside Activity and Assistant opens a side panel on a record in a workflow. It opens on its
+  own when the record waits for you. It shows
+  who the request waits for now (a person, or a group with how many of them have approved), how long it has waited
+  and when it is due, then every decision newest first: the person's avatar and name, what they did, at which step,
+  when, and their reason. It names people and groups, not rounds or levels. It loads when the panel opens, and the
+  panel can be widened by dragging its edge.
 - **My approvals** in the sidebar lists records waiting for you, oldest first, with a count. Select several records of
   one document type to approve them together. Below them are your five latest decisions, with a link to all of them.
 - An App Home can link to My approvals with a Shortcut (`"open": "address", "target": "/desk/approvals"`) and list
@@ -204,7 +229,9 @@ as yours.
 
 ## Limits
 
-- One workflow per document type. Records created before a workflow was added stay outside it.
+- One published workflow per document in a workspace. Records created before a workflow was published stay outside it.
+- A workspace reads its workflows once and keeps them in memory until a Workflow record changes. With several
+  servers, the others see a change when they restart or next read the workspace.
 - My approvals reads at most 500 waiting steps per request before paging; approve-many takes up to 100 records.
 - A role with more than 1,000 members cannot be counted with `"all"` or a share.
 - `due` is shown and stored; reminders and escalation when it passes are not built yet.

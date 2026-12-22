@@ -50,8 +50,7 @@ import { mergeRuntimeMetadataWithDocumentChoices } from '../../utils/helpers/doc
 import { BAOBAB_ATTACHMENT_DRAFT_ID_FIELD } from '../../utils/constants/baobab-media.const';
 import { DOCSTATUS_CANCELLED, DOCSTATUS_SUBMITTED } from '../../utils/constants/docstatus.const';
 import { registerUserApiFormButtons } from '../users/user-api-form-buttons';
-import { askReason, registerWorkflowButtons } from '../workflow/workflow-form';
-import { WorkflowJourneyComponent } from '../workflow/workflow-journey.component';
+import { actOnWorkflow, registerWorkflowButtons } from '../workflow/workflow-form';
 import { WorkflowAction, WorkflowService, WorkflowStatus } from '../workflow/workflow.service';
 import { promptNotify } from '../notifications/notification-form-options';
 import { AssistantRecordPanelComponent } from '../assistant/assistant-record-panel.component';
@@ -83,11 +82,12 @@ import { buildDocumentRecordFingerprint, normalizeDocumentRecordForForm } from '
 import { CLIENT_SCRIPT_DOCUMENT_TYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../utils/constants/document-fields.const';
 import { BaobabSecretsService } from './baobab-secrets.service';
 import { BRANDING_DOCUMENT_TYPE, BrandingService } from '../../core/branding/branding.service';
+import { WorkflowApprovalPanelComponent } from '../workflow/workflow-approval-panel.component';
 
 @Component({
   selector: 'app-document-view',
   host: { class: 'flex min-h-0 flex-1 overflow-hidden' },
-  imports: [WorkflowJourneyComponent, 
+  imports: [WorkflowApprovalPanelComponent, 
     BbBrokenPart,
     BbMenu,
     FormField,
@@ -200,6 +200,8 @@ export class DocumentViewComponent {
   private readonly workflows = inject(WorkflowService);
   private workflowButtons = new Set<string>();
   protected readonly workflowStatus = signal<WorkflowStatus | null>(null);
+  /** Opens on its own when the record waits for this person; stays as they leave it after that. */
+  protected readonly approvalOpen = linkedSignal<WorkflowStatus | null, boolean>({ source: this.workflowStatus, computation: (status, previous) => previous?.value || status?.my_part === 'approver' });
   /** The record chat panel beside the form, opened from the Assistant button next to Activity. */
   protected readonly assistantOpen = signal(false);
   /** `?assistant=<conversation>` opens the record chat on that conversation, as links from the Assistant page do. */
@@ -231,21 +233,7 @@ export class DocumentViewComponent {
   }
 
   private async runWorkflowAction(frm: VfFormContext, type: string, name: string, action: WorkflowAction): Promise<void> {
-    if (this.hasUnsavedChanges()) {
-      this.overlay.showInfo('Save first', `Save your changes before you ${action.action.toLowerCase()}.`);
-      return;
-    }
-    const reason = await askReason(frm, action);
-    if (reason === undefined) return;
-    try {
-      const result = await firstValueFrom(this.workflows.act(type, name, action.action, reason, this.workflowStatus()?.step ?? null));
-      if (!result.moved) this.overlay.showInfo(action.action, `Counted. ${result.state} still needs more approvals.`);
-    } catch {
-      return; // The request interceptor already said why.
-    } finally {
-      this.workflows.refreshCount();
-    }
-    this.reload$.next();
+    if (await actOnWorkflow(frm, this.workflows, this.overlay, type, name, action, this.workflowStatus()?.step ?? null, this.hasUnsavedChanges())) this.reload$.next();
   }
 
   private async runUserCredentialCommand(action: 'generate' | 'revoke'): Promise<void> {
@@ -434,6 +422,11 @@ export class DocumentViewComponent {
     const schema = this.activeSchema() as Record<string, unknown> | null;
     const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
     return Boolean(schema?.['user_cannot_create'] ?? metadata?.['user_cannot_create']);
+  });
+  /** Whether workflows may be set up for this document: its setting, else yes for app documents and no for the framework's own. */
+  protected readonly authoringAllowWorkflow = computed(() => {
+    const metadata = ((this.activeSchema() as Record<string, unknown> | null)?.['metadata'] ?? {}) as Record<string, unknown>;
+    return typeof metadata['allow_workflow'] === 'boolean' ? metadata['allow_workflow'] : this.vm()?.extractedContract.module !== 'core';
   });
   protected readonly authoringSingle = computed(() => {
     const schema = this.activeSchema() as Record<string, unknown> | null;
@@ -735,11 +728,13 @@ export class DocumentViewComponent {
   }
 
   protected updateUserCannotCreate(value: boolean): void {
+    this.setDocumentFlag('user_cannot_create', value);
+  }
+
+  /** Sets one of the document's yes/no settings in the design being edited. */
+  protected setDocumentFlag(key: string, value: boolean): void {
     const schema = this.activeSchema();
-    if (!schema) {
-      return;
-    }
-    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { user_cannot_create: value }));
+    if (schema) this.draftSchema.set(updateSchemaDocumentMetadata(schema, { [key]: value }));
   }
 
   protected updateSingle(value: boolean): void {

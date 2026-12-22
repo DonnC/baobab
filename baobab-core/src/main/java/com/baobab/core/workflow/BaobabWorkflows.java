@@ -98,7 +98,8 @@ public interface BaobabWorkflows {
     record Result(@JsonProperty("document_type") String documentType, String name, String action, boolean ok, boolean moved, String state,
             @Nullable String error, @Nullable String message) {}
 
-    record Decision(String by, String action, String decision, @Nullable String reason, Instant at) {}
+    /** One decision; {@code name} is the person's display name when they have one. */
+    record Decision(String by, @Nullable String name, String action, String decision, @Nullable String reason, Instant at) {}
 
     record Step(String step, String state, int round, int revision, String status, @Nullable String outcome,
             Instant entered, @Nullable Instant closed, List<Decision> decisions) {}

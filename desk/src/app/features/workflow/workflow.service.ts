@@ -16,7 +16,7 @@ export interface WorkflowStatus {
   actions: WorkflowAction[]; returned: { by: string; reason: string; from: string } | null;
 }
 export interface WorkflowResult { document_type: string; name: string; action: string; ok: boolean; moved: boolean; state: string; error: string | null; message: string | null; }
-export interface WorkflowDecision { by: string; action: string; decision: string; reason: string | null; at: string; }
+export interface WorkflowDecision { by: string; name: string | null; action: string; decision: string; reason: string | null; at: string; }
 export interface WorkflowStep { step: string; state: string; round: number; revision: number; status: string; outcome: string | null; entered: string; closed: string | null; decisions: WorkflowDecision[]; }
 export interface WorkflowJourney { steps: WorkflowStep[]; more: boolean; }
 export interface WorkflowDone { document_type: string; name: string; title: string; state: string; action: string; decision: string; reason: string | null; at: string; }

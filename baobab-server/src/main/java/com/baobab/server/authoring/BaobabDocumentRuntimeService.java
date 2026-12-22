@@ -61,7 +61,7 @@ public class BaobabDocumentRuntimeService {
     /** Tells a form whether its document has a workflow, so forms without one never ask for workflow status. */
     private Map<String, Object> withWorkflow(String documentType, Map<String, Object> metadata) {
         WorkflowCatalog catalog = workflows.getIfAvailable();
-        if (catalog == null || !catalog.governs(documentType)) {
+        if (catalog == null || !catalog.involves(documentType)) {
             return metadata;
         }
         Map<String, Object> copy = new LinkedHashMap<>(metadata == null ? Map.of() : metadata);
