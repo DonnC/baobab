@@ -91,6 +91,13 @@ send `expected_step` and an `Idempotency-Key`. Hooks: `HookEvent.WORKFLOW_TRANSI
 `WORKFLOW_TRANSITIONED`. Errors `BB-70` (not yours), `BB-71` (moved on), `BB-72` (refused), `BB-73` (locked),
 `BB-74` (set up wrongly).
 
+Form scripts: `frm.metadata.workflow_status` (null outside a workflow) and `frm.on('workflow', (status, frm) => ...)`,
+which runs after the workflow's buttons each time the status loads; act with `frm.call` to
+`/api/workflow/{type}/{name}/actions`. Hiding a field is display only; protect values with field permissions.
+Portals: `@baobab/web` `workflowStatus`, `workflowAct(doc, name, action, {reason, expectedStep, to, idempotencyKey})`,
+`workflowJourney`, `workflowPreview`, `workflowPending`, `workflowDecided`. A delegation with no document covers all of
+that person's approvals. Settings › Workflows is a built-in App Home with id `workflows` (`/desk/workflows`).
+
 ## Explaining a workflow to people
 
 Answer in plain words from the file and the record, never from guesses: which levels exist, who approves each and how

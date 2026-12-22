@@ -1,0 +1,37 @@
+{
+  "name" : "workflows-home",
+  "title" : "Workflows",
+  "blocks" : [ {
+    "id" : "my_approvals", "fieldname" : "my_approvals", "type" : "Shortcut", "label" : "My approvals", "width" : "quarter",
+    "settings" : { "open" : "address", "target" : "/desk/approvals" }
+  }, {
+    "id" : "workflows", "fieldname" : "workflows", "type" : "Shortcut", "label" : "Workflows", "width" : "quarter",
+    "settings" : { "document" : "Workflow" }
+  }, {
+    "id" : "new_workflow", "fieldname" : "new_workflow", "type" : "Shortcut", "label" : "New workflow", "width" : "quarter",
+    "settings" : { "document" : "Workflow", "open" : "new" }
+  }, {
+    "id" : "delegations", "fieldname" : "delegations", "type" : "Shortcut", "label" : "Delegations", "width" : "quarter",
+    "settings" : { "document" : "WorkflowDelegation" }
+  }, {
+    "id" : "room", "fieldname" : "room", "type" : "Spacer", "width" : "full", "settings" : { "size" : "small" }
+  }, {
+    "id" : "published", "fieldname" : "published", "type" : "Number", "label" : "Published workflows", "width" : "quarter",
+    "settings" : { "document" : "Workflow", "filters" : [ { "field" : "status", "op" : "=", "value" : "Published" } ] }
+  }, {
+    "id" : "drafts", "fieldname" : "drafts", "type" : "Number", "label" : "Drafts", "width" : "quarter",
+    "settings" : { "document" : "Workflow", "filters" : [ { "field" : "status", "op" : "=", "value" : "Draft" } ] }
+  }, {
+    "id" : "active_delegations", "fieldname" : "active_delegations", "type" : "Number", "label" : "Active delegations", "width" : "quarter",
+    "settings" : { "document" : "WorkflowDelegation",
+      "filters" : [ { "field" : "enabled", "op" : "=", "value" : true }, { "field" : "ends_on", "op" : ">=", "value" : "@today" } ] }
+  }, {
+    "id" : "recent", "fieldname" : "recent", "type" : "List", "label" : "Workflows", "width" : "half",
+    "settings" : { "document" : "Workflow", "show" : "document_type", "badge" : "status", "limit" : "5", "empty" : "No workflows yet." }
+  }, {
+    "id" : "current_delegations", "fieldname" : "current_delegations", "type" : "List", "label" : "Active delegations", "width" : "half",
+    "settings" : { "document" : "WorkflowDelegation", "show" : "ends_on", "order_by" : "ends_on", "order" : "asc", "limit" : "5",
+      "filters" : [ { "field" : "enabled", "op" : "=", "value" : true }, { "field" : "ends_on", "op" : ">=", "value" : "@today" } ],
+      "empty" : "Nobody is deciding for someone else." }
+  } ]
+}

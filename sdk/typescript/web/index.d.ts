@@ -34,6 +34,13 @@ export class BaobabApi {
   request<T>(path: string, options?: RequestInit): Promise<T>;
   getDocument<T>(document: string, name: string): Promise<T>;
   saveDocument<T>(document: string, name: string, data: Record<string, unknown>): Promise<T>;
+  workflowStatus(document: string, name: string): Promise<BaobabWorkflowStatus | null>;
+  workflowAct(document: string, name: string, action: string,
+    options?: { reason?: string; expectedStep?: string; to?: string; idempotencyKey?: string }): Promise<BaobabWorkflowResult>;
+  workflowJourney(document: string, name: string, page?: number): Promise<Record<string, unknown>>;
+  workflowPreview(document: string, values?: Record<string, unknown>): Promise<Record<string, unknown>>;
+  workflowPending(filter?: { document?: string; overdue?: boolean; limit?: number; offset?: number }): Promise<Record<string, unknown>[]>;
+  workflowDecided(filter?: { limit?: number; offset?: number }): Promise<Record<string, unknown>[]>;
   inbox(filter?: { unread?: boolean; limit?: number; offset?: number }): Promise<BaobabInbox>;
   markNotificationRead(name: string): Promise<BaobabInboxItem>;
   markAllNotificationsRead(): Promise<{ marked: number }>;
@@ -68,6 +75,21 @@ export interface BaobabInboxItem {
 }
 export interface BaobabInbox { items: BaobabInboxItem[]; unread: number; }
 /** An empty event means every event; an empty channel type, every channel. */
+export interface BaobabWorkflowAction { action: string; decision: 'approve' | 'reject' | 'return' | 'move'; reason: boolean; help: string | null; }
+export interface BaobabWorkflowStatus {
+  workflow: string; state: string; kind: string; status: string; outcome: string | null; step: string | null;
+  revision: number; due: string | null; help: string | null; why: string | null;
+  /** How the signed-in user takes part: approver, delegate, maker or none. */
+  my_part: string;
+  needed: { who: string; done: number; need: number }[];
+  actions: BaobabWorkflowAction[];
+  returned: { by: string; reason: string } | null;
+  held: { since: string; reason: string; by: string } | null;
+  on_behalf_of: string | null;
+  manage: string[];
+  [key: string]: unknown;
+}
+export interface BaobabWorkflowResult { state: string; moved: boolean; message?: string | null; [key: string]: unknown; }
 export interface BaobabMutedNotification { event: string; channel_type: string; }
 export interface BaobabNotificationPreferences {
   events: { name: string; label: string; mandatory: boolean }[];

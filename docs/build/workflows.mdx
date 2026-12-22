@@ -257,6 +257,53 @@ The rules:
   them; a decision counts as the person they stand in for and shows as "Ann for Bob". Neither may decide a request they
   submitted, and nobody decides twice on one step. Anyone may delegate their own approvals; people who manage workflows
   (rights on Workflow) may set it up for others. Administrators give roles rights on Workflow Delegation as usual.
+  A delegation with **Only for** left empty covers every document with a workflow: all of that person's approvals,
+  waiting now or arriving while it is active.
+- **Settings › Workflows** opens the Workflows home: shortcuts to My approvals, Workflows and Delegations, counts of
+  published and draft workflows and of active delegations, and short lists of each. It is arranged like any App Home;
+  in Java and REST its id is `workflows`.
+
+## Form scripts
+
+A form script reads the record's workflow from `frm.metadata.workflow_status`, the same status Desk shows (null when
+the record is in no workflow), and the `workflow` event runs each time it loads, after the workflow's buttons:
+
+```js
+frm.on('workflow', (status, frm) => {
+  // Only the credit committee sees the internal score while the loan is with them.
+  const committee = frm.metadata.currentUser.roles.includes('Credit Committee');
+  frm.set_df_property('internal_score', 'hidden', status?.state === 'Credit Committee' && !committee);
+  if (status?.my_part === 'approver') frm.set_intro(`${status.state}: your decision is needed`, 'orange');
+});
+```
+
+The status holds `state`, `kind`, `step`, `revision`, `due`, `my_part` (`approver`, `delegate`, `maker` or `none`),
+`needed` (who must still approve, with counts), `actions`, `returned`, `held` and `on_behalf_of`. A script can act
+through the same API as the buttons:
+
+```js
+await frm.call({ method: `/api/workflow/${frm.metadata.document_type}/${frm.metadata.document_name}/actions`,
+  type: 'POST', args: { action: 'Approve', expected_step: frm.metadata.workflow_status.step } });
+```
+
+Hiding a field in the browser does not protect it: the record still holds it. Keep a value from people with field
+permissions or a server rule. A script changes what a form shows, never who may decide.
+
+## In portals
+
+`@baobab/web` has the same calls, as the signed-in user:
+
+```ts
+const status = await api.workflowStatus('Loan Application', 'LN-0042');   // null without a workflow
+if (status?.actions.some(a => a.action === 'Approve')) {
+  await api.workflowAct('Loan Application', 'LN-0042', 'Approve', { expectedStep: status.step ?? undefined });
+}
+const waiting = await api.workflowPending({ overdue: true });
+const route = await api.workflowPreview('Loan Application', { amount: 2_000_000 });
+```
+
+Also `workflowJourney(document, name, page)` and `workflowDecided()`. A portal never gets more than Desk shows the
+same person: names of other approvers only where they may see them.
 
 ## Notifications
 

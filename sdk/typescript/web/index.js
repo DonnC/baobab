@@ -162,6 +162,42 @@ export class BaobabApi {
     });
   }
 
+  /** Where a record is in its workflow and what the signed-in user may do; null when its document has no workflow. */
+  async workflowStatus(document, name) {
+    return (await this.request(`/api/workflow/${encodeURIComponent(document)}/${encodeURIComponent(name)}`)) ?? null;
+  }
+
+  /**
+   * Takes a workflow action as the signed-in user, through the same checks as Desk's buttons. Pass the step the user
+   * saw (`expectedStep`, from the status) so an action on a step someone else already moved is refused, not repeated.
+   */
+  workflowAct(document, name, action, { reason, expectedStep, to, idempotencyKey } = {}) {
+    return this.request(`/api/workflow/${encodeURIComponent(document)}/${encodeURIComponent(name)}/actions`, {
+      method: 'POST', body: JSON.stringify({ action, reason: reason ?? null, expected_step: expectedStep ?? null, to: to ?? null }),
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
+  }
+
+  /** Who decided what on a record, newest first, a page at a time. */
+  workflowJourney(document, name, page = 0) {
+    return this.request(`/api/workflow/${encodeURIComponent(document)}/${encodeURIComponent(name)}/journey` + query({ page }));
+  }
+
+  /** The path a record with these values would take; touches no record. */
+  workflowPreview(document, values = {}) {
+    return this.request(`/api/workflow/${encodeURIComponent(document)}/preview`, { method: 'POST', body: JSON.stringify(values) });
+  }
+
+  /** Requests waiting for the signed-in user's decision, overdue first. */
+  workflowPending({ document, overdue, limit, offset } = {}) {
+    return this.request('/api/workflow/pending' + query({ document, overdue, limit, offset }));
+  }
+
+  /** The signed-in user's own decisions, newest first. */
+  workflowDecided({ limit, offset } = {}) {
+    return this.request('/api/workflow/decided' + query({ limit, offset }));
+  }
+
   /** The signed-in user's in-app notifications, newest first, with the unread count. Experimental. */
   inbox({ unread, limit, offset } = {}) {
     return this.request('/api/notifications/inbox' + query({ unread, limit, offset }));

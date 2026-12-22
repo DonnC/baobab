@@ -111,6 +111,7 @@ if (options.success) frm.set_df_property('channel_type', 'options', options.mess
 | `module`, `document_type`, `document_name`, `document_id` | What is open |
 | `permissions.modules`, `permissions.documents` | Effective permissions, such as `documents.Project.write` |
 | `lifecycle.is_new`, `lifecycle.readonly` | Form state |
+| `workflow_status` | Where the record is in its workflow, or null; the `workflow` event runs when it loads. See [Workflows](/build/workflows#form-scripts) |
 
 The script editor in Desk lists these calls with ready-to-use snippets.
 

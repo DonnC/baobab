@@ -50,7 +50,7 @@ import { mergeRuntimeMetadataWithDocumentChoices } from '../../utils/helpers/doc
 import { BAOBAB_ATTACHMENT_DRAFT_ID_FIELD } from '../../utils/constants/baobab-media.const';
 import { DOCSTATUS_CANCELLED, DOCSTATUS_SUBMITTED } from '../../utils/constants/docstatus.const';
 import { registerUserApiFormButtons } from '../users/user-api-form-buttons';
-import { actOnWorkflow, registerWorkflowButtons } from '../workflow/workflow-form';
+import { actOnWorkflow, registerWorkflowButtons, shareWorkflowStatus } from '../workflow/workflow-form';
 import { WorkflowAction, WorkflowService, WorkflowStatus } from '../workflow/workflow.service';
 import { promptNotify } from '../notifications/notification-form-options';
 import { AssistantRecordPanelComponent } from '../assistant/assistant-record-panel.component';
@@ -230,6 +230,7 @@ export class DocumentViewComponent {
     this.workflowStatus.set(status);
     this.workflowButtons = registerWorkflowButtons(frm, status, this.workflowButtons,
       action => this.runWorkflowAction(frm, type, name, action));
+    shareWorkflowStatus(frm, status);
   }
 
   private async runWorkflowAction(frm: VfFormContext, type: string, name: string, action: WorkflowAction): Promise<void> {

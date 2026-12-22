@@ -30,7 +30,7 @@
               "id": "workflow-workflow-name",
               "fieldname": "workflow_name",
               "fieldtype": "Data",
-              "label": "Workflow",
+              "label": "Name",
               "mandatory": false,
               "indexed": true,
               "in_list_view": true,

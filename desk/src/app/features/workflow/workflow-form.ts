@@ -49,11 +49,20 @@ export function registerWorkflowButtons(
   return next;
 }
 
+/**
+ * Tells the form's scripts where the record is: `frm.metadata.workflow_status` holds the status (null outside a
+ * workflow) and the `workflow` event runs with it, after the workflow's own buttons are in place.
+ */
+export function shareWorkflowStatus(frm: VfFormContext, status: WorkflowStatus | null): void {
+  if (frm.metadata) frm.metadata.workflow_status = status;
+  frm.trigger('workflow', status);
+}
+
 /** What people who manage a document's workflows can do to a review step. */
 const MANAGE: Record<string, WorkflowAction> = {
-  Hold: { action: 'Hold', decision: 'move', reason: true, manage: true, help: 'Nobody can act and the due time stops until it is released.' },
+  Hold: { action: 'Hold', decision: 'move', reason: true, manage: true, help: null },
   Release: { action: 'Release', decision: 'move', reason: false, manage: true, help: null },
-  Reassign: { action: 'Reassign', decision: 'move', reason: true, manage: true, help: 'This person can decide the step as well, alone.' }
+  Reassign: { action: 'Reassign', decision: 'move', reason: true, manage: true, help: null }
 };
 
 /** The person and reason for a Reassign. */
@@ -62,18 +71,18 @@ async function askReassign(frm: VfFormContext): Promise<{ to: string; reason: st
     { id: 'to', fieldname: 'to', label: 'Give it to', fieldtype: 'Link', options: 'User', mandatory: true,
       link_config: { data_source: '/api/core/document/User/options', mapping: { id: 'id', title: 'title', description: 'description' },
         method: 'GET', search_param: 'q', limit_param: 'limit', results_path: 'items', cache: true, min_query_length: 0, page_size: 20 } } as unknown as DocumentField,
-    { id: 'reason', fieldname: 'reason', label: 'Reason', fieldtype: 'Text', mandatory: true, description: MANAGE['Reassign'].help ?? undefined } as DocumentField
+    { id: 'reason', fieldname: 'reason', label: 'Reason', fieldtype: 'Text', mandatory: true } as DocumentField
   ], undefined, 'Reassign');
   const to = typeof values?.to === 'string' ? values.to.trim() : '';
   const reason = typeof values?.reason === 'string' ? values.reason.trim() : '';
   return to && reason ? { to, reason } : undefined;
 }
 
-/** The reason box for actions that need one, worded with what will happen next. */
+/** The reason box for actions that need one. */
 export async function askReason(frm: VfFormContext, action: WorkflowAction): Promise<string | null | undefined> {
   if (!action.reason) return null;
   const values = await frm.prompt([
-    { id: 'reason', fieldname: 'reason', label: 'Reason', fieldtype: 'Text', mandatory: true, description: action.help ?? undefined } as DocumentField
+    { id: 'reason', fieldname: 'reason', label: 'Reason', fieldtype: 'Text', mandatory: true } as DocumentField
   ], undefined, action.action);
   const reason = typeof values?.reason === 'string' ? values.reason.trim() : '';
   return reason ? reason : undefined;

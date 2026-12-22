@@ -169,6 +169,14 @@ class WorkflowDeadlinesIntegrationTest {
         return as(get("/api/workflow/" + TYPE + "/" + name + "/journey"), ADMIN).andExpect(status().isOk());
     }
 
+    @Test
+    void everyoneOpensTheWorkflowsHome() throws Exception {
+        as(get("/api/system/apps/workflows/home"), maker)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.title").value("Workflows"))
+                .andExpect(jsonPath("$.page.blocks[?(@.id == 'my_approvals')]").exists());
+    }
+
     private String create(String title, int amount) throws Exception {
         return JsonPath.read(as(post("/api/document/" + TYPE).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"title\": \"" + title + "\", \"amount\": " + amount + "}"), maker)

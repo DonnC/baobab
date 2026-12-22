@@ -171,3 +171,22 @@ test('a portal on Desk\'s address keeps Desk\'s session cookie across reloads, w
     assert.equal(await new BaobabApi('default', '').resume(), null);
   } finally { delete global.document; }
 });
+
+test('workflow helpers call the workflow API as the signed-in user', async () => {
+  const seen = [];
+  global.fetch = async (url, options) => {
+    seen.push([url, options.method ?? 'GET', options.body ?? null, options.headers.get('Idempotency-Key')]);
+    return url.endsWith('/T-2') ? new Response(null, { status: 204 }) : new Response('{"state":"Review","moved":true}');
+  };
+  const api = new BaobabApi('default', '');
+  assert.equal(await api.workflowStatus('Loan', 'T-2'), null);
+  await api.workflowAct('Loan', 'L 1', 'Approve', { expectedStep: 's1', idempotencyKey: 'k1' });
+  await api.workflowPending({ overdue: true, limit: 5 });
+  await api.workflowPreview('Loan', { amount: 10 });
+  assert.deepEqual(seen, [
+    ['/api/workflow/Loan/T-2', 'GET', null, null],
+    ['/api/workflow/Loan/L%201/actions', 'POST', '{"action":"Approve","reason":null,"expected_step":"s1","to":null}', 'k1'],
+    ['/api/workflow/pending?overdue=true&limit=5', 'GET', null, null],
+    ['/api/workflow/Loan/preview', 'POST', '{"amount":10}', null],
+  ]);
+});

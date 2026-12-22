@@ -69,6 +69,8 @@ const user = await api.resume();   // the session the browser still has, or null
 
 It signs in with the same HttpOnly session cookie as Desk, sends Spring's CSRF token on changes, and never gives the credential to scripts. Signing in or out of the portal does the same in Desk, as they share the session. Without the option, the token stays in the page's memory and a reload signs in again: the choice for a portal on another site.
 
+Workflow calls (`workflowStatus`, `workflowAct`, `workflowJourney`, `workflowPreview`, `workflowPending`, `workflowDecided`) let a portal show where a request is and let its user decide, through the same checks as Desk. See [Workflows](/build/workflows#in-portals).
+
 The SDK is transport infrastructure, not the Desk form renderer. Vant components are reusable Angular components, but the Baobab-specific Desk wrapper and script bridge are not currently a supported drop-in portal UI package.
 
 A portal can also send people to Baobab's own sign-in page instead of asking for a password, with `api.signInWithBaobab({ clientId })` and `api.finishSignIn()`. See [Sign in with Baobab](/build/single-sign-on#a-portal-or-single-page-app). A portal on another site needs its address in `baobab.security.allowed-origins` to call the API.

@@ -133,14 +133,19 @@ public class AppHomes extends DocumentService<AppHome> implements BaobabAppHomes
     }
 
     private @Nullable Map<String, Object> shipped(String appId) {
-        return (DESK.equals(appId) ? deskHome() : apps.loadAppHome(appId).map(Object::toString)).map(json -> HomePageRules.clean(BaobabJsonUtils.toMap(json))).orElse(null);
+        return (builtIn(appId) ? builtInHome(appId) : apps.loadAppHome(appId).map(Object::toString)).map(json -> HomePageRules.clean(BaobabJsonUtils.toMap(json))).orElse(null);
     }
 
-    private static Optional<String> deskHome() {
-        try (var file = AppHomes.class.getResourceAsStream("/baobab/desk.page.json")) {
+    /** Homes Baobab ships itself rather than an app: Desk's first page and the Workflows home. */
+    private static boolean builtIn(String appId) {
+        return DESK.equals(appId) || WORKFLOWS.equals(appId);
+    }
+
+    private static Optional<String> builtInHome(String appId) {
+        try (var file = AppHomes.class.getResourceAsStream("/baobab/" + appId + ".page.json")) {
             return file == null ? Optional.empty() : Optional.of(new String(file.readAllBytes(), StandardCharsets.UTF_8));
         } catch (IOException failure) {
-            throw new BaobabConfigurationException("Could not read Desk's home", failure);
+            throw new BaobabConfigurationException("Could not read the " + appId + " home", failure);
         }
     }
 
@@ -172,15 +177,15 @@ public class AppHomes extends DocumentService<AppHome> implements BaobabAppHomes
     }
 
     private void requireOpen(String appId) {
-        // Everyone who signs in to Desk sees its first page.
-        if (!DESK.equals(appId) && !security.hasModuleAccess(appId)) {
+        // Everyone who signs in sees the built-in homes; each block still shows only what they may read.
+        if (!builtIn(appId) && !security.hasModuleAccess(appId)) {
             throw new BaobabPermissionDeniedException("Not permitted to open " + appId);
         }
     }
 
     private boolean canDesign(String appId) {
         // Desk's page runs in everyone's browser, so rights on one app are not enough.
-        return DESK.equals(appId) ? security.canDesign(Resources.APP_HOME) : security.currentSnapshot().canDesignModule(appId);
+        return builtIn(appId) ? security.canDesign(Resources.APP_HOME) : security.currentSnapshot().canDesignModule(appId);
     }
 
     private Optional<Path> sourceFile(String appId) {

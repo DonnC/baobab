@@ -9,6 +9,10 @@ export const DESK_HOME_ROUTES: Routes = [
   { path: '', providers: forms, loadComponent: () => import('../dev-mode/dev-home.component').then(m => m.DevHomeComponent) }
 ];
 
+export const WORKFLOWS_HOME_ROUTES: Routes = [
+  { path: '', providers: forms, loadComponent: () => import('../workflow/workflows-home.component').then(m => m.WorkflowsHomeComponent) }
+];
+
 export const MODULE_HOME_ROUTES: Routes = [
   { path: '', providers: forms, loadComponent: () => import('./module-home.component').then(m => m.ModuleHomeComponent) }
 ];
