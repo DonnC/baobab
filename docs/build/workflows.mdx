@@ -153,7 +153,7 @@ Administrators and managers can set up workflows on a running Baobab, on any app
 
 1. Open **Workflow** and create one. **Definition** takes the same JSON as a workflow file; its `workflow` and
    `document` set the name and document. A **Draft** can be saved part done.
-2. Set **Status** to **Published** and save. It is checked in full, as a shipped file is when the server starts, and
+2. Press **Publish**. It is checked in full, as a shipped file is when the server starts, and
    refused with every problem listed. A workflow that names a Java rule the server does not have is refused with the
    rule's name, so you know what to ask a developer for.
 3. New records of the document start it straight away; the form shows the Approval section and button.
@@ -164,8 +164,8 @@ The rules:
   rights on Workflow. Baobab never decides which roles those are.
 - **Which documents.** A document's **Allow workflows** setting decides. Without it, app documents allow workflows and
   the framework's own documents do not.
-- **One published per document.** Publishing another is refused until you set the current one to **Disabled**. A shipped
-  workflow follows the same rule, so disabling it lets yours take over, and enabling it again later brings it back.
+- **One published per document.** Publishing another is refused until you press **Disable** on the current one. A shipped
+  workflow follows the same rule, so disabling it lets yours take over, and **Enable** brings it back later.
 - **Nothing is lost.** Published versions never change, and only drafts can be deleted. To change a published workflow,
   duplicate it, change the copy and publish it: it becomes the next version and the old one retires. Records already
   on a version keep it until they finish, even when it is disabled.
