@@ -63,7 +63,7 @@ public class BaobabListQueryPlanner {
         return planListQuery(definition, filters, limit, offset, tenantId, enforceTenantScope, false);
     }
 
-    /** Lists newest first unless {@code oldestFirst}, which suits queues processed in arrival order. */
+    /** Lists the most recently changed first unless {@code oldestFirst}, which suits queues processed in arrival order. */
     public ListQueryPlan planListQuery(
             BResourceDefinition definition,
             List<FilterCriterion> filters,
@@ -112,7 +112,7 @@ public class BaobabListQueryPlanner {
             sql.append(orderExpression(definition, order.field())).append(order.descending() ? " DESC" : " ASC")
                     .append(", ");
         }
-        sql.append(oldestFirst ? "created_at ASC" : "created_at DESC").append(" LIMIT ? OFFSET ?");
+        sql.append(oldestFirst ? "created_at ASC" : "modified_at DESC, created_at DESC").append(" LIMIT ? OFFSET ?");
         parameters.add(limit);
         parameters.add(offset);
         return new ListQueryPlan(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toList());

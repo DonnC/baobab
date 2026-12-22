@@ -75,7 +75,7 @@ class BaobabListQueryPlannerTest {
                 .contains("tenant_id = ?")
                 .contains("status = ?")
                 .contains("additional_data ->> 'description' LIKE ?")
-                .contains("ORDER BY created_at DESC LIMIT ? OFFSET ?");
+                .contains("ORDER BY modified_at DESC, created_at DESC LIMIT ? OFFSET ?");
         assertThat(plan.parameters()).containsExactly("tenant-a", "Open", "%follow up%", 20, 0);
     }
 
@@ -250,7 +250,7 @@ class BaobabListQueryPlannerTest {
                 .contains("LOWER(subject) LIKE ?")
                 .contains("(additional_data ->> 'notes' IS NULL OR additional_data ->> 'notes' <> ?)")
                 .contains("subject IS NOT NULL")
-                .endsWith("ORDER BY additional_data ->> 'notes' DESC, created_at DESC LIMIT ? OFFSET ?");
+                .endsWith("ORDER BY additional_data ->> 'notes' DESC, modified_at DESC, created_at DESC LIMIT ? OFFSET ?");
         assertThat(list.parameters()).containsExactly("tenant-a", "%north%", "x", 10, 20);
         assertThat(count.sql()).startsWith("SELECT COUNT(*) FROM \"tabTask\"").doesNotContain("ORDER BY");
         assertThat(count.parameters()).containsExactly("tenant-a", "%north%", "x");

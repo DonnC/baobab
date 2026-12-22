@@ -62,7 +62,7 @@ curl $AUTH -X DELETE $BASE/api/document/Task/TSK-2026-00001
 - Filter values can be `@me` (the caller, in links to User and in `owner`, `created_by`, `modified_by`), `@today`, `@today+7` and `@today-30`.
 - Any other query parameter is an equality filter on that field.
 - `search=text` finds records whose name or listed text fields contain it; `search_in=name,subject` picks the fields. Add `count=false` when the total is not shown: counting costs as much as the search.
-- `order_by=field` with `order=asc|desc` sorts; ties and the default are newest first.
+- `order_by=field` with `order=asc|desc` sorts; ties and the default are the most recently changed first.
 - Fields are the document's own plus `name`, `owner`, `created_by`, `modified_by`, `created_at`, `modified_at` and `docstatus`. Values must suit the field's type (dates as `2026-12-31`, links as the target's id). Anything else is a 400 with the reason, never a database error.
 - A field a field policy hides from the caller cannot be filtered or sorted by.
 - Child-table fields and paths into linked documents are refused here; use a command endpoint or a report query for those.
