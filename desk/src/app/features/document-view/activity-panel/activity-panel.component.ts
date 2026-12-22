@@ -26,6 +26,7 @@ import { MentionInputComponent } from '../../mentions/mention-input.component';
 import { MentionTextComponent } from '../../mentions/mention-text.component';
 import { DocumentAutomationComponent } from '../../automation/document-automation.component';
 import { ResizablePanelDirective } from '../../../shared/ui/resizable/resizable-panel.directive';
+import { FeedEntryComponent } from '../../../shared/ui/feed-entry/feed-entry.component';
 
 export type ActivityTab = 'trail' | 'comments' | 'automation';
 
@@ -56,7 +57,7 @@ interface VersionRecord {
 @Component({
   selector: 'app-activity-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ResizablePanelDirective, Tab, TabList, TabPanel, Tabs, RouterLink, BbIcon, BbDatetime, DocumentAutomationComponent, MentionInputComponent, MentionTextComponent],
+  imports: [ResizablePanelDirective, FeedEntryComponent, Tab, TabList, TabPanel, Tabs, RouterLink, BbIcon, DocumentAutomationComponent, MentionInputComponent, MentionTextComponent],
   template: `
     @if (collapsed()) {
       <div class="h-full w-3 shrink-0 border-l border-border bg-card"></div>
@@ -96,6 +97,10 @@ interface VersionRecord {
               title="Refresh">
               <bb-icon name="refresh-cw" [size]="14"></bb-icon>
             </button>
+            <button type="button" (click)="onToggleCollapsed()" title="Close" aria-label="Close activity"
+              class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+              <bb-icon name="x" [size]="14"></bb-icon>
+            </button>
         </div>
 
         <div ngTabPanel [value]="activeTab()" class="flex min-h-0 flex-1 flex-col">
@@ -103,15 +108,7 @@ interface VersionRecord {
           <div class="flex-1 overflow-y-auto divide-y divide-border">
               @for (item of activityItems(); track item.id ?? item.title + item.timestamp) {
                 <article class="px-4 py-3">
-                  <div class="flex items-start gap-2.5">
-                    <div class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-muted text-[9px] font-bold text-brand">
-                      @if (item.actor) { {{ initials(item.actor) }} } @else { <bb-icon name="plus" [size]="12"></bb-icon> }
-                    </div>
-                    <div class="min-w-0 flex-1">
-                      <div class="mb-1.5 flex flex-wrap items-baseline gap-1.5">
-                        <span class="text-[11px] font-semibold text-foreground">{{ item.title }}</span>
-                        <span class="text-[10px] text-muted-foreground">&middot; <bb-datetime [value]="item.timestamp" /></span>
-                      </div>
+                  <app-feed-entry [actor]="item.actor" [label]="item.title" [at]="item.timestamp">
                       @if (item.detail) {
                       <p class="text-xs leading-relaxed text-muted-foreground">{{ item.detail }}</p>
                       }
@@ -153,8 +150,7 @@ interface VersionRecord {
                       }
                     </div>
                   }
-                    </div>
-                  </div>
+                  </app-feed-entry>
                 </article>
               } @empty {
                 <p class="px-4 py-6 text-sm text-muted-foreground">{{ loadingVersions() ? 'Loading activity...' : changesError() || 'No field changes recorded.' }}</p>
@@ -179,15 +175,7 @@ interface VersionRecord {
           <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
             <div class="space-y-3">
               @for (comment of comments(); track comment.id) {
-                <div class="flex gap-2.5">
-                  <div class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-muted text-[9px] font-bold text-brand">
-                    {{ initials(comment.createdBy) }}
-                  </div>
-                  <div class="flex-1">
-                    <div class="mb-1 flex items-baseline gap-2">
-                      <span class="text-[11px] font-semibold text-foreground">{{ comment.createdBy }}</span>
-                      <span class="text-[10px] text-muted-foreground"><bb-datetime [value]="comment.createdAt" /></span>
-                    </div>
+                <app-feed-entry [actor]="comment.createdBy" [label]="comment.createdBy" [at]="comment.createdAt">
                     <app-mention-text class="block whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground" [text]="comment.content" />
                     @if (comment.attachments.length > 0) {
                     <div class="mt-2 flex flex-wrap gap-2">
@@ -200,8 +188,7 @@ interface VersionRecord {
                       }
                     </div>
                     }
-                  </div>
-                </div>
+                </app-feed-entry>
               } @empty {
                 <p class="py-2 text-sm text-muted-foreground">{{ loadingComments() ? 'Loading comments...' : 'No comments yet.' }}</p>
               }

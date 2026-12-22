@@ -1,17 +1,18 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { BbIcon, IconName, initials } from '@baobab/ui-angular';
+import { BbIcon } from '@baobab/ui-angular';
+import { FeedBadge, FeedEntryComponent } from '../../shared/ui/feed-entry/feed-entry.component';
 
 import { WorkflowDecision, WorkflowJourney, WorkflowService, WorkflowStatus } from './workflow.service';
 
 interface Entry { decision: WorkflowDecision; state: string; }
-interface Tone { icon: IconName; ring: string; text: string; }
+interface Tone { text: string; badge: FeedBadge; }
 
 const TONES: Record<string, Tone> = {
-  approve: { icon: 'check', ring: 'bg-success text-white', text: 'text-success' },
-  reject: { icon: 'x', ring: 'bg-destructive text-white', text: 'text-destructive' },
-  return: { icon: 'chevron-left', ring: 'bg-warning text-white', text: 'text-warning' },
-  move: { icon: 'arrow-right', ring: 'bg-muted-foreground text-white', text: 'text-foreground' }
+  approve: { text: 'text-success', badge: { icon: 'check', class: 'bg-success text-white' } },
+  reject: { text: 'text-destructive', badge: { icon: 'x', class: 'bg-destructive text-white' } },
+  return: { text: 'text-warning', badge: { icon: 'chevron-left', class: 'bg-warning text-white' } },
+  move: { text: 'text-foreground', badge: { icon: 'arrow-right', class: 'bg-muted-foreground text-white' } }
 };
 
 /**
@@ -21,7 +22,7 @@ const TONES: Record<string, Tone> = {
  */
 @Component({
   selector: 'app-workflow-journey',
-  imports: [DatePipe, BbIcon],
+  imports: [DatePipe, BbIcon, FeedEntryComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
@@ -67,30 +68,16 @@ const TONES: Record<string, Tone> = {
 
       @if (journey(); as data) {
         @if (entries().length) {
-          <ol class="relative space-y-4">
-            <span class="absolute bottom-2 left-[15px] top-2 w-px bg-border" aria-hidden="true"></span>
+          <ol class="space-y-4">
             @for (entry of entries(); track entry.decision.at + entry.decision.by) {
-              <li class="relative flex gap-3">
-                <span class="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-foreground ring-2 ring-card"
-                  [title]="entry.decision.by">
-                  {{ avatar(entry.decision) }}
-                  <span class="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full ring-2 ring-card"
-                    [class]="tone(entry.decision).ring" aria-hidden="true">
-                    <bb-icon [name]="tone(entry.decision).icon" [size]="9"></bb-icon>
-                  </span>
-                </span>
-                <div class="min-w-0 flex-1 pt-0.5">
-                  <p class="text-sm leading-5">
-                    <span class="font-medium text-foreground">{{ entry.decision.name || entry.decision.by }}</span>
-                    <span [class]="tone(entry.decision).text"> · {{ entry.decision.action }}</span>
-                  </p>
-                  <p class="text-xs text-muted-foreground">
-                    {{ entry.state }} · <span [title]="(entry.decision.at | date: 'medium') ?? ''">{{ entry.decision.at | date: 'd MMM, HH:mm' }}</span>
-                  </p>
+              <li>
+                <app-feed-entry [actor]="entry.decision.name || entry.decision.by" [label]="entry.decision.name || entry.decision.by"
+                  [action]="entry.decision.action" [actionClass]="tone(entry.decision).text" [context]="entry.state"
+                  [at]="entry.decision.at" [badge]="tone(entry.decision).badge">
                   @if (entry.decision.reason) {
-                    <p class="mt-1.5 rounded-md bg-muted/60 px-2.5 py-1.5 text-xs text-foreground">{{ entry.decision.reason }}</p>
+                    <p class="rounded-md bg-muted/60 px-2.5 py-1.5 text-xs text-foreground">{{ entry.decision.reason }}</p>
                   }
-                </div>
+                </app-feed-entry>
               </li>
             }
           </ol>
@@ -131,10 +118,6 @@ export class WorkflowJourneyComponent {
       this.refresh();
       untracked(() => { this.page = 0; this.load(); });
     });
-  }
-
-  protected avatar(decision: WorkflowDecision): string {
-    return initials(decision.name || decision.by.split('@')[0].replace(/[._-]+/g, ' '));
   }
 
   protected tone(decision: WorkflowDecision): Tone {
