@@ -5,9 +5,9 @@ import { Observable, catchError, combineLatest, forkJoin, map, of, switchMap } f
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import {
-  BaobabDocumentAuthoringRecord,
   BaobabDocument,
-  BaobabResourceDefinition
+  BaobabResourceDefinition,
+  FieldTypes
 } from '../../data-access/models/baobab-api.models';
 import { ListViewColumn, buildListColumns } from '../../utils/helpers/list-view.helper';
 import { ListFilter, ListOrder, toServerFilters, withSearch } from '../../utils/helpers/list-filter.helper';
@@ -43,7 +43,7 @@ export class ListViewFacade {
   ): Observable<ListViewVm> {
     return combineLatest({
       schema: this.cache.getSchema(documentType, true),
-      authoring: this.cache.getAuthoring(documentType, true).pipe(catchError(() => of(null)))
+      authoring: this.cache.getFieldTypes(documentType).pipe(catchError(() => of(null)))
     }).pipe(
       switchMap(({ schema, authoring }) => {
         const request = {
@@ -87,32 +87,27 @@ export class ListViewFacade {
     );
   }
 
+  /** The definition with each field shown as the form shows it: Check, Attach, a per-record link... */
   private mergeSchemaWithAuthoring(
     schema: BaobabResourceDefinition,
-    authoring: BaobabDocumentAuthoringRecord | null
+    shown: FieldTypes | null
   ): BaobabResourceDefinition {
-    if (!authoring?.extracted_schema?.fields?.length) {
+    if (!shown || Object.keys(shown).length === 0) {
       return schema;
     }
-
-    const fieldTypes = new Map(
-      authoring.extracted_schema.fields.map(field => [field.fieldname, field])
-    );
-
     return {
       ...schema,
       fields: schema.fields.map(field => {
-        const authoredField = fieldTypes.get(field.fieldname);
-        if (!authoredField) {
+        const authored = shown[field.fieldname];
+        if (!authored) {
           return field;
         }
-
+        // Polymorphic form links have per-row targets, not a fixed lookup/filter document.
+        const dynamic = isDynamicLink(authored.options);
         return {
           ...field,
-          // Polymorphic form links have per-row targets, not a fixed lookup/filter document.
-          fieldtype: isDynamicLink(authoredField.options) ? 'data' : authoredField.fieldtype,
-          in_list_view: authoredField.in_list_view ?? field.in_list_view,
-          options: isDynamicLink(authoredField.options) ? undefined : authoredField.options ?? field.options
+          fieldtype: dynamic ? 'data' : authored.fieldtype,
+          options: dynamic ? undefined : authored.options ?? field.options
         };
       })
     };

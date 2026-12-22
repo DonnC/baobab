@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { VfPageBlock, VfPageData, VfPageDataSource, VfPageDefinition } from 'vant-flow';
 
+import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { BaobabAppPages } from '../../data-access/models/baobab-api.models';
 import { API_BASE_URL } from '../../utils/constants/api-endpoints.const';
@@ -31,6 +32,7 @@ type ServerAnswers = Record<string, { value?: unknown; error?: string }>;
 export class AppHomeService {
   private readonly http = inject(HttpClient);
   private readonly server = inject(BaobabHttpService);
+  private readonly cache = inject(SchemaCacheService);
 
   home(appId: string): Promise<AppHome> {
     return firstValueFrom(this.http.get<AppHome>(this.url(appId)));
@@ -68,7 +70,7 @@ export class AppHomeService {
 
   /** The web pages and portals of an app; none when the person may not open it. */
   pages(appId: string): Promise<BaobabAppPages> {
-    return firstValueFrom(this.server.getAppPages(appId)).catch(() => ({ web_pages: [], portals: [] }));
+    return firstValueFrom(this.cache.getAppPages(appId)).catch(() => ({ web_pages: [], portals: [] }));
   }
 
   private async shortcut(block: VfPageBlock): Promise<VfPageData> {

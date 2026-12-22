@@ -116,7 +116,7 @@ Who is using the form. Handle missing values.
 | `currentUser` | `email`, `display_name`, `roles`, `primary_role` |
 | `tenant.id` | Current tenant |
 | `module`, `document_type`, `document_name`, `document_id` | What is open |
-| `permissions.modules`, `permissions.documents` | Such as `documents.Project.write` |
+| `permissions.modules`, `permissions.documents` | Such as `documents.Project.write`. Desk adds them from the workspace status; `form-runtime` itself no longer carries them |
 | `lifecycle.is_new`, `lifecycle.readonly` | Form state |
 
 ## The baobab helper

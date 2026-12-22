@@ -7,6 +7,8 @@ import { catchError, distinctUntilChanged, firstValueFrom, from, map, of, switch
 import { formatDate } from '@angular/common';
 import { BbEmptyState, BbOverlay } from '@baobab/ui-angular';
 
+import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
+import { composeRuntimeMetadata } from '../../utils/helpers/runtime-metadata.helper';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { BaobabWebPageRuntime } from '../../data-access/models/baobab-api.models';
 import { RequestContextService } from '../../core/auth/request-context.service';
@@ -71,6 +73,7 @@ export class WebPageRuntimeComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly http = inject(BaobabHttpService);
+  private readonly schemaCache = inject(SchemaCacheService);
   private readonly overlay = inject(BbOverlay);
   private readonly requestContext = inject(RequestContextService);
   private readonly browserAuth = inject(BrowserAuth);
@@ -245,7 +248,9 @@ export class WebPageRuntimeComponent {
         'metadata',
         `"use strict"; return (async () => {\n${source}\n})();`
       );
-      await runner(runtimeApi, host, pageApi, page.metadata ?? {});
+      const metadata = page.metadata?.['public'] ? page.metadata
+        : composeRuntimeMetadata(page.metadata ?? {}, await firstValueFrom(this.schemaCache.getSystemStatus()).catch(() => null));
+      await runner(runtimeApi, host, pageApi, metadata);
     } catch (error) {
       if (signal?.aborted) return;
       const message = error instanceof Error ? error.message : 'Web page script execution failed.';

@@ -176,10 +176,9 @@ class BaobabSecurityIntegrationTest {
                         .header("X-Baobab-Actor", userEmail))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.runtime_metadata.currentUser.email").value(userEmail))
-                .andExpect(jsonPath("$.runtime_metadata.permissions.modules.testapp.access").value(true))
-                .andExpect(jsonPath("$.runtime_metadata.permissions.modules.testapp.design").value(false))
-                .andExpect(jsonPath("$.runtime_metadata.permissions.documents.Task.read").value(true))
-                .andExpect(jsonPath("$.runtime_metadata.permissions.documents.Task.design").value(false));
+                .andExpect(jsonPath("$.runtime_metadata.module").value("testapp"))
+                // Permissions come once, with the status above, not with every form.
+                .andExpect(jsonPath("$.runtime_metadata.permissions").doesNotExist());
 
         mockMvc.perform(get("/api/document/Task")
                         .header("X-Baobab-Tenant", TENANT)

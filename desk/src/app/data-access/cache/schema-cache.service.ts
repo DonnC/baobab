@@ -7,8 +7,10 @@ import {
   BaobabDocumentAuthoringRecord,
   BaobabResourceDefinition,
   BaobabSystemStatus,
+  BaobabAppPages,
   BaobabAppSummary,
-  BaobabDocumentSummary
+  BaobabDocumentSummary,
+  FieldTypes
 } from '../models/baobab-api.models';
 
 @Injectable({ providedIn: 'root' })
@@ -16,6 +18,7 @@ export class SchemaCacheService {
   private readonly http = inject(BaobabHttpService);
   private readonly schemaCache = new Map<string, { o: Observable<BaobabResourceDefinition>, t: any }>();
   private readonly authoringCache = new Map<string, { o: Observable<BaobabDocumentAuthoringRecord>, t: any }>();
+  private readonly fieldTypesCache = new Map<string, { o: Observable<FieldTypes>, t: any }>();
   private readonly runtimeCache = new Map<string, { o: Observable<BaobabDocumentRuntimeDescriptor>, t: any }>();
   private readonly documentCache = new Map<string, { o: Observable<any>, t: any }>();
 
@@ -32,6 +35,11 @@ export class SchemaCacheService {
   /** Silent for screens that work without it: authoring needs design rights, which most users lack. */
   getAuthoring(documentType: string, silent = false): Observable<BaobabDocumentAuthoringRecord> {
     return this.ensureCached(documentType, this.authoringCache, () => this.http.getAuthoring(documentType, silent), 10 * 60 * 1000);
+  }
+
+  /** How a document's fields are shown, for lists. */
+  getFieldTypes(documentType: string): Observable<FieldTypes> {
+    return this.ensureCached(documentType, this.fieldTypesCache, () => this.http.getFieldTypes(documentType), 10 * 60 * 1000);
   }
 
   getFormRuntime(documentType: string): Observable<BaobabDocumentRuntimeDescriptor> {
@@ -95,6 +103,11 @@ export class SchemaCacheService {
     return this.notificationAccess ??= this.http.getNotificationAccess().pipe(shareReplay(1));
   }
 
+  /** An app's web pages and portals, shared by the screens that show them and reused for a minute. */
+  getAppPages(appId: string): Observable<BaobabAppPages> {
+    return this.ensureCached(`pages:${appId}`, this.documentCache, () => this.http.getAppPages(appId), 60 * 1000);
+  }
+
   /** Titles of linked records, one request per type and set of ids, reused for a minute. */
   getTitles(documentType: string, ids: string[]): Observable<Record<string, string>> {
     const sorted = [...new Set(ids)].sort();
@@ -132,6 +145,9 @@ export class SchemaCacheService {
     if (this.authoringCache.has(documentType)) clearTimeout(this.authoringCache.get(documentType)!.t);
     this.authoringCache.delete(documentType);
 
+    if (this.fieldTypesCache.has(documentType)) clearTimeout(this.fieldTypesCache.get(documentType)!.t);
+    this.fieldTypesCache.delete(documentType);
+
     if (this.runtimeCache.has(documentType)) clearTimeout(this.runtimeCache.get(documentType)!.t);
     this.runtimeCache.delete(documentType);
 
@@ -142,7 +158,7 @@ export class SchemaCacheService {
 
   /** Forgets everything loaded for the signed-in person, so the next person to sign in on this page loads afresh. */
   clearAll(): void {
-    for (const cache of [this.schemaCache, this.authoringCache, this.runtimeCache, this.documentCache]) {
+    for (const cache of [this.schemaCache, this.authoringCache, this.fieldTypesCache, this.runtimeCache, this.documentCache] as Array<Map<string, { o: Observable<unknown>, t: any }>>) {
       cache.forEach(entry => clearTimeout(entry.t));
       cache.clear();
     }

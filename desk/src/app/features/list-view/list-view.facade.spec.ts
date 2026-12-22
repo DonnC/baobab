@@ -8,7 +8,7 @@ describe('Polymorphic reference lists', () => {
   it('shows configured columns without loading a fictitious target or fetching records per row', async () => {
     const fields = [{ fieldname: 'action', label: 'Action', fieldtype: 'data', in_list_view: true }, { fieldname: 'reference_id', label: 'Record', fieldtype: 'Link', options: 'field:reference_type', in_list_view: false }];
     const cache = { getSchema: vi.fn().mockReturnValue(of({ resource_name: 'AuditEvent', fields })),
-      getAuthoring: vi.fn().mockReturnValue(of({ extracted_schema: { fields } })), getDocument: vi.fn() };
+      getFieldTypes: vi.fn().mockReturnValue(of(Object.fromEntries(fields.map(field => [field.fieldname, { fieldtype: field.fieldtype, options: field.options }])))), getDocument: vi.fn() };
     const rows = [{ name: 'event-1', action: 'document.updated', reference_type: 'Project', reference_id: 'record-id' }];
     TestBed.configureTestingModule({ providers: [ListViewFacade, { provide: SchemaCacheService, useValue: cache },
         { provide: BaobabHttpService, useValue: { getListResult: () => of({ rows, total: 1 }) } }] });
@@ -32,7 +32,7 @@ describe('List pages', () => {
     const rows = [{ name: 'T-1', subject: 'A', project: 'p-1', owner_team: 't-1' }];
     const http = { getListResult: vi.fn().mockReturnValue(of({ rows, total: 1 })) };
     const cache = { getSchema: vi.fn().mockReturnValue(of({ resource_name: 'Task', fields })),
-      getAuthoring: vi.fn().mockReturnValue(of(null)), getTitles: vi.fn().mockReturnValue(of({ 'p-1': 'Office refit' })) };
+      getFieldTypes: vi.fn().mockReturnValue(of(null)), getTitles: vi.fn().mockReturnValue(of({ 'p-1': 'Office refit' })) };
     TestBed.configureTestingModule({ providers: [ListViewFacade, { provide: SchemaCacheService, useValue: cache },
       { provide: BaobabHttpService, useValue: http }] });
     const facade = TestBed.inject(ListViewFacade);

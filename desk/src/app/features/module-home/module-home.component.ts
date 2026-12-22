@@ -46,7 +46,7 @@ export class ModuleHomeComponent {
   protected readonly pages = toSignal(
     this.route.paramMap.pipe(
       map(params => params.get('appId') ?? ''),
-      switchMap(appId => this.http.getAppPages(appId).pipe(catchError(() => of({ web_pages: [], portals: [] }))))
+      switchMap(appId => this.cache.getAppPages(appId).pipe(catchError(() => of({ web_pages: [], portals: [] }))))
     ),
     { initialValue: { web_pages: [], portals: [] } }
   );

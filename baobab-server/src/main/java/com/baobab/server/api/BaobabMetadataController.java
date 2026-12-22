@@ -219,21 +219,45 @@ public class BaobabMetadataController {
         return ResponseEntity.ok(record);
     }
 
-    @GetMapping("/{documentType}/authoring")
-    @PreAuthorize("hasPermission(#documentType, 'DESIGN')")
-    public ResponseEntity<BaobabDocumentAuthoringRecord> getAuthoring(@PathVariable String documentType) {
+    /**
+     * How each field of a form is shown (Check, Attach, Text Editor...), where the stored type alone does not say,
+     * and the target of links whose document is chosen per record. For lists, which do not need the whole design.
+     */
+    @GetMapping("/{documentType}/field-types")
+    @PreAuthorize("hasPermission(#documentType, 'SCHEMA')")
+    public Map<String, Map<String, String>> fieldTypes(@PathVariable String documentType) {
+        var design = authoring(documentType).extractedSchema();
+        Map<String, Map<String, String>> types = new LinkedHashMap<>();
+        if (design == null || design.fields() == null) {
+            return types;
+        }
+        design.fields().forEach(field -> {
+            Map<String, String> shown = new LinkedHashMap<>();
+            shown.put("fieldtype", field.fieldtype());
+            if (field.options() != null && "link".equalsIgnoreCase(field.fieldtype())) {
+                shown.put("options", field.options());
+            }
+            types.put(field.fieldname(), shown);
+        });
+        return types;
+    }
+
+    private BaobabDocumentAuthoringRecord authoring(String documentType) {
         Cache cache = caches.shared(BaobabConstants.CacheRegions.METADATA_AUTHORING);
         BaobabDocumentAuthoringRecord cached = cache.get(documentType, BaobabDocumentAuthoringRecord.class);
         if (cached != null) {
-            return ResponseEntity.ok(cached);
+            return cached;
         }
-
-        return authoringService.find(documentType)
-                .map(record -> {
-                    cache.put(documentType, record);
-                    return ResponseEntity.ok(record);
-                })
+        BaobabDocumentAuthoringRecord record = authoringService.find(documentType)
                 .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException("Document type", documentType));
+        cache.put(documentType, record);
+        return record;
+    }
+
+    @GetMapping("/{documentType}/authoring")
+    @PreAuthorize("hasPermission(#documentType, 'DESIGN')")
+    public ResponseEntity<BaobabDocumentAuthoringRecord> getAuthoring(@PathVariable String documentType) {
+        return ResponseEntity.ok(authoring(documentType));
     }
 
     @DeleteMapping("/{documentType}/authoring")

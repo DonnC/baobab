@@ -165,27 +165,18 @@ public class BaobabSecurityService {
         return currentSnapshot().canAccessModule(moduleId);
     }
 
+    /**
+     * Who is working, where, and on what, for a form or page script. The caller's permissions for every app and
+     * document are not repeated here: they are in {@code GET /api/system/status}, which a client loads once.
+     */
     public Map<String, Object> buildRuntimeMetadata(String documentType) {
         BaobabSecuritySnapshot snapshot = currentSnapshot();
         BResourceDefinition definition = resourceRegistry.getRequired(documentType);
-        Map<String, Object> baobab = new LinkedHashMap<>();
-        baobab.put("currentUser", snapshot.currentUser());
-        baobab.put("tenant", Map.of("id", snapshot.tenantId()));
-        baobab.put("permissions", Map.of(
-                "modules", snapshot.modules(),
-                "documents", snapshot.documents()));
-        baobab.put("module", definition.module());
-        baobab.put("documentType", documentType);
-
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("currentUser", snapshot.currentUser());
         metadata.put("tenant", Map.of("id", snapshot.tenantId()));
-        metadata.put("permissions", Map.of(
-                "modules", snapshot.modules(),
-                "documents", snapshot.documents()));
         metadata.put("document_type", documentType);
         metadata.put("module", definition.module());
-        metadata.put("baobab", baobab);
         return metadata;
     }
 

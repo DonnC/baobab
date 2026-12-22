@@ -6,6 +6,9 @@ export interface RequestContext {
   accessToken: string | null;
 }
 
+/** How each field is shown, by field name: `GET /api/core/document/{document}/field-types`. */
+export type FieldTypes = Record<string, { fieldtype: string; options?: string }>;
+
 /** A document type as menus and home pages show it, without its fields: `GET /api/core/document`. */
 export interface BaobabDocumentSummary {
   resource_name: string;

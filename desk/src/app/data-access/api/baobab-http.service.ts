@@ -36,6 +36,7 @@ import {
 import {
   BaobabAppSummary,
   BaobabDocumentSummary,
+  FieldTypes,
   BaobabClientScriptDefinition,
   BaobabDocument,
   BaobabDocumentRuntimeDescriptor,
@@ -111,6 +112,12 @@ export class BaobabHttpService {
   /** Whether the user may send notifications, and outside Baobab. */
   getNotificationAccess(): Observable<{ can_send: boolean; can_send_external: boolean }> {
     return this.http.get<{ can_send: boolean; can_send_external: boolean }>(this.toUrl('/api/notifications/access'), { context: silentHttpContext() });
+  }
+
+  /** How each field of a document is shown, for lists: no need for the whole form design. */
+  getFieldTypes(documentType: string): Observable<FieldTypes> {
+    return this.http.get<FieldTypes>(this.toUrl(`${DOCUMENT_TYPE_API_PREFIX}/${encodeURIComponent(documentType)}/field-types`),
+      { context: silentHttpContext() });
   }
 
   /** Titles of records by id, for showing links: only records the user may read come back. */

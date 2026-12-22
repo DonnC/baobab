@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { composeRuntimeMetadata } from '../../utils/helpers/runtime-metadata.helper';
 import { Observable, catchError, combineLatest, forkJoin, map, of, switchMap } from 'rxjs';
 import { DocumentDefinition, composeForm } from 'vant-flow';
 
@@ -7,6 +8,7 @@ import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import {
   BaobabResourceDefinition,
+  BaobabSystemStatus,
   BaobabClientScriptDefinition,
   BaobabDocument,
   BaobabDocumentRuntimeDescriptor,
@@ -76,6 +78,7 @@ export class DocumentViewFacade {
             ? this.cache.getAuthoring(documentType).pipe(catchError(() => of(null)))
             : of(null),
           runtime: this.cache.getFormRuntime(documentType).pipe(catchError(() => of(null))),
+          status: this.cache.getSystemStatus().pipe(catchError(() => of(null))),
           record:
             name && name !== NEW_DOCUMENT_KEY
               ? this.loadDocumentRecord(documentType, name, mode === 'dev')
@@ -86,7 +89,7 @@ export class DocumentViewFacade {
               : of(null)
         })
       ),
-      switchMap(({ schema, authoring, runtime, record, access }) => {
+      switchMap(({ schema, authoring, runtime, status, record, access }) => {
         // The builder designs the original form; records show it with other apps' customizations composed on top.
         const baseDocument = authoring?.vant_schema
           ?? (runtime ? composeForm(runtime.vant_schema, runtime.customizations ?? []).document : null)
@@ -108,7 +111,7 @@ export class DocumentViewFacade {
             const schemaDocument = applyBaobabRuntimeHints(baseDocument, childSchemas, record ?? {});
             return this.mediaService.hydrateInitialRecord(schemaDocument, record).pipe(
               map(hydratedRecord => formatExceptionLogRecordForDisplay(documentType, hydratedRecord)),
-              map(hydratedRecord => this.toVm(documentType, name, mode, schema, authoring, runtime, hydratedRecord, schemaDocument, access))
+              map(hydratedRecord => this.toVm(documentType, name, mode, schema, authoring, runtime, hydratedRecord, schemaDocument, access, status))
             );
           })
         );
@@ -152,12 +155,13 @@ export class DocumentViewFacade {
     runtime: BaobabDocumentRuntimeDescriptor | null,
     record: BaobabDocument | null,
     schemaDocument: DocumentDefinition,
-    access: RecordAccess | null
+    access: RecordAccess | null,
+    status: BaobabSystemStatus | null = null
   ): DocumentViewVm {
     const detachedClientScript = this.resolveClientScript(
       authoring?.client_script ?? runtime?.client_script ?? null
     );
-    const runtimeMetadata = { ...(runtime?.runtime_metadata ?? {}) } as Record<string, unknown>;
+    const runtimeMetadata = composeRuntimeMetadata({ ...(runtime?.runtime_metadata ?? {}) }, status);
     const lifecycle = {
       ...((runtimeMetadata['lifecycle'] as Record<string, unknown> | null) ?? {}),
       is_new: !record?.['id'] && (!name || name === NEW_DOCUMENT_KEY),

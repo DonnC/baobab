@@ -6,6 +6,7 @@ import { ActivatedRoute, Router, UrlSegment } from '@angular/router';
 import { of } from 'rxjs';
 import { BbOverlay } from '@baobab/ui-angular';
 import { WebPageRuntimeComponent } from './web-page-runtime.component';
+import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { RequestContextService } from '../../core/auth/request-context.service';
 import { BrowserAuth } from '../../core/auth/browser-auth';
@@ -21,7 +22,8 @@ const render = async (path: string, resolve: Mock, signedIn: boolean) => {
       { provide: BaobabHttpService, useValue: { resolveWebPage: resolve } },
       { provide: RequestContextService, useValue: { accessToken: () => null, browserSession: () => false, tenantId: () => 'test', actor: () => '' } },
       { provide: BrowserAuth, useValue: { restore: () => Promise.resolve(signedIn) } },
-      { provide: BbOverlay, useValue: { showError: vi.fn() } }
+      { provide: BbOverlay, useValue: { showError: vi.fn() } },
+      { provide: SchemaCacheService, useValue: { getSystemStatus: () => of(null) } }
     ] });
   const fixture = TestBed.createComponent(WebPageRuntimeComponent);
   fixture.autoDetectChanges();
