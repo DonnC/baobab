@@ -190,4 +190,18 @@ class WorkflowEditorTest {
         assertThatThrownBy(() -> editor.compile("X", "Loan", "", steps, List.of(), moves, null, java.util.function.UnaryOperator.identity()))
                 .hasMessageContaining("choose one");
     }
+
+    @Test
+    void numbersReadAsWrittenAndAStepWithNobodyChosenSaysSo() throws Exception {
+        JsonNode definition = mapper.readTree("""
+                {"workflow":"W","document":"Loan","states":[{"name":"Draft","kind":"draft"},
+                 {"name":"Review","kind":"review","approvers":{}},
+                 {"name":"Done","kind":"final","outcome":"approved"}],
+                 "transitions":[{"from":"Draft","action":"Submit","to":"Review"},
+                  {"from":"Review","action":"Approve","to":"Done","when":[["amount",">",5E+3],["rate","<",12.50]]},
+                  {"from":"Review","action":"Approve","to":"Done"}]}""");
+        String words = WorkflowEditor.describe(definition);
+        assertThat(words).contains("Amount is more than 5,000").contains("12.5").doesNotContain("E+").doesNotContain("When a approves")
+                .contains("waits for approvers not chosen yet").contains("When the approvers approve");
+    }
 }

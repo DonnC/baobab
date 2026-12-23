@@ -179,6 +179,8 @@ final class WorkflowWords {
     private String approvers(String from) {
         JsonNode gate = states.containsKey(from) ? states.get(from).path("approvers") : null;
         if (gate == null || gate.isMissingNode() || gate.has("all_of") || gate.has("any_of")) return "enough approvers";
+        // Nobody chosen yet: say so rather than "a ".
+        if (gate.isEmpty() || gate.has("role") && gate.path("role").asString("").isBlank()) return "the approvers";
         String need = gate.path("need").asString("1");
         if (gate.has("role")) {
             String role = gate.path("role").asString("");
@@ -199,6 +201,7 @@ final class WorkflowWords {
                 gate.path(group).forEach(child -> parts.add(who(child)));
                 return String.join(group.equals("all_of") ? " and " : " or ", parts);
             }
+        if (gate.isMissingNode() || gate.isEmpty() || gate.has("role") && gate.path("role").asString("").isBlank()) return "approvers not chosen yet";
         String need = gate.path("need").asString("1");
         String people;
         if (gate.has("role")) people = gate.path("role").asString("");
@@ -239,13 +242,19 @@ final class WorkflowWords {
         return " If nobody decides in time, Baobab " + (parts.isEmpty() ? last : String.join(", ", parts) + " and " + last) + ".";
     }
 
+    /** A number as people write it: 5000 for 5E+3, 12.5 for 12.50, grouped when whole: 1,000,000. */
+    static String number(java.math.BigDecimal raw) {
+        java.math.BigDecimal plain = raw.stripTrailingZeros();
+        return plain.scale() <= 0 ? String.format(java.util.Locale.ROOT, "%,d", plain.toBigInteger()) : plain.toPlainString();
+    }
+
     private static String when(JsonNode when) {
         if (when.isString()) return " and rule " + when.asString("") + " agrees";
         if (!when.isArray() || when.isEmpty()) return "";
         List<String> parts = new ArrayList<>();
         for (JsonNode condition : when) {
             JsonNode raw = condition.path(2);
-            String value = raw.isArray() ? join(raw) : raw.asString("");
+            String value = raw.isArray() ? join(raw) : raw.isNumber() ? number(raw.decimalValue()) : raw.asString("");
             // Large whole numbers read better grouped: 1,000,000.
             if (value.matches("\\d{4,15}")) value = String.format(java.util.Locale.ROOT, "%,d", Long.parseLong(value));
             String op = switch (condition.path(1).asString("")) {

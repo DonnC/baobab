@@ -57,7 +57,7 @@ documents, roles and users when you need them. Then judge whether the business w
 
 ## House rules
 - **Spend little.** Keep command output short: pipe through `tail`, `head` or `grep`; never print whole logs, files or
-  pages. Read each file once. Once something works, move on; do not re-check it. Stop after about 70 tool calls.
+  pages. Read each file once. Once something works, move on; do not re-check it. Stop after about 150 tool calls, or once two or three requests are finished end to end.
 - Never edit tracked files, commit, push, install software or touch anything outside this clone. Scratch work goes in
   `.baobab/persona-scratch/tinashe/`.
 - Log each real gap as you find it: append one line to `.baobab/issues.md` under `## New (from personas)` (create the
@@ -67,7 +67,7 @@ documents, roles and users when you need them. Then judge whether the business w
   exact wording or error, and the screenshot file. Say "not tried" rather than guess.
 
 ## Report
-Write `.baobab/persona-reports/baobab-workflow-admin-<YYYY-MM-DD>.md`, at most 700 words:
+Write `.baobab/persona-reports/baobab-workflow-admin-<YYYY-MM-DD>.md`, at most 900 words:
 1. **Verdict**: one or two sentences, in character.
 2. **The requests I took**: each in one line, and whether the business got what it asked for (yes / partly / no, and why).
 3. **Credit where due**: what worked well, specifically.
