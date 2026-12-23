@@ -30,7 +30,8 @@
       "filters" : [ { "field" : "enabled", "op" : "=", "value" : true }, { "field" : "ends_on", "op" : ">=", "value" : "@today" } ] }
   }, {
     "id" : "recent", "fieldname" : "recent", "type" : "List", "label" : "Workflows", "width" : "half",
-    "settings" : { "document" : "Workflow", "show" : "document_type", "badge" : "status", "limit" : "5", "empty" : "No workflows yet." }
+    "settings" : { "document" : "Workflow", "show" : "document_type", "badge" : "status", "limit" : "5", "empty" : "No workflows yet.",
+      "filters" : [ { "field" : "status", "op" : "!=", "value" : "Retired" } ] }
   }, {
     "id" : "current_delegations", "fieldname" : "current_delegations", "type" : "List", "label" : "Active delegations", "width" : "half",
     "settings" : { "document" : "WorkflowDelegation", "show" : "ends_on", "order_by" : "ends_on", "order" : "asc", "limit" : "5",

@@ -12,6 +12,17 @@
   "core_document": true,
   "fields": [
     {
+      "field_id": "workflow-delegation-title",
+      "fieldname": "title",
+      "label": "Title",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "read_only": true
+    },
+    {
       "field_id": "workflow-delegation-delegator",
       "fieldname": "delegator",
       "label": "Approvals of",

@@ -97,7 +97,7 @@ class WorkflowSetup {
             if (Workflow.RETIRED.equals(status)) throw new BaobabValidationException("Versions retire on their own when a newer one is published.");
             if (!Workflow.DRAFT.equals(was)) {
                 if (!Objects.equals(old.getDefinition(), row.getDefinition()) || !Objects.equals(old.getWorkflowName(), row.getWorkflowName())
-                        || !Objects.equals(old.getDocumentType(), row.getDocumentType()))
+                        || !Objects.equals(old.getDocumentType(), row.getDocumentType()) || tablesChange(old, row))
                     throw new BaobabValidationException("A published workflow cannot change. Duplicate it, change the copy and publish it.");
                 if (Workflow.DRAFT.equals(status)) throw new BaobabValidationException("A published workflow cannot go back to Draft.");
             } else if (old.getApp() != null && !old.getApp().isBlank()) {
@@ -200,13 +200,26 @@ class WorkflowSetup {
         if (!com.baobab.server.api.RecordTitle.hasTitleField(definition))
             warnings.add(new WorkflowWords.Warning(null, documentType + " has no field named Title, Name, Subject, Label or Description, "
                     + "so My approvals and lists call its records by their id. Add one in the form builder, or name records by a field."));
-        boolean anyCreate = documents.getList(BaobabConstants.Resources.ROLE_PERMISSION,
+        List<com.baobab.core.document.BaobabDocument> creating = documents.getList(BaobabConstants.Resources.ROLE_PERMISSION,
                         List.of(new FilterCriterion("document_type", SqlFilterOperator.EQ, documentType)), 200, 0).stream()
-                .anyMatch(permission -> truthy(permission.fieldValue("has_create")));
-        if (!anyCreate)
+                .filter(permission -> truthy(permission.fieldValue("has_create"))).toList();
+        List<String> creators = creating.stream().map(permission -> roleName(String.valueOf(permission.fieldValue("role"))))
+                .distinct().sorted().toList();
+        // Only the roles that design the document may create it: usually the developer's own grant, not the business's.
+        boolean designersOnly = !creating.isEmpty() && creating.stream().allMatch(permission -> truthy(permission.fieldValue("can_design")));
+        if (creators.isEmpty())
             warnings.add(new WorkflowWords.Warning(null, "No role may create " + documentType + " records yet, so nobody can start this "
-                    + "workflow. Give a role Create on " + documentType + " under Roles, in its permissions."));
+                    + "workflow. Give a role Create on " + documentType + " under Permissions."));
+        else if (designersOnly)
+            warnings.add(new WorkflowWords.Warning(null, "Only people with " + String.join(", ", creators) + " may create " + documentType
+                    + " records, so only they can start this workflow. Give the people who start requests Create on it under Permissions."));
         return warnings;
+    }
+
+    /** A Role Permission's role link holds the role's id; people know it by its name. */
+    private String roleName(String id) {
+        return documents.getDocument(BaobabConstants.Resources.ROLE, id).map(role -> role.fieldValue("role_name"))
+                .map(String::valueOf).orElse(id);
     }
 
     private static boolean truthy(Object value) {
@@ -267,6 +280,22 @@ class WorkflowSetup {
      * Guided mode writes the definition from the tables; switching a JSON workflow to Guided fills the tables when
      * they can show it. A new record with a definition and no rows, such as one sent over REST, keeps JSON.
      */
+    /**
+     * Whether a save would change what a published workflow's guided tables say: they are compiled as a draft's would
+     * be and compared with the published definition, so a changed due time or approver is refused while the same rows
+     * read back in another form are not.
+     */
+    private boolean tablesChange(Workflow old, Workflow row) {
+        if (!Workflow.GUIDED.equals(old.getEditor()) || !WorkflowEditor.hasRows(row.getSteps(), row.getApprovers(), row.getMoves())) return false;
+        try {
+            JsonNode compiled = editor.compile(old.getWorkflowName(), old.getDocumentType(), old.getDescription(), row.getSteps(),
+                    row.getApprovers(), row.getMoves(), null, this::personEmail);
+            return !compiled.equals(json(old));
+        } catch (RuntimeException unreadable) {
+            return true;
+        }
+    }
+
     private void edit(Workflow row) {
         boolean rows = WorkflowEditor.hasRows(row.getSteps(), row.getApprovers(), row.getMoves());
         boolean hasJson = row.getDefinition() != null && !row.getDefinition().isBlank();

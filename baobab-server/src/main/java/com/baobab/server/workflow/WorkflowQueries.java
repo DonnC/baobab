@@ -239,7 +239,8 @@ class WorkflowQueries {
         Map<String, Object> shown = policies.beforeResponse(documentType, new LinkedHashMap<>(values));
         Map<String, Object> summary = new LinkedHashMap<>();
         // The document's list columns, or its first short fields when it has none, so a row is never only an id.
-        boolean listed = definition.fields().stream().anyMatch(com.baobab.core.metadata.BFieldDefinition::inListView);
+        boolean listed = definition.fields().stream().anyMatch(field -> field.inListView()
+                && !unreadable.contains(field.fieldname()) && SHORT.contains(field.fieldtype()));
         for (com.baobab.core.metadata.BFieldDefinition field : definition.fields()) {
             if (summary.size() >= 3) break;
             if ((listed && !field.inListView()) || unreadable.contains(field.fieldname()) || !SHORT.contains(field.fieldtype())) continue;

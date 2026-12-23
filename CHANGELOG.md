@@ -14,6 +14,16 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   My approvals shows a document's first short fields when it has no list columns.
 - Builder cards show warnings as a ⚠ you point at; a new button starts with no name.
 - A new User form says where to set the first password. Form scripts get `baobab.reload()`.
+- A published workflow's tables can no longer be changed in place, from the form or REST; duplicate it instead. A
+  duplicate of a published, disabled or shipped workflow opens as a draft, and Publish says which live version it
+  replaces and that waiting requests stay on it. The Workflows home leaves out retired versions.
+- A step whose role has emptied (everyone left or was disabled) now shows under **Nobody can decide**: "all" or a
+  share of nobody needs one person, not none.
+- The builder offers one person by email, for **Who decides** and for **If overdue, also ask**; the form already did.
+- Delegations get a title such as "Rudo Moyo for Kuda Dube", shown in lists. Link pickers and record titles use a
+  person's Display Name before their email.
+- An unnamed new button reads "A new button: give it a name and choose the step it goes to."
+- **Worth checking** warns when only the roles that design a document may create its records.
 
 ### Finding work in workflows
 

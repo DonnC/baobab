@@ -84,6 +84,15 @@
               "mandatory": false,
               "in_list_view": false,
               "description": "Shown with each decision made for them."
+            },
+            {
+              "id": "workflow-delegation-title",
+              "fieldname": "title",
+              "fieldtype": "Data",
+              "label": "Title",
+              "read_only": true,
+              "hidden": true,
+              "description": "Who decides for whom, set on save."
             }
           ]
         },

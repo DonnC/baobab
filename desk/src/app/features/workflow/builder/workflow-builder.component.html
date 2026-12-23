@@ -184,6 +184,22 @@
                       </select>
                     </label>
                   </div>
+                  @if (step.due) {
+                    <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>If overdue, also ask</span>
+                      <select class="bb-select" (change)="setEscalation(value($event), '')">
+                        <option value="" [selected]="!step.escalate_to && !step.escalate_person">Nobody</option>
+                        @for (choice of whoChoices(); track choice.value) {
+                          <option [value]="choice.value" [selected]="choice.value === step.escalate_to">{{ choice.label }}</option>
+                        }
+                      </select>
+                    </label>
+                    @if (!step.escalate_to) {
+                      <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Or one person, such as a deputy</span>
+                        <input class="bb-input" type="email" [value]="personShown(step.escalate_person)" [placeholder]="personHint(step.escalate_person)"
+                               (change)="setEscalation('', value($event))" />
+                      </label>
+                    }
+                  }
                   <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Help for approvers</span>
                     <input class="bb-input" [value]="step.help ?? ''" (change)="setStep('help', value($event))" />
                   </label>
@@ -202,6 +218,11 @@
                         }
                         @if (entry.row.who && !hasChoice(entry.row.who)) { <option [value]="entry.row.who" selected>{{ entry.row.who }}</option> }
                       </select>
+                      @if (!entry.row.who) {
+                        <input class="bb-input" type="email" aria-label="Or one person" [value]="personShown(entry.row.person)"
+                               [placeholder]="personHint(entry.row.person) || 'or one person: their email'"
+                               (change)="setApprover(entry.index, 'person', value($event))" />
+                      }
                       <select class="bb-select wb-small" title="How many of them must approve: all means everyone, 51% more than half"
                               (change)="setApprover(entry.index, 'how_many', value($event))" aria-label="How many must approve">
                         @for (count of howMany; track count) { <option [value]="count" [selected]="count === (entry.row.how_many || '1')">{{ count }}</option> }

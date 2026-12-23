@@ -236,7 +236,8 @@ Administrators and managers can set up workflows on a running Baobab, on any app
    or return, a reject or return that asks for no reason, a review with no due time, or no step that ends approved.
    It also checks the document itself: a document with no Title, Name, Subject, Label or Description field, whose
    records My approvals would call by their id (My approvals then shows the document's first short fields), and a
-   document no role may create yet, so nobody could start the workflow.
+   document no role may create yet, or that only the roles designing it may create, so nobody else could start the
+   workflow.
    These never stop publishing; problems that would break the workflow do. The visual builder and the assistant use the
    same sentences and warnings. **Try it** asks for the values the conditions use,
    such as an amount, and shows the path such a record would take. It tries the tables as they are on screen and saves
@@ -281,8 +282,9 @@ The rules:
   the framework's own documents do not.
 - **One published per document.** Publishing another is refused until you press **Disable** on the current one. A shipped
   workflow follows the same rule, so disabling it lets yours take over, and **Enable** brings it back later.
-- **Nothing is lost.** Published versions never change, and only drafts can be deleted. To change a published workflow,
-  duplicate it, change the copy and publish it: it becomes the next version and the old one retires. Records already
+- **Nothing is lost.** Published versions never change, from the form or REST, and only drafts can be deleted. To change a
+  published workflow, duplicate it (the copy opens as a draft), change the copy and publish it; Publish says which live
+  version it replaces: it becomes the next version and the old one retires. Records already
   on a version keep it until they finish, even when it is disabled.
 
 ### Visual builder
@@ -349,7 +351,8 @@ what pressing it means (`approve`, `return`, `reject` or `move`), any problems, 
   them, those **On hold** (with the reason), **Overdue**, **Back with the person who started it**, or that **Nobody can
   decide**. Nobody can decide means the people now in its approver groups could not get it through even if all of
   them approved: they left, lost the role, or too few remain once the person who started it and earlier approvers are
-  left out. Each row says where the request is and who it waits for. Open one to hold, release or reassign it.
+  left out, or everyone in a role that must approve has left or been disabled. Each row says where the request is and
+  who it waits for. Open one to hold, release or reassign it.
 - An App Home can link to My approvals with a Shortcut (`"open": "address", "target": "/desk/approvals"`) and list
   records waiting at a state with a List block filtered on `workflow_state`. Task's home does both.
 - Unsaved changes must be saved before acting; an action saves on the server by itself.

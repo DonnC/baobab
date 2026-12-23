@@ -126,6 +126,11 @@ final class WorkflowWords {
     private String move(String from, JsonNode move, String decision) {
         String action = move.path("action").asString("");
         String to = move.path("to").asString("");
+        // A button being made: say what is missing rather than leave gaps in the sentence.
+        if (action.isBlank() || to.isBlank())
+            return "A new button" + (action.isBlank() ? "" : " \"" + action + "\"") + ": "
+                    + (action.isBlank() && to.isBlank() ? "give it a name and choose the step it goes to."
+                    : action.isBlank() ? "give it a name. It goes to " + to + "." : "choose the step it goes to.");
         boolean byMaker = "maker".equals(move.path("by").asString(""));
         String actor = byMaker || "draft".equals(kind(from)) || "corrections".equals(kind(from)) ? "the person who started it"
                 : "an approver";

@@ -14,7 +14,9 @@ Administrators can make workflows on a running Baobab as Workflow records (Defin
 Draft, Published, Disabled; Retired is set by the server). Publishing checks the definition in full and refuses while
 another workflow is published for the document (disable it first; shipped ones too), unless it is published with
 `POST /api/workflow/editor/{name}/status` `{"status":"Published","replace":true}`, which disables the other in the
-same transaction (Desk's Publish offers this). Problems shown to people use the editor's words (step, button,
+same transaction (Desk's Publish offers this). A published workflow's guided tables cannot change in place (the
+save is refused when they compile to something else); Desk's Duplicate opens a draft. A counted need ("all", "51%")
+of an empty role needs one person, so such a step counts as "nobody can decide". Problems shown to people use the editor's words (step, button,
 condition); `catalog.validate` keeps the file's words. Published versions never change
 and only drafts can be deleted: duplicate to change. A person needs the `workflow` action on the document (Role
 Permission `actions`) and rights on Workflow; the document's `allow_workflow` form setting must allow it (default:

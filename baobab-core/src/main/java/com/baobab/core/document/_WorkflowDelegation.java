@@ -12,6 +12,7 @@ import lombok.ToString;
 @NoArgsConstructor
 public abstract class _WorkflowDelegation extends BaobabDocument {
 
+    private String title;
     private String delegator;
     private String delegate;
     private java.time.LocalDate startsOn;

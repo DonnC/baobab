@@ -134,6 +134,11 @@ class WorkflowSetupIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.steps[*].state", contains("Draft", "Review", "Approved")));
         as(put("/api/document/Workflow/" + guided).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Published\"}"), ADMIN)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.workflow_version").value(1));
+        // A published workflow's tables cannot change in place, from the form or REST; a copy is made instead.
+        as(put("/api/document/Workflow/" + guided).contentType(MediaType.APPLICATION_JSON).content("""
+                {"steps": [{"step_name": "Draft", "kind": "Draft"}, {"step_name": "Review", "kind": "Review", "due": "5d"},
+                           {"step_name": "Approved", "kind": "Final", "outcome": "Approved"}, {"step_name": "Rejected", "kind": "Final", "outcome": "Rejected"}]}
+                """), ADMIN).andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("cannot change")));
         as(put("/api/document/Workflow/" + guided).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Disabled\"}"), ADMIN)
                 .andExpect(status().isOk());
 

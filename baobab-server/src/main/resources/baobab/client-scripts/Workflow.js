@@ -12,22 +12,27 @@ let options = { document_types: [], roles: [], fields: [], rules: {} };
 // disable that one in the same step.
 function statusButton(frm, label, to, message, type) {
   frm.add_custom_button(label, () => new Promise(resolve => {
-    frm.confirm(message, async () => { resolve(false); await publishOrAsk(frm, to); }, () => resolve(false));
+    frm.confirm(message, async () => { resolve(false); await changeStatus(frm, to, false); }, () => resolve(false));
   }), type, false);
 }
 
-async function publishOrAsk(frm, to) {
-  if (to === 'Published') {
-    const others = await window.baobab?.get_list('Workflow', 1, 0, { filters: [
-      ['document_type', '=', frm.get_value('document_type')], ['status', '=', 'Published'],
-      ['workflow_name', '!=', frm.get_value('workflow_name')]] }) ?? [];
-    if (others.length) {
-      const other = others[0].workflow_name;
-      return frm.confirm(`"${other}" is the published workflow for ${frm.get_value('document_type')}. Disable it and publish this one? `
-        + 'Records already in it finish on it, and you can enable it again later.', () => changeStatus(frm, to, true));
-    }
-  }
-  return changeStatus(frm, to, false);
+// Publishing says what goes out with it: another workflow on the same document (offered to disable in the same
+// step), or the live version of this workflow, which this one replaces while waiting requests stay on it.
+async function publish(frm) {
+  const document = frm.get_value('document_type');
+  const name = frm.get_value('workflow_name');
+  const live = await window.baobab?.get_list('Workflow', 2, 0, { filters: [
+    ['document_type', '=', document], ['status', '=', 'Published']] }) ?? [];
+  const other = live.find(row => row.workflow_name !== name);
+  if (other)
+    return frm.confirm(`"${other.workflow_name}" is the published workflow for ${document}. Disable it and publish this one? `
+      + 'Requests already in it finish on it, and you can enable it again later.', () => changeStatus(frm, 'Published', true));
+  const older = live.find(row => row.workflow_name === name);
+  const message = older
+    ? `Publish this as the new version of "${name}"? It replaces version ${older.workflow_version}, which is live now. `
+      + `Requests already waiting stay on version ${older.workflow_version}; new ones start this version.`
+    : `Publish this workflow? It is checked in full, and new ${document} records start it straight away.`;
+  return frm.confirm(message, () => changeStatus(frm, 'Published', false));
 }
 
 async function changeStatus(frm, to, replace) {
@@ -199,6 +204,11 @@ frm.on('refresh', async (_value, frm) => {
   else if (frm.is_new() && !frm.metadata.read_only)
     frm.add_custom_button('Start in builder', () => { startInBuilder(frm); return false; }, 'secondary', false);
   if (frm.metadata.read_only) return;
+  // A duplicate of a published, disabled or shipped workflow starts as this person's draft of the next version.
+  if (frm.is_new() && (String(frm.get_value('status') ?? 'Draft') !== 'Draft' || frm.get_value('app'))) {
+    frm.set_value({ status: 'Draft', app: '', workflow_version: null });
+    frm.set_intro('A copy to change: it is a draft until you publish it, and then it replaces the live version.');
+  }
   const status = String(frm.get_value('status') ?? 'Draft');
   const shipped = Boolean(frm.get_value('app'));
   const draft = status === 'Draft' && !shipped;
@@ -210,8 +220,7 @@ frm.on('refresh', async (_value, frm) => {
   if (!frm.is_new()) {
     if (frm.get_value('definition')) frm.add_custom_button('Try it', () => { tryIt(frm); return false; }, 'secondary', false);
     if (status === 'Draft') {
-      statusButton(frm, 'Publish', 'Published',
-        'Publish this workflow? It is checked in full, and new records of its document start it straight away.', 'primary');
+      frm.add_custom_button('Publish', () => { publish(frm); return false; }, 'primary', false);
     } else if (status === 'Published') {
       statusButton(frm, 'Disable', 'Disabled',
         'Disable this workflow? New records stop starting it; records already in it finish on it. You can enable it again later.', 'secondary');

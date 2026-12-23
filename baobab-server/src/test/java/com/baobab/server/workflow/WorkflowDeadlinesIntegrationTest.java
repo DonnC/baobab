@@ -211,7 +211,8 @@ class WorkflowDeadlinesIntegrationTest {
         grant(purchaser, "WorkflowDelegation", "\"has_read\": true, \"has_write\": true, \"has_create\": true");
         // The maker may delegate only their own approvals.
         delegate(managerId, deputyId, maker).andExpect(status().isForbidden());
-        delegate(managerId, deputyId, ADMIN).andExpect(status().isCreated());
+        delegate(managerId, deputyId, ADMIN).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.title", org.hamcrest.Matchers.containsString(" for ")));
 
         String name = create("Paper", 40);
         act(name, "Submit", null, maker);

@@ -146,6 +146,8 @@ class WorkflowDelegations {
         if (row.getStartsOn() == null || row.getEndsOn() == null) throw new BaobabValidationException("Give the first and last day.");
         if (row.getEndsOn().isBefore(row.getStartsOn())) throw new BaobabValidationException("The last day comes before the first.");
         if (row.getEnabled() == null) row.setEnabled(true);
+        // What lists and My approvals call it: who decides for whom.
+        row.setTitle(displayName(row.getDelegate()) + " for " + displayName(row.getDelegator()));
         if (TenantContext.current().map(execution -> execution.systemMode()).orElse(true)) return;
         String mine = security.currentSnapshot() == null || security.currentSnapshot().currentUser() == null ? null
                 : WorkflowPeople.normal(security.currentSnapshot().currentUser().email());
@@ -184,6 +186,23 @@ class WorkflowDelegations {
     }
 
     /** User ids (or emails) to normalised emails, in one query. */
+    /** A person's display name, else their email, for a User link value (an id or an email). */
+    private String displayName(String id) {
+        // Read as the workspace: the title names people the delegator chose, whatever the delegator may read of users.
+        return com.baobab.core.Baobab.asSystem(() -> lookUpName(id));
+    }
+
+    private String lookUpName(String id) {
+        return documents.getDocument(BaobabConstants.Resources.USER, id)
+                .or(() -> documents.getList(BaobabConstants.Resources.USER, List.of(new com.baobab.core.persistence.FilterCriterion("email",
+                        com.baobab.core.persistence.SqlFilterOperator.EQ, id)), 1, 0).stream().findFirst())
+                .map(user -> {
+                    Object name = user.fieldValue("display_name");
+                    Object email = user.fieldValue("email");
+                    return name != null && !name.toString().isBlank() ? name.toString() : email == null ? id : email.toString();
+                }).orElse(id);
+    }
+
     private Map<String, String> emails(Collection<String> ids) {
         Map<String, String> result = new HashMap<>();
         List<String> lookup = new ArrayList<>();

@@ -217,4 +217,16 @@ class WorkflowEditorTest {
                 .isEqualTo("Step \"HR\" has no button leading to it from \"Draft\"");
         assertThat(WorkflowWords.plain("times must look like 30m")).isEqualTo("times must look like 30m");
     }
+
+    @Test
+    void aButtonBeingMadeSaysWhatItStillNeeds() {
+        tools.jackson.databind.JsonNode definition = com.baobab.core.utils.BaobabJsonUtils.fromJson("""
+                {"workflow": "W", "document": "Project",
+                 "states": [{"name": "Draft", "kind": "draft"}, {"name": "Review", "kind": "review", "approvers": {"role": "Lead"}},
+                            {"name": "Done", "kind": "final", "outcome": "approved"}],
+                 "transitions": [{"from": ["Draft"], "to": "Review", "action": "Submit"}, {"from": ["Review"], "to": "", "action": ""}]}
+                """, tools.jackson.databind.JsonNode.class);
+        String words = WorkflowWords.steps(definition).toString();
+        assertThat(words).contains("A new button: give it a name and choose the step it goes to.").doesNotContain("()");
+    }
 }

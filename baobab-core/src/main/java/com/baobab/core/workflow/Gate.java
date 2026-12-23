@@ -48,10 +48,14 @@ public sealed interface Gate {
             return all || percent > 0;
         }
 
-        /** Approvals needed when {@code members} people were in the pool. */
+        /**
+         * Approvals needed when {@code members} people were in the pool. "All" or a share of nobody still needs one
+         * person, so an empty role (everyone left or was disabled) leaves the step with nobody who can decide, rather
+         * than needing nobody.
+         */
         public int required(int members) {
-            if (all) return members;
-            if (percent > 0) return (int) Math.ceil(members * percent / 100.0);
+            if (all) return Math.max(1, members);
+            if (percent > 0) return Math.max(1, (int) Math.ceil(members * percent / 100.0));
             return count;
         }
 

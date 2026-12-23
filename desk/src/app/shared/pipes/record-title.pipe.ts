@@ -2,7 +2,7 @@ import { Pipe, PipeTransform } from '@angular/core';
 
 interface TitleContract { autoname: string | null; fields: { fieldname: string; label?: string | null; fieldtype?: string | null }[] }
 
-const TITLE_LABELS = ['title', 'name', 'subject', 'label', 'description'];
+const TITLE_LABELS = ['title', 'name', 'display name', 'full name', 'subject', 'label', 'description'];
 
 /**
  * What people call a record, by the server's rule: its naming field, else the first Data or Text field labelled Title,

@@ -123,4 +123,11 @@ class GateEvaluatorTest {
         assertThat(GateEvaluator.evaluate(gate, people, List.of("zed", "ann"), List.of()).outcome()).isEqualTo(PENDING);
         assertThat(GateEvaluator.evaluate(gate, people, List.of("zed", "ann", "rob"), List.of()).outcome()).isEqualTo(SATISFIED);
     }
+
+    @Test
+    void aShareOrAllOfAnEmptyRoleNeedsSomeoneSoTheStepCannotBeDecided() {
+        assertThat(Gate.Need.percent(51).required(0)).isEqualTo(1);
+        assertThat(Gate.Need.everyone().required(0)).isEqualTo(1);
+        assertThat(Gate.Need.percent(51).required(3)).isEqualTo(2);
+    }
 }

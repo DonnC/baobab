@@ -494,7 +494,25 @@ export class WorkflowBuilderComponent {
   }
 
   protected setApprover(index: number, field: keyof ApproverRow, value: unknown): void {
-    this.edit(tables => ({ ...tables, approvers: tables.approvers.map((row, i) => i === index ? { ...row, [field]: value } : row) }));
+    // A role, field, manager or rule and a single person are either-or.
+    const other = field === 'who' && value ? { person: '' } : field === 'person' && value ? { who: '' } : {};
+    this.edit(tables => ({ ...tables, approvers: tables.approvers.map((row, i) => i === index ? { ...row, [field]: value, ...other } : row) }));
+  }
+
+  /** Who else may decide a late step: a role, field, manager or rule, or one person by email; never both. */
+  protected setEscalation(who: string, person: string): void {
+    const name = this.selected();
+    this.edit(tables => ({ ...tables, steps: tables.steps.map(step => step.step_name === name
+      ? { ...step, escalate_to: who, escalate_person: who ? '' : person } : step) }));
+  }
+
+  /** A person is stored by email from here, or by their user id from the form; an id is not worth showing. */
+  protected personShown(person: unknown): string {
+    return typeof person === 'string' && person.includes('@') ? person : '';
+  }
+
+  protected personHint(person: unknown): string {
+    return typeof person === 'string' && person && !person.includes('@') ? 'a person chosen on the form' : 'their email';
   }
 
   protected removeApprover(index: number): void {
