@@ -86,6 +86,22 @@ class WorkflowStore {
         return name == null ? Optional.empty() : steps.getDocument(WORKFLOW_STEP, name);
     }
 
+    /** Document types with open steps in this workspace; one row per type. */
+    List<String> typesWithOpenSteps() {
+        return jdbc.queryForList("SELECT DISTINCT reference_type FROM " + db.table(WORKFLOW_STEP) + " WHERE tenant_id = ? AND status = ?",
+                String.class, TenantContext.requireTenantId(), WorkflowStep.OPEN);
+    }
+
+    /** Open steps of these types, oldest first; held or past due only when asked. */
+    List<WorkflowStep> openSteps(Collection<String> types, boolean held, boolean overdue, int limit, int offset) {
+        List<FilterCriterion> filters = new ArrayList<>(List.of(
+                new FilterCriterion("status", SqlFilterOperator.EQ, WorkflowStep.OPEN),
+                new FilterCriterion("reference_type", SqlFilterOperator.IN, List.copyOf(types))));
+        if (held) filters.add(new FilterCriterion("held_since", SqlFilterOperator.LT, Instant.now()));
+        if (overdue) filters.add(new FilterCriterion("due_at", SqlFilterOperator.LT, Instant.now()));
+        return steps.getList(WORKFLOW_STEP, filters, ListOrder.ascending("entered_at"), limit, offset);
+    }
+
     List<WorkflowStep> steps(Collection<String> names) {
         return names.isEmpty() ? List.of() : steps.getList(WORKFLOW_STEP,
                 List.of(new FilterCriterion("name", SqlFilterOperator.IN, List.copyOf(names))), names.size(), 0);
@@ -151,11 +167,16 @@ class WorkflowStore {
 
     /** Open pool rows for the given keys, oldest first; a page of candidates for My approvals. */
     List<WorkflowStepPool> openPools(Collection<String> keys, String documentType, boolean overdueOnly, int limit, int offset) {
+        return openPools(keys, documentType, overdueOnly, null, limit, offset);
+    }
+
+    List<WorkflowStepPool> openPools(Collection<String> keys, String documentType, boolean overdueOnly, String state, int limit, int offset) {
         List<FilterCriterion> filters = new java.util.ArrayList<>(List.of(
                 new FilterCriterion(WorkflowStepPool.STATUS, SqlFilterOperator.EQ, WorkflowStep.OPEN),
                 new FilterCriterion(WorkflowStepPool.POOL_KEY, SqlFilterOperator.IN, List.copyOf(keys))));
         if (documentType != null && !documentType.isBlank()) filters.add(new FilterCriterion("reference_type", SqlFilterOperator.EQ, documentType));
         if (overdueOnly) filters.add(new FilterCriterion("due_at", SqlFilterOperator.LT, Instant.now()));
+        if (state != null && !state.isBlank()) filters.add(new FilterCriterion("state", SqlFilterOperator.EQ, state));
         return pools.getList(WORKFLOW_STEP_POOL, filters, ListOrder.ascending(WorkflowStepPool.ENTERED_AT), limit, offset);
     }
 

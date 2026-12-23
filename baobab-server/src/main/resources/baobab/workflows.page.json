@@ -14,6 +14,9 @@
     "id" : "delegations", "fieldname" : "delegations", "type" : "Shortcut", "label" : "Delegations", "width" : "quarter",
     "settings" : { "document" : "WorkflowDelegation" }
   }, {
+    "id" : "requests", "fieldname" : "requests", "type" : "Shortcut", "label" : "Requests in progress", "width" : "quarter",
+    "settings" : { "open" : "address", "target" : "/desk/approvals/requests" }
+  }, {
     "id" : "room", "fieldname" : "room", "type" : "Spacer", "width" : "full", "settings" : { "size" : "small" }
   }, {
     "id" : "published", "fieldname" : "published", "type" : "Number", "label" : "Published workflows", "width" : "quarter",

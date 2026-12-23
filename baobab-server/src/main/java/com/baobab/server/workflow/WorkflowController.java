@@ -60,8 +60,23 @@ class WorkflowController {
 
     @GetMapping("/pending")
     List<BaobabWorkflows.Task> pending(@RequestParam(required = false) String document, @RequestParam(defaultValue = "false") boolean overdue,
+            @RequestParam(defaultValue = "50") int limit, @RequestParam(defaultValue = "0") int offset,
+            @RequestParam(required = false) String state, @RequestParam(required = false) String q) {
+        return workflows.pending(new BaobabWorkflows.Pending(document, overdue, limit, offset, state, q));
+    }
+
+    /** Open requests for people who manage workflows: {@code problem} is all, held, overdue, with_maker or no_approver. */
+    @GetMapping("/requests")
+    List<BaobabWorkflows.Request> requests(@RequestParam(required = false) String document, @RequestParam(defaultValue = "all") String problem,
             @RequestParam(defaultValue = "50") int limit, @RequestParam(defaultValue = "0") int offset) {
-        return workflows.pending(new BaobabWorkflows.Pending(document, overdue, limit, offset));
+        BaobabWorkflows.Problem which;
+        try {
+            which = BaobabWorkflows.Problem.valueOf(problem.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException wrong) {
+            throw new com.baobab.core.exception.BaobabWorkflowException(com.baobab.core.exception.BaobabWorkflowException.Reason.CHECK_FAILED,
+                    "problem is all, held, overdue, with_maker or no_approver.");
+        }
+        return workflows.requests(new BaobabWorkflows.Requests(document, which, limit, offset));
     }
 
     @GetMapping("/decided")

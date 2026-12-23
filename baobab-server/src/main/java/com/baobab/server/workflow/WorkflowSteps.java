@@ -368,6 +368,24 @@ class WorkflowSteps {
         return seats;
     }
 
+    /**
+     * True when the people now in a review step's groups cannot get it through even if every one of them approved:
+     * they left, lost the role, or too few remain who did not start it or approve another level.
+     */
+    boolean nobodyCanDecide(WorkflowDefinition.State state, WorkflowStep step, BaobabDocument record, List<WorkflowAction> decisions) {
+        if (state.kind() != WorkflowDefinition.Kind.REVIEW || state.approvers() == null) return false;
+        Snapshot snapshot = snapshot(step);
+        Gate gate = gate(state, snapshot);
+        List<String> approvers = new ArrayList<>();
+        List<String> rejecters = new ArrayList<>();
+        for (WorkflowAction decision : decisions) {
+            if ("approve".equals(decision.getDecision())) approvers.add(decision.getCompletedBy());
+            if ("reject".equals(decision.getDecision())) rejecters.add(decision.getCompletedBy());
+        }
+        GateEvaluator.People staff = people.staffing(gate, record, remembered(snapshot), snapshot.excluded(), seats(snapshot));
+        return GateEvaluator.evaluate(gate, staff, approvers, rejecters).outcome() == GateEvaluator.Outcome.FAILED;
+    }
+
     /** Pool keys of the people still to decide: the step's keys, less the people who already voted. */
     List<String> waitingKeys(WorkflowStep step) {
         Set<String> voted = new LinkedHashSet<>();

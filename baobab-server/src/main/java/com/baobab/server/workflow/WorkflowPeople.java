@@ -105,6 +105,35 @@ class WorkflowPeople {
         };
     }
 
+    /**
+     * Like {@link #view}, but a role nobody had to remember is filled with its members now, so the evaluator can tell
+     * whether the people there today could still get a step through. A role above {@link #REMEMBERED} stays open
+     * (it is taken to have enough people).
+     */
+    GateEvaluator.People staffing(Gate gate, BaobabDocument record, List<Set<String>> remembered, Set<String> excluded, Map<Integer, Set<String>> seats) {
+        List<Set<String>> filled = new ArrayList<>(remembered);
+        List<Gate.Leaf> leaves = gate.leaves();
+        for (int i = 0; i < leaves.size() && i < filled.size(); i++)
+            if (filled.get(i) == null && leaves.get(i).pool() == Gate.Pool.ROLE) filled.set(i, roleMembers(leaves.get(i).value()));
+        GateEvaluator.People live = view(gate, record, remembered, excluded, seats);
+        return new GateEvaluator.People() {
+            public boolean member(Gate.Leaf leaf, String user) {
+                return live.member(leaf, user);
+            }
+
+            public Set<String> snapshot(Gate.Leaf leaf) {
+                int i = leaves.indexOf(leaf);
+                return i >= 0 && i < filled.size() ? filled.get(i) : null;
+            }
+
+            public int size(Gate.Leaf leaf, Set<String> snapshot) {
+                int i = leaves.indexOf(leaf);
+                // A pool counted when the step opened keeps its size then; one filled now only lists who could decide.
+                return i >= 0 && i < remembered.size() && remembered.get(i) != null ? live.size(leaf, snapshot) : snapshot.size();
+            }
+        };
+    }
+
     /** Keys My approvals matches for someone: {@code user:email} and {@code role:Name} for each role they hold. */
     List<String> poolKeys(String email, Iterable<String> roles) {
         List<String> keys = new ArrayList<>();

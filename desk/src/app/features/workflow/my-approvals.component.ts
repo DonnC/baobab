@@ -7,6 +7,7 @@ import { firstValueFrom } from 'rxjs';
 import { BbEmptyState, BbOverlay } from '@baobab/ui-angular';
 
 import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
+import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { WorkflowDone, WorkflowService, WorkflowTask } from './workflow.service';
 
 const PAGE_SIZE = 50;
@@ -42,14 +43,30 @@ const MAX_BULK = 100;
           <h1 class="flex-1 text-xl font-semibold tracking-tight text-foreground">My approvals</h1>
           <a [routerLink]="['/', deskRoute, 'documents', 'WorkflowDelegation']" class="text-xs text-primary hover:underline"
             title="Let someone decide your approvals while you are away">Delegate my approvals</a>
-          <label class="flex items-center gap-2 text-xs text-muted-foreground">
-            <input type="checkbox" [checked]="overdueOnly()" (change)="toggleOverdue()"> Overdue only
-          </label>
+          <a [routerLink]="['requests']" class="text-xs text-primary hover:underline"
+            title="For people who manage workflows: requests that are held, late, back with their maker or that nobody can decide">Requests in progress</a>
           @if (selected().size) {
             <button type="button" class="bb-btn bb-btn-primary" [disabled]="busy() || !bulkAction()" (click)="approveSelected()"
               [title]="bulkAction() ? 'Press ' + bulkAction() + ' on every selected request' : 'Select requests of one document type with the same approve button'">
               {{ bulkAction() ?? 'Approve' }} {{ selected().size }}</button>
           }
+        </div>
+        <div class="mb-4 flex flex-wrap items-center gap-2" role="search" aria-label="Filter my approvals">
+          <input class="bb-input w-56" type="search" placeholder="Search title or number" [value]="search()"
+            (input)="searchFor($any($event.target).value)" aria-label="Search title or number" />
+          <select class="bb-select w-48" (change)="chooseDocument($any($event.target).value)" aria-label="Document">
+            <option value="" [selected]="!document()">All documents</option>
+            @for (type of documentTypes(); track type.value) { <option [value]="type.value" [selected]="type.value === document()">{{ type.label }}</option> }
+          </select>
+          @if (document() && stepChoices().length) {
+            <select class="bb-select w-48" (change)="chooseStep($any($event.target).value)" aria-label="Step">
+              <option value="" [selected]="!step()">All steps</option>
+              @for (name of stepChoices(); track name) { <option [value]="name" [selected]="name === step()">{{ name }}</option> }
+            </select>
+          }
+          <label class="flex items-center gap-2 text-xs text-muted-foreground">
+            <input type="checkbox" [checked]="overdueOnly()" (change)="toggleOverdue()"> Overdue only
+          </label>
         </div>
         @if (failed() && !tasks()?.length) {
           <div class="rounded-lg border border-border bg-card px-4 py-6 text-center">
@@ -71,6 +88,7 @@ const MAX_BULK = 100;
                     <span class="block truncate text-sm font-medium text-foreground">{{ task.title }}</span>
                     <span class="block truncate text-xs text-muted-foreground">{{ task.document_type }} · {{ task.state }}
                       @if (task.round > 1) { · round {{ task.round }} }</span>
+                    @if (summaryOf(task); as line) { <span class="block truncate text-xs text-foreground/80">{{ line }}</span> }
                   </a>
                   @if (task.due) {
                     <span class="text-xs" [class.text-destructive]="task.overdue" [class.text-muted-foreground]="!task.overdue">
@@ -85,7 +103,11 @@ const MAX_BULK = 100;
               <button type="button" (click)="load()" [disabled]="busy()" class="bb-btn mt-4">Show more</button>
             }
           } @else {
-            <bb-empty-state title="Nothing waiting for you" message="Requests that need your decision appear here."></bb-empty-state>
+            @if (filtered()) {
+              <bb-empty-state title="Nothing matches" message="No request waiting for you matches these filters."></bb-empty-state>
+            } @else {
+              <bb-empty-state title="Nothing waiting for you" message="Requests that need your decision appear here."></bb-empty-state>
+            }
           }
         }
         @if (recent()?.length) {
@@ -123,6 +145,15 @@ const MAX_BULK = 100;
 export class MyApprovalsComponent {
   private readonly workflows = inject(WorkflowService);
   private readonly overlay = inject(BbOverlay);
+  private readonly api = inject(BaobabHttpService);
+  protected readonly search = signal('');
+  protected readonly document = signal<string | null>(null);
+  protected readonly step = signal<string | null>(null);
+  protected readonly stepChoices = signal<string[]>([]);
+  /** Document types a workflow governs, for the Document filter; the short list, not definitions. */
+  protected readonly documentTypes = signal<{ value: string; label: string }[]>([]);
+  protected readonly filtered = computed(() => !!(this.search().trim() || this.document() || this.overdueOnly()));
+  private searchTimer: ReturnType<typeof setTimeout> | undefined;
   protected readonly deskRoute = DESK_ROUTE;
   protected readonly appRoute = APP_ROUTE;
   protected readonly tasks = signal<WorkflowTask[] | null>(null);
@@ -150,6 +181,12 @@ export class MyApprovalsComponent {
   constructor() {
     this.load();
     this.workflows.refreshCount();
+    this.api.getDocumentSummaries().subscribe({
+      next: types => this.documentTypes.set(types.filter(type => type.workflow)
+        .map(type => ({ value: type.resource_name, label: type.resource_label || type.resource_name }))
+        .sort((a, b) => a.label.localeCompare(b.label))),
+      error: () => this.documentTypes.set([])
+    });
     this.workflows.decided(RECENT, 0).subscribe({ next: rows => this.recent.set(rows), error: () => this.recent.set([]) });
     effect(() => { if (this.view() === 'decided' && !this.history()) untracked(() => this.loadHistory()); });
   }
@@ -181,6 +218,31 @@ export class MyApprovalsComponent {
     this.selected.set(next);
   }
 
+  /** The request's summary columns as one short line: "Amount 1,200,000 · Branch Harare". */
+  protected summaryOf(task: WorkflowTask): string {
+    return Object.entries(task.summary ?? {})
+      .map(([label, value]) => `${label} ${typeof value === 'number' ? value.toLocaleString() : value === true ? 'Yes' : value === false ? 'No' : value}`)
+      .join(' · ');
+  }
+
+  protected searchFor(text: string): void {
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => { this.search.set(text); this.reset(); }, 300);
+  }
+
+  protected chooseDocument(type: string): void {
+    this.document.set(type || null);
+    this.step.set(null);
+    this.stepChoices.set([]);
+    if (type) this.workflows.steps(type).subscribe({ next: steps => this.stepChoices.set(steps), error: () => this.stepChoices.set([]) });
+    this.reset();
+  }
+
+  protected chooseStep(name: string): void {
+    this.step.set(name || null);
+    this.reset();
+  }
+
   protected toggleOverdue(): void {
     this.overdueOnly.update(value => !value);
     this.reset();
@@ -188,7 +250,8 @@ export class MyApprovalsComponent {
 
   protected load(): void {
     this.busy.set(true);
-    this.workflows.pending(PAGE_SIZE, this.offset, this.overdueOnly()).subscribe({
+    this.workflows.pending(PAGE_SIZE, this.offset,
+      { overdue: this.overdueOnly(), document: this.document(), state: this.step(), q: this.search().trim() || null }).subscribe({
       next: page => {
         this.offset += PAGE_SIZE;
         this.tasks.update(list => [...(list ?? []), ...page]);

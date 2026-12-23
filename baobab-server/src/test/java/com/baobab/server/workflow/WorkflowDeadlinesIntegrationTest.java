@@ -107,6 +107,33 @@ class WorkflowDeadlinesIntegrationTest {
     }
 
     @Test
+    void myApprovalsFiltersAndManagersFindHeldWork() throws Exception {
+        String desks = create("Desks " + suffix, 700);
+        String lamps = create("Lamps " + suffix, 80);
+        act(desks, "Submit", null, maker).andExpect(status().isOk());
+        act(lamps, "Submit", null, maker).andExpect(status().isOk());
+
+        as(get("/api/workflow/pending").param("q", "desks " + suffix), manager)
+                .andExpect(jsonPath("$[*].name", contains(desks)))
+                .andExpect(jsonPath("$[0].summary.*", org.hamcrest.Matchers.hasSize(2)));
+        as(get("/api/workflow/pending").param("state", "Committee").param("q", suffix), manager).andExpect(jsonPath("$").isEmpty());
+        as(get("/api/workflow/pending").param("state", "Manager Approval").param("q", suffix), manager).andExpect(jsonPath("$.length()").value(2));
+
+        act(desks, "Hold", "Waiting for quotes", ADMIN).andExpect(status().isOk());
+        as(get("/api/workflow/requests").param("problem", "held").param("document", TYPE), ADMIN)
+                .andExpect(jsonPath("$[*].name", hasItem(desks))).andExpect(jsonPath("$[*].name", not(hasItem(lamps))))
+                .andExpect(jsonPath("$[?(@.name == '" + desks + "')].held", contains("Waiting for quotes")));
+        as(get("/api/workflow/requests").param("document", TYPE), ADMIN)
+                .andExpect(jsonPath("$[?(@.name == '" + lamps + "')].waiting_for", contains("Purchase Manager")))
+                .andExpect(jsonPath("$[?(@.name == '" + lamps + "')].no_approver", contains(false)));
+        as(get("/api/workflow/requests").param("problem", "no_approver").param("document", TYPE), ADMIN)
+                .andExpect(jsonPath("$[*].name", not(hasItem(lamps))));
+        // Someone who does not manage the document's workflows sees none of it.
+        as(get("/api/workflow/requests"), manager).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        as(get("/api/workflow/requests").param("problem", "stuck"), ADMIN).andExpect(status().is4xxClientError());
+    }
+
+    @Test
     void aFailedOverdueIsTriedAgainOnTheNextRun() throws Exception {
         org.mockito.Mockito.doAnswer(call -> {
             if (failNextOverdue.getAndSet(false)) throw new IllegalStateException("A hook failed");

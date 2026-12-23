@@ -164,8 +164,54 @@ public interface BaobabWorkflows {
      * A request waiting for the current user. {@code step} identifies the round they see, for {@link #actMany};
      * {@code approve} is the button that approves at this step, or null when there is none.
      */
+    /**
+     * A request waiting for the current user. {@code summary} holds up to three of the document's list columns the
+     * user may read, label to value, such as the amount, so a queue can be judged without opening each request.
+     */
     record Task(@JsonProperty("document_type") String documentType, String name, String title, String state, int round, Instant entered, @Nullable Instant due,
-            boolean overdue, String step, @Nullable String approve) {}
+            boolean overdue, String step, @Nullable String approve, Map<String, Object> summary) {}
+
+    /**
+     * Open requests of the document types the current user manages workflows for (the document's {@code workflow}
+     * action), oldest first: for finding work that is held, late, back with its maker or that nobody can decide.
+     */
+    List<Request> requests(Requests query);
+
+    /** Which open requests to list. */
+    enum Problem {
+        /** Every open request. */
+        ALL,
+        /** Put on hold. */
+        HELD,
+        /** Past its due time. */
+        OVERDUE,
+        /** Returned to the person who started it for changes. */
+        WITH_MAKER,
+        /** Nobody now in its approver groups can still get it through: everyone left, or too few remain. */
+        NO_APPROVER
+    }
+
+    record Requests(@Nullable String documentType, Problem problem, int limit, int offset) {
+        public static Requests all() {
+            return new Requests(null, Problem.ALL, 50, 0);
+        }
+
+        public Requests with(Problem problem) {
+            return new Requests(documentType, problem, limit, offset);
+        }
+
+        public Requests of(String documentType) {
+            return new Requests(documentType, problem, limit, offset);
+        }
+    }
+
+    /**
+     * An open request: where it is ({@code kind} draft, review or corrections), who started it, since when, its due
+     * time, the hold reason if held, who it waits for in words, and whether nobody can decide it.
+     */
+    record Request(@JsonProperty("document_type") String documentType, String name, String title, String state, String kind,
+            @Nullable String maker, Instant entered, @Nullable Instant due, boolean overdue, @Nullable String held,
+            @JsonProperty("waiting_for") String waitingFor, @JsonProperty("no_approver") boolean noApprover) {}
 
     record Count(long count, boolean more) {}
 
@@ -174,21 +220,37 @@ public interface BaobabWorkflows {
             String decision, @Nullable String reason, Instant at) {}
 
     /** A page of My approvals, optionally for one document type or only what is overdue. Limit 1 to 100. */
-    record Pending(@Nullable String documentType, boolean overdueOnly, int limit, int offset) {
+    /**
+     * What My approvals asks for. {@code state} keeps one step, such as Credit Committee; {@code search} keeps requests
+     * whose title or name contains the text, ignoring case.
+     */
+    record Pending(@Nullable String documentType, boolean overdueOnly, int limit, int offset, @Nullable String state, @Nullable String search) {
+        public Pending(@Nullable String documentType, boolean overdueOnly, int limit, int offset) {
+            this(documentType, overdueOnly, limit, offset, null, null);
+        }
+
         public static Pending mine() {
             return new Pending(null, false, 50, 0);
         }
 
         public Pending of(String documentType) {
-            return new Pending(documentType, overdueOnly, limit, offset);
+            return new Pending(documentType, overdueOnly, limit, offset, state, search);
         }
 
         public Pending overdue() {
-            return new Pending(documentType, true, limit, offset);
+            return new Pending(documentType, true, limit, offset, state, search);
+        }
+
+        public Pending at(String state) {
+            return new Pending(documentType, overdueOnly, limit, offset, state, search);
+        }
+
+        public Pending matching(String search) {
+            return new Pending(documentType, overdueOnly, limit, offset, state, search);
         }
 
         public Pending page(int limit, int offset) {
-            return new Pending(documentType, overdueOnly, limit, offset);
+            return new Pending(documentType, overdueOnly, limit, offset, state, search);
         }
     }
 }

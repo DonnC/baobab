@@ -60,12 +60,34 @@ class WorkflowTools {
     }
 
     @Tool(description = "Records waiting for the user's decision, oldest first, with how many there are in all, and the "
-            + "user's five most recent decisions.")
-    public Map<String, Object> myApprovals() {
-        List<BaobabWorkflows.Task> tasks = workflows.pending(BaobabWorkflows.Pending.mine());
+            + "user's five most recent decisions. Each record has a summary of up to three of its list columns, such as "
+            + "the amount. Optionally only one document type, one step, or records whose title or name contains a text.")
+    public Map<String, Object> myApprovals(@ToolParam(description = "Document type, or empty for all", required = false) String documentType,
+            @ToolParam(description = "Step name, such as Credit Committee, or empty", required = false) String step,
+            @ToolParam(description = "Text the title or name contains, or empty", required = false) String search) {
+        List<BaobabWorkflows.Task> tasks = workflows.pending(new BaobabWorkflows.Pending(blank(documentType), false, 50, 0, blank(step), blank(search)));
         BaobabWorkflows.Count count = workflows.pendingCount();
         // "more": there are more than were counted, so say "at least".
         return Map.of("count", count.count(), "more", count.more(), "first", tasks, "recently_decided", workflows.decided(5, 0));
+    }
+
+    @Tool(description = "For people who manage workflows: open requests of the document types they manage, oldest "
+            + "first, to find work that is stuck. problem: all, held (put on hold), overdue (past its due time), "
+            + "with_maker (returned for changes), no_approver (nobody now in its groups can still get it through). Each "
+            + "says where it is, who it waits for and since when. Empty when the user manages no workflows.")
+    public List<BaobabWorkflows.Request> workflowRequests(@ToolParam(description = "all, held, overdue, with_maker or no_approver") String problem,
+            @ToolParam(description = "Document type, or empty for all", required = false) String documentType) {
+        BaobabWorkflows.Problem which;
+        try {
+            which = BaobabWorkflows.Problem.valueOf((problem == null || problem.isBlank() ? "all" : problem).trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException wrong) {
+            which = BaobabWorkflows.Problem.ALL;
+        }
+        return workflows.requests(new BaobabWorkflows.Requests(blank(documentType), which, 50, 0));
+    }
+
+    private static String blank(String text) {
+        return text == null || text.isBlank() ? null : text.trim();
     }
 
     @Tool(description = "Take a workflow action on a record for the user, such as Approve, Reject or Return for "

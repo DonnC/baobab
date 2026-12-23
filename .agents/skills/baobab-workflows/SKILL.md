@@ -88,8 +88,15 @@ person confirms; returns the route and problems; never publishes).
 ## Code and REST
 
 `Baobab.workflow()` is `BaobabWorkflows`: `status`, `act`, `journey`, `preview`, `pending`, `pendingCount`, `decided`, `actMany`
-(100 at most), `definition`, `validate`. Manager actions go through `act`: `HOLD` (reason; pauses the step and its
-due time), `RELEASE`, `REASSIGN` (`Act.reason(..).to(email)`; adds that person as an alternative approver). They need
+(100 at most), `requests`, `definition`, `validate`. `Pending` filters: `of(type)`, `at(state)`, `matching(text)` (title or
+name, ignoring case), `overdue()`; REST `/pending?document=&state=&q=&overdue=`. `Task.summary` holds up to three
+in-list-view short fields (data, select, link, numbers, dates, check) after field policies; never secret or long text.
+`requests(Requests)` (REST `GET /api/workflow/requests?problem=all|held|overdue|with_maker|no_approver&document=`) lists open
+requests of types where the user has the `workflow` action; `no_approver` = `GateEvaluator` FAILED with today's role
+members filled in (`WorkflowPeople.staffing`), checked on the 500 oldest open steps. Desk: My approvals filter bar and
+**Requests in progress** (`/desk/approvals/requests`, Workflows home shortcut). Assistant: `myApprovals(documentType, step,
+search)` and `workflowRequests(problem, documentType)`. Manager actions go through `act`: `HOLD` (reason; pauses the step and its
+due time), `RELEASE`, `REASSIGN` (`Act.reason(..).to(email).toward(group)`; one place in that group, see Limits). They need
 the document's `workflow` action; `status().manage()` lists them. Delegation is the `WorkflowDelegation` document
 (delegator, delegate, starts_on, ends_on, document_type, reason, enabled): the delegate decides as the delegator
 (`completed_by` = delegator, `acted_by` = delegate; status `my_part` `delegate`, `on_behalf_of`); only managers

@@ -4,6 +4,17 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Finding work in workflows
+
+- **My approvals** can be searched by title or number and narrowed to one document, one of its steps, or overdue
+  requests. Each request shows up to three of its document's list columns, such as the amount, that you may see.
+  REST: `/api/workflow/pending` takes `state` and `q`; each task has `summary`. Java: `Pending.at(..)`, `matching(..)`.
+- **Requests in progress** lists, for people who manage workflows, open requests that are on hold, overdue, back with
+  the person who started them, or that nobody in their groups can still decide. Java: `Baobab.workflow().requests(..)`;
+  REST: `GET /api/workflow/requests`. The assistant can answer "what is stuck?" from it.
+- **Breaking (Java):** `BaobabWorkflows.Task` has a new `summary` component, and `BaobabWorkflows` a new `requests` method
+  for any app that implements it.
+
 ### More of a workflow in the guided editor, and safer reassignment
 
 - **Breaking (workflow files):** every final state must say how it ends, `"outcome": "approved"` or `"rejected"`.

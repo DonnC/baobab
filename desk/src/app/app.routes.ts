@@ -49,6 +49,7 @@ export const routes: Routes = [
       { path: DEV_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.DESK_HOME_ROUTES) },
       { path: WORKFLOWS_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.WORKFLOWS_HOME_ROUTES) },
       { path: APPROVALS_ROUTE, loadComponent: () => import('./features/workflow/my-approvals.component').then(m => m.MyApprovalsComponent) },
+      { path: `${APPROVALS_ROUTE}/requests`, loadComponent: () => import('./features/workflow/workflow-requests.component').then(m => m.WorkflowRequestsComponent) },
       { path: SHARED_ROUTE, loadComponent: () => import('./features/sharing/shared-with-me.component').then(m => m.SharedWithMeComponent) },
       { path: CORE_DOCUMENTS_ROUTE, loadComponent: () => import('./features/core-documents/core-documents.component').then(m => m.CoreDocumentsComponent) },
       { path: `${CORE_DOCUMENTS_ROUTE}/:documentType`, data: { [DEFAULT_DOCUMENT_VIEW_DATA_KEY]: true }, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },

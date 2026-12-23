@@ -546,6 +546,11 @@ public class WorkflowEngine implements BaobabWorkflows {
     }
 
     @Override
+    public List<Request> requests(Requests query) {
+        return queries.requests(query);
+    }
+
+    @Override
     public List<BaobabWorkflows.Done> decided(int limit, int offset) {
         return queries.decided(limit, offset);
     }

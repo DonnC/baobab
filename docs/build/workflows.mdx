@@ -331,8 +331,17 @@ what pressing it means (`approve`, `return`, `reject` or `move`), any problems, 
   and when it is due, then every decision newest first: the person's avatar and name, what they did, at which step,
   when, and their reason. It names people and groups, not rounds or levels. It loads when the panel opens, and the
   panel can be widened by dragging its edge.
-- **My approvals** in the sidebar lists records waiting for you, oldest first, with a count. Select several records of
-  one document type to approve them together. Below them are your five latest decisions, with a link to all of them.
+- **My approvals** in the sidebar lists records waiting for you, oldest first, with a count. Search by title or number,
+  or keep one document, one of its steps, or only overdue requests. Each request shows up to three of its document's
+  list columns, such as the amount, so you can judge the queue without opening each one; fields you may not see are
+  never included. Select several records of one document type to approve them together. Below them are your five
+  latest decisions, with a link to all of them.
+- **Requests in progress**, linked from My approvals and the Workflows home, is for people who manage workflows. It
+  lists the open requests of the documents whose workflows you manage (their `workflow` action), oldest first: all of
+  them, those **On hold** (with the reason), **Overdue**, **Back with the person who started it**, or that **Nobody can
+  decide**. Nobody can decide means the people now in its approver groups could not get it through even if all of
+  them approved: they left, lost the role, or too few remain once the person who started it and earlier approvers are
+  left out. Each row says where the request is and who it waits for. Open one to hold, release or reassign it.
 - An App Home can link to My approvals with a Shortcut (`"open": "address", "target": "/desk/approvals"`) and list
   records waiting at a state with a List block filtered on `workflow_state`. Task's home does both.
 - Unsaved changes must be saved before acting; an action saves on the server by itself.
@@ -420,6 +429,8 @@ wf.act("Timesheet", name, "Approve", Act.none());      // the only way the state
 wf.journey("Timesheet", name, 0);                      // rounds, steps and decisions, 50 per page
 wf.preview("Timesheet", Map.of("hours", 12));          // the route a record would take, touching nothing
 wf.pending(Pending.mine());                            // My approvals
+wf.pending(Pending.mine().of("Loan").at("Credit Committee").matching("harare")); // filtered
+wf.requests(Requests.all().with(Problem.NO_APPROVER)); // for people who manage workflows
 wf.decided(20, 0);                                     // my decisions, newest first
 wf.actMany("Timesheet", stepsSeen, "Approve", Act.none()); // name → the step from pending(); up to 100
 wf.act("Loan", name, BaobabWorkflows.HOLD, Act.reason("Waiting for the valuation"));
@@ -441,7 +452,8 @@ refuse) and `WORKFLOW_TRANSITIONED` (after).
 | `POST /api/workflow/{document}/{name}/actions` | `{"action": "Approve", "reason": null, "expected_step": "<step>"}`. Send `Idempotency-Key`. `Hold`, `Release` and `Reassign` (with `"to": "<email>"` and, on a step with several groups, `"group": <n>`, the group's place in the status's `needed`) work here too; the status lists them in `manage` for people who may use them. |
 | `GET /api/workflow/{document}/{name}/journey?page=0` | The journey. |
 | `POST /api/workflow/{document}/preview` | Field values in, the route out. |
-| `GET /api/workflow/pending?document=&overdue=&limit=&offset=` | My approvals. Each task has its `step` and `approve`, the button that approves there. |
+| `GET /api/workflow/pending?document=&overdue=&state=&q=&limit=&offset=` | My approvals. `state` keeps one step; `q` keeps titles or numbers containing it. Each task has its `step`, `approve` (the button that approves there) and `summary` (up to three list columns the user may read). |
+| `GET /api/workflow/requests?problem=&document=&limit=&offset=` | Requests in progress, for people who manage workflows. `problem` is `all`, `held`, `overdue`, `with_maker` or `no_approver`. Each has `state`, `kind`, `maker`, `entered`, `due`, `held` (the reason), `waiting_for` and `no_approver`. |
 | `GET /api/workflow/pending/count` | `{"count", "more"}` for a badge; `more` means there are more than were counted. |
 | `GET /api/workflow/decided?limit=&offset=` | Your decisions, newest first, on records you may still read. |
 | `POST /api/workflow/actions` | Approve many: `{"document_type", "steps": {"<name>": "<step>"}, "action", "reason"}`, up to 100. A record no longer at that step is skipped. `names` without steps acts on whatever step is current. |
@@ -453,8 +465,9 @@ Errors use codes `BB-70` to `BB-74`; see [error codes](document-api.mdx#error-co
 ## The assistant
 
 The assistant can explain a document's workflow, say where a record is and why, show the route a request would take,
-list your approvals, and act for you after you confirm, including Hold, Release and Reassign when you manage the
-workflow. It sees only what you may see, and its decisions are recorded
+list your approvals (filtered by document, step or text, with each request's summary), and act for you after you
+confirm, including Hold, Release and Reassign when you manage the workflow. If you manage workflows it can also find
+what is stuck: "what is on hold?", "which loans can nobody approve?". It sees only what you may see, and its decisions are recorded
 as yours.
 
 ## Limits
@@ -464,7 +477,9 @@ as yours.
   servers, the others see a change when they restart or next read the workspace.
 - My approvals reads open steps 200 at a time until the page is full, at most 5,000 per request, so steps you can no
   longer act on never hide newer ones. Past 5,000 a page can come back short; the count's `more` says there is more.
-- A step lists at most 10 approver lines. The badge counts up to 500 and then shows "500+". Approve-many takes up to 100
+- A step lists at most 10 approver lines.
+- Requests in progress reads open steps 200 at a time, at most 5,000 per request; **Nobody can decide** checks the 500
+  oldest open requests. The badge counts up to 500 and then shows "500+". Approve-many takes up to 100
   records.
 - A role with more than 1,000 members cannot be counted with `"all"` or a share.
 - Deadlines are checked every five minutes, so a reminder or escalation can come up to five minutes late; each run

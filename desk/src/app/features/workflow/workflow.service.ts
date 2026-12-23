@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
 import { API_BASE_URL } from '../../utils/constants/api-endpoints.const';
@@ -22,7 +22,15 @@ export interface WorkflowStep { step: string; state: string; round: number; revi
 export interface WorkflowJourney { steps: WorkflowStep[]; more: boolean; }
 export interface WorkflowDone { document_type: string; name: string; title: string; state: string; action: string; decision: string; reason: string | null; at: string; }
 /** {@code step}: the round seen, sent back with bulk actions; {@code approve}: this step's approve button, or null. */
-export interface WorkflowTask { document_type: string; name: string; title: string; state: string; round: number; entered: string; due: string | null; overdue: boolean; step: string; approve: string | null; }
+export interface WorkflowTask { document_type: string; name: string; title: string; state: string; round: number; entered: string; due: string | null; overdue: boolean; step: string; approve: string | null;
+  /** Up to three of the document's list columns the user may read, label to value. */
+  summary?: Record<string, unknown>; }
+/** Filters for My approvals; empty ones are left out. */
+export interface PendingFilter { overdue?: boolean; document?: string | null; state?: string | null; q?: string | null; }
+export type RequestProblem = 'all' | 'held' | 'overdue' | 'with_maker' | 'no_approver';
+/** An open request, for people who manage workflows. */
+export interface WorkflowRequest { document_type: string; name: string; title: string; state: string; kind: string; maker: string | null;
+  entered: string; due?: string | null; overdue: boolean; held?: string | null; waiting_for: string; no_approver: boolean; }
 
 /** Desk's client for /api/workflow: the same service apps, portals and the assistant use. */
 @Injectable({ providedIn: 'root' })
@@ -53,8 +61,25 @@ export class WorkflowService {
     return this.http.get<WorkflowJourney>(`${BASE}/${enc(type)}/${enc(name)}/journey`, { params: { page } });
   }
 
-  pending(limit: number, offset: number, overdue = false): Observable<WorkflowTask[]> {
-    return this.http.get<WorkflowTask[]>(`${BASE}/pending`, { params: { limit, offset, overdue } });
+  pending(limit: number, offset: number, filter: PendingFilter = {}): Observable<WorkflowTask[]> {
+    const params: Record<string, string | number | boolean> = { limit, offset, overdue: !!filter.overdue };
+    if (filter.document) params['document'] = filter.document;
+    if (filter.state) params['state'] = filter.state;
+    if (filter.q) params['q'] = filter.q;
+    return this.http.get<WorkflowTask[]>(`${BASE}/pending`, { params });
+  }
+
+  /** Open requests of the document types the user manages workflows for. */
+  requests(problem: RequestProblem, document: string | null, limit: number, offset: number): Observable<WorkflowRequest[]> {
+    const params: Record<string, string | number> = { problem, limit, offset };
+    if (document) params['document'] = document;
+    return this.http.get<WorkflowRequest[]>(`${BASE}/requests`, { params });
+  }
+
+  /** The steps of a document type's published workflow, for a step filter. */
+  steps(document: string): Observable<string[]> {
+    return this.http.get<{ states?: { name: string; kind: string }[] }>(`${BASE}/definitions/${enc(document)}`)
+      .pipe(map(definition => (definition.states ?? []).filter(state => state.kind === 'review').map(state => state.name)));
   }
 
   decided(limit: number, offset: number): Observable<WorkflowDone[]> {

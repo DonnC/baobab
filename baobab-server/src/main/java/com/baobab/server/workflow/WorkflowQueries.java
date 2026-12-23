@@ -54,9 +54,14 @@ class WorkflowQueries {
     private final BaobabRecordAccess access;
 
     private final WorkflowDelegations delegations;
+    private final com.baobab.core.security.BaobabFieldPolicies policies;
+    private final com.baobab.core.security.BaobabSecurityService security;
 
     WorkflowQueries(WorkflowStore store, WorkflowSteps steps, WorkflowPeople people, WorkflowCatalog catalog, GenericDocumentService documents,
-            BResourceRegistry registry, BaobabRecordAccess access, WorkflowDelegations delegations) {
+            BResourceRegistry registry, BaobabRecordAccess access, WorkflowDelegations delegations,
+            com.baobab.core.security.BaobabFieldPolicies policies, com.baobab.core.security.BaobabSecurityService security) {
+        this.policies = policies;
+        this.security = security;
         this.delegations = delegations;
         this.store = store;
         this.steps = steps;
@@ -107,7 +112,8 @@ class WorkflowQueries {
 
     List<BaobabWorkflows.Task> pending(BaobabWorkflows.Pending query) {
         int limit = Math.max(1, Math.min(100, query.limit()));
-        List<BaobabWorkflows.Task> tasks = eligible(query.documentType(), query.overdueOnly(), Math.max(0, query.offset()) + limit).tasks();
+        List<BaobabWorkflows.Task> tasks = eligible(query.documentType(), query.overdueOnly(), query.state(), query.search(),
+                Math.max(0, query.offset()) + limit).tasks();
         return tasks.subList(Math.min(tasks.size(), Math.max(0, query.offset())), tasks.size());
     }
 
@@ -136,7 +142,7 @@ class WorkflowQueries {
     }
 
     BaobabWorkflows.Count pendingCount() {
-        Found found = eligible(null, false, COUNT);
+        Found found = eligible(null, false, null, null, COUNT);
         return new BaobabWorkflows.Count(found.tasks().size(), found.more());
     }
 
@@ -148,7 +154,7 @@ class WorkflowQueries {
      * at a time and keeps going until it has enough or has read {@link #SCAN} rows, so old steps they may no longer act
      * on never hide newer ones.
      */
-    private Found eligible(String documentType, boolean overdueOnly, int wanted) {
+    private Found eligible(String documentType, boolean overdueOnly, String state, String search, int wanted) {
         Optional<WorkflowSteps.Me> me = steps.me();
         if (me.isEmpty()) return new Found(List.of(), false);
         List<String> keys = new ArrayList<>(people.poolKeys(me.get().email(), me.get().roles()));
@@ -158,10 +164,10 @@ class WorkflowQueries {
         java.util.Set<String> seen = new java.util.HashSet<>();
         List<BaobabWorkflows.Task> tasks = new ArrayList<>();
         for (int offset = 0; offset < SCAN; offset += CHUNK) {
-            List<WorkflowStepPool> rows = store.openPools(keys, documentType, overdueOnly, CHUNK, offset);
+            List<WorkflowStepPool> rows = store.openPools(keys, documentType, overdueOnly, state, CHUNK, offset);
             Map<String, WorkflowStepPool> candidates = new LinkedHashMap<>();
             for (WorkflowStepPool pool : rows) if (seen.add(pool.getStep())) candidates.put(pool.getStep(), pool);
-            tasks.addAll(actionable(candidates, me, wanted - tasks.size()));
+            tasks.addAll(actionable(candidates, me, search, wanted - tasks.size()));
             if (tasks.size() >= wanted) return new Found(tasks, true);
             if (rows.size() < CHUNK) return new Found(tasks, false);
         }
@@ -169,7 +175,8 @@ class WorkflowQueries {
     }
 
     /** Of these candidate steps, up to {@code wanted} the person may act on now; batched reads per document type. */
-    private List<BaobabWorkflows.Task> actionable(Map<String, WorkflowStepPool> candidates, Optional<WorkflowSteps.Me> me, int wanted) {
+    private List<BaobabWorkflows.Task> actionable(Map<String, WorkflowStepPool> candidates, Optional<WorkflowSteps.Me> me, String search, int wanted) {
+        String text = search == null ? "" : search.trim().toLowerCase(java.util.Locale.ROOT);
         if (candidates.isEmpty() || wanted <= 0) return List.of();
 
         Map<String, WorkflowStep> stepsByName = index(store.steps(candidates.keySet()), WorkflowStep::getName);
@@ -202,12 +209,102 @@ class WorkflowQueries {
             WorkflowDefinition definition = catalog.version(instance.getWorkflow());
             String approve = situation.actions().stream()
                     .filter(action -> definition.decision(step.getState(), action) == WorkflowDefinition.Decision.APPROVE).findFirst().orElse(null);
-            String title = RecordTitle.of(registry.getRequired(pool.getReferenceType()), documents.toDocumentMap(pool.getReferenceType(), record));
+            Map<String, Object> values = documents.toDocumentMap(pool.getReferenceType(), record);
+            String title = RecordTitle.of(registry.getRequired(pool.getReferenceType()), values);
+            if (!text.isEmpty() && !title.toLowerCase(java.util.Locale.ROOT).contains(text)
+                    && !record.getName().toLowerCase(java.util.Locale.ROOT).contains(text)) continue;
             tasks.add(new BaobabWorkflows.Task(pool.getReferenceType(), record.getName(), title, step.getState(), step.getRound(), step.getEnteredAt(),
-                    step.getDueAt(), step.getDueAt() != null && step.getDueAt().isBefore(now), step.getName(), approve));
+                    step.getDueAt(), step.getDueAt() != null && step.getDueAt().isBefore(now), step.getName(), approve,
+                    summary(pool.getReferenceType(), values)));
             if (tasks.size() >= wanted) break;
         }
         return tasks;
+    }
+
+    /** Field types that read well in one short line; long text, tables and files are left out of a summary. */
+    private static final java.util.Set<com.baobab.core.metadata.BFieldType> SHORT = java.util.EnumSet.of(com.baobab.core.metadata.BFieldType.DATA,
+            com.baobab.core.metadata.BFieldType.SELECT, com.baobab.core.metadata.BFieldType.INT, com.baobab.core.metadata.BFieldType.FLOAT,
+            com.baobab.core.metadata.BFieldType.CURRENCY, com.baobab.core.metadata.BFieldType.DATE, com.baobab.core.metadata.BFieldType.DATETIME,
+            com.baobab.core.metadata.BFieldType.LINK, com.baobab.core.metadata.BFieldType.CHECK, com.baobab.core.metadata.BFieldType.BOOLEAN);
+
+    /**
+     * Up to three of the document's list columns, label to value, as the field policies let this user see them. Hidden
+     * and protected fields are never sent.
+     */
+    private Map<String, Object> summary(String documentType, Map<String, Object> values) {
+        com.baobab.core.metadata.BResourceDefinition definition = registry.getRequired(documentType);
+        java.util.Set<String> unreadable = new java.util.HashSet<>(policies.unreadableFields(definition));
+        // The row already says where the request is.
+        catalog.forDocument(documentType).ifPresent(published -> unreadable.add(published.definition().stateField()));
+        Map<String, Object> shown = policies.beforeResponse(documentType, new LinkedHashMap<>(values));
+        Map<String, Object> summary = new LinkedHashMap<>();
+        for (com.baobab.core.metadata.BFieldDefinition field : definition.fields()) {
+            if (summary.size() >= 3) break;
+            if (!field.inListView() || unreadable.contains(field.fieldname()) || !SHORT.contains(field.fieldtype())) continue;
+            Object value = shown.get(field.fieldname());
+            if (value != null && !String.valueOf(value).isBlank())
+                summary.put(field.label() == null || field.label().isBlank() ? field.fieldname() : field.label(), value);
+        }
+        return summary;
+    }
+
+    /** Most open steps the "nobody can decide" list looks at in one request. */
+    static final int STAFF_SCAN = 500;
+
+    /** Open requests of the types the user manages workflows for, filtered by problem; see {@link BaobabWorkflows#requests}. */
+    List<BaobabWorkflows.Request> requests(BaobabWorkflows.Requests query) {
+        int limit = Math.max(1, Math.min(100, query.limit()));
+        int skip = Math.max(0, query.offset());
+        List<String> types = store.typesWithOpenSteps().stream()
+                .filter(type -> query.documentType() == null || query.documentType().isBlank() || type.equals(query.documentType()))
+                .filter(type -> security.hasDocumentPermission(type, WorkflowSetup.ACTION)).toList();
+        if (types.isEmpty()) return List.of();
+        BaobabWorkflows.Problem problem = query.problem() == null ? BaobabWorkflows.Problem.ALL : query.problem();
+        boolean held = problem == BaobabWorkflows.Problem.HELD;
+        boolean overdue = problem == BaobabWorkflows.Problem.OVERDUE;
+        int scan = problem == BaobabWorkflows.Problem.NO_APPROVER ? STAFF_SCAN : SCAN;
+        List<BaobabWorkflows.Request> found = new ArrayList<>();
+        Instant now = Instant.now();
+        for (int offset = 0; offset < scan && found.size() < skip + limit; offset += CHUNK) {
+            List<WorkflowStep> rows = store.openSteps(types, held, overdue, CHUNK, offset);
+            Map<String, WorkflowInstance> instances = index(store.instances(rows.stream().map(WorkflowStep::getInstance).toList()), WorkflowInstance::getName);
+            Map<String, Map<String, BaobabDocument>> records = new LinkedHashMap<>();
+            rows.stream().collect(Collectors.groupingBy(WorkflowStep::getReferenceType, Collectors.mapping(WorkflowStep::getReferenceName, Collectors.toList())))
+                    .forEach((type, names) -> records.put(type, index(documents.getList(type,
+                            List.of(new FilterCriterion("name", SqlFilterOperator.IN, names)), names.size(), 0), BaobabDocument::getName)));
+            boolean staffing = problem == BaobabWorkflows.Problem.NO_APPROVER || problem == BaobabWorkflows.Problem.ALL;
+            Map<String, List<WorkflowAction>> decisions = staffing
+                    ? store.decisions(rows.stream().map(WorkflowStep::getName).toList()).stream().collect(Collectors.groupingBy(WorkflowAction::getStep))
+                    : Map.of();
+            for (WorkflowStep step : rows) {
+                WorkflowInstance instance = instances.get(step.getInstance());
+                BaobabDocument record = records.getOrDefault(step.getReferenceType(), Map.of()).get(step.getReferenceName());
+                if (instance == null || record == null || !step.getName().equals(instance.getCurrentStep())) continue;
+                if (!access.allows(step.getReferenceType(), BaobabRecordAccess.READ, record)) continue;
+                WorkflowDefinition.State state;
+                try {
+                    state = catalog.version(instance.getWorkflow()).requireState(step.getState());
+                } catch (BaobabWorkflowException broken) {
+                    continue;
+                }
+                if (problem == BaobabWorkflows.Problem.WITH_MAKER && state.kind() != WorkflowDefinition.Kind.CORRECTIONS) continue;
+                boolean nobody = staffing && step.getHeldSince() == null
+                        && steps.nobodyCanDecide(state, step, record, decisions.getOrDefault(step.getName(), List.of()));
+                if (problem == BaobabWorkflows.Problem.NO_APPROVER && !nobody) continue;
+                String waiting = switch (state.kind()) {
+                    case REVIEW -> describe(state.approvers());
+                    case DRAFT, CORRECTIONS -> instance.getMaker() == null ? "the person who started it" : instance.getMaker();
+                    case FINAL -> "";
+                };
+                String title = RecordTitle.of(registry.getRequired(step.getReferenceType()), documents.toDocumentMap(step.getReferenceType(), record));
+                found.add(new BaobabWorkflows.Request(step.getReferenceType(), record.getName(), title, step.getState(), WorkflowEngine.kind(state),
+                        instance.getMaker(), step.getEnteredAt(), step.getDueAt(), step.getDueAt() != null && step.getDueAt().isBefore(now),
+                        step.getHeldSince() == null ? null : (step.getHeldReason() == null ? "" : step.getHeldReason()), waiting, nobody));
+                if (found.size() >= skip + limit) break;
+            }
+            if (rows.size() < CHUNK) break;
+        }
+        return found.subList(Math.min(found.size(), skip), found.size());
     }
 
     /** The path a record with these values would take; app conditions run on an unsaved copy and are noted if they cannot. */
