@@ -43,6 +43,13 @@ class WorkflowFormTest {
     }
 
     @Test
+    void theFormsOwnButtonSaysSaveSoThereIsOneSubmit() {
+        when(catalog.stateField("Loan")).thenReturn(Optional.of("workflow_state"));
+        JsonNode shown = form.present("Loan", BaobabJsonUtils.fromJson(DESIGN, JsonNode.class));
+        assertEquals("Save", shown.at("/actions/submit/label").asString());
+    }
+
+    @Test
     void leavesOtherDocumentsAlone() {
         when(catalog.stateField("Note")).thenReturn(Optional.empty());
         JsonNode design = BaobabJsonUtils.fromJson(DESIGN, JsonNode.class);

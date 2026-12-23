@@ -21,17 +21,21 @@ export interface WorkflowDecision { by: string; name: string | null; action: str
 export interface WorkflowStep { step: string; state: string; round: number; revision: number; status: string; outcome: string | null; entered: string; closed: string | null; decisions: WorkflowDecision[]; }
 export interface WorkflowJourney { steps: WorkflowStep[]; more: boolean; }
 export interface WorkflowDone { document_type: string; name: string; title: string; state: string; action: string; decision: string; reason: string | null; at: string; }
-export interface WorkflowTask { document_type: string; name: string; title: string; state: string; round: number; entered: string; due: string | null; overdue: boolean; }
+/** {@code step}: the round seen, sent back with bulk actions; {@code approve}: this step's approve button, or null. */
+export interface WorkflowTask { document_type: string; name: string; title: string; state: string; round: number; entered: string; due: string | null; overdue: boolean; step: string; approve: string | null; }
 
 /** Desk's client for /api/workflow: the same service apps, portals and the assistant use. */
 @Injectable({ providedIn: 'root' })
 export class WorkflowService {
   private readonly http = inject(HttpClient);
-  /** My approvals count for the sidebar badge; refreshed after the user acts, never polled. */
-  readonly count = signal<number | null>(null);
+  /** My approvals count for the sidebar badge, such as "3" or "500+"; refreshed after the user acts, never polled. */
+  readonly count = signal<string | null>(null);
 
   refreshCount(): void {
-    this.pendingCount().subscribe({ next: result => this.count.set(result.count), error: () => undefined });
+    this.pendingCount().subscribe({
+      next: result => this.count.set(result.count ? `${result.count}${result.more ? '+' : ''}` : null),
+      error: () => undefined
+    });
   }
 
   status(type: string, name: string): Observable<WorkflowStatus | null> {
@@ -56,12 +60,14 @@ export class WorkflowService {
     return this.http.get<WorkflowDone[]>(`${BASE}/decided`, { params: { limit, offset } });
   }
 
-  pendingCount(): Observable<{ count: number }> {
-    return this.http.get<{ count: number }>(`${BASE}/pending/count`, { context: silentHttpContext() });
+  /** {@code more}: there are more than were counted. */
+  pendingCount(): Observable<{ count: number; more: boolean }> {
+    return this.http.get<{ count: number; more: boolean }>(`${BASE}/pending/count`, { context: silentHttpContext() });
   }
 
-  actMany(type: string, names: string[], action: string, reason: string | null): Observable<WorkflowResult[]> {
-    return this.http.post<WorkflowResult[]>(`${BASE}/actions`, { document_type: type, names, action, reason },
+  /** {@code steps} maps each record to the step the user saw, so one that moved on since is skipped, not decided. */
+  actMany(type: string, steps: Record<string, string>, action: string, reason: string | null): Observable<WorkflowResult[]> {
+    return this.http.post<WorkflowResult[]>(`${BASE}/actions`, { document_type: type, steps, action, reason },
       { headers: { 'Idempotency-Key': crypto.randomUUID() } });
   }
 }

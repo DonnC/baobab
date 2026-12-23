@@ -91,6 +91,10 @@ final class WorkflowWords {
             }
             for (JsonNode move : moves) {
                 String decision = words.decision(name, move.path("to").asString(""));
+                // back_to_returner is read when a request is sent back; anywhere else it does nothing.
+                if ("back_to_returner".equals(move.path("then").asString("")) && !"return".equals(decision))
+                    warnings.add(new Warning(name, "\"Then\" on " + move.path("action").asString("") + " does nothing: it only works on a button"
+                            + " that sends the request back. Put it on the Return button instead."));
                 // A withdrawal by the person who started it needs no reason; a reviewer's reject or return does.
                 if (("reject".equals(decision) || "return".equals(decision)) && "review".equals(kind) && !move.path("reason").asBoolean(false))
                     warnings.add(new Warning(name, move.path("action").asString("") + " on " + name

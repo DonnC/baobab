@@ -124,8 +124,8 @@ Someone in two roles of the same rule counts once.
 | `action` | The button. Several transitions may share an action; the first whose `when` matches is taken, and the last must have no `when`. |
 | `to` | The next state. |
 | `when` | Conditions on the record, in the same `[field, op, value]` form as list filters. Operators: `= != > >= < <= like in is`. |
-| `then` | For returns: `back_to_returner` or `restart`. |
-| `reason` | `true` to make the person give a reason. |
+| `then` | Put on the move that sends the request back: `back_to_returner` or `restart`. On any other move it does nothing, and the builder warns. |
+| `reason` | `true` to make the person give a reason. Moves that share a button must all ask, or none: the reason is asked before Baobab knows which one applies. |
 | `check` | A named Java check (`WorkflowCheck`) that may refuse the move, such as "the application is complete". |
 | `by` | `maker` for moves only the maker makes, such as Cancel. In the guided editor, tick **Only the person who started the request**. |
 | `help` | What happens when the button is used, shown before acting. |
@@ -147,7 +147,8 @@ When a review step reaches `remind_before`, the approvers still waiting get a re
   2d". It may return or reject, never approve.
 
 Baobab checks every five minutes (`baobab.workflow.timer-cron`), by index, at most 200 steps of each kind per workspace
-a run. Each step is handled once, even with several servers. Steps on hold wait. Every reminder, overdue notice and
+a run. Each step is handled once, even with several servers. If handling fails, for example because a hook refuses,
+nothing is kept and the next run tries again. Steps on hold wait. Every reminder, overdue notice and
 escalation shows in the record's Approval panel.
 
 A late step is always recorded, even with no `on_overdue`, so an organisation can see who decides late:
@@ -233,21 +234,25 @@ Administrators and managers can set up workflows on a running Baobab, on any app
    or return, a reject or return that asks for no reason, a review with no due time, or no step that ends approved.
    These never stop publishing; problems that would break the workflow do. The visual builder and the assistant use the
    same sentences and warnings. **Try it** asks for the values the conditions use,
-   such as an amount, and shows the path such a record would take, without touching any record. Set **Editor** to **JSON** to write the definition yourself, for what the tables
+   such as an amount, and shows the path such a record would take. It tries the tables as they are on screen and saves
+   nothing, neither the workflow nor any record. Numbers are read as numbers only for number fields, so a code like
+   007 stays as typed. Set **Editor** to **JSON** to write the definition yourself, for what the tables
    cannot show: nested approver groups, scopes, app checks, rule conditions or several conditions on one move. The JSON
    editor and the definition show only in JSON mode.
    Switching back to Guided fills the tables when they can show the JSON, and otherwise says which parts need it.
 2. Press **Publish**. It is checked in full, as a shipped file is when the server starts, and
    refused with every problem listed. A workflow that names a Java rule the server does not have is refused with the
    rule's name, so you know what to ask a developer for.
-3. New records of the document start it straight away; the form shows the Approval section and button.
+3. New records of the document start it straight away; the form shows the Approval section and button. The form's
+   own button, which only saves, reads **Save** unless the form's designer named it, so nobody sees two Submit buttons.
 
 Over REST, send `steps`, `approvers` and `moves` rows, or a `definition` alone, which keeps the JSON editor. Each table
 holds at most 100 lines. An approver row's `who` is `role:Name`, `field:fieldname` or `rule:name` (a bare name is a
 role), or set `person` to a User. `GET /api/workflow/editor/options?document=Loan` gives the choices the form offers:
 the document types you may set up workflows for, role names (at most 500), the document's fields and the server's app
-rules. `POST /api/workflow/editor/{name}/try` with field values, such as `{"amount": 2000000}`, returns the path of a
-saved workflow, published or not.
+rules. `POST /api/workflow/editor/try` takes the same body as `/compile` plus `values`, such as
+`{"amount": 2000000}`, and returns the path through those unsaved tables; `POST /api/workflow/editor/{name}/try` does
+the same for a saved workflow. Neither saves anything.
 
 The assistant can draft one from a conversation: describe the approval ("loans over 1M also need the board") and it
 lists the choices, fills the tables in a Draft and shows the route. It asks before saving and never publishes; a person
@@ -294,7 +299,9 @@ tables, the JSON editor, an app's file or the assistant.
     Problems show above the diagram and on their card as you work, before anything is saved.
 - The panel and each button show the same plain sentences as the form's Route. Problems that would break the
   workflow are red, above the diagram and on their card; **Worth checking** warnings are amber and never block.
-- **Try it** asks for the values the conditions use and lights the path a record would take. Zoom with the buttons at
+- **Try it** asks for the values the conditions use and lights the path a record would take, using what is on screen;
+  it saves nothing. Leaving the builder with unsaved changes asks first, and Undo back to the saved workflow clears
+  **Unsaved changes**. Zoom with the buttons at
   the bottom left or the mouse wheel; the grid button fits the whole workflow on screen, and the minimap at the bottom
   right shows where you are in a large workflow and moves the view when you drag in it.
 - A shipped, published or JSON-edited workflow opens read-only. **Form** goes back to the tables and the JSON.
@@ -403,13 +410,15 @@ wf.journey("Timesheet", name, 0);                      // rounds, steps and deci
 wf.preview("Timesheet", Map.of("hours", 12));          // the route a record would take, touching nothing
 wf.pending(Pending.mine());                            // My approvals
 wf.decided(20, 0);                                     // my decisions, newest first
-wf.actMany("Timesheet", names, "Approve", Act.none()); // up to 100
+wf.actMany("Timesheet", stepsSeen, "Approve", Act.none()); // name → the step from pending(); up to 100
 wf.act("Loan", name, BaobabWorkflows.HOLD, Act.reason("Waiting for the valuation"));
 wf.act("Loan", name, BaobabWorkflows.REASSIGN, Act.reason("Branch manager on leave").to("deputy@bank.example"));
 ```
 
 `act` runs in one transaction. If two people act at once, the second is told the request moved on. An
-`Idempotency-Key` makes a repeated request count once. Hooks can listen to `WORKFLOW_TRANSITION` (before a move; it may
+`Idempotency-Key` makes a repeated request count once and returns the first result; the same key sent for another
+record or action is refused. `actMany` checks each record against the step its caller saw (each task's `step`) and
+skips one that moved on; Hold, Release and Reassign are never done in bulk. Hooks can listen to `WORKFLOW_TRANSITION` (before a move; it may
 refuse) and `WORKFLOW_TRANSITIONED` (after).
 
 ## Over REST
@@ -420,10 +429,10 @@ refuse) and `WORKFLOW_TRANSITIONED` (after).
 | `POST /api/workflow/{document}/{name}/actions` | `{"action": "Approve", "reason": null, "expected_step": "<step>"}`. Send `Idempotency-Key`. `Hold`, `Release` and `Reassign` (with `"to": "<email>"`) work here too; the status lists them in `manage` for people who may use them. |
 | `GET /api/workflow/{document}/{name}/journey?page=0` | The journey. |
 | `POST /api/workflow/{document}/preview` | Field values in, the route out. |
-| `GET /api/workflow/pending?document=&overdue=&limit=&offset=` | My approvals. |
-| `GET /api/workflow/pending/count` | The count for a badge. |
+| `GET /api/workflow/pending?document=&overdue=&limit=&offset=` | My approvals. Each task has its `step` and `approve`, the button that approves there. |
+| `GET /api/workflow/pending/count` | `{"count", "more"}` for a badge; `more` means there are more than were counted. |
 | `GET /api/workflow/decided?limit=&offset=` | Your decisions, newest first, on records you may still read. |
-| `POST /api/workflow/actions` | Approve many: `{"document_type", "names", "action", "reason"}`, up to 100. |
+| `POST /api/workflow/actions` | Approve many: `{"document_type", "steps": {"<name>": "<step>"}, "action", "reason"}`, up to 100. A record no longer at that step is skipped. `names` without steps acts on whatever step is current. |
 | `GET /api/workflow/definitions/{document}` | The workflow file, for people who may read the document. |
 | `POST /api/workflow/definitions/validate` | Checks a file and lists its problems. |
 
@@ -441,7 +450,9 @@ as yours.
 - One published workflow per document in a workspace. Records created before a workflow was published stay outside it.
 - A workspace reads its workflows once and keeps them in memory until a Workflow record changes. With several
   servers, the others see a change when they restart or next read the workspace.
-- My approvals reads at most 500 waiting steps per request before paging; approve-many takes up to 100 records.
+- My approvals reads open steps 200 at a time until the page is full, at most 5,000 per request, so steps you can no
+  longer act on never hide newer ones. The badge counts up to 500 and then shows "500+". Approve-many takes up to 100
+  records.
 - A role with more than 1,000 members cannot be counted with `"all"` or a share.
 - Deadlines are checked every five minutes, so a reminder or escalation can come up to five minutes late; each run
   handles at most 200 steps of each kind per workspace and leaves the rest for the next.

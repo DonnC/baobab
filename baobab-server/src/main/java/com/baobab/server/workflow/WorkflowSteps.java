@@ -362,9 +362,7 @@ class WorkflowSteps {
     private Set<String> excluded(WorkflowInstance instance, String state) {
         Set<String> excluded = new LinkedHashSet<>();
         if (instance.getMaker() != null) excluded.add(instance.getMaker());
-        for (WorkflowAction action : store.history(instance.getReferenceType(), instance.getReferenceId()))
-            if ("approve".equals(action.getDecision()) && instance.getRevision().equals(action.getRevision()) && !state.equals(action.getCurrentState()))
-                excluded.add(action.getCompletedBy());
+        excluded.addAll(store.approversOfOtherLevels(instance.getReferenceType(), instance.getReferenceId(), instance.getRevision(), state));
         return excluded;
     }
 

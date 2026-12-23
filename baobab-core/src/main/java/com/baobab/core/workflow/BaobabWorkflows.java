@@ -34,13 +34,25 @@ public interface BaobabWorkflows {
     /** What is waiting for the current user, oldest due first. */
     List<Task> pending(Pending query);
 
-    long pendingCount();
+    /** How many requests wait for the current user; {@code more} when there are more than were counted. */
+    Count pendingCount();
 
     /** Decisions the current user made, newest first, on records they may still read. Limit 1 to 100. */
     List<Done> decided(int limit, int offset);
 
     /** The same action on up to 100 records of one type, each on its own; one result each. */
-    List<Result> actMany(String documentType, List<String> names, String action, Act act);
+    default List<Result> actMany(String documentType, List<String> names, String action, Act act) {
+        Map<String, String> each = new java.util.LinkedHashMap<>();
+        names.forEach(name -> each.put(name, null));
+        return actMany(documentType, each, action, act);
+    }
+
+    /**
+     * The same action on up to 100 records of one type, each on its own. Each name maps to the step its caller saw (a
+     * {@link Task#step()}), or null; a record that moved on since is skipped as stale, as {@link Act#expectedStep()}
+     * does for one record. Hold, Release and Reassign are refused here: they are done one record at a time.
+     */
+    List<Result> actMany(String documentType, Map<String, String> expectedSteps, String action, Act act);
 
     /** The published workflow of a document type. */
     Optional<WorkflowDefinition> definition(String documentType);
@@ -133,8 +145,14 @@ public interface BaobabWorkflows {
 
     record Route(String workflow, List<RouteStep> steps) {}
 
+    /**
+     * A request waiting for the current user. {@code step} identifies the round they see, for {@link #actMany};
+     * {@code approve} is the button that approves at this step, or null when there is none.
+     */
     record Task(@JsonProperty("document_type") String documentType, String name, String title, String state, int round, Instant entered, @Nullable Instant due,
-            boolean overdue) {}
+            boolean overdue, String step, @Nullable String approve) {}
+
+    record Count(long count, boolean more) {}
 
     /** A decision the current user made: on what, in which state, and when. */
     record Done(@JsonProperty("document_type") String documentType, String name, String title, String state, String action,

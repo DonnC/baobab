@@ -207,6 +207,7 @@ export class ListViewComponent {
     const selectedSet = new Set(selected);
     return available.filter(column => selectedSet.has(column.key));
   });
+  protected readonly hasIdColumn = computed(() => this.activeColumns().some(column => column.key === 'name'));
   protected readonly exportableColumns = computed(() => this.activeColumns().filter(column => isExportableListField(column.fieldtype)));
   protected readonly visibleRows = computed(() => this.vm()?.rows ?? []);
 

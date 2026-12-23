@@ -63,7 +63,9 @@ class WorkflowTools {
             + "user's five most recent decisions.")
     public Map<String, Object> myApprovals() {
         List<BaobabWorkflows.Task> tasks = workflows.pending(BaobabWorkflows.Pending.mine());
-        return Map.of("count", workflows.pendingCount(), "first", tasks, "recently_decided", workflows.decided(5, 0));
+        BaobabWorkflows.Count count = workflows.pendingCount();
+        // "more": there are more than were counted, so say "at least".
+        return Map.of("count", count.count(), "more", count.more(), "first", tasks, "recently_decided", workflows.decided(5, 0));
     }
 
     @Tool(description = "Take a workflow action on a record for the user, such as Approve, Reject or Return for "

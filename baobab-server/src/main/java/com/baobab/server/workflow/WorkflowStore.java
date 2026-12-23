@@ -156,14 +156,27 @@ class WorkflowStore {
         return pools.getList(WORKFLOW_STEP_POOL, filters, ListOrder.ascending(WorkflowStepPool.ENTERED_AT), limit, offset);
     }
 
+    /**
+     * Every decision on one step. A remembered group holds at most {@link WorkflowPeople#REMEMBERED} people and each
+     * decides once, so this cap is above any step's real count; it guards against a runaway, not a normal step.
+     */
     List<WorkflowAction> decisions(String step) {
         return actions.getList(WORKFLOW_ACTION, List.of(new FilterCriterion(WorkflowAction.STEP, SqlFilterOperator.EQ, step)),
-                ListOrder.ascending("acted_at"), 500, 0);
+                ListOrder.ascending("acted_at"), STEP_DECISIONS, 0);
+    }
+
+    static final int STEP_DECISIONS = WorkflowPeople.REMEMBERED * 3;
+
+    /** People who approved a level other than {@code state} in this revision of a record; one row per person. */
+    Set<String> approversOfOtherLevels(String documentType, String recordId, int revision, String state) {
+        return new java.util.LinkedHashSet<>(jdbc.queryForList("SELECT DISTINCT completed_by FROM " + db.table(WORKFLOW_ACTION)
+                + " WHERE tenant_id = ? AND reference_type = ? AND reference_id = ? AND revision = ? AND decision = 'approve' AND current_state <> ?"
+                + " AND completed_by IS NOT NULL", String.class, TenantContext.requireTenantId(), documentType, recordId, revision, state));
     }
 
     List<WorkflowAction> decisions(Collection<String> steps) {
         return steps.isEmpty() ? List.of() : actions.getList(WORKFLOW_ACTION,
-                List.of(new FilterCriterion(WorkflowAction.STEP, SqlFilterOperator.IN, List.copyOf(steps))), ListOrder.ascending("acted_at"), 5000, 0);
+                List.of(new FilterCriterion(WorkflowAction.STEP, SqlFilterOperator.IN, List.copyOf(steps))), ListOrder.ascending("acted_at"), 20_000, 0);
     }
 
     /** Decisions one person made, newest first. */

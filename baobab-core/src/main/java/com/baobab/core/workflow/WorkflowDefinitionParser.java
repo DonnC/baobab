@@ -268,6 +268,9 @@ public final class WorkflowDefinitionParser {
             Set<WorkflowDefinition.Decision> meanings = new HashSet<>();
             moves.forEach(move -> meanings.add(definition.decision(move, from)));
             if (meanings.size() > 1) problems.add("\"" + key + "\": its moves must all approve, all reject or all return");
+            // The reason is asked for before Baobab knows which of these moves applies, so they must agree.
+            if (moves.stream().map(WorkflowDefinition.Transition::reason).distinct().count() > 1)
+                problems.add("\"" + key + "\": its moves must all ask for a reason, or none of them");
         });
         for (WorkflowDefinition.State state : definition.states()) {
             String timed = state.overdue() == null ? null : state.overdue().action();

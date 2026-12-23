@@ -48,6 +48,9 @@ class WorkflowDeadlinesIntegrationTest {
 
     @Autowired private MockMvc mvc;
     @Autowired private WorkflowTimers timers;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean private WorkflowEngine engine;
+    /** When set, the next overdue handling fails once, as a failing hook or a stopped server would. */
+    private final java.util.concurrent.atomic.AtomicBoolean failNextOverdue = new java.util.concurrent.atomic.AtomicBoolean();
 
     private String suffix;
     private String purchaser;
@@ -101,6 +104,53 @@ class WorkflowDeadlinesIntegrationTest {
                 "baobab.workflow.escalated", "baobab.workflow.rejected"))
             as(get("/api/document/Notification").param("filters", "[[\"event\",\"=\",\"" + event + "\"],[\"reference_name\",\"=\",\"" + name + "\"]]"), ADMIN)
                     .andExpect(status().isOk()).andExpect(jsonPath("$.length()", org.hamcrest.Matchers.greaterThan(0)));
+    }
+
+    @Test
+    void aFailedOverdueIsTriedAgainOnTheNextRun() throws Exception {
+        org.mockito.Mockito.doAnswer(call -> {
+            if (failNextOverdue.getAndSet(false)) throw new IllegalStateException("A hook failed");
+            return call.callRealMethod();
+        }).when(engine).overdue(org.mockito.ArgumentMatchers.anyString());
+        String name = create("Chairs", 5000);
+        act(name, "Submit", null, maker).andExpect(jsonPath("$.state").value("Manager Approval"));
+        Instant start = Instant.now();
+
+        failNextOverdue.set(true);
+        run(start.plus(Duration.ofDays(2)).plusSeconds(60));
+        journey(name).andExpect(jsonPath("$.steps[0].decisions[*].decision", not(hasItem("overdue"))));
+        // The failed attempt left nothing behind, so the next run handles it, once.
+        run(start.plus(Duration.ofDays(2)).plusSeconds(120));
+        journey(name).andExpect(jsonPath("$.steps[0].decisions[?(@.decision == 'overdue')]", org.hamcrest.Matchers.hasSize(1)));
+    }
+
+    @Test
+    void aRequestKeyBelongsToOneRequestAndBulkSkipsWhatMovedOn() throws Exception {
+        String first = create("Lamps", 100);
+        String second = create("Rugs", 100);
+        as(post("/api/workflow/" + TYPE + "/" + first + "/actions").header("Idempotency-Key", "k-" + suffix)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"action\": \"Submit\"}"), maker).andExpect(status().isOk());
+        // The same key again is a repeat: it reports the first result and does nothing more.
+        as(post("/api/workflow/" + TYPE + "/" + first + "/actions").header("Idempotency-Key", "k-" + suffix)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"action\": \"Submit\"}"), maker)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.message").value("Already done.")).andExpect(jsonPath("$.state").value("Manager Approval"));
+        // The same key for another record is refused, not reported as done.
+        as(post("/api/workflow/" + TYPE + "/" + second + "/actions").header("Idempotency-Key", "k-" + suffix)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"action\": \"Submit\"}"), maker).andExpect(status().is4xxClientError());
+
+        // Bulk: a record whose step is not the one the caller saw is skipped; Hold is never done in bulk.
+        java.util.List<String> seen = JsonPath.read(as(get("/api/workflow/pending").param("document", TYPE), manager).andReturn().getResponse().getContentAsString(),
+                "$[?(@.name == '" + first + "')].step");
+        String step = seen.getFirst();
+        as(post("/api/workflow/actions").contentType(MediaType.APPLICATION_JSON).content("{\"document_type\": \"" + TYPE
+                + "\", \"steps\": {\"" + first + "\": \"not-" + step + "\"}, \"action\": \"Approve\"}"), manager)
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].ok").value(false)).andExpect(jsonPath("$[0].message").value(org.hamcrest.Matchers.containsString("moved on")));
+        as(post("/api/workflow/actions").contentType(MediaType.APPLICATION_JSON).content("{\"document_type\": \"" + TYPE
+                + "\", \"steps\": {\"" + first + "\": \"" + step + "\"}, \"action\": \"Approve\"}"), manager)
+                .andExpect(jsonPath("$[0].ok").value(true));
+        as(post("/api/workflow/actions").contentType(MediaType.APPLICATION_JSON).content("{\"document_type\": \"" + TYPE
+                + "\", \"names\": [\"" + first + "\"], \"action\": \"Hold\", \"reason\": \"x\"}"), ADMIN).andExpect(status().is4xxClientError());
+        as(get("/api/workflow/pending/count"), manager).andExpect(jsonPath("$.more").value(false));
     }
 
     @Test

@@ -187,6 +187,9 @@ class WorkflowSetupIntegrationTest {
         as(post("/api/workflow/editor/compile").contentType(MediaType.APPLICATION_JSON).content(given), ADMIN)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.problems").isEmpty())
                 .andExpect(jsonPath("$.lines[?(@.action == 'Submit')].decision").value(org.hamcrest.Matchers.hasItem("move")));
+        // Trying unsaved tables walks them without saving anything.
+        as(post("/api/workflow/editor/try").contentType(MediaType.APPLICATION_JSON).content(tables.substring(0, tables.length() - 1) + ", \"values\": {}}"), ADMIN)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.steps[*].state", contains("Draft", "Review", "Approved")));
         // A broken table comes back as problems, not an error.
         String broken = tables.replace("\"to_step\": \"Approved\"", "\"to_step\": \"Nowhere\"");
         as(post("/api/workflow/editor/compile").contentType(MediaType.APPLICATION_JSON).content(broken), ADMIN)

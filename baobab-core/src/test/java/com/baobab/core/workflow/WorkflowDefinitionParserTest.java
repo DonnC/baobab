@@ -86,6 +86,13 @@ class WorkflowDefinitionParserTest {
     }
 
     @Test
+    void movesOfOneButtonMustAgreeOnAskingForAReason() {
+        String split = LOAN.replace("{\"from\": \"Credit Committee\", \"action\": \"Approve\", \"to\": \"Approved\"}",
+                "{\"from\": \"Credit Committee\", \"action\": \"Approve\", \"to\": \"Approved\", \"reason\": true}");
+        assertThatThrownBy(() -> WorkflowDefinitionParser.parse(json(split))).hasMessageContaining("must all ask for a reason, or none of them");
+    }
+
+    @Test
     void everyStateMustBeReachable() {
         String island = LOAN.replace("{\"name\": \"Approved\", \"kind\": \"final\"},",
                 "{\"name\": \"Approved\", \"kind\": \"final\"}, {\"name\": \"Island\", \"kind\": \"final\"},");

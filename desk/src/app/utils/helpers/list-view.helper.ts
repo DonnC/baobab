@@ -32,8 +32,13 @@ export const buildListColumns = (schema: BaobabResourceDefinition): ListViewColu
       fieldtype: field.fieldtype
     }));
 
+  // A random id (UUID) means nothing to a person: when other columns name the record, the id column is left out.
+  // Otherwise it is labelled ID if a field already shows as "Name".
+  const randomId = (schema.autoname ?? '').toUpperCase() === 'UUID' && dynamicColumns.length > 0;
+  const nameTaken = dynamicColumns.some(column => column.label?.trim().toLowerCase() === 'name');
+  const idColumns = randomId ? [] : DEFAULT_COLUMNS.map(column => nameTaken ? { ...column, label: 'ID' } : column);
   const seen = new Set<string>();
-  return [...DEFAULT_COLUMNS, ...dynamicColumns].filter(column => {
+  return [...idColumns, ...dynamicColumns].filter(column => {
     if (seen.has(column.key)) {
       return false;
     }

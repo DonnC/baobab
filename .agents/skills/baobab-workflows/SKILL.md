@@ -26,7 +26,8 @@ when_field/when_operator/when_value, after, help) compile into `definition` on e
 covers nesting, scopes, checks and rule conditions; switching to Guided decompiles or names what does not fit. A
 definition sent alone over REST keeps JSON mode. Max 100 rows per table. The form's dropdowns come from
 `GET /api/workflow/editor/options?document=` (document types you may set up, role names capped at 500, fields, app
-rules); **Try it** is `POST /api/workflow/editor/{name}/try` with field values. Assistant tools:
+rules); **Try it** is `POST /api/workflow/editor/try` (the `/compile` body plus `values`, unsaved tables) or
+`/editor/{name}/try` (saved); neither saves. Assistant tools:
 `workflowSetupOptions` (the same choices) and `workflowDraft` (creates or updates a Guided Draft from rows after the
 person confirms; returns the route and problems; never publishes).
 
@@ -50,15 +51,17 @@ person confirms; returns the route and problems; never publishes).
     { "name": "Draft", "kind": "draft", "editable_by": "maker" },
     { "name": "Credit Committee", "kind": "review", "due": "5d",
       "approvers": { "all_of": [ { "role": "Credit Committee", "need": 2 }, { "role": "Risk Officer" } ] } },
+    { "name": "Board", "kind": "review", "due": "5d", "approvers": { "role": "Board", "need": "51%" } },
     { "name": "Corrections", "kind": "corrections", "editable_by": "maker" },
     { "name": "Approved", "kind": "final" }, { "name": "Rejected", "kind": "final" } ],
   "transitions": [
     { "from": "Draft", "action": "Submit", "to": "Credit Committee" },
     { "from": "Credit Committee", "action": "Approve", "to": "Board", "when": [["amount", ">", 1000000]] },
     { "from": "Credit Committee", "action": "Approve", "to": "Approved" },
-    { "from": "Credit Committee", "action": "Return for corrections", "to": "Corrections", "reason": true },
+    { "from": "Board", "action": "Approve", "to": "Approved" },
+    { "from": ["Credit Committee", "Board"], "action": "Return for corrections", "to": "Corrections", "reason": true },
     { "from": "Corrections", "action": "Resubmit", "to": "Credit Committee", "then": "restart" },
-    { "from": "Credit Committee", "action": "Reject", "to": "Rejected", "reason": true } ] }
+    { "from": ["Credit Committee", "Board"], "action": "Reject", "to": "Rejected", "reason": true } ] }
 ```
 
 - Kinds: `draft`, `review`, `corrections`, `final`. The first state is a draft.
@@ -69,7 +72,8 @@ person confirms; returns the route and problems; never publishes).
 - Deadlines, review states with `due` only: `remind_before` (`"4h"`) and `on_overdue` `{notify: [leaf], escalate_to:
   leaf, action: "<move>"}`. Escalation lets that pool decide alone as well; `action` may return or reject, never
   approve, and is recorded as `system`. `WorkflowTimers` sweeps every 5 minutes (`baobab.workflow.timer-cron`), 200
-  steps per kind per workspace, claiming each with a conditional update; held steps wait.
+  steps per kind per workspace, claiming each with a conditional update in the same transaction as the work, so a
+  failure undoes the claim and the next run retries; held steps wait.
 - Several transitions may share an action; the first matching `when` wins and the last has no `when`.
 - Returns: `then: "back_to_returner"` (question, comes straight back unless a material field changed) or
   `then: "restart"` (walk every level again).
@@ -116,8 +120,11 @@ would approve X". Name people only when the reader may see them.
 
 ## Limits
 
-One workflow per document type; records made before it was added stay outside it. My approvals scans at most 500
-waiting steps per request. `"all"` and shares refuse roles above 1,000 members. Deadlines may fire up to 5 minutes late. A delegate covers at most
+One workflow per document type; records made before it was added stay outside it. My approvals reads open steps 200 at
+a time until the page is full, at most 5,000 per request; `pendingCount()` is `Count(count, more)`, counting to 500.
+`actMany` takes name → step seen (`Task.step`) and skips records that moved on; Hold/Release/Reassign are refused in
+bulk. An `Idempotency-Key` reused for another record or action is refused. Moves sharing a button must agree on
+`reason`; `then: "back_to_returner"` only works on a return (a warning says so elsewhere). `"all"` and shares refuse roles above 1,000 members. Deadlines may fire up to 5 minutes late. A delegate covers at most
 20 people; 500 active delegations per workspace.
 
 Row dialogs of the guided tables group their settings: Steps (main; Approval for review steps; Time limit, folded),

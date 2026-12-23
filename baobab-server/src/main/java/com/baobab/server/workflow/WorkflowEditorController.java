@@ -112,6 +112,27 @@ class WorkflowEditorController {
                 request.moves(), request.definition());
     }
 
+    record TryRequest(String workflow_name, String document_type, String description, Object steps, Object approvers, Object moves,
+            tools.jackson.databind.JsonNode definition, Map<String, Object> values) {}
+
+    /**
+     * The path a record with these values would take through unsaved tables (or a given definition), so trying a
+     * change never saves it.
+     */
+    @PostMapping("/try")
+    BaobabWorkflows.Route tryUnsaved(@RequestBody TryRequest request) {
+        if (!security.hasDocumentPermission(BaobabConstants.Resources.WORKFLOW, "read"))
+            throw new BaobabPermissionDeniedException("You may not set up workflows.");
+        if (request.document_type() == null || !security.hasDocumentPermission(request.document_type(), "read"))
+            throw new BaobabPermissionDeniedException("You may not read " + request.document_type() + ".");
+        WorkflowSetup.Compiled compiled = setup.compile(request.workflow_name(), request.document_type(), request.description(), request.steps(),
+                request.approvers(), request.moves(), request.definition());
+        if (compiled.definition() == null || !compiled.problems().isEmpty())
+            throw new BaobabValidationException("Fix these first: " + String.join("; ", compiled.problems()) + ".");
+        WorkflowDefinition definition = catalog.parse(compiled.definition().toString());
+        return queries.preview(definition, definition.document(), request.values() == null ? Map.of() : request.values());
+    }
+
     /** The path a record with these values would take through this saved workflow, draft or not. */
     @PostMapping("/{name}/try")
     BaobabWorkflows.Route tryIt(@PathVariable String name, @RequestBody(required = false) Map<String, Object> values) {

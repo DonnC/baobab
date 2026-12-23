@@ -39,7 +39,21 @@ public class WorkflowForm {
         settings.put("track_views", true);
         ArrayNode sections = firstSections(copy);
         if (sections != null) sections.insert(0, section(copy, stateField.get()));
+        saveNotSubmit(copy);
         return copy;
+    }
+
+    /**
+     * The form's own button only saves; the workflow's Submit sends the request on. So a form still showing the default
+     * "Submit" label says "Save", and nobody sees two Submit buttons. A label the designer chose is kept.
+     */
+    private static void saveNotSubmit(ObjectNode form) {
+        JsonNode actions = form.get("actions");
+        ObjectNode all = actions instanceof ObjectNode node ? node : form.putObject("actions");
+        JsonNode submit = all.get("submit");
+        ObjectNode button = submit instanceof ObjectNode node ? node : all.putObject("submit");
+        String label = button.path("label").asString("");
+        if (label.isBlank() || label.equalsIgnoreCase("Submit")) button.put("label", "Save");
     }
 
     /** A design as saved: without the Approval section or the state field, which the workflow supplies. */

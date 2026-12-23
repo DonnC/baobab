@@ -65,6 +65,10 @@ const TONES: Record<string, Tone> = {
                   @if (now.since) { <span [title]="(now.since | date: 'medium') ?? ''">{{ waited(now.since) }}</span> }
                   @if (now.due) { · <span [class.text-destructive]="overdue(now.due)">due {{ now.due | date: 'd MMM' }}</span> }
                 </p>
+                @if (overlapping(now)) {
+                  <p class="mt-1.5 text-xs text-foreground">Each group shows enough approvals, but one person counts only once even when
+                    they belong to more than one group. Another person still has to approve.</p>
+                }
                 @if (now.why) { <p class="mt-1.5 text-xs text-foreground">{{ now.why }}</p> }
                 @if (now.on_behalf_of) { <p class="mt-1.5 text-xs text-foreground">You decide for {{ now.on_behalf_of }}; it counts as their decision.</p> }
               </div>
@@ -148,6 +152,11 @@ export class WorkflowJourneyComponent {
   protected waitingFor(status: WorkflowStatus): string {
     if (!status.needed.length) return 'the next step';
     return status.needed.map(need => need.who).join(' and ');
+  }
+
+  /** Every group shows enough approvals, yet the step still waits: someone counted in two groups counts once. */
+  protected overlapping(status: WorkflowStatus): boolean {
+    return status.needed.length > 1 && status.needed.every(need => need.done >= need.need) && !status.outcome && status.status !== 'Done';
   }
 
   protected waited(since: string): string {

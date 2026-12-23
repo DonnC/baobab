@@ -17,7 +17,7 @@
         class="truncate text-xs text-muted-foreground transition-colors hover:text-foreground">{{
         viewModel.resourceLabel }}</a>
       <bb-icon name="chevron-right" [size]="12" class="text-muted-foreground opacity-50"></bb-icon>
-      <span class="truncate text-xs font-semibold text-foreground">{{ $any(viewModel.record?.['name']) ?? viewModel.documentName ?? ('New ' +
+      <span class="truncate text-xs font-semibold text-foreground">{{ ($any(viewModel.record) | recordTitle: viewModel.extractedContract) ?? viewModel.documentName ?? ('New ' +
         viewModel.resourceLabel) }}</span>
       }
     </nav>

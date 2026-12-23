@@ -33,7 +33,8 @@ class WorkflowController {
     /** {@code to}: the person, by email, a Reassign gives the step to. */
     record ActRequest(String action, String reason, String expected_step, String to) {}
 
-    record BulkRequest(String document_type, List<String> names, String action, String reason) {}
+    /** {@code steps} maps each name to the step the caller saw (from /pending); {@code names} alone acts on whatever step is current. */
+    record BulkRequest(String document_type, List<String> names, Map<String, String> steps, String action, String reason) {}
 
     /** Where the record is and the actions the caller may take; 204 when it has no workflow. */
     @GetMapping("/{documentType}/{name}")
@@ -69,14 +70,16 @@ class WorkflowController {
     }
 
     @GetMapping("/pending/count")
-    Map<String, Long> pendingCount() {
-        return Map.of("count", workflows.pendingCount());
+    BaobabWorkflows.Count pendingCount() {
+        return workflows.pendingCount();
     }
 
     @PostMapping("/actions")
     List<BaobabWorkflows.Result> actMany(@RequestBody BulkRequest request, @RequestHeader(value = "Idempotency-Key", required = false) String key) {
-        return workflows.actMany(request.document_type(), request.names() == null ? List.of() : request.names(), request.action(),
-                new BaobabWorkflows.Act(request.reason(), null, key));
+        Map<String, String> each = new java.util.LinkedHashMap<>();
+        if (request.names() != null) request.names().forEach(name -> each.put(name, null));
+        if (request.steps() != null) each.putAll(request.steps());
+        return workflows.actMany(request.document_type(), each, request.action(), new BaobabWorkflows.Act(request.reason(), null, key));
     }
 
     /** The published workflow of a document type, for anyone who may read the document. */

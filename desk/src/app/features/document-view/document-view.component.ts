@@ -6,7 +6,6 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { BehaviorSubject, catchError, combineLatest, firstValueFrom, forkJoin, map, of, switchMap } from 'rxjs';
 import { DocumentDefinition, VfFormContext, VfRendererButtonEvent, VfRendererChangeEvent, copyRecord, copyableValues } from 'vant-flow';
 import { BbBrokenPart, BbDatetime, BbEmptyState, BbIcon, BbMenu, BbOverlay, BbStatusBadge, MenuChoice } from '@baobab/ui-angular';
-
 import { BaobabDocumentAction, BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import {
   RECORD_CONFLICT_MESSAGE,
@@ -66,6 +65,7 @@ import { ClientScriptStudioComponent } from './client-script-studio.component';
 import { DocumentDraftStateService } from './document-draft-state.service';
 import { DocumentViewFacade } from './document-view.facade';
 import { SchemaNoticeComponent } from './schema-notice.component';
+import { RecordTitlePipe } from '../../shared/pipes/record-title.pipe';
 import { VantWrapperComponent } from './vant-wrapper/vant-wrapper.component';
 import { ShellStateService } from '../shell/shell-state.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
@@ -87,7 +87,7 @@ import { WorkflowApprovalPanelComponent } from '../workflow/workflow-approval-pa
 @Component({
   selector: 'app-document-view',
   host: { class: 'flex min-h-0 flex-1 overflow-hidden' },
-  imports: [WorkflowApprovalPanelComponent, 
+  imports: [WorkflowApprovalPanelComponent, RecordTitlePipe,
     BbBrokenPart,
     BbMenu,
     FormField,

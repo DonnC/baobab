@@ -124,11 +124,16 @@ class WorkflowPeople {
                 Object.class, tenant(), roleName);
         if (ids.isEmpty()) return Set.of();
         Object roleId = ids.getFirst();
-        List<String> emails = jdbc.queryForList("SELECT email FROM " + db.table(BaobabConstants.Resources.USER) + " WHERE tenant_id = ?"
+        List<String> emails = new ArrayList<>();
+        jdbc.query("SELECT email FROM " + db.table(BaobabConstants.Resources.USER) + " WHERE tenant_id = ?"
                         + " AND (enabled IS NULL OR enabled = TRUE) AND (status IS NULL OR status <> 'Disabled')"
                         + " AND (primary_role = ? OR id IN (SELECT parent_id FROM " + db.table(BaobabConstants.Resources.USER_ROLE_ASSIGNMENT)
                         + " WHERE role = ? AND parenttype = 'User')) ORDER BY email",
-                String.class, tenant(), roleId, roleId);
+                (org.springframework.jdbc.core.ResultSetExtractor<Void>) rows -> {
+                    // Reads one past the limit at most, so a role of 100,000 people costs 1,001 rows, not 100,000.
+                    while (emails.size() <= REMEMBERED && rows.next()) emails.add(rows.getString(1));
+                    return null;
+                }, tenant(), roleId, roleId);
         if (emails.size() > REMEMBERED) return null;
         Set<String> people = new LinkedHashSet<>();
         emails.forEach(email -> people.add(normal(email)));

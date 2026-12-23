@@ -11,6 +11,7 @@ import { WorkflowDone, WorkflowService, WorkflowTask } from './workflow.service'
 
 const PAGE_SIZE = 50;
 const RECENT = 5;
+const MAX_BULK = 100;
 
 /**
  * Records waiting for the signed-in user's decision, oldest first, with approve-many for one document type; below them
@@ -28,7 +29,11 @@ const RECENT = 5;
             <h1 class="flex-1 text-xl font-semibold tracking-tight text-foreground">Your decisions</h1>
             <a [routerLink]="[]" class="text-xs text-primary hover:underline">Back to My approvals</a>
           </div>
-          <ng-container *ngTemplateOutlet="decidedList; context: { $implicit: history() }" />
+          @if (historyFailed()) {
+            <p class="mb-3 text-xs text-destructive">Your decisions could not be loaded. <button type="button" class="underline" (click)="loadHistory()">Try again</button></p>
+          } @else {
+            <ng-container *ngTemplateOutlet="decidedList; context: { $implicit: history() }" />
+          }
           @if (historyMore()) {
             <button type="button" (click)="loadHistory()" [disabled]="busy()" class="bb-btn mt-4">Show more</button>
           }
@@ -41,12 +46,21 @@ const RECENT = 5;
             <input type="checkbox" [checked]="overdueOnly()" (change)="toggleOverdue()"> Overdue only
           </label>
           @if (selected().size) {
-            <button type="button" class="bb-btn bb-btn-primary" [disabled]="busy()" (click)="approveSelected()"
-              [title]="sameType() ? 'Approve every selected record' : 'Select records of one document type to approve them together'">
-              Approve {{ selected().size }}</button>
+            <button type="button" class="bb-btn bb-btn-primary" [disabled]="busy() || !bulkAction()" (click)="approveSelected()"
+              [title]="bulkAction() ? 'Press ' + bulkAction() + ' on every selected request' : 'Select requests of one document type with the same approve button'">
+              {{ bulkAction() ?? 'Approve' }} {{ selected().size }}</button>
           }
         </div>
-        @if (tasks(); as list) {
+        @if (failed() && !tasks()?.length) {
+          <div class="rounded-lg border border-border bg-card px-4 py-6 text-center">
+            <p class="text-sm font-medium text-foreground">Your approvals could not be loaded</p>
+            <p class="mt-1 text-xs text-muted-foreground">This does not mean nothing is waiting. Try again in a moment.</p>
+            <button type="button" class="bb-btn mt-3" [disabled]="busy()" (click)="retry()">Try again</button>
+          </div>
+        } @else if (tasks(); as list) {
+          @if (failed()) {
+            <p class="mb-3 text-xs text-destructive">The list may be out of date: it could not be refreshed. <button type="button" class="underline" (click)="retry()">Try again</button></p>
+          }
           @if (list.length) {
             <ul class="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
               @for (task of list; track task.document_type + task.name) {
@@ -116,11 +130,20 @@ export class MyApprovalsComponent {
   protected readonly overdueOnly = signal(false);
   protected readonly more = signal(false);
   protected readonly busy = signal(false);
-  protected readonly sameType = computed(() => new Set([...this.selected()].map(key => key.split('\u0000')[0])).size === 1);
+  protected readonly failed = signal(false);
+  /** The approve button every selected request shares, or null when they differ in type or button. */
+  protected readonly bulkAction = computed(() => {
+    const chosen = (this.tasks() ?? []).filter(task => this.selected().has(this.key(task)));
+    if (!chosen.length || new Set(chosen.map(task => task.document_type)).size !== 1) return null;
+    const buttons = new Set(chosen.map(task => task.approve));
+    const only = [...buttons][0];
+    return buttons.size === 1 && only ? only : null;
+  });
   protected readonly view = toSignal(inject(ActivatedRoute).queryParamMap.pipe(map(params => params.get('view'))), { initialValue: null });
   protected readonly recent = signal<WorkflowDone[] | null>(null);
   protected readonly history = signal<WorkflowDone[] | null>(null);
   protected readonly historyMore = signal(false);
+  protected readonly historyFailed = signal(false);
   private offset = 0;
   private historyOffset = 0;
 
@@ -138,9 +161,10 @@ export class MyApprovalsComponent {
         this.historyOffset += PAGE_SIZE;
         this.history.update(list => [...(list ?? []), ...rows]);
         this.historyMore.set(rows.length === PAGE_SIZE);
+        this.historyFailed.set(false);
         this.busy.set(false);
       },
-      error: () => { this.history.update(list => list ?? []); this.busy.set(false); }
+      error: () => { this.historyFailed.set(true); this.busy.set(false); }
     });
   }
 
@@ -149,7 +173,11 @@ export class MyApprovalsComponent {
   protected toggle(task: WorkflowTask): void {
     const next = new Set(this.selected());
     const key = this.key(task);
-    if (next.has(key)) next.delete(key); else next.add(key);
+    if (next.has(key)) next.delete(key);
+    else if (next.size >= MAX_BULK) {
+      this.overlay.showInfo('Approve many', `Choose at most ${MAX_BULK} requests at a time.`);
+      return;
+    } else next.add(key);
     this.selected.set(next);
   }
 
@@ -165,30 +193,37 @@ export class MyApprovalsComponent {
         this.offset += PAGE_SIZE;
         this.tasks.update(list => [...(list ?? []), ...page]);
         this.more.set(page.length === PAGE_SIZE);
+        this.failed.set(false);
         this.busy.set(false);
       },
-      error: () => { this.tasks.update(list => list ?? []); this.busy.set(false); }
+      // Keeps what was shown and says it may be stale; never turns a failure into "nothing waiting".
+      error: () => { this.failed.set(true); this.busy.set(false); }
     });
   }
 
+  protected retry(): void {
+    this.reset();
+  }
+
   protected async approveSelected(): Promise<void> {
-    if (!this.sameType()) {
-      this.overlay.showInfo('Approve many', 'Select records of one document type to approve them together.');
+    const action = this.bulkAction();
+    if (!action) {
+      this.overlay.showInfo('Approve many', 'Select requests of one document type with the same approve button.');
       return;
     }
-    const keys = [...this.selected()];
-    const type = keys[0].split('\u0000')[0];
-    const names = keys.map(key => key.split('\u0000')[1]);
-    if (!await firstValueFrom(this.overlay.confirm(`Approve ${names.length} ${type} record(s)?`, 'Approve many'))) return;
+    const chosen = (this.tasks() ?? []).filter(task => this.selected().has(this.key(task)));
+    const type = chosen[0].document_type;
+    if (!await firstValueFrom(this.overlay.confirm(`${action} ${chosen.length} ${type} request(s)?`, action))) return;
     this.busy.set(true);
-    const results = await firstValueFrom(this.workflows.actMany(type, names, 'Approve', null)).catch(() => null);
+    const steps = Object.fromEntries(chosen.map(task => [task.name, task.step]));
+    const results = await firstValueFrom(this.workflows.actMany(type, steps, action, null)).catch(() => null);
     this.busy.set(false);
     if (!results) return;
     const skipped = results.filter(result => !result.ok);
     const done = results.length - skipped.length;
-    this.overlay.showInfo('Approve many', skipped.length
-      ? `${done} approved, ${skipped.length} skipped: ${skipped.map(result => `${result.name} (${result.message ?? result.error})`).join('; ')}`
-      : `${done} approved.`);
+    this.overlay.showInfo(action, skipped.length
+      ? `${done} done, ${skipped.length} skipped: ${skipped.map(result => `${result.name} (${result.message ?? result.error})`).join('; ')}`
+      : `${done} done.`);
     this.reset();
     this.workflows.refreshCount();
   }

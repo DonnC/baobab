@@ -35,7 +35,7 @@ const AFTER = ['Back to whoever returned it', 'Start approval again'];
   selector: 'app-workflow-builder',
   imports: [FFlowModule, BbIcon, RouterLink, ResizablePanelDirective, NgTemplateOutlet, WorkflowCanvasTheme],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[class.wb-read-only]': 'readOnly()', '(document:keydown)': 'keys($event)', '(document:click)': 'menuFor.set(null)' },
+  host: { '[class.wb-read-only]': 'readOnly()', '(document:keydown)': 'keys($event)', '(window:beforeunload)': 'beforeUnload($event)', '(document:click)': 'menuFor.set(null)' },
   // The canvas draws outside Angular's view styles, so its theme is global, loaded only with this page.
   encapsulation: ViewEncapsulation.None,
   templateUrl: './workflow-builder.component.html',
@@ -62,7 +62,9 @@ export class WorkflowBuilderComponent {
   protected readonly tables = signal<Tables>({ steps: [], approvers: [], moves: [] });
   protected readonly compiled = signal<Compiled | null>(null);
   private readonly lastGood = signal<Compiled | null>(null);
-  protected readonly dirty = signal(false);
+  /** What was last loaded or saved, to tell unsaved changes from an undo back to the saved state. */
+  private readonly saved = signal('');
+  protected readonly dirty = computed(() => !this.readOnly() && this.record() !== null && this.saved() !== this.snapshot());
   protected readonly saving = signal(false);
   protected readonly selected = signal<string | null>(null);
   /** The line picked on the canvas: one button from one step to another. */
@@ -178,7 +180,22 @@ export class WorkflowBuilderComponent {
       approvers: cleanRows<ApproverRow>(record['approvers'], APPROVER_KEYS),
       moves: cleanRows<MoveRow>(record['moves'], MOVE_KEYS)
     });
-    this.dirty.set(false);
+    this.saved.set(this.snapshot());
+  }
+
+  /** The tables and layout as one comparable value. */
+  private snapshot(): string {
+    return JSON.stringify([this.tables(), this.positions(), this.bends()]);
+  }
+
+  /** Asks before leaving with unsaved changes; used by the route and the browser's own warning. */
+  async canLeave(): Promise<boolean> {
+    if (!this.dirty()) return true;
+    return firstValueFrom(this.overlay.confirm('Leave without saving? Your changes to this workflow will be lost.', 'Unsaved changes'));
+  }
+
+  protected beforeUnload(event: BeforeUnloadEvent): void {
+    if (this.dirty()) event.preventDefault();
   }
 
   private compile(tables: Tables) {
@@ -199,7 +216,6 @@ export class WorkflowBuilderComponent {
     if (this.readOnly()) return;
     this.remember();
     this.tables.update(change);
-    this.dirty.set(true);
     this.path.set(new Set());
   }
 
@@ -240,7 +256,6 @@ export class WorkflowBuilderComponent {
     this.tables.set(state.tables);
     this.positions.set(state.positions);
     this.bends.set(state.bends);
-    this.dirty.set(this.undoStack().length > 0);
     this.selectedLine.set(null);
     if (this.selected() && !state.tables.steps.some(step => step.step_name === this.selected())) this.selected.set(null);
   }
@@ -279,7 +294,6 @@ export class WorkflowBuilderComponent {
     }
     if (!this.readOnly()) this.remember();
     this.positions.set(next);
-    if (!this.readOnly()) this.dirty.set(true);
   }
 
   /** Puts every step back where the builder would place it. */
@@ -287,7 +301,6 @@ export class WorkflowBuilderComponent {
     if (!this.readOnly()) this.remember();
     this.positions.set({});
     this.bends.set({});
-    if (!this.readOnly()) this.dirty.set(true);
     this.fit();
   }
 
@@ -361,7 +374,6 @@ export class WorkflowBuilderComponent {
       const at = toCanvas(flow, canvas, event.clientX, event.clientY);
       points = points.map((point, i) => i === index ? { x: Math.round(at.x), y: Math.round(at.y) } : point);
       this.bends.update(all => ({ ...all, [key]: { ...all[key], points } }));
-      this.dirty.set(true);
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
@@ -381,7 +393,6 @@ export class WorkflowBuilderComponent {
     if (!this.bends()[key]?.points?.length) return;
     this.remember();
     this.bends.update(all => ({ ...all, [key]: { ...all[key], points: [] } }));
-    this.dirty.set(true);
   }
 
   /** A line bent by dragging its middle: kept per button, saved on drafts. */
@@ -391,7 +402,6 @@ export class WorkflowBuilderComponent {
     this.remember();
     const key = lineKey(edge.fromStep, edge.action, edge.toStep);
     this.bends.update(all => ({ ...all, [key]: { ...all[key], points: event.waypoints.map(point => ({ x: Math.round(point.x), y: Math.round(point.y) })) } }));
-    this.dirty.set(true);
   }
 
   /**
@@ -411,7 +421,6 @@ export class WorkflowBuilderComponent {
     if (same) {
       this.remember();
       this.bends.update(all => ({ ...all, [key]: { ...all[key], [target ? 'target' : 'source']: sideOf(next) } }));
-      this.dirty.set(true);
       return;
     }
     this.edit(tables => ({ ...tables, moves: tables.moves.flatMap(move => {
@@ -519,13 +528,17 @@ export class WorkflowBuilderComponent {
     this.tryValues.update(values => ({ ...(values ?? {}), [name]: value }));
   }
 
-  /** Walks the saved workflow with the given values and lights the path; saves unsaved changes first. */
+  /** Walks the workflow as it is on screen, saved or not, with the given values and lights the path. Saves nothing. */
   protected async runTry(): Promise<void> {
-    if (this.dirty() && !(await this.save())) return;
     const values = Object.fromEntries(Object.entries(this.tryValues() ?? {}).filter(([, value]) => value !== '')
-      .map(([key, value]) => [key, Number.isNaN(Number(value)) ? value : Number(value)]));
+      .map(([key, value]) => [key, typed(this.options()?.fields.find(field => field.fieldname === key)?.fieldtype, value)]));
+    const record = this.record()!;
+    const given = this.readOnly() ? parseJson(record['definition']) : null;
     try {
-      const route = await firstValueFrom(this.http.post<Route>(`/api/workflow/editor/${encodeURIComponent(this.name)}/try`, values));
+      const route = await firstValueFrom(this.http.post<Route>('/api/workflow/editor/try', {
+        workflow_name: record['workflow_name'], document_type: record['document_type'], description: record['description'],
+        ...(given ? { definition: given } : this.tables()), values
+      }));
       this.path.set(new Set(route.steps.map(step => step.state)));
       this.tryValues.set(null);
     } catch {
@@ -552,6 +565,14 @@ export class WorkflowBuilderComponent {
   protected value(event: Event): string {
     return (event.target as HTMLInputElement).value;
   }
+}
+
+/** A Try it value as its field's type: numbers stay numbers, a code like 007 stays text, a tick is 1 or 0. */
+export function typed(fieldtype: string | undefined, value: string): unknown {
+  const type = (fieldtype ?? '').toLowerCase();
+  if (['int', 'float', 'currency', 'percent'].includes(type) && value.trim() !== '' && !Number.isNaN(Number(value))) return Number(value);
+  if (type === 'check' || type === 'checkbox') return ['1', 'true', 'yes'].includes(value.trim().toLowerCase()) ? 1 : 0;
+  return value;
 }
 
 /** The Layout field: { steps, lines } now; an older plain map of step places still reads. */

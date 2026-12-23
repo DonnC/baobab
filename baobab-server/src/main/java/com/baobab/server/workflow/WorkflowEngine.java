@@ -148,14 +148,18 @@ public class WorkflowEngine implements BaobabWorkflows {
     }
 
     @Override
-    public List<Result> actMany(String documentType, List<String> names, String action, Act act) {
-        if (names.size() > MAX_BULK)
+    public List<Result> actMany(String documentType, Map<String, String> expectedSteps, String action, Act act) {
+        if (expectedSteps.size() > MAX_BULK)
             throw new BaobabWorkflowException(BaobabWorkflowException.Reason.CHECK_FAILED, "Choose at most " + MAX_BULK + " records at a time.");
+        if (MANAGE.contains(action))
+            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.CHECK_FAILED, action + " is done one request at a time.");
         List<Result> results = new ArrayList<>();
-        for (String name : new LinkedHashSet<>(names)) {
+        for (Map.Entry<String, String> entry : expectedSteps.entrySet()) {
+            String name = entry.getKey();
             try {
-                Act each = act.key() == null ? act : act.key(act.key() + ":" + name);
-                results.add(Objects.requireNonNull(eachOnItsOwn.execute(status -> decide(documentType, name, action, new Act(each.reason(), null, each.key())))));
+                String key = act.key() == null ? null : act.key() + ":" + name;
+                Act each = new Act(act.reason(), entry.getValue(), key);
+                results.add(Objects.requireNonNull(eachOnItsOwn.execute(status -> decide(documentType, name, action, each))));
             } catch (BaobabException refused) {
                 results.add(new Result(documentType, name, action, false, false, "", refused.getErrorCode(), refused.getMessage()));
             }
@@ -168,7 +172,12 @@ public class WorkflowEngine implements BaobabWorkflows {
             Optional<WorkflowAction> done = store.byKey(act.key().trim());
             if (done.isPresent()) {
                 WorkflowAction first = done.get();
-                String state = store.instance(first.getReferenceType(), first.getReferenceId()).map(WorkflowInstance::getState).orElse("");
+                // The same key for another request is a mistake in the caller, not a repeat: refuse it rather than report success.
+                if (!first.getReferenceType().equals(documentType) || !Objects.equals(first.getReferenceName(), name) || !first.getAction().equals(action))
+                    throw new BaobabWorkflowException(BaobabWorkflowException.Reason.CHECK_FAILED,
+                            "This request key was already used for " + first.getAction() + " on " + first.getReferenceName() + ". Use a new key.");
+                // The result of the first request, not the record's state now.
+                String state = first.getNextState() != null ? first.getNextState() : first.getCurrentState();
                 return new Result(first.getReferenceType(), first.getReferenceName(), first.getAction(), true, first.getNextState() != null, state,
                         null, "Already done.");
             }
@@ -514,7 +523,7 @@ public class WorkflowEngine implements BaobabWorkflows {
     }
 
     @Override
-    public long pendingCount() {
+    public BaobabWorkflows.Count pendingCount() {
         return queries.pendingCount();
     }
 

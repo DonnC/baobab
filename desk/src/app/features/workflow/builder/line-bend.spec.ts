@@ -15,3 +15,13 @@ describe('line bending', () => {
     expect(nearBend(bends, { x: 60, y: 60 }, 12)).toBe(-1);
   });
 });
+
+import { typed } from './workflow-builder.component';
+
+describe('Try it values', () => {
+  it('keep their field type', () => {
+    expect(typed('currency', '75000')).toBe(75000);
+    expect(typed('data', '007')).toBe('007');
+    expect(typed('check', 'yes')).toBe(1);
+  });
+});

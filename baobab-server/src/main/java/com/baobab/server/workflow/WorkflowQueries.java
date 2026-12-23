@@ -37,7 +37,12 @@ import java.util.stream.Collectors;
 @Component
 class WorkflowQueries {
     /** Most candidate rows My approvals looks at for one page or count. */
-    static final int SCAN = 500;
+    /** Open-step rows read per round when looking for someone's work. */
+    static final int CHUNK = 200;
+    /** Most open-step rows one request reads; past it, the answer says there may be more. */
+    static final int SCAN = 5000;
+    /** The badge counts up to this many, then shows that there are more. */
+    static final int COUNT = 500;
     private static final int JOURNEY_PAGE = 50;
 
     private final WorkflowStore store;
@@ -102,7 +107,7 @@ class WorkflowQueries {
 
     List<BaobabWorkflows.Task> pending(BaobabWorkflows.Pending query) {
         int limit = Math.max(1, Math.min(100, query.limit()));
-        List<BaobabWorkflows.Task> tasks = eligible(query.documentType(), query.overdueOnly(), Math.max(0, query.offset()) + limit);
+        List<BaobabWorkflows.Task> tasks = eligible(query.documentType(), query.overdueOnly(), Math.max(0, query.offset()) + limit).tasks();
         return tasks.subList(Math.min(tasks.size(), Math.max(0, query.offset())), tasks.size());
     }
 
@@ -130,21 +135,42 @@ class WorkflowQueries {
         return done;
     }
 
-    long pendingCount() {
-        return eligible(null, false, SCAN).size();
+    BaobabWorkflows.Count pendingCount() {
+        Found found = eligible(null, false, COUNT);
+        return new BaobabWorkflows.Count(found.tasks().size(), found.more());
     }
 
-    /** Up to {@code wanted} tasks the person may act on now, oldest first. */
-    private List<BaobabWorkflows.Task> eligible(String documentType, boolean overdueOnly, int wanted) {
+    /** Tasks found, and whether there may be more than were looked at. */
+    private record Found(List<BaobabWorkflows.Task> tasks, boolean more) {}
+
+    /**
+     * Up to {@code wanted} tasks the person may act on now, oldest first. Reads the open steps of their groups a chunk
+     * at a time and keeps going until it has enough or has read {@link #SCAN} rows, so old steps they may no longer act
+     * on never hide newer ones.
+     */
+    private Found eligible(String documentType, boolean overdueOnly, int wanted) {
         Optional<WorkflowSteps.Me> me = steps.me();
-        if (me.isEmpty()) return List.of();
+        if (me.isEmpty()) return new Found(List.of(), false);
         List<String> keys = new ArrayList<>(people.poolKeys(me.get().email(), me.get().roles()));
         Map<String, java.util.Set<String>> roles = new java.util.HashMap<>();
         for (WorkflowDelegations.Active delegation : delegations.forDelegate(me.get().email(), documentType))
             for (String key : delegations.delegatorKeys(delegation, roles)) if (!keys.contains(key)) keys.add(key);
-        Map<String, WorkflowStepPool> candidates = new LinkedHashMap<>();
-        for (WorkflowStepPool pool : store.openPools(keys, documentType, overdueOnly, SCAN, 0)) candidates.putIfAbsent(pool.getStep(), pool);
-        if (candidates.isEmpty()) return List.of();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        List<BaobabWorkflows.Task> tasks = new ArrayList<>();
+        for (int offset = 0; offset < SCAN; offset += CHUNK) {
+            List<WorkflowStepPool> rows = store.openPools(keys, documentType, overdueOnly, CHUNK, offset);
+            Map<String, WorkflowStepPool> candidates = new LinkedHashMap<>();
+            for (WorkflowStepPool pool : rows) if (seen.add(pool.getStep())) candidates.put(pool.getStep(), pool);
+            tasks.addAll(actionable(candidates, me, wanted - tasks.size()));
+            if (tasks.size() >= wanted) return new Found(tasks, true);
+            if (rows.size() < CHUNK) return new Found(tasks, false);
+        }
+        return new Found(tasks, true);
+    }
+
+    /** Of these candidate steps, up to {@code wanted} the person may act on now; batched reads per document type. */
+    private List<BaobabWorkflows.Task> actionable(Map<String, WorkflowStepPool> candidates, Optional<WorkflowSteps.Me> me, int wanted) {
+        if (candidates.isEmpty() || wanted <= 0) return List.of();
 
         Map<String, WorkflowStep> stepsByName = index(store.steps(candidates.keySet()), WorkflowStep::getName);
         Map<String, WorkflowInstance> instances = index(store.instances(stepsByName.values().stream().map(WorkflowStep::getInstance).toList()),
@@ -173,9 +199,12 @@ class WorkflowQueries {
                 continue;
             }
             if (situation.actions().isEmpty()) continue;
+            WorkflowDefinition definition = catalog.version(instance.getWorkflow());
+            String approve = situation.actions().stream()
+                    .filter(action -> definition.decision(step.getState(), action) == WorkflowDefinition.Decision.APPROVE).findFirst().orElse(null);
             String title = RecordTitle.of(registry.getRequired(pool.getReferenceType()), documents.toDocumentMap(pool.getReferenceType(), record));
             tasks.add(new BaobabWorkflows.Task(pool.getReferenceType(), record.getName(), title, step.getState(), step.getRound(), step.getEnteredAt(),
-                    step.getDueAt(), step.getDueAt() != null && step.getDueAt().isBefore(now)));
+                    step.getDueAt(), step.getDueAt() != null && step.getDueAt().isBefore(now), step.getName(), approve));
             if (tasks.size() >= wanted) break;
         }
         return tasks;

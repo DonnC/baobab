@@ -11,7 +11,10 @@ export const DESK_HOME_ROUTES: Routes = [
 
 export const WORKFLOWS_HOME_ROUTES: Routes = [
   { path: '', providers: forms, loadComponent: () => import('../workflow/workflows-home.component').then(m => m.WorkflowsHomeComponent) },
-  { path: 'builder/:name', loadComponent: () => import('../workflow/builder/workflow-builder.component').then(m => m.WorkflowBuilderComponent) }
+  {
+    path: 'builder/:name', loadComponent: () => import('../workflow/builder/workflow-builder.component').then(m => m.WorkflowBuilderComponent),
+    canDeactivate: [(builder: { canLeave(): Promise<boolean> }) => builder.canLeave()]
+  }
 ];
 
 export const MODULE_HOME_ROUTES: Routes = [

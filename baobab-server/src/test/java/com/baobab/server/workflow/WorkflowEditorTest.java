@@ -131,4 +131,18 @@ class WorkflowEditorTest {
         WorkflowEditor.sortChoice(person, "who", "person", "who");
         assertThat(person.get("who_type")).isEqualTo("Person");
     }
+
+    @Test
+    void thenOnAButtonThatDoesNotSendBackIsFlagged() {
+        JsonNode definition = JsonMapper.builder().build().readTree("""
+                {"workflow": "W", "document": "D",
+                 "states": [{"name": "Draft", "kind": "draft"}, {"name": "Review", "kind": "review", "due": "1d", "approvers": {"role": "R"}},
+                            {"name": "Clarify", "kind": "corrections"}, {"name": "Done", "kind": "final"}],
+                 "transitions": [{"from": "Draft", "action": "Submit", "to": "Review"},
+                                 {"from": "Review", "action": "Approve", "to": "Done"},
+                                 {"from": "Review", "action": "Ask", "to": "Clarify", "reason": true},
+                                 {"from": "Clarify", "action": "Answer", "to": "Review", "then": "back_to_returner"}]}
+                """);
+        assertThat(WorkflowWords.warnings(definition)).anySatisfy(warning -> assertThat(warning.message()).contains("\"Then\" on Answer does nothing"));
+    }
 }
