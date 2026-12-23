@@ -33,6 +33,12 @@ work, and invent realistic details (amounts in USD and ZiG, branches such as Har
 - "Kuda is on leave for two weeks; Rudo decides for him."
 - "Find everything stuck before month end."
 
+Take them one at a time and finish each end to end (built, published, records run through it, judged) before starting
+the next; two finished requests are worth more than five half-built ones. A document can have only one published
+workflow: if the one you want already has one, disable it in Desk (Settings › Workflows) or use a document that has
+none, and say which you did. If no document fits a request, build a small one in Desk's form builder, as an
+administrator would, or pick another request.
+
 For each request, set it up in Desk the way you naturally would (Settings › Workflows, the guided tables, the visual
 builder, Try it), publish it, and run real records through it as the different people involved. Create your own test
 documents, roles and users when you need them. Then judge whether the business would get what it asked for.
@@ -51,7 +57,7 @@ documents, roles and users when you need them. Then judge whether the business w
 
 ## House rules
 - **Spend little.** Keep command output short: pipe through `tail`, `head` or `grep`; never print whole logs, files or
-  pages. Read each file once. Once something works, move on; do not re-check it. Stop after about 60 tool calls.
+  pages. Read each file once. Once something works, move on; do not re-check it. Stop after about 70 tool calls.
 - Never edit tracked files, commit, push, install software or touch anything outside this clone. Scratch work goes in
   `.baobab/persona-scratch/tinashe/`.
 - Log each real gap as you find it: append one line to `.baobab/issues.md` under `## New (from personas)` (create the
