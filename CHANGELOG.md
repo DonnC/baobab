@@ -4,6 +4,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Each row in **Files** has a **Share** button for that one file; for someone who may not share it, the panel says who can instead of showing an error.
+- In the workflow builder, hovering a line shows a band along it with small handles where it runs and turns, so it is clear the line can be dragged to bend it.
+
 ### Workflow setup reads plainly
 
 - Publishing a workflow when another is published for the same document offers to disable that one and publish

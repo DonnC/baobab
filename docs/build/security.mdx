@@ -519,7 +519,7 @@ A private file can be read by whoever may read the record it is attached to, wit
 
 One uploaded file can be shared to **Read** with a user or role, without its record. Anyone who reaches the file
 themselves may share it: its uploader, or someone who may read the record it is attached to. The **Share** button is on
-the file's form in Desk, and the same `POST /api/shares/File/{fileId}` works from code. The person it is shared with
+each row of **Files** and on the file's form in Desk; for someone who may not share the file, it says who can. The same `POST /api/shares/File/{fileId}` works from code. The person it is shared with
 reads the content at `/api/core/files/{fileId}/content`, and finds it under **Shared with me**, which opens the file. They
 cannot share it on, and the share gives nothing else: not the record, not its other files. Deleting the file ends its
 shares.

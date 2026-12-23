@@ -14,7 +14,7 @@ import { DESK_ROUTE, APP_ROUTE } from '../../../utils/constants/routes.const';
 import {
   APPROVER_KEYS, ApproverRow, CARD_WIDTH, Compiled, GraphEdge, GraphNode, MOVE_KEYS, MoveRow, Positions, STEP_KEYS, StepRow, Tables,
   addLine, cleanRows, deleteLine, deleteStep, insertStep, layout, renameStep, summary, Bends, lineKey, sideOf } from './workflow-graph';
-import { Point, bendIndex, nearBend, toCanvas, zoomOf } from './line-bend';
+import { Handle, Point, bendIndex, handlesOf, nearBend, toCanvas, zoomOf } from './line-bend';
 import { WorkflowCanvasTheme } from './workflow-canvas-theme.component';
 
 interface EditorOptions { roles: string[]; fields: { fieldname: string; label: string; fieldtype: string; options: string | null }[];
@@ -163,6 +163,9 @@ export class WorkflowBuilderComponent {
     void this.load();
     // Capturing, so a press on a line bends it before the canvas reads it as a pan.
     this.host.nativeElement.addEventListener('pointerdown', event => this.grabLine(event), { capture: true });
+    this.host.nativeElement.addEventListener('pointerover', event => this.hoverLine(event));
+    this.host.nativeElement.addEventListener('pointerout', event => this.leaveLine(event));
+    this.host.nativeElement.addEventListener('wheel', () => this.lineHandles.set([]), { passive: true });
     toObservable(this.tables).pipe(
       debounceTime(250),
       switchMap(tables => this.record() ? this.compile(tables) : of(null)),
@@ -355,6 +358,48 @@ export class WorkflowBuilderComponent {
    * Pressing a line and dragging bends it there: near a bend point it moves that point, elsewhere it adds one. A press
    * without a drag picks the line. Only drafts change; the ends keep their own handles for re-attaching.
    */
+  /** Handles drawn over the hovered line, in pixels from the top left of the canvas area. */
+  protected readonly lineHandles = signal<Handle[]>([]);
+  private hoveredLine: Element | null = null;
+
+  private hoverLine(event: PointerEvent): void {
+    if (this.readOnly()) return;
+    const line = (event.target as Element | null)?.closest?.('f-connection');
+    if (!line || line === this.hoveredLine) return;
+    this.hoveredLine = line;
+    this.drawHandles(line);
+  }
+
+  private leaveLine(event: PointerEvent): void {
+    if (!this.hoveredLine || this.dragging) return;
+    const into = event.relatedTarget as Node | null;
+    if (into && this.hoveredLine.contains(into)) return;
+    this.hoveredLine = null;
+    this.lineHandles.set([]);
+  }
+
+  private dragging = false;
+
+  /** Samples the drawn line and marks the middle of each straight run and each corner, so it reads as movable. */
+  private drawHandles(line: Element): void {
+    const path = line.querySelector<SVGPathElement>('path.f-connection-path');
+    const body = this.host.nativeElement.querySelector('.wb-body');
+    const matrix = path?.getScreenCTM();
+    if (!path || !body || !matrix) { this.lineHandles.set([]); return; }
+    const box = body.getBoundingClientRect();
+    const length = path.getTotalLength();
+    const samples: Point[] = [];
+    for (let at = 0; at <= length; at += 3) {
+      const point = path.getPointAtLength(at);
+      samples.push({ x: point.x * matrix.a + point.y * matrix.c + matrix.e - box.left, y: point.x * matrix.b + point.y * matrix.d + matrix.f - box.top });
+    }
+    // A handle never covers a button's name on a line.
+    const labels = [...this.host.nativeElement.querySelectorAll('.wb-line-label')].map(label => label.getBoundingClientRect());
+    const onLabel = (handle: Handle) => labels.some(r => handle.x + box.left >= r.left - 4 && handle.x + box.left <= r.right + 4
+      && handle.y + box.top >= r.top - 4 && handle.y + box.top <= r.bottom + 4);
+    this.lineHandles.set(handlesOf(samples, 24 * (matrix.a || 1)).filter(handle => !onLabel(handle)));
+  }
+
   private grabLine(down: PointerEvent): void {
     const target = down.target as Element | null;
     const hit = target?.closest?.('.f-connection-selection, .f-connection-path, .wb-line-label');
@@ -385,9 +430,13 @@ export class WorkflowBuilderComponent {
       const at = toCanvas(flow, canvas, event.clientX, event.clientY);
       points = points.map((point, i) => i === index ? { x: Math.round(at.x), y: Math.round(at.y) } : point);
       this.bends.update(all => ({ ...all, [key]: { ...all[key], points } }));
+      this.dragging = true;
+      requestAnimationFrame(() => this.drawHandles(element));
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
+      this.dragging = false;
+      requestAnimationFrame(() => this.hoveredLine === element ? this.drawHandles(element) : this.lineHandles.set([]));
       if (index >= 0) return;
       this.selected.set(null);
       this.selectedLine.set(edge);

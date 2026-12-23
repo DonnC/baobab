@@ -1,4 +1,4 @@
-import { bendIndex, nearBend } from './line-bend';
+import { bendIndex, handlesOf, nearBend } from './line-bend';
 
 describe('line bending', () => {
   it('adds a bend on the stretch of the line nearest the drag', () => {
@@ -23,5 +23,19 @@ describe('Try it values', () => {
     expect(typed('currency', '75000')).toBe(75000);
     expect(typed('data', '007')).toBe('007');
     expect(typed('check', 'yes')).toBe(1);
+  });
+});
+
+describe('handlesOf', () => {
+  it('marks the middle of each straight run and each turn', () => {
+    const samples = [] as { x: number; y: number }[];
+    for (let x = 0; x <= 100; x += 5) samples.push({ x, y: 0 });
+    for (let y = 5; y <= 60; y += 5) samples.push({ x: 100, y });
+    const handles = handlesOf(samples);
+    expect(handles).toEqual([
+      { x: 50, y: 0, corner: false },
+      { x: 100, y: 0, corner: true },
+      { x: 100, y: 30, corner: false }
+    ]);
   });
 });

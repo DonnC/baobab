@@ -24,6 +24,8 @@ export class RecordShareComponent {
   readonly name = input.required<string>();
   /** Nobody gives more than they have: without it, only Can view is offered. */
   readonly canEdit = input(false);
+  /** A small icon button with its name on hover, for rows such as the Files list. */
+  readonly iconOnly = input(false);
 
   private readonly sharing = inject(RecordSharingService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -38,6 +40,8 @@ export class RecordShareComponent {
   protected readonly choosing = signal(false);
   protected readonly chosen = signal<ShareRecipient | null>(null);
   protected readonly access = signal<ShareAccess>('Read');
+  /** Set when this person may not share the record, so the panel says so instead of offering a form. */
+  protected readonly denied = signal<string | null>(null);
   protected readonly endsOn = signal('');
   protected readonly busy = signal(false);
   protected readonly today = today();
@@ -68,6 +72,7 @@ export class RecordShareComponent {
   protected toggle(): void {
     if (this.open()) { this.close(); return; }
     this.open.set(true);
+    this.denied.set(null);
     this.load();
     setTimeout(() => this.search()?.nativeElement.focus());
   }
@@ -151,8 +156,15 @@ export class RecordShareComponent {
   private load(): void {
     const key = `${this.documentType()}:${this.name()}`;
     this.sharing.shares(this.documentType(), this.name()).subscribe({
-      next: shares => { if (this.open() && key === `${this.documentType()}:${this.name()}`) this.shares.set(shares); },
-      error: () => this.shares.set(null)
+      next: shares => { if (this.open() && key === `${this.documentType()}:${this.name()}`) { this.denied.set(null); this.shares.set(shares); } },
+      error: (failure: { status?: number }) => {
+        this.shares.set(null);
+        const file = this.documentType() === 'File';
+        this.denied.set(failure?.status === 403 || failure?.status === 404
+          ? (file ? 'Only the person who uploaded this file, or someone who can open the record it is attached to, can share it.'
+                  : 'You cannot share this record.')
+          : 'Sharing could not be loaded. Try again.');
+      }
     });
   }
 

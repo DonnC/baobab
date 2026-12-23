@@ -50,6 +50,13 @@
   }
 
   <div class="wb-body">
+    @if (lineHandles().length) {
+      <div class="wb-handles" aria-hidden="true">
+        @for (handle of lineHandles(); track $index) {
+          <span class="wb-handle" [class.wb-handle-corner]="handle.corner" [style.left.px]="handle.x" [style.top.px]="handle.y"></span>
+        }
+      </div>
+    }
     <div class="absolute bottom-3 left-3 z-10 flex gap-1">
       <button type="button" class="bb-btn bb-btn-icon" (click)="zoomIn()" title="Zoom in">+</button>
       <button type="button" class="bb-btn bb-btn-icon" (click)="zoomOut()" title="Zoom out">−</button>
