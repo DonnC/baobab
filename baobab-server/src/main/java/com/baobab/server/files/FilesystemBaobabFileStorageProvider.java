@@ -1,5 +1,6 @@
 package com.baobab.server.files;
 
+import com.baobab.core.files.BaobabFileStorageProvider;
 import com.baobab.core.exception.BaobabPersistenceException;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.config.BaobabFileStorageProperties;
@@ -31,7 +32,7 @@ public class FilesystemBaobabFileStorageProvider implements BaobabFileStoragePro
     }
 
     @Override
-    public BaobabStoredFile store(BaobabFileStorageRequest request) {
+    public StoredFile store(StorageRequest request) {
         try {
             String sanitizedFileName = sanitizeFileName(request.fileName());
             String normalizedFolder = normalizeFolderPath(request.folderPath());
@@ -46,13 +47,15 @@ public class FilesystemBaobabFileStorageProvider implements BaobabFileStoragePro
             Path targetPath = rootPath.resolve(relativePath).normalize();
             verifyInsideRoot(targetPath);
             Files.createDirectories(targetPath.getParent());
-            request.multipartFile().transferTo(targetPath);
-            return new BaobabStoredFile(
+            try (java.io.InputStream content = request.content().getInputStream()) {
+                Files.copy(content, targetPath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+            return new StoredFile(
                     key(),
                     relativePath.toString().replace('\\', '/'),
                     sanitizedFileName,
                     request.contentType(),
-                    request.multipartFile().getSize(),
+                    request.size(),
                     request.privateFile());
         } catch (IOException exception) {
             throw new BaobabPersistenceException("Failed to store uploaded file", exception);
@@ -67,6 +70,17 @@ public class FilesystemBaobabFileStorageProvider implements BaobabFileStoragePro
             throw new BaobabPersistenceException("Stored file does not exist: " + storagePath);
         }
         return new FileSystemResource(resolvedPath);
+    }
+
+    @Override
+    public void delete(String storagePath) {
+        Path resolvedPath = rootPath.resolve(storagePath).normalize();
+        verifyInsideRoot(resolvedPath);
+        try {
+            Files.deleteIfExists(resolvedPath);
+        } catch (IOException exception) {
+            throw new BaobabPersistenceException("Failed to delete stored file", exception);
+        }
     }
 
     private void verifyInsideRoot(Path targetPath) {

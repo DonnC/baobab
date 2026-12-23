@@ -37,7 +37,7 @@ public final class BaobabErrors {
     public static final ErrorCode WORKFLOW_MOVED = of(71, "WORKFLOW_MOVED", 409, "The request moved on since you opened it.", "Reload to see where it is now.");
     public static final ErrorCode WORKFLOW_REFUSED = of(72, "WORKFLOW_REFUSED", 422, "The workflow refused this action.", "Do what the message asks, then try again.");
     public static final ErrorCode WORKFLOW_LOCKED = of(73, "WORKFLOW_LOCKED", 422, "This field cannot change while the request is in review.", "Ask a reviewer to return it for corrections.");
-    public static final ErrorCode WORKFLOW_SETUP = of(74, "WORKFLOW_SETUP", 500, "The workflow is not set up correctly.", "Tell an administrator; the message names the problem.");
+    public static final ErrorCode WORKFLOW_SETUP = of(74, "WORKFLOW_SETUP", 409, "The workflow is not set up correctly.", "Tell an administrator; the message names the problem.");
 
     public static final ErrorCode UNEXPECTED = of(90, "UNEXPECTED", 500, "Something went wrong on the server.", "Try again. If it goes on, give support the code and the reference next to it.");
     public static final ErrorCode DATABASE = of(91, "DATABASE", 500, "The database refused or did not answer.", "Try again. If it goes on, give support the code and the reference next to it.");

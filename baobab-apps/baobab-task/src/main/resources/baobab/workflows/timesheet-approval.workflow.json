@@ -1,22 +1,27 @@
 {
   "workflow": "Timesheet Approval",
   "document": "Timesheet",
-  "description": "A project lead approves logged hours before they count.",
+  "description": "A project lead approves logged hours before they count; days over 10 hours go to overtime review.",
   "material_fields": ["hours", "log_date", "task"],
   "states": [
     { "name": "Draft", "kind": "draft", "editable_by": "maker", "help": "Log your hours, then Submit." },
     { "name": "Lead Approval", "kind": "review", "due": "3d", "approvers": { "role": "Project Lead" },
       "editable": ["notes"], "help": "A project lead checks the hours against the task." },
+    { "name": "Overtime Review", "kind": "review", "due": "1d", "approvers": { "role": "Project Lead" },
+      "editable": ["notes"], "help": "More than 10 hours in a day: a project lead confirms the overtime." },
     { "name": "Corrections", "kind": "corrections", "editable_by": "maker", "help": "Make the changes asked for, then Resubmit." },
     { "name": "Approved", "kind": "final", "outcome": "approved" },
     { "name": "Rejected", "kind": "final", "outcome": "rejected" }
   ],
   "transitions": [
-    { "from": "Draft", "action": "Submit", "to": "Lead Approval", "help": "Send the hours to a project lead." },
-    { "from": "Lead Approval", "action": "Approve", "to": "Approved" },
-    { "from": "Lead Approval", "action": "Return for corrections", "to": "Corrections", "reason": true,
+    { "from": "Draft", "action": "Submit", "to": "Overtime Review", "when": "task.overtime", "check": "task.hours_logged",
+      "help": "Send the hours for approval." },
+    { "from": "Draft", "action": "Submit", "to": "Lead Approval", "check": "task.hours_logged", "help": "Send the hours for approval." },
+    { "from": ["Lead Approval", "Overtime Review"], "action": "Approve", "to": "Approved" },
+    { "from": ["Lead Approval", "Overtime Review"], "action": "Return for corrections", "to": "Corrections", "reason": true,
       "help": "Goes back to whoever logged it. Their resubmission starts approval again." },
-    { "from": "Corrections", "action": "Resubmit", "to": "Lead Approval", "then": "restart" },
-    { "from": "Lead Approval", "action": "Reject", "to": "Rejected", "reason": true, "help": "Ends the request." }
+    { "from": "Corrections", "action": "Resubmit", "to": "Overtime Review", "when": "task.overtime", "check": "task.hours_logged", "then": "restart" },
+    { "from": "Corrections", "action": "Resubmit", "to": "Lead Approval", "check": "task.hours_logged", "then": "restart" },
+    { "from": ["Lead Approval", "Overtime Review"], "action": "Reject", "to": "Rejected", "reason": true, "help": "Ends the request." }
   ]
 }

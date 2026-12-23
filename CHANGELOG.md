@@ -45,6 +45,17 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   - deleting a draft removes its workflow, so it no longer crowds the Requests page;
   - the route preview needs read access to the document.
 
+- The Task app ships two example workflow rules in Java: a check that refuses Submit without sensible hours, and a
+  condition that sends days over 10 hours to Overtime Review.
+- A workflow set up wrongly, such as a role with nobody in it, answers 409 with a message that names the problem,
+  instead of a hidden server error. An app rule that throws is named in the message; its details stay in the log.
+- One uploaded file can be shared to read with a user or role, without its record, from its form in Desk or
+  `POST /api/shares/File/{fileId}`.
+- Files can be kept in any store: `BaobabFileStorageProvider` moved to `baobab-core` (`com.baobab.core.files`) with a
+  `delete`, `baobab.files.storage-provider` picks the store for new uploads, and a deleted file's content is removed
+  from its store. **Breaking for Java apps:** the provider's request and result types are now
+  `BaobabFileStorageProvider.StorageRequest` and `StoredFile`, and the request carries `size` and `content`.
+
 ### Security
 
 - Desk's pages carry a Content Security Policy (scripts only from Desk, no inline scripts, data only from this server,

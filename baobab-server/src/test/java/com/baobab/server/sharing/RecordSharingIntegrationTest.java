@@ -271,6 +271,30 @@ class RecordSharingIntegrationTest {
     }
 
     @Test
+    void oneFileIsSharedToReadWithoutItsRecord() throws Exception {
+        String guest = user("filer", role("Filer", "Task", "\"has_read\": false"));
+        Task secret = task("Secret");
+        String file = file("Task", secret.id);
+        as(get("/api/core/files/" + file + "/content"), guest).andExpect(status().isNotFound());
+        as(post("/api/shares/File/" + file).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recipientType\": \"User\", \"recipient\": \"" + guest + "\"}"), guest).andExpect(status().isNotFound());
+
+        // Someone who reads the file's record shares that one file, to read only.
+        as(get("/api/shares/File/" + file + "/access"), ADMIN).andExpect(jsonPath("$.share").value(true)).andExpect(jsonPath("$.write").value(false));
+        as(post("/api/shares/File/" + file).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recipientType\": \"User\", \"recipient\": \"" + guest + "\", \"access\": \"Edit\"}"), ADMIN)
+                .andExpect(status().isBadRequest());
+        as(post("/api/shares/File/" + file).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recipientType\": \"User\", \"recipient\": \"" + guest + "\"}"), ADMIN).andExpect(status().isOk());
+
+        as(get("/api/core/files/" + file + "/content"), guest).andExpect(status().isOk());
+        as(get("/api/document/Task/" + secret.name), guest).andExpect(status().isForbidden());
+        as(get("/api/shares"), guest).andExpect(jsonPath("$[*].name", hasItem(file)));
+        // The person it was shared with cannot pass it on.
+        as(get("/api/shares/File/" + file + "/access"), guest).andExpect(jsonPath("$.share").value(false));
+    }
+
+    @Test
     void appCodeSeesTheSameRecordsAndSharesGoWithTheirRecordOrRecipient() throws Exception {
         String guest = user("guest", role("Guest")), leaver = user("leaver", role("Leaver"));
         Task shared = task("Shared"), other = task("Other");

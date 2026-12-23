@@ -53,6 +53,17 @@ public class WorkflowEngine implements BaobabWorkflows {
     private static final int MAX_REASON = 2000;
 
     /** Set while the engine itself writes a record, so the save guard lets the state field change. */
+    private static final org.slf4j.Logger failures = org.slf4j.LoggerFactory.getLogger(WorkflowEngine.class);
+
+    /**
+     * The message for an app rule that threw: what failed, in words a person may see. The exception itself, which may
+     * hold internal details, goes to the server log only.
+     */
+    static String failed(RuntimeException failure, String what) {
+        failures.warn("{}", what, failure);
+        return what + " Tell an administrator; the server log has the details.";
+    }
+
     /** The one record the engine is writing its state into, as "type:id"; the guard lets only that save through. */
     static final ThreadLocal<String> WRITING = new ThreadLocal<>();
 
@@ -328,7 +339,7 @@ public class WorkflowEngine implements BaobabWorkflows {
                     if (catalog.condition(move.whenRule()).orElseThrow().test(record)) return move;
                 } catch (RuntimeException failure) {
                     throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP,
-                            "The condition \"" + move.whenRule() + "\" failed, so nothing moved: " + failure.getMessage(), List.of(), failure);
+                            failed(failure, "The condition \"" + move.whenRule() + "\" failed, so nothing moved."), List.of(), failure);
                 }
             } else if (BaobabConditions.matches(move.when(), record)) {
                 return move;

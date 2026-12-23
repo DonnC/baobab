@@ -232,6 +232,8 @@ All scopes must hold. For "sent by or received by my branch", return one `Filter
 
 `POST /api/shares/{type}/{name}` with `recipientType` (`User` or `Role`), `recipient`, `access` (`Read` or `Edit`) and optional `expiresAt`. The caller's role needs the document's `share` action and its own access to the record.
 
+- One file: `POST /api/shares/File/{fileId}`, Read only, by someone who reaches the file themselves (uploader or reader of its record). The recipient reads `/api/core/files/{fileId}/content` and nothing else; Shared with me opens the file. File reads go through `FileReadAccess`.
+- File stores: a `BaobabFileStorageProvider` bean (`com.baobab.core.files`: `key`, `store`, `load`, `delete`); `baobab.files.storage-provider` picks the store for new uploads; each file keeps its store; content is deleted after its File record's delete commits.
 - In Desk: the **Share** button on a record, and **Shared with me** in the sidebar. Build a screen of your own only when an app needs a different flow.
 - From Java: `Baobab.sharing().share(record, RecordGrant.user(email).edit().until(end))`, as the signed-in user. When the app decides (an assignment, an approval step), wrap it in `Baobab.asSystem`. End it with `stopSharingWithUser` or `stopSharingWithRole`.
 - Scopes stay boundaries for shares unless the scope overrides `shareable(documentType)` to return true. Do that only for "my own work" scopes, never for branch or school limits.

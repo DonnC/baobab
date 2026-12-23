@@ -163,7 +163,7 @@ A code is short enough to read out. The first digit is the area: 1 signing in, 2
 | `BB-71` | 409 | The request moved on since you opened it. Reload it. |
 | `BB-72` | 422 | The workflow refused the action: a reason is missing, the action is unknown here, or a check failed. |
 | `BB-73` | 422 | The field is locked while the request is in review. Return it for corrections to change it. |
-| `BB-74` | 500 | The workflow is set up wrongly, such as approvers that can never be met. |
+| `BB-74` | 409 | The workflow is set up wrongly, such as approvers that can never be met or nobody in a role. The message names the problem. |
 | `BB-90` | 500 | Something went wrong on the server. |
 | `BB-91` | 500 | The database refused or did not answer. |
 | `BB-92` | 500 | The server is not set up for this. |

@@ -41,10 +41,12 @@ public class BaobabFileController {
     private final BResourceRegistry registry;
     private final BaobabDB database;
     private final AuthorizedDocumentWriter writer;
+    private final com.baobab.server.files.FileReadAccess readAccess;
 
     public BaobabFileController(BaobabFileService fileService, BaobabSecurityService security,
             BaobabRecordAccess access, BResourceRegistry registry, BaobabDB database,
-            AuthorizedDocumentWriter writer) {
+            AuthorizedDocumentWriter writer, com.baobab.server.files.FileReadAccess readAccess) {
+        this.readAccess = readAccess;
         this.fileService = fileService;
         this.security = security;
         this.access = access;
@@ -142,38 +144,9 @@ public class BaobabFileController {
                 .flatMap(uuid -> database.getDocumentById(registry.getRequired(type), uuid)).isPresent();
     }
 
-    /**
-     * A private file is readable by whoever may read the record it is attached to, within their
-     * record scope; a draft not yet attached only by its uploader. Anything else answers 404, so a
-     * guessed file id reveals nothing. Files are looked up in the caller's tenant only.
-     */
+    /** A file the caller may not read answers 404, so a guessed file id reveals nothing. */
     private void requireReadable(UUID fileId) {
-        if (TenantContext.current().map(TenantExecution::systemMode).orElse(false)) {
-            return;
-        }
-        BaobabFileService.FileAccess file = fileService.access(fileId);
-        if (!file.privateFile()) {
-            return; // Public files are served to anyone, here and at their shareable link.
-        }
-        if (file.attachedToType() == null) {
-            String caller = TenantContext.current().map(TenantExecution::userId).orElse(null);
-            if (caller == null || !caller.equalsIgnoreCase(file.owner())) {
-                throw new BaobabNotFoundException("File", fileId.toString());
-            }
-            return;
-        }
-        String type = file.attachedToType();
-        if (registry.find(type).isEmpty() || !access.canReach(type, BaobabRecordAccess.READ)) {
-            throw new BaobabNotFoundException("File", fileId.toString());
-        }
-        BaobabDocument record = BaobabUuidUtils.parseUuid(file.attachedToId())
-                .flatMap(id -> database.getDocumentById(registry.getRequired(type), id)).orElse(null);
-        // A file whose record is gone stays with those who read every record of its type.
-        boolean readable = record != null ? access.within(type, BaobabRecordAccess.READ, record)
-                : security.hasDocumentPermission(type, BaobabRecordAccess.READ) && access.conditions(type, BaobabRecordAccess.READ).isEmpty();
-        if (!readable) {
-            throw new BaobabNotFoundException("File", fileId.toString());
-        }
+        if (!readAccess.readable(fileId)) throw new BaobabNotFoundException("File", fileId.toString());
     }
 
     private ResponseEntity<Resource> render(UUID fileId, boolean download) {

@@ -167,6 +167,14 @@ public class BaobabRecordAccess {
         return filters;
     }
 
+    /** Whether this record is shared with the current user, or a role they hold, by a share that has not ended. */
+    public boolean sharedWithMe(String type, String id) {
+        List<FilterCriterion> filters = new ArrayList<>(activeShares());
+        filters.add(new FilterCriterion(RecordShare.REF_TYPE, SqlFilterOperator.EQ, type));
+        filters.add(new FilterCriterion(RecordShare.REF_ID, SqlFilterOperator.EQ, id));
+        return !documents.getList(BaobabConstants.Resources.RECORD_SHARE, filters, 1, 0).isEmpty();
+    }
+
     /** Matches shares with the current user, or a role they hold, that have not ended. */
     public List<FilterCriterion> activeShares() {
         return List.of(

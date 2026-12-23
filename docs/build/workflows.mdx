@@ -235,6 +235,10 @@ class SameBranch implements WorkflowScope {
 ```
 
 `WorkflowCondition`, `WorkflowApprovers`, `WorkflowScope` and `WorkflowCheck` are in `com.baobab.core.workflow`.
+The Task app has a working pair: `TimesheetHoursCheck` (`"check": "task.hours_logged"`) refuses Submit when a timesheet
+has no hours or more than 24, and `TimesheetOvertime` (`"when": "task.overtime"`) sends a day over 10 hours to
+Overtime Review instead of Lead Approval. A rule that throws stops the action with a message naming the rule; its
+details go to the server log only.
 `WorkflowApprovers` may return at most 200 people. Override `label()` and `description()` to give a rule the name and
 one-line explanation administrators see when they pick it in the guided editor; without them it shows by `name()`.
 

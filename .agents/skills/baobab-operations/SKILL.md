@@ -64,6 +64,7 @@ Useful settings:
 | `baobab.realtime.allowed-origins` | Extra WebSocket origins |
 | `baobab.scheduling.enabled=false` | Stops jobs on this server |
 | `baobab.files.root-path` | Upload location |
+| `baobab.files.storage-provider` | Store new uploads go to (`filesystem`, or an app's `BaobabFileStorageProvider` key) |
 | `baobab.branding.*` | Site product name, `#RRGGBB` brand and sidebar colours, logo, favicon, support link, "Powered by" line |
 
 Never enable the H2 console on a server.

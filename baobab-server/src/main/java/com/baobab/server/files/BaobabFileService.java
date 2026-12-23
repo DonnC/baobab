@@ -1,5 +1,6 @@
 package com.baobab.server.files;
 
+import com.baobab.core.files.BaobabFileStorageProvider;
 import com.baobab.core.Baobab;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.cache.BaobabCaches;
@@ -399,13 +400,14 @@ public class BaobabFileService {
         }
 
         BaobabFileStorageProvider provider = storageProviderRegistry.get(command.storageProvider());
-        BaobabStoredFile storedFile = provider.store(new BaobabFileStorageRequest(
+        BaobabFileStorageProvider.StoredFile storedFile = provider.store(new BaobabFileStorageProvider.StorageRequest(
                 fileId.toString(),
                 tenantId,
                 storedFileName,
                 contentType,
                 command.privateFile(),
                 command.folderPath(),
+                contentSource.getSize(),
                 contentSource));
 
         GenericDocument document = new GenericDocument();

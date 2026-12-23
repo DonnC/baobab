@@ -196,7 +196,7 @@ class WorkflowPeople {
         try {
             people = catalog.approvers(rule).orElseThrow().approvers(record);
         } catch (RuntimeException failure) {
-            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, "The approver rule \"" + rule + "\" failed: " + failure.getMessage(), List.of(), failure);
+            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, WorkflowEngine.failed(failure, "The approver rule \"" + rule + "\" failed."), List.of(), failure);
         }
         if (people.size() > MAX_RULE_PEOPLE)
             throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, "The approver rule \"" + rule + "\" named more than " + MAX_RULE_PEOPLE + " people. Use a role.");
@@ -210,7 +210,7 @@ class WorkflowPeople {
         try {
             return catalog.scope(leaf.scope()).orElseThrow().covers(email, record);
         } catch (RuntimeException failure) {
-            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, "The scope \"" + leaf.scope() + "\" failed: " + failure.getMessage(), List.of(), failure);
+            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, WorkflowEngine.failed(failure, "The scope \"" + leaf.scope() + "\" failed."), List.of(), failure);
         }
     }
 
@@ -219,7 +219,7 @@ class WorkflowPeople {
         try {
             return superiors.superiorOf(email).map(WorkflowPeople::normal).filter(found -> !found.isBlank() && !found.equals(email));
         } catch (RuntimeException failure) {
-            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, "Finding the manager of " + email + " failed: " + failure.getMessage(), List.of(), failure);
+            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, WorkflowEngine.failed(failure, "Finding the manager of " + email + " failed."), List.of(), failure);
         }
     }
 

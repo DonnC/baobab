@@ -412,7 +412,7 @@ Every scope's conditions must hold. They are added to list queries and link pick
 
 ## Share one record
 
-A record share gives one record to one user or one role, to **Read** or to **Edit**, with an optional end date. It works for an app's own documents; framework documents, table rows, virtual documents and single documents cannot be shared.
+A record share gives one record to one user or one role, to **Read** or to **Edit**, with an optional end date. It works for an app's own documents, and for single uploaded files (below); other framework documents, table rows, virtual documents and single documents cannot be shared.
 
 In Desk, open the record and choose **Share**: pick a person or role, whether they can view or edit, and optionally the last day. The same panel lists who has it, changes their access and stops sharing. The button appears when your role has the **share** action. **Shared with me** in the sidebar lists what others gave you.
 
@@ -514,6 +514,35 @@ When a field becomes a Secret field, the next start encrypts its existing plain 
 ## Files
 
 A private file can be read by whoever may read the record it is attached to, within their record scope or because it is shared with them. A file uploaded for a record that has not been saved yet can be read only by the person who uploaded it. Other requests answer 404, so a guessed file id reveals nothing, and files are only ever looked up in the caller's tenant. Uploading needs permission to create or edit the document type the file is for; attaching to a saved record needs permission to edit that record, or to have created it, within your record scope. Public files (`isPrivate=false`) are served to anyone at their shareable link.
+
+### Share one file
+
+One uploaded file can be shared to **Read** with a user or role, without its record. Anyone who reaches the file
+themselves may share it: its uploader, or someone who may read the record it is attached to. The **Share** button is on
+the file's form in Desk, and the same `POST /api/shares/File/{fileId}` works from code. The person it is shared with
+reads the content at `/api/core/files/{fileId}/content`, and finds it under **Shared with me**, which opens the file. They
+cannot share it on, and the share gives nothing else: not the record, not its other files. Deleting the file ends its
+shares.
+
+### Where files are kept
+
+Files go to a store. Baobab ships `filesystem`, under `baobab.files.root-path`. To keep them elsewhere, such as an S3 or
+MinIO bucket, an app declares a `BaobabFileStorageProvider` bean (`com.baobab.core.files`) with its own `key()`,
+`store`, `load` and `delete`, and `baobab.files.storage-provider` names the store new uploads go to:
+
+```java
+@Component
+class BucketStorage implements BaobabFileStorageProvider {
+    public String key() { return "bucket"; }
+    public StoredFile store(StorageRequest request) { /* put request.content() under a path */ }
+    public Resource load(String storagePath) { /* read it back */ }
+    public void delete(String storagePath) { /* remove it */ }
+}
+```
+
+Each file remembers its store, so files uploaded before a change keep loading from where they are. Baobab still checks
+access on every read; a store only keeps bytes, and private files are never served from it directly. A deleted File
+record's content is removed from its store after the delete commits.
 
 ## Field policies
 
