@@ -179,11 +179,39 @@ class WorkflowSetup {
         try {
             definition = drawOnly ? given : editor.compile(name, document, description, steps, approvers, moves, null, this::personEmail);
         } catch (BaobabValidationException invalid) {
-            return new Compiled(null, List.of(), List.of(invalid.getMessage()), List.of(), List.of());
+            return new Compiled(null, List.of(), List.of(WorkflowWords.plain(invalid.getMessage())), List.of(), List.of());
         }
-        List<String> problems = catalog.validate(definition);
+        List<String> problems = WorkflowWords.plain(catalog.validate(definition));
+        List<WorkflowWords.Warning> warnings = new java.util.ArrayList<>(WorkflowWords.warnings(definition));
+        warnings.addAll(documentWarnings(documentType));
         return new Compiled(definition, problems.isEmpty() ? lines(catalog.parse(definition.toString())) : roughLines(definition), problems,
-                WorkflowWords.warnings(definition), WorkflowWords.steps(definition));
+                warnings, WorkflowWords.steps(definition));
+    }
+
+    /**
+     * Setup gaps in the document itself that make a workflow hard to use, though they do not stop publishing: records
+     * named only by their id in My approvals, and no role yet allowed to create records, so nobody can start it.
+     */
+    private List<WorkflowWords.Warning> documentWarnings(String documentType) {
+        if (documentType == null || documentType.isBlank()) return List.of();
+        com.baobab.core.metadata.BResourceDefinition definition = registry.find(documentType).orElse(null);
+        if (definition == null) return List.of();
+        List<WorkflowWords.Warning> warnings = new java.util.ArrayList<>();
+        if (!com.baobab.server.api.RecordTitle.hasTitleField(definition))
+            warnings.add(new WorkflowWords.Warning(null, documentType + " has no field named Title, Name, Subject, Label or Description, "
+                    + "so My approvals and lists call its records by their id. Add one in the form builder, or name records by a field."));
+        boolean anyCreate = documents.getList(BaobabConstants.Resources.ROLE_PERMISSION,
+                        List.of(new FilterCriterion("document_type", SqlFilterOperator.EQ, documentType)), 200, 0).stream()
+                .anyMatch(permission -> truthy(permission.fieldValue("has_create")));
+        if (!anyCreate)
+            warnings.add(new WorkflowWords.Warning(null, "No role may create " + documentType + " records yet, so nobody can start this "
+                    + "workflow. Give a role Create on " + documentType + " under Roles, in its permissions."));
+        return warnings;
+    }
+
+    private static boolean truthy(Object value) {
+        return value instanceof Boolean flag ? flag : value instanceof Number number ? number.intValue() != 0
+                : value != null && List.of("1", "true").contains(value.toString().toLowerCase(java.util.Locale.ROOT));
     }
 
     private static List<Line> lines(WorkflowDefinition parsed) {
@@ -343,7 +371,7 @@ class WorkflowSetup {
         JsonNode json = json(row);
         List<String> problems = catalog.validate(json);
         if (!problems.isEmpty())
-            throw new BaobabValidationException("This workflow cannot be published: " + String.join("; ", problems)
+            throw new BaobabValidationException("This workflow cannot be published: " + String.join("; ", WorkflowWords.plain(problems))
                     + (problems.stream().anyMatch(problem -> problem.startsWith("no app ")) ? ". Ask a developer to ship the missing rule." : "."));
         WorkflowDefinition definition = catalog.parse(row.getDefinition());
         row.setWorkflowName(definition.name());
@@ -359,6 +387,34 @@ class WorkflowSetup {
         } catch (tools.jackson.core.JacksonException invalid) {
             throw new BaobabValidationException("The definition is not valid JSON: " + invalid.getOriginalMessage());
         }
+    }
+
+    /**
+     * Publishes, disables or enables a saved workflow for the signed-in person, through the same checks as saving the
+     * form. With {@code replace}, the workflow published for the same document is disabled first, in the same
+     * transaction, so publishing never leaves the document with none or two. Answers the workflow it disabled, if any.
+     */
+    @org.springframework.transaction.annotation.Transactional
+    @Nullable String changeStatus(String name, String status, boolean replace) {
+        if (!security.hasDocumentPermission(BaobabConstants.Resources.WORKFLOW, "write"))
+            throw new com.baobab.core.exception.BaobabPermissionDeniedException("You may not change workflows.");
+        if (!List.of(Workflow.PUBLISHED, Workflow.DISABLED).contains(status))
+            throw new BaobabValidationException("A workflow can be published or disabled here.");
+        Workflow row = workflows.getDocument(BaobabConstants.Resources.WORKFLOW, name)
+                .orElseThrow(() -> new BaobabValidationException("No workflow " + name + "."));
+        requireAllowed(row.getDocumentType());
+        String disabled = null;
+        if (replace && Workflow.PUBLISHED.equals(status)) {
+            java.util.Optional<Workflow> other = otherPublished(row);
+            if (other.isPresent()) {
+                other.get().setStatus(Workflow.DISABLED);
+                workflows.save(other.get());
+                disabled = other.get().getWorkflowName();
+            }
+        }
+        row.setStatus(status);
+        workflows.save(row);
+        return disabled;
     }
 
     private java.util.Optional<Workflow> otherPublished(Workflow row) {

@@ -16,6 +16,7 @@ app-workflow-builder { display: flex; flex: 1; min-height: 0; }
 .wb-card:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 .wb-card.wb-final { border-left-color: #16a34a; }
 .wb-card.wb-rejected { border-left-color: #dc2626; }
+.wb-card-warn { position: absolute; top: .45rem; right: .55rem; color: #b45309; font-size: .85rem; line-height: 1; cursor: help; }
 .wb-card.wb-corrections { border-left-color: #f59e0b; border-style: dashed; border-left-style: solid; }
 .wb-card.wb-selected { box-shadow: 0 0 0 2px #2563eb; }
 .wb-card.wb-has-problem { border-color: #fca5a5; }

@@ -234,6 +234,9 @@ Administrators and managers can set up workflows on a running Baobab, on any app
    approver presses Reject, giving a reason, it ends as Rejected"). Below it, **Worth checking** lists things that are
    allowed but are probably mistakes: a step nothing leads to, a step with no buttons, a review with no way to reject
    or return, a reject or return that asks for no reason, a review with no due time, or no step that ends approved.
+   It also checks the document itself: a document with no Title, Name, Subject, Label or Description field, whose
+   records My approvals would call by their id (My approvals then shows the document's first short fields), and a
+   document no role may create yet, so nobody could start the workflow.
    These never stop publishing; problems that would break the workflow do. The visual builder and the assistant use the
    same sentences and warnings. **Try it** asks for the values the conditions use,
    such as an amount, and shows the path such a record would take. It tries the tables as they are on screen and saves
@@ -249,8 +252,12 @@ Administrators and managers can set up workflows on a running Baobab, on any app
    and steps editable by someone other than the maker. The JSON editor and the definition show only in JSON mode.
    Switching back to Guided fills the tables when they can show the JSON, and otherwise says which parts need it.
 2. Press **Publish**. It is checked in full, as a shipped file is when the server starts, and
-   refused with every problem listed. A workflow that names a Java rule the server does not have is refused with the
-   rule's name, so you know what to ask a developer for.
+   refused with every problem listed, in the editor's own words: steps, buttons, conditions and **Approved by**. A
+   workflow that names a Java rule the server does not have is refused with the rule's name, so you know what to ask a
+   developer for. When another workflow is already published for the document, Publish asks whether to disable that
+   one and publish this, and does both in one step; records already on the old one finish on it. Publish, Disable and
+   Enable act at once and reload the form, so its status, version and buttons show what was saved. Apps and scripts
+   do the same with `POST /api/workflow/editor/{name}/status` and `{"status": "Published", "replace": true}`.
 3. New records of the document start it straight away; the form shows the Approval section and button. The form's
    own button, which only saves, reads **Save** unless the form's designer named it, so nobody sees two Submit buttons.
 
@@ -306,7 +313,8 @@ tables, the JSON editor, an app's file or the assistant.
   - **Save** stores the tables and the layout; the server turns the tables into the JSON as a save from the form does.
     Problems show above the diagram and on their card as you work, before anything is saved.
 - The panel and each button show the same plain sentences as the form's Route. Problems that would break the
-  workflow are red, above the diagram and on their card; **Worth checking** warnings are amber and never block.
+  workflow are red, above the diagram and on their card; **Worth checking** warnings are amber and never block. On a
+  card a warning is a small ⚠; point at it to read it. A new button starts with no name, so you choose its words.
 - **Try it** asks for the values the conditions use and lights the path a record would take, using what is on screen;
   it saves nothing. Leaving the builder with unsaved changes asks first, and Undo back to the saved workflow clears
   **Unsaved changes**. Zoom with the buttons at

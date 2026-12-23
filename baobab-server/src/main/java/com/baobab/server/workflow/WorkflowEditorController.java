@@ -103,6 +103,19 @@ class WorkflowEditorController {
         return new Options(types, roles, fields, catalog.ruleNames(), capped, catalog.ruleHelp());
     }
 
+    record StatusRequest(String status, boolean replace) {}
+
+    record StatusResult(String status, @org.jspecify.annotations.Nullable String disabled) {}
+
+    /**
+     * Publishes, disables or enables a saved workflow. With {@code replace}, the workflow already published for the
+     * same document is disabled first, so an administrator switches over in one step.
+     */
+    @PostMapping("/{name}/status")
+    StatusResult status(@PathVariable String name, @RequestBody StatusRequest request) {
+        return new StatusResult(request.status(), setup.changeStatus(name, request.status(), request.replace()));
+    }
+
     record CompileRequest(String workflow_name, String document_type, String description, Object steps, Object approvers, Object moves,
             tools.jackson.databind.JsonNode definition) {}
 
@@ -147,7 +160,7 @@ class WorkflowEditorController {
         if (!security.hasDocumentPermission(row.getDocumentType(), "read"))
             throw new BaobabPermissionDeniedException("You may not read " + row.getDocumentType() + ".");
         List<String> problems = catalog.validate(com.baobab.core.utils.BaobabJsonUtils.fromJson(row.getDefinition(), tools.jackson.databind.JsonNode.class));
-        if (!problems.isEmpty()) throw new BaobabValidationException("Fix these first: " + String.join("; ", problems) + ".");
+        if (!problems.isEmpty()) throw new BaobabValidationException("Fix these first: " + String.join("; ", WorkflowWords.plain(problems)) + ".");
         WorkflowDefinition definition = catalog.parse(row.getDefinition());
         return queries.preview(definition, definition.document(), values == null ? Map.of() : values);
     }

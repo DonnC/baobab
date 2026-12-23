@@ -559,7 +559,7 @@ export class DocumentViewComponent {
       this.savedFormFingerprint.set(fingerprint);
       this.currentFormFingerprint.set(fingerprint);
       this.rescuedValues.set(null);
-      this.scriptBridge.mount(current.documentType, current.documentName, this.builderMetadata());
+      this.scriptBridge.mount(current.documentType, current.documentName, this.builderMetadata(), () => this.reload$.next());
     });
   }
 

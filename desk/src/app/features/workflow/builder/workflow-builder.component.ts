@@ -504,7 +504,7 @@ export class WorkflowBuilderComponent {
   protected addMove(): void {
     const from = this.selected();
     if (!from) return;
-    this.edit(tables => ({ ...tables, moves: [...tables.moves, { from_steps: [from], to_step: '', action: 'Approve' }] }));
+    this.edit(tables => ({ ...tables, moves: [...tables.moves, { from_steps: [from], to_step: '', action: '' }] }));
     this.openMove.set(this.tables().moves.length - 1);
   }
 

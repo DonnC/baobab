@@ -4,6 +4,17 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Workflow setup reads plainly
+
+- Publishing a workflow when another is published for the same document offers to disable that one and publish
+  this, in one step (`POST /api/workflow/editor/{name}/status` with `replace`). Publish, Disable and Enable reload the
+  form, so it no longer shows Publish and version 0 after publishing.
+- Problems in the guided editor and builder use their own words: steps, buttons, conditions and Approved by.
+- **Worth checking** also warns when the document has no title field, or when no role may create its records.
+  My approvals shows a document's first short fields when it has no list columns.
+- Builder cards show warnings as a ⚠ you point at; a new button starts with no name.
+- A new User form says where to set the first password. Form scripts get `baobab.reload()`.
+
 ### Finding work in workflows
 
 - **My approvals** can be searched by title or number and narrowed to one document, one of its steps, or overdue

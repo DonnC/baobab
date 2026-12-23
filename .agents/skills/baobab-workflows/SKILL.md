@@ -12,7 +12,10 @@ framework checks it, runs it and records every decision. Do not build approval s
 
 Administrators can make workflows on a running Baobab as Workflow records (Definition = the file's JSON; Status
 Draft, Published, Disabled; Retired is set by the server). Publishing checks the definition in full and refuses while
-another workflow is published for the document (disable it first; shipped ones too). Published versions never change
+another workflow is published for the document (disable it first; shipped ones too), unless it is published with
+`POST /api/workflow/editor/{name}/status` `{"status":"Published","replace":true}`, which disables the other in the
+same transaction (Desk's Publish offers this). Problems shown to people use the editor's words (step, button,
+condition); `catalog.validate` keeps the file's words. Published versions never change
 and only drafts can be deleted: duplicate to change. A person needs the `workflow` action on the document (Role
 Permission `actions`) and rights on Workflow; the document's `allow_workflow` form setting must allow it (default:
 app documents yes, framework documents no). A workflow naming a Java rule the server lacks is refused with the rule's

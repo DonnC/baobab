@@ -64,7 +64,7 @@ frm.on('status', (value, frm) => {
 | `frm.set_section_property(id, property, value)` | Change a section. |
 | `frm.next_step()`, `frm.prev_step()`, `frm.go_to_step(id)`, `frm.set_step_hidden(id, hidden)` | Move through a stepper form. |
 
-Scripts also get a global `baobab` helper: `get_doc`, `get_list`, `get_count`, `get_meta`, `get_context`, `call_method`, `msgprint`, `notify`, `confirm`, `set_route`, `new_doc`, `go_to` (another Desk page by address, such as `/desk/workflows`), `today`, `now` and `format_date`.
+Scripts also get a global `baobab` helper: `get_doc`, `get_list`, `get_count`, `get_meta`, `get_context`, `call_method`, `msgprint`, `notify`, `confirm`, `set_route`, `new_doc`, `go_to` (another Desk page by address, such as `/desk/workflows`), `reload` (load the record again as saved, after a button changed it on the server), `today`, `now` and `format_date`.
 
 `get_list(type, limit, offset, { filters, order_by, order })` and `get_count(type, filters)` take the same `[field, operator, value]` filters as the [list API](/build/document-api#lists-filters-sort-and-total), so a script can show live figures in an HTML field:
 

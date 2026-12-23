@@ -291,4 +291,55 @@ final class WorkflowWords {
         array.forEach(item -> values.add(item.asString("")));
         return String.join(", ", values);
     }
+
+    /** File wording to the words of the guided editor and builder, in order; each pair is a pattern and its replacement. */
+    private static final List<String[]> PLAIN = List.of(
+            new String[] {"^state \"([^\"]*)\": ", "Step \"$1\": "},
+            new String[] {"^state \"([^\"]*)\" ", "Step \"$1\" "},
+            new String[] {"^move (\\d+) \\(([^)]*)\\): ", "Button \"$2\" (row $1 of Buttons): "},
+            new String[] {"^move (\\d+): ", "Row $1 of Buttons: "},
+            new String[] {"^\"([^\"]*) → ([^\"]*)\": ", "The \"$2\" button on step \"$1\": "},
+            new String[] {"a review state needs \"approvers\"", "choose who decides under Approved by"},
+            new String[] {"only review states have approvers", "only Review steps have people who decide"},
+            new String[] {"say how it ends, \"outcome\": \"approved\" or \"rejected\"", "say how it ends, under Ends as: Approved or Rejected"},
+            new String[] {"the last move must have no \"when\", so one always applies",
+                    "its last row must have no condition, so the button always leads somewhere"},
+            new String[] {"a move without \"when\" hides the ones after it",
+                    "a row with no condition comes before other rows, so they never apply; put it last"},
+            new String[] {"its moves must all approve, all reject or all return",
+                    "all its rows must have the same result: all approve, all reject or all send back"},
+            new String[] {"its moves must all ask for a reason, or none of them", "all its rows must ask for a reason, or none of them"},
+            new String[] {"has no moves out of it", "has no button leading out of it; add one"},
+            new String[] {"cannot be reached from \"([^\"]*)\"", "has no button leading to it from \"$1\""},
+            new String[] {"\"action\" is required", "give the button a name"},
+            new String[] {"\"to\" names an unknown state \"\"", "choose the step it goes to"},
+            new String[] {"\"to\" names an unknown state", "goes to a step that does not exist:"},
+            new String[] {"\"from\" names an unknown state", "starts from a step that does not exist:"},
+            new String[] {"nothing moves out of final state \"([^\"]*)\"", "starts from \"$1\", an end step; nothing leaves an end step"},
+            new String[] {"\"transitions\" must list at least one move", "add at least one button"},
+            new String[] {"\"states\" must list at least two states", "add at least two steps"},
+            new String[] {"the first state must have kind \"draft\"", "the first step must be a Draft step, where the request is written"},
+            new String[] {"at least one state must have kind \"final\"", "add at least one end step (Final)"},
+            new String[] {"\"workflow\" \\(its name\\) is required", "give the workflow a name"},
+            new String[] {"\"document\" \\(the document type it applies to\\) is required", "choose the document it applies to"},
+            new String[] {"\"remind_before\" and \"on_overdue\" need a \"due\" time", "a reminder or an overdue action needs a Due within time"},
+            new String[] {"\"remind_before\" must be shorter than \"due\"", "Remind before must be shorter than Due within"},
+            new String[] {"approvers need one of role, user, field or rule", "choose who decides under Approved by"},
+            new String[] {"a manager is one person; leave out \"need\"", "a manager is one person; leave How many empty"},
+            new String[] {"state \"([^\"]*)\"", "step \"$1\""});
+
+    /**
+     * A problem in the words the guided editor and the builder use: steps, buttons, conditions and Approved by
+     * instead of the file's states, moves, "when" and "approvers". Step and button names stay in quotes, so the
+     * builder can still put each problem on its card. Problems with no plain form come back unchanged.
+     */
+    static String plain(String problem) {
+        String out = problem;
+        for (String[] rule : PLAIN) out = out.replaceAll(rule[0], rule[1]);
+        return out;
+    }
+
+    static List<String> plain(List<String> problems) {
+        return problems.stream().map(WorkflowWords::plain).toList();
+    }
 }

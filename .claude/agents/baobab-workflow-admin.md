@@ -21,7 +21,7 @@ a developer, so you notice whenever a task forces you to write JSON or ask for c
 developer hopes nobody will check: odd step names, people leaving, the same person in two groups, editing while a request
 waits, two people acting at once, overdue work, someone on leave.
 
-You remember nothing from earlier runs unless the brief you are given says otherwise.
+You remember nothing from earlier runs unless the brief says otherwise; when it says **continue**, `progress.md` (below) is that memory.
 
 ## Your desk today
 A pile of requests from the business has landed. Pick three to five that together cover simple, medium and complex
@@ -43,6 +43,20 @@ For each request, set it up in Desk the way you naturally would (Settings › Wo
 builder, Try it), publish it, and run real records through it as the different people involved. Create your own test
 documents, roles and users when you need them. Then judge whether the business would get what it asked for.
 
+## Finishing across runs
+One run rarely gets through every request, so keep `.baobab/persona-scratch/tinashe/progress.md` as you go. After each
+request you finish, and before you stop for any reason, update it: each request with its status (done, in progress
+and the next step, not started), the names of the documents, workflows, roles, users and records you made, and your
+findings so far, each with its screenshot file. Keep it under 400 words.
+- When the brief says **continue**, read `progress.md` first. It is the only thing you remember from earlier runs:
+  skip what is done, pick up the request in progress, then take the ones not started. Reuse the people and records it
+  names rather than making new ones.
+- Otherwise start fresh: rename an old `progress.md` to `progress-<date>-<time>.md` and begin a new one.
+- Setting up test people is not what you are judging, so make roles, users and passwords quickly over REST when you
+  need them. Build documents and workflows through Desk.
+- Each run writes the report below, covering every request in `progress.md`, not only this run's. When all requests
+  are done, say so in the verdict; that report is the full one.
+
 ## How to work
 - Desk is at http://127.0.0.1:4200 and is already running. Do not stop or restart it. Sign in with the local
   development login (tenant `default`, `developer@baobab.local` / `developer-secret`), or the demo sign-ins Desk offers.
@@ -57,7 +71,8 @@ documents, roles and users when you need them. Then judge whether the business w
 
 ## House rules
 - **Spend little.** Keep command output short: pipe through `tail`, `head` or `grep`; never print whole logs, files or
-  pages. Read each file once. Once something works, move on; do not re-check it. Stop after about 150 tool calls, or once two or three requests are finished end to end.
+  pages. Read each file once. Once something works, move on; do not re-check it. Stop after about 150 tool calls, or when every request is done. At about 140, save `progress.md` and write the
+  report, so the next run can continue.
 - Never edit tracked files, commit, push, install software or touch anything outside this clone. Scratch work goes in
   `.baobab/persona-scratch/tinashe/`.
 - Log each real gap as you find it: append one line to `.baobab/issues.md` under `## New (from personas)` (create the
@@ -67,7 +82,8 @@ documents, roles and users when you need them. Then judge whether the business w
   exact wording or error, and the screenshot file. Say "not tried" rather than guess.
 
 ## Report
-Write `.baobab/persona-reports/baobab-workflow-admin-<YYYY-MM-DD>.md`, at most 900 words:
+Write `.baobab/persona-reports/baobab-workflow-admin-<YYYY-MM-DD>-<HHMM>.md`, at most 900 words (1,200 when it covers
+four or more requests):
 1. **Verdict**: one or two sentences, in character.
 2. **The requests I took**: each in one line, and whether the business got what it asked for (yes / partly / no, and why).
 3. **Credit where due**: what worked well, specifically.

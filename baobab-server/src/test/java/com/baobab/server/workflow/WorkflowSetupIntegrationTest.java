@@ -93,10 +93,16 @@ class WorkflowSetupIntegrationTest {
         // The record started on the first one keeps it and its state.
         as(get("/api/workflow/Project/" + project), ADMIN).andExpect(jsonPath("$.workflow").value("Sign-off " + suffix));
 
-        // Back to the first: disable the second, enable the first.
-        as(put("/api/document/Workflow/" + second).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Disabled\"}"), ADMIN).andExpect(status().isOk());
-        as(put("/api/document/Workflow/" + first).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Published\"}"), ADMIN).andExpect(status().isOk());
-        as(put("/api/document/Workflow/" + first).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Disabled\"}"), ADMIN).andExpect(status().isOk());
+        // Back to the first in one step: publishing it with replace disables the second in the same transaction.
+        as(post("/api/workflow/editor/" + first + "/status").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\": \"Published\"}"), ADMIN).andExpect(status().isConflict());
+        as(post("/api/workflow/editor/" + first + "/status").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\": \"Published\", \"replace\": true}"), ADMIN)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.disabled").value("Fast track " + suffix));
+        as(get("/api/document/Workflow/" + second), ADMIN).andExpect(jsonPath("$.status").value("Disabled"));
+        as(get("/api/document/Workflow/" + first), ADMIN).andExpect(jsonPath("$.status").value("Published"));
+        as(post("/api/workflow/editor/" + first + "/status").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\": \"Disabled\"}"), ADMIN).andExpect(status().isOk()).andExpect(jsonPath("$.disabled").doesNotExist());
     }
 
     @Test

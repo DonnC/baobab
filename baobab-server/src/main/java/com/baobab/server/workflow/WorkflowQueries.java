@@ -238,9 +238,11 @@ class WorkflowQueries {
         catalog.forDocument(documentType).ifPresent(published -> unreadable.add(published.definition().stateField()));
         Map<String, Object> shown = policies.beforeResponse(documentType, new LinkedHashMap<>(values));
         Map<String, Object> summary = new LinkedHashMap<>();
+        // The document's list columns, or its first short fields when it has none, so a row is never only an id.
+        boolean listed = definition.fields().stream().anyMatch(com.baobab.core.metadata.BFieldDefinition::inListView);
         for (com.baobab.core.metadata.BFieldDefinition field : definition.fields()) {
             if (summary.size() >= 3) break;
-            if (!field.inListView() || unreadable.contains(field.fieldname()) || !SHORT.contains(field.fieldtype())) continue;
+            if ((listed && !field.inListView()) || unreadable.contains(field.fieldname()) || !SHORT.contains(field.fieldtype())) continue;
             Object value = shown.get(field.fieldname());
             if (value != null && !String.valueOf(value).isBlank())
                 summary.put(field.label() == null || field.label().isBlank() ? field.fieldname() : field.label(), value);

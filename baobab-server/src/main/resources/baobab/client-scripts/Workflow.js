@@ -7,10 +7,36 @@ const escape = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp
 const NUMBERS = ['int', 'float', 'currency', 'percent'];
 let options = { document_types: [], roles: [], fields: [], rules: {} };
 
+// Publish, Disable and Enable act on the saved workflow straight away, then reload it so the status, version and
+// buttons are what was saved. When another workflow is published for the same document, publishing offers to
+// disable that one in the same step.
 function statusButton(frm, label, to, message, type) {
   frm.add_custom_button(label, () => new Promise(resolve => {
-    frm.confirm(message, () => { frm.set_value('status', to); resolve(); }, () => resolve(false));
+    frm.confirm(message, async () => { resolve(false); await publishOrAsk(frm, to); }, () => resolve(false));
   }), type, false);
+}
+
+async function publishOrAsk(frm, to) {
+  if (to === 'Published') {
+    const others = await window.baobab?.get_list('Workflow', 1, 0, { filters: [
+      ['document_type', '=', frm.get_value('document_type')], ['status', '=', 'Published'],
+      ['workflow_name', '!=', frm.get_value('workflow_name')]] }) ?? [];
+    if (others.length) {
+      const other = others[0].workflow_name;
+      return frm.confirm(`"${other}" is the published workflow for ${frm.get_value('document_type')}. Disable it and publish this one? `
+        + 'Records already in it finish on it, and you can enable it again later.', () => changeStatus(frm, to, true));
+    }
+  }
+  return changeStatus(frm, to, false);
+}
+
+async function changeStatus(frm, to, replace) {
+  const name = encodeURIComponent(frm.metadata.document_name);
+  const response = await frm.call({ method: `/api/workflow/editor/${name}/status`, args: { status: to, replace }, freeze: true });
+  if (!response.success) return;
+  const off = response.message?.disabled;
+  window.baobab?.notify(off ? `"${off}" is disabled and this workflow is published.` : `Workflow ${to === 'Published' ? 'published' : 'disabled'}.`);
+  window.baobab?.reload?.();
 }
 
 /** The guided Moves table's field conditions, all of which must hold: when_field, when_field_2, when_field_3. */

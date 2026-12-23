@@ -204,4 +204,17 @@ class WorkflowEditorTest {
         assertThat(words).contains("Amount is more than 5,000").contains("12.5").doesNotContain("E+").doesNotContain("When a approves")
                 .contains("waits for approvers not chosen yet").contains("When the approvers approve");
     }
+
+    @Test
+    void problemsReadInTheWordsOfTheEditor() {
+        assertThat(WorkflowWords.plain("state \"Review\": a review state needs \"approvers\""))
+                .isEqualTo("Step \"Review\": choose who decides under Approved by");
+        assertThat(WorkflowWords.plain("\"Review → Approve\": a move without \"when\" hides the ones after it"))
+                .isEqualTo("The \"Approve\" button on step \"Review\": a row with no condition comes before other rows, so they never apply; put it last");
+        assertThat(WorkflowWords.plain("move 3 (Approve): \"to\" names an unknown state \"\""))
+                .isEqualTo("Button \"Approve\" (row 3 of Buttons): choose the step it goes to");
+        assertThat(WorkflowWords.plain("state \"HR\" cannot be reached from \"Draft\""))
+                .isEqualTo("Step \"HR\" has no button leading to it from \"Draft\"");
+        assertThat(WorkflowWords.plain("times must look like 30m")).isEqualTo("times must look like 30m");
+    }
 }
