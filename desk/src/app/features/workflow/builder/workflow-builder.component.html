@@ -131,9 +131,6 @@
         <div class="flex-1 overflow-y-auto px-4 pb-5 pt-3 text-sm">
           @if (selectedLine(); as line) {
             <p class="mb-3 rounded-lg bg-muted px-3 py-2 leading-snug text-foreground">{{ says(line.fromStep, line.action, line.toStep) || 'A button on ' + line.fromStep + ' that sends the request to ' + line.toStep + '.' }}</p>
-            @if (!readOnly()) {
-              <p class="mb-3 text-xs text-muted-foreground">Drag any part of the line to bend it there. Drag either end onto another dot of the same card to change the side it uses, or onto another card to send the button there.</p>
-            }
             @if (lineMove(); as move) {
               <fieldset [disabled]="readOnly()">
                 <ng-container *ngTemplateOutlet="moveEditor; context: { $implicit: move }"></ng-container>

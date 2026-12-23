@@ -35,6 +35,18 @@ async function loadOptions(frm) {
   ];
   frm.set_df_property('approvers', 'options', lines(who), 'who');
   frm.set_df_property('steps', 'options', lines(who), 'escalate_to');
+  // The pickers behind "Approved by" and "If overdue, also ask": one list per kind, shown by the type chosen.
+  const roles = lines(options.roles.map(role => ({ value: role, label: role })));
+  const fieldsWithPeople = lines(people.map(person => ({ value: person.value.slice(6), label: person.label.slice(8) })));
+  const managers = lines([{ value: 'maker', label: 'The person who started the request' },
+    ...people.map(person => ({ value: person.value.slice(6), label: `The person in ${person.label.slice(8)}` }))]);
+  const rules = lines((options.rules.approvers ?? []).map(rule => ({ value: rule, label: rule })));
+  for (const [table, prefix] of [['approvers', 'who'], ['steps', 'escalate']]) {
+    frm.set_df_property(table, 'options', roles, `${prefix}_role`);
+    frm.set_df_property(table, 'options', fieldsWithPeople, `${prefix}_field`);
+    frm.set_df_property(table, 'options', managers, `${prefix}_manager`);
+    frm.set_df_property(table, 'options', rules, `${prefix}_rule`);
+  }
   showSteps(frm);
 }
 
@@ -76,6 +88,34 @@ function showRoute(frm, tried = '') {
   frm.set_df_property('route_view', 'options', `${tried}<ol>${html}</ol>${warn}`);
 }
 
+/**
+ * Starts a new workflow in the builder: asks only what a first draft needs (its name, the document and who approves),
+ * saves a starter draft of Draft, Review, Approved and Rejected with Submit, Approve and Reject, and opens it there.
+ */
+async function startInBuilder(frm) {
+  const roles = options.roles.map(role => ({ value: role, label: role }));
+  const fields = [
+    { fieldname: 'workflow_name', label: 'Name', fieldtype: 'Data', mandatory: 1, default: frm.get_value('workflow_name') ?? '', placeholder: 'Loan Approval' },
+    { fieldname: 'document_type', label: 'Document', fieldtype: 'Select', mandatory: 1, default: frm.get_value('document_type') ?? '',
+      options: lines(options.document_types.map(type => ({ value: type.name, label: type.label }))), description: 'The document whose requests this workflow routes.' },
+    { fieldname: 'role', label: 'Who approves', fieldtype: 'Select', mandatory: 1, options: lines(roles),
+      description: 'Everyone with this role may approve. You can change it and add more steps in the builder.' }
+  ];
+  frm.prompt(fields, async values => {
+    const response = await frm.call({ method: '/api/document/Workflow', type: 'POST', args: {
+      workflow_name: values.workflow_name, document_type: values.document_type, editor: 'Guided', status: 'Draft',
+      steps: [{ step_name: 'Draft', kind: 'Draft' }, { step_name: 'Review', kind: 'Review' },
+        { step_name: 'Approved', kind: 'Final' }, { step_name: 'Rejected', kind: 'Final' }],
+      approvers: [{ step: 'Review', who_type: 'Role', who_role: values.role, how_many: '1' }],
+      moves: [{ from_steps: ['Draft'], to_step: 'Review', action: 'Submit' },
+        { from_steps: ['Review'], to_step: 'Approved', action: 'Approve' },
+        { from_steps: ['Review'], to_step: 'Rejected', action: 'Reject', needs_reason: 1 }]
+    } });
+    const name = response.message?.name ?? response.message?.data?.name;
+    if (response.success && name) window.baobab?.go_to(`/desk/workflows/builder/${encodeURIComponent(name)}`);
+  }, 'Start a workflow in the builder');
+}
+
 async function tryIt(frm) {
   const names = [...new Set((frm.get_value('moves') ?? []).map(row => row.when_field).filter(Boolean))];
   const fields = names.map(name => {
@@ -103,6 +143,8 @@ frm.on('refresh', async (_value, frm) => {
   // The visual builder draws the same workflow; it edits the tables of a guided draft and reads the rest.
   if (!frm.is_new() && frm.metadata.document_name)
     frm.add_custom_button('Builder', () => { window.baobab?.go_to(`/desk/workflows/builder/${encodeURIComponent(frm.metadata.document_name)}`); return false; }, 'secondary', false);
+  else if (frm.is_new() && !frm.metadata.read_only)
+    frm.add_custom_button('Start in builder', () => { startInBuilder(frm); return false; }, 'secondary', false);
   if (frm.metadata.read_only) return;
   const status = String(frm.get_value('status') ?? 'Draft');
   const shipped = Boolean(frm.get_value('app'));

@@ -113,4 +113,22 @@ class WorkflowEditorTest {
         assertThat(tables.steps().get(1).path("escalate_person").asString()).isEqualTo("user-7");
         assertThat(tables.steps().get(1).has("escalate_to")).isFalse();
     }
+
+    @Test
+    void thePickersAndTheStoredValueStayInStep() {
+        Map<String, Object> picked = new java.util.HashMap<>(Map.of("who_type", "Manager", "who_manager", "maker", "who_role", "Lead", "person", "u1"));
+        WorkflowEditor.sortChoice(picked, "who", "person", "who");
+        assertThat(picked.get("who")).isEqualTo("manager:maker");
+        assertThat(picked.get("person")).isNull();
+        assertThat(picked.get("who_role")).isNull();
+
+        Map<String, Object> sent = new java.util.HashMap<>(Map.of("escalate_to", "field:owner"));
+        WorkflowEditor.sortChoice(sent, "escalate_to", "escalate_person", "escalate");
+        assertThat(sent.get("escalate_type")).isEqualTo("Field on the request");
+        assertThat(sent.get("escalate_field")).isEqualTo("owner");
+
+        Map<String, Object> person = new java.util.HashMap<>(Map.of("person", "u1"));
+        WorkflowEditor.sortChoice(person, "who", "person", "who");
+        assertThat(person.get("who_type")).isEqualTo("Person");
+    }
 }

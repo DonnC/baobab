@@ -131,6 +131,47 @@ class WorkflowEditor {
         return definition;
     }
 
+    /** The guided tables' "Approved by" and "If overdue, also ask" choices, by the kind each picker names. */
+    static final Map<String, String> CHOICE_KINDS = Map.of("Role", "role", "Person", "user", "Field on the request", "field",
+            "Manager", "manager", "App rule", "rule");
+
+    /**
+     * Keeps a row's two ways of naming who in step: the picker the form shows (a type, then a role, person, field,
+     * manager or rule) and the {@code kind:value} the definition is built from, which the builder, REST and the
+     * assistant send. A chosen type wins; a row without one gets it from the value.
+     */
+    static void sortChoice(Map<String, Object> row, String whoKey, String personKey, String prefix) {
+        String type = row.get(prefix + "_type") instanceof String text ? text.trim() : "";
+        String kind = CHOICE_KINDS.get(type);
+        if (kind != null) {
+            for (String other : List.of("role", "field", "manager", "rule"))
+                if (!other.equals(kind)) row.put(prefix + "_" + other, null);
+            if (kind.equals("user")) row.put(whoKey, null);
+            else {
+                row.put(personKey, null);
+                String value = row.get(prefix + "_" + kind) instanceof String text ? text.trim() : "";
+                row.put(whoKey, value.isEmpty() ? null : kind + ":" + value);
+            }
+            return;
+        }
+        String person = row.get(personKey) instanceof String text ? text.trim() : "";
+        String who = row.get(whoKey) instanceof String text ? text.trim() : "";
+        if (!person.isEmpty()) {
+            row.put(prefix + "_type", "Person");
+            return;
+        }
+        if (who.isEmpty()) return;
+        int colon = who.indexOf(':');
+        String named = colon > 0 ? who.substring(0, colon) : "role";
+        String value = colon > 0 ? who.substring(colon + 1).trim() : who;
+        CHOICE_KINDS.forEach((label, each) -> {
+            if (each.equals(named) && !each.equals("user")) {
+                row.put(prefix + "_type", label);
+                row.put(prefix + "_" + each, value);
+            }
+        });
+    }
+
     /** The tables for a definition, or the parts the tables cannot show. */
     Tables decompile(JsonNode definition, UnaryOperator<String> personId) {
         List<String> unsupported = new ArrayList<>();

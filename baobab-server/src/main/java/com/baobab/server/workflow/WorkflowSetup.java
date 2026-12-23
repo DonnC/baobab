@@ -263,6 +263,8 @@ class WorkflowSetup {
                 if (row.getWorkflowName() == null || row.getWorkflowName().isBlank()) row.setWorkflowName(base.path("workflow").asString(""));
                 if (row.getDocumentType() == null || row.getDocumentType().isBlank()) row.setDocumentType(base.path("document").asString(""));
             }
+            choices(row.getApprovers(), "who", "person", "who");
+            choices(row.getSteps(), "escalate_to", "escalate_person", "escalate");
             row.setDefinition(mapper.writerWithDefaultPrettyPrinter().writeValueAsString(editor.compile(row.getWorkflowName(),
                     row.getDocumentType(), row.getDescription(), row.getSteps(), row.getApprovers(), row.getMoves(), base, this::personEmail)));
         }
@@ -280,6 +282,16 @@ class WorkflowSetup {
             for (String key : List.of("due", "remind_before"))
                 if (data.get(key) instanceof String time && !time.isBlank())
                     data.put(key, WorkflowEditor.plainTime(WorkflowEditor.shortTime(time)));
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void choices(Object rows, String whoKey, String personKey, String prefix) {
+        if (!(rows instanceof List<?> list)) return;
+        for (Object item : list) {
+            java.util.Map<String, Object> data = item instanceof com.baobab.core.document.BaobabDocument document ? document.getData()
+                    : item instanceof java.util.Map<?, ?> map ? (java.util.Map<String, Object>) map : null;
+            if (data != null) WorkflowEditor.sortChoice(data, whoKey, personKey, prefix);
         }
     }
 

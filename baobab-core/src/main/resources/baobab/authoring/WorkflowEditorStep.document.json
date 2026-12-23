@@ -140,20 +140,30 @@
               "depends_on": "doc.due"
             },
             {
-              "id": "workflow-editor-step-escalate-to",
-              "fieldname": "escalate_to",
+              "id": "workflow-editor-step-escalate-type",
+              "fieldname": "escalate_type",
               "fieldtype": "Select",
               "label": "If overdue, also ask",
               "mandatory": false,
               "in_list_view": false,
-              "description": "Once it is late, this group may also decide. One of them is enough. They can open the request and see it in My approvals.",
+              "options": "Role\nPerson\nField on the request\nManager\nApp rule",
+              "description": "Once it is late, they may also decide; one of them is enough. They can open the request and see it in My approvals. Leave empty for nobody.",
               "depends_on": "doc.due"
+            },
+            {
+              "id": "workflow-editor-step-escalate-role",
+              "fieldname": "escalate_role",
+              "fieldtype": "Select",
+              "label": "Role",
+              "mandatory": false,
+              "in_list_view": false,
+              "depends_on": "doc.due && doc.escalate_type === 'Role'"
             },
             {
               "id": "workflow-editor-step-escalate-person",
               "fieldname": "escalate_person",
               "fieldtype": "Link",
-              "label": "Or one person",
+              "label": "Person",
               "mandatory": false,
               "in_list_view": false,
               "options": "User",
@@ -172,8 +182,46 @@
                 "min_query_length": 0,
                 "page_size": 20
               },
-              "description": "Pick a person instead of a group. Leave empty to use the choice above.",
-              "depends_on": "doc.due"
+              "description": "One named person.",
+              "depends_on": "doc.due && doc.escalate_type === 'Person'"
+            },
+            {
+              "id": "workflow-editor-step-escalate-field",
+              "fieldname": "escalate_field",
+              "fieldtype": "Select",
+              "label": "Field on the request",
+              "mandatory": false,
+              "in_list_view": false,
+              "depends_on": "doc.due && doc.escalate_type === 'Field on the request'"
+            },
+            {
+              "id": "workflow-editor-step-escalate-manager",
+              "fieldname": "escalate_manager",
+              "fieldtype": "Select",
+              "label": "Manager of",
+              "mandatory": false,
+              "in_list_view": false,
+              "depends_on": "doc.due && doc.escalate_type === 'Manager'"
+            },
+            {
+              "id": "workflow-editor-step-escalate-rule",
+              "fieldname": "escalate_rule",
+              "fieldtype": "Select",
+              "label": "App rule",
+              "mandatory": false,
+              "in_list_view": false,
+              "depends_on": "doc.due && doc.escalate_type === 'App rule'"
+            },
+            {
+              "id": "workflow-editor-step-escalate-to",
+              "fieldname": "escalate_to",
+              "fieldtype": "Select",
+              "label": "If overdue, also ask",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "Filled from the choices above.",
+              "depends_on": "false",
+              "read_only": true
             },
             {
               "id": "workflow-editor-step-overdue-action",

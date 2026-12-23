@@ -125,3 +125,8 @@ Approvers (main; If someone rejects, folded), Moves (Request is at, Request move
 folded Who sees this button, Only when, After a return, Hint). A late step is always recorded: Workflow Step
 `overdue_at`, a Workflow Action with decision `overdue`; an escalation adds a Workflow Step Pool row and an `escalate`
 action, and shares the request with that person or role while they may decide.
+Approver rows pick `who_type` (Role, Person, Field on the request, Manager, App rule) then `who_role`, `person`,
+`who_field`, `who_manager` or `who_rule`; step rows do the same for escalation with `escalate_type` and `escalate_*`.
+On save the server keeps them in step with `who` / `escalate_to` (`kind:value`), which the builder, REST and the
+assistant may send instead. A new Workflow form offers Start in builder (name, document, approving role -> starter
+draft). Shipped definitions are stored indented for the code editor; the checksum stays the file's.

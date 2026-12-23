@@ -300,10 +300,13 @@ public class WorkflowCatalog implements ApplicationRunner {
         if (latest != null && file.checksum().equals(latest.getChecksum())) {
             byRecord.putIfAbsent(latest.getName(), file.definition());
             // The route in words follows the wording Baobab uses now; rewritten only when it differs.
+            // So is the definition's layout: indented, to read in the form's code editor. The checksum stays the file's.
             String words = WorkflowEditor.describe(mapper.readTree(file.json()));
-            if (!words.equals(latest.getRoute())) {
+            String shown = pretty(file.json());
+            if (!words.equals(latest.getRoute()) || !shown.equals(latest.getDefinition())) {
                 if (latest.getRoute() == null || latest.getRoute().isBlank()) latest.setEditor(Workflow.JSON);
                 latest.setRoute(words);
+                latest.setDefinition(shown);
                 workflows.save(latest);
             }
             return;
@@ -326,7 +329,7 @@ public class WorkflowCatalog implements ApplicationRunner {
         row.setStatus(off ? Workflow.DISABLED : Workflow.PUBLISHED);
         row.setChecksum(file.checksum());
         row.setDescription(file.definition().description());
-        row.setDefinition(file.json());
+        row.setDefinition(pretty(file.json()));
         row.setEditor(Workflow.JSON);
         row.setRoute(WorkflowEditor.describe(mapper.readTree(file.json())));
         Workflow saved = workflows.insert(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW, row);
@@ -369,6 +372,11 @@ public class WorkflowCatalog implements ApplicationRunner {
     }
 
     /** Checksum of a definition, as stored on its Workflow record. */
+    /** The definition indented, as the form's code editor shows it. */
+    private String pretty(String json) {
+        return mapper.writerWithDefaultPrettyPrinter().writeValueAsString(mapper.readTree(json));
+    }
+
     static String checksum(String json) {
         return sha256(json);
     }

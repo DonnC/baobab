@@ -21,7 +21,7 @@
     {
       "field_id": "workflow-editor-approver-who",
       "fieldname": "who",
-      "label": "Who",
+      "label": "Approved by",
       "fieldtype": "select",
       "storage": "physical",
       "required": false,
@@ -31,7 +31,7 @@
     {
       "field_id": "workflow-editor-approver-person",
       "fieldname": "person",
-      "label": "Or one person",
+      "label": "Person",
       "fieldtype": "link",
       "storage": "physical",
       "required": false,
@@ -54,6 +54,57 @@
       "fieldname": "count_rejections",
       "label": "Count rejections instead",
       "fieldtype": "check",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-editor-approver-who-type",
+      "fieldname": "who_type",
+      "label": "Approved by",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "Role\nPerson\nField on the request\nManager\nApp rule"
+    },
+    {
+      "field_id": "workflow-editor-approver-who-role",
+      "fieldname": "who_role",
+      "label": "Role",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-editor-approver-who-field",
+      "fieldname": "who_field",
+      "label": "Field on the request",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-editor-approver-who-manager",
+      "fieldname": "who_manager",
+      "label": "Manager of",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-editor-approver-who-rule",
+      "fieldname": "who_rule",
+      "label": "App rule",
+      "fieldtype": "select",
       "storage": "physical",
       "required": false,
       "indexed": false,

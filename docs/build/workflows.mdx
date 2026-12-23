@@ -195,18 +195,22 @@ class SameBranch implements WorkflowScope {
 Administrators and managers can set up workflows on a running Baobab, on any app's document, without a developer.
 
 1. Open **Settings › Workflows** and create one. Give it a name and the document it routes, then fill in the tables. A
-   **Draft** can be saved part done.
+   **Draft** can be saved part done. Or press **Start in builder** on the new form: it asks for the name, the document
+   and who approves, saves a starter draft (Draft, Review, Approved and Rejected, with Submit, Approve and Reject),
+   and opens it in the visual builder.
    - **Steps**, in order: the first is Draft, review steps need approvers, finals end it (have one for approved and
      one for rejected). Each step has a **Step name**, **What happens here** (Draft, Review, Corrections or Final) and
      an optional **Hint for this step** shown to the people at it. A review step also has:
      - **Approval**: **Approvers must** (how its approver lines combine) and **Approvers may change**, the fields the
        approvers may still correct while the step waits; every other field is locked.
      - **Time limit (optional)**, folded away: **Due in**, picked from a list ("4 hours", "3 days", "1 week");
-       **Remind before due**; **If overdue, also ask**, a group, or **Or one person**, who may then decide too, alone;
+       **Remind before due**; **If overdue, also ask**, picked like an approver (a kind, then who), who may then
+       decide too, alone;
        and **If overdue, press**, a button Baobab presses on its own, such as Return for corrections or Reject (never
        Approve). A late step is always recorded either way. See [Deadlines](#deadlines).
-   - **Approvers**: one line per approver. **Who** lists the roles, the record's fields that hold a person, managers
-     and the app rules the server has; **Or one person** picks one user instead. **How many must approve** is picked
+   - **Approvers**: one line per approver. **Approved by** picks the kind first (Role, Person, Field on the request,
+     Manager or App rule) and then shows only the matching list: the roles, one user, the request's fields that hold
+     a person, whose manager, or the app rules the server has. **How many must approve** is picked
      from a list (`1`, `2`, `all` or a share such as `51%`). Two lines on one step, such as 2 of Credit Committee and
      1 Risk Officer, combine as the step's **Approvers must** says: all agree, or any one group. **Count rejections
      instead**, under **If someone rejects**, turns the veto off for that line.
