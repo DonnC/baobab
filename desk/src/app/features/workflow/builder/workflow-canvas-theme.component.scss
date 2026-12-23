@@ -7,7 +7,7 @@
 app-workflow-builder {
   --ff-flow-background-color: transparent; --ff-canvas-background-color: transparent;
   --ff-flow-font-family: inherit; --ff-flow-font-size: inherit; --ff-flow-text-color: inherit;
-  --ff-connection-color: #94a3b8; --ff-connection-hover-color: #64748b; --ff-connection-selected-color: #2563eb;
+  --ff-connection-color: #94a3b8; --ff-connection-hover-color: rgb(37 99 235 / .16); --ff-connection-selected-color: #2563eb;
   --ff-connection-width: 1.5px; --ff-connection-hit-width: 12px; 
   --ff-connection-content-background-color: #fff; --ff-connection-content-border-color: #e2e8f0;
   --ff-connection-content-border-color-selected: #2563eb; --ff-connection-content-border-radius: .3rem;
@@ -36,5 +36,7 @@ app-workflow-builder .f-connection.wb-line-on-path .f-connection-path { stroke: 
 @media (prefers-reduced-motion: reduce) { app-workflow-builder .f-connection .f-connection-path { animation: none; } }
 
 // Lines bend where they are dragged: a hand cursor and a thicker line on hover say so.
-app-workflow-builder:not(.wb-read-only) .f-connection :is(.f-connection-selection, .wb-line-label) { cursor: grab; }
-app-workflow-builder .f-connection:hover .f-connection-path { stroke-width: 3px; }
+app-workflow-builder:not(.wb-read-only) .f-connection :is(.f-connection-selection, .f-connection-path, .wb-line-label) { cursor: grab; }
+app-workflow-builder:not(.wb-read-only) .f-connection:active :is(.f-connection-selection, .f-connection-path) { cursor: grabbing; }
+app-workflow-builder .f-connection:hover .f-connection-path { stroke: #2563eb; stroke-width: 3px; }
+app-workflow-builder .f-connection:hover .wb-line-label { border-color: #2563eb; color: #1d4ed8; }
