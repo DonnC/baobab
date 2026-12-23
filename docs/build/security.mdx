@@ -310,6 +310,19 @@ baobab:
       window-seconds: 60
 ```
 
+The session cookie cannot be read by page scripts (HttpOnly), is not sent with requests other sites start
+(SameSite=Lax), and gets a new id at every sign-in. It is marked Secure when the server sees HTTPS, so behind a proxy
+that ends HTTPS set `server.forward-headers-strategy=framework`, as the [configuration](/operate/configuration) and
+[Docker](/operate/docker) pages show; without it the cookie can also travel over plain HTTP. Changes from the browser
+also need the anti-forgery token, so another site cannot submit them for a signed-in person; it does not protect a
+session someone has already taken, which is what the lifetimes above limit.
+
+Desk's pages carry a Content Security Policy: scripts only from Desk itself (form scripts still run, which needs
+`'unsafe-eval'`), no inline scripts, data only from this server, and no framing by other sites. A script slipped into a
+page therefore cannot load more code or send what it reads elsewhere. Form scripts that call another server need it
+added to `connect-src` through `baobab.security.desk-content-security-policy`, which replaces the whole policy (an
+empty value turns it off). Portals set their own.
+
 All servers must share the datasource and have synchronized clocks. Too many attempts return 429 with `Retry-After`. Database failures return 503. `X-Forwarded-For` is not trusted until you configure a trusted proxy boundary.
 
 To let people sign in to other applications with their Baobab account, see [Sign in with Baobab](/build/single-sign-on).

@@ -45,8 +45,10 @@ public class PortalWebConfiguration implements WebMvcConfigurer {
     }
 
     @Bean
-    public org.springframework.boot.web.servlet.FilterRegistrationBean<PortalCacheFilter> portalCacheFilter() {
-        var registration = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(new PortalCacheFilter(registry));
+    public org.springframework.boot.web.servlet.FilterRegistrationBean<PortalCacheFilter> portalCacheFilter(
+            @org.springframework.beans.factory.annotation.Value("${baobab.security.desk-content-security-policy:" + PortalCacheFilter.DESK_POLICY + "}")
+            String deskPolicy) {
+        var registration = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(new PortalCacheFilter(registry, deskPolicy));
         registration.setName("portalCacheFilter");
         return registration;
     }

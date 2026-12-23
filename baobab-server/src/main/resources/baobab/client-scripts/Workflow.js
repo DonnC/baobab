@@ -142,7 +142,24 @@ function showRoute(frm, tried = '') {
  * Starts a new workflow in the builder: asks only what a first draft needs (its name, the document and who approves),
  * saves a starter draft of Draft, Review, Approved and Rejected with Submit, Approve and Reject, and opens it there.
  */
+// Child rows carry the record they were copied from; a new draft gets rows of its own.
+const ROW_KEEP_OUT = ['id', 'name', 'parent', 'parent_type', 'parentfield', 'idx', 'owner', 'created_by', 'created_at', 'modified_by', 'modified_at', 'version'];
+const fresh = rows => (rows ?? []).map(row => Object.fromEntries(Object.entries(row).filter(([key]) => !ROW_KEEP_OUT.includes(key))));
+
+/** A copy that already has steps is saved as it is, as a draft, and opened in the builder; nothing is asked. */
+async function openCopyInBuilder(frm) {
+  const response = await frm.call({ method: '/api/document/Workflow', type: 'POST', freeze: true, args: {
+    workflow_name: frm.get_value('workflow_name'), document_type: frm.get_value('document_type'),
+    description: frm.get_value('description'), editor: frm.get_value('editor') || 'Guided', status: 'Draft',
+    definition: frm.get_value('editor') === 'JSON' ? frm.get_value('definition') : undefined,
+    steps: fresh(frm.get_value('steps')), approvers: fresh(frm.get_value('approvers')), moves: fresh(frm.get_value('moves')),
+    layout: frm.get_value('layout') } });
+  const name = response.message?.name ?? response.message?.data?.name;
+  if (response.success && name) window.baobab?.go_to(`/desk/workflows/builder/${encodeURIComponent(name)}`);
+}
+
 async function startInBuilder(frm) {
+  if ((frm.get_value('steps') ?? []).length || frm.get_value('definition')) return openCopyInBuilder(frm);
   const roles = options.roles.map(role => ({ value: role, label: role }));
   const fields = [
     { fieldname: 'workflow_name', label: 'Name', fieldtype: 'Data', mandatory: 1, default: frm.get_value('workflow_name') ?? '', placeholder: 'Loan Approval' },

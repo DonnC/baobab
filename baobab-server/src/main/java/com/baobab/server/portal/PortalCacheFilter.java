@@ -23,10 +23,26 @@ public class PortalCacheFilter extends OncePerRequestFilter {
     static final String IMMUTABLE = "public, max-age=31536000, immutable";
     static final String REVALIDATE = "no-cache";
 
+    /**
+     * What Desk's pages may load and run: its own files, and data only from this server, so an injected script tag
+     * or inline script does not run and a page cannot send what it reads to another server. Form scripts run through
+     * {@code new Function}, hence {@code 'unsafe-eval'}; Angular sets inline styles; Desk's fonts come from Google Fonts. Override it with
+     * {@code baobab.security.desk-content-security-policy}, for example to let form scripts call another API.
+     */
+    static final String DESK_POLICY = "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            + "img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' ws: wss:; worker-src 'self' blob:; "
+            + "frame-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
+
     private final PortalRegistry registry;
+    private final String deskPolicy;
 
     public PortalCacheFilter(PortalRegistry registry) {
+        this(registry, DESK_POLICY);
+    }
+
+    public PortalCacheFilter(PortalRegistry registry, String deskPolicy) {
         this.registry = registry;
+        this.deskPolicy = deskPolicy;
     }
 
     @Override
@@ -38,6 +54,9 @@ public class PortalCacheFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         response.setHeader(HttpHeaders.CACHE_CONTROL, cacheControl(request.getRequestURI()));
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (!deskPolicy.isBlank() && (path.equals(PortalRegistry.DESK_PREFIX) || path.startsWith(PortalRegistry.DESK_PREFIX + "/")))
+            response.setHeader("Content-Security-Policy", deskPolicy);
         chain.doFilter(request, response);
     }
 

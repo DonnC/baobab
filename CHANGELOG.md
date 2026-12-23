@@ -24,6 +24,15 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   person's Display Name before their email.
 - An unnamed new button reads "A new button: give it a name and choose the step it goes to."
 - **Worth checking** warns when only the roles that design a document may create its records.
+- Naming one person for overdue work saves again (a User link's record id was looked up as a name).
+- **Start in builder** on a duplicate opens it in the builder as it is, instead of asking to start from scratch.
+- App Home lists show dates as "30 Dec 2026". A form whose designer named no button saves with **Save**, not Submit.
+
+### Security
+
+- Desk's pages carry a Content Security Policy (scripts only from Desk, no inline scripts, data only from this server,
+  no framing by other sites), set with `baobab.security.desk-content-security-policy`. Form scripts that call another
+  server directly need that server added to `connect-src`.
 
 ### Finding work in workflows
 

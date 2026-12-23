@@ -19,4 +19,21 @@ class PortalCacheFilterTest {
             assertThat(PortalCacheFilter.cacheControl(plain)).as(plain).isEqualTo(PortalCacheFilter.REVALIDATE);
         }
     }
+
+    @Test
+    void deskPagesCarryAContentSecurityPolicyAndPortalsDoNot() throws Exception {
+        PortalRegistry registry = org.mockito.Mockito.mock(PortalRegistry.class);
+        org.mockito.Mockito.when(registry.matches(org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        PortalCacheFilter filter = new PortalCacheFilter(registry);
+        for (String path : new String[] {"/desk-ui", "/desk-ui/", "/desk-ui/main-6MLDFMPZ.js", "/crm/", "/desk-uix/"}) {
+            var request = new org.springframework.mock.web.MockHttpServletRequest("GET", path);
+            var response = new org.springframework.mock.web.MockHttpServletResponse();
+            filter.doFilter(request, response, new org.springframework.mock.web.MockFilterChain());
+            String policy = response.getHeader("Content-Security-Policy");
+            if (path.startsWith("/desk-ui") && !path.startsWith("/desk-uix"))
+                assertThat(policy).as(path).contains("script-src 'self' 'unsafe-eval'").contains("connect-src 'self'")
+                        .contains("frame-ancestors 'self'").doesNotContain("script-src 'self' 'unsafe-inline'");
+            else assertThat(policy).as(path).isNull();
+        }
+    }
 }

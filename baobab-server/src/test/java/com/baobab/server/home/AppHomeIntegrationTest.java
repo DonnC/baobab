@@ -172,7 +172,7 @@ class AppHomeIntegrationTest {
                 .andExpect(jsonPath("$.next.value", hasSize(1)))
                 .andExpect(jsonPath("$.next.value[0].label").value("Late " + suffix))
                 .andExpect(jsonPath("$.next.value[0].badge").value("High"))
-                .andExpect(jsonPath("$.next.value[0].description").value(LocalDate.now().minusDays(1).toString()))
+                .andExpect(jsonPath("$.next.value[0].description").value(LocalDate.now().minusDays(1).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH))))
                 .andExpect(jsonPath("$.projects.error", containsString("access")))
                 .andExpect(jsonPath("$.wrong.error").exists())
                 .andExpect(jsonPath("$.unknown.error").exists())

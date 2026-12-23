@@ -367,7 +367,8 @@ class WorkflowSetup {
     /** A Person cell holds the user's record id; the workflow names people by email. */
     private String personEmail(String id) {
         if (id.contains("@")) return id;
-        return user("name", id).map(user -> String.valueOf(user.fieldValue("email")))
+        // A User link holds the user's record id; older rows and the builder may hold their name.
+        return user("id", id).or(() -> user("name", id)).map(user -> String.valueOf(user.fieldValue("email")))
                 .orElseThrow(() -> new BaobabValidationException("Approvers: no user " + id + "."));
     }
 

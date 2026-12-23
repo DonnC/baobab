@@ -162,7 +162,7 @@ class HomeData {
         BFieldDefinition field = field(definition, fieldname);
         Map<String, String> values = new LinkedHashMap<>();
         for (Map<String, Object> record : records) {
-            String value = text(record.get(fieldname));
+            String value = readable(field, text(record.get(fieldname)));
             if (!value.isBlank()) values.put(text(record.get("name")), value);
         }
         if (field.fieldtype() != BFieldType.LINK || field.options() == null || registry.find(field.options()).isEmpty()) {
@@ -172,6 +172,21 @@ class HomeData {
         values.replaceAll((name, id) -> titles.get(id));
         values.values().removeIf(Objects::isNull);
         return values;
+    }
+
+    private static final java.time.format.DateTimeFormatter DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH);
+
+    /** A date reads as "30 Dec 2026" on a second line or badge, not as stored ("2026-12-30T00:00:00"). */
+    private static String readable(BFieldDefinition field, String value) {
+        if (value.length() < 10 || (field.fieldtype() != BFieldType.DATE && field.fieldtype() != BFieldType.DATETIME)) return value;
+        try {
+            String text = field.fieldtype() == BFieldType.DATE ? java.time.LocalDate.parse(value.substring(0, 10)).format(DAY)
+                    : java.time.LocalDateTime.parse(value.length() > 19 ? value.substring(0, 19) : value).format(DAY)
+                      + " " + value.substring(11, Math.min(16, value.length()));
+            return text;
+        } catch (java.time.format.DateTimeParseException notADate) {
+            return value;
+        }
     }
 
     private Map<String, String> titles(String type, java.util.Collection<String> ids) {
