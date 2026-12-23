@@ -145,6 +145,17 @@
               "description": "How many of them must approve. all means every one of them; 51% means more than half.",
               "options": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\nall\n51%\n67%\n75%",
               "depends_on": "doc.who_type !== 'Person'"
+            },
+            {
+              "id": "workflow-editor-approver-scope",
+              "fieldname": "scope",
+              "fieldtype": "Select",
+              "label": "Only those responsible",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "An app rule that keeps only the people responsible for this request, such as managers of its own branch. Leave empty for everyone chosen above.",
+              "depends_on": "doc.who_type === 'Role' || doc.who_type === 'App rule'",
+              "options": ""
             }
           ]
         }

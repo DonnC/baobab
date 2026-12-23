@@ -36,12 +36,27 @@ public final class WorkflowDefinitionParser {
 
     private final List<String> problems = new ArrayList<>();
 
-    private WorkflowDefinitionParser() {
-    }
-
     /** The definition, or a {@link BaobabWorkflowException} listing every problem. */
     public static WorkflowDefinition parse(JsonNode file) {
-        WorkflowDefinitionParser parser = new WorkflowDefinitionParser();
+        return parse(file, false);
+    }
+
+    /**
+     * A version that was already published, for records still running on it. Versions published before end steps had
+     * to say how they end read it from the step's name, as they did then; new versions must say it.
+     */
+    public static WorkflowDefinition parsePublished(JsonNode file) {
+        return parse(file, true);
+    }
+
+    private final boolean published;
+
+    private WorkflowDefinitionParser(boolean published) {
+        this.published = published;
+    }
+
+    private static WorkflowDefinition parse(JsonNode file, boolean published) {
+        WorkflowDefinitionParser parser = new WorkflowDefinitionParser(published);
         WorkflowDefinition definition = parser.read(file);
         if (!parser.problems.isEmpty()) {
             String name = file.path("workflow").asString("(unnamed)");
@@ -112,12 +127,17 @@ public final class WorkflowDefinitionParser {
         if (kind == WorkflowDefinition.Kind.REVIEW) {
             if (node.path("approvers").isMissingNode()) problems.add(where + ": a review state needs \"approvers\"");
             else gate = gate(node.path("approvers"), where);
+            if (gate != null && gate.leaves().size() > GateEvaluator.MAX_LEAVES)
+                problems.add(where + ": lists more than " + GateEvaluator.MAX_LEAVES + " approver lines; split it into more steps");
         } else if (!node.path("approvers").isMissingNode()) {
             problems.add(where + ": only review states have approvers");
         }
         Duration due = node.path("due").isMissingNode() ? null : duration(node.path("due").asString(""), where);
-        String outcome = kind == WorkflowDefinition.Kind.FINAL ? WorkflowDefinition.outcomeOf(name, node.path("outcome").asString(null)) : "";
-        if (kind == WorkflowDefinition.Kind.FINAL && !outcome.equals("approved") && !outcome.equals("rejected"))
+        String outcome = kind == WorkflowDefinition.Kind.FINAL ? WorkflowDefinition.outcomeOf(node.path("outcome").asString(null)) : "";
+        if (published && kind == WorkflowDefinition.Kind.FINAL && outcome.isEmpty()) outcome = WorkflowDefinition.suggestedOutcome(name);
+        if (kind == WorkflowDefinition.Kind.FINAL && outcome.isEmpty())
+            problems.add(where + ": say how it ends, \"outcome\": \"approved\" or \"rejected\"");
+        else if (kind == WorkflowDefinition.Kind.FINAL && !outcome.equals("approved") && !outcome.equals("rejected"))
             problems.add(where + ": \"outcome\" must be approved or rejected");
         String editableBy = node.path("editable_by").asString(null);
         if (editableBy != null && !editableBy.equals("maker") && !editableBy.equals("editors"))

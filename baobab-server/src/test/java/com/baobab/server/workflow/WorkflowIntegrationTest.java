@@ -188,7 +188,7 @@ class WorkflowIntegrationTest {
                 .andExpect(jsonPath("$.steps[*].state", contains("Draft", "Manager Approval", "Approved")));
         as(post("/api/workflow/definitions/validate").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"workflow\": \"X\", \"document\": \"PurchaseRequest\", \"states\": [{\"name\": \"A\", \"kind\": \"draft\"},"
-                        + " {\"name\": \"B\", \"kind\": \"final\"}], \"transitions\": [{\"from\": \"A\", \"action\": \"Go\", \"to\": \"B\","
+                        + " {\"name\": \"B\", \"kind\": \"final\", \"outcome\": \"approved\"}], \"transitions\": [{\"from\": \"A\", \"action\": \"Go\", \"to\": \"B\","
                         + " \"when\": [[\"colour\", \"=\", \"red\"]]}]}"), ADMIN)
                 .andExpect(jsonPath("$.valid").value(false))
                 .andExpect(jsonPath("$.problems[*]", hasItem(org.hamcrest.Matchers.containsString("the last move must have no \"when\""))));

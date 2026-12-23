@@ -28,11 +28,19 @@ public final class GateEvaluator {
     /** Most ways through one gate; a workflow file with more is refused when it is published. */
     public static final int MAX_ALTERNATIVES = 64;
 
+    /** Approver lines one step may list; it bounds what a step can remember and read back. */
+    public static final int MAX_LEAVES = 10;
+
     public enum Outcome { SATISFIED, FAILED, PENDING }
 
     /** Who belongs to each leaf. Implementations apply scopes and exclusions (the maker, earlier approvers). */
     public interface People {
         boolean member(Gate.Leaf leaf, String user);
+
+        /** How many people a counted pool ("all", a share) is out of; people added to stand in do not raise it. */
+        default int size(Gate.Leaf leaf, Set<String> snapshot) {
+            return snapshot.size();
+        }
 
         /** The pool's people when the step opened; null for an open pool. */
         @Nullable Set<String> snapshot(Gate.Leaf leaf);
@@ -57,7 +65,7 @@ public final class GateEvaluator {
             Set<String> snapshot = people.snapshot(leaf);
             snapshots.add(snapshot);
             boolean unknown = leaf.need().counted() && snapshot == null;
-            need[i] = unknown ? 1 : leaf.need().counted() ? leaf.need().required(snapshot.size()) : leaf.need().count();
+            need[i] = unknown ? 1 : leaf.need().counted() ? leaf.need().required(people.size(leaf, snapshot)) : leaf.need().count();
             int approved = 0;
             int rejected = 0;
             for (String user : approvers) if (member(people, leaf, snapshot, user)) approved++;

@@ -31,7 +31,10 @@ public interface BaobabWorkflows {
     /** The path a record with these values would take, and who would approve each level. Changes nothing. */
     Route preview(String documentType, Map<String, Object> values);
 
-    /** What is waiting for the current user, oldest due first. */
+    /**
+     * What is waiting for the current user, oldest due first. One call looks at up to 5,000 open steps; past that a
+     * page can come back short, and {@link #pendingCount()} says whether there is more.
+     */
     List<Task> pending(Pending query);
 
     /** How many requests wait for the current user; {@code more} when there are more than were counted. */
@@ -43,7 +46,7 @@ public interface BaobabWorkflows {
     /** The same action on up to 100 records of one type, each on its own; one result each. */
     default List<Result> actMany(String documentType, List<String> names, String action, Act act) {
         Map<String, String> each = new java.util.LinkedHashMap<>();
-        names.forEach(name -> each.put(name, null));
+        names.forEach(name -> each.put(name, act.expectedStep()));
         return actMany(documentType, each, action, act);
     }
 
@@ -72,9 +75,13 @@ public interface BaobabWorkflows {
      * How an action is taken. {@code expectedStep} refuses the action if someone moved the record first; {@code key}
      * makes a repeated request return the first result instead of acting twice.
      */
-    record Act(@Nullable String reason, @Nullable String expectedStep, @Nullable String key, @Nullable String to) {
+    record Act(@Nullable String reason, @Nullable String expectedStep, @Nullable String key, @Nullable String to, @Nullable Integer group) {
         public Act(@Nullable String reason, @Nullable String expectedStep, @Nullable String key) {
-            this(reason, expectedStep, key, null);
+            this(reason, expectedStep, key, null, null);
+        }
+
+        public Act(@Nullable String reason, @Nullable String expectedStep, @Nullable String key, @Nullable String to) {
+            this(reason, expectedStep, key, to, null);
         }
 
         public static Act none() {
@@ -83,7 +90,15 @@ public interface BaobabWorkflows {
 
         /** The person a {@link #REASSIGN} gives the step to, by email. */
         public Act to(String email) {
-            return new Act(reason, expectedStep, key, email);
+            return new Act(reason, expectedStep, key, email, group);
+        }
+
+        /**
+         * For a {@link #REASSIGN} on a step with several groups of approvers: which group, by its place in
+         * {@link Status#needed()}, the person counts toward. They take one place in it; the rest still decide.
+         */
+        public Act toward(int group) {
+            return new Act(reason, expectedStep, key, to, group);
         }
 
         public static Act reason(String reason) {
@@ -91,11 +106,11 @@ public interface BaobabWorkflows {
         }
 
         public Act expecting(String step) {
-            return new Act(reason, step, key, to);
+            return new Act(reason, step, key, to, group);
         }
 
         public Act key(String key) {
-            return new Act(reason, expectedStep, key, to);
+            return new Act(reason, expectedStep, key, to, group);
         }
     }
 

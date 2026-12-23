@@ -1,5 +1,7 @@
 package com.baobab.server.workflow;
 
+import org.jspecify.annotations.Nullable;
+
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.WorkflowAction;
 import com.baobab.core.document.WorkflowInstance;
@@ -167,6 +169,10 @@ public class WorkflowEngine implements BaobabWorkflows {
         return results;
     }
 
+    private static String blank(@Nullable String text) {
+        return text == null ? "" : text.trim();
+    }
+
     private Result decide(String documentType, String name, String action, Act act) {
         if (act.key() != null && !act.key().isBlank()) {
             Optional<WorkflowAction> done = store.byKey(act.key().trim());
@@ -176,6 +182,12 @@ public class WorkflowEngine implements BaobabWorkflows {
                 if (!first.getReferenceType().equals(documentType) || !Objects.equals(first.getReferenceName(), name) || !first.getAction().equals(action))
                     throw new BaobabWorkflowException(BaobabWorkflowException.Reason.CHECK_FAILED,
                             "This request key was already used for " + first.getAction() + " on " + first.getReferenceName() + ". Use a new key.");
+                // A repeat must be the same request: same step seen and same reason.
+                Object seen = first.fieldValue(WorkflowAction.STEP);
+                if (act.expectedStep() != null && !act.expectedStep().equals(seen == null ? null : seen.toString())
+                        || !Objects.equals(blank(first.getReason()), blank(act.reason())))
+                    throw new BaobabWorkflowException(BaobabWorkflowException.Reason.CHECK_FAILED,
+                            "This request key was already used with a different step or reason. Use a new key.");
                 // The result of the first request, not the record's state now.
                 String state = first.getNextState() != null ? first.getNextState() : first.getCurrentState();
                 return new Result(first.getReferenceType(), first.getReferenceName(), first.getAction(), true, first.getNextState() != null, state,
@@ -376,7 +388,13 @@ public class WorkflowEngine implements BaobabWorkflows {
                     throw new BaobabWorkflowException(BaobabWorkflowException.Reason.CHECK_FAILED, "Name the person to reassign it to, by email.");
                 if (to.equals(instance.getMaker()) || now.excluded().contains(to))
                     throw new BaobabWorkflowException(BaobabWorkflowException.Reason.NOT_ELIGIBLE, to + " submitted this request or approved another level, so cannot decide it.");
-                List<String> added = steps.addAlternative(step, new Gate.Leaf(Gate.Pool.USER, to, Gate.Need.ONE, 1, null), record, "Reassigned: " + reason, instance.getMaker());
+                List<Gate.Leaf> groups = state.approvers().leaves();
+                Integer group = act.group();
+                if (group == null && groups.size() == 1) group = 0;
+                if (group == null || group < 0 || group >= groups.size())
+                    throw new BaobabWorkflowException(BaobabWorkflowException.Reason.CHECK_FAILED, "Say which group " + to + " counts toward: "
+                            + String.join(", ", groups.stream().map(Gate.Leaf::describe).toList()) + ".");
+                List<String> added = steps.addSeat(step, to, group, record, "Reassigned: " + reason, instance.getMaker());
                 steps.note(instance, record, action, "reassign", to + ": " + reason);
                 share(record, "user:" + to, !state.editable().isEmpty());
                 notices.send(SystemEvents.WORKFLOW_ESCALATED, instance.getReferenceType(), record, added.isEmpty() ? List.of("user:" + to) : added,

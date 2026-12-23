@@ -36,7 +36,7 @@ final class WorkflowWords {
         for (JsonNode state : definition.path("states")) {
             String name = state.path("name").asString("");
             states.put(name, state);
-            if ("final".equals(kind(name)) && "rejected".equals(WorkflowDefinition.outcomeOf(name, state.path("outcome").asString(null))))
+            if ("final".equals(kind(name)) && "rejected".equals(WorkflowDefinition.outcomeOf(state.path("outcome").asString(null))))
                 rejectedEnds.add(name);
         }
     }

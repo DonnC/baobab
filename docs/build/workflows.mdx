@@ -49,8 +49,8 @@ Put the file in your app at `src/main/resources/baobab/workflows/<name>.workflow
     { "name": "Lead Approval", "kind": "review", "due": "3d", "approvers": { "role": "Project Lead" },
       "editable": ["notes"], "help": "A project lead checks the hours against the task." },
     { "name": "Corrections", "kind": "corrections", "editable_by": "maker", "help": "Make the changes asked for, then Resubmit." },
-    { "name": "Approved", "kind": "final" },
-    { "name": "Rejected", "kind": "final" }
+    { "name": "Approved", "kind": "final", "outcome": "approved" },
+    { "name": "Rejected", "kind": "final", "outcome": "rejected" }
   ],
   "transitions": [
     { "from": "Draft", "action": "Submit", "to": "Lead Approval" },
@@ -93,7 +93,7 @@ like any other. `GET /api/core/document` marks each document type a workflow gov
 | `remind_before` | For a review state with `due`: reminds the approvers still waiting this long before it, such as `4h`. |
 | `on_overdue` | For a review state with `due`: what happens when it passes. See [Deadlines](#deadlines). |
 | `help` | One line telling people what happens here. |
-| `outcome` | For a final state: `approved` or `rejected`. Names containing reject, decline or cancel default to `rejected`. |
+| `outcome` | Required on a final state: `approved` or `rejected`. Baobab never guesses it from the name, since a step called Denied or Closed could mean either. In the guided editor it is **Ends as**. |
 
 ### Approvers
 
@@ -141,8 +141,9 @@ Someone in two roles of the same rule counts once.
 When a review step reaches `remind_before`, the approvers still waiting get a reminder. When it passes `due`:
 
 - the approvers still waiting, and anyone `notify` names, are told it is overdue;
-- `escalate_to` (one role, person, field, manager or rule) may now decide the step as well, alone. The maker and people
-  who approved another level still may not;
+- `escalate_to` (one role, person, field, manager or rule) may now decide the step as well, alone: their approval
+  completes the step even when it needed several groups. The maker and people who approved another level still may
+  not;
 - `action` is a move from that state that Baobab takes for them, recorded as Baobab with the reason "No decision within
   2d". It may return or reject, never approve.
 
@@ -189,7 +190,8 @@ class SameBranch implements WorkflowScope {
 ```
 
 `WorkflowCondition`, `WorkflowApprovers`, `WorkflowScope` and `WorkflowCheck` are in `com.baobab.core.workflow`.
-`WorkflowApprovers` may return at most 200 people.
+`WorkflowApprovers` may return at most 200 people. Override `label()` and `description()` to give a rule the name and
+one-line explanation administrators see when they pick it in the guided editor; without them it shows by `name()`.
 
 ## Make a workflow in Desk
 
@@ -236,9 +238,15 @@ Administrators and managers can set up workflows on a running Baobab, on any app
    same sentences and warnings. **Try it** asks for the values the conditions use,
    such as an amount, and shows the path such a record would take. It tries the tables as they are on screen and saves
    nothing, neither the workflow nor any record. Numbers are read as numbers only for number fields, so a code like
-   007 stays as typed. Set **Editor** to **JSON** to write the definition yourself, for what the tables
-   cannot show: nested approver groups, scopes, app checks, rule conditions or several conditions on one move. The JSON
-   editor and the definition show only in JSON mode.
+   007 stays as typed.
+
+   The tables also cover the rules a developer installed, picked by their label: on an approver line, **Only those
+   responsible** limits a role to the people a scope rule names, such as the request's branch; on a button, up to
+   three field conditions that must all hold, or instead **Or an app rule** for a condition in Java; and **Before
+   moving, check** runs a check rule that can stop the move with a message. Every end step says how it ends in
+   **Ends as**. Set **Editor** to **JSON** for what the tables still cannot show: approver groups inside other groups,
+   more than three conditions, a step that ends after a set number of rejections, more people to tell when overdue,
+   and steps editable by someone other than the maker. The JSON editor and the definition show only in JSON mode.
    Switching back to Guided fills the tables when they can show the JSON, and otherwise says which parts need it.
 2. Press **Publish**. It is checked in full, as a shipped file is when the server starts, and
    refused with every problem listed. A workflow that names a Java rule the server does not have is refused with the
@@ -330,7 +338,10 @@ what pressing it means (`approve`, `return`, `reject` or `move`), any problems, 
 - Unsaved changes must be saved before acting; an action saves on the server by itself.
 - People who manage a document's workflows (its `workflow` action) see **Hold** and **Reassign** on a review step, and
   **Release** on one on hold. Hold needs a reason; nobody can act and the due time stops until it is released, then
-  moves on by the time it was held. Reassign names a person who may then decide the step alone, and tells them.
+  moves on by the time it was held. Reassign names a person and, on a step with several groups of approvers, the group
+  they count toward (**Counts toward**). They take one place in that group, as a member would: a committee that needs
+  everyone still needs as many approvals, and the other groups still decide. Baobab tells them and lets them see the
+  record.
 - **Delegate my approvals**, on My approvals, opens **Workflow Delegation**: whose approvals, who handles them, from and
   until, and optionally one document. While it is active the delegate sees those requests in My approvals and can open
   them; a decision counts as the person they stand in for and shows as "Ann for Bob". Neither may decide a request they
@@ -417,8 +428,9 @@ wf.act("Loan", name, BaobabWorkflows.REASSIGN, Act.reason("Branch manager on lea
 
 `act` runs in one transaction. If two people act at once, the second is told the request moved on. An
 `Idempotency-Key` makes a repeated request count once and returns the first result; the same key sent for another
-record or action is refused. `actMany` checks each record against the step its caller saw (each task's `step`) and
-skips one that moved on; Hold, Release and Reassign are never done in bulk. Hooks can listen to `WORKFLOW_TRANSITION` (before a move; it may
+record, action, step or reason is refused. `actMany` checks each record against the step its caller saw (each task's
+`step`, or `Act.expectedStep()` for every name in the list form) and skips one that moved on; Hold, Release and
+Reassign are never done in bulk. Hooks can listen to `WORKFLOW_TRANSITION` (before a move; it may
 refuse) and `WORKFLOW_TRANSITIONED` (after).
 
 ## Over REST
@@ -426,7 +438,7 @@ refuse) and `WORKFLOW_TRANSITIONED` (after).
 | Method and path | Does |
 | --- | --- |
 | `GET /api/workflow/{document}/{name}` | Status and your actions. 204 when the document has no workflow. |
-| `POST /api/workflow/{document}/{name}/actions` | `{"action": "Approve", "reason": null, "expected_step": "<step>"}`. Send `Idempotency-Key`. `Hold`, `Release` and `Reassign` (with `"to": "<email>"`) work here too; the status lists them in `manage` for people who may use them. |
+| `POST /api/workflow/{document}/{name}/actions` | `{"action": "Approve", "reason": null, "expected_step": "<step>"}`. Send `Idempotency-Key`. `Hold`, `Release` and `Reassign` (with `"to": "<email>"` and, on a step with several groups, `"group": <n>`, the group's place in the status's `needed`) work here too; the status lists them in `manage` for people who may use them. |
 | `GET /api/workflow/{document}/{name}/journey?page=0` | The journey. |
 | `POST /api/workflow/{document}/preview` | Field values in, the route out. |
 | `GET /api/workflow/pending?document=&overdue=&limit=&offset=` | My approvals. Each task has its `step` and `approve`, the button that approves there. |
@@ -451,7 +463,8 @@ as yours.
 - A workspace reads its workflows once and keeps them in memory until a Workflow record changes. With several
   servers, the others see a change when they restart or next read the workspace.
 - My approvals reads open steps 200 at a time until the page is full, at most 5,000 per request, so steps you can no
-  longer act on never hide newer ones. The badge counts up to 500 and then shows "500+". Approve-many takes up to 100
+  longer act on never hide newer ones. Past 5,000 a page can come back short; the count's `more` says there is more.
+- A step lists at most 10 approver lines. The badge counts up to 500 and then shows "500+". Approve-many takes up to 100
   records.
 - A role with more than 1,000 members cannot be counted with `"all"` or a share.
 - Deadlines are checked every five minutes, so a reminder or escalation can come up to five minutes late; each run

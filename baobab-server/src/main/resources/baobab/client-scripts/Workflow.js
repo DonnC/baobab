@@ -13,6 +13,20 @@ function statusButton(frm, label, to, message, type) {
   }), type, false);
 }
 
+/** The guided Moves table's field conditions, all of which must hold: when_field, when_field_2, when_field_3. */
+const CONDITIONS = ['', '_2', '_3'];
+
+/**
+ * A new final step gets a first guess at how it ends, from its name, which the person sees and can change. Saving
+ * never guesses: a final step without Ends as is refused, since a name like "Denied" may mean either.
+ */
+function suggestOutcomes(frm) {
+  const rows = frm.get_value('steps') ?? [];
+  if (!rows.some(row => row.kind === 'Final' && !row.outcome)) return;
+  frm.set_value('steps', rows.map(row => row.kind === 'Final' && !row.outcome
+    ? { ...row, outcome: /reject|declin|cancel|denied|withdraw|fail|not /i.test(row.step_name ?? '') ? 'Rejected' : 'Approved' } : row));
+}
+
 async function loadOptions(frm) {
   const document = frm.get_value('document_type');
   const response = await frm.call({ method: '/api/workflow/editor/options', type: 'GET', args: document ? { document } : {} });
@@ -23,7 +37,12 @@ async function loadOptions(frm) {
   frm.set_df_property('document_type', 'options', lines(types));
   const fields = options.fields.map(field => ({ value: field.fieldname, label: field.label }));
   frm.set_df_property('steps', 'options', lines(fields), 'editable_fields');
-  frm.set_df_property('moves', 'options', lines(fields), 'when_field');
+  for (const suffix of CONDITIONS) frm.set_df_property('moves', 'options', lines(fields), `when_field${suffix}`);
+  // App rules show by their label, with the name kept as the value the definition stores.
+  const named = kind => lines((options.rules[kind] ?? []).map(rule => ({ value: rule, label: options.rule_help?.[rule]?.label || rule })));
+  frm.set_df_property('moves', 'options', named('conditions'), 'when_rule');
+  frm.set_df_property('moves', 'options', named('checks'), 'check_rule');
+  frm.set_df_property('approvers', 'options', named('scopes'), 'scope');
   const people = options.fields.filter(field => field.fieldtype === 'link' && field.options === 'User')
     .map(field => ({ value: `field:${field.fieldname}`, label: `Field · ${field.label}` }));
   const who = [
@@ -105,7 +124,7 @@ async function startInBuilder(frm) {
     const response = await frm.call({ method: '/api/document/Workflow', type: 'POST', args: {
       workflow_name: values.workflow_name, document_type: values.document_type, editor: 'Guided', status: 'Draft',
       steps: [{ step_name: 'Draft', kind: 'Draft' }, { step_name: 'Review', kind: 'Review' },
-        { step_name: 'Approved', kind: 'Final' }, { step_name: 'Rejected', kind: 'Final' }],
+        { step_name: 'Approved', kind: 'Final', outcome: 'Approved' }, { step_name: 'Rejected', kind: 'Final', outcome: 'Rejected' }],
       approvers: [{ step: 'Review', who_type: 'Role', who_role: values.role, how_many: '1' }],
       moves: [{ from_steps: ['Draft'], to_step: 'Review', action: 'Submit' },
         { from_steps: ['Review'], to_step: 'Approved', action: 'Approve' },
@@ -117,13 +136,21 @@ async function startInBuilder(frm) {
 }
 
 async function tryIt(frm) {
-  const names = [...new Set((frm.get_value('moves') ?? []).map(row => row.when_field).filter(Boolean))];
+  const names = [...new Set((frm.get_value('moves') ?? []).flatMap(row => CONDITIONS.map(suffix => row[`when_field${suffix}`])).filter(Boolean))];
   const fields = names.map(name => {
     const field = options.fields.find(entry => entry.fieldname === name);
     return { fieldname: name, label: field?.label ?? name, fieldtype: NUMBERS.includes(field?.fieldtype) ? 'Float' : 'Data' };
   });
   const run = async values => {
-    const response = await frm.call({ method: `/api/workflow/editor/${encodeURIComponent(frm.metadata.document_name)}/try`, type: 'POST', args: values ?? {} });
+    // Tries what is on the form now, saved or not; saves nothing.
+    const json = frm.get_value('editor') === 'JSON';
+    let definition = null;
+    try { definition = json ? JSON.parse(frm.get_value('definition') || 'null') : null; } catch { definition = null; }
+    const response = await frm.call({ method: '/api/workflow/editor/try', type: 'POST', args: {
+      workflow_name: frm.get_value('workflow_name'), document_type: frm.get_value('document_type'), description: frm.get_value('description'),
+      ...(json ? { definition } : { steps: frm.get_value('steps') ?? [], approvers: frm.get_value('approvers') ?? [], moves: frm.get_value('moves') ?? [] }),
+      values: values ?? {}
+    } });
     if (!response.success) {
       frm.msgprint(response.details?.detail ?? response.error ?? 'Try it failed.', 'error');
       return;
@@ -171,6 +198,6 @@ frm.on('refresh', async (_value, frm) => {
 });
 
 frm.on('document_type', (_value, frm) => loadOptions(frm));
-frm.on('steps', (_value, frm) => showSteps(frm));
+frm.on('steps', (_value, frm) => { suggestOutcomes(frm); showSteps(frm); });
 frm.on('moves', (_value, frm) => showOverdueButtons(frm));
 frm.on('editor', (_value, frm) => frm.trigger('refresh'));

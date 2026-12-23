@@ -42,6 +42,8 @@ describe('workflow graph', () => {
     expect(at('Corrections').x).toBeGreaterThan(at('Branch').x);
     expect(at('Committee').who).toEqual(['Group · Credit · 2 needed', 'Role · Risk', 'all must agree']);
     expect(at('Rejected').outcome).toBe('rejected');
+    // An end step that does not say how it ends is never guessed from its name.
+    expect(at('Approved').outcome).toBeNull();
   });
 
   it('marks a step nothing leads to', () => {

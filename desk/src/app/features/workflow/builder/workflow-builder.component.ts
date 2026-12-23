@@ -18,7 +18,7 @@ import { Point, bendIndex, nearBend, toCanvas, zoomOf } from './line-bend';
 import { WorkflowCanvasTheme } from './workflow-canvas-theme.component';
 
 interface EditorOptions { roles: string[]; fields: { fieldname: string; label: string; fieldtype: string; options: string | null }[];
-  rules: Record<string, string[]>; }
+  rules: Record<string, string[]>; rule_help?: Record<string, { label: string; description: string }>; }
 interface Choice { value: string; label: string; }
 interface Route { steps: { state: string }[] }
 
@@ -144,8 +144,19 @@ export class WorkflowBuilderComponent {
       ...(options.rules['approvers'] ?? []).map(rule => ({ value: `rule:${rule}`, label: `App rule · ${rule}` }))
     ];
   });
+  protected readonly outcomes = ['Approved', 'Rejected'];
+  /** The extra field conditions a button can have, all of which must hold. */
+  protected readonly andSuffixes = ['_2', '_3'];
+
+  /** Installed app rules of one kind (conditions, checks, scopes), shown by their label. */
+  protected ruleChoices(kind: string): Choice[] {
+    const options = this.options();
+    return (options?.rules[kind] ?? []).map(rule => ({ value: rule, label: options?.rule_help?.[rule]?.label || rule }));
+  }
+
   /** The fields Try it asks for: those the moves' conditions test. */
-  protected readonly tryFields = computed(() => [...new Set(this.tables().moves.map(move => move.when_field).filter((name): name is string => !!name))]
+  protected readonly tryFields = computed(() => [...new Set(this.tables().moves
+    .flatMap(move => ['', '_2', '_3'].map(suffix => move[`when_field${suffix}`] as string | undefined)).filter((name): name is string => !!name))]
     .map(name => ({ name, label: this.options()?.fields.find(field => field.fieldname === name)?.label ?? name })));
 
   constructor() {
@@ -461,7 +472,10 @@ export class WorkflowBuilderComponent {
 
   protected setStep(field: keyof StepRow, value: unknown): void {
     const name = this.selected();
-    this.edit(tables => ({ ...tables, steps: tables.steps.map(step => step.step_name === name ? { ...step, [field]: value } : step) }));
+    // A step turned into an end step gets a first guess at how it ends, which the person sees and can change.
+    const guess = (step: StepRow) => field === 'kind' && value === 'Final' && !step.outcome
+      ? { outcome: /reject|declin|cancel|denied|withdraw|fail/i.test(step.step_name) ? 'Rejected' : 'Approved' } : {};
+    this.edit(tables => ({ ...tables, steps: tables.steps.map(step => step.step_name === name ? { ...step, [field]: value, ...guess(step) } : step) }));
   }
 
   protected removeStep(): void {

@@ -206,7 +206,7 @@ class WorkflowSetup {
         for (JsonNode state : definition.path("states")) {
             String name = state.path("name").asString("");
             kinds.put(name, state.path("kind").asString(""));
-            if ("rejected".equals(WorkflowDefinition.outcomeOf(name, state.path("outcome").asString(null)))) rejected.add(name);
+            if ("rejected".equals(WorkflowDefinition.outcomeOf(state.path("outcome").asString(null)))) rejected.add(name);
         }
         List<Line> lines = new java.util.ArrayList<>();
         for (JsonNode move : definition.path("transitions")) {

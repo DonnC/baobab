@@ -56,11 +56,11 @@
     },
     {
       "name": "Approved",
-      "kind": "final"
+      "kind": "final", "outcome": "approved"
     },
     {
       "name": "Rejected",
-      "kind": "final"
+      "kind": "final", "outcome": "rejected"
     }
   ],
   "transitions": [

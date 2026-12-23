@@ -8,8 +8,8 @@
     { "name": "Lead Approval", "kind": "review", "due": "3d", "approvers": { "role": "Project Lead" },
       "editable": ["notes"], "help": "A project lead checks the hours against the task." },
     { "name": "Corrections", "kind": "corrections", "editable_by": "maker", "help": "Make the changes asked for, then Resubmit." },
-    { "name": "Approved", "kind": "final" },
-    { "name": "Rejected", "kind": "final" }
+    { "name": "Approved", "kind": "final", "outcome": "approved" },
+    { "name": "Rejected", "kind": "final", "outcome": "rejected" }
   ],
   "transitions": [
     { "from": "Draft", "action": "Submit", "to": "Lead Approval", "help": "Send the hours to a project lead." },

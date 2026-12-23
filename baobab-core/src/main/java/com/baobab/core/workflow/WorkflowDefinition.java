@@ -134,10 +134,18 @@ public record WorkflowDefinition(
         return moves.isEmpty() ? Decision.MOVE : decision(moves.getFirst(), from);
     }
 
-    /** A final state's outcome: the one written, otherwise rejected when its name says so, otherwise approved. */
-    public static String outcomeOf(String name, @Nullable String written) {
-        if (written != null && !written.isBlank()) return written.trim().toLowerCase(Locale.ROOT);
+    /**
+     * A final state's outcome as written, lower case, or empty when none is written. A name never decides it: "Denied"
+     * or "Not eligible" could mean anything in another language or business, so the workflow must say.
+     */
+    public static String outcomeOf(@Nullable String written) {
+        return written == null || written.isBlank() ? "" : written.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** A first guess for a new final step's outcome, offered to the person, who confirms or changes it; never applied silently. */
+    public static String suggestedOutcome(String name) {
         String lower = name.toLowerCase(Locale.ROOT);
-        return lower.contains("reject") || lower.contains("declin") || lower.contains("cancel") ? "rejected" : "approved";
+        return lower.contains("reject") || lower.contains("declin") || lower.contains("cancel") || lower.contains("denied")
+                || lower.contains("withdraw") ? "rejected" : "approved";
     }
 }

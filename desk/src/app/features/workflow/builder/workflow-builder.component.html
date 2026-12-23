@@ -90,7 +90,7 @@
               }
               <div class="wb-card-head">
                 <strong>{{ node.name }}</strong>
-                <span class="wb-kind">{{ node.kind === 'final' ? (node.outcome === 'rejected' ? 'Rejected' : 'Done') : node.kind }}</span>
+                <span class="wb-kind">{{ node.kind === 'final' ? (node.outcome === 'rejected' ? 'Rejected' : node.outcome === 'approved' ? 'Done' : 'Say how it ends') : node.kind }}</span>
               </div>
               @for (who of node.who; track $index) { <div class="wb-who">{{ who }}</div> }
               @if (node.due) { <div class="wb-meta">Due within {{ node.due }}@if (node.remind) { · reminder {{ node.remind }} before }</div> }
@@ -157,6 +157,14 @@
                     </select>
                   </label>
                 </div>
+                @if (step.kind === 'Final') {
+                  <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Ends as</span>
+                    <select class="bb-select" (change)="setStep('outcome', value($event))">
+                      <option value="" [selected]="!step.outcome">Choose…</option>
+                      @for (outcome of outcomes; track outcome) { <option [value]="outcome" [selected]="outcome === step.outcome">{{ outcome }}</option> }
+                    </select>
+                  </label>
+                }
                 @if (step.kind === 'Review') {
                   <div class="grid grid-cols-2 gap-2">
                     <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Due within</span>
@@ -196,6 +204,13 @@
                               (change)="setApprover(entry.index, 'how_many', value($event))" aria-label="How many must approve">
                         @for (count of howMany; track count) { <option [value]="count" [selected]="count === (entry.row.how_many || '1')">{{ count }}</option> }
                       </select>
+                      @if (ruleChoices('scopes').length) {
+                        <select class="bb-select wb-small" title="Only the people responsible for this request, such as its branch"
+                                (change)="setApprover(entry.index, 'scope', value($event))" aria-label="Only those responsible">
+                          <option value="" [selected]="!entry.row['scope']">Anyone</option>
+                          @for (rule of ruleChoices('scopes'); track rule.value) { <option [value]="rule.value" [selected]="rule.value === entry.row['scope']">{{ rule.label }}</option> }
+                        </select>
+                      }
                       <button type="button" class="bb-btn bb-btn-ghost bb-btn-icon" title="Remove" (click)="removeApprover(entry.index)"><bb-icon name="x" [size]="14"></bb-icon></button>
                     </div>
                   }
@@ -274,4 +289,38 @@
       }
     </div>
   </label>
+  @if (entry.row.when_field) {
+    @for (suffix of andSuffixes; track suffix; let i = $index) {
+      @if (i === 0 || $any(entry.row)['when_field' + andSuffixes[i - 1]]) {
+        <div class="wb-row mb-2">
+          <span class="text-xs text-muted-foreground">and</span>
+          <select class="bb-select" (change)="setMove(entry.index, 'when_field' + suffix, value($event))" aria-label="And field">
+            <option value="" [selected]="!$any(entry.row)['when_field' + suffix]">—</option>
+            @for (field of fieldChoices(); track field.value) { <option [value]="field.value" [selected]="field.value === $any(entry.row)['when_field' + suffix]">{{ field.label }}</option> }
+          </select>
+          @if ($any(entry.row)['when_field' + suffix]) {
+            <select class="bb-select wb-small" (change)="setMove(entry.index, 'when_operator' + suffix, value($event))" aria-label="Operator">
+              @for (op of operators; track op) { <option [value]="op" [selected]="op === ($any(entry.row)['when_operator' + suffix] || '=')">{{ op }}</option> }
+            </select>
+            <input class="bb-input wb-small" [value]="$any(entry.row)['when_value' + suffix] ?? ''" (change)="setMove(entry.index, 'when_value' + suffix, value($event))" aria-label="Value" />
+          }
+        </div>
+      }
+    }
+  } @else if (ruleChoices('conditions').length) {
+    <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Or only when an app rule says so</span>
+      <select class="bb-select" (change)="setMove(entry.index, 'when_rule', value($event))">
+        <option value="" [selected]="!entry.row['when_rule']">No rule</option>
+        @for (rule of ruleChoices('conditions'); track rule.value) { <option [value]="rule.value" [selected]="rule.value === entry.row['when_rule']">{{ rule.label }}</option> }
+      </select>
+    </label>
+  }
+  @if (ruleChoices('checks').length) {
+    <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Before moving, check</span>
+      <select class="bb-select" (change)="setMove(entry.index, 'check_rule', value($event))">
+        <option value="" [selected]="!entry.row['check_rule']">Nothing</option>
+        @for (rule of ruleChoices('checks'); track rule.value) { <option [value]="rule.value" [selected]="rule.value === entry.row['check_rule']">{{ rule.label }}</option> }
+      </select>
+    </label>
+  }
 </ng-template>

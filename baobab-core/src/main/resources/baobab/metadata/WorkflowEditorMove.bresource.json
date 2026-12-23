@@ -109,6 +109,90 @@
       "required": false,
       "indexed": false,
       "in_list_view": false
+    },
+    {
+      "field_id": "workflow-editor-move-when-field-2",
+      "fieldname": "when_field_2",
+      "label": "And field",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-editor-move-when-operator-2",
+      "fieldname": "when_operator_2",
+      "label": "Is",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "= | is\n!= | is not\n> | is more than\n>= | is at least\n< | is less than\n<= | is at most\nlike | contains\nin | is one of\nis | is set or empty"
+    },
+    {
+      "field_id": "workflow-editor-move-when-value-2",
+      "fieldname": "when_value_2",
+      "label": "Value",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-editor-move-when-field-3",
+      "fieldname": "when_field_3",
+      "label": "And field",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-editor-move-when-operator-3",
+      "fieldname": "when_operator_3",
+      "label": "Is",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "= | is\n!= | is not\n> | is more than\n>= | is at least\n< | is less than\n<= | is at most\nlike | contains\nin | is one of\nis | is set or empty"
+    },
+    {
+      "field_id": "workflow-editor-move-when-value-3",
+      "fieldname": "when_value_3",
+      "label": "Value",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-editor-move-when-rule",
+      "fieldname": "when_rule",
+      "label": "Or an app rule",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": ""
+    },
+    {
+      "field_id": "workflow-editor-move-check",
+      "fieldname": "check_rule",
+      "label": "Before moving, check",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": ""
     }
   ],
   "authoring_editable": false,

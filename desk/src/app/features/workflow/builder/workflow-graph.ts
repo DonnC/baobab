@@ -4,7 +4,7 @@
  * the server compiles to that JSON. Nothing here decides what a move means: the server sends each move's decision.
  */
 
-export interface StepRow { step_name: string; kind: string; combine?: string; due?: string; editable_fields?: string[] | string;
+export interface StepRow { step_name: string; kind: string; outcome?: string; combine?: string; due?: string; editable_fields?: string[] | string;
   help?: string; remind_before?: string; escalate_to?: string; escalate_person?: string; overdue_action?: string; [key: string]: unknown; }
 export interface ApproverRow { step: string; who?: string; person?: string; how_many?: string; count_rejections?: boolean | number; [key: string]: unknown; }
 export interface MoveRow { from_steps: string[]; to_step: string; action: string; needs_reason?: boolean | number; only_maker?: boolean | number;
@@ -130,7 +130,7 @@ export function layout(definition: WorkflowJson | null, lines: Line[], problems:
       due: state.due ? plainTime(state.due) : null,
       remind: state.remind_before ? plainTime(state.remind_before) : null,
       timed: state.on_overdue?.action ? `if overdue, presses ${state.on_overdue.action}` : null,
-      outcome: state.kind === 'final' ? (state.outcome ?? (/reject/i.test(state.name) ? 'rejected' : 'approved')) : null,
+      outcome: state.kind === 'final' ? (state.outcome ?? null) : null,
       badges: [],
       problems: own,
       warnings: warnings.filter(warning => warning.step === state.name).map(warning => warning.message)
@@ -265,6 +265,7 @@ export function cleanRows<T extends Record<string, unknown>>(rows: unknown, keep
     && (row as Record<string, unknown>)[key] !== null).map(key => [key, (row as Record<string, unknown>)[key]])) as T);
 }
 
-export const STEP_KEYS = ['step_name', 'kind', 'combine', 'due', 'editable_fields', 'help', 'remind_before', 'escalate_to', 'escalate_person', 'overdue_action'] as const;
-export const APPROVER_KEYS = ['step', 'who', 'person', 'how_many', 'count_rejections'] as const;
-export const MOVE_KEYS = ['from_steps', 'to_step', 'action', 'needs_reason', 'only_maker', 'when_field', 'when_operator', 'when_value', 'after', 'help'] as const;
+export const STEP_KEYS = ['step_name', 'kind', 'outcome', 'combine', 'due', 'editable_fields', 'help', 'remind_before', 'escalate_to', 'escalate_person', 'overdue_action'] as const;
+export const APPROVER_KEYS = ['step', 'who', 'person', 'how_many', 'count_rejections', 'scope'] as const;
+export const MOVE_KEYS = ['from_steps', 'to_step', 'action', 'needs_reason', 'only_maker', 'when_field', 'when_operator', 'when_value',
+  'when_field_2', 'when_operator_2', 'when_value_2', 'when_field_3', 'when_operator_3', 'when_value_3', 'when_rule', 'check_rule', 'after', 'help'] as const;

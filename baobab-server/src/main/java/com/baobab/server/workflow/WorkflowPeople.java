@@ -75,11 +75,23 @@ class WorkflowPeople {
 
     /** The evaluator's view of a step: remembered pools and live membership, with exclusions applied. */
     GateEvaluator.People view(Gate gate, BaobabDocument record, List<Set<String>> remembered, Set<String> excluded) {
+        return view(gate, record, remembered, excluded, Map.of());
+    }
+
+    /** As above, with people who took a place in a group (reassigned): they count toward it without its role or scope. */
+    GateEvaluator.People view(Gate gate, BaobabDocument record, List<Set<String>> remembered, Set<String> excluded, Map<Integer, Set<String>> seats) {
         List<Gate.Leaf> leaves = gate.leaves();
         Map<String, Set<String>> roles = new HashMap<>();
         return new GateEvaluator.People() {
             public boolean member(Gate.Leaf leaf, String user) {
-                return WorkflowPeople.this.member(leaf, user, record, remembered.get(index(leaf)), excluded, roles);
+                int i = index(leaf);
+                if (seats.getOrDefault(i, Set.of()).contains(user)) return !excluded.contains(user);
+                return WorkflowPeople.this.member(leaf, user, record, remembered.get(i), excluded, roles);
+            }
+
+            public int size(Gate.Leaf leaf, Set<String> snapshot) {
+                Set<String> seated = seats.getOrDefault(index(leaf), Set.of());
+                return (int) snapshot.stream().filter(user -> !seated.contains(user)).count();
             }
 
             public Set<String> snapshot(Gate.Leaf leaf) {

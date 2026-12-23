@@ -4,6 +4,22 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### More of a workflow in the guided editor, and safer reassignment
+
+- **Breaking (workflow files):** every final state must say how it ends, `"outcome": "approved"` or `"rejected"`.
+  Baobab no longer guesses from the name, so a step called Denied can no longer end as approved. Publishing a file
+  without it is refused with the step named. Versions already published keep working for the records running on them.
+- The guided editor and the visual builder now cover what needed JSON before: **Ends as** on end steps, **Only those
+  responsible** (a scope rule) on approver lines, up to three conditions on a button, an app rule as a button's
+  condition, and **Before moving, check**. Rules show by the `label()` and `description()` their developer gives;
+  `GET /api/workflow/editor/options` returns them as `rule_help`.
+- **Reassign** now gives the person one place in a chosen group (**Counts toward**) instead of letting them complete
+  the whole step alone. A committee that needs everyone still needs as many approvals, and other groups still decide.
+  Java: `Act.to(email).toward(group)`; REST: `"group"`. Escalation still lets its pool decide alone, and the docs say so.
+- A repeated `Idempotency-Key` must match the first request's step and reason, as well as its record and action.
+  The list form of `actMany` now checks `Act.expectedStep()` for every record.
+- A step lists at most 10 approver lines. Decisions behind My approvals are read in full, page by page.
+
 ### Platform
 - **Workflow fixes for large and failing cases.** My approvals keeps reading open steps until the page is full (up to 5,000 per request), so old steps you can no longer act on never hide newer ones; `GET /api/workflow/pending/count` returns `{"count", "more"}` and the badge shows "500+". A reminder or overdue action that fails is tried again on the next run instead of being lost. A step reads all its decisions, so a group of up to 1,000 who must all approve can finish. The rule that one person cannot approve two levels reads the current revision directly. Checking a role's size reads at most 1,001 members. Approve many (`POST /api/workflow/actions`) takes `steps` (name → the step from `/pending`) and skips records that moved on; Hold, Release and Reassign are refused in bulk; each task in `/pending` carries its `step` and `approve` button. An `Idempotency-Key` reused for another record or action is refused, and a repeat returns the first result. Moves that share a button must agree on asking for a reason. **Breaking (Java):** `BaobabWorkflows.pendingCount()` returns `Count`, and `actMany` takes a map of names to steps (the list form remains).
 - **Safer workflow editing.** **Try it** tries the builder's tables as they are on screen and saves nothing (`POST /api/workflow/editor/try`); number fields are read as numbers and other values stay as typed. Leaving the builder with unsaved changes asks first, and Undo back to the saved workflow clears **Unsaved changes**. My approvals says when it could not load instead of "Nothing waiting for you", stops at 100 selected, and bulk-presses the workflow's own approve button. The Approval panel explains when every group looks complete but one person counted in two groups. A `then: "back_to_returner"` on a move that does not send the request back is flagged. On a document with a workflow, the form's own button reads **Save**. Lists leave out a random id column when other columns name the record, and a form's heading shows the record's title instead of its id.

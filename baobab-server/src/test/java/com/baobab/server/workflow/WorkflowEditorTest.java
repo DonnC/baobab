@@ -23,8 +23,8 @@ class WorkflowEditorTest {
                     "escalate_to", "manager:maker", "overdue_action", "Return for corrections"),
             Map.of("step_name", "Board", "kind", "Review"),
             Map.of("step_name", "Corrections", "kind", "Corrections"),
-            Map.of("step_name", "Approved", "kind", "Final"),
-            Map.of("step_name", "Rejected", "kind", "Final"));
+            Map.of("step_name", "Approved", "kind", "Final", "outcome", "Approved"),
+            Map.of("step_name", "Rejected", "kind", "Final", "outcome", "Rejected"));
     private static final List<Map<String, Object>> APPROVERS = List.of(
             Map.of("step", "Committee", "who", "role:Credit Committee", "how_many", "2"),
             Map.of("step", "Committee", "who", "role:Risk Officer"),
@@ -87,10 +87,10 @@ class WorkflowEditorTest {
         JsonNode definition = mapper.readTree("""
                 {"workflow":"W","document":"Loan","states":[{"name":"Draft","kind":"draft"},
                  {"name":"Review","kind":"review","approvers":{"any_of":[{"all_of":[{"role":"A"},{"role":"B"}]},{"role":"C","scope":"branch"}]}},
-                 {"name":"Done","kind":"final"}],
+                 {"name":"Done","kind":"final", "outcome": "approved"}],
                  "transitions":[{"from":"Draft","action":"Submit","to":"Review","when":"loans.ready"},{"from":"Review","action":"Approve","to":"Done"}]}""");
         assertThat(editor.decompile(definition, java.util.function.UnaryOperator.identity()).unsupported())
-                .containsExactly("\"Review\" nests approver groups", "\"Review\" limits approvers by a scope", "\"Submit\" uses an app rule as its condition");
+                .containsExactly("\"Review\" nests approver groups");
     }
 
     @Test
@@ -98,8 +98,8 @@ class WorkflowEditorTest {
         List<Map<String, Object>> steps = List.of(
                 Map.of("step_name", "Draft", "kind", "Draft"),
                 Map.of("step_name", "Review", "kind", "Review", "due", "2 days", "escalate_person", "user-7"),
-                Map.of("step_name", "Approved", "kind", "Final"),
-                Map.of("step_name", "Rejected", "kind", "Final"));
+                Map.of("step_name", "Approved", "kind", "Final", "outcome", "Approved"),
+                Map.of("step_name", "Rejected", "kind", "Final", "outcome", "Rejected"));
         List<Map<String, Object>> approvers = List.of(Map.of("step", "Review", "who", "role:Lead"));
         List<Map<String, Object>> moves = List.of(
                 Map.of("from_steps", "Draft", "action", "Submit", "to_step", "Review"),
@@ -137,12 +137,57 @@ class WorkflowEditorTest {
         JsonNode definition = JsonMapper.builder().build().readTree("""
                 {"workflow": "W", "document": "D",
                  "states": [{"name": "Draft", "kind": "draft"}, {"name": "Review", "kind": "review", "due": "1d", "approvers": {"role": "R"}},
-                            {"name": "Clarify", "kind": "corrections"}, {"name": "Done", "kind": "final"}],
+                            {"name": "Clarify", "kind": "corrections"}, {"name": "Done", "kind": "final", "outcome": "approved"}],
                  "transitions": [{"from": "Draft", "action": "Submit", "to": "Review"},
                                  {"from": "Review", "action": "Approve", "to": "Done"},
                                  {"from": "Review", "action": "Ask", "to": "Clarify", "reason": true},
                                  {"from": "Clarify", "action": "Answer", "to": "Review", "then": "back_to_returner"}]}
                 """);
         assertThat(WorkflowWords.warnings(definition)).anySatisfy(warning -> assertThat(warning.message()).contains("\"Then\" on Answer does nothing"));
+    }
+
+    @Test
+    void scopesConditionsRulesChecksAndEndingsRoundTrip() {
+        List<Map<String, Object>> approvers = List.of(
+                Map.of("step", "Committee", "who", "role:Credit Committee", "how_many", "2", "scope", "same-branch"),
+                Map.of("step", "Committee", "who", "role:Risk Officer"),
+                Map.of("step", "Board", "who", "role:Board"));
+        List<Map<String, Object>> moves = List.of(
+                Map.of("from_steps", "Draft", "action", "Submit", "to_step", "Committee", "check_rule", "budget-left"),
+                Map.of("from_steps", "Committee", "action", "Approve", "to_step", "Board", "when_field", "amount", "when_operator", ">",
+                        "when_value", "1000000", "when_field_2", "currency", "when_operator_2", "=", "when_value_2", "USD"),
+                Map.of("from_steps", "Committee", "action", "Approve", "to_step", "Board", "when_rule", "sanctioned"),
+                Map.of("from_steps", "Committee", "action", "Approve", "to_step", "Approved"),
+                Map.of("from_steps", "Board", "action", "Approve", "to_step", "Approved"),
+                Map.of("from_steps", List.of("Committee", "Board"), "action", "Return for corrections", "to_step", "Corrections", "needs_reason", true),
+                Map.of("from_steps", "Corrections", "action", "Resubmit", "to_step", "Committee"),
+                Map.of("from_steps", List.of("Committee", "Board"), "action", "Reject", "to_step", "Rejected", "needs_reason", true));
+        JsonNode definition = editor.compile("Loan Approval", "Loan", "", STEPS, approvers, moves, null, java.util.function.UnaryOperator.identity());
+
+        WorkflowDefinitionParser.parse(definition);
+        assertThat(definition.path("states").get(4).path("outcome").asString()).isEqualTo("approved");
+        assertThat(definition.path("states").get(5).path("outcome").asString()).isEqualTo("rejected");
+        assertThat(definition.path("states").get(1).path("approvers").path("all_of").get(0).path("scope").asString()).isEqualTo("same-branch");
+        assertThat(definition.path("transitions").get(0).path("check").asString()).isEqualTo("budget-left");
+        assertThat(definition.path("transitions").get(1).path("when").size()).isEqualTo(2);
+        assertThat(definition.path("transitions").get(1).path("when").get(1).get(2).asString()).isEqualTo("USD");
+        assertThat(definition.path("transitions").get(2).path("when").asString()).isEqualTo("sanctioned");
+
+        WorkflowEditor.Tables tables = editor.decompile(definition, java.util.function.UnaryOperator.identity());
+        assertThat(tables.unsupported()).isEmpty();
+        JsonNode again = editor.compile("Loan Approval", "Loan", "", tables.steps(), tables.approvers(), tables.moves(), definition, java.util.function.UnaryOperator.identity());
+        assertThat(again).isEqualTo(definition);
+    }
+
+    @Test
+    void anEndStepWithoutEndsAsIsNamedAndARuleWithFieldConditionsIsRefused() {
+        List<Map<String, Object>> steps = List.of(Map.of("step_name", "Draft", "kind", "Draft"), Map.of("step_name", "Done", "kind", "Final"));
+        List<Map<String, Object>> plain = List.of(Map.of("from_steps", "Draft", "action", "Submit", "to_step", "Done"));
+        assertThatThrownBy(() -> WorkflowDefinitionParser.parse(editor.compile("X", "Loan", "", steps, List.of(), plain, null,
+                java.util.function.UnaryOperator.identity()))).hasMessageContaining("say how it ends");
+        List<Map<String, Object>> moves = List.of(Map.of("from_steps", "Draft", "action", "Submit", "to_step", "Done",
+                "when_field", "amount", "when_operator", ">", "when_value", "5", "when_rule", "sanctioned"));
+        assertThatThrownBy(() -> editor.compile("X", "Loan", "", steps, List.of(), moves, null, java.util.function.UnaryOperator.identity()))
+                .hasMessageContaining("choose one");
     }
 }

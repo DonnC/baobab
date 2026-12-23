@@ -1,5 +1,6 @@
 package com.baobab.server.workflow;
 
+
 import com.baobab.core.document.WorkflowAction;
 import com.baobab.core.document.WorkflowInstance;
 import com.baobab.core.document.WorkflowStep;
@@ -13,10 +14,12 @@ import com.baobab.core.service.WorkflowActionService;
 import com.baobab.core.service.WorkflowInstanceService;
 import com.baobab.core.service.WorkflowStepPoolService;
 import com.baobab.core.service.WorkflowStepService;
+import com.baobab.core.workflow.GateEvaluator;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -165,7 +168,8 @@ class WorkflowStore {
                 ListOrder.ascending("acted_at"), STEP_DECISIONS, 0);
     }
 
-    static final int STEP_DECISIONS = WorkflowPeople.REMEMBERED * 3;
+    /** Each approver line remembers at most REMEMBERED people, plus people a step is reassigned or escalated to. */
+    static final int STEP_DECISIONS = WorkflowPeople.REMEMBERED * (GateEvaluator.MAX_LEAVES + 1);
 
     /** People who approved a level other than {@code state} in this revision of a record; one row per person. */
     Set<String> approversOfOtherLevels(String documentType, String recordId, int revision, String state) {
@@ -174,10 +178,19 @@ class WorkflowStore {
                 + " AND completed_by IS NOT NULL", String.class, TenantContext.requireTenantId(), documentType, recordId, revision, state));
     }
 
+    /** Every decision on these steps, read a page at a time so none is left out. */
     List<WorkflowAction> decisions(Collection<String> steps) {
-        return steps.isEmpty() ? List.of() : actions.getList(WORKFLOW_ACTION,
-                List.of(new FilterCriterion(WorkflowAction.STEP, SqlFilterOperator.IN, List.copyOf(steps))), ListOrder.ascending("acted_at"), 20_000, 0);
+        if (steps.isEmpty()) return List.of();
+        List<FilterCriterion> filter = List.of(new FilterCriterion(WorkflowAction.STEP, SqlFilterOperator.IN, List.copyOf(steps)));
+        List<WorkflowAction> all = new ArrayList<>();
+        for (int offset = 0; ; offset += DECISION_PAGE) {
+            List<WorkflowAction> page = actions.getList(WORKFLOW_ACTION, filter, ListOrder.ascending("acted_at"), DECISION_PAGE, offset);
+            all.addAll(page);
+            if (page.size() < DECISION_PAGE) return all;
+        }
     }
+
+    private static final int DECISION_PAGE = 5_000;
 
     /** Decisions one person made, newest first. */
     List<WorkflowAction> decidedBy(String email, int limit, int offset) {

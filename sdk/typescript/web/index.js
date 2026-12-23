@@ -171,9 +171,9 @@ export class BaobabApi {
    * Takes a workflow action as the signed-in user, through the same checks as Desk's buttons. Pass the step the user
    * saw (`expectedStep`, from the status) so an action on a step someone else already moved is refused, not repeated.
    */
-  workflowAct(document, name, action, { reason, expectedStep, to, idempotencyKey } = {}) {
+  workflowAct(document, name, action, { reason, expectedStep, to, group, idempotencyKey } = {}) {
     return this.request(`/api/workflow/${encodeURIComponent(document)}/${encodeURIComponent(name)}/actions`, {
-      method: 'POST', body: JSON.stringify({ action, reason: reason ?? null, expected_step: expectedStep ?? null, to: to ?? null }),
+      method: 'POST', body: JSON.stringify({ action, reason: reason ?? null, expected_step: expectedStep ?? null, to: to ?? null, group: group ?? null }),
       headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
     });
   }

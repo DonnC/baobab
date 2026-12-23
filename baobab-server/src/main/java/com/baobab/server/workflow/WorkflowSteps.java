@@ -1,5 +1,7 @@
 package com.baobab.server.workflow;
 
+import org.jspecify.annotations.Nullable;
+
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.WorkflowAction;
 import com.baobab.core.document.WorkflowInstance;
@@ -112,7 +114,7 @@ class WorkflowSteps {
 
         Snapshot snapshot = snapshot(step);
         Gate gate = gate(state, snapshot);
-        GateEvaluator.People view = people.view(gate, record, remembered(snapshot), snapshot.excluded());
+        GateEvaluator.People view = people.view(gate, record, remembered(snapshot), snapshot.excluded(), seats(snapshot));
         List<String> approvers = new ArrayList<>();
         List<String> rejecters = new ArrayList<>();
         for (WorkflowAction decision : decisions) {
@@ -292,12 +294,24 @@ class WorkflowSteps {
      * step for them in My approvals and returns their pool keys; the maker and earlier-level approvers stay excluded.
      */
     List<String> addAlternative(WorkflowStep step, Gate.Leaf leaf, BaobabDocument record, String why, String maker) {
+        return add(step, leaf, record, why, maker, null);
+    }
+
+    /**
+     * Lets one person take a place in one group of a step's approvers (reassignment): they count toward that group as
+     * a member would, and the group still needs as many approvals as before. Returns their pool keys.
+     */
+    List<String> addSeat(WorkflowStep step, String person, int group, BaobabDocument record, String why, String maker) {
+        return add(step, new Gate.Leaf(Gate.Pool.USER, person, Gate.Need.ONE, 1, null), record, why, maker, group);
+    }
+
+    private List<String> add(WorkflowStep step, Gate.Leaf leaf, BaobabDocument record, String why, String maker, @Nullable Integer group) {
         Snapshot snapshot = snapshot(step);
         Set<String> pool = people.remember(leaf, record, snapshot.excluded(), maker);
         List<String> added = new ArrayList<>();
         for (String key : people.keysOf(leaf, pool)) if (!snapshot.keys().contains(key)) added.add(key);
         List<Extra> extra = new ArrayList<>(snapshot.extra());
-        extra.add(new Extra(leaf.pool().name().toLowerCase(java.util.Locale.ROOT), leaf.value(), pool, why));
+        extra.add(new Extra(leaf.pool().name().toLowerCase(java.util.Locale.ROOT), leaf.value(), pool, why, group));
         List<String> keys = new ArrayList<>(snapshot.keys());
         keys.addAll(added);
         step.setSnapshot(write(new Snapshot(snapshot.leaves(), snapshot.excluded(), keys, extra)));
@@ -325,18 +339,33 @@ class WorkflowSteps {
 
     /** The step's gate: its state's approvers, or any of them and the people it was escalated or reassigned to. */
     private static Gate gate(WorkflowDefinition.State state, Snapshot snapshot) {
-        if (snapshot.extra().isEmpty()) return state.approvers();
+        if (snapshot.extra().stream().allMatch(extra -> extra.group() != null)) return state.approvers();
         List<Gate> options = new ArrayList<>();
         options.add(state.approvers());
-        for (Extra extra : snapshot.extra())
+        for (Extra extra : snapshot.extra()) if (extra.group() == null)
             options.add(new Gate.Leaf(Gate.Pool.valueOf(extra.pool().toUpperCase(java.util.Locale.ROOT)), extra.value(), Gate.Need.ONE, 1, null));
         return new Gate.AnyOf(options);
     }
 
     private static List<Set<String>> remembered(Snapshot snapshot) {
         List<Set<String>> all = new ArrayList<>(snapshot.leaves());
-        snapshot.extra().forEach(extra -> all.add(extra.people()));
+        for (Extra extra : snapshot.extra()) {
+            if (extra.group() == null) all.add(extra.people());
+            else if (extra.group() < all.size() && all.get(extra.group()) != null && extra.people() != null) {
+                Set<String> seated = new LinkedHashSet<>(all.get(extra.group()));
+                seated.addAll(extra.people());
+                all.set(extra.group(), seated);
+            }
+        }
         return all;
+    }
+
+    /** People who took a place in a group, by the group's place among the step's approver lines. */
+    private static Map<Integer, Set<String>> seats(Snapshot snapshot) {
+        Map<Integer, Set<String>> seats = new java.util.HashMap<>();
+        for (Extra extra : snapshot.extra())
+            if (extra.group() != null && extra.people() != null) seats.computeIfAbsent(extra.group(), group -> new LinkedHashSet<>()).addAll(extra.people());
+        return seats;
     }
 
     /** Pool keys of the people still to decide: the step's keys, less the people who already voted. */
@@ -375,8 +404,11 @@ class WorkflowSteps {
 
     record Snapshot(List<Set<String>> leaves, Set<String> excluded, List<String> keys, List<Extra> extra) {}
 
-    /** An alternative pool added to a step: who, the people remembered, and why (escalated, reassigned). */
-    record Extra(String pool, String value, Set<String> people, String why) {}
+    /**
+     * People added to a step: who, the people remembered and why. With no group they may decide the step alone
+     * (escalation); with a group they take a place in that group of approvers (reassignment).
+     */
+    record Extra(String pool, String value, Set<String> people, String why, @Nullable Integer group) {}
 
     private Snapshot snapshot(WorkflowStep step) {
         if (step == null || step.getSnapshot() == null || step.getSnapshot().isBlank()) return new Snapshot(List.of(), Set.of(), List.of(), List.of());
@@ -398,7 +430,8 @@ class WorkflowSteps {
         for (JsonNode one : node.path("extra")) {
             Set<String> people = one.path("people").isArray() ? new LinkedHashSet<>() : null;
             if (people != null) one.path("people").forEach(person -> people.add(person.asString()));
-            extra.add(new Extra(one.path("pool").asString(""), one.path("value").asString(""), people, one.path("why").asString("")));
+            Integer group = one.path("group").isInt() ? one.path("group").asInt() : null;
+            extra.add(new Extra(one.path("pool").asString(""), one.path("value").asString(""), people, one.path("why").asString(""), group));
         }
         return new Snapshot(leaves, excluded, keys, extra);
     }

@@ -32,6 +32,8 @@ class WorkflowEditor {
     private static final Map<String, String> THEN = Map.of("Back to whoever returned it", "back_to_returner", "Start approval again", "restart");
     private static final Set<String> KEPT = Set.of("description", "applies_when", "visibility", "material_fields", "state_field");
     private static final Pattern NUMBER = Pattern.compile("-?\\d+(\\.\\d+)?");
+    /** A move's field conditions in the tables, all of which must hold: the first, "_2" and "_3". */
+    static final List<String> CONDITIONS = List.of("", "_2", "_3");
 
     private final ObjectMapper mapper;
 
@@ -74,6 +76,7 @@ class WorkflowEditor {
             state.put("name", step);
             state.put("kind", kind);
             if (kind.equals("draft") || kind.equals("corrections")) state.put("editable_by", "maker");
+            if (kind.equals("final") && !text(row.path("outcome")).isEmpty()) state.put("outcome", text(row.path("outcome")).toLowerCase(Locale.ROOT));
             if (!text(row.path("due")).isEmpty()) state.put("due", shortTime(text(row.path("due"))));
             List<String> editable = values(row.path("editable_fields"));
             if (!editable.isEmpty()) state.set("editable", mapper.valueToTree(editable));
@@ -113,16 +116,24 @@ class WorkflowEditor {
             move.put("to", text(row.path("to_step")));
             if (row.path("needs_reason").asBoolean(false) || "1".equals(text(row.path("needs_reason")))) move.put("reason", true);
             if (row.path("only_maker").asBoolean(false) || "1".equals(text(row.path("only_maker")))) move.put("by", "maker");
-            String field = text(row.path("when_field"));
-            if (!field.isEmpty()) {
-                String operator = text(row.path("when_operator")).isEmpty() ? "=" : text(row.path("when_operator"));
-                ArrayNode condition = move.putArray("when").addArray();
+            String rule = text(row.path("when_rule"));
+            ArrayNode conditions = mapper.createArrayNode();
+            for (String suffix : CONDITIONS) {
+                String field = text(row.path("when_field" + suffix));
+                if (field.isEmpty()) continue;
+                String operator = text(row.path("when_operator" + suffix)).isEmpty() ? "=" : text(row.path("when_operator" + suffix));
+                ArrayNode condition = conditions.addArray();
                 condition.add(field).add(operator);
-                String value = text(row.path("when_value"));
+                String value = text(row.path("when_value" + suffix));
                 if (operator.equals("in")) condition.add(mapper.valueToTree(list(value)));
                 else if (NUMBER.matcher(value).matches()) condition.add(mapper.valueToTree(new java.math.BigDecimal(value)));
                 else condition.add(value);
             }
+            if (!rule.isEmpty() && !conditions.isEmpty())
+                problems.add("Moves: \"" + text(row.path("action")) + "\" uses an app rule and field conditions; choose one");
+            else if (!rule.isEmpty()) move.put("when", rule);
+            else if (!conditions.isEmpty()) move.set("when", conditions);
+            if (!text(row.path("check_rule")).isEmpty()) move.put("check", text(row.path("check_rule")));
             String then = THEN.get(text(row.path("after")));
             if (then != null) move.put("then", then);
             if (!text(row.path("help")).isEmpty()) move.put("help", text(row.path("help")));
@@ -198,7 +209,8 @@ class WorkflowEditor {
                     else row.put("escalate_to", type + ":" + escalate.path(type).asString(""));
                 }
             if (escalate.has("need") || escalate.has("scope")) unsupported.add("\"" + name + "\" escalates with a count or scope");
-            if (state.has("outcome")) unsupported.add("\"" + name + "\" sets an outcome");
+            String outcome = state.path("outcome").asString("");
+            if (!outcome.isEmpty()) row.put("outcome", Character.toUpperCase(outcome.charAt(0)) + outcome.substring(1).toLowerCase(Locale.ROOT));
             String editableBy = state.path("editable_by").asString(null);
             if (editableBy != null && !editableBy.equals("maker")) unsupported.add("\"" + name + "\" is editable by " + editableBy);
             JsonNode gate = state.path("approvers");
@@ -213,9 +225,9 @@ class WorkflowEditor {
                     unsupported.add("\"" + name + "\" nests approver groups");
                     continue;
                 }
-                if (leaf.has("scope")) unsupported.add("\"" + name + "\" limits approvers by a scope");
                 ObjectNode line = approvers.addObject();
                 line.put("step", name);
+                if (leaf.has("scope")) line.put("scope", leaf.path("scope").asString(""));
                 for (String type : KINDS)
                     if (leaf.has(type)) {
                         if (type.equals("user")) line.put("person", personId.apply(leaf.path(type).asString("")));
@@ -237,19 +249,21 @@ class WorkflowEditor {
             if (transition.path("reason").asBoolean(false)) row.put("needs_reason", true);
             if (transition.has("help")) row.put("help", transition.path("help").asString(""));
             JsonNode when = transition.path("when");
-            if (when.isString()) unsupported.add("\"" + action + "\" uses an app rule as its condition");
-            else if (when.size() > 1) unsupported.add("\"" + action + "\" has more than one condition");
-            else if (when.size() == 1) {
-                JsonNode condition = when.get(0);
-                row.put("when_field", condition.path(0).asString(""));
-                row.put("when_operator", condition.path(1).asString(""));
-                row.put("when_value", condition.path(2).isArray() ? join(condition.path(2)) : condition.path(2).asString(""));
+            if (when.isString()) row.put("when_rule", when.asString(""));
+            else if (when.size() > CONDITIONS.size()) unsupported.add("\"" + action + "\" has more than " + CONDITIONS.size() + " conditions");
+            else for (int i = 0; i < when.size(); i++) {
+                JsonNode condition = when.get(i);
+                String suffix = CONDITIONS.get(i);
+                row.put("when_field" + suffix, condition.path(0).asString(""));
+                row.put("when_operator" + suffix, condition.path(1).asString(""));
+                row.put("when_value" + suffix, condition.path(2).isArray() ? join(condition.path(2)) : condition.path(2).asString(""));
             }
+            if (transition.has("check")) row.put("check_rule", transition.path("check").asString(""));
             String then = transition.path("then").asString("");
             THEN.forEach((label, value) -> { if (value.equals(then)) row.put("after", label); });
             if ("maker".equals(transition.path("by").asString(""))) row.put("only_maker", true);
-            if (transition.has("check") || transition.has("by") && !"maker".equals(transition.path("by").asString("")))
-                unsupported.add("\"" + action + "\" uses an app check");
+            if (transition.has("by") && !"maker".equals(transition.path("by").asString("")))
+                unsupported.add("\"" + action + "\" is limited to " + transition.path("by").asString(""));
         }
         return new Tables(steps, approvers, moves, List.copyOf(new LinkedHashSet<>(unsupported)));
     }
@@ -281,6 +295,7 @@ class WorkflowEditor {
             else leaf.put("need", need);
         }
         if (line.path("count_rejections").asBoolean(false) || "1".equals(text(line.path("count_rejections")))) leaf.put("reject_at", "none");
+        if (!text(line.path("scope")).isEmpty()) leaf.put("scope", text(line.path("scope")));
         return leaf;
     }
 

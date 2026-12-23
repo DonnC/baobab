@@ -59,6 +59,17 @@
               "description": "Draft: the person who starts the request fills it in. Review: approvers decide. Corrections: the request is back with the person who started it, to fix. Final: the request ends; have one for approved and one for rejected."
             },
             {
+              "id": "workflow-editor-step-outcome",
+              "fieldname": "outcome",
+              "fieldtype": "Select",
+              "label": "Ends as",
+              "mandatory": false,
+              "in_list_view": true,
+              "options": "Approved\nRejected",
+              "description": "Whether a request that ends here was approved or rejected. The name does not decide it.",
+              "depends_on": "doc.kind === 'Final'"
+            },
+            {
               "id": "workflow-editor-step-help",
               "fieldname": "help",
               "fieldtype": "Data",

@@ -40,7 +40,7 @@ class WorkflowSetupIntegrationTest {
         return ("{\"workflow\": \"" + name + "\", \"document\": \"Project\", \"states\": ["
                 + "{\"name\": \"Draft\", \"kind\": \"draft\", \"editable_by\": \"maker\"},"
                 + "{\"name\": \"Review\", \"kind\": \"review\", \"approvers\": {\"role\": \"" + approverRole + "\"" + extra + "}},"
-                + "{\"name\": \"Approved\", \"kind\": \"final\"}],"
+                + "{\"name\": \"Approved\", \"kind\": \"final\", \"outcome\": \"approved\"}],"
                 + "\"transitions\": [{\"from\": \"Draft\", \"action\": \"Submit\", \"to\": \"Review\"},"
                 + "{\"from\": \"Review\", \"action\": \"Approve\", \"to\": \"Approved\"}]}");
     }
@@ -106,7 +106,7 @@ class WorkflowSetupIntegrationTest {
         String guided = id(as(post("/api/document/Workflow").contentType(MediaType.APPLICATION_JSON).content("""
                 {"workflow_name": "Guided %s", "document_type": "Project",
                  "steps": [{"step_name": "Draft", "kind": "Draft"}, {"step_name": "Review", "kind": "Review", "due": "2d"},
-                           {"step_name": "Approved", "kind": "Final"}, {"step_name": "Rejected", "kind": "Final"}],
+                           {"step_name": "Approved", "kind": "Final", "outcome": "Approved"}, {"step_name": "Rejected", "kind": "Final", "outcome": "Rejected"}],
                  "approvers": [{"step": "Review", "who": "role:%s"}],
                  "moves": [{"from_steps": "Draft", "action": "Submit", "to_step": "Review"},
                            {"from_steps": "Review", "action": "Approve", "to_step": "Approved"},
@@ -133,10 +133,10 @@ class WorkflowSetupIntegrationTest {
 
         // JSON that fits becomes rows; JSON the tables cannot show stays JSON, and the reply says why.
         String json = id(as(post("/api/document/Workflow").contentType(MediaType.APPLICATION_JSON)
-                .content(body(definition("Json " + suffix, leads, ", \"scope\": \"branch\""), null)), ADMIN)
+                .content(body(definition("Json " + suffix, leads, ", \"reject_at\": 2"), null)), ADMIN)
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.editor").value("JSON")));
         as(put("/api/document/Workflow/" + json).contentType(MediaType.APPLICATION_JSON).content("{\"editor\": \"Guided\"}"), ADMIN)
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("limits approvers by a scope")));
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("ends after 2 rejections")));
         String fits = id(as(post("/api/document/Workflow").contentType(MediaType.APPLICATION_JSON)
                 .content(body(definition("Fits " + suffix, leads, ""), null)), ADMIN).andExpect(status().isCreated()));
         as(put("/api/document/Workflow/" + fits).contentType(MediaType.APPLICATION_JSON).content("{\"editor\": \"Guided\"}"), ADMIN)
@@ -167,8 +167,8 @@ class WorkflowSetupIntegrationTest {
     void theBuilderCompilesUnsavedTablesWithEachMovesMeaning() throws Exception {
         String tables = "{\"workflow_name\": \"Builder\", \"document_type\": \"Project\","
                 + "\"steps\": [{\"step_name\": \"Draft\", \"kind\": \"Draft\"}, {\"step_name\": \"Review\", \"kind\": \"Review\"},"
-                + "{\"step_name\": \"Corrections\", \"kind\": \"Corrections\"}, {\"step_name\": \"Approved\", \"kind\": \"Final\"},"
-                + "{\"step_name\": \"Rejected\", \"kind\": \"Final\"}],"
+                + "{\"step_name\": \"Corrections\", \"kind\": \"Corrections\"}, {\"step_name\": \"Approved\", \"kind\": \"Final\", \"outcome\": \"Approved\"},"
+                + "{\"step_name\": \"Rejected\", \"kind\": \"Final\", \"outcome\": \"Rejected\"}],"
                 + "\"approvers\": [{\"step\": \"Review\", \"who\": \"role:Project Lead\", \"how_many\": \"1\"}],"
                 + "\"moves\": [{\"from_steps\": [\"Draft\"], \"to_step\": \"Review\", \"action\": \"Submit\"},"
                 + "{\"from_steps\": [\"Review\"], \"to_step\": \"Approved\", \"action\": \"Approve\"},"

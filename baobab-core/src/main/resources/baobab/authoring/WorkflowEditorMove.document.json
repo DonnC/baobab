@@ -105,7 +105,7 @@
     {
       "id": "workflow_move_when",
       "label": "Only when (optional)",
-      "description": "Leave it empty and the button always shows. Fill it to show the button only for some requests, such as when Amount is more than 1,000,000. At one step the first line that fits wins, so put these lines above the plain ones.",
+      "description": "Leave empty to show the button always. With conditions, the button shows only when all of them hold; or pick an app rule instead, for what fields cannot say.",
       "collapsible": true,
       "collapsed": true,
       "columns_count": 1,
@@ -139,6 +139,99 @@
               "mandatory": false,
               "in_list_view": false,
               "description": "For \"is one of\", separate values with commas. For \"is set or empty\", write set or not set."
+            },
+            {
+              "id": "workflow-editor-move-when-field-2",
+              "fieldname": "when_field_2",
+              "fieldtype": "Select",
+              "label": "And field",
+              "mandatory": false,
+              "in_list_view": false,
+              "depends_on": "doc.when_field"
+            },
+            {
+              "id": "workflow-editor-move-when-operator-2",
+              "fieldname": "when_operator_2",
+              "fieldtype": "Select",
+              "label": "Is",
+              "mandatory": false,
+              "in_list_view": false,
+              "options": "= | is\n!= | is not\n> | is more than\n>= | is at least\n< | is less than\n<= | is at most\nlike | contains\nin | is one of\nis | is set or empty",
+              "default": "=",
+              "depends_on": "doc.when_field_2"
+            },
+            {
+              "id": "workflow-editor-move-when-value-2",
+              "fieldname": "when_value_2",
+              "fieldtype": "Data",
+              "label": "Value",
+              "mandatory": false,
+              "in_list_view": false,
+              "depends_on": "doc.when_field_2"
+            },
+            {
+              "id": "workflow-editor-move-when-field-3",
+              "fieldname": "when_field_3",
+              "fieldtype": "Select",
+              "label": "And field",
+              "mandatory": false,
+              "in_list_view": false,
+              "depends_on": "doc.when_field_2"
+            },
+            {
+              "id": "workflow-editor-move-when-operator-3",
+              "fieldname": "when_operator_3",
+              "fieldtype": "Select",
+              "label": "Is",
+              "mandatory": false,
+              "in_list_view": false,
+              "options": "= | is\n!= | is not\n> | is more than\n>= | is at least\n< | is less than\n<= | is at most\nlike | contains\nin | is one of\nis | is set or empty",
+              "default": "=",
+              "depends_on": "doc.when_field_3"
+            },
+            {
+              "id": "workflow-editor-move-when-value-3",
+              "fieldname": "when_value_3",
+              "fieldtype": "Data",
+              "label": "Value",
+              "mandatory": false,
+              "in_list_view": false,
+              "depends_on": "doc.when_field_3"
+            },
+            {
+              "id": "workflow-editor-move-when-rule",
+              "fieldname": "when_rule",
+              "fieldtype": "Select",
+              "label": "Or an app rule",
+              "mandatory": false,
+              "in_list_view": false,
+              "options": "",
+              "description": "A rule an app ships, used instead of field conditions.",
+              "depends_on": "!doc.when_field"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_move_check",
+      "label": "Check first (optional)",
+      "collapsible": true,
+      "collapsed": true,
+      "description": "Checks an app ships run when the button is pressed and can refuse the move.",
+      "columns": [
+        {
+          "id": "workflow_move_check_col",
+          "fields": [
+            {
+              "id": "workflow-editor-move-check",
+              "fieldname": "check_rule",
+              "fieldtype": "Select",
+              "label": "Before moving, check",
+              "mandatory": false,
+              "in_list_view": false,
+              "options": "",
+              "description": "An app check that can stop the move with a message, such as \"attach the valuation report first\"."
             }
           ]
         }

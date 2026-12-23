@@ -18,15 +18,17 @@ Permission `actions`) and rights on Workflow; the document's `allow_workflow` fo
 app documents yes, framework documents no). A workflow naming a Java rule the server lacks is refused with the rule's
 name. The catalog keeps each workspace's workflows in memory until a Workflow record changes.
 Guided editor (`editor` = Guided, the default for new ones without a definition): rows in `steps`
-(WorkflowEditorStep: step_name, kind Draft/Review/Corrections/Final, combine, due, remind_before, escalate_to (a group) or escalate_person (a User id),
+(WorkflowEditorStep: step_name, kind Draft/Review/Corrections/Final, outcome Approved/Rejected (required on Final), combine, due, remind_before, escalate_to (a group) or escalate_person (a User id),
 overdue_action, editable_fields, help), `approvers`
 (WorkflowEditorApprover: step, who `role:X`/`field:x`/`rule:x` (bare = role), person (User link), how_many,
-count_rejections) and `moves` (WorkflowEditorMove: from_steps, to_step, action default Submit, needs_reason, only_maker,
-when_field/when_operator/when_value, after, help) compile into `definition` on each Draft save (`WorkflowEditor`); `route` holds the workflow in plain sentences (`WorkflowWords`: one line per step, buttons indented as "When ..., it moves to ...", then `Check:` lines for warnings). JSON mode
-covers nesting, scopes, checks and rule conditions; switching to Guided decompiles or names what does not fit. A
+count_rejections, scope (a `WorkflowScope` name)) and `moves` (WorkflowEditorMove: from_steps, to_step, action default
+Submit, needs_reason, only_maker, when_field/when_operator/when_value plus `_2` and `_3` (all must hold) or when_rule (a
+`WorkflowCondition` name, not with field conditions), check_rule (a `WorkflowCheck` name), after, help) compile into `definition` on each Draft save (`WorkflowEditor`); `route` holds the workflow in plain sentences (`WorkflowWords`: one line per step, buttons indented as "When ..., it moves to ...", then `Check:` lines for warnings). JSON mode
+covers nested groups, more than three conditions, numeric `reject_at`, `on_overdue.notify`, non-maker `editable_by` and
+`by`; switching to Guided decompiles or names what does not fit. A
 definition sent alone over REST keeps JSON mode. Max 100 rows per table. The form's dropdowns come from
 `GET /api/workflow/editor/options?document=` (document types you may set up, role names capped at 500, fields, app
-rules); **Try it** is `POST /api/workflow/editor/try` (the `/compile` body plus `values`, unsaved tables) or
+rules, and `rule_help`: each rule's `label()` and `description()`, defaults on the four rule interfaces); **Try it** is `POST /api/workflow/editor/try` (the `/compile` body plus `values`, unsaved tables) or
 `/editor/{name}/try` (saved); neither saves. Assistant tools:
 `workflowSetupOptions` (the same choices) and `workflowDraft` (creates or updates a Guided Draft from rows after the
 person confirms; returns the route and problems; never publishes).
@@ -53,7 +55,7 @@ person confirms; returns the route and problems; never publishes).
       "approvers": { "all_of": [ { "role": "Credit Committee", "need": 2 }, { "role": "Risk Officer" } ] } },
     { "name": "Board", "kind": "review", "due": "5d", "approvers": { "role": "Board", "need": "51%" } },
     { "name": "Corrections", "kind": "corrections", "editable_by": "maker" },
-    { "name": "Approved", "kind": "final" }, { "name": "Rejected", "kind": "final" } ],
+    { "name": "Approved", "kind": "final", "outcome": "approved" }, { "name": "Rejected", "kind": "final", "outcome": "rejected" } ],
   "transitions": [
     { "from": "Draft", "action": "Submit", "to": "Credit Committee" },
     { "from": "Credit Committee", "action": "Approve", "to": "Board", "when": [["amount", ">", 1000000]] },
@@ -64,13 +66,15 @@ person confirms; returns the route and problems; never publishes).
     { "from": ["Credit Committee", "Board"], "action": "Reject", "to": "Rejected", "reason": true } ] }
 ```
 
-- Kinds: `draft`, `review`, `corrections`, `final`. The first state is a draft.
+- Kinds: `draft`, `review`, `corrections`, `final`. The first state is a draft. Every `final` needs `outcome`
+  (`approved` or `rejected`); it is never guessed from the name. Versions published before this load as they did.
+- A step lists at most 10 approver lines (`GateEvaluator.MAX_LEAVES`).
 - Approver rules: `role`, `user`, `field`, `rule` (Java `WorkflowApprovers`), `manager` (`"maker"` or a person field:
   their superior, from User `reports_to` or an app's `WorkflowSuperiors` bean), with `need` (`2`, `"all"`, `"51%"`),
   `reject_at` (`1` veto by default, or `"none"`), `scope` (Java `WorkflowScope`), combined with `all_of` / `any_of`.
   There is no `group` key: a group is a role.
 - Deadlines, review states with `due` only: `remind_before` (`"4h"`) and `on_overdue` `{notify: [leaf], escalate_to:
-  leaf, action: "<move>"}`. Escalation lets that pool decide alone as well; `action` may return or reject, never
+  leaf, action: "<move>"}`. Escalation lets that pool decide the whole step alone as well; `action` may return or reject, never
   approve, and is recorded as `system`. `WorkflowTimers` sweeps every 5 minutes (`baobab.workflow.timer-cron`), 200
   steps per kind per workspace, claiming each with a conditional update in the same transaction as the work, so a
   failure undoes the claim and the next run retries; held steps wait.
@@ -123,7 +127,11 @@ would approve X". Name people only when the reader may see them.
 One workflow per document type; records made before it was added stay outside it. My approvals reads open steps 200 at
 a time until the page is full, at most 5,000 per request; `pendingCount()` is `Count(count, more)`, counting to 500.
 `actMany` takes name → step seen (`Task.step`) and skips records that moved on; Hold/Release/Reassign are refused in
-bulk. An `Idempotency-Key` reused for another record or action is refused. Moves sharing a button must agree on
+bulk; the list form uses `Act.expectedStep()` for every name. An `Idempotency-Key` reused for another record, action,
+step or reason is refused. Reassign (`Act.to(email).toward(group)`, REST `to` and `group`, the group's index in
+`Status.needed`) gives the person one place in that group: they count as a member, the group's need is unchanged (a
+counted pool is still out of its original size) and other groups still decide; a single-group step needs no group.
+Past 5,000 candidates a pending page can come back short; `pendingCount().more()` says so. Moves sharing a button must agree on
 `reason`; `then: "back_to_returner"` only works on a return (a warning says so elsewhere). `"all"` and shares refuse roles above 1,000 members. Deadlines may fire up to 5 minutes late. A delegate covers at most
 20 people; 500 active delegations per workspace.
 

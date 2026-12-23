@@ -95,4 +95,32 @@ class GateEvaluatorTest {
         assertThat(result.leaves()).extracting(GateEvaluator.LeafStatus::need).containsExactly(2, 1);
         assertThat(result.leaves()).extracting(GateEvaluator.LeafStatus::approved).containsExactly(1, 0);
     }
+
+    /**
+     * A person reassigned into one group takes a place in it: they count toward that group, the group needs as many
+     * approvals as before, and the other groups still decide.
+     */
+    @Test
+    void aPersonGivenAPlaceInOneGroupDoesNotDecideTheWholeStep() {
+        Gate.Leaf committee = new Gate.Leaf(Gate.Pool.ROLE, "Committee", Gate.Need.everyone(), 1, null);
+        Gate.Leaf risk = new Gate.Leaf(Gate.Pool.ROLE, "Risk", Gate.Need.ONE, 1, null);
+        Gate gate = new Gate.AllOf(List.of(committee, risk));
+        Set<String> seated = Set.of("ann", "ben", "zed");  // zed stands in for an absent member
+        GateEvaluator.People people = new GateEvaluator.People() {
+            public boolean member(Gate.Leaf leaf, String user) {
+                return leaf == committee ? seated.contains(user) : RISK.contains(user);
+            }
+
+            public Set<String> snapshot(Gate.Leaf leaf) {
+                return leaf == committee ? seated : RISK;
+            }
+
+            public int size(Gate.Leaf leaf, Set<String> snapshot) {
+                return leaf == committee ? 2 : snapshot.size();
+            }
+        };
+        assertThat(GateEvaluator.evaluate(gate, people, List.of("zed"), List.of()).outcome()).isEqualTo(PENDING);
+        assertThat(GateEvaluator.evaluate(gate, people, List.of("zed", "ann"), List.of()).outcome()).isEqualTo(PENDING);
+        assertThat(GateEvaluator.evaluate(gate, people, List.of("zed", "ann", "rob"), List.of()).outcome()).isEqualTo(SATISFIED);
+    }
 }

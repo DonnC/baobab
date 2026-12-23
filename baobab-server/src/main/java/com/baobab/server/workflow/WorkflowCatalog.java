@@ -182,7 +182,7 @@ public class WorkflowCatalog implements ApplicationRunner {
         return byRecord.computeIfAbsent(record, key -> {
             Workflow row = workflows.getDocument(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW, key)
                     .orElseThrow(() -> new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, "Workflow version " + key + " is missing."));
-            return WorkflowDefinitionParser.parse(mapper.readTree(row.getDefinition()));
+            return WorkflowDefinitionParser.parsePublished(mapper.readTree(row.getDefinition()));
         });
     }
 
@@ -206,6 +206,18 @@ public class WorkflowCatalog implements ApplicationRunner {
         return Map.of("approvers", sorted(approvers.keySet()), "conditions", sorted(conditions.keySet()),
                 "checks", sorted(checks.keySet()), "scopes", sorted(scopes.keySet()));
     }
+
+    /** The label and description of every installed app rule, by name, for the guided editor's lists. */
+    Map<String, RuleHelp> ruleHelp() {
+        Map<String, RuleHelp> help = new java.util.TreeMap<>();
+        approvers.values().forEach(rule -> help.put(rule.name(), new RuleHelp(rule.label(), rule.description())));
+        conditions.values().forEach(rule -> help.put(rule.name(), new RuleHelp(rule.label(), rule.description())));
+        checks.values().forEach(rule -> help.put(rule.name(), new RuleHelp(rule.label(), rule.description())));
+        scopes.values().forEach(rule -> help.put(rule.name(), new RuleHelp(rule.label(), rule.description())));
+        return help;
+    }
+
+    record RuleHelp(String label, String description) {}
 
     private static List<String> sorted(Set<String> names) {
         return names.stream().sorted().toList();
@@ -277,7 +289,7 @@ public class WorkflowCatalog implements ApplicationRunner {
                     ListOrder.descending("workflow_version"), MAX_WORKFLOWS, 0)) {
                 involved.add(row.getDocumentType());
                 if (!Workflow.PUBLISHED.equals(row.getStatus()) || active.containsKey(row.getDocumentType())) continue;
-                WorkflowDefinition definition = byRecord.computeIfAbsent(row.getName(), key -> parse(row.getDefinition()));
+                WorkflowDefinition definition = byRecord.computeIfAbsent(row.getName(), key -> WorkflowDefinitionParser.parsePublished(mapper.readTree(row.getDefinition())));
                 active.put(row.getDocumentType(), new Published(row.getName(), row.getWorkflowVersion(), definition));
                 requireFields(row.getDocumentType(), definition.stateField());
             }

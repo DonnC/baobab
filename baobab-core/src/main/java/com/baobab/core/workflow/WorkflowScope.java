@@ -11,6 +11,16 @@ public interface WorkflowScope {
     /** The name workflow files use. */
     String name();
 
+    /** What administrators see in the guided editor's lists; the name when not given. */
+    default String label() {
+        return name();
+    }
+
+    /** One plain sentence on who it keeps, such as "Only managers of the request's own branch", shown under the choice so nobody needs to read Java to pick it. */
+    default String description() {
+        return "";
+    }
+
     /** Whether {@code user} (an email) is responsible for {@code record}. */
     boolean covers(String user, BaobabDocument record);
 }

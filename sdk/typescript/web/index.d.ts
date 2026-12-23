@@ -36,7 +36,7 @@ export class BaobabApi {
   saveDocument<T>(document: string, name: string, data: Record<string, unknown>): Promise<T>;
   workflowStatus(document: string, name: string): Promise<BaobabWorkflowStatus | null>;
   workflowAct(document: string, name: string, action: string,
-    options?: { reason?: string; expectedStep?: string; to?: string; idempotencyKey?: string }): Promise<BaobabWorkflowResult>;
+    options?: { reason?: string; expectedStep?: string; to?: string; group?: number; idempotencyKey?: string }): Promise<BaobabWorkflowResult>;
   workflowJourney(document: string, name: string, page?: number): Promise<Record<string, unknown>>;
   workflowPreview(document: string, values?: Record<string, unknown>): Promise<Record<string, unknown>>;
   workflowPending(filter?: { document?: string; overdue?: boolean; limit?: number; offset?: number }): Promise<Record<string, unknown>[]>;

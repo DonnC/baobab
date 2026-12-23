@@ -30,8 +30,8 @@ class WorkflowController {
         this.catalog = catalog;
     }
 
-    /** {@code to}: the person, by email, a Reassign gives the step to. */
-    record ActRequest(String action, String reason, String expected_step, String to) {}
+    /** {@code to}: the person, by email, a Reassign gives the step to; {@code group}: which group they count toward. */
+    record ActRequest(String action, String reason, String expected_step, String to, Integer group) {}
 
     /** {@code steps} maps each name to the step the caller saw (from /pending); {@code names} alone acts on whatever step is current. */
     record BulkRequest(String document_type, List<String> names, Map<String, String> steps, String action, String reason) {}
@@ -45,7 +45,7 @@ class WorkflowController {
     @PostMapping("/{documentType}/{name}/actions")
     BaobabWorkflows.Result act(@PathVariable String documentType, @PathVariable String name, @RequestBody ActRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String key) {
-        return workflows.act(documentType, name, request.action(), new BaobabWorkflows.Act(request.reason(), request.expected_step(), key, request.to()));
+        return workflows.act(documentType, name, request.action(), new BaobabWorkflows.Act(request.reason(), request.expected_step(), key, request.to(), request.group()));
     }
 
     @GetMapping("/{documentType}/{name}/journey")

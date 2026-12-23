@@ -90,11 +90,14 @@ class WorkflowTools {
 
     @Tool(description = "Draft an approval workflow from a conversation, as a Draft Workflow record the user then "
             + "reviews in Desk under Settings > Workflows; it never publishes. Steps rows: step_name, kind "
-            + "(Draft|Review|Corrections|Final; first is Draft; name finals Approved and Rejected), combine (All agree|Any one "
+            + "(Draft|Review|Corrections|Final; first is Draft), outcome (Approved|Rejected, required on every Final step; ask "
+            + "the user when the name leaves it unclear), combine (All agree|Any one "
             + "group agree), due (8 hours, 3 days, 1 week; or 8h, 3d, 1w), editable_fields (list), help. Approvers rows: step (a Review step), who "
             + "('role:<Role>', 'field:<fieldname>' or 'rule:<rule>'), how_many (1, 2, all or 51%), count_rejections "
-            + "(true turns the veto off). Moves rows: from_steps (list), to_step, action (button label), needs_reason, "
-            + "when_field/when_operator/when_value (one optional condition; conditional moves from a step go first), "
+            + "(true turns the veto off), scope (an installed scope rule: only the people responsible for the record). "
+            + "Moves rows: from_steps (list), to_step, action (button label), needs_reason, when_field/when_operator/"
+            + "when_value and _2 and _3 (up to three conditions that must all hold) or when_rule (an installed condition "
+            + "rule instead), check_rule (an installed check rule run before the move; conditional moves from a step go first), "
             + "after (Back to whoever returned it|Start approval again, for returns), help. Give name to update the "
             + "user's own draft. Returns the record, its route in words and any problems to fix before publishing. "
             + "The user confirms first.", requiresConfirmation = true)

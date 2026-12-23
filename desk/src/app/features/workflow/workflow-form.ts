@@ -65,17 +65,29 @@ const MANAGE: Record<string, WorkflowAction> = {
   Reassign: { action: 'Reassign', decision: 'move', reason: true, manage: true, help: null }
 };
 
-/** The person and reason for a Reassign. */
-async function askReassign(frm: VfFormContext): Promise<{ to: string; reason: string } | undefined> {
+/**
+ * The person and reason for a Reassign. On a step with several groups of approvers, also which group the person takes
+ * a place in: they count as one of that group, and the others still decide.
+ */
+async function askReassign(frm: VfFormContext): Promise<{ to: string; reason: string; group: number | null } | undefined> {
+  const status = frm.metadata?.workflow_status as WorkflowStatus | null | undefined;
+  const groups = status?.needed ?? [];
+  const toward = groups.length > 1
+    ? [{ id: 'group', fieldname: 'group', label: 'Counts toward', fieldtype: 'Select', mandatory: true,
+        options: groups.map((group, i) => `${i} | ${group.who}`).join('\n'),
+        default: String(Math.max(0, groups.findIndex(group => group.done < group.need))) } as unknown as DocumentField]
+    : [];
   const values = await frm.prompt([
     { id: 'to', fieldname: 'to', label: 'Give it to', fieldtype: 'Link', options: 'User', mandatory: true,
       link_config: { data_source: '/api/core/document/User/options', mapping: { id: 'id', title: 'title', description: 'description' },
         method: 'GET', search_param: 'q', limit_param: 'limit', results_path: 'items', cache: true, min_query_length: 0, page_size: 20 } } as unknown as DocumentField,
+    ...toward,
     { id: 'reason', fieldname: 'reason', label: 'Reason', fieldtype: 'Text', mandatory: true } as DocumentField
   ], undefined, 'Reassign');
   const to = typeof values?.to === 'string' ? values.to.trim() : '';
   const reason = typeof values?.reason === 'string' ? values.reason.trim() : '';
-  return to && reason ? { to, reason } : undefined;
+  const group = groups.length > 1 && values?.group != null && values.group !== '' ? Number(values.group) : null;
+  return to && reason ? { to, reason, group } : undefined;
 }
 
 /** The reason box for actions that need one. */
@@ -99,17 +111,18 @@ export async function actOnWorkflow(frm: VfFormContext, workflows: WorkflowServi
     return false;
   }
   let to: string | null = null;
+  let group: number | null = null;
   let reason: string | null | undefined;
   if (action.action === 'Reassign' && action.manage) {
     const answer = await askReassign(frm);
     if (!answer) return false;
-    ({ to, reason } = answer);
+    ({ to, reason, group } = answer);
   } else {
     reason = await askReason(frm, action);
   }
   if (reason === undefined) return false;
   try {
-    const result = await firstValueFrom(workflows.act(type, name, action.action, reason, step, to));
+    const result = await firstValueFrom(workflows.act(type, name, action.action, reason, step, to, group));
     if (action.manage) overlay.showInfo(action.action, result.message ?? 'Done.');
     else if (!result.moved) overlay.showInfo(action.action, `Counted. ${result.state} still needs more approvals.`);
     return true;

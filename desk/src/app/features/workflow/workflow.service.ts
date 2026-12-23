@@ -43,9 +43,10 @@ export class WorkflowService {
   }
 
   /** {@code to}: the person a Reassign gives the step to. */
-  act(type: string, name: string, action: string, reason: string | null, expectedStep: string | null, to: string | null = null): Observable<WorkflowResult> {
+  act(type: string, name: string, action: string, reason: string | null, expectedStep: string | null, to: string | null = null,
+    group: number | null = null): Observable<WorkflowResult> {
     return this.http.post<WorkflowResult>(`${BASE}/${enc(type)}/${enc(name)}/actions`,
-      { action, reason, expected_step: expectedStep, to }, { headers: { 'Idempotency-Key': crypto.randomUUID() } });
+      { action, reason, expected_step: expectedStep, to, group }, { headers: { 'Idempotency-Key': crypto.randomUUID() } });
   }
 
   journey(type: string, name: string, page = 0): Observable<WorkflowJourney> {

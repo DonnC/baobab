@@ -66,7 +66,8 @@ class WorkflowEditorController {
     record FieldChoice(String fieldname, String label, String fieldtype, @Nullable String options) {}
 
     record Options(@JsonProperty("document_types") List<Choice> documentTypes, List<String> roles, List<FieldChoice> fields,
-            Map<String, List<String>> rules, @JsonProperty("roles_capped") boolean rolesCapped) {}
+            Map<String, List<String>> rules, @JsonProperty("roles_capped") boolean rolesCapped,
+            @JsonProperty("rule_help") Map<String, WorkflowCatalog.RuleHelp> ruleHelp) {}
 
     @GetMapping("/options")
     Options options(@RequestParam(required = false) String document) {
@@ -99,7 +100,7 @@ class WorkflowEditorController {
                         fields.add(new FieldChoice(field.fieldname(), field.label() == null ? field.fieldname() : field.label(),
                                 field.fieldtype().name().toLowerCase(), field.fieldtype() == BFieldType.LINK ? field.options() : null));
             });
-        return new Options(types, roles, fields, catalog.ruleNames(), capped);
+        return new Options(types, roles, fields, catalog.ruleNames(), capped, catalog.ruleHelp());
     }
 
     record CompileRequest(String workflow_name, String document_type, String description, Object steps, Object approvers, Object moves,

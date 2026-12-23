@@ -25,8 +25,8 @@ class WorkflowDefinitionParserTest {
                  "approvers": {"all_of": [{"role": "Credit Committee", "need": 2}, {"role": "Risk Officer"}]}},
                 {"name": "Board", "kind": "review", "approvers": {"role": "Board", "need": "51%", "reject_at": "none"}},
                 {"name": "Corrections", "kind": "corrections"},
-                {"name": "Approved", "kind": "final"},
-                {"name": "Rejected", "kind": "final"}
+                {"name": "Approved", "kind": "final", "outcome": "approved"},
+                {"name": "Rejected", "kind": "final", "outcome": "rejected"}
               ],
               "transitions": [
                 {"from": "Draft", "action": "Submit", "to": "Branch Approval"},
@@ -67,7 +67,7 @@ class WorkflowDefinitionParserTest {
                 {"workflow": "Broken", "document": "Loan Application",
                  "states": [{"name": "Review", "kind": "review", "approvers": {"group": "Board"}},
                             {"name": "Lost", "kind": "review", "approvers": {"role": "Board"}},
-                            {"name": "Done", "kind": "final", "colour": "green"}],
+                            {"name": "Done", "kind": "final", "outcome": "approved", "colour": "green"}],
                  "transitions": [{"from": "Review", "action": "Approve", "to": "Done", "when": [["amount", ">", 5]]},
                                  {"from": "Nowhere", "action": "Go", "to": "Done"}]}
                 """;
@@ -94,8 +94,8 @@ class WorkflowDefinitionParserTest {
 
     @Test
     void everyStateMustBeReachable() {
-        String island = LOAN.replace("{\"name\": \"Approved\", \"kind\": \"final\"},",
-                "{\"name\": \"Approved\", \"kind\": \"final\"}, {\"name\": \"Island\", \"kind\": \"final\"},");
+        String island = LOAN.replace("{\"name\": \"Approved\", \"kind\": \"final\", \"outcome\": \"approved\"},",
+                "{\"name\": \"Approved\", \"kind\": \"final\", \"outcome\": \"approved\"}, {\"name\": \"Island\", \"kind\": \"final\", \"outcome\": \"approved\"},");
         assertThatThrownBy(() -> WorkflowDefinitionParser.parse(json(island))).hasMessageContaining("\"Island\" cannot be reached");
     }
 
@@ -124,5 +124,26 @@ class WorkflowDefinitionParserTest {
                 .hasMessageContaining("must be shorter than");
         assertThatThrownBy(() -> WorkflowDefinitionParser.parse(json(timed.replace("\"due\": \"2d\", ", ""))))
                 .hasMessageContaining("need a \"due\" time");
+    }
+
+    @Test
+    void anEndStepSaysHowItEndsAndItsNameIsNeverGuessed() {
+        String denied = LOAN.replace("{\"name\": \"Rejected\", \"kind\": \"final\", \"outcome\": \"rejected\"}",
+                "{\"name\": \"Denied\", \"kind\": \"final\", \"outcome\": \"rejected\"}").replace("\"to\": \"Rejected\"", "\"to\": \"Denied\"");
+        assertThat(WorkflowDefinitionParser.parse(json(denied)).requireState("Denied").outcome()).isEqualTo("rejected");
+
+        String unsaid = LOAN.replace(", \"outcome\": \"rejected\"", "");
+        assertThatThrownBy(() -> WorkflowDefinitionParser.parse(json(unsaid))).hasMessageContaining("say how it ends");
+        // A version published before this rule still loads for the records running on it.
+        assertThat(WorkflowDefinitionParser.parsePublished(json(unsaid)).requireState("Rejected").outcome()).isEqualTo("rejected");
+    }
+
+    @Test
+    void aStepListsAtMostTenApproverLines() {
+        StringBuilder lines = new StringBuilder();
+        for (int i = 0; i < 11; i++) lines.append(i == 0 ? "" : ", ").append("{\"role\": \"R").append(i).append("\"}");
+        String wide = LOAN.replace("{\"all_of\": [{\"role\": \"Credit Committee\", \"need\": 2}, {\"role\": \"Risk Officer\"}]}",
+                "{\"all_of\": [" + lines + "]}");
+        assertThatThrownBy(() -> WorkflowDefinitionParser.parse(json(wide))).hasMessageContaining("more than 10 approver lines");
     }
 }
