@@ -83,13 +83,13 @@
             {
               "id": "workflow-editor-approver-how-many",
               "fieldname": "how_many",
-              "fieldtype": "Data",
-              "label": "How many",
+              "fieldtype": "Select",
+              "label": "How many must approve",
               "mandatory": false,
               "in_list_view": true,
               "default": "1",
-              "description": "For a role or rule: a number, all, or a share such as 51%.",
-              "placeholder": "1, 2, all or 51%"
+              "description": "For a role or rule: how many of its people must approve. all means everyone; 51% means more than half.",
+              "options": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\nall\n51%\n67%\n75%"
             },
             {
               "id": "workflow-editor-approver-count-rejections",

@@ -89,7 +89,7 @@ like any other. `GET /api/core/document` marks each document type a workflow gov
 | `approvers` | Who decides in a review state. See below. |
 | `editable` | Fields reviewers may still change in this state. |
 | `editable_by` | `maker` for draft and corrections states. |
-| `due` | How long the state should take, such as `4h` or `3d`. Shown as a due date; see [Deadlines](#deadlines). |
+| `due` | How long the state should take: `30m`, `4h`, `3d` or `1w`. Shown as a due date; see [Deadlines](#deadlines). |
 | `remind_before` | For a review state with `due`: reminds the approvers still waiting this long before it, such as `4h`. |
 | `on_overdue` | For a review state with `due`: what happens when it passes. See [Deadlines](#deadlines). |
 | `help` | One line telling people what happens here. |
@@ -184,10 +184,16 @@ Administrators and managers can set up workflows on a running Baobab, on any app
 1. Open **Settings › Workflows** and create one. Give it a name and the document it routes, then fill in the tables. A
    **Draft** can be saved part done.
    - **Steps**, in order: the first is Draft, review steps need approvers, finals end it (name one Approved and one
-     Rejected). Each step can have a due time (`8h`, `3d`), fields reviewers may still edit, and help text. Open a
-     step's row for **Remind before**, **If overdue, pass to** and **If overdue, press** (see [Deadlines](#deadlines)).
+     Rejected). A review step can have:
+     - **Due in**: how long the approvers have, picked from a list ("4 hours", "3 days", "1 week");
+     - **Remind before due**: when the approvers still waiting get a reminder;
+     - **If overdue, also ask**: a person or group who may then decide too, alone;
+     - **If overdue, press**: a button Baobab presses for them when the time runs out, picked from the workflow's
+       own buttons, such as Return for corrections or Reject (never Approve);
+     - **Approvers may change**: fields the approvers may still correct while the step waits; every other field is
+       locked; and help text. See [Deadlines](#deadlines).
    - **Approvers**: one line per approver. **Who** lists the roles, the record's fields that hold a person, and the
-     app rules the server has; **Person** picks one user instead. **How many** says how many must approve (`1`,
+     app rules the server has; **Person** picks one user instead. **How many must approve** is picked from a list (`1`,
      `2`, `all` or a share such as `51%`). Two lines on one step, such as 2 of Credit Committee and 1 Risk Officer,
      combine as the step's **Approvers must** says: all agree, or any one group. **Count rejections** turns the veto
      off for that line.

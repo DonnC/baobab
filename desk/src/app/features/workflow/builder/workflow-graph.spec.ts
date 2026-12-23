@@ -38,7 +38,7 @@ describe('workflow graph', () => {
     const back = graph.edges.find(edge => edge.action === 'Return to branch')!;
     expect([back.source, back.target]).toEqual([`${at('Committee').id}-rout`, `${at('Branch').id}-right`]);
     expect(graph.edges.find(edge => edge.action === 'Return for corrections')!.target).toBe(`${at('Corrections').id}-left`);
-    expect(at('Committee').timed).toBe('after 5d: Reject');
+    expect(at('Committee').timed).toBe('if overdue, presses Reject');
     expect(at('Corrections').x).toBeGreaterThan(at('Branch').x);
     expect(at('Committee').who).toEqual(['Group · Credit · 2 needed', 'Role · Risk', 'all must agree']);
     expect(at('Rejected').outcome).toBe('rejected');

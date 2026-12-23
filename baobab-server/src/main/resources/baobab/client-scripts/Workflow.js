@@ -45,6 +45,15 @@ function showSteps(frm) {
   const all = lines(steps.map(row => ({ value: row.step_name, label: row.step_name })));
   frm.set_df_property('moves', 'options', all, 'from_steps');
   frm.set_df_property('moves', 'options', all, 'to_step');
+  showOverdueButtons(frm);
+}
+
+/** If overdue, press: the buttons on review steps, except approving, which Baobab never does on its own. */
+function showOverdueButtons(frm) {
+  const reviews = new Set((frm.get_value('steps') ?? []).filter(row => row.kind === 'Review').map(row => row.step_name));
+  const fromReview = row => [].concat(row.from_steps ?? []).flatMap(value => String(value).split(',')).some(step => reviews.has(step.trim()));
+  const actions = [...new Set((frm.get_value('moves') ?? []).filter(fromReview).map(row => row.action).filter(action => action && !/^approve/i.test(action)))];
+  frm.set_df_property('steps', 'options', lines(actions.map(action => ({ value: action, label: action }))), 'overdue_action');
 }
 
 /**
@@ -121,4 +130,5 @@ frm.on('refresh', async (_value, frm) => {
 
 frm.on('document_type', (_value, frm) => loadOptions(frm));
 frm.on('steps', (_value, frm) => showSteps(frm));
+frm.on('moves', (_value, frm) => showOverdueButtons(frm));
 frm.on('editor', (_value, frm) => frm.trigger('refresh'));

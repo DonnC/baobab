@@ -249,6 +249,7 @@ class WorkflowSetup {
             row.setApprovers(null);
             row.setMoves(null);
         } else {
+            plainTimes(row.getSteps());
             JsonNode base = hasJson ? json(row) : null;
             // JSON mode keeps no rows, so Guided with JSON and no rows means switching over: fill the tables from it.
             if (base != null && !rows && !base.path("states").isEmpty()) {
@@ -266,6 +267,20 @@ class WorkflowSetup {
                     row.getDocumentType(), row.getDescription(), row.getSteps(), row.getApprovers(), row.getMoves(), base, this::personEmail)));
         }
         row.setRoute(hasDefinition(row) ? WorkflowEditor.describe(json(row)) : null);
+    }
+
+    /** Steps rows keep times as the dropdowns offer them ("3 days"), even when sent as 3d over REST or by older drafts. */
+    @SuppressWarnings("unchecked")
+    private static void plainTimes(Object steps) {
+        if (!(steps instanceof List<?> list)) return;
+        for (Object item : list) {
+            java.util.Map<String, Object> data = item instanceof com.baobab.core.document.BaobabDocument document ? document.getData()
+                    : item instanceof java.util.Map<?, ?> map ? (java.util.Map<String, Object>) map : null;
+            if (data == null) continue;
+            for (String key : List.of("due", "remind_before"))
+                if (data.get(key) instanceof String time && !time.isBlank())
+                    data.put(key, WorkflowEditor.plainTime(WorkflowEditor.shortTime(time)));
+        }
     }
 
     @SuppressWarnings("unchecked")

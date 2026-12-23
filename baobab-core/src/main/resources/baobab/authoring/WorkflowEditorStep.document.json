@@ -71,48 +71,50 @@
             {
               "id": "workflow-editor-step-due",
               "fieldname": "due",
-              "fieldtype": "Data",
+              "fieldtype": "Select",
               "label": "Due in",
               "mandatory": false,
               "in_list_view": true,
-              "description": "How long people have, such as 8h or 3d. Shown as overdue after that.",
-              "placeholder": "3d"
+              "description": "How long the approvers have to decide. After that the step shows as overdue.",
+              "options": "30 minutes\n1 hour\n2 hours\n4 hours\n8 hours\n1 day\n2 days\n3 days\n5 days\n1 week\n2 weeks\n30 days"
             },
             {
               "id": "workflow-editor-step-remind-before",
               "fieldname": "remind_before",
-              "fieldtype": "Data",
-              "label": "Remind before",
+              "fieldtype": "Select",
+              "label": "Remind before due",
               "mandatory": false,
               "in_list_view": false,
-              "description": "Reminds the approvers still waiting this long before Due, such as 4h."
+              "description": "Sends the approvers still waiting a reminder this long before it is due.",
+              "options": "15 minutes\n30 minutes\n1 hour\n2 hours\n4 hours\n8 hours\n1 day\n2 days"
             },
             {
               "id": "workflow-editor-step-escalate-to",
               "fieldname": "escalate_to",
               "fieldtype": "Select",
-              "label": "If overdue, pass to",
+              "label": "If overdue, also ask",
               "mandatory": false,
               "in_list_view": false,
-              "description": "After Due, this person or group may decide as well."
+              "description": "Once it is overdue, this person or group may decide too, alone."
             },
             {
               "id": "workflow-editor-step-overdue-action",
               "fieldname": "overdue_action",
-              "fieldtype": "Data",
+              "fieldtype": "Select",
               "label": "If overdue, press",
               "mandatory": false,
               "in_list_view": false,
-              "description": "After Due, Baobab presses this button, such as Reject or Return for corrections. Never Approve."
+              "description": "When the time runs out, Baobab presses this button for the approvers, such as Return for corrections or Reject. It never approves.",
+              "options": ""
             },
             {
               "id": "workflow-editor-step-editable-fields",
               "fieldname": "editable_fields",
               "fieldtype": "MultiSelect",
-              "label": "Reviewers may edit",
+              "label": "Approvers may change",
               "mandatory": false,
               "in_list_view": false,
-              "description": "Fields reviewers may still change at this step. Everything else stays locked."
+              "description": "While a step waits for a decision every field is locked. Pick the fields the approvers may still correct here, such as a corrected amount."
             },
             {
               "id": "workflow-editor-step-help",

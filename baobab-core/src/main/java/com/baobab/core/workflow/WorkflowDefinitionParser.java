@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  * and the named app rules exist.
  */
 public final class WorkflowDefinitionParser {
-    private static final Pattern DURATION = Pattern.compile("(\\d+)\\s*([mhd])");
+    private static final Pattern DURATION = Pattern.compile("(\\d+)\\s*([mhdw])");
     private static final Pattern PERCENT = Pattern.compile("(\\d{1,3})%");
     private static final Set<String> STATE_KEYS = Set.of("name", "kind", "editable_by", "editable", "due", "approvers", "help", "outcome",
             "remind_before", "on_overdue");
@@ -331,13 +331,14 @@ public final class WorkflowDefinitionParser {
     private @Nullable Duration duration(String text, String where) {
         Matcher matcher = DURATION.matcher(text.trim());
         if (!matcher.matches()) {
-            problems.add(where + ": times must look like 30m, 4h or 2d");
+            problems.add(where + ": times must look like 30m, 4h, 2d or 1w");
             return null;
         }
         long amount = Long.parseLong(matcher.group(1));
         return switch (matcher.group(2)) {
             case "m" -> Duration.ofMinutes(amount);
             case "h" -> Duration.ofHours(amount);
+            case "w" -> Duration.ofDays(amount * 7);
             default -> Duration.ofDays(amount);
         };
     }

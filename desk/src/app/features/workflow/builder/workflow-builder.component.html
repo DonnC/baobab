@@ -160,10 +160,18 @@
                 @if (step.kind === 'Review') {
                   <div class="grid grid-cols-2 gap-2">
                     <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Due within</span>
-                      <input class="bb-input" placeholder="2d" [value]="step.due ?? ''" (change)="setStep('due', value($event))" />
+                      <select class="bb-select" (change)="setStep('due', value($event))">
+                        <option value="" [selected]="!step.due">No limit</option>
+                        @for (time of dueTimes; track time) { <option [value]="time" [selected]="time === step.due">{{ time }}</option> }
+                        @if (step.due && !dueTimes.includes($any(step.due))) { <option [value]="step.due" selected>{{ step.due }}</option> }
+                      </select>
                     </label>
-                    <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Remind before</span>
-                      <input class="bb-input" placeholder="4h" [value]="step.remind_before ?? ''" (change)="setStep('remind_before', value($event))" />
+                    <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Remind before due</span>
+                      <select class="bb-select" (change)="setStep('remind_before', value($event))">
+                        <option value="" [selected]="!step.remind_before">No reminder</option>
+                        @for (time of remindTimes; track time) { <option [value]="time" [selected]="time === step.remind_before">{{ time }}</option> }
+                        @if (step.remind_before && !remindTimes.includes($any(step.remind_before))) { <option [value]="step.remind_before" selected>{{ step.remind_before }}</option> }
+                      </select>
                     </label>
                   </div>
                   <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Help for approvers</span>
@@ -184,8 +192,10 @@
                         }
                         @if (entry.row.who && !hasChoice(entry.row.who)) { <option [value]="entry.row.who" selected>{{ entry.row.who }}</option> }
                       </select>
-                      <input class="bb-input wb-small" title="How many of them must approve: 1, 2, all or a share such as 51%" [value]="entry.row.how_many ?? '1'"
-                             (change)="setApprover(entry.index, 'how_many', value($event))" aria-label="How many" />
+                      <select class="bb-select wb-small" title="How many of them must approve: all means everyone, 51% more than half"
+                              (change)="setApprover(entry.index, 'how_many', value($event))" aria-label="How many must approve">
+                        @for (count of howMany; track count) { <option [value]="count" [selected]="count === (entry.row.how_many || '1')">{{ count }}</option> }
+                      </select>
                       <button type="button" class="bb-btn bb-btn-ghost bb-btn-icon" title="Remove" (click)="removeApprover(entry.index)"><bb-icon name="x" [size]="14"></bb-icon></button>
                     </div>
                   }

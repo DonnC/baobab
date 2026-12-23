@@ -83,6 +83,10 @@ export class WorkflowBuilderComponent {
   protected readonly bottom = EFConnectableSide.BOTTOM;
   protected readonly top = EFConnectableSide.TOP;
   protected readonly left = EFConnectableSide.LEFT;
+  /** The same plain choices as the Steps and Approvers tables; the server stores them as 3d, 4h. */
+  protected readonly dueTimes = ['30 minutes', '1 hour', '2 hours', '4 hours', '8 hours', '1 day', '2 days', '3 days', '5 days', '1 week', '2 weeks', '30 days'];
+  protected readonly remindTimes = ['15 minutes', '30 minutes', '1 hour', '2 hours', '4 hours', '8 hours', '1 day', '2 days'];
+  protected readonly howMany = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'all', '51%', '67%', '75%'];
   protected readonly right = EFConnectableSide.RIGHT;
 
   protected readonly readOnly = computed(() => {

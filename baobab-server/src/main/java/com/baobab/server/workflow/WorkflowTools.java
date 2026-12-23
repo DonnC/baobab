@@ -89,7 +89,7 @@ class WorkflowTools {
     @Tool(description = "Draft an approval workflow from a conversation, as a Draft Workflow record the user then "
             + "reviews in Desk under Settings > Workflows; it never publishes. Steps rows: step_name, kind "
             + "(Draft|Review|Corrections|Final; first is Draft; name finals Approved and Rejected), combine (All agree|Any one "
-            + "group agree), due (8h, 3d), editable_fields (list), help. Approvers rows: step (a Review step), who "
+            + "group agree), due (8 hours, 3 days, 1 week; or 8h, 3d, 1w), editable_fields (list), help. Approvers rows: step (a Review step), who "
             + "('role:<Role>', 'field:<fieldname>' or 'rule:<rule>'), how_many (1, 2, all or 51%), count_rejections "
             + "(true turns the veto off). Moves rows: from_steps (list), to_step, action (button label), needs_reason, "
             + "when_field/when_operator/when_value (one optional condition; conditional moves from a step go first), "

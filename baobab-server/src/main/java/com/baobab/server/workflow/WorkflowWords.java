@@ -261,10 +261,7 @@ final class WorkflowWords {
     }
 
     private static String duration(String value) {
-        if (!value.matches("\\d+[mhd]")) return value;
-        int n = Integer.parseInt(value.substring(0, value.length() - 1));
-        String unit = switch (value.charAt(value.length() - 1)) { case 'm' -> "minute"; case 'h' -> "hour"; default -> "day"; };
-        return n + " " + unit + (n == 1 ? "" : "s");
+        return WorkflowEditor.plainTime(value);
     }
 
     private static String label(String fieldname) {

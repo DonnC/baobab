@@ -42,7 +42,7 @@
     {
       "field_id": "workflow-editor-approver-how-many",
       "fieldname": "how_many",
-      "label": "How many",
+      "label": "How many must approve",
       "fieldtype": "data",
       "storage": "physical",
       "required": false,

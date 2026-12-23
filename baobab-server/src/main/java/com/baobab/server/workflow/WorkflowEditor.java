@@ -74,7 +74,7 @@ class WorkflowEditor {
             state.put("name", step);
             state.put("kind", kind);
             if (kind.equals("draft") || kind.equals("corrections")) state.put("editable_by", "maker");
-            if (!text(row.path("due")).isEmpty()) state.put("due", text(row.path("due")));
+            if (!text(row.path("due")).isEmpty()) state.put("due", shortTime(text(row.path("due"))));
             List<String> editable = values(row.path("editable_fields"));
             if (!editable.isEmpty()) state.set("editable", mapper.valueToTree(editable));
             if (kind.equals("review")) {
@@ -86,7 +86,7 @@ class WorkflowEditor {
                     state.putObject("approvers").set(group, mapper.valueToTree(leaves));
                 }
             }
-            if (!text(row.path("remind_before")).isEmpty()) state.put("remind_before", text(row.path("remind_before")));
+            if (!text(row.path("remind_before")).isEmpty()) state.put("remind_before", shortTime(text(row.path("remind_before"))));
             String escalate = text(row.path("escalate_to"));
             String timed = text(row.path("overdue_action"));
             if (!escalate.isEmpty() || !timed.isEmpty()) {
@@ -141,10 +141,10 @@ class WorkflowEditor {
             ObjectNode row = steps.addObject();
             row.put("step_name", name);
             row.put("kind", kind.isEmpty() ? "" : Character.toUpperCase(kind.charAt(0)) + kind.substring(1).toLowerCase(Locale.ROOT));
-            if (state.has("due")) row.put("due", state.path("due").asString(""));
+            if (state.has("due")) row.put("due", plainTime(state.path("due").asString("")));
             if (state.has("editable")) row.set("editable_fields", state.path("editable"));
             if (state.has("help")) row.put("help", state.path("help").asString(""));
-            if (state.has("remind_before")) row.put("remind_before", state.path("remind_before").asString(""));
+            if (state.has("remind_before")) row.put("remind_before", plainTime(state.path("remind_before").asString("")));
             JsonNode overdue = state.path("on_overdue");
             if (overdue.has("notify")) unsupported.add("\"" + name + "\" tells more people when overdue");
             if (overdue.has("action")) row.put("overdue_action", overdue.path("action").asString(""));
@@ -253,6 +253,25 @@ class WorkflowEditor {
         }
         rows.sort(Comparator.comparingInt(row -> row.path("idx").asInt(0)));
         return rows;
+    }
+
+    private static final Pattern PLAIN_TIME = Pattern.compile("(\\d+)\\s*(minute|hour|day|week)s?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SHORT_TIME = Pattern.compile("(\\d+)([mhdw])");
+
+    /** "3 days" in the tables becomes "3d" in the definition; "3d" written by hand stays as it is. */
+    static String shortTime(String plain) {
+        java.util.regex.Matcher words = PLAIN_TIME.matcher(plain.trim());
+        if (!words.matches()) return plain.trim();
+        return words.group(1) + words.group(2).toLowerCase(Locale.ROOT).charAt(0);
+    }
+
+    /** "3d" in the definition reads "3 days" in the tables, as the dropdowns offer it. */
+    static String plainTime(String time) {
+        java.util.regex.Matcher parts = SHORT_TIME.matcher(time.trim());
+        if (!parts.matches()) return time;
+        int amount = Integer.parseInt(parts.group(1));
+        String unit = switch (parts.group(2)) { case "m" -> "minute"; case "h" -> "hour"; case "w" -> "week"; default -> "day"; };
+        return amount + " " + unit + (amount == 1 ? "" : "s");
     }
 
     static boolean hasRows(Object... tables) {

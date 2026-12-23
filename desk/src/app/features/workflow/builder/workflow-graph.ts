@@ -127,9 +127,9 @@ export function layout(definition: WorkflowJson | null, lines: Line[], problems:
     return {
       id: id(state.name), name: state.name, kind: state.kind, x: place.x, y: place.y,
       who: state.approvers ? describeGate(state.approvers) : [],
-      due: state.due ?? null,
-      remind: state.remind_before ?? null,
-      timed: state.on_overdue?.action ? `after ${state.due ?? 'due'}: ${state.on_overdue.action}` : null,
+      due: state.due ? plainTime(state.due) : null,
+      remind: state.remind_before ? plainTime(state.remind_before) : null,
+      timed: state.on_overdue?.action ? `if overdue, presses ${state.on_overdue.action}` : null,
       outcome: state.kind === 'final' ? (state.outcome ?? (/reject/i.test(state.name) ? 'rejected' : 'approved')) : null,
       badges: [],
       problems: own,
@@ -173,6 +173,15 @@ export function describeGate(gate: Record<string, unknown>): string[] {
 }
 
 /** What a step does, in one plain sentence for the side panel. */
+/** "3d" as "3 days", the way the tables show times. */
+export function plainTime(time: string): string {
+  const parts = /^(\d+)([mhdw])$/.exec(time.trim());
+  if (!parts) return time;
+  const amount = Number(parts[1]);
+  const unit = { m: 'minute', h: 'hour', d: 'day', w: 'week' }[parts[2] as 'm' | 'h' | 'd' | 'w'];
+  return `${amount} ${unit}${amount === 1 ? '' : 's'}`;
+}
+
 export function summary(node: GraphNode): string {
   switch (node.kind) {
     case 'draft': return 'The person who starts the request fills it in, then presses one of the buttons below.';
