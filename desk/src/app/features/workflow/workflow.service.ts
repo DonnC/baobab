@@ -1,3 +1,4 @@
+import { randomId } from '../../utils/helpers/random-id';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, map } from 'rxjs';
@@ -54,7 +55,7 @@ export class WorkflowService {
   act(type: string, name: string, action: string, reason: string | null, expectedStep: string | null, to: string | null = null,
     group: number | null = null): Observable<WorkflowResult> {
     return this.http.post<WorkflowResult>(`${BASE}/${enc(type)}/${enc(name)}/actions`,
-      { action, reason, expected_step: expectedStep, to, group }, { headers: { 'Idempotency-Key': crypto.randomUUID() } });
+      { action, reason, expected_step: expectedStep, to, group }, { headers: { 'Idempotency-Key': randomId() } });
   }
 
   journey(type: string, name: string, page = 0): Observable<WorkflowJourney> {
@@ -94,7 +95,7 @@ export class WorkflowService {
   /** {@code steps} maps each record to the step the user saw, so one that moved on since is skipped, not decided. */
   actMany(type: string, steps: Record<string, string>, action: string, reason: string | null): Observable<WorkflowResult[]> {
     return this.http.post<WorkflowResult[]>(`${BASE}/actions`, { document_type: type, steps, action, reason },
-      { headers: { 'Idempotency-Key': crypto.randomUUID() } });
+      { headers: { 'Idempotency-Key': randomId() } });
   }
 }
 

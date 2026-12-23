@@ -1,3 +1,4 @@
+import { randomId } from '../../utils/helpers/random-id';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { catchError, of } from 'rxjs';
@@ -64,10 +65,10 @@ export class FileBrowserComponent {
   private readonly folderSourceRows = computed(() => {
     const merged = new Map<string, BaobabDocument>();
     for (const row of this.rows()) {
-      merged.set(String(row['name'] ?? crypto.randomUUID()), row);
+      merged.set(String(row['name'] ?? randomId()), row);
     }
     for (const row of this.folderMarkerRows()) {
-      merged.set(String(row['name'] ?? crypto.randomUUID()), row);
+      merged.set(String(row['name'] ?? randomId()), row);
     }
     return [...merged.values()];
   });

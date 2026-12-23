@@ -387,11 +387,25 @@ class WorkflowSteps {
     }
 
     /** Pool keys of the people still to decide: the step's keys, less the people who already voted. */
+    /**
+     * Who to tell that a step is still waiting: the remembered people who have not decided and may decide, never the
+     * maker or someone who already did. A group too large to remember (more than {@link WorkflowPeople#REMEMBERED})
+     * is told as a role.
+     */
     List<String> waitingKeys(WorkflowStep step) {
         Set<String> voted = new LinkedHashSet<>();
         for (WorkflowAction decision : store.decisions(step.getName()))
-            if (VOTES.contains(decision.getDecision())) voted.add("user:" + decision.getCompletedBy());
-        return snapshot(step).keys().stream().filter(key -> !voted.contains(key)).toList();
+            if (VOTES.contains(decision.getDecision())) voted.add(decision.getCompletedBy());
+        Snapshot snapshot = snapshot(step);
+        boolean allRemembered = !snapshot.leaves().isEmpty() && snapshot.leaves().stream().allMatch(java.util.Objects::nonNull);
+        if (!allRemembered)
+            return snapshot.keys().stream().filter(key -> !voted.contains(key.startsWith("user:") ? key.substring(5) : key)).toList();
+        Set<String> people = new LinkedHashSet<>();
+        snapshot.leaves().forEach(people::addAll);
+        for (Extra extra : snapshot.extra()) if (extra.people() != null) people.addAll(extra.people());
+        people.removeAll(voted);
+        people.removeAll(snapshot.excluded());
+        return people.stream().map(email -> "user:" + email).toList();
     }
 
     String materialValues(WorkflowDefinition definition, BaobabDocument record) {

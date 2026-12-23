@@ -231,8 +231,22 @@ export function insertStep(tables: Tables, after: string, lines: Line[]): Tables
 }
 
 /** Removes a step, its approvers and the moves that only start from it; moves into it go where it went. */
+/**
+ * Removes a step. Lines into it are passed on to where it sends a request forward, when that is one step; a step
+ * that only rejects, returns or splits leaves them for the person to reconnect, rather than guessing.
+ */
 export function deleteStep(tables: Tables, name: string): Tables {
-  const onward = tables.moves.find(move => move.from_steps.length === 1 && move.from_steps[0] === name)?.to_step;
+  const kindOf = new Map(tables.steps.map(step => [step.step_name, step]));
+  const forward = (target: string) => {
+    const step = kindOf.get(target);
+    if (!step || target === name) return false;
+    const kind = (step.kind ?? '').toLowerCase();
+    const outcome = (step.outcome ?? '').toLowerCase();
+    return kind !== 'draft' && kind !== 'corrections' && !['rejected', 'cancelled', 'canceled'].includes(outcome);
+  };
+  const targets = new Set(tables.moves.filter(move => move.from_steps.length === 1 && move.from_steps[0] === name && forward(move.to_step))
+    .map(move => move.to_step));
+  const onward = targets.size === 1 ? [...targets][0] : undefined;
   const moves = tables.moves
     .map(move => ({ ...move, from_steps: move.from_steps.filter(from => from !== name) }))
     .filter(move => move.from_steps.length > 0)

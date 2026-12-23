@@ -7,6 +7,51 @@ A workflow moves a record through states, such as Draft, Manager Approval, Commi
 buttons, such as Approve, Return for corrections or Reject. An app ships each workflow as a file. The server checks it at
 start, records every decision, and shows the same buttons in Desk, over REST, in portals and to the assistant.
 
+## The idea
+
+A workflow is the agreed way a kind of request gets decided: who looks at it, in what order, what each person may do,
+and what happens when someone says no or is late. Instead of each app writing that logic in code, Baobab keeps it as
+data, a workflow, and one engine runs every workflow the same way. That gives every request the same guarantees: only
+the right people decide, nobody approves their own request, decisions cannot be undone or forged by editing the record,
+and every step is recorded with who, when and why.
+
+A workflow has three parts:
+
+- **States**: the places a request can be, such as Draft, Manager Approval, Committee, Approved.
+- **Approvers**: for each review state, who decides and how many of them must agree.
+- **Moves**: the buttons that take a request from one state to another, such as Submit, Approve, Return, Reject,
+  optionally only when a condition holds, such as an amount above 1,000.
+
+## How a request is processed
+
+1. **Start.** When a record is created and the document has a published workflow whose `applies_when` matches (or has
+   none), the record enters the first state and gets its workflow. A record that did not match, or existed before the
+   workflow, enters it the first time an edit makes it match. Until then its state is empty and cannot be set by hand.
+2. **A step opens.** Entering a review state opens a step. The engine works out who may decide, remembers them on the
+   step (up to 1,000 people), tells them, and shares the record with them so they can open it even without rights on
+   the document.
+3. **People decide.** Each Approve, Reject or Return is checked: is it this person's turn, is it the step they saw, may
+   they decide (not the maker, not someone who approved another level). Each decision is saved as a Workflow Action and
+   counted. Sending the same request twice with the same request key counts once; the key belongs to the person who
+   sent it.
+4. **The step closes.** When enough approvers agree, or a rejection decides it, the engine picks the move (the first
+   whose condition matches), writes the new state into the record, and opens the next step. All of this happens in
+   one transaction, under a lock on the request, so two people acting at once never move it twice.
+5. **Fields stay locked.** While a request is in review or final, its fields cannot change except those the state opens
+   to its reviewers. The state itself only ever changes through actions.
+6. **Returns and corrections.** A return sends it back to an earlier state for a question or for corrections; earlier
+   decisions stay in the journey, and a resubmission starts a new revision whose approvals are collected again.
+7. **Deadlines.** A background timer checks due steps every five minutes: it sends reminders, and when a step is
+   overdue it tells the people still to decide, escalates, or takes the timed move. A timer that fails is tried again
+   on the next two runs, then left and logged, so one broken step never holds back others.
+8. **The end.** A final state finishes the request with its outcome, such as approved or rejected. Its fields stay
+   locked and it cannot be deleted. A draft can be deleted, and its workflow goes with it.
+
+Everything is stored as ordinary Baobab documents, readable with normal permissions: **Workflow** (each published
+version), **Workflow Instance** (one per request), **Workflow Step** (each time a request enters a state) and
+**Workflow Action** (each decision). A request keeps the workflow version it started with, so publishing a new version
+never changes requests already under way.
+
 ## Workflows in plain words
 
 - **A state** is where a request is now. Each state is one of four kinds:

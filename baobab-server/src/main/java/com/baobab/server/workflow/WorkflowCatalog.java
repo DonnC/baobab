@@ -308,7 +308,15 @@ public class WorkflowCatalog implements ApplicationRunner {
         List<Workflow> rows = workflows.getList(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW,
                 List.of(new FilterCriterion(Workflow.WORKFLOW_NAME, SqlFilterOperator.EQ, file.definition().name())),
                 ListOrder.descending("workflow_version"), 1, 0);
-        Workflow latest = rows.isEmpty() ? null : rows.getFirst();
+        Workflow newest = rows.isEmpty() ? null : rows.getFirst();
+        // Only the file's own versions are compared with the file. A version made in Desk under the same name, such as
+        // an edited duplicate, belongs to the workspace and is never retired or replaced by the shipped file.
+        List<Workflow> shipped = workflows.getList(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW,
+                List.of(new FilterCriterion(Workflow.WORKFLOW_NAME, SqlFilterOperator.EQ, file.definition().name()),
+                        new FilterCriterion(Workflow.APP, SqlFilterOperator.EQ, file.app())),
+                ListOrder.descending("workflow_version"), 1, 0);
+        Workflow latest = shipped.isEmpty() ? null : shipped.getFirst();
+        boolean deskOwn = newest != null && (newest.getApp() == null || newest.getApp().isBlank());
         if (latest != null && file.checksum().equals(latest.getChecksum())) {
             byRecord.putIfAbsent(latest.getName(), file.definition());
             // The route in words follows the wording Baobab uses now; rewritten only when it differs.
@@ -323,7 +331,7 @@ public class WorkflowCatalog implements ApplicationRunner {
             }
             return;
         }
-        boolean off = latest != null && Workflow.DISABLED.equals(latest.getStatus())
+        boolean off = deskOwn || latest != null && Workflow.DISABLED.equals(latest.getStatus())
                 || !workflows.getList(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW, List.of(
                         new FilterCriterion(Workflow.DOCUMENT_TYPE, SqlFilterOperator.EQ, file.definition().document()),
                         new FilterCriterion(Workflow.STATUS, SqlFilterOperator.EQ, Workflow.PUBLISHED),
@@ -337,7 +345,7 @@ public class WorkflowCatalog implements ApplicationRunner {
         row.setWorkflowName(file.definition().name());
         row.setDocumentType(file.definition().document());
         row.setApp(file.app());
-        row.setWorkflowVersion(latest == null ? 1 : latest.getWorkflowVersion() + 1);
+        row.setWorkflowVersion(newest == null ? 1 : newest.getWorkflowVersion() + 1);
         row.setStatus(off ? Workflow.DISABLED : Workflow.PUBLISHED);
         row.setChecksum(file.checksum());
         row.setDescription(file.definition().description());

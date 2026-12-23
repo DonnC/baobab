@@ -116,10 +116,23 @@ class WorkflowIntegrationTest {
         act(name, "Submit", null, maker);
         act(name, "Approve", null, manager).andExpect(jsonPath("$.state").value("Approved"));
         // The state lives in the record's JSON data and filters like any field; the type is marked in the document list.
-        as(get("/api/document/" + TYPE).param("filters", "[[\"workflow_state\",\"=\",\"Approved\"]]"), maker).andExpect(jsonPath("$[*].name", contains(name)));
+        as(get("/api/document/" + TYPE).param("filters", "[[\"workflow_state\",\"=\",\"Approved\"]]"), maker).andExpect(jsonPath("$[*].name", hasItem(name)));
         as(get("/api/core/document"), ADMIN).andExpect(jsonPath("$[?(@.resource_name == '" + TYPE + "')].workflow", contains(true)));
         org.junit.jupiter.api.Assertions.assertEquals(com.baobab.core.metadata.FieldStorage.JSONB,
                 registry.getRequired(TYPE).fieldMap().get("workflow_state").storage());
+    }
+
+    @Test
+    void aRequestKeyStandsOnlyForThePersonWhoSentIt() throws Exception {
+        String name = create("Server", 8000);
+        act(name, "Submit", null, maker);
+        act(name, "Approve", null, manager);
+        String key = UUID.randomUUID().toString();
+        as(post("/api/workflow/" + TYPE + "/" + name + "/actions").header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"action\": \"Approve\"}"), committee.get(0)).andExpect(jsonPath("$.moved").value(false));
+        // Another member who happens to send the same key is counted, not told it was already done.
+        as(post("/api/workflow/" + TYPE + "/" + name + "/actions").header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"action\": \"Approve\"}"), committee.get(1)).andExpect(jsonPath("$.state").value("Approved"));
     }
 
     @Test

@@ -312,6 +312,8 @@ class WorkflowQueries {
 
     /** The path a record with these values would take; app conditions run on an unsaved copy and are noted if they cannot. */
     BaobabWorkflows.Route preview(String documentType, Map<String, Object> values) {
+        if (!com.baobab.core.Baobab.can(documentType, "READ"))
+            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.NO_WORKFLOW, documentType + " has no workflow.");
         WorkflowDefinition definition = catalog.forDocument(documentType).map(WorkflowCatalog.Published::definition)
                 .orElseThrow(() -> new BaobabWorkflowException(BaobabWorkflowException.Reason.NO_WORKFLOW, documentType + " has no workflow."));
         return preview(definition, documentType, values);

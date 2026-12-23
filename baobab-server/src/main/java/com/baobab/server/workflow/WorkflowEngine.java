@@ -53,7 +53,16 @@ public class WorkflowEngine implements BaobabWorkflows {
     private static final int MAX_REASON = 2000;
 
     /** Set while the engine itself writes a record, so the save guard lets the state field change. */
-    static final ThreadLocal<Boolean> WRITING = ThreadLocal.withInitial(() -> false);
+    /** The one record the engine is writing its state into, as "type:id"; the guard lets only that save through. */
+    static final ThreadLocal<String> WRITING = new ThreadLocal<>();
+
+    static String writingKey(String documentType, Object id) {
+        return documentType + ":" + id;
+    }
+
+    static boolean writing(String documentType, BaobabDocument record) {
+        return record.getId() != null && writingKey(documentType, record.getId()).equals(WRITING.get());
+    }
 
     private final WorkflowCatalog catalog;
     private final WorkflowStore store;
@@ -173,9 +182,32 @@ public class WorkflowEngine implements BaobabWorkflows {
         return text == null ? "" : text.trim();
     }
 
-    private Result decide(String documentType, String name, String action, Act act) {
+    /**
+     * A request key as stored: the caller's key joined to who sent it, hashed to a fixed length, so two people's equal
+     * keys never meet and nobody's key can stand for another's decision.
+     */
+    static @Nullable String storedKey(@Nullable String key, String actor) {
+        if (key == null || key.isBlank()) return null;
+        try {
+            byte[] hash = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest((actor + "\n" + key.trim()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(hash);
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    private Result decide(String documentType, String name, String action, Act raw) {
+        String actor = steps.me().map(WorkflowSteps.Me::email).orElse("system");
+        Act act = new Act(raw.reason(), raw.expectedStep(), storedKey(raw.key(), actor), raw.to(), raw.group());
+        BaobabDocument record = steps.readable(documentType, name);
+        WorkflowInstance found = store.instance(documentType, record.getId().toString())
+                .orElseThrow(() -> new BaobabWorkflowException(BaobabWorkflowException.Reason.NO_WORKFLOW, name + " has no workflow."));
+        store.lock(found);
+        // A request key is looked up under the record's lock, so a repeat sent at the same time waits for the first, and
+        // only among this person's own decisions, so one caller's key never stands for another's vote.
         if (act.key() != null && !act.key().isBlank()) {
-            Optional<WorkflowAction> done = store.byKey(act.key().trim());
+            Optional<WorkflowAction> done = store.byKey(act.key());
             if (done.isPresent()) {
                 WorkflowAction first = done.get();
                 // The same key for another request is a mistake in the caller, not a repeat: refuse it rather than report success.
@@ -194,10 +226,6 @@ public class WorkflowEngine implements BaobabWorkflows {
                         null, "Already done.");
             }
         }
-        BaobabDocument record = steps.readable(documentType, name);
-        WorkflowInstance found = store.instance(documentType, record.getId().toString())
-                .orElseThrow(() -> new BaobabWorkflowException(BaobabWorkflowException.Reason.NO_WORKFLOW, name + " has no workflow."));
-        store.lock(found);
         WorkflowInstance instance = store.reload(found);
         if (WorkflowInstance.DONE.equals(instance.getStatus()))
             throw new BaobabWorkflowException(BaobabWorkflowException.Reason.STALE, name + " is already " + instance.getState() + ".");
@@ -322,11 +350,13 @@ public class WorkflowEngine implements BaobabWorkflows {
         if (!registry.getRequired(documentType).fieldMap().containsKey(definition.stateField())) return;
         BaobabDocument fresh = documents.getDocument(documentType, record.getName()).orElse(record);
         documents.applyInput(documentType, fresh, Map.of(definition.stateField(), state));
-        WRITING.set(true);
+        String before = WRITING.get();
+        WRITING.set(writingKey(documentType, fresh.getId()));
         try {
             TenantContext.callAs(TenantContext.system(TenantContext.requireTenantId()), () -> documents.save(fresh));
         } finally {
-            WRITING.set(false);
+            if (before == null) WRITING.remove();
+            else WRITING.set(before);
         }
     }
 

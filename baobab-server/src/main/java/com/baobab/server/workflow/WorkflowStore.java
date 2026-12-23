@@ -122,6 +122,15 @@ class WorkflowStore {
         return steps.save(step);
     }
 
+    /** Removes a deleted draft's workflow: its approver lists, steps and the instance. Its decisions stay in the history. */
+    void deleteDraft(WorkflowInstance instance) {
+        String tenant = TenantContext.requireTenantId();
+        jdbc.update("DELETE FROM " + db.table(WORKFLOW_STEP_POOL) + " WHERE tenant_id = ? AND step IN (SELECT name FROM "
+                + db.table(WORKFLOW_STEP) + " WHERE tenant_id = ? AND instance = ?)", tenant, tenant, instance.getName());
+        jdbc.update("DELETE FROM " + db.table(WORKFLOW_STEP) + " WHERE tenant_id = ? AND instance = ?", tenant, instance.getName());
+        jdbc.update("DELETE FROM " + db.table(WORKFLOW_INSTANCE) + " WHERE tenant_id = ? AND name = ?", tenant, instance.getName());
+    }
+
     void insert(WorkflowStepPool pool) {
         pool.setResourceType(WORKFLOW_STEP_POOL);
         pools.insert(WORKFLOW_STEP_POOL, pool);
@@ -148,6 +157,13 @@ class WorkflowStore {
         return jdbc.update("UPDATE " + db.table(WORKFLOW_STEP) + " SET " + marker + " = ? WHERE tenant_id = ? AND id = ? AND " + marker
                 + " IS NULL AND status = ? AND held_since IS NULL", java.sql.Timestamp.from(Instant.now()), TenantContext.requireTenantId(),
                 stepId, WorkflowStep.OPEN) == 1;
+    }
+
+    /** Gives a claim back, so the next run tries the step again. */
+    void release(Object stepId, String marker) {
+        if (!"reminded_at".equals(marker) && !"overdue_at".equals(marker)) throw new IllegalArgumentException(marker);
+        jdbc.update("UPDATE " + db.table(WORKFLOW_STEP) + " SET " + marker + " = NULL WHERE tenant_id = ? AND id = ?",
+                TenantContext.requireTenantId(), stepId);
     }
 
     /** Open, unheld steps whose reminder or due time has passed and which were not handled yet; a page, oldest first. */
@@ -226,6 +242,7 @@ class WorkflowStore {
                 new FilterCriterion(WorkflowAction.REFERENCE_ID, SqlFilterOperator.EQ, recordId)), ListOrder.ascending("acted_at"), 2000, 0);
     }
 
+    /** The decision taken with this stored request key, which already includes who sent it. */
     Optional<WorkflowAction> byKey(String key) {
         return actions.getList(WORKFLOW_ACTION, List.of(new FilterCriterion(WorkflowAction.IDEMPOTENCY_KEY, SqlFilterOperator.EQ, key)), 1, 0)
                 .stream().findFirst();

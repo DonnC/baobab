@@ -15,19 +15,7 @@ import {
 import { LoadFailure, loadFailure } from '../../core/errors/load-failure';
 import { renameNamingFields } from '../../utils/helpers/naming-rule.helper';
 import { NamingRuleComponent } from '../../shared/ui/naming-rule/naming-rule.component';
-function createAttachmentDraftId(): string {
-  const runtimeCrypto = globalThis.crypto as Crypto | undefined;
-  if (typeof runtimeCrypto?.randomUUID === 'function') {
-    return runtimeCrypto.randomUUID();
-  }
-
-  const timestamp = Date.now().toString(16);
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, token => {
-    const random = Math.floor(Math.random() * 16);
-    const value = token === 'x' ? random : (random & 0x3) | 0x8;
-    return value.toString(16);
-  }).replace(/^.{8}/, timestamp.padStart(8, '0').slice(-8));
-}
+import { randomId } from '../../utils/helpers/random-id';
 
 import {
   BaobabDocumentAuthoringRequest,
@@ -225,8 +213,14 @@ export class DocumentViewComponent {
   }
 
   /** Status, buttons and intro for a record in a workflow; only asked for when its document has one. */
+  /** Counts status loads, so an answer for a record left behind never sets this record's buttons. */
+  private workflowLoad = 0;
+
   private async loadWorkflow(frm: VfFormContext, type: string, name: string): Promise<void> {
+    const ticket = ++this.workflowLoad;
     const status = await firstValueFrom(this.workflows.status(type, name)).catch(() => null);
+    const vm = this.vm();
+    if (ticket !== this.workflowLoad || vm?.documentType !== type || vm?.documentName !== name) return;
     this.workflowStatus.set(status);
     this.workflowButtons = registerWorkflowButtons(frm, status, this.workflowButtons,
       action => this.runWorkflowAction(frm, type, name, action));
@@ -508,7 +502,7 @@ export class DocumentViewComponent {
       const name = current.documentName;
       const governed = !!current.metadata?.['workflow'] && !!name;
       untracked(() => governed ? void this.loadWorkflow(frm, current.documentType, name!)
-        : (this.workflowStatus.set(null), this.workflowButtons = registerWorkflowButtons(frm, null, this.workflowButtons, async () => undefined)));
+        : (this.workflowLoad++, this.workflowStatus.set(null), this.workflowButtons = registerWorkflowButtons(frm, null, this.workflowButtons, async () => undefined)));
     });
     void firstValueFrom(this.schemaCache.getNotificationAccess())
       .then(options => this.notifyAccess.set({ send: !!options.can_send, external: !!options.can_send_external }))
@@ -540,7 +534,7 @@ export class DocumentViewComponent {
       if (current.record?.['id']) {
         this.attachmentDraftId.set(null);
       } else if (!this.attachmentDraftId()) {
-        this.attachmentDraftId.set(createAttachmentDraftId());
+        this.attachmentDraftId.set(randomId());
       }
       const draftContextKey = `${current.documentType}:${current.documentName ?? NEW_DOCUMENT_KEY}`;
       if (this.newRecordContextKey() !== draftContextKey) {

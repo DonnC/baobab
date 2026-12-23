@@ -35,6 +35,7 @@ class WorkflowSetupIntegrationTest {
     private static final String ADMIN = BaobabSecurityService.ADMIN_EMAIL;
 
     @Autowired private MockMvc mvc;
+    @Autowired private WorkflowStore store;
 
     private static String definition(String name, String approverRole, String extra) {
         return ("{\"workflow\": \"" + name + "\", \"document\": \"Project\", \"states\": ["
@@ -234,6 +235,72 @@ class WorkflowSetupIntegrationTest {
         as(post("/api/document/Workflow").contentType(MediaType.APPLICATION_JSON)
                 .content(body("{\"workflow\": \"Users " + suffix + "\", \"document\": \"User\"}", null)), ADMIN)
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("does not allow workflows")));
+    }
+
+    @Test
+    void aRecordEditedIntoAWorkflowStartsItAndNeverSetsItsOwnState() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String reviewers = role("Big reviewers " + suffix);
+        String big = "Big " + suffix;
+        String definition = definition("Big only " + suffix, reviewers, "")
+                .replace("\"states\":", "\"applies_when\": [[\"project_name\", \"=\", \"" + big + "\"]], \"states\":");
+        String workflow = id(as(post("/api/document/Workflow").contentType(MediaType.APPLICATION_JSON).content(body(definition, null)), ADMIN)
+                .andExpect(status().isCreated()));
+        as(put("/api/document/Workflow/" + workflow).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Published\"}"), ADMIN)
+                .andExpect(status().isOk());
+        try {
+            String small = id(as(post("/api/document/Project").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"project_name\": \"Small " + suffix + "\"}"), ADMIN).andExpect(status().isCreated()));
+            // Outside the workflow, its state cannot be set by hand...
+            as(put("/api/document/Project/" + small).contentType(MediaType.APPLICATION_JSON).content("{\"workflow_state\": \"Approved\"}"), ADMIN)
+                    .andExpect(status().isUnprocessableContent());
+            // ...and an edit that makes it match starts the workflow at its first step, whatever state it asks for.
+            as(put("/api/document/Project/" + small).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"project_name\": \"" + big + "\", \"workflow_state\": \"Approved\"}"), ADMIN).andExpect(status().isOk());
+            as(get("/api/document/Project/" + small), ADMIN).andExpect(jsonPath("$.workflow_state").value("Draft"));
+            as(get("/api/workflow/Project/" + small), ADMIN).andExpect(jsonPath("$.state").value("Draft"));
+
+            // A deleted draft takes its workflow with it.
+            org.junit.jupiter.api.Assertions.assertTrue(inTenant(() -> store.instance("Project", small).isPresent()));
+            as(delete("/api/document/Project/" + small), ADMIN).andExpect(status().isNoContent());
+            org.junit.jupiter.api.Assertions.assertTrue(inTenant(() -> store.instance("Project", small).isEmpty()));
+
+            // The route preview needs read access to the document.
+            String outsider = user("outsider-" + suffix, role("Outsiders " + suffix));
+            as(post("/api/workflow/Project/preview").contentType(MediaType.APPLICATION_JSON).content("{}"), outsider)
+                    .andExpect(status().is4xxClientError());
+        } finally {
+            as(put("/api/document/Workflow/" + workflow).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Disabled\"}"), ADMIN);
+        }
+    }
+
+    @Test
+    void aChangedDuplicateOfAShippedWorkflowStaysPublished() throws Exception {
+        String shipped = JsonPath.<List<String>>read(as(get("/api/document/Workflow").param("filters",
+                "[[\"workflow_name\",\"=\",\"Purchase Approval\"],[\"status\",\"=\",\"Published\"]]"), ADMIN)
+                .andReturn().getResponse().getContentAsString(), "$[*].id").getFirst();
+        String file = JsonPath.read(as(get("/api/document/Workflow/" + shipped), ADMIN).andReturn().getResponse().getContentAsString(), "$.definition");
+        String changed = file.replace("Manager, then two of the committee above 1,000", "Changed in Desk");
+        org.junit.jupiter.api.Assertions.assertNotEquals(file, changed);
+        String mine = id(as(post("/api/document/Workflow").contentType(MediaType.APPLICATION_JSON).content(body(changed, null)), ADMIN)
+                .andExpect(status().isCreated()));
+        as(post("/api/workflow/editor/" + mine + "/status").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\": \"Published\", \"replace\": true}"), ADMIN).andExpect(status().isOk());
+        try {
+            // Reading the workflows again compares the shipped file with its own versions only, not with the workspace's.
+            as(get("/api/workflow/definitions/PurchaseRequest"), ADMIN).andExpect(status().isOk());
+            as(get("/api/document/Workflow/" + mine), ADMIN).andExpect(jsonPath("$.status").value("Published"));
+            as(get("/api/document/Workflow").param("filters",
+                    "[[\"workflow_name\",\"=\",\"Purchase Approval\"],[\"status\",\"=\",\"Published\"]]"), ADMIN)
+                    .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(mine));
+        } finally {
+            as(post("/api/workflow/editor/" + shipped + "/status").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"status\": \"Published\", \"replace\": true}"), ADMIN);
+        }
+    }
+
+    private static boolean inTenant(java.util.function.Supplier<Boolean> check) {
+        return com.baobab.core.security.TenantContext.callAs(com.baobab.core.security.TenantContext.system(TENANT), check);
     }
 
     private String id(ResultActions result) throws Exception {

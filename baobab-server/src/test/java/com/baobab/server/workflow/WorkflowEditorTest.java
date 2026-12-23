@@ -85,12 +85,16 @@ class WorkflowEditorTest {
     @Test
     void jsonTheTablesCannotShowIsNamed() throws Exception {
         JsonNode definition = mapper.readTree("""
-                {"workflow":"W","document":"Loan","states":[{"name":"Draft","kind":"draft"},
+                {"workflow":"W","document":"Loan","states":[{"name":"Draft","kind":"draft","editable_by":"maker"},
                  {"name":"Review","kind":"review","approvers":{"any_of":[{"all_of":[{"role":"A"},{"role":"B"}]},{"role":"C","scope":"branch"}]}},
                  {"name":"Done","kind":"final", "outcome": "approved"}],
                  "transitions":[{"from":"Draft","action":"Submit","to":"Review","when":"loans.ready"},{"from":"Review","action":"Approve","to":"Done"}]}""");
         assertThat(editor.decompile(definition, java.util.function.UnaryOperator.identity()).unsupported())
                 .containsExactly("\"Review\" nests approver groups");
+        // A draft anyone may submit cannot become a guided one, which only offers the person who started it.
+        ((tools.jackson.databind.node.ObjectNode) definition.path("states").get(0)).remove("editable_by");
+        assertThat(editor.decompile(definition, java.util.function.UnaryOperator.identity()).unsupported())
+                .contains("\"Draft\" may be submitted by anyone who may edit the record, not only the person who started it");
     }
 
     @Test

@@ -213,6 +213,9 @@ class WorkflowEditor {
             if (!outcome.isEmpty()) row.put("outcome", Character.toUpperCase(outcome.charAt(0)) + outcome.substring(1).toLowerCase(Locale.ROOT));
             String editableBy = state.path("editable_by").asString(null);
             if (editableBy != null && !editableBy.equals("maker")) unsupported.add("\"" + name + "\" is editable by " + editableBy);
+            String stateKind = state.path("kind").asString("");
+            if (editableBy == null && (stateKind.equals("draft") || stateKind.equals("corrections")))
+                unsupported.add("\"" + name + "\" may be submitted by anyone who may edit the record, not only the person who started it");
             JsonNode gate = state.path("approvers");
             if (gate.isMissingNode()) continue;
             List<JsonNode> leaves = new ArrayList<>();

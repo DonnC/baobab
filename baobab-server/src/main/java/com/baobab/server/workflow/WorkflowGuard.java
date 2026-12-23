@@ -47,12 +47,13 @@ class WorkflowGuard {
         hooks.registerSystemHook(HookEvent.BEFORE_SAVE, this::beforeSave);
         hooks.registerSystemHook(HookEvent.AFTER_SAVE, this::afterSave);
         hooks.registerSystemHook(HookEvent.BEFORE_DELETE, this::beforeDelete);
+        hooks.registerSystemHook(HookEvent.AFTER_DELETE, this::afterDelete);
     }
 
     private void beforeSave(Document document, HookContext context) {
         if (!(document instanceof BaobabDocument record)) return;
         String type = context.documentType();
-        if (type == null || WorkflowEngine.WRITING.get() || !catalog.involves(type)) return;
+        if (type == null || WorkflowEngine.writing(type, record) || !catalog.involves(type)) return;
         BaobabDocument old = context.oldDocument();
         if (old == null) {
             if (!catalog.governs(type)) return;
@@ -63,7 +64,10 @@ class WorkflowGuard {
             return;
         }
         Optional<WorkflowInstance> instance = old.getId() == null ? Optional.empty() : store.instance(type, old.getId().toString());
-        if (instance.isEmpty()) return;
+        if (instance.isEmpty()) {
+            notStarted(type, record, old);
+            return;
+        }
         WorkflowDefinition definition = catalog.version(instance.get().getWorkflow());
         WorkflowDefinition.State state = definition.requireState(instance.get().getState());
         Map<String, BFieldDefinition> fields = registry.getRequired(type).fieldMap();
@@ -86,6 +90,26 @@ class WorkflowGuard {
         }
     }
 
+    /**
+     * A record of a governed document that is not in its workflow: one that did not match "applies when" or existed
+     * before the workflow. Once an edit makes it match, it starts the workflow at the first step, as a new record
+     * would. Until then nobody sets its state by hand.
+     */
+    private void notStarted(String type, BaobabDocument record, BaobabDocument old) {
+        Optional<WorkflowCatalog.Published> published = catalog.forDocument(type);
+        if (published.isEmpty()) return;
+        String field = published.get().definition().stateField();
+        Map<String, BFieldDefinition> fields = registry.getRequired(type).fieldMap();
+        if (!fields.containsKey(field)) return;
+        Optional<String> first = engine.firstState(type, record);
+        if (first.isPresent()) {
+            documents.applyInput(type, record, Map.of(field, first.get()));
+            return;
+        }
+        if (!same(record.fieldValue(field), old.fieldValue(field), fields.get(field).fieldtype()))
+            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.FIELD_LOCKED, "The workflow state changes only through its actions.");
+    }
+
     private boolean reviewer(WorkflowInstance instance, WorkflowDefinition definition, BaobabDocument record) {
         if (steps.me().isEmpty()) return true;
         String part = steps.situation(instance, definition, record).myPart();
@@ -95,7 +119,8 @@ class WorkflowGuard {
     private void afterSave(Document document, HookContext context) {
         if (!(document instanceof BaobabDocument record)) return;
         String type = context.documentType();
-        if (type == null || context.oldDocument() != null || !catalog.governs(type) || WorkflowEngine.WRITING.get()) return;
+        if (type == null || !catalog.governs(type) || WorkflowEngine.writing(type, record)) return;
+        // A new record, or an edited one that now matches "applies when"; start does nothing for one already in it.
         engine.start(type, record);
     }
 
@@ -108,6 +133,14 @@ class WorkflowGuard {
                 throw new BaobabWorkflowException(BaobabWorkflowException.Reason.FIELD_LOCKED,
                         record.getName() + " is " + instance.getState() + " and cannot be deleted.");
         });
+    }
+
+    /** A deleted draft takes its workflow, steps and their approver lists with it, so nothing waits on a record that is gone. */
+    private void afterDelete(Document document, HookContext context) {
+        if (!(document instanceof BaobabDocument record)) return;
+        String type = context.documentType();
+        if (type == null || record.getId() == null || !catalog.involves(type)) return;
+        store.instance(type, record.getId().toString()).ifPresent(store::deleteDraft);
     }
 
     private static boolean same(Object now, Object before, BFieldType type) {

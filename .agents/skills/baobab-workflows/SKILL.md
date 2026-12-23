@@ -81,8 +81,13 @@ person confirms; returns the route and problems; never publishes).
 - Deadlines, review states with `due` only: `remind_before` (`"4h"`) and `on_overdue` `{notify: [leaf], escalate_to:
   leaf, action: "<move>"}`. Escalation lets that pool decide the whole step alone as well; `action` may return or reject, never
   approve, and is recorded as `system`. `WorkflowTimers` sweeps every 5 minutes (`baobab.workflow.timer-cron`), 200
-  steps per kind per workspace, claiming each with a conditional update in the same transaction as the work, so a
-  failure undoes the claim and the next run retries; held steps wait.
+  steps per kind per workspace. It claims each step with a conditional update in its own transaction, then does the
+  work in another that locks the request before the step, as actions do. A failure releases the claim for the next
+  run, up to 3 runs, then the step stays claimed and an error is logged; held steps wait.
+- `applies_when` is checked on create and on every edit of a record not yet in the workflow: the edit that makes it
+  match starts it at the first state. Outside its workflow, a record's state field cannot be set. Deleting a draft
+  deletes its instance, steps and step pools (decisions stay). Reminders and overdue notices go to the remembered
+  people who have not decided, less the maker and excluded people; a role too large to remember is told as a role.
 - Several transitions may share an action; the first matching `when` wins and the last has no `when`.
 - Returns: `then: "back_to_returner"` (question, comes straight back unless a material field changed) or
   `then: "restart"` (walk every level again).
@@ -139,7 +144,8 @@ would approve X". Name people only when the reader may see them.
 One workflow per document type; records made before it was added stay outside it. My approvals reads open steps 200 at
 a time until the page is full, at most 5,000 per request; `pendingCount()` is `Count(count, more)`, counting to 500.
 `actMany` takes name → step seen (`Task.step`) and skips records that moved on; Hold/Release/Reassign are refused in
-bulk; the list form uses `Act.expectedStep()` for every name. An `Idempotency-Key` reused for another record, action,
+bulk; the list form uses `Act.expectedStep()` for every name. An `Idempotency-Key` belongs to the person who sent it
+(stored hashed with their email) and is looked up under the request's lock; one reused for another record, action,
 step or reason is refused. Reassign (`Act.to(email).toward(group)`, REST `to` and `group`, the group's index in
 `Status.needed`) gives the person one place in that group: they count as a member, the group's need is unchanged (a
 counted pool is still out of its original size) and other groups still decide; a single-group step needs no group.

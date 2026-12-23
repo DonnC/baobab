@@ -28,6 +28,23 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - **Start in builder** on a duplicate opens it in the builder as it is, instead of asking to start from scratch.
 - App Home lists show dates as "30 Dec 2026". A form whose designer named no button saves with **Save**, not Submit.
 
+- Workflow fixes from a full review:
+  - a record that did not match "applies when" can no longer be edited into an approved state; it starts the workflow
+    when an edit makes it match, and its state is never set by hand;
+  - records an app's hook saves while a workflow moves another record start their own workflow and keep their locks;
+  - an edited Desk copy of a shipped workflow stays published instead of being replaced by the shipped file;
+  - switching a JSON workflow whose draft anyone may submit to the guided editor is refused instead of narrowing who
+    may submit;
+  - deleting a step in the builder passes its lines on only to its forward step, never to a rejection;
+  - Desk no longer acts on the previous record after a quick switch between records, and workflow buttons work when
+    Desk is opened over plain HTTP by address;
+  - a failing overdue or reminder is tried on two more runs, then left and logged, and the timer no longer deadlocks
+    with someone deciding at the same moment;
+  - a request key belongs to the person who sent it, so equal keys from two people are both counted;
+  - reminders go only to people who have not decided, never the maker;
+  - deleting a draft removes its workflow, so it no longer crowds the Requests page;
+  - the route preview needs read access to the document.
+
 ### Security
 
 - Desk's pages carry a Content Security Policy (scripts only from Desk, no inline scripts, data only from this server,

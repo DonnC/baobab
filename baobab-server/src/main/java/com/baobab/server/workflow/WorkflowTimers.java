@@ -56,17 +56,33 @@ class WorkflowTimers {
         return handled;
     }
 
-    /** Claims the step and does the work in one transaction; 1 if it was done, 0 if another server had it or it failed. */
+    /** Attempts that failed, per step and marker; a step is tried on at most {@link #ATTEMPTS} runs, then left. */
+    private final Map<String, Integer> failures = new java.util.concurrent.ConcurrentHashMap<>();
+    static final int ATTEMPTS = 3;
+
+    /**
+     * Claims the step in its own short transaction, then does the work in another, which locks the request before the
+     * step as an action does. A failure releases the claim so the next run tries again, up to {@link #ATTEMPTS} runs;
+     * after that the step stays claimed and is logged, so one broken step cannot hold back everyone else's reminders.
+     * 1 if the work was done, 0 otherwise.
+     */
     private int claimed(Map<String, Object> row, String marker, Runnable work) {
+        Boolean mine = transaction.execute(status -> store.claim(row.get("id"), marker));
+        if (!Boolean.TRUE.equals(mine)) return 0;
+        String attempt = row.get("id") + ":" + marker;
         try {
-            Integer done = transaction.execute(status -> {
-                if (!store.claim(row.get("id"), marker)) return 0;
-                work.run();
-                return 1;
-            });
-            return done == null ? 0 : done;
+            work.run();
+            failures.remove(attempt);
+            return 1;
         } catch (RuntimeException failure) {
-            log.warn("Workflow timer for step {} failed: {}", row.get("name"), failure.getMessage());
+            int tries = failures.merge(attempt, 1, Integer::sum);
+            if (tries < ATTEMPTS && failures.size() < 10_000) {
+                transaction.executeWithoutResult(status -> store.release(row.get("id"), marker));
+                log.warn("Workflow timer for step {} failed (attempt {} of {}): {}", row.get("name"), tries, ATTEMPTS, failure.getMessage());
+            } else {
+                failures.remove(attempt);
+                log.error("Workflow timer for step {} failed {} times and is left for a person to look at", row.get("name"), tries, failure);
+            }
             return 0;
         }
     }

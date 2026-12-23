@@ -94,4 +94,17 @@ describe('workflow graph', () => {
     expect(deleted.approvers).toEqual([]);
     expect(deleted.moves).toEqual([{ from_steps: ['Draft'], to_step: 'Approved', action: 'Submit' }]);
   });
+
+  it('passes lines on to the forward step, never to a rejection, when a step is deleted', () => {
+    const tables: Tables = {
+      steps: [{ step_name: 'Manager', kind: 'Review' }, { step_name: 'Finance', kind: 'Review' },
+        { step_name: 'Approved', kind: 'Final', outcome: 'Approved' }, { step_name: 'Rejected', kind: 'Final', outcome: 'Rejected' }],
+      approvers: [],
+      moves: [{ from_steps: ['Manager'], to_step: 'Finance', action: 'Approve' }, { from_steps: ['Finance'], to_step: 'Rejected', action: 'Reject' },
+        { from_steps: ['Finance'], to_step: 'Approved', action: 'Approve' }]
+    };
+    expect(deleteStep(tables, 'Finance').moves).toEqual([{ from_steps: ['Manager'], to_step: 'Approved', action: 'Approve' }]);
+    const split: Tables = { ...tables, moves: [tables.moves[0], { from_steps: ['Finance'], to_step: 'Rejected', action: 'Reject' }] };
+    expect(deleteStep(split, 'Finance').moves).toEqual([]);
+  });
 });
