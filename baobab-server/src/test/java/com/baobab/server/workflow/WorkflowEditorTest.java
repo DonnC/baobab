@@ -92,4 +92,25 @@ class WorkflowEditorTest {
         assertThat(editor.decompile(definition, java.util.function.UnaryOperator.identity()).unsupported())
                 .containsExactly("\"Review\" nests approver groups", "\"Review\" limits approvers by a scope", "\"Submit\" uses an app rule as its condition");
     }
+
+    @Test
+    void anOverdueStepCanBePassedToOneNamedPersonAndBack() {
+        List<Map<String, Object>> steps = List.of(
+                Map.of("step_name", "Draft", "kind", "Draft"),
+                Map.of("step_name", "Review", "kind", "Review", "due", "2 days", "escalate_person", "user-7"),
+                Map.of("step_name", "Approved", "kind", "Final"),
+                Map.of("step_name", "Rejected", "kind", "Final"));
+        List<Map<String, Object>> approvers = List.of(Map.of("step", "Review", "who", "role:Lead"));
+        List<Map<String, Object>> moves = List.of(
+                Map.of("from_steps", "Draft", "action", "Submit", "to_step", "Review"),
+                Map.of("from_steps", "Review", "action", "Approve", "to_step", "Approved"),
+                Map.of("from_steps", "Review", "action", "Reject", "to_step", "Rejected", "needs_reason", true));
+        JsonNode definition = editor.compile("Sign-off", "Project", "", steps, approvers, moves, null, id -> id.equals("user-7") ? "ann@example.com" : id);
+
+        WorkflowDefinitionParser.parse(definition);
+        assertThat(definition.path("states").get(1).path("on_overdue").path("escalate_to").path("user").asString()).isEqualTo("ann@example.com");
+        WorkflowEditor.Tables tables = editor.decompile(definition, email -> email.equals("ann@example.com") ? "user-7" : email);
+        assertThat(tables.steps().get(1).path("escalate_person").asString()).isEqualTo("user-7");
+        assertThat(tables.steps().get(1).has("escalate_to")).isFalse();
+    }
 }

@@ -34,3 +34,7 @@ app-workflow-builder .wb-line-reject { --ff-connection-color: #dc2626; }
 app-workflow-builder .f-connection.wb-line-on-path .f-connection-path { stroke: #16a34a; stroke-width: 2.5px; }
 @keyframes wb-flow { to { stroke-dashoffset: -22; } }
 @media (prefers-reduced-motion: reduce) { app-workflow-builder .f-connection .f-connection-path { animation: none; } }
+
+// Lines bend where they are dragged: a hand cursor and a thicker line on hover say so.
+app-workflow-builder:not(.wb-read-only) .f-connection :is(.f-connection-selection, .wb-line-label) { cursor: grab; }
+app-workflow-builder .f-connection:hover .f-connection-path { stroke-width: 3px; }

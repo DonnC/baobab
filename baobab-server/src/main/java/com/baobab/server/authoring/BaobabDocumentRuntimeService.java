@@ -41,7 +41,7 @@ public class BaobabDocumentRuntimeService {
         try {
             return new BaobabDocumentRuntimeDescriptor(
                     documentType,
-                    tracked(documentType, documentDefinitionService.resolveForRuntime(documentType)),
+                    tracked(documentType, ChildTableColumns.fill(documentDefinitionService.resolveForRuntime(documentType), this::childForm)),
                     documentDefinitionService.requireDefinition(documentType),
                     clientScriptService.find(documentType)
                             .orElse(BaobabClientScriptDefinition.disabled(documentType)),
@@ -55,6 +55,15 @@ public class BaobabDocumentRuntimeService {
                     customizationService.vantCustomizations(documentType));
         } catch (IllegalArgumentException exception) {
             throw new BaobabConfigurationException(exception.getMessage());
+        }
+    }
+
+    /** A child document's form for its table's columns, or none when the document is unknown. */
+    private JsonNode childForm(String documentType) {
+        try {
+            return documentDefinitionService.resolveForRuntime(documentType);
+        } catch (IllegalArgumentException unknown) {
+            return null;
         }
     }
 

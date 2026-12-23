@@ -88,12 +88,14 @@ class WorkflowEditor {
             }
             if (!text(row.path("remind_before")).isEmpty()) state.put("remind_before", shortTime(text(row.path("remind_before"))));
             String escalate = text(row.path("escalate_to"));
+            String escalatePerson = text(row.path("escalate_person"));
             String timed = text(row.path("overdue_action"));
-            if (!escalate.isEmpty() || !timed.isEmpty()) {
+            if (!escalate.isEmpty() || !escalatePerson.isEmpty() || !timed.isEmpty()) {
                 ObjectNode overdue = state.putObject("on_overdue");
-                if (!escalate.isEmpty()) {
+                if (!escalate.isEmpty() || !escalatePerson.isEmpty()) {
                     ObjectNode to = mapper.createObjectNode();
                     to.put("who", escalate);
+                    to.put("person", escalatePerson);
                     overdue.set("escalate_to", leaf(to, personEmail));
                 }
                 if (!timed.isEmpty()) overdue.put("action", timed);
@@ -150,7 +152,10 @@ class WorkflowEditor {
             if (overdue.has("action")) row.put("overdue_action", overdue.path("action").asString(""));
             JsonNode escalate = overdue.path("escalate_to");
             for (String type : KINDS)
-                if (escalate.has(type)) row.put("escalate_to", type + ":" + escalate.path(type).asString(""));
+                if (escalate.has(type)) {
+                    if (type.equals("user")) row.put("escalate_person", personId.apply(escalate.path(type).asString("")));
+                    else row.put("escalate_to", type + ":" + escalate.path(type).asString(""));
+                }
             if (escalate.has("need") || escalate.has("scope")) unsupported.add("\"" + name + "\" escalates with a count or scope");
             if (state.has("outcome")) unsupported.add("\"" + name + "\" sets an outcome");
             String editableBy = state.path("editable_by").asString(null);

@@ -18,7 +18,7 @@ Permission `actions`) and rights on Workflow; the document's `allow_workflow` fo
 app documents yes, framework documents no). A workflow naming a Java rule the server lacks is refused with the rule's
 name. The catalog keeps each workspace's workflows in memory until a Workflow record changes.
 Guided editor (`editor` = Guided, the default for new ones without a definition): rows in `steps`
-(WorkflowEditorStep: step_name, kind Draft/Review/Corrections/Final, combine, due, remind_before, escalate_to,
+(WorkflowEditorStep: step_name, kind Draft/Review/Corrections/Final, combine, due, remind_before, escalate_to (a group) or escalate_person (a User id),
 overdue_action, editable_fields, help), `approvers`
 (WorkflowEditorApprover: step, who `role:X`/`field:x`/`rule:x` (bare = role), person (User link), how_many,
 count_rejections) and `moves` (WorkflowEditorMove: from_steps, to_step, action default Submit, needs_reason, only_maker,
@@ -105,7 +105,7 @@ reads; Tidy up clears it), drag between cards to add a button, select a line to 
 `warnings` ({step, message}; never block: unreached step, no buttons, review without reject/return, reviewer
 reject/return without reason, review without due, nothing ends approved) and `words` ({name, kind, says, moves[{action,
 to, decision, says}]}); it saves nothing. The builder's `layout` is `{steps: {name: {x,y}}, lines: {"from|action|to":
-{points, source, target}}}`: dragged bends and chosen card sides; dragging a line end onto another card changes the move.
+{points, source, target}}}`: bends made by dragging any part of a line (or its label), chosen card sides; dragging a line end onto another card changes the move.
 
 ## Explaining a workflow to people
 
@@ -119,3 +119,9 @@ would approve X". Name people only when the reader may see them.
 One workflow per document type; records made before it was added stay outside it. My approvals scans at most 500
 waiting steps per request. `"all"` and shares refuse roles above 1,000 members. Deadlines may fire up to 5 minutes late. A delegate covers at most
 20 people; 500 active delegations per workspace.
+
+Row dialogs of the guided tables group their settings: Steps (main; Approval for review steps; Time limit, folded),
+Approvers (main; If someone rejects, folded), Moves (Request is at, Request moves to, Button, Ask for a reason; then
+folded Who sees this button, Only when, After a return, Hint). A late step is always recorded: Workflow Step
+`overdue_at`, a Workflow Action with decision `overdue`; an escalation adds a Workflow Step Pool row and an `escalate`
+action, and shares the request with that person or role while they may decide.

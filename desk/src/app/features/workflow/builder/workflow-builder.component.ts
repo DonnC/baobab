@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, ViewEncapsulation, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, ViewEncapsulation, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -14,6 +14,7 @@ import { DESK_ROUTE, APP_ROUTE } from '../../../utils/constants/routes.const';
 import {
   APPROVER_KEYS, ApproverRow, CARD_WIDTH, Compiled, GraphEdge, GraphNode, MOVE_KEYS, MoveRow, Positions, STEP_KEYS, StepRow, Tables,
   addLine, cleanRows, deleteLine, deleteStep, insertStep, layout, renameStep, summary, Bends, lineKey, sideOf } from './workflow-graph';
+import { Point, bendIndex, nearBend, toCanvas, zoomOf } from './line-bend';
 import { WorkflowCanvasTheme } from './workflow-canvas-theme.component';
 
 interface EditorOptions { roles: string[]; fields: { fieldname: string; label: string; fieldtype: string; options: string | null }[];
@@ -34,7 +35,7 @@ const AFTER = ['Back to whoever returned it', 'Start approval again'];
   selector: 'app-workflow-builder',
   imports: [FFlowModule, BbIcon, RouterLink, ResizablePanelDirective, NgTemplateOutlet, WorkflowCanvasTheme],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:keydown)': 'keys($event)', '(document:click)': 'menuFor.set(null)' },
+  host: { '[class.wb-read-only]': 'readOnly()', '(document:keydown)': 'keys($event)', '(document:click)': 'menuFor.set(null)' },
   // The canvas draws outside Angular's view styles, so its theme is global, loaded only with this page.
   encapsulation: ViewEncapsulation.None,
   templateUrl: './workflow-builder.component.html',
@@ -45,6 +46,7 @@ export class WorkflowBuilderComponent {
   private readonly api = inject(BaobabHttpService);
   private readonly overlay = inject(BbOverlay);
   private readonly canvas = viewChild(FCanvasComponent);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly zoom = viewChild(FZoomDirective);
   /** Earlier and undone versions of the tables and positions, for Undo and Redo; at most 50 each. */
   private readonly undoStack = signal<{ tables: Tables; positions: Positions; bends: Bends }[]>([]);
@@ -146,6 +148,8 @@ export class WorkflowBuilderComponent {
 
   constructor() {
     void this.load();
+    // Capturing, so a press on a line bends it before the canvas reads it as a pan.
+    this.host.nativeElement.addEventListener('pointerdown', event => this.grabLine(event), { capture: true });
     toObservable(this.tables).pipe(
       debounceTime(250),
       switchMap(tables => this.record() ? this.compile(tables) : of(null)),
@@ -321,6 +325,63 @@ export class WorkflowBuilderComponent {
   /** The server's sentence for a button: "When an approver presses Reject, giving a reason, it ends as Rejected." */
   protected says(from: string, action: string, to: string): string {
     return this.words().find(step => step.name === from)?.moves.find(move => move.action === action && move.to === to)?.says ?? '';
+  }
+
+  /**
+   * Pressing a line and dragging bends it there: near a bend point it moves that point, elsewhere it adds one. A press
+   * without a drag picks the line. Only drafts change; the ends keep their own handles for re-attaching.
+   */
+  private grabLine(down: PointerEvent): void {
+    const target = down.target as Element | null;
+    const hit = target?.closest?.('.f-connection-selection, .f-connection-path, .wb-line-label');
+    const element = hit?.closest('f-connection');
+    const edge = this.graph().edges.find(line => line.id === element?.id);
+    const flow = this.host.nativeElement.querySelector('f-flow');
+    const canvas = flow?.querySelector('f-canvas');
+    if (!edge || !element || !flow || !canvas || down.button !== 0) return;
+    down.stopPropagation();
+    down.preventDefault();
+    const path = element.querySelector<SVGPathElement>('path.f-connection-path');
+    const key = lineKey(edge.fromStep, edge.action, edge.toStep);
+    const begin = toCanvas(flow, canvas, down.clientX, down.clientY);
+    let points: Point[] = [...(edge.waypoints ?? [])];
+    let index = -1;
+    const move = (event: PointerEvent) => {
+      if (this.readOnly()) return;
+      if (index < 0) {
+        if (Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 4 || !path) return;
+        this.remember();
+        index = nearBend(points, begin, 12 / zoomOf(canvas));
+        if (index < 0) {
+          const start = path.getPointAtLength(0), end = path.getPointAtLength(path.getTotalLength());
+          index = bendIndex(start, points, end, begin);
+          points.splice(index, 0, begin);
+        }
+      }
+      const at = toCanvas(flow, canvas, event.clientX, event.clientY);
+      points = points.map((point, i) => i === index ? { x: Math.round(at.x), y: Math.round(at.y) } : point);
+      this.bends.update(all => ({ ...all, [key]: { ...all[key], points } }));
+      this.dirty.set(true);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      if (index >= 0) return;
+      this.selected.set(null);
+      this.selectedLine.set(edge);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up, { once: true });
+  }
+
+  /** Takes the bends out of the picked line, so it runs straight again. */
+  protected straighten(): void {
+    const line = this.selectedLine();
+    if (!line || this.readOnly()) return;
+    const key = lineKey(line.fromStep, line.action, line.toStep);
+    if (!this.bends()[key]?.points?.length) return;
+    this.remember();
+    this.bends.update(all => ({ ...all, [key]: { ...all[key], points: [] } }));
+    this.dirty.set(true);
   }
 
   /** A line bent by dragging its middle: kept per button, saved on drafts. */

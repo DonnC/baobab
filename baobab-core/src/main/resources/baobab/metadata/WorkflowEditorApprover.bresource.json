@@ -31,7 +31,7 @@
     {
       "field_id": "workflow-editor-approver-person",
       "fieldname": "person",
-      "label": "Person",
+      "label": "Or one person",
       "fieldtype": "link",
       "storage": "physical",
       "required": false,
@@ -52,7 +52,7 @@
     {
       "field_id": "workflow-editor-approver-count-rejections",
       "fieldname": "count_rejections",
-      "label": "Count rejections",
+      "label": "Count rejections instead",
       "fieldtype": "check",
       "storage": "physical",
       "required": false,

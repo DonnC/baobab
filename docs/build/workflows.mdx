@@ -127,7 +127,7 @@ Someone in two roles of the same rule counts once.
 | `then` | For returns: `back_to_returner` or `restart`. |
 | `reason` | `true` to make the person give a reason. |
 | `check` | A named Java check (`WorkflowCheck`) that may refuse the move, such as "the application is complete". |
-| `by` | `maker` for moves only the maker makes, such as Cancel. In the guided editor, tick **Only the maker**. |
+| `by` | `maker` for moves only the maker makes, such as Cancel. In the guided editor, tick **Only the person who started the request**. |
 | `help` | What happens when the button is used, shown before acting. |
 
 ### Deadlines
@@ -149,6 +149,19 @@ When a review step reaches `remind_before`, the approvers still waiting get a re
 Baobab checks every five minutes (`baobab.workflow.timer-cron`), by index, at most 200 steps of each kind per workspace
 a run. Each step is handled once, even with several servers. Steps on hold wait. Every reminder, overdue notice and
 escalation shows in the record's Approval panel.
+
+A late step is always recorded, even with no `on_overdue`, so an organisation can see who decides late:
+
+| Where | What it holds |
+|---|---|
+| Workflow Step | One row each time a request enters a step: `entered_at`, `due_at`, `overdue_at` (set when it ran late), `closed_at` and the outcome. |
+| Workflow Action | One row per decision or note. A late step adds one with decision `overdue` and the reason "No decision by …"; an escalation adds one with decision `escalate` naming who it went to; a button Baobab presses adds that move with the reason "No decision within …". Notes are made by `system`. |
+| Workflow Step Pool | Who may decide an open step. An escalation adds a row for the person or group it went to, so the step shows in their My approvals. |
+
+The person or group a step is escalated to may open the request, and edit it when the step lets approvers change fields,
+for as long as they may decide. To list late steps, filter Workflow Action by decision `overdue`, or Workflow Step by
+`overdue_at` being set; both are read-only evidence in Desk and over REST, and each request's Approval panel shows its
+own.
 
 ### Approval by a superior
 
@@ -183,27 +196,30 @@ Administrators and managers can set up workflows on a running Baobab, on any app
 
 1. Open **Settings › Workflows** and create one. Give it a name and the document it routes, then fill in the tables. A
    **Draft** can be saved part done.
-   - **Steps**, in order: the first is Draft, review steps need approvers, finals end it (name one Approved and one
-     Rejected). A review step can have:
-     - **Due in**: how long the approvers have, picked from a list ("4 hours", "3 days", "1 week");
-     - **Remind before due**: when the approvers still waiting get a reminder;
-     - **If overdue, also ask**: a person or group who may then decide too, alone;
-     - **If overdue, press**: a button Baobab presses for them when the time runs out, picked from the workflow's
-       own buttons, such as Return for corrections or Reject (never Approve);
-     - **Approvers may change**: fields the approvers may still correct while the step waits; every other field is
-       locked; and help text. See [Deadlines](#deadlines).
-   - **Approvers**: one line per approver. **Who** lists the roles, the record's fields that hold a person, and the
-     app rules the server has; **Person** picks one user instead. **How many must approve** is picked from a list (`1`,
-     `2`, `all` or a share such as `51%`). Two lines on one step, such as 2 of Credit Committee and 1 Risk Officer,
-     combine as the step's **Approvers must** says: all agree, or any one group. **Count rejections** turns the veto
-     off for that line.
-   - **Moves**: the buttons. From one step or several, where it goes, the button's label (Submit unless you change it), whether it needs a reason,
-     one optional condition on the record (field, operator, value), and for a return whether it comes straight back
-     to whoever returned it or starts approval again. The first matching move from a step wins, so put conditional
-     ones first.
+   - **Steps**, in order: the first is Draft, review steps need approvers, finals end it (have one for approved and
+     one for rejected). Each step has a **Step name**, **What happens here** (Draft, Review, Corrections or Final) and
+     an optional **Hint for this step** shown to the people at it. A review step also has:
+     - **Approval**: **Approvers must** (how its approver lines combine) and **Approvers may change**, the fields the
+       approvers may still correct while the step waits; every other field is locked.
+     - **Time limit (optional)**, folded away: **Due in**, picked from a list ("4 hours", "3 days", "1 week");
+       **Remind before due**; **If overdue, also ask**, a group, or **Or one person**, who may then decide too, alone;
+       and **If overdue, press**, a button Baobab presses on its own, such as Return for corrections or Reject (never
+       Approve). A late step is always recorded either way. See [Deadlines](#deadlines).
+   - **Approvers**: one line per approver. **Who** lists the roles, the record's fields that hold a person, managers
+     and the app rules the server has; **Or one person** picks one user instead. **How many must approve** is picked
+     from a list (`1`, `2`, `all` or a share such as `51%`). Two lines on one step, such as 2 of Credit Committee and
+     1 Risk Officer, combine as the step's **Approvers must** says: all agree, or any one group. **Count rejections
+     instead**, under **If someone rejects**, turns the veto off for that line.
+   - **Moves**: the buttons. **Request is at** is the step or steps where the button shows, **Request moves to** is
+     where it sends the request, **Button** is its label (Submit unless you change it), and **Ask for a reason** makes
+     the person write why. Folded away below: **Who sees this button** (**Only the person who started the request**,
+     for buttons like Cancel), **Only when** (one condition on the request: field, operator in words such as "is more
+     than", value), **After a return** (come straight back to whoever returned it, or start approval again) and a
+     **Hint on the button**. At one step the first line that fits wins, so put conditional lines first.
 
-   Steps, roles, fields and rules are picked from lists, filled from the document you chose. The form's **Help**
-   section explains each table.
+   Each table's section says what it is for, and each setting says what it does, in the form and in the row dialog.
+   Steps, roles, fields and rules are picked from lists, filled from the document you chose and from the Steps table
+   as it stands. The form's **Help** section explains the whole.
 
    On every save the server writes the tables as the workflow's JSON, which is what gets published and versioned, and
    shows the **Route**, the workflow in plain sentences: what each step waits for ("Lead Review: waits for one
@@ -264,9 +280,10 @@ tables, the JSON editor, an app's file or the assistant.
     what it needs ("asks for a reason"); click a button to edit it. Drag the panel's edge to widen it.
   - **+** on a card adds a step after it or a button on it. Drag from a card's bottom dot to another card to add a
     button between them.
-  - Click a line to edit or delete that button; the Delete key deletes it after asking. A picked line shows dots in
-    its middle: drag one to bend the line around other cards. Drag either end of the line to another dot on the same
-    card to change the side it uses, or onto another card to send the button to (or from) that step instead.
+  - Click a line to edit or delete that button; the Delete key deletes it after asking. Drag any part of a line, or
+    its label, to bend it there around other cards; dragging near an earlier bend moves that bend, and **Straighten
+    the line** in its panel takes the bends out. Drag either end of the line to another dot on the same card to
+    change the side it uses, or onto another card to send the button to (or from) that step instead.
     Bends and chosen sides are saved with the places, and **Tidy up** clears them too.
   - **Undo** and **Redo** (Ctrl+Z, Ctrl+Shift+Z) step back through your changes until you save.
   - **Save** stores the tables and the layout; the server turns the tables into the JSON as a save from the form does.

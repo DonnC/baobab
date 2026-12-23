@@ -101,7 +101,7 @@
     {
       "id": "workflow_steps",
       "label": "Steps",
-      "description": "In order. The first is Draft; finals end it. Who approves each Review step goes in Approvers.",
+      "description": "The stages a request goes through, in order. It starts at the Draft step and ends at a Final step. Open a line to see every setting.",
       "depends_on": "doc.editor !== 'JSON'",
       "columns_count": 1,
       "columns": [
@@ -114,14 +114,27 @@
               "fieldtype": "ChildTable",
               "label": "Steps",
               "options": "WorkflowEditorStep"
-            },
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_approvers",
+      "label": "Approvers",
+      "description": "Who decides each Review step, and how many of them must approve. One line per role, person, field or rule; two lines on one step combine as that step's \"Approvers must\" says. The person who started a request never approves it, and nobody approves two steps of the same request.",
+      "depends_on": "doc.editor !== 'JSON'",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_approvers_col",
+          "fields": [
             {
               "id": "workflow-approvers",
               "fieldname": "approvers",
               "fieldtype": "ChildTable",
               "label": "Approvers",
-              "options": "WorkflowEditorApprover",
-              "description": "One line per role, person, field or rule. Two lines on one step, such as 2 of Credit Committee and 1 Risk Officer, combine as the step's 'Approvers must' says."
+              "options": "WorkflowEditorApprover"
             }
           ]
         }
@@ -130,7 +143,7 @@
     {
       "id": "workflow_moves",
       "label": "Moves",
-      "description": "The buttons people press and where each one goes.",
+      "description": "The buttons people press. Each line is one button: the step where it shows, and the step it moves the request to.",
       "depends_on": "doc.editor !== 'JSON'",
       "columns_count": 1,
       "columns": [
@@ -151,7 +164,7 @@
     {
       "id": "workflow_route",
       "label": "Route",
-      "description": "The path through the steps, written from the tables on every save.",
+      "description": "What this workflow does, in sentences. Written again on every save.",
       "columns_count": 1,
       "columns": [
         {
@@ -231,7 +244,7 @@
               "fieldname": "help",
               "fieldtype": "Html",
               "label": "",
-              "options": "<h4>How a workflow works</h4>\n<p>A record of the <b>Document</b> starts at the first step, Draft, and moves when someone presses a button from <b>Moves</b>. A <b>Review</b> step waits for the people in <b>Approvers</b>; when enough of them approve, the record takes the step's Approve move. One rejection ends a step unless <b>Count rejections</b> is on.</p>\n<h4>Steps</h4>\n<p><b>Draft</b>: the maker fills it in. <b>Review</b>: approvers decide, and the record's fields are locked except those listed under Reviewers may edit. <b>Corrections</b>: back with the maker after a return. <b>Final</b>: it ends; name one Approved and one Rejected.</p>\n<h4>Approvers</h4>\n<p>One line per role, field holding a person, app rule, or named person, with how many must approve: <code>1</code>, <code>2</code>, <code>all</code> or <code>51%</code>. Two lines on one step, such as 2 of Credit Committee and 1 Risk Officer, combine as the step's <b>Approvers must</b> says. The person who submitted never approves, and one person never approves two steps.</p>\n<h4>Moves</h4>\n<p>From a step, to a step, and the button that does it. From one step, the first move whose condition matches wins: put \"Approve to Board when amount &gt; 1000000\" above the plain \"Approve to Approved\". A return to Corrections can come straight back to whoever returned it, or start approval again.</p>\n<h4>Publishing</h4>\n<p><b>Try it</b> shows the path a record with sample values would take. <b>Publish</b> checks everything and makes it the document's workflow; a document has one published workflow at a time. Published versions never change: duplicate one to change it. Need more than the tables show, such as nested groups or app checks? Set <b>Editor</b> to JSON.</p>"
+              "options": "<h4>How a workflow works</h4>\n<p>A request of the <b>Document</b> starts at the Draft step. It moves when someone presses a button from <b>Moves</b>. A <b>Review</b> step waits for the people in <b>Approvers</b>; once enough of them approve, the request takes that step's Approve button. One rejection ends a step, unless that approver line counts rejections instead.</p>\n<h4>Steps</h4>\n<p><b>Draft</b>: the person who starts the request fills it in. <b>Review</b>: approvers decide, and the request's fields are locked except those under <b>Approvers may change</b>. <b>Corrections</b>: the request is back with the person who started it, to fix. <b>Final</b>: the request ends; have one for approved and one for rejected. A Review step can have a <b>time limit</b>: a reminder before it is due, someone else who may also decide once it is late, or a button Baobab presses on its own. Late steps are always noted in the request's history.</p>\n<h4>Approvers</h4>\n<p>One line per role, field holding a person, manager, app rule or named person, with how many must approve: <code>1</code>, <code>2</code>, <code>all</code> or <code>51%</code>. Two lines on one step, such as 2 of Credit Committee and 1 Risk Officer, combine as the step's <b>Approvers must</b> says. The person who started a request never approves it, and one person never approves two steps of it.</p>\n<h4>Moves</h4>\n<p>Each line is a button: <b>Request is at</b> is the step where it shows, <b>Request moves to</b> is where it sends the request. At one step, the first line that fits wins: put \"Approve, only when Amount is more than 1,000,000, moves to Board\" above the plain \"Approve moves to Approved\". A return can come straight back to whoever returned it, or start approval again.</p>\n<h4>Publishing</h4>\n<p><b>Try it</b> shows the path a request with sample values would take. <b>Publish</b> checks everything and makes it the document's workflow; a document has one published workflow at a time. Published versions never change: duplicate one to change it. Need more than the tables show, such as nested groups or app checks? Set <b>Editor</b> to JSON.</p>"
             }
           ]
         }

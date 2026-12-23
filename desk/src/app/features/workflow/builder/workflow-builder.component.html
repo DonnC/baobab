@@ -66,7 +66,7 @@
                           fBehavior="fixed" [fReassignDisabled]="readOnly()" [fReassignableStart]="!readOnly()" [fRadius]="10" [class.wb-line-picked]="selectedLine()?.id === edge.id"
                           [class.wb-line-on-path]="path().has(edge.fromStep) && path().has(edge.toStep)">
               <f-connection-marker-arrow type="f-connection-marker-end-all-states"></f-connection-marker-arrow>
-              <f-connection-waypoints [waypoints]="edge.waypoints" [visibility]="!readOnly() && selectedLine()?.id === edge.id"></f-connection-waypoints>
+              <f-connection-waypoints [waypoints]="edge.waypoints" [visibility]="false"></f-connection-waypoints>
               <div fConnectionContent [position]="edge.kind === 'back' ? 0.22 : 0.5" class="wb-line-label">
                 {{ edge.action }}@if (edge.when) { <em>{{ edge.when }}</em> }
               </div>
@@ -132,13 +132,16 @@
           @if (selectedLine(); as line) {
             <p class="mb-3 rounded-lg bg-muted px-3 py-2 leading-snug text-foreground">{{ says(line.fromStep, line.action, line.toStep) || 'A button on ' + line.fromStep + ' that sends the request to ' + line.toStep + '.' }}</p>
             @if (!readOnly()) {
-              <p class="mb-3 text-xs text-muted-foreground">Drag the dots in the middle of the line to bend it. Drag either end to another dot on the same card to change the side it uses, or onto another card to send the button there.</p>
+              <p class="mb-3 text-xs text-muted-foreground">Drag any part of the line to bend it there. Drag either end onto another dot of the same card to change the side it uses, or onto another card to send the button there.</p>
             }
             @if (lineMove(); as move) {
               <fieldset [disabled]="readOnly()">
                 <ng-container *ngTemplateOutlet="moveEditor; context: { $implicit: move }"></ng-container>
                 <div class="mt-4 border-t border-border pt-3">
-                  <button type="button" class="bb-btn bb-btn-danger" (click)="removeLine()">Delete this button</button>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" class="bb-btn" (click)="straighten()">Straighten the line</button>
+                    <button type="button" class="bb-btn bb-btn-danger" (click)="removeLine()">Delete this button</button>
+                  </div>
                 </div>
               </fieldset>
             }

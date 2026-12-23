@@ -11,7 +11,7 @@
     {
       "field_id": "workflow-editor-move-from-steps",
       "fieldname": "from_steps",
-      "label": "From",
+      "label": "Request is at",
       "fieldtype": "multiselect",
       "storage": "jsonb",
       "required": true,
@@ -21,7 +21,7 @@
     {
       "field_id": "workflow-editor-move-to-step",
       "fieldname": "to_step",
-      "label": "To",
+      "label": "Request moves to",
       "fieldtype": "select",
       "storage": "physical",
       "required": true,
@@ -41,7 +41,7 @@
     {
       "field_id": "workflow-editor-move-needs-reason",
       "fieldname": "needs_reason",
-      "label": "Needs a reason",
+      "label": "Ask for a reason",
       "fieldtype": "check",
       "storage": "physical",
       "required": false,
@@ -51,7 +51,7 @@
     {
       "field_id": "workflow-editor-move-only-maker",
       "fieldname": "only_maker",
-      "label": "Only the maker",
+      "label": "Only the person who started the request",
       "fieldtype": "check",
       "storage": "physical",
       "required": false,
@@ -61,7 +61,7 @@
     {
       "field_id": "workflow-editor-move-when-field",
       "fieldname": "when_field",
-      "label": "Only when",
+      "label": "Field",
       "fieldtype": "select",
       "storage": "physical",
       "required": false,
@@ -77,7 +77,7 @@
       "required": false,
       "indexed": false,
       "in_list_view": false,
-      "options": "=\n!=\n>\n>=\n<\n<=\nlike\nin\nis"
+      "options": "= | is\n!= | is not\n> | is more than\n>= | is at least\n< | is less than\n<= | is at most\nlike | contains\nin | is one of\nis | is set or empty"
     },
     {
       "field_id": "workflow-editor-move-when-value",
@@ -92,7 +92,7 @@
     {
       "field_id": "workflow-editor-move-after",
       "fieldname": "after",
-      "label": "After a return",
+      "label": "Then",
       "fieldtype": "select",
       "storage": "physical",
       "required": false,
@@ -103,7 +103,7 @@
     {
       "field_id": "workflow-editor-move-help",
       "fieldname": "help",
-      "label": "Help",
+      "label": "Hint on the button",
       "fieldtype": "data",
       "storage": "physical",
       "required": false,

@@ -5,7 +5,7 @@
  */
 
 export interface StepRow { step_name: string; kind: string; combine?: string; due?: string; editable_fields?: string[] | string;
-  help?: string; remind_before?: string; escalate_to?: string; overdue_action?: string; [key: string]: unknown; }
+  help?: string; remind_before?: string; escalate_to?: string; escalate_person?: string; overdue_action?: string; [key: string]: unknown; }
 export interface ApproverRow { step: string; who?: string; person?: string; how_many?: string; count_rejections?: boolean | number; [key: string]: unknown; }
 export interface MoveRow { from_steps: string[]; to_step: string; action: string; needs_reason?: boolean | number; only_maker?: boolean | number;
   when_field?: string; when_operator?: string; when_value?: string; after?: string; help?: string; [key: string]: unknown; }
@@ -265,6 +265,6 @@ export function cleanRows<T extends Record<string, unknown>>(rows: unknown, keep
     && (row as Record<string, unknown>)[key] !== null).map(key => [key, (row as Record<string, unknown>)[key]])) as T);
 }
 
-export const STEP_KEYS = ['step_name', 'kind', 'combine', 'due', 'editable_fields', 'help', 'remind_before', 'escalate_to', 'overdue_action'] as const;
+export const STEP_KEYS = ['step_name', 'kind', 'combine', 'due', 'editable_fields', 'help', 'remind_before', 'escalate_to', 'escalate_person', 'overdue_action'] as const;
 export const APPROVER_KEYS = ['step', 'who', 'person', 'how_many', 'count_rejections'] as const;
 export const MOVE_KEYS = ['from_steps', 'to_step', 'action', 'needs_reason', 'only_maker', 'when_field', 'when_operator', 'when_value', 'after', 'help'] as const;

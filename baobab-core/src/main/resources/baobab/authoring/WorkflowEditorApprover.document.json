@@ -44,7 +44,7 @@
               "label": "Step",
               "mandatory": true,
               "in_list_view": true,
-              "description": "One of the Review steps."
+              "description": "The Review step these people decide. The list follows the Steps table."
             },
             {
               "id": "workflow-editor-approver-who",
@@ -53,13 +53,13 @@
               "label": "Who",
               "mandatory": false,
               "in_list_view": true,
-              "description": "A role, a field on the record that holds a person, or an app rule. For one named person, use Person instead."
+              "description": "A role, a field of the request that holds a person, someone's manager, or an app rule."
             },
             {
               "id": "workflow-editor-approver-person",
               "fieldname": "person",
               "fieldtype": "Link",
-              "label": "Person",
+              "label": "Or one person",
               "mandatory": false,
               "in_list_view": false,
               "options": "User",
@@ -78,7 +78,7 @@
                 "min_query_length": 0,
                 "page_size": 20
               },
-              "description": "One named person, instead of Who."
+              "description": "Pick a person instead of Who."
             },
             {
               "id": "workflow-editor-approver-how-many",
@@ -88,17 +88,33 @@
               "mandatory": false,
               "in_list_view": true,
               "default": "1",
-              "description": "For a role or rule: how many of its people must approve. all means everyone; 51% means more than half.",
-              "options": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\nall\n51%\n67%\n75%"
-            },
+              "description": "How many of them must approve. all means every one of them; 51% means more than half.",
+              "options": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\nall\n51%\n67%\n75%",
+              "depends_on": "!doc.person"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_approver_rejections",
+      "label": "If someone rejects",
+      "description": "By default, one rejection ends the step.",
+      "collapsible": true,
+      "collapsed": true,
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_approver_rejections_col",
+          "fields": [
             {
               "id": "workflow-editor-approver-count-rejections",
               "fieldname": "count_rejections",
               "fieldtype": "Check",
-              "label": "Count rejections",
+              "label": "Count rejections instead",
               "mandatory": false,
               "in_list_view": false,
-              "description": "Off: one rejection ends the step. On: it fails only when enough approvals can no longer come."
+              "description": "The step fails only when enough approvals can no longer come."
             }
           ]
         }

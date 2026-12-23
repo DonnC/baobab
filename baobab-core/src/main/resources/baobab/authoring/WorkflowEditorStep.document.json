@@ -41,22 +41,47 @@
               "id": "workflow-editor-step-step-name",
               "fieldname": "step_name",
               "fieldtype": "Data",
-              "label": "Step",
+              "label": "Step name",
               "mandatory": true,
               "in_list_view": true,
-              "placeholder": "Credit Committee"
+              "placeholder": "Credit Committee",
+              "description": "A short name people see, such as Branch Approval."
             },
             {
               "id": "workflow-editor-step-kind",
               "fieldname": "kind",
               "fieldtype": "Select",
-              "label": "Kind",
+              "label": "What happens here",
               "mandatory": true,
               "in_list_view": true,
               "options": "Draft\nReview\nCorrections\nFinal",
               "default": "Review",
-              "description": "Draft: the maker fills it in. Review: approvers decide. Corrections: back with the maker after a return. Final: it ends; name one Approved and one Rejected."
+              "description": "Draft: the person who starts the request fills it in. Review: approvers decide. Corrections: the request is back with the person who started it, to fix. Final: the request ends; have one for approved and one for rejected."
             },
+            {
+              "id": "workflow-editor-step-help",
+              "fieldname": "help",
+              "fieldtype": "Data",
+              "label": "Hint for this step",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "A short note shown to the people at this step.",
+              "placeholder": "Check the amount against the invoice."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_step_approval",
+      "label": "Approval",
+      "description": "Who approves goes in the Approvers table. Here: how their lines combine, and what they may still change.",
+      "depends_on": "doc.kind === 'Review'",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_step_approval_col",
+          "fields": [
             {
               "id": "workflow-editor-step-combine",
               "fieldname": "combine",
@@ -66,8 +91,33 @@
               "in_list_view": true,
               "options": "All agree\nAny one group agree",
               "default": "All agree",
-              "description": "When a Review step has several approver lines: all of them, or any one."
+              "description": "Only matters when this step has more than one line in Approvers."
             },
+            {
+              "id": "workflow-editor-step-editable-fields",
+              "fieldname": "editable_fields",
+              "fieldtype": "MultiSelect",
+              "label": "Approvers may change",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "While the step waits for a decision, every field is locked. Pick any fields the approvers may still correct, such as the amount."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_step_time",
+      "label": "Time limit (optional)",
+      "description": "Without a time limit, the step waits as long as it takes. A step that runs late is always noted in the request's history, so you can see who decides late.",
+      "depends_on": "doc.kind === 'Review'",
+      "collapsible": true,
+      "collapsed": true,
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_step_time_col",
+          "fields": [
             {
               "id": "workflow-editor-step-due",
               "fieldname": "due",
@@ -75,7 +125,7 @@
               "label": "Due in",
               "mandatory": false,
               "in_list_view": true,
-              "description": "How long the approvers have to decide. After that the step shows as overdue.",
+              "description": "How long the approvers have to decide.",
               "options": "30 minutes\n1 hour\n2 hours\n4 hours\n8 hours\n1 day\n2 days\n3 days\n5 days\n1 week\n2 weeks\n30 days"
             },
             {
@@ -85,8 +135,9 @@
               "label": "Remind before due",
               "mandatory": false,
               "in_list_view": false,
-              "description": "Sends the approvers still waiting a reminder this long before it is due.",
-              "options": "15 minutes\n30 minutes\n1 hour\n2 hours\n4 hours\n8 hours\n1 day\n2 days"
+              "description": "The approvers still to decide get a reminder this long before it is due.",
+              "options": "15 minutes\n30 minutes\n1 hour\n2 hours\n4 hours\n8 hours\n1 day\n2 days",
+              "depends_on": "doc.due"
             },
             {
               "id": "workflow-editor-step-escalate-to",
@@ -95,7 +146,34 @@
               "label": "If overdue, also ask",
               "mandatory": false,
               "in_list_view": false,
-              "description": "Once it is overdue, this person or group may decide too, alone."
+              "description": "Once it is late, this group may also decide. One of them is enough. They can open the request and see it in My approvals.",
+              "depends_on": "doc.due"
+            },
+            {
+              "id": "workflow-editor-step-escalate-person",
+              "fieldname": "escalate_person",
+              "fieldtype": "Link",
+              "label": "Or one person",
+              "mandatory": false,
+              "in_list_view": false,
+              "options": "User",
+              "link_config": {
+                "data_source": "/api/core/document/User/options",
+                "mapping": {
+                  "id": "id",
+                  "title": "title",
+                  "description": "description"
+                },
+                "method": "GET",
+                "search_param": "q",
+                "limit_param": "limit",
+                "results_path": "items",
+                "cache": true,
+                "min_query_length": 0,
+                "page_size": 20
+              },
+              "description": "Pick a person instead of a group. Leave empty to use the choice above.",
+              "depends_on": "doc.due"
             },
             {
               "id": "workflow-editor-step-overdue-action",
@@ -104,26 +182,9 @@
               "label": "If overdue, press",
               "mandatory": false,
               "in_list_view": false,
-              "description": "When the time runs out, Baobab presses this button for the approvers, such as Return for corrections or Reject. It never approves.",
-              "options": ""
-            },
-            {
-              "id": "workflow-editor-step-editable-fields",
-              "fieldname": "editable_fields",
-              "fieldtype": "MultiSelect",
-              "label": "Approvers may change",
-              "mandatory": false,
-              "in_list_view": false,
-              "description": "While a step waits for a decision every field is locked. Pick the fields the approvers may still correct here, such as a corrected amount."
-            },
-            {
-              "id": "workflow-editor-step-help",
-              "fieldname": "help",
-              "fieldtype": "Data",
-              "label": "Help",
-              "mandatory": false,
-              "in_list_view": false,
-              "description": "Shown to people at this step."
+              "description": "Once it is late, Baobab presses this button on its own, such as Reject. It never approves.",
+              "options": "",
+              "depends_on": "doc.due"
             }
           ]
         }
