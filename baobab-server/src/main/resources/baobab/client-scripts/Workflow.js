@@ -47,22 +47,24 @@ function showSteps(frm) {
   frm.set_df_property('moves', 'options', all, 'to_step');
 }
 
-/** The saved definition as steps and their buttons, so people see the shape before they publish. */
+/**
+ * The workflow in plain words, as the server wrote it on save: each step with what happens there, its buttons as
+ * "When ... , it moves to ...", then the things worth checking. One source for the form, the builder and the assistant.
+ */
 function showRoute(frm, tried = '') {
-  let definition;
-  try { definition = JSON.parse(frm.get_value('definition') || '{}'); } catch { definition = {}; }
-  const states = definition.states ?? [];
-  if (!states.length) { frm.set_df_property('route_view', 'options', '<p>Add steps and moves, then save to see the route.</p>'); return; }
-  const route = String(frm.get_value('route') ?? '').split('\n');
-  const who = name => (route.find(line => line.startsWith(`${name} (`)) ?? '').split(': ').slice(1).join(': ');
-  const html = states.map(state => {
-    const moves = (definition.transitions ?? []).filter(move => [].concat(move.from).includes(state.name)).map(move => {
-      const when = Array.isArray(move.when) && move.when.length ? ` <i>when ${move.when.map(c => escape(c.join(' '))).join(' and ')}</i>` : '';
-      return `<li><b>${escape(move.action)}</b> → ${escape(move.to)}${when}${move.reason ? ' · reason required' : ''}</li>`;
-    }).join('');
-    return `<li><b>${escape(state.name)}</b> <small>${escape(state.kind)}${who(state.name) ? ' · ' + escape(who(state.name)) : ''}</small>${moves ? `<ul>${moves}</ul>` : ''}</li>`;
-  }).join('');
-  frm.set_df_property('route_view', 'options', `${tried}<ol>${html}</ol>`);
+  const lines = String(frm.get_value('route') ?? '').split('\n').filter(line => line.trim());
+  if (!lines.length) { frm.set_df_property('route_view', 'options', '<p>Add steps and buttons, then save to see the workflow in words.</p>'); return; }
+  const checks = lines.filter(line => line.startsWith('Check: ')).map(line => `<li>${escape(line.slice(7))}</li>`).join('');
+  let html = '', open = false;
+  for (const line of lines.filter(line => !line.startsWith('Check: '))) {
+    if (line.startsWith('  ')) { html += `${open ? '' : '<ul>'}<li>${escape(line.trim())}</li>`; open = true; continue; }
+    if (open) { html += '</ul>'; open = false; }
+    const colon = line.indexOf(':');
+    html += `${html ? '</li>' : ''}<li><b>${escape(line.slice(0, colon))}</b>${escape(line.slice(colon))}`;
+  }
+  html += `${open ? '</ul>' : ''}</li>`;
+  const warn = checks ? `<div style="margin-top:.75rem;padding:.5rem .75rem;border:1px solid #fde68a;border-radius:.5rem;background:#fffbeb"><b>Worth checking</b> (these do not stop publishing):<ul>${checks}</ul></div>` : '';
+  frm.set_df_property('route_view', 'options', `${tried}<ol>${html}</ol>${warn}`);
 }
 
 async function tryIt(frm) {

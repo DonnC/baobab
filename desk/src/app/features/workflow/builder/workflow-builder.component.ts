@@ -3,7 +3,8 @@ import { ChangeDetectionStrategy, Component, ViewEncapsulation, computed, inject
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { EFConnectableSide, EFConnectionType, FCanvasComponent, FCreateConnectionEvent, FFlowModule, FMoveNodesEvent, FSelectionChangeEvent, FZoomDirective } from '@foblex/flow';
+import { EFConnectableSide, EFConnectionType, FCanvasComponent, FCreateConnectionEvent, FFlowModule, FMoveNodesEvent, FSelectionChangeEvent, FZoomDirective,
+  FConnectionWaypointsChangedEvent, FReassignConnectionEvent } from '@foblex/flow';
 import { BbIcon, BbOverlay } from '@baobab/ui-angular';
 import { debounceTime, firstValueFrom, of, switchMap, catchError } from 'rxjs';
 
@@ -12,8 +13,8 @@ import { ResizablePanelDirective } from '../../../shared/ui/resizable/resizable-
 import { DESK_ROUTE, APP_ROUTE } from '../../../utils/constants/routes.const';
 import {
   APPROVER_KEYS, ApproverRow, CARD_WIDTH, Compiled, GraphEdge, GraphNode, MOVE_KEYS, MoveRow, Positions, STEP_KEYS, StepRow, Tables,
-  addLine, cleanRows, deleteLine, deleteStep, insertStep, layout, renameStep, summary
-} from './workflow-graph';
+  addLine, cleanRows, deleteLine, deleteStep, insertStep, layout, renameStep, summary, Bends, lineKey, sideOf } from './workflow-graph';
+import { WorkflowCanvasTheme } from './workflow-canvas-theme.component';
 
 interface EditorOptions { roles: string[]; fields: { fieldname: string; label: string; fieldtype: string; options: string | null }[];
   rules: Record<string, string[]>; }
@@ -31,7 +32,7 @@ const AFTER = ['Back to whoever returned it', 'Start approval again'];
  */
 @Component({
   selector: 'app-workflow-builder',
-  imports: [FFlowModule, BbIcon, RouterLink, ResizablePanelDirective, NgTemplateOutlet],
+  imports: [FFlowModule, BbIcon, RouterLink, ResizablePanelDirective, NgTemplateOutlet, WorkflowCanvasTheme],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown)': 'keys($event)', '(document:click)': 'menuFor.set(null)' },
   // The canvas draws outside Angular's view styles, so its theme is global, loaded only with this page.
@@ -46,8 +47,8 @@ export class WorkflowBuilderComponent {
   private readonly canvas = viewChild(FCanvasComponent);
   private readonly zoom = viewChild(FZoomDirective);
   /** Earlier and undone versions of the tables and positions, for Undo and Redo; at most 50 each. */
-  private readonly undoStack = signal<{ tables: Tables; positions: Positions }[]>([]);
-  private readonly redoStack = signal<{ tables: Tables; positions: Positions }[]>([]);
+  private readonly undoStack = signal<{ tables: Tables; positions: Positions; bends: Bends }[]>([]);
+  private readonly redoStack = signal<{ tables: Tables; positions: Positions; bends: Bends }[]>([]);
   protected readonly canUndo = computed(() => this.undoStack().length > 0);
   protected readonly canRedo = computed(() => this.redoStack().length > 0);
   /** The card whose + menu is open. */
@@ -68,6 +69,8 @@ export class WorkflowBuilderComponent {
   protected readonly openMove = signal<number | null>(null);
   /** Where people dragged steps, by step name; steps not dragged keep the worked-out place. */
   protected readonly positions = signal<Positions>({});
+  /** Lines someone bent or moved to another side of a card; saved with the places in the Layout field. */
+  protected readonly bends = signal<Bends>({});
   protected readonly path = signal<ReadonlySet<string>>(new Set());
   protected readonly tryValues = signal<Record<string, string> | null>(null);
   private readonly options = signal<EditorOptions | null>(null);
@@ -95,11 +98,20 @@ export class WorkflowBuilderComponent {
     return '';
   });
   protected readonly problems = computed(() => this.compiled()?.problems ?? []);
+  /** Allowed but probably mistakes: shown apart from problems, and never blocking. */
+  protected readonly warnings = computed(() => this.compiled()?.warnings ?? this.lastGood()?.warnings ?? []);
+  private readonly words = computed(() => this.compiled()?.words ?? this.lastGood()?.words ?? []);
   protected readonly graph = computed(() => {
     const shown = this.compiled()?.definition ? this.compiled()! : this.lastGood();
-    return layout(shown?.definition ?? null, shown?.lines ?? [], this.problems(), this.positions());
+    return layout(shown?.definition ?? null, shown?.lines ?? [], this.problems(), this.positions(), this.bends(), this.warnings());
   });
-  protected readonly selectedSummary = computed(() => { const node = this.selectedNode(); return node ? summary(node) : ''; });
+  /** The server's sentence for the picked step, without the step name it starts with; the local one until it answers. */
+  protected readonly selectedSummary = computed(() => {
+    const node = this.selectedNode();
+    if (!node) return '';
+    const says = this.words().find(step => step.name === node.name)?.says;
+    return says ? says.slice(says.indexOf(':') + 1).trim().replace(/^./, first => first.toUpperCase()) : summary(node);
+  });
   protected readonly lineMove = computed(() => {
     const line = this.selectedLine();
     if (!line) return null;
@@ -150,7 +162,9 @@ export class WorkflowBuilderComponent {
     const document = String(record['document_type'] ?? '');
     firstValueFrom(this.http.get<EditorOptions>('/api/workflow/editor/options', { params: document ? { document } : {} }))
       .then(options => this.options.set(options)).catch(() => undefined);
-    this.positions.set(parsePositions(record['layout']));
+    const saved = parseLayout(record['layout']);
+    this.positions.set(saved.steps);
+    this.bends.set(saved.lines);
     this.tables.set({
       steps: cleanRows<StepRow>(record['steps'], STEP_KEYS),
       approvers: cleanRows<ApproverRow>(record['approvers'], APPROVER_KEYS),
@@ -194,14 +208,14 @@ export class WorkflowBuilderComponent {
   }
 
   private remember(): void {
-    this.undoStack.update(stack => [...stack.slice(-49), { tables: this.tables(), positions: this.positions() }]);
+    this.undoStack.update(stack => [...stack.slice(-49), { tables: this.tables(), positions: this.positions(), bends: this.bends() }]);
     this.redoStack.set([]);
   }
 
   protected undo(): void {
     const last = this.undoStack().at(-1);
     if (!last) return;
-    this.redoStack.update(stack => [...stack, { tables: this.tables(), positions: this.positions() }]);
+    this.redoStack.update(stack => [...stack, { tables: this.tables(), positions: this.positions(), bends: this.bends() }]);
     this.undoStack.update(stack => stack.slice(0, -1));
     this.restore(last);
   }
@@ -209,14 +223,15 @@ export class WorkflowBuilderComponent {
   protected redo(): void {
     const next = this.redoStack().at(-1);
     if (!next) return;
-    this.undoStack.update(stack => [...stack, { tables: this.tables(), positions: this.positions() }]);
+    this.undoStack.update(stack => [...stack, { tables: this.tables(), positions: this.positions(), bends: this.bends() }]);
     this.redoStack.update(stack => stack.slice(0, -1));
     this.restore(next);
   }
 
-  private restore(state: { tables: Tables; positions: Positions }): void {
+  private restore(state: { tables: Tables; positions: Positions; bends: Bends }): void {
     this.tables.set(state.tables);
     this.positions.set(state.positions);
+    this.bends.set(state.bends);
     this.dirty.set(this.undoStack().length > 0);
     this.selectedLine.set(null);
     if (this.selected() && !state.tables.steps.some(step => step.step_name === this.selected())) this.selected.set(null);
@@ -263,6 +278,7 @@ export class WorkflowBuilderComponent {
   protected tidy(): void {
     if (!this.readOnly()) this.remember();
     this.positions.set({});
+    this.bends.set({});
     if (!this.readOnly()) this.dirty.set(true);
     this.fit();
   }
@@ -295,6 +311,51 @@ export class WorkflowBuilderComponent {
     const line = this.selectedLine();
     if (!line) return;
     this.edit(tables => deleteLine(tables, line.fromStep, line.toStep, line.action));
+    this.selectedLine.set(null);
+  }
+
+  /** The server's sentence for a button: "When an approver presses Reject, giving a reason, it ends as Rejected." */
+  protected says(from: string, action: string, to: string): string {
+    return this.words().find(step => step.name === from)?.moves.find(move => move.action === action && move.to === to)?.says ?? '';
+  }
+
+  /** A line bent by dragging its middle: kept per button, saved on drafts. */
+  protected bent(event: FConnectionWaypointsChangedEvent): void {
+    const edge = this.graph().edges.find(line => line.id === event.connectionId);
+    if (!edge || this.readOnly()) return;
+    this.remember();
+    const key = lineKey(edge.fromStep, edge.action, edge.toStep);
+    this.bends.update(all => ({ ...all, [key]: { ...all[key], points: event.waypoints.map(point => ({ x: Math.round(point.x), y: Math.round(point.y) })) } }));
+    this.dirty.set(true);
+  }
+
+  /**
+   * A line's end dragged to another dot: on the same card it only changes the side the line uses; on another card it
+   * changes the button itself, so it goes to (or comes from) that step instead.
+   */
+  protected reattached(event: FReassignConnectionEvent): void {
+    const edge = this.graph().edges.find(line => line.id === event.connectionId);
+    const target = event.endpoint === 'target';
+    const next = target ? event.nextTargetId : event.nextSourceId;
+    if (!edge || !next || this.readOnly()) return;
+    const nodeId = next.slice(0, next.indexOf('-'));
+    const step = this.graph().nodes.find(node => node.id === nodeId)?.name;
+    if (!step) return;
+    const key = lineKey(edge.fromStep, edge.action, edge.toStep);
+    const same = target ? step === edge.toStep : step === edge.fromStep;
+    if (same) {
+      this.remember();
+      this.bends.update(all => ({ ...all, [key]: { ...all[key], [target ? 'target' : 'source']: sideOf(next) } }));
+      this.dirty.set(true);
+      return;
+    }
+    this.edit(tables => ({ ...tables, moves: tables.moves.flatMap(move => {
+      if (move.action !== edge.action || move.to_step !== edge.toStep || !move.from_steps.includes(edge.fromStep)) return [move];
+      const rest = move.from_steps.filter(name => name !== edge.fromStep);
+      const moved = target ? { ...move, from_steps: [edge.fromStep], to_step: step } : { ...move, from_steps: [step] };
+      return rest.length ? [{ ...move, from_steps: rest }, moved] : [moved];
+    }) }));
+    this.bends.update(({ [key]: _gone, ...rest }) => rest);
     this.selectedLine.set(null);
   }
 
@@ -373,7 +434,7 @@ export class WorkflowBuilderComponent {
     this.saving.set(true);
     try {
       const record = this.record()!;
-      await firstValueFrom(this.api.updateDocument('Workflow', this.name, { ...this.tables(), editor: 'Guided', layout: JSON.stringify(this.positions()),
+      await firstValueFrom(this.api.updateDocument('Workflow', this.name, { ...this.tables(), editor: 'Guided', layout: JSON.stringify({ steps: this.positions(), lines: this.bends() }),
         version: record['version'] }));
       await this.load();
       this.overlay.showSuccess('Saved', 'The workflow was saved.');
@@ -428,9 +489,13 @@ export class WorkflowBuilderComponent {
   }
 }
 
-function parsePositions(value: unknown): Positions {
+/** The Layout field: { steps, lines } now; an older plain map of step places still reads. */
+function parseLayout(value: unknown): { steps: Positions; lines: Bends } {
   const parsed = parseJson(value);
-  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Positions : {};
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { steps: {}, lines: {} };
+  const layout = parsed as { steps?: Positions; lines?: Bends };
+  if (layout.steps || layout.lines) return { steps: layout.steps ?? {}, lines: layout.lines ?? {} };
+  return { steps: parsed as Positions, lines: {} };
 }
 
 function parseJson(value: unknown): unknown {

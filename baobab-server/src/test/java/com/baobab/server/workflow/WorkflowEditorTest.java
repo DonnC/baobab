@@ -60,8 +60,16 @@ class WorkflowEditorTest {
         assertThat(tables.unsupported()).isEmpty();
         JsonNode again = editor.compile("Loan Approval", "Loan", "Loans over a limit", tables.steps(), tables.approvers(), tables.moves(), definition, java.util.function.UnaryOperator.identity());
         assertThat(again).isEqualTo(definition);
-        assertThat(WorkflowEditor.describe(definition)).contains("Committee (review): 2 of Credit Committee and one Risk Officer, within 5d")
-                .contains("Approve → Board when amount > 1000000");
+        String words = WorkflowEditor.describe(definition);
+        assertThat(words)
+                .contains("Committee: waits for 2 of the Credit Committee and one Risk Officer to decide within 5 days (with a reminder 1 day before).")
+                .contains("If nobody decides in time, Baobab lets the manager of the person who started it decide alone and presses Return for corrections on its own.")
+                .contains("When enough approvers approve and Amount is more than 1,000,000, it moves to Board.")
+                .contains("When an approver presses Return for corrections, giving a reason, it goes back to Corrections for changes.")
+                .contains("When the person who started it presses Resubmit, it goes back to Committee, and approval starts again.")
+                .contains("When an approver presses Reject, giving a reason, it ends as Rejected.")
+                .contains("Check: Board has no due time, so nobody is reminded when it waits.")
+                .doesNotContain("Cancel on Draft does not ask for a reason");
     }
 
     @Test

@@ -208,54 +208,14 @@ class WorkflowEditor {
         return new Tables(steps, approvers, moves, List.copyOf(new LinkedHashSet<>(unsupported)));
     }
 
-    /** The workflow in words, one line per step and move, for people checking it before they publish. */
+    /**
+     * The workflow in plain words: each step's sentence with its buttons indented below, then a "Check:" line for
+     * each warning. Stored as the Workflow's route, shown on its form and read by the assistant.
+     */
     static String describe(JsonNode definition) {
-        StringBuilder words = new StringBuilder();
-        for (JsonNode state : definition.path("states")) {
-            String kind = state.path("kind").asString("");
-            words.append(state.path("name").asString("?")).append(" (").append(kind).append(")");
-            if (state.has("approvers")) words.append(": ").append(who(state.path("approvers")));
-            if (state.has("due")) words.append(", within ").append(state.path("due").asString(""));
-            words.append('\n');
-            for (JsonNode move : definition.path("transitions")) {
-                JsonNode from = move.path("from");
-                boolean here = from.isArray() ? contains(from, state.path("name").asString("")) : from.asString("").equals(state.path("name").asString(""));
-                if (!here) continue;
-                words.append("  ").append(move.path("action").asString("?")).append(" → ").append(move.path("to").asString("?"));
-                JsonNode when = move.path("when");
-                if (when.isString()) words.append(" when rule ").append(when.asString(""));
-                else for (JsonNode condition : when)
-                    words.append(" when ").append(condition.path(0).asString("")).append(' ').append(condition.path(1).asString(""))
-                            .append(' ').append(condition.path(2).isArray() ? join(condition.path(2)) : condition.path(2).asString(""));
-                if (move.path("reason").asBoolean(false)) words.append(", reason required");
-                if ("back_to_returner".equals(move.path("then").asString(""))) words.append(", then back to whoever returned it");
-                if ("restart".equals(move.path("then").asString(""))) words.append(", approval starts again");
-                words.append('\n');
-            }
-        }
-        return words.toString().stripTrailing();
-    }
-
-    private static String who(JsonNode gate) {
-        for (String group : List.of("all_of", "any_of"))
-            if (gate.has(group)) {
-                List<String> parts = new ArrayList<>();
-                gate.path(group).forEach(child -> parts.add(who(child)));
-                return String.join(group.equals("all_of") ? " and " : " or ", parts);
-            }
-        String need = gate.path("need").asString("1");
-        for (String kind : KINDS)
-            if (gate.has(kind)) {
-                String value = gate.path(kind).asString("");
-                String label = switch (kind) {
-                    case "field" -> "the person in " + value;
-                    case "rule" -> "rule " + value;
-                    default -> value;
-                };
-                if (need.equals("1")) return kind.equals("role") ? "one " + label : label;
-                return (need.equals("all") ? "all of " : need + " of ") + label;
-            }
-        return "?";
+        StringBuilder text = new StringBuilder(WorkflowWords.text(definition));
+        for (WorkflowWords.Warning warning : WorkflowWords.warnings(definition)) text.append("\nCheck: ").append(warning.message());
+        return text.toString();
     }
 
     private ObjectNode leaf(JsonNode line, UnaryOperator<String> personEmail) {
@@ -297,11 +257,6 @@ class WorkflowEditor {
 
     static boolean hasRows(Object... tables) {
         for (Object table : tables) if (table instanceof List<?> list && !list.isEmpty()) return true;
-        return false;
-    }
-
-    private static boolean contains(JsonNode array, String value) {
-        for (JsonNode item : array) if (item.asString("").equals(value)) return true;
         return false;
     }
 

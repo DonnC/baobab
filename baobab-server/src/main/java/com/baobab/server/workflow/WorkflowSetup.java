@@ -158,8 +158,13 @@ class WorkflowSetup {
     /** One move as the builder draws it: what pressing it means, worked out by the engine's own rule. */
     record Line(String from, String action, String to, String decision, List<List<Object>> when, boolean reason, @Nullable String by) {}
 
-    /** What the tables compile to, without saving: the definition, its moves with their meaning, and any problems. */
-    record Compiled(@Nullable JsonNode definition, List<Line> lines, List<String> problems) {}
+    /**
+     * What the tables compile to, without saving: the definition, its moves with their meaning, problems that block
+     * saving a valid workflow or publishing it, warnings that are allowed but probably mistakes, and the workflow in
+     * plain words, step by step.
+     */
+    record Compiled(@Nullable JsonNode definition, List<Line> lines, List<String> problems,
+                    List<WorkflowWords.Warning> warnings, List<WorkflowWords.Step> words) {}
 
     /**
      * Compiles the guided tables as a save would, without saving, for the visual builder; given a definition and no
@@ -174,10 +179,11 @@ class WorkflowSetup {
         try {
             definition = drawOnly ? given : editor.compile(name, document, description, steps, approvers, moves, null, this::personEmail);
         } catch (BaobabValidationException invalid) {
-            return new Compiled(null, List.of(), List.of(invalid.getMessage()));
+            return new Compiled(null, List.of(), List.of(invalid.getMessage()), List.of(), List.of());
         }
         List<String> problems = catalog.validate(definition);
-        return new Compiled(definition, problems.isEmpty() ? lines(catalog.parse(definition.toString())) : roughLines(definition), problems);
+        return new Compiled(definition, problems.isEmpty() ? lines(catalog.parse(definition.toString())) : roughLines(definition), problems,
+                WorkflowWords.warnings(definition), WorkflowWords.steps(definition));
     }
 
     private static List<Line> lines(WorkflowDefinition parsed) {

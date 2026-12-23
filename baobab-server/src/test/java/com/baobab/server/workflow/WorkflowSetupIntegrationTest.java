@@ -113,7 +113,7 @@ class WorkflowSetupIntegrationTest {
                            {"from_steps": "Review", "action": "Reject", "to_step": "Rejected", "needs_reason": true}]}
                 """.formatted(suffix, leads)), ADMIN)
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.editor").value("Guided"))
-                .andExpect(jsonPath("$.route", containsString("Review (review): one " + leads + ", within 2d")))
+                .andExpect(jsonPath("$.route", containsString("Review: waits for one " + leads + " to decide within 2 days.")))
                 .andExpect(jsonPath("$.definition", containsString("\"reason\" : true"))));
         as(get("/api/document/Workflow/" + guided), ADMIN).andExpect(jsonPath("$.editor").value("Guided"))
                 .andExpect(jsonPath("$.steps[1].step_name").value("Review"));

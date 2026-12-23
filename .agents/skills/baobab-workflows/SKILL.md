@@ -22,7 +22,7 @@ Guided editor (`editor` = Guided, the default for new ones without a definition)
 overdue_action, editable_fields, help), `approvers`
 (WorkflowEditorApprover: step, who `role:X`/`field:x`/`rule:x` (bare = role), person (User link), how_many,
 count_rejections) and `moves` (WorkflowEditorMove: from_steps, to_step, action default Submit, needs_reason, only_maker,
-when_field/when_operator/when_value, after, help) compile into `definition` on each Draft save (`WorkflowEditor`); `route` holds the workflow in words. JSON mode
+when_field/when_operator/when_value, after, help) compile into `definition` on each Draft save (`WorkflowEditor`); `route` holds the workflow in plain sentences (`WorkflowWords`: one line per step, buttons indented as "When ..., it moves to ...", then `Check:` lines for warnings). JSON mode
 covers nesting, scopes, checks and rule conditions; switching to Guided decompiles or names what does not fit. A
 definition sent alone over REST keeps JSON mode. Max 100 rows per table. The form's dropdowns come from
 `GET /api/workflow/editor/options?document=` (document types you may set up, role names capped at 500, fields, app
@@ -101,7 +101,11 @@ Visual builder: `/desk/workflows/builder/{name}` (Builder button on the Workflow
 with a line for every button (forward grey, back amber, reject red) and edits only the guided tables of a draft:
 drag cards (positions saved in the Workflow's `layout` field, a JSON map of step name to {x, y} that only the builder
 reads; Tidy up clears it), drag between cards to add a button, select a line to edit or delete it, undo/redo. `POST /api/workflow/editor/compile` takes the tables (or a `definition` to read) and returns
-`definition`, `lines` (from, action, to, decision approve|return|reject|move, when, reason, by) and `problems`; it saves nothing.
+`definition`, `lines` (from, action, to, decision approve|return|reject|move, when, reason, by), `problems` (block),
+`warnings` ({step, message}; never block: unreached step, no buttons, review without reject/return, reviewer
+reject/return without reason, review without due, nothing ends approved) and `words` ({name, kind, says, moves[{action,
+to, decision, says}]}); it saves nothing. The builder's `layout` is `{steps: {name: {x,y}}, lines: {"from|action|to":
+{points, source, target}}}`: dragged bends and chosen card sides; dragging a line end onto another card changes the move.
 
 ## Explaining a workflow to people
 

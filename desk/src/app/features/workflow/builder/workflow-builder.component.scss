@@ -1,22 +1,4 @@
-@use '@foblex/flow/styles' as flow-theme;
-
-// Only the canvas and its lines: cards, ports and labels are the builder's own.
-// Desk's colours instead of the library's full token set.
-app-workflow-builder {
-  --ff-flow-background-color: transparent; --ff-canvas-background-color: transparent;
-  --ff-flow-font-family: inherit; --ff-flow-font-size: inherit; --ff-flow-text-color: inherit;
-  --ff-connection-color: #94a3b8; --ff-connection-hover-color: #64748b; --ff-connection-selected-color: #2563eb;
-  --ff-connection-width: 1.5px; --ff-connection-hit-width: 12px; 
-  --ff-connection-content-background-color: #fff; --ff-connection-content-border-color: #e2e8f0;
-  --ff-connection-content-border-color-selected: #2563eb; --ff-connection-content-border-radius: .3rem;
-  --ff-connection-content-color: #334155; --ff-connection-content-font-size: .72rem;
-  --ff-connection-content-padding-x: .45rem; --ff-connection-content-padding-y: .1rem;
-}
-@include flow-theme.flow-canvas();
-@include flow-theme.connection();
-
 app-workflow-builder { display: flex; flex: 1; min-height: 0; }
-app-workflow-builder .f-marker * { fill: var(--ff-connection-color); stroke: var(--ff-connection-color); }
 
 .wb { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--color-muted, #f8fafc); }
 .wb-bar { display: flex; align-items: center; gap: .5rem; padding: .6rem 1rem; border-bottom: 1px solid var(--color-border, #e5e7eb); background: var(--color-background, #fff); }
@@ -49,7 +31,8 @@ app-workflow-builder .f-marker * { fill: var(--ff-connection-color); stroke: var
 .wb-port-in { top: -5px; }
 .wb-port-out { bottom: -5px; cursor: crosshair; }
 .wb-port-out:hover { background: #2563eb; }
-.wb-side { position: absolute; width: 1px; height: 1px; }
+.wb-side { position: absolute; width: 8px; height: 8px; margin: -4px; border-radius: 50%; }
+.wb-card:hover .wb-side, .f-connections-dragging .wb-side { background: #cbd5e1; }
 .wb-l1, .wb-l2 { left: 0; } .wb-r1, .wb-r2 { right: 0; } .wb-l1, .wb-r1 { top: 35%; } .wb-l2, .wb-r2 { top: 65%; }
 .wb-add { position: absolute; right: -11px; bottom: -11px; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #cbd5e1;
   background: #fff; color: #334155; line-height: 1; font-size: 15px; cursor: pointer; z-index: 2; }
@@ -71,11 +54,3 @@ app-workflow-builder .f-marker * { fill: var(--ff-connection-color); stroke: var
 .wb-move-open > :not(.wb-move-line) { margin-left: .6rem; margin-right: .6rem; }
 .wb-checks label { display: flex; align-items: center; gap: .25rem; font-size: .75rem; margin-right: .6rem; }
 
-// Lines move gently in the direction a request goes; still for people who ask for less motion.
-app-workflow-builder .f-connection .f-connection-path { stroke-dasharray: 6 5; animation: wb-flow 1.2s linear infinite; }
-app-workflow-builder .f-connection.wb-line-picked .f-connection-path, app-workflow-builder .f-connection.f-selected .f-connection-path { stroke: #2563eb; stroke-width: 2.5px; }
-app-workflow-builder .wb-line-back { --ff-connection-color: #d97706; }
-app-workflow-builder .wb-line-reject { --ff-connection-color: #dc2626; }
-app-workflow-builder .f-connection.wb-line-on-path .f-connection-path { stroke: #16a34a; stroke-width: 2.5px; }
-@keyframes wb-flow { to { stroke-dashoffset: -22; } }
-@media (prefers-reduced-motion: reduce) { app-workflow-builder .f-connection .f-connection-path { animation: none; } }

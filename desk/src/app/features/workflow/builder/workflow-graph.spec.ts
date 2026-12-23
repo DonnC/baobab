@@ -46,7 +46,16 @@ describe('workflow graph', () => {
 
   it('marks a step nothing leads to', () => {
     const graph = layout({ states: [...definition.states!, { name: 'Orphan', kind: 'review' }] }, lines, []);
-    expect(graph.nodes.find(node => node.name === 'Orphan')!.problems).toContain('Nothing leads here');
+    expect(graph.nodes.find(node => node.name === 'Orphan')!.y).toBeGreaterThan(0);
+  });
+
+  it('puts the server warnings on their card and keeps bends and chosen sides per button', () => {
+    const graph = layout(definition, lines, [], {}, { 'Committee|Return to branch|Branch': { points: [{ x: 5, y: 6 }], target: 'left' } },
+      [{ step: 'Board', message: 'Board has no due time' }, { step: null, message: 'Nothing ends approved' }]);
+    expect(graph.nodes.find(node => node.name === 'Board')!.warnings).toEqual(['Board has no due time']);
+    const back = graph.edges.find(edge => edge.action === 'Return to branch')!;
+    expect(back.waypoints).toEqual([{ x: 5, y: 6 }]);
+    expect(back.target).toBe(`${graph.nodes.find(node => node.name === 'Branch')!.id}-left`);
   });
 
   it('keeps a dragged step where it was put', () => {

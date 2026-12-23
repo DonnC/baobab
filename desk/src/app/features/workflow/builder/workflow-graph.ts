@@ -13,7 +13,11 @@ export interface Tables { steps: StepRow[]; approvers: ApproverRow[]; moves: Mov
 
 export type Decision = 'approve' | 'reject' | 'return' | 'move';
 export interface Line { from: string; action: string; to: string; decision: Decision; when: unknown[][]; reason: boolean; by: string | null; }
-export interface Compiled { definition: WorkflowJson | null; lines: Line[]; problems: string[]; }
+/** Allowed but probably a mistake; never blocks publishing. */
+export interface Warning { step: string | null; message: string; }
+/** The server's plain sentences for one step and each of its buttons. */
+export interface StepWords { name: string; kind: string; says: string; moves: { action: string; to: string; decision: Decision; says: string }[]; }
+export interface Compiled { definition: WorkflowJson | null; lines: Line[]; problems: string[]; warnings?: Warning[]; words?: StepWords[]; }
 
 export interface StateJson { name: string; kind: string; due?: string; approvers?: Record<string, unknown>; outcome?: string;
   remind_before?: string; on_overdue?: { action?: string }; }
@@ -29,6 +33,7 @@ export interface GraphNode {
   badges: Badge[];
   remind: string | null;
   problems: string[];
+  warnings: string[];
 }
 /** forward runs down the page; back loops round the side (returns, resubmits); reject drops to a rejected end. */
 export type EdgeKind = 'forward' | 'back' | 'reject';
@@ -36,8 +41,15 @@ export interface GraphEdge { id: string; from: string; to: string; action: strin
   /** Connector ids at each end: which side of the card the line leaves and arrives. */
   source: string; target: string;
   /** The step names and button the line stands for, to find its row in the Moves table. */
-  fromStep: string; toStep: string; }
+  fromStep: string; toStep: string;
+  /** Bends someone dragged into the line; empty for a straight route. */
+  waypoints: { x: number; y: number }[]; }
 export type Positions = Record<string, { x: number; y: number }>;
+/** Per button (lineKey), where its line bends and which side of each card it uses when someone chose it. */
+export type Bends = Record<string, { points?: { x: number; y: number }[]; source?: string; target?: string }>;
+export const lineKey = (from: string, action: string, to: string) => `${from}|${action}|${to}`;
+/** The side part of a connector id: "s3-left" gives "left". */
+export const sideOf = (connectorId: string) => connectorId.slice(connectorId.indexOf('-') + 1);
 export interface Graph { nodes: GraphNode[]; edges: GraphEdge[]; width: number; height: number; }
 
 export const CARD_WIDTH = 260;
@@ -45,7 +57,8 @@ const COLUMN = 300;
 const ROW = 200;
 
 /** Lays a workflow out top-down from its first step: forward moves are lines, everything else is a badge. */
-export function layout(definition: WorkflowJson | null, lines: Line[], problems: string[], saved: Positions = {}): Graph {
+export function layout(definition: WorkflowJson | null, lines: Line[], problems: string[], saved: Positions = {}, bends: Bends = {},
+  warnings: Warning[] = []): Graph {
   const states = definition?.states ?? [];
   if (!states.length) return { nodes: [], edges: [], width: 0, height: 0 };
   const byName = new Map(states.map(state => [state.name, state]));
@@ -102,8 +115,10 @@ export function layout(definition: WorkflowJson | null, lines: Line[], problems:
     const dx = at(line.to).x - at(line.from).x;
     const [source, target] = edgeKind !== 'back' ? [`${from}-out`, `${to}-in`]
       : dx < -40 ? [`${from}-lout`, `${to}-right`] : dx > 40 ? [`${from}-rout`, `${to}-left`] : [`${from}-rout`, `${to}-right`];
+    const bend = bends[lineKey(line.from, line.action, line.to)];
     return { id: `e${i}`, from, to, action: line.action, when: whenText(line.when), kind: edgeKind,
-      source, target, fromStep: line.from, toStep: line.to };
+      source: bend?.source ? `${from}-${bend.source}` : source, target: bend?.target ? `${to}-${bend.target}` : target,
+      fromStep: line.from, toStep: line.to, waypoints: bend?.points ?? [] };
   });
 
   const nodes = states.map(state => {
@@ -117,7 +132,8 @@ export function layout(definition: WorkflowJson | null, lines: Line[], problems:
       timed: state.on_overdue?.action ? `after ${state.due ?? 'due'}: ${state.on_overdue.action}` : null,
       outcome: state.kind === 'final' ? (state.outcome ?? (/reject/i.test(state.name) ? 'rejected' : 'approved')) : null,
       badges: [],
-      problems: unreached.includes(state) ? [...own, 'Nothing leads here'] : own
+      problems: own,
+      warnings: warnings.filter(warning => warning.step === state.name).map(warning => warning.message)
     };
   });
   const width = Math.max(...nodes.map(node => node.x)) + CARD_WIDTH;

@@ -1,3 +1,4 @@
+<app-workflow-canvas-theme />
 <section class="wb">
   <header class="wb-bar">
     <a class="bb-btn bb-btn-ghost" [routerLink]="formLink" title="Back to the Workflow form, with the tables and the JSON">
@@ -11,6 +12,9 @@
     <span class="wb-grow"></span>
     @if (problems().length) {
       <span class="bb-badge bb-badge-danger" [title]="problems().join('\n')">{{ problems().length }} to fix</span>
+    }
+    @if (warnings().length) {
+      <span class="bb-badge bg-amber-50 text-amber-800" title="Allowed, but probably a mistake. These do not stop publishing.">{{ warnings().length }} to check</span>
     }
     @if (dirty()) { <span class="wb-note">Unsaved changes</span> }
     @if (!readOnly()) {
@@ -38,6 +42,12 @@
   @if (problems().length) {
     <ul class="wb-problems">@for (problem of problems(); track problem) { <li>{{ problem }}</li> }</ul>
   }
+  @if (warnings().length) {
+    <details class="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+      <summary class="cursor-pointer">{{ warnings().length }} {{ warnings().length === 1 ? 'thing' : 'things' }} worth checking. These do not stop publishing.</summary>
+      <ul class="mt-1 list-disc pl-5">@for (warning of warnings(); track warning.message) { <li>{{ warning.message }}</li> }</ul>
+    </details>
+  }
 
   <div class="wb-body">
     <div class="absolute bottom-3 left-3 z-10 flex gap-1">
@@ -46,15 +56,17 @@
       <button type="button" class="bb-btn bb-btn-icon" (click)="fit()" title="Fit the workflow on screen"><bb-icon name="layout-grid" [size]="14"></bb-icon></button>
     </div>
     <f-flow fDraggable class="wb-flow" (fFullRendered)="fit()" (fMoveNodes)="moved($event)" (fSelectionChange)="selectionChanged($event)"
-            (fCreateConnection)="connect($event)" (fDeleteSelected)="deleteKey()">
+            (fCreateConnection)="connect($event)" (fDeleteSelected)="deleteKey()"
+            (fReassignConnection)="reattached($event)" (fConnectionWaypointsChanged)="bent($event)">
       <f-canvas fZoom>
         <f-connection-for-create [fType]="lineType" fBehavior="fixed" [fRadius]="10" class="wb-new-line"></f-connection-for-create>
         <ng-container ngProjectAs="[fConnections]">
           @for (edge of graph().edges; track edge.id) {
             <f-connection [fConnectionId]="edge.id" [fSourceId]="edge.source" [fTargetId]="edge.target" [fType]="lineType" [class.wb-line-back]="edge.kind === 'back'" [class.wb-line-reject]="edge.kind === 'reject'"
-                          fBehavior="fixed" [fReassignDisabled]="true" [fRadius]="10" [class.wb-line-picked]="selectedLine()?.id === edge.id"
+                          fBehavior="fixed" [fReassignDisabled]="readOnly()" [fReassignableStart]="!readOnly()" [fRadius]="10" [class.wb-line-picked]="selectedLine()?.id === edge.id"
                           [class.wb-line-on-path]="path().has(edge.fromStep) && path().has(edge.toStep)">
               <f-connection-marker-arrow type="f-connection-marker-end-all-states"></f-connection-marker-arrow>
+              <f-connection-waypoints [waypoints]="edge.waypoints" [visibility]="!readOnly() && selectedLine()?.id === edge.id"></f-connection-waypoints>
               <div fConnectionContent [position]="edge.kind === 'back' ? 0.22 : 0.5" class="wb-line-label">
                 {{ edge.action }}@if (edge.when) { <em>{{ edge.when }}</em> }
               </div>
@@ -84,6 +96,7 @@
               @if (node.due) { <div class="wb-meta">Due within {{ node.due }}@if (node.remind) { · reminder {{ node.remind }} before }</div> }
               @if (node.timed) { <div class="wb-meta">⏱ {{ node.timed }}</div> }
               @for (problem of node.problems; track problem) { <div class="wb-card-problem">{{ problem }}</div> }
+              @for (warning of node.warnings; track warning) { <div class="mt-1 text-[0.72rem] text-amber-700">{{ warning }}</div> }
               @if (node.kind !== 'final') {
                 <div fConnector [fConnectorId]="node.id + '-out'" fConnectorType="source" [fConnectorConnectableSide]="bottom"
                      class="wb-port wb-port-out" [title]="readOnly() ? '' : 'Drag to another step to add a button'"></div>
@@ -101,6 +114,7 @@
           }
         </ng-container>
       </f-canvas>
+      <f-minimap [fMinSize]="1200"></f-minimap>
     </f-flow>
 
     @if (selected() || selectedLine()) {
@@ -116,7 +130,10 @@
         </div>
         <div class="flex-1 overflow-y-auto px-4 pb-5 pt-3 text-sm">
           @if (selectedLine(); as line) {
-            <p class="mb-3 rounded-lg bg-muted px-3 py-2 leading-snug text-foreground">A button on <b>{{ line.fromStep }}</b> that sends the request to <b>{{ line.toStep }}</b>.</p>
+            <p class="mb-3 rounded-lg bg-muted px-3 py-2 leading-snug text-foreground">{{ says(line.fromStep, line.action, line.toStep) || 'A button on ' + line.fromStep + ' that sends the request to ' + line.toStep + '.' }}</p>
+            @if (!readOnly()) {
+              <p class="mb-3 text-xs text-muted-foreground">Drag the dots in the middle of the line to bend it. Drag either end to another dot on the same card to change the side it uses, or onto another card to send the button there.</p>
+            }
             @if (lineMove(); as move) {
               <fieldset [disabled]="readOnly()">
                 <ng-container *ngTemplateOutlet="moveEditor; context: { $implicit: move }"></ng-container>
@@ -191,7 +208,7 @@
                     <div class="wb-move" [class.wb-move-open]="openMove() === entry.index">
                       <button type="button" class="wb-move-line flex w-full flex-col items-start gap-0.5 px-2.5 py-2 text-left" (click)="openMove.set(openMove() === entry.index ? null : entry.index)">
                         <span><b>{{ entry.row.action || 'Unnamed' }}</b> → {{ entry.row.to_step || 'choose a step' }}</span>
-                        @if (moveSummary(entry.row)) { <small class="text-xs text-muted-foreground">{{ moveSummary(entry.row) }}</small> }
+                        <small class="text-xs text-muted-foreground">{{ says(selected() ?? '', entry.row.action, entry.row.to_step) || moveSummary(entry.row) }}</small>
                       </button>
                       @if (openMove() === entry.index) {
                         <ng-container *ngTemplateOutlet="moveEditor; context: { $implicit: entry }"></ng-container>

@@ -299,10 +299,11 @@ public class WorkflowCatalog implements ApplicationRunner {
         Workflow latest = rows.isEmpty() ? null : rows.getFirst();
         if (latest != null && file.checksum().equals(latest.getChecksum())) {
             byRecord.putIfAbsent(latest.getName(), file.definition());
-            if (latest.getRoute() == null || latest.getRoute().isBlank()) {
-                // Rows saved before the guided editor existed get their route in words once.
-                latest.setEditor(Workflow.JSON);
-                latest.setRoute(WorkflowEditor.describe(mapper.readTree(file.json())));
+            // The route in words follows the wording Baobab uses now; rewritten only when it differs.
+            String words = WorkflowEditor.describe(mapper.readTree(file.json()));
+            if (!words.equals(latest.getRoute())) {
+                if (latest.getRoute() == null || latest.getRoute().isBlank()) latest.setEditor(Workflow.JSON);
+                latest.setRoute(words);
                 workflows.save(latest);
             }
             return;

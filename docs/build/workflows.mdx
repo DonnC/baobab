@@ -200,7 +200,13 @@ Administrators and managers can set up workflows on a running Baobab, on any app
    section explains each table.
 
    On every save the server writes the tables as the workflow's JSON, which is what gets published and versioned, and
-   shows the **Route**: each step, who approves it and its buttons. **Try it** asks for the values the conditions use,
+   shows the **Route**, the workflow in plain sentences: what each step waits for ("Lead Review: waits for one
+   Project Lead to decide within 3 days"), and for each button who presses it and where the request goes ("When an
+   approver presses Reject, giving a reason, it ends as Rejected"). Below it, **Worth checking** lists things that are
+   allowed but are probably mistakes: a step nothing leads to, a step with no buttons, a review with no way to reject
+   or return, a reject or return that asks for no reason, a review with no due time, or no step that ends approved.
+   These never stop publishing; problems that would break the workflow do. The visual builder and the assistant use the
+   same sentences and warnings. **Try it** asks for the values the conditions use,
    such as an amount, and shows the path such a record would take, without touching any record. Set **Editor** to **JSON** to write the definition yourself, for what the tables
    cannot show: nested approver groups, scopes, app checks, rule conditions or several conditions on one move. The JSON
    editor and the definition show only in JSON mode.
@@ -252,18 +258,25 @@ tables, the JSON editor, an app's file or the assistant.
     what it needs ("asks for a reason"); click a button to edit it. Drag the panel's edge to widen it.
   - **+** on a card adds a step after it or a button on it. Drag from a card's bottom dot to another card to add a
     button between them.
-  - Click a line to edit or delete that button; the Delete key deletes it after asking.
+  - Click a line to edit or delete that button; the Delete key deletes it after asking. A picked line shows dots in
+    its middle: drag one to bend the line around other cards. Drag either end of the line to another dot on the same
+    card to change the side it uses, or onto another card to send the button to (or from) that step instead.
+    Bends and chosen sides are saved with the places, and **Tidy up** clears them too.
   - **Undo** and **Redo** (Ctrl+Z, Ctrl+Shift+Z) step back through your changes until you save.
   - **Save** stores the tables and the layout; the server turns the tables into the JSON as a save from the form does.
     Problems show above the diagram and on their card as you work, before anything is saved.
+- The panel and each button show the same plain sentences as the form's Route. Problems that would break the
+  workflow are red, above the diagram and on their card; **Worth checking** warnings are amber and never block.
 - **Try it** asks for the values the conditions use and lights the path a record would take. Zoom with the buttons at
-  the bottom left or the mouse wheel; the grid button fits the whole workflow on screen.
+  the bottom left or the mouse wheel; the grid button fits the whole workflow on screen, and the minimap at the bottom
+  right shows where you are in a large workflow and moves the view when you drag in it.
 - A shipped, published or JSON-edited workflow opens read-only. **Form** goes back to the tables and the JSON.
 
 The builder adds nothing the workflow reads: everything it changes is a row in the Steps, Approvers or Moves table,
 plus where the cards sit. Apps and the assistant keep working with the same record. Its compile step is
 `POST /api/workflow/editor/compile` (the tables, or a definition to read), which returns the definition, each move with
-what pressing it means (`approve`, `return`, `reject` or `move`) and any problems, and saves nothing.
+what pressing it means (`approve`, `return`, `reject` or `move`), any problems, `warnings` (`step`, `message`) and
+`words` (each step's sentence with a sentence per button), and saves nothing.
 
 ## In Desk
 
