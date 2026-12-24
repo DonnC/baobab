@@ -9,7 +9,7 @@ import static org.mockito.Mockito.*;
 class AdSettingsControllerTest {
     @Test void managementRequiresDeploymentOptInTenantAndDedicatedPermission() {
         var settings=mock(AdSettings.class);var security=mock(BaobabSecurityService.class);
-        var controller=new AdSettingsController(settings,security,mock(BaobabAuthenticationGateway.class),mock(PasswordConfirmation.class));
+        var controller=new AdSettingsController(settings,security,mock(BaobabAuthenticationGateway.class),mock(PasswordConfirmation.class),mock(DirectoryTrust.class));
         when(settings.managementTenant()).thenReturn("default");
         TenantContext.runAs(new TenantExecution("default","admin",java.util.Set.of(),false),()->{
             assertThatThrownBy(controller::get).isInstanceOf(BaobabPermissionDeniedException.class);
@@ -26,7 +26,7 @@ class AdSettingsControllerTest {
     @Test void applyingNeedsThePasswordAgainAndChangesNothingWhenItIsWrong() {
         var settings=mock(AdSettings.class);var security=mock(BaobabSecurityService.class);
         var gateway=mock(BaobabAuthenticationGateway.class);var confirmation=mock(PasswordConfirmation.class);
-        var controller=new AdSettingsController(settings,security,gateway,confirmation);
+        var controller=new AdSettingsController(settings,security,gateway,confirmation,mock(DirectoryTrust.class));
         when(settings.managementTenant()).thenReturn("default");when(settings.manageable()).thenReturn(true);
         when(security.hasDocumentPermission("User",BaobabUserFields.MANAGE_AUTHENTICATION)).thenReturn(true);
         when(settings.view()).thenReturn(java.util.Map.of());

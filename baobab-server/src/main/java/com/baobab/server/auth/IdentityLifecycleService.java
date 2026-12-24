@@ -66,14 +66,34 @@ public class IdentityLifecycleService implements BaobabIdentityManager {
     public JobResult synchronize(JobContext context) {
         return asSubmitter(context,()->{
             requireSync(); requireSource(context); require(BaobabAuthenticationProvider.Capability.SYNC);
-            int[] count={0};
+            int[] count={0}; var seen=new java.util.HashSet<String>();
+            String source=gateway.current().source();
             gateway.current().sync(new BaobabUserQuery(context.tenant(),null,100,null),batch->{
                 if(batch.size()>500) throw new BaobabValidationException("Directory batch exceeds 500 users");
-                for(var profile:batch) { context.checkActive(); apply(profile); count[0]++; }
+                for(var profile:batch) { context.checkActive(); apply(profile); seen.add(profile.externalId()); count[0]++; }
             });
-            return JobResult.json(Map.of("processed",count[0],SOURCE,gateway.current().source()));
+            // Leavers: linked people the directory no longer lists are disabled, never deleted. A sync that finds far
+            // fewer people than are linked (a wrong filter, a partial answer) disables nobody and says so.
+            int linked=identities.linkedCount(source);
+            if(linked>10 && seen.size()<linked/2)
+                return JobResult.json(Map.of("processed",count[0],SOURCE,source,"disabled",0,
+                        "note","The directory listed "+seen.size()+" of "+linked+" linked people, so nobody was disabled. Check the search filter."));
+            int disabled=tx.execute(status->identities.disableMissing(source,seen));
+            return JobResult.json(Map.of("processed",count[0],SOURCE,source,"disabled",disabled));
         });
     }
+    /** Every other week, each workspace using a directory brings its users up to date. Skipped where nothing syncs. */
+    @BaobabJob(schedule="0 0 1 1,15 * *", description="Brings users up to date from the directory on the 1st and 15th of each month: new people, changes and leavers.")
+    public void synchronizeAll() {
+        var provider=gateway.current();
+        if(!provider.capabilities().contains(BaobabAuthenticationProvider.Capability.SYNC)) return;
+        String tenant=provider instanceof NativeAdAuthenticationProvider ad?ad.tenant():"default";
+        TenantContext.runAs(TenantContext.system(tenant),()->{
+            try { sync(); }
+            catch(BaobabConflictException running) { /* a sync is already queued or running */ }
+        });
+    }
+
     @BaobabJob(label="Refresh user",timeoutMillis=120000)
     public JobResult refresh(JobContext context) {
         return asSubmitter(context,()->{

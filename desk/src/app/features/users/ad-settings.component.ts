@@ -7,7 +7,7 @@ import { DESK_ROUTE, USERS_ROUTE } from '../../utils/constants/routes.const';
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
 
 const CONNECTION = [
-  { key: 'url', label: 'LDAPS endpoint', placeholder: 'ldaps://directory.example.org:636' },
+  { key: 'url', label: 'Directory address', placeholder: 'ldaps://192.168.0.10:636' },
   { key: 'base', label: 'Base DN', placeholder: 'DC=example,DC=org' },
   { key: 'bind-user', label: 'Lookup account', placeholder: 'reader@example.org' }
 ] as const;
@@ -18,7 +18,9 @@ const IDENTITY = [
   { key: 'user-filter', label: 'User filter', placeholder: '(&(objectClass=user)(!(objectClass=computer))(mail=*))' }
 ] as const;
 const TEXTS = [...CONNECTION, ...IDENTITY].map(field => field.key);
-const SWITCHES = ['enabled', 'domain-scope', 'provision-on-login'] as const;
+const SWITCHES = ['enabled', 'domain-scope'] as const;
+type Check = { host: string; port: number; certificateName: string | null; issuer: string; fingerprint: string; expires: string;
+  issuerTrusted: boolean; nameMatchesAddress: boolean; ready: boolean; pinnedName: string | null; suggestedUrl: string | null };
 type Settings = Record<typeof TEXTS[number] | 'bind-password', string> & Record<typeof SWITCHES[number], boolean>;
 type Saved = Record<string, unknown>;
 
@@ -57,6 +59,42 @@ type Saved = Record<string, unknown>;
             }
             <label class="block text-sm">Lookup password<input type="password" autocomplete="new-password" [formField]="form['bind-password']" [placeholder]="passwordManaged() ? 'Managed by deployment' : hasPassword() ? 'Unchanged' : 'Enter lookup password'" class="bb-input mt-2" /></label>
           </div>
+          <div class="mt-5 border-t border-border pt-5 text-sm">
+            <button type="button" class="bb-btn" (click)="checkConnection()" [disabled]="checking()">{{ checking() ? 'Checking…' : 'Check connection' }}</button>
+            <span class="ml-3 text-muted-foreground">Connects to the address above and shows the directory's certificate before anything is trusted.</span>
+            @if (check(); as c) {
+              <div class="mt-4 rounded-lg border p-4" [class.border-brand]="c.ready" [class.border-amber-300]="!c.ready">
+                <p class="font-medium">{{ c.ready ? 'This connection is secure and trusted. Nothing to do.' : 'Reached ' + c.host + ':' + c.port + '. Two things to confirm before signing in works:' }}</p>
+                <dl class="mt-3 grid grid-cols-[9rem_1fr] gap-x-3 gap-y-1 text-muted-foreground">
+                  <dt>Certificate for</dt><dd class="text-foreground">{{ c.certificateName }}</dd>
+                  <dt>Issued by</dt><dd>{{ c.issuer }}</dd>
+                  <dt>Expires</dt><dd>{{ day(c.expires) }}</dd>
+                  <dt>Fingerprint</dt><dd class="break-all font-mono text-xs">{{ c.fingerprint }}</dd>
+                </dl>
+                @if (!c.ready) {
+                  <form (submit)="$event.preventDefault(); confirmTrust(c, trustPassword.value); trustPassword.value = ''" class="mt-4 space-y-3">
+                    @if (!c.issuerTrusted) {
+                      <p>1. Baobab does not trust this issuer yet. Confirming trusts it for directory connections only. Check the fingerprint with your IT team if unsure.</p>
+                    } @else { <p>1. The issuer is trusted.</p> }
+                    @if (!c.nameMatchesAddress) {
+                      <p>2. The certificate is for {{ c.certificateName }}, not {{ c.host }}.</p>
+                      @if (c.suggestedUrl) {
+                        <label class="flex items-start gap-2"><input type="radio" name="name" [checked]="useName()" (change)="useName.set(true)" />
+                          <span>Use the certificate's name: the address changes from <b>{{ form.url().value() }}</b> to <b>{{ c.suggestedUrl }}</b>. It reaches the same server.</span></label>
+                      }
+                      <label class="flex items-start gap-2"><input type="radio" name="name" [checked]="!useName() || !c.suggestedUrl" (change)="useName.set(false)" />
+                        <span>Keep {{ c.host }} and check the certificate against {{ c.certificateName }}.</span></label>
+                    } @else { <p>2. The certificate matches the address.</p> }
+                    <div class="flex flex-wrap items-center gap-2">
+                      <input #trustPassword type="password" autocomplete="current-password" aria-label="Your password" placeholder="Your password" class="bb-input w-64" [disabled]="trusting()" />
+                      <button type="submit" class="bb-btn bb-btn-primary" [disabled]="trusting()">{{ trusting() ? 'Confirming…' : 'Confirm' }}</button>
+                    </div>
+                    <p class="text-xs text-muted-foreground">Your password confirms the change; it is recorded under Activity.</p>
+                  </form>
+                }
+              </div>
+            }
+          </div>
         </fieldset>
         <fieldset [disabled]="busy()" class="rounded-xl border border-border bg-card p-6">
           <legend class="px-2 text-sm font-semibold">Identity and search</legend>
@@ -67,10 +105,9 @@ type Saved = Record<string, unknown>;
           </div>
           <div class="mt-6 space-y-4 text-sm">
             <label class="flex items-center gap-2"><input type="checkbox" [formField]="form['domain-scope']" />Restrict searches to this domain</label>
-            <label class="flex items-center gap-2"><input type="checkbox" [formField]="form['provision-on-login']" />Create a local user after verified AD login</label>
           </div>
         </fieldset>
-        <p class="text-sm text-muted-foreground">After saving, apply the settings here or restart the server. Certificates are managed in the server trust store. Custom authentication providers take precedence. Identity source identifies existing links; keep it stable.</p>
+        <p class="text-sm text-muted-foreground">After saving, apply the settings here or restart the server. People sign in with their directory account; the first sign-in adds them, or links a user you added with the same email. Users are brought up to date on the 1st and 15th of each month, and people the directory no longer lists are disabled. Custom authentication providers take precedence. Identity source identifies existing links; keep it stable.</p>
       </form>
     }
   </section>`
@@ -82,11 +119,12 @@ export class AdSettingsComponent {
   readonly loaded = signal(false); readonly error = signal(''); readonly message = signal('');
   readonly activeEnabled = signal(false); readonly hasPassword = signal(false); readonly passwordManaged = signal(false); readonly overridden = signal<string[]>([]);
   readonly pending = signal(false); readonly applying = signal(false);
+  readonly check = signal<Check | null>(null); readonly checking = signal(false); readonly trusting = signal(false); readonly useName = signal(true);
   readonly connection = CONNECTION;
   readonly identity = IDENTITY;
   private readonly settings = signal<Settings>({
     enabled: false, url: '', base: '', 'bind-user': '', 'bind-password': '', source: '', tenant: '', 'search-base': '',
-    'user-filter': '', 'domain-scope': false, 'provision-on-login': false
+    'user-filter': '', 'domain-scope': false
   });
   readonly form = form(this.settings, path => {
     for (const key of TEXTS) readonly(path[key] as SchemaPath<string>, () => this.overridden().includes(key));
@@ -119,6 +157,41 @@ export class AdSettingsComponent {
     } finally { this.applying.set(false); }
   }
 
+  day(value: string) { return new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }
+
+  /** Shows what the directory at the entered address presents; nothing is trusted or saved. */
+  async checkConnection() {
+    this.error.set(''); this.message.set(''); this.check.set(null); this.checking.set(true);
+    try {
+      this.check.set(await firstValueFrom(this.http.post<Check>('/api/authentication/ad-settings/check', { url: this.settings().url }, { context: silentHttpContext() })));
+      this.useName.set(true);
+    } catch (failure) {
+      this.error.set(problemText(failure) ?? 'Could not reach the directory. Check the address and that the port is open from the server.');
+    } finally { this.checking.set(false); }
+  }
+
+  /** Trusts the issuer and, by the person's choice, uses the certificate's name or keeps the IP checked against it. */
+  async confirmTrust(c: Check, password: string) {
+    if (!password) { this.error.set('Enter your password to confirm.'); return; }
+    this.error.set(''); this.message.set(''); this.trusting.set(true);
+    const switchUrl = !c.nameMatchesAddress && !!c.suggestedUrl && this.useName();
+    try {
+      const result = await firstValueFrom(this.http.post<Saved>('/api/authentication/ad-settings/trust', {
+        url: this.settings().url, fingerprint: c.fingerprint, password,
+        certificateName: !c.nameMatchesAddress && !switchUrl ? c.certificateName : ''
+      }, { context: silentHttpContext() }));
+      const keepUrl = this.settings().url;
+      this.apply(result);
+      this.settings.update(value => ({ ...value, url: switchUrl ? c.suggestedUrl! : keepUrl }));
+      this.check.set(null);
+      this.message.set(`Trusted ${String(result['trusted'] ?? 'the certificate')}.` + (switchUrl ? ' The address now uses the certificate\'s name: save the settings to keep it.' : ''));
+    } catch (failure) {
+      const status = (failure as { status?: number }).status;
+      this.error.set(status === 429 ? 'Too many tries. Wait a little, then try again.'
+        : status === 403 ? 'That password is not right.' : problemText(failure) ?? 'Could not trust the certificate. The server log has the details.');
+    } finally { this.trusting.set(false); }
+  }
+
   private async load() {
     try { this.apply(await firstValueFrom(this.http.get<Saved>('/api/authentication/ad-settings'))); }
     catch { this.error.set('Directory settings are unavailable or you do not have permission.'); }
@@ -134,4 +207,9 @@ export class AdSettingsComponent {
       this.message.set('Settings saved.');
     } catch { this.error.set('Could not save. Check the LDAPS endpoint, base DN and required fields.'); }
   }
+}
+
+function problemText(failure: unknown): string | null {
+  const body = (failure as { error?: { detail?: string; message?: string } }).error;
+  return body?.detail || body?.message || null;
 }

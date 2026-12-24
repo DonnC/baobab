@@ -156,7 +156,7 @@ Enable `baobab.security.authentication.ad.enabled=true` and configure these prop
 
 | Property | Purpose |
 | --- | --- |
-| `url` | `ldaps://` directory endpoint; JVM-trusted certificate required |
+| `url` | `ldaps://` directory address, by name or IP, for example `ldaps://192.168.0.10:636` |
 | `base` | Directory base DN |
 | `search-base` | Optional relative subtree |
 | `bind-user`, `bind-password` | Read-only lookup account, supplied through deployment secrets |
@@ -164,22 +164,42 @@ Enable `baobab.security.authentication.ad.enabled=true` and configure these prop
 | `source` | Stable identity source key, default `ad` |
 | `user-filter` | Trusted administrator filter; defaults to non-computer users with mail |
 | `domain-scope` | Default true; require AD searches to stay in the configured naming context, avoiding continuation referrals. Set false only for an explicitly designed referral strategy; partial-result failures remain errors. |
-| `provision-on-login` | Default false; explicit enrollment of a successfully verified directory identity |
+| `certificate-name` | Optional. The name on the directory's certificate, checked when `url` is an IP address the certificate does not list. Set by **Check connection**. |
 
-Use the directory's certificate DNS name in `url`; an IP address works only if it is present in the
-certificate's subject alternative names. Supply the organization's issuing CA through an application-scoped
-JVM trust store when it is not already trusted. Keep hostname and certificate verification enabled; do not
-import a test CA into system-wide trust as a shortcut.
+Only secure connections (LDAPS) are used, and the certificate is always checked: it must come from a trusted issuer
+and carry the address's name, or the saved `certificate-name`. Company directories are usually signed by the
+company's own certificate authority, which Java does not trust, and are often given out as an IP address the
+certificate does not name. **Check connection** on the settings screen handles both without any certificate command:
+
+1. It connects to the address and shows what the directory presents, before anything is trusted: the name on the
+   certificate, the issuer, the expiry and the SHA-256 fingerprint.
+2. If the issuer is not trusted, confirming trusts it. The issuer comes from the directory, or from its certificate
+   authority entry read with the lookup account. It is saved in `.baobab/directory-trust.pem` and used for directory
+   connections only, never for the rest of the server. A renewed certificate from the same issuer keeps working.
+3. If the certificate names a different host, you choose: use that name as the address (offered when it reaches the
+   same server; the screen shows the address before and after), or keep the IP and check the certificate against the
+   name.
+
+Confirming asks for your password and is recorded under Activity. `POST /api/authentication/ad-settings/check`
+(`{"url": …}`) and `POST /api/authentication/ad-settings/trust` (`{"url", "fingerprint", "certificateName",
+"password"}`) do the same from code. A certificate from a new issuer stops sign-ins with a message pointing to
+Check connection.
 
 Profiles map AD `givenName` and `sn` into Baobab first/last names, with `mobile` as the optional phone.
 These structured fields may differ from the directory's `name` (RDN), which older integrations sometimes
-use as a single display string. Disabled or locked accounts are returned as disabled profiles and cannot
-sign in; directory reads do not attempt passwords or unlock accounts.
+use as a single display string. Accounts disabled in the directory sync as disabled Baobab users. A lockout after
+wrong passwords is not copied to Baobab, because it clears by itself in the directory; the person sees why at
+sign-in. Sign-in names the directory's reason when it refuses a correct password: locked, disabled, password
+expired or must be changed, account expired, or not allowed at this time (error code `ACCOUNT_BLOCKED`, 403).
+Baobab's own limit on wrong tries still applies. Directory reads never attempt passwords or unlock accounts.
 
 Login searches exact mail, UPN or account name, then binds the exact matched DN. User input is escaped;
 empty passwords and ambiguous results fail. Lookups use bounded connection/read/search timeouts. Passwords
-are never stored. AD objectGUID plus the source identifies the linked local User. An existing email belonging
-to another identity causes a conflict; email matching alone never links accounts. Local roles remain local.
+are never stored. AD objectGUID plus the source identifies the linked local User. Everyone signs in through the
+configured provider; there is no per-user sign-in method. A first directory sign-in adds the person. If an
+administrator already added a user with the same email and no directory link, that user is linked instead and keeps
+their roles. An email linked to another directory identity causes a conflict. Local roles remain local. Adding a
+user in Baobab never creates them in the directory: the AD provider only reads it.
 A directory failure never falls through to a local password. LDAP connections are closed after use.
 
 Directory sync runs in the existing long job queue, reading pages of 100 and committing each user separately.
@@ -187,9 +207,14 @@ It keeps the LDAP connection for the paged scan, with at most one sync queued/ru
 LDAP paging cookies are connection-bound, so this adapter uses an ordinary bounded-time job rather than
 claiming restartable cursors. An interrupted run fails; rerunning upserts the same identities. It occupies
 one long worker until it returns and reports a processed-count result on completion. Refetch is a separate
-normal job. No new executor, scheduler or job per user is created. Apps can schedule `identities.sync()` from
-their normal `@BaobabJob` methods. There is no automatic schedule or deletion of missing directory users.
-Directory disable/lock state can disable a profile; synchronization does not unlock a locally disabled user.
+normal job. No new executor, scheduler or job per user is created.
+
+A shipped scheduled job, **identityJobs.synchronizeAll**, syncs on the 1st and 15th of each month at 01:00
+(`0 0 1 1,15 * *`). It does nothing where the provider cannot sync. Change or switch it off under Scheduled Jobs;
+**Sync users** on the Users home runs one at once. Leavers: linked users the directory no longer lists are disabled,
+never deleted. If a sync lists fewer than half of more than ten linked people (a wrong filter, a partial answer), it
+disables nobody and its result says so. Users the directory disabled are enabled again when the directory enables
+them; a user an administrator disabled stays disabled.
 Changes do not provide immediate external revocation between checks. A normal AD search returns one bounded
 page with `truncated=true` when more exist; use sync for a full scan.
 
@@ -208,8 +233,8 @@ preserves it. Connection secrets are configuration, not User records or Version 
 properties/environment variables override this private file; overridden values are identified in Desk.
 
 In a clone, run `baobab up` again after a change; in Docker, restart the container.
-Manage the trusted issuing CA through the server JVM trust store separately. Desk does not install trust
-anchors, bypass TLS, restart the server or submit password tests automatically. In multi-node deployments,
+Trust for the directory's certificate is managed with Check connection (above). Desk never bypasses TLS, restarts the
+server or tries passwords on its own. In multi-node deployments,
 manage the same file on every node; this file is deployment-local, not a shared-database settings record.
 Custom provider beans retain precedence. Keep the source stable after linking users.
 

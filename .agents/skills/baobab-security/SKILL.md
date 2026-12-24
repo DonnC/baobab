@@ -333,14 +333,28 @@ and rechecks a human submitter. Scheduled trusted code can use an explicit syste
 Email remains the primary user-facing identifier, normalized and tenant-unique; UUID is internal. Phone is
 optional. User.getData persists extension maps, including through internal caches. Provider additionalData
 is stored under private provider_data; never automatically expose it in authenticated-user metadata.
-Identity bindings are server-owned source/externalId to User UUID; matching email alone never links accounts.
+Identity bindings are server-owned source/externalId to User UUID. Email links only a user an administrator added
+with no directory link yet (first sign-in), keeping their roles; an email linked elsewhere is a conflict.
 Generic client writes cannot forge identity bindings. Shared User auth keys/statuses live in BaobabUserFields.
 
-Native AD: opt-in baobab.security.authentication.ad.enabled, ldaps URL, base/search-base, read-only bind-user/
-bind-password, source and tenant. Search then bind exact matched DN; objectGUID identity, no directory writes,
-no local fallback. provision-on-login defaults false. AD sync streams pages on one connection through an
-ordinary long framework job, commits each user, no restartable LDAP cursor or per-user job; reruns idempotent.
-Partial scans never delete/disable missing accounts. Only one sync per source/tenant; refetch is a normal job.
+Native AD: opt-in baobab.security.authentication.ad.enabled, ldaps URL (name or IP), base/search-base, read-only
+bind-user/bind-password, source, tenant, optional certificate-name. Search then bind exact matched DN; objectGUID
+identity, no directory writes, no local fallback, no per-user sign-in method. First sign-in always enrols.
+Certificates: DirectoryTrust/DirectoryTrustManager/DirectorySocketFactory trust Java's CAs plus
+.baobab/directory-trust.pem for directory connections only (never JVM-wide); the leaf must name the host or the
+saved certificate-name. Desk Check connection (POST /api/authentication/ad-settings/check) shows name, issuer,
+fingerprint, expiry before trust; /trust re-checks the fingerprint, asks the password, audits, saves the issuer
+(from the chain or the directory's AIA entry via the lookup account). Refused binds map AD data codes 775/533/
+532/773/701/530/531 to Reason.ACCOUNT_BLOCKED (403) with a plain message; lockouts are never copied to Users.
+AD sync streams pages on one connection through an ordinary long framework job, commits each user, no
+restartable LDAP cursor or per-user job; reruns idempotent. Scheduled identityJobs.synchronizeAll runs
+"0 0 1 1,15 * *" and skips providers without SYNC. Leavers (linked, not listed) are disabled, never deleted,
+marked disabled_by_directory and re-enabled only by the directory; a sync listing under half of >10 linked people
+disables nobody. Only one sync per source/tenant; refetch is a normal job.
+
+The assistant tool read_system_facts gives everyone the sign-in method, sync schedule and last result, job and
+error counts, published workflows and apps; read as system, no secrets or record data; the directory address
+only for manage_authentication.
 
 Public register defaults off (baobab.security.registration.enabled and .tenant); never assign caller roles.
 Verification API delegates to providers, which MUST bind and expire flows, enforce single use and attempts;

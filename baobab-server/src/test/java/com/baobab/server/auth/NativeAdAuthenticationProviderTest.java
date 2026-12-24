@@ -17,6 +17,19 @@ class NativeAdAuthenticationProviderTest {
         assertThatThrownBy(()->new NativeAdAuthenticationProvider(new MockEnvironment(),null,null))
                 .isInstanceOf(com.baobab.core.exception.BaobabConfigurationException.class);
     }
+    @Test void refusedBindsSayWhyInPlainWords() {
+        java.util.function.Function<String,com.baobab.core.exception.BaobabAuthenticationException> refused=data->NativeAdAuthenticationProvider.refusedBy(
+                new RuntimeException("[LDAP: error code 49 - 80090308: LdapErr: DSID-0C09044E, comment: AcceptSecurityContext error, data "+data+", v4563]"));
+        assertThat(refused.apply("775").getMessage()).contains("locked");
+        assertThat(refused.apply("775").getReason()).isEqualTo(com.baobab.core.exception.BaobabAuthenticationException.Reason.ACCOUNT_BLOCKED);
+        assertThat(refused.apply("775").getStatusCode()).isEqualTo(403);
+        assertThat(refused.apply("533").getMessage()).contains("disabled");
+        assertThat(refused.apply("773").getMessage()).contains("password");
+        assertThat(refused.apply("532").getMessage()).contains("expired");
+        // A wrong password, or a code we do not know, gives nothing away.
+        assertThat(refused.apply("52e").getReason()).isEqualTo(com.baobab.core.exception.BaobabAuthenticationException.Reason.INVALID_CREDENTIALS);
+        assertThat(NativeAdAuthenticationProvider.refusedBy(new RuntimeException("boom")).getMessage()).isEqualTo("Invalid credentials or identity");
+    }
     @Test void loginFiltersEscapeUserControlledLdapSyntax() {
         String filter=provider().loginFilter("a*)(mail=*)");
         assertThat(filter).doesNotContain("mail=a*").contains("\\2a\\29\\28mail=\\2a\\29");
@@ -29,7 +42,9 @@ class NativeAdAuthenticationProviderTest {
         var provider=provider(); var profile=provider.profile(attributes);
         assertThat(profile.externalId()).isEqualTo(Base64.getUrlEncoder().withoutPadding().encodeToString(guid));
         assertThat(profile.enabled()).isTrue();assertThat(profile.phone()).isNull();
-        attributes.put("msDS-User-Account-Control-Computed","16");assertThat(provider.profile(attributes).enabled()).isFalse();
+        // A lockout clears by itself in the directory, so it never disables the Baobab user; only "disabled" does.
+        attributes.put("msDS-User-Account-Control-Computed","16");assertThat(provider.profile(attributes).enabled()).isTrue();
+        attributes.put("userAccountControl","514");assertThat(provider.profile(attributes).enabled()).isFalse();
         assertThat(provider.capabilities()).doesNotContain(com.baobab.core.security.BaobabAuthenticationProvider.Capability.REGISTER);
     }
     @Test void domainScopeAndPagingAreCombinedWithoutSuppressingIncompleteResults() throws Exception {

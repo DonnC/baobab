@@ -59,11 +59,12 @@ Operators can keep the key out of the database or turn the assistant off for the
 
 ## What it may do
 
-The assistant acts only as the signed-in user. It goes through the same document APIs as Desk, so permissions, record scopes and field rules apply.
+Records are read and changed only as the signed-in user. It goes through the same document APIs as Desk, so permissions, record scopes and field rules apply. Facts about the system itself are open to everyone, so anyone can ask how Baobab is set up.
 
 | Action | Asks first? |
 | --- | --- |
 | Search Baobab and vant-flow knowledge, list and describe document types | No |
+| Read system facts: how people sign in, directory sync schedule and last result, failed and waiting jobs, errors in the last day, published workflows, installed apps (`read_system_facts`) | No. Counts and settings only; never passwords, keys, lookup accounts or record data. The directory address only for people with `manage_authentication` |
 | Search, count or read records | Yes. **Allow once**, or **Allow for this chat** for that document type |
 | Create, update or delete records of app documents | Yes, every time. The card shows each field's current and new value |
 | Run a document method an app opened to the assistant | Yes, every time |

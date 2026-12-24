@@ -184,7 +184,9 @@
     },
     {
       "id": "user-identity",
-      "label": "Authentication",
+      "label": "Directory link",
+      "description": "Filled in by the directory when this person signs in or is synced. Read only.",
+      "depends_on": "eval:doc.external_id",
       "columns_count": 2,
       "columns": [
         {
@@ -193,7 +195,7 @@
             {
               "id": "user-identity-source",
               "fieldname": "identity_source",
-              "label": "Identity Source",
+              "label": "Directory",
               "fieldtype": "Data",
               "virtual": true,
               "read_only": true
@@ -201,7 +203,7 @@
             {
               "id": "user-external-id",
               "fieldname": "external_id",
-              "label": "External Identity",
+              "label": "Directory ID",
               "fieldtype": "Data",
               "virtual": true,
               "read_only": true

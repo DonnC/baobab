@@ -48,6 +48,29 @@ public class BaobabIdentityUsers {
         return new BaobabUserProfile(Objects.toString(user.getData().get(EXTERNAL_ID),user.getId().toString()),user.getEmail(),
                 user.getFirstName(),user.getLastName(),user.getPhone(),Boolean.TRUE.equals(user.getEnabled()) && STATUS_ACTIVE.equals(user.getStatus()),Map.of());
     }
+    /** Set when the directory, not an administrator, disabled the user, so the directory may enable them again. */
+    public static final String DISABLED_BY_DIRECTORY = "disabled_by_directory";
+
+    /** Disables linked users the directory no longer lists (leavers). Never deletes. Returns how many were disabled. */
+    @Transactional
+    public int disableMissing(String source, java.util.Set<String> seen) {
+        var linked=jdbc.queryForList("SELECT external_id,user_id FROM baobab_user_identity WHERE tenant_id=? AND source=?",
+                TenantContext.requireTenantId(),source);
+        int disabled=0;
+        for(var row:linked) {
+            if(seen.contains(String.valueOf(row.get("external_id")))) continue;
+            var user=db.getList(User.class,List.of(new FilterCriterion("id",SqlFilterOperator.EQ,row.get("user_id")))).stream().findFirst();
+            if(user.isEmpty() || STATUS_DISABLED.equals(user.get().getStatus())) continue;
+            user.get().setEnabled(false); user.get().setStatus(STATUS_DISABLED);
+            user.get().getData().put(DISABLED_BY_DIRECTORY,true); users.save(user.get()); disabled++;
+        }
+        return disabled;
+    }
+    public int linkedCount(String source) {
+        Integer count=jdbc.queryForObject("SELECT COUNT(*) FROM baobab_user_identity WHERE tenant_id=? AND source=?",Integer.class,TenantContext.requireTenantId(),source);
+        return count==null?0:count;
+    }
+
     @Transactional
     public User upsert(String source, BaobabUserProfile profile) {
         if(source==null || !source.matches("[a-zA-Z0-9][a-zA-Z0-9._-]{0,139}"))
@@ -55,22 +78,32 @@ public class BaobabIdentityUsers {
         var existing=find(source,profile.externalId());
         String email=profile.email().trim().toLowerCase(Locale.ROOT);
         var matches=db.getList(User.class,List.of(new FilterCriterion("email",SqlFilterOperator.EQ,email)));
-        if(matches.stream().anyMatch(other->existing.isEmpty() || !Objects.equals(other.getId(),existing.get().getId())))
+        // An account an administrator added with the same email and no directory link is linked, keeping its roles.
+        Optional<User> unlinked=existing.isPresent()?Optional.empty():matches.stream()
+                .filter(other->Objects.toString(other.getData().get(EXTERNAL_ID),"").isBlank()).findFirst();
+        if(matches.stream().anyMatch(other->!(existing.isPresent() && Objects.equals(other.getId(),existing.get().getId()))
+                && !(unlinked.isPresent() && Objects.equals(other.getId(),unlinked.get().getId()))))
             throw new BaobabAuthenticationException(BaobabAuthenticationException.Reason.IDENTITY_CONFLICT,
                     "This email belongs to a different identity. Link or resolve the account explicitly.");
-        User user=existing.orElseGet(User::new);
+        boolean link=existing.isEmpty();
+        User user=existing.or(()->unlinked).orElseGet(User::new);
+        boolean created=user.getId()==null;
         user.setEmail(email); user.setName(email);
         user.setFirstName(profile.firstName()==null || profile.firstName().isBlank()?email:profile.firstName());
         user.setLastName(profile.lastName()); user.setPhone(profile.phone());
         user.setDisplayName((user.getFirstName()+" "+Objects.toString(user.getLastName(),"")).trim());
-        if(existing.isEmpty() || !profile.enabled()) user.setEnabled(profile.enabled());
-        // Preserve locally locked/invited accounts; remote enabled is not an administrative unlock.
-        if(!profile.enabled()) user.setStatus(STATUS_DISABLED);
-        else if(existing.isEmpty()) user.setStatus(STATUS_ACTIVE);
+        if(!profile.enabled()) {
+            if(!STATUS_DISABLED.equals(user.getStatus()) || created) user.getData().put(DISABLED_BY_DIRECTORY,true);
+            user.setEnabled(false); user.setStatus(STATUS_DISABLED);
+        } else if(created) { user.setEnabled(true); user.setStatus(STATUS_ACTIVE); }
+        else if(Boolean.TRUE.equals(user.getData().get(DISABLED_BY_DIRECTORY))) {
+            // Only the directory's own disabling is undone; an administrator's stays.
+            user.setEnabled(true); user.setStatus(STATUS_ACTIVE); user.getData().remove(DISABLED_BY_DIRECTORY);
+        }
         user.getData().put(IDENTITY_SOURCE,source); user.getData().put(EXTERNAL_ID,profile.externalId());
         user.getData().put(PROVIDER_DATA,profile.additionalData()); user.getData().put(LAST_SYNC_AT,Instant.now().toString());
         users.save(user);
-        if(existing.isEmpty()) try { jdbc.update("INSERT INTO baobab_user_identity(tenant_id,source,external_id,user_id) VALUES (?,?,?,?)",
+        if(link) try { jdbc.update("INSERT INTO baobab_user_identity(tenant_id,source,external_id,user_id) VALUES (?,?,?,?)",
                 TenantContext.requireTenantId(),source,profile.externalId(),user.getId());
         } catch (org.springframework.dao.DuplicateKeyException conflict) {
             throw new BaobabAuthenticationException(BaobabAuthenticationException.Reason.IDENTITY_CONFLICT,"This identity was linked concurrently. Retry the operation.",conflict);

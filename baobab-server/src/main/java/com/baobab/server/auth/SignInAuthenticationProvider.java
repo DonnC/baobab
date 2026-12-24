@@ -69,6 +69,9 @@ public class SignInAuthenticationProvider implements AuthenticationProvider {
             if (refused.getReason() == BaobabAuthenticationException.Reason.INVALID_CREDENTIALS) {
                 throw new BadCredentialsException("Invalid credentials or identity");
             }
+            if (refused.getReason() == BaobabAuthenticationException.Reason.ACCOUNT_BLOCKED) {
+                throw new AuthenticationServiceException(refused.getMessage(), refused);
+            }
             throw new AuthenticationServiceException("Authentication could not be completed", refused);
         } catch (RuntimeException failure) {
             // Not passed on as the cause: upstream messages can contain credentials or response bodies.
