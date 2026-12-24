@@ -88,20 +88,28 @@ public class IdentityLifecycleService implements BaobabIdentityManager {
     public JobResult synchronize(JobContext context) {
         return asSubmitter(context,()->{
             requireSync(); requireSource(context); require(BaobabAuthenticationProvider.Capability.SYNC);
-            int[] count={0}; var seen=new java.util.HashSet<String>();
+            int[] count={0},skipped={0}; var seen=new java.util.HashSet<String>();
             String source=gateway.current().source();
             gateway.current().sync(new BaobabUserQuery(context.tenant(),null,100,null),batch->{
                 if(batch.size()>500) throw new BaobabValidationException("Directory batch exceeds 500 users");
-                for(var profile:batch) { context.checkActive(); apply(profile); seen.add(profile.externalId()); count[0]++; }
+                for(var profile:batch) {
+                    context.checkActive(); seen.add(profile.externalId());
+                    // One person whose email belongs to another or a protected account does not stop everyone else.
+                    try { apply(profile); count[0]++; }
+                    catch(BaobabAuthenticationException conflict) {
+                        if(conflict.getReason()!=BaobabAuthenticationException.Reason.IDENTITY_CONFLICT) throw conflict;
+                        skipped[0]++;
+                    }
+                }
             });
             // Leavers: linked people the directory no longer lists are disabled, never deleted. A sync that finds far
             // fewer people than are linked (a wrong filter, a partial answer) disables nobody and says so.
             int linked=identities.linkedCount(source);
-            if(linked>10 && seen.size()<linked/2)
-                return JobResult.json(Map.of("processed",count[0],SOURCE,source,"disabled",0,
+            if(linked>0 && (seen.isEmpty() || (linked>3 && seen.size()<linked/2)))
+                return JobResult.json(Map.of("processed",count[0],SOURCE,source,"disabled",0,"skipped",skipped[0],
                         "note","The directory listed "+seen.size()+" of "+linked+" linked people, so nobody was disabled. Check the search filter."));
             int disabled=tx.execute(status->identities.disableMissing(source,seen));
-            return JobResult.json(Map.of("processed",count[0],SOURCE,source,"disabled",disabled));
+            return JobResult.json(Map.of("processed",count[0],SOURCE,source,"disabled",disabled,"skipped",skipped[0]));
         });
     }
     /** Every other week, each workspace using a directory brings its users up to date. Skipped where nothing syncs. */

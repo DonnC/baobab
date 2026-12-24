@@ -31,4 +31,21 @@ class LoginRateLimitFilterTest {
         assertThat(response.getContentAsString()).doesNotContain("secret");
         verifyNoInteractions(chain);
     }
+    @Test void guessingFromElsewhereDoesNotLockTheRealPersonOut() {
+        var limits = new LoginRateLimiter(Clock.systemUTC(), 3, 100, 60, null);
+        for (int i = 0; i < 3; i++) assertThat(limits.signIn("default", "admin@example.org", "203.0.113.9").allowed()).isTrue();
+        assertThat(limits.signIn("default", "admin@example.org", "203.0.113.9").allowed()).isFalse();
+        // The real person, from their own address, still gets in.
+        assertThat(limits.signIn("default", "admin@example.org", "192.0.2.5").allowed()).isTrue();
+        // Guessing spread over many addresses still stops, at ten times the limit.
+        int allowed = 0;
+        for (int i = 0; i < 40; i++) if (limits.signIn("default", "admin@example.org", "198.51.100." + i).allowed()) allowed++;
+        assertThat(allowed).isLessThan(30);
+    }
+    @Test void wrongApiSecretsAreLimitedPerClientAndAddress() {
+        var limits = new LoginRateLimiter(Clock.systemUTC(), 3, 100, 60, null);
+        for (int i = 0; i < 3; i++) limits.clientFailure("default", "client-1", "203.0.113.9");
+        assertThat(limits.peekBlocked("client/default/client-1/203.0.113.9")).isTrue();
+        assertThat(limits.peekBlocked("client/default/client-1/192.0.2.5")).isFalse();
+    }
 }

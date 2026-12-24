@@ -91,6 +91,7 @@ public class BaobabSecurityConfiguration {
             HttpSecurity http,
             BaobabSecurityService security,
             ObjectProvider<BaobabTokenAuthenticator> tokenAuthenticators,
+            ObjectProvider<com.baobab.server.auth.LoginRateLimiter> limits,
             BaobabRequestContextFilter requestContext,
             LoginRateLimiter loginRateLimiter,
             PortalRegistry portals,
@@ -119,7 +120,7 @@ public class BaobabSecurityConfiguration {
                 .logout(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)
                 .addFilterBefore(new LoginRateLimitFilter(loginRateLimiter, SIGN_IN_REQUESTS), SecurityContextHolderFilter.class)
-                .addFilterBefore(apiCredentialsFilter(security, tokenAuthenticators, mapper), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(apiCredentialsFilter(security, tokenAuthenticators, mapper, limits.getIfAvailable()), UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(requestContext, AuthorizationFilter.class);
         return http.build();
     }
@@ -149,8 +150,8 @@ public class BaobabSecurityConfiguration {
     }
 
     private static AuthenticationFilter apiCredentialsFilter(BaobabSecurityService security,
-            ObjectProvider<BaobabTokenAuthenticator> tokenAuthenticators, ObjectMapper mapper) {
-        ApiCredentials credentials = new ApiCredentials(security, () -> tokenAuthenticators.orderedStream().toList());
+            ObjectProvider<BaobabTokenAuthenticator> tokenAuthenticators, ObjectMapper mapper, LoginRateLimiter limits) {
+        ApiCredentials credentials = new ApiCredentials(security, () -> tokenAuthenticators.orderedStream().toList(), limits);
         AuthenticationFilter filter = new AuthenticationFilter(credentials, credentials);
         // A token sign-in returned names a session, which Spring Session has found by now.
         filter.setRequestMatcher(request -> BaobabSessionIdResolver.hasCredentials(request)

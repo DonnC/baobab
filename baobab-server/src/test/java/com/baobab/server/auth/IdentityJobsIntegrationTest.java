@@ -48,7 +48,7 @@ class IdentityJobsIntegrationTest {
             assertThat(jobs.find(first).orElseThrow().getStatus()).isEqualTo(JOB_STATUS_QUEUED);
             assertThat(worker.runNext()).isTrue();
             assertThat(jobs.find(first).orElseThrow().getStatus()).isEqualTo(JOB_STATUS_COMPLETED);
-            assertThat(jobs.result(first).orElseThrow().value()).isEqualTo(Map.of("processed",1,"source",provider.source(),"disabled",0));
+            assertThat(jobs.result(first).orElseThrow().value()).isEqualTo(Map.of("processed",1,"source",provider.source(),"disabled",0,"skipped",0));
             var user=users.getDocument("User",provider.email).orElseThrow();
             UUID id=user.getId();
             String second=lifecycle.sync(); worker.runNext();
@@ -91,7 +91,7 @@ class IdentityJobsIntegrationTest {
         TenantContext.runAs(TenantContext.system("default"),()->{
             String email="added-"+UUID.randomUUID()+"@example.org";
             var added=new com.baobab.core.document.User(); added.setEmail(email); added.setName(email); added.setFirstName("Added");
-            UUID role=UUID.fromString(jdbc.queryForObject("SELECT id FROM tabRole WHERE tenant_id='default' AND role_name='Developer'",String.class));
+            UUID role=UUID.fromString(jdbc.queryForObject("SELECT id FROM tabRole WHERE tenant_id='default' AND role_name NOT IN ('System Manager','Developer') ORDER BY role_name LIMIT 1",String.class));
             added.setPrimaryRole(role); added.setEnabled(true); added.setStatus("Active"); users.save(added);
             var linked=identities.upsert("directory",new BaobabUserProfile(UUID.randomUUID().toString(),email,"Directory"));
             assertThat(linked.getId()).isEqualTo(added.getId());
@@ -133,5 +133,42 @@ class IdentityJobsIntegrationTest {
         assertThat(facts).containsKeys("sign_in","directory_sync","background_jobs","errors_last_day","published_workflows","installed_apps");
         assertThat(((Map<?,?>)facts.get("sign_in")).get("identity_source")).isEqualTo("test-directory");
         assertThat(facts.toString().toLowerCase()).doesNotContain("password").doesNotContain("bind-user");
+    }
+    @Test void aDeletedUsersPasswordAndLinkDoNotPassToANewAccount() {
+        TenantContext.runAs(TenantContext.system("default"),()->{
+            String email="gone-"+UUID.randomUUID()+"@example.org";
+            var user=identities.upsert("directory",new BaobabUserProfile(UUID.randomUUID().toString(),email,"Gone"));
+            storePassword(email);
+            users.delete(users.getDocument("User",email).orElseThrow());
+            assertThat(hasPassword(email)).isFalse();
+            assertThat(identities.isLinked(email)).isFalse();
+            var again=new com.baobab.core.document.User(); again.setEmail(email); again.setName(email); again.setFirstName("New"); users.save(again);
+            assertThat(hasPassword(email)).isFalse();
+            assertThat(user.getId()).isNotEqualTo(again.getId());
+        });
+    }
+    @Test void privilegedAccountsAreNeverLinkedByEmailAndLinkedPeopleLoseBaobabPasswords() {
+        TenantContext.runAs(TenantContext.system("default"),()->{
+            assertThatThrownBy(()->identities.upsert("directory",new BaobabUserProfile(UUID.randomUUID().toString(),"admin@baobab.local","Mallory")))
+                    .isInstanceOf(com.baobab.core.exception.BaobabAuthenticationException.class);
+            assertThat(identities.isLinked("admin@baobab.local")).isFalse();
+            String dev="dev-"+UUID.randomUUID()+"@example.org";
+            var developer=new com.baobab.core.document.User(); developer.setEmail(dev); developer.setName(dev); developer.setFirstName("Dev");
+            developer.setPrimaryRole(UUID.fromString(jdbc.queryForObject("SELECT id FROM tabRole WHERE tenant_id='default' AND role_name='Developer'",String.class))); users.save(developer);
+            assertThatThrownBy(()->identities.upsert("directory",new BaobabUserProfile(UUID.randomUUID().toString(),dev,"Dev")))
+                    .isInstanceOf(com.baobab.core.exception.BaobabAuthenticationException.class);
+            String email="plain-"+UUID.randomUUID()+"@example.org";
+            var added=new com.baobab.core.document.User(); added.setEmail(email); added.setName(email); added.setFirstName("Plain"); users.save(added);
+            storePassword(email);
+            identities.upsert("directory",new BaobabUserProfile(UUID.randomUUID().toString(),email,"Plain"));
+            assertThat(hasPassword(email)).isFalse();
+        });
+    }
+    private void storePassword(String email) {
+        jdbc.execute("CREATE TABLE IF NOT EXISTS baobab_auth_credentials (tenant_id VARCHAR(100) NOT NULL, user_name VARCHAR(254) NOT NULL, password_hash VARCHAR(100) NOT NULL, must_change BOOLEAN DEFAULT FALSE NOT NULL, PRIMARY KEY (tenant_id, user_name))");
+        jdbc.update("INSERT INTO baobab_auth_credentials(tenant_id,user_name,password_hash,must_change) VALUES ('default',?,'{noop}x',false)",email);
+    }
+    private boolean hasPassword(String email) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM baobab_auth_credentials WHERE tenant_id='default' AND user_name=?",Integer.class,email)>0;
     }
 }

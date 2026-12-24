@@ -25,6 +25,31 @@ public class LoginRateLimiter {
         return consume("account/" + tenant.length() + ":" + tenant + "/" + username.trim().toLowerCase(Locale.ROOT), accountLimit);
     }
     public Decision address(String address) { return consume("address/" + address, addressLimit); }
+    /**
+     * A sign-in: limited per account from each address, so someone guessing cannot lock the real person out from
+     * elsewhere, and per account overall at ten times that, so guessing spread over many addresses still stops.
+     */
+    public Decision signIn(String tenant, String username, String address) {
+        String account = tenant.length() + ":" + tenant + "/" + username.trim().toLowerCase(Locale.ROOT);
+        Decision near = consume("account-from/" + account + "/" + address, accountLimit);
+        if (!near.allowed()) return near;
+        return consume("account/" + account, accountLimit * 10);
+    }
+    /** A wrong API secret, per client and address. */
+    public Decision clientFailure(String tenant, String clientId, String address) {
+        return consume("client/" + tenant + "/" + clientId + "/" + address, accountLimit);
+    }
+    /** Whether a bucket is already full, without counting this request. */
+    public synchronized boolean peekBlocked(String value) {
+        String key = digest(value);
+        long now = clock.millis();
+        if (database == null) {
+            Bucket bucket = buckets.get(key);
+            return bucket != null && bucket.expiresAt() > now && bucket.attempts() >= accountLimit;
+        }
+        var attempts = database.jdbc.queryForList("SELECT attempts FROM baobab_auth_rate_limits WHERE bucket_hash = ? AND expires_at > ?", Integer.class, key, now);
+        return !attempts.isEmpty() && attempts.getFirst() >= accountLimit;
+    }
     private synchronized Decision consume(String value, int limit) {
         String key = digest(value);
         long now = clock.millis();

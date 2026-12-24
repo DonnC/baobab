@@ -109,7 +109,7 @@ Browsers also get a `baobab_session` cookie: `HttpOnly`, `SameSite=Lax`, `Secure
 
 ## Sessions and limits
 
-Spring Session keeps sessions in the database. Idle timeout `spring.session.timeout` (15m), longest life `baobab.security.sessions.max-lifetime` (12h). Disabling a user ends sessions on their next request; a new password ends the others at once. `baobab.security.login-rate-limit.*` has `account-attempts` (10), `address-attempts` (60) and `window-seconds` (60). Too many attempts return 429 with `Retry-After`. Servers must share the datasource and have synchronized clocks.
+Spring Session keeps sessions in the database. Idle timeout `spring.session.timeout` (15m), longest life `baobab.security.sessions.max-lifetime` (12h). Disabling a user ends sessions on their next request; a new password ends the others at once. `baobab.security.login-rate-limit.*` has `account-attempts` (10), `address-attempts` (60) and `window-seconds` (60). Wrong passwords count per account and address (another address cannot lock the person out), with a cap of ten times `account-attempts` per account across addresses; wrong API secrets count per API key and address. The sign-in path is matched after decoding. Too many attempts return 429 with `Retry-After`. Servers must share the datasource and have synchronized clocks.
 
 ## Other applications signing people in through Baobab
 
@@ -153,6 +153,8 @@ It runs with that user's roles. Give each integration its own user so access can
 ## Roles and permissions
 
 `Role` names a group; `RolePermission` grants. A user has a `primary_role` and may have more in `role_assignments`. Effective permissions are the **union**. Permissions only grant; nothing denies.
+
+User write is not escalation: anyone except a System Manager or Developer gives only roles they hold, and changes, disables, deletes, sets passwords for or issues API credentials to only people whose roles they also hold (`UserService.requireCanManage`). Deleting a User removes their Baobab password, directory link and sessions. Directory linking by email skips the built-in administrator, System Managers and Developers, and removes the Baobab password of anyone it links.
 
 | Action | Module | Document | Allows |
 | --- | --- | --- | --- |

@@ -1,5 +1,7 @@
 package com.baobab.server.auth;
 
+import com.baobab.core.security.BaobabSecurityService;
+
 import static com.baobab.core.security.BaobabUserFields.*;
 
 import com.baobab.core.document.User;
@@ -22,8 +24,31 @@ public class BaobabIdentityUsers {
     private final UserService users;
     private final BaobabDB db;
     private final BResourceRegistry registry;
+    private final org.springframework.beans.factory.ObjectProvider<BaobabSecurityService> security;
     public BaobabIdentityUsers(JdbcTemplate jdbc, UserService users, BaobabDB db, BResourceRegistry registry) {
-        this.jdbc=jdbc; this.users=users; this.db=db; this.registry=registry;
+        this(jdbc,users,db,registry,null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public BaobabIdentityUsers(JdbcTemplate jdbc, UserService users, BaobabDB db, BResourceRegistry registry,
+            org.springframework.beans.factory.ObjectProvider<BaobabSecurityService> security) {
+        this.jdbc=jdbc; this.users=users; this.db=db; this.registry=registry; this.security=security;
+    }
+    /**
+     * Accounts a directory entry is never linked to just because the email matches: the built-in administrator and
+     * anyone holding System Manager or Developer. Otherwise whoever can edit an email address in the directory could
+     * take them over.
+     */
+    private boolean privileged(User user) {
+        if (BaobabSecurityService.ADMIN_EMAIL.equalsIgnoreCase(user.getEmail())) return true;
+        var service=security==null?null:security.getIfAvailable();
+        if (service==null) return false;
+        var roles=service.resolveSnapshot(TenantContext.requireTenantId(),user.getEmail(),false).roles();
+        return roles.contains(BaobabSecurityService.ROLE_SYSTEM_MANAGER) || roles.contains(BaobabSecurityService.ROLE_DEVELOPER);
+    }
+    /** A linked person signs in only through the directory, so a Baobab password they had is removed. */
+    private void forgetLocalPassword(String email) {
+        try { jdbc.update("DELETE FROM baobab_auth_credentials WHERE tenant_id=? AND user_name=?",TenantContext.requireTenantId(),email); }
+        catch(org.springframework.jdbc.BadSqlGrammarException noLocalPasswords) { }
     }
     public Optional<User> find(String source, String externalId) {
         var ids=jdbc.query("SELECT user_id FROM baobab_user_identity WHERE tenant_id=? AND source=? AND external_id=?",
@@ -61,6 +86,7 @@ public class BaobabIdentityUsers {
             if(seen.contains(String.valueOf(row.get("external_id")))) continue;
             var user=db.getList(User.class,List.of(new FilterCriterion("id",SqlFilterOperator.EQ,row.get("user_id")))).stream().findFirst();
             if(user.isEmpty() || STATUS_DISABLED.equals(user.get().getStatus())) continue;
+            if(BaobabSecurityService.ADMIN_EMAIL.equalsIgnoreCase(user.get().getEmail())) continue; // never disabled by a sync
             user.get().setEnabled(false); user.get().setStatus(STATUS_DISABLED);
             user.get().getData().put(DISABLED_BY_DIRECTORY,true); users.save(user.get()); disabled++;
         }
@@ -86,7 +112,7 @@ public class BaobabIdentityUsers {
         var matches=db.getList(User.class,List.of(new FilterCriterion("email",SqlFilterOperator.EQ,email)));
         // An account an administrator added with the same email and no directory link is linked, keeping its roles.
         Optional<User> unlinked=existing.isPresent()?Optional.empty():matches.stream()
-                .filter(other->Objects.toString(other.getData().get(EXTERNAL_ID),"").isBlank()).findFirst();
+                .filter(other->Objects.toString(other.getData().get(EXTERNAL_ID),"").isBlank() && !privileged(other)).findFirst();
         if(matches.stream().anyMatch(other->!(existing.isPresent() && Objects.equals(other.getId(),existing.get().getId()))
                 && !(unlinked.isPresent() && Objects.equals(other.getId(),unlinked.get().getId()))))
             throw new BaobabAuthenticationException(BaobabAuthenticationException.Reason.IDENTITY_CONFLICT,
@@ -109,6 +135,8 @@ public class BaobabIdentityUsers {
         user.getData().put(IDENTITY_SOURCE,source); user.getData().put(EXTERNAL_ID,profile.externalId());
         user.getData().put(PROVIDER_DATA,profile.additionalData()); user.getData().put(LAST_SYNC_AT,Instant.now().toString());
         users.save(user);
+        // Directory people sign in only through the directory: an old Baobab password must not outlive the link.
+        if(!BaobabSecurityService.LOCAL_IDENTITY_SOURCE.equals(source)) forgetLocalPassword(email);
         if(link) try { jdbc.update("INSERT INTO baobab_user_identity(tenant_id,source,external_id,user_id) VALUES (?,?,?,?)",
                 TenantContext.requireTenantId(),source,profile.externalId(),user.getId());
         } catch (org.springframework.dao.DuplicateKeyException conflict) {

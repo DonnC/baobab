@@ -204,6 +204,13 @@ Accounts the directory has not linked that have a Baobab password (the built-in 
 service accounts) still sign in with it when the directory refuses them or cannot be reached, so a directory outage
 or certificate change never locks everyone out. People the directory has linked sign in only through the directory,
 and its refusal of a known account (locked, disabled, expired) is final. LDAP connections are closed after use.
+A first sign-in or sync never links the built-in administrator, a System Manager or a Developer by email, so editing an
+email in the directory cannot take one over; those accounts keep their Baobab password. Linking anyone else removes
+their Baobab password, so it cannot come back if directory sign-in is later switched off. A sync that finds nobody,
+or fewer than half of the people it linked, stops without disabling anyone and records why. While directory sign-in
+is on, people the directory has not linked can still change their Baobab password.
+**Check connection** sends the lookup password only to the directory already in use (same host); checking any other
+address connects without it. Baobab trusts the issuer only if it really signed the directory's certificate.
 
 Directory sync runs in the existing long job queue, reading pages of 100 and committing each user separately.
 It keeps the LDAP connection for the paged scan, with at most one sync queued/running per tenant/source.
@@ -253,6 +260,12 @@ Open **User** for a dedicated list/detail workspace. Filter status/API access, i
 control interactive login independently from API access, and queue supported directory operations. Profile
 and role editing reuse the standard document form, including custom fields and server validation. Both
 standard views remain accessible. Every account is a User; there is no required human/machine classification.
+
+Write permission on User is not a way to more rights. Anyone who is not a System Manager or Developer can give only
+roles they hold themselves, and can change, disable, delete, set the password of, or create API credentials for only
+people whose roles they also hold. A helpdesk role can therefore reset clerks' passwords but not an administrator's,
+and cannot make itself an administrator. Deleting a User also deletes their Baobab password, directory link and
+sessions, so a new account with the same email starts clean.
 
 API credential generation/rotation opens a modal showing only the one-time API secret, with a copy button, and stores only its hash. Both views use the same credential commands. The standard form exposes them through native Vant form buttons. Generate/Rotate/Revoke save immediately after confirmation; they need no additional Save. Other profile edits use the ordinary Save button and must be saved before credential commands run. The optional Client Label describes the access; raw secrets are hidden in the standard User form. Password forms require confirmation. Revocation removes
 that User's credential pair. These actions require User write permission, record scope and applicable field
@@ -354,6 +367,10 @@ page therefore cannot load more code or send what it reads elsewhere. Form scrip
 added to `connect-src` through `baobab.security.desk-content-security-policy`, which replaces the whole policy (an
 empty value turns it off). Portals set their own.
 
+Wrong passwords are counted per account and address: `account-attempts` from one address blocks that address for
+that account, so someone guessing from elsewhere cannot lock the real person out. Guessing spread over many addresses
+stops at ten times that number per account. Wrong API secrets are limited the same way, per API key and address. The
+limits apply to the sign-in path however it is written (encoded letters, doubled slashes or `;` parameters).
 All servers must share the datasource and have synchronized clocks. Too many attempts return 429 with `Retry-After`. Database failures return 503. `X-Forwarded-For` is not trusted until you configure a trusted proxy boundary.
 
 To let people sign in to other applications with their Baobab account, see [Sign in with Baobab](/build/single-sign-on).

@@ -86,7 +86,8 @@ public class DirectoryTrust {
         X509Certificate leaf = chain.getFirst();
         if (fingerprint == null || !fingerprint(leaf).equalsIgnoreCase(fingerprint.trim()))
             throw new BaobabValidationException("The directory now presents a different certificate. Check the connection again.");
-        Optional<X509Certificate> issuer = chain.size() > 1 ? Optional.of(chain.get(1)) : Optional.empty();
+        // Only an issuer that really signed this certificate is trusted.
+        Optional<X509Certificate> issuer = chain.size() > 1 && signs(chain.get(1), leaf) ? Optional.of(chain.get(1)) : Optional.empty();
         if (issuer.isEmpty()) {
             add(leaf);
             issuer = issuerFromDirectory(endpoint, leaf, base, bindUser, bindPassword);
@@ -226,6 +227,16 @@ public class DirectoryTrust {
         } finally {
             if (directory != null) try { directory.close(); } catch (javax.naming.NamingException ignored) { }
         }
+    }
+
+    private static boolean signs(X509Certificate issuer, X509Certificate leaf) {
+        try { leaf.verify(issuer.getPublicKey()); return true; }
+        catch (java.security.GeneralSecurityException notTheIssuer) { return false; }
+    }
+
+    /** The host of an ldaps:// address, or null. */
+    public static String hostOf(String url) {
+        try { return URI.create(url == null ? "" : url.trim()).getHost(); } catch (IllegalArgumentException bad) { return null; }
     }
 
     /** The domain part of a base such as {@code ou=Staff,dc=example,dc=org}: {@code dc=example,dc=org}. */
