@@ -30,6 +30,8 @@ public record BResourceDefinition(
     public BResourceDefinition {
         resourceName = requireText(resourceName, "resource_name");
         resourceLabel = requireText(resourceLabel, "resource_label");
+        // A label left as the code name reads as words: LeaveRequest is shown as "Leave Request".
+        if (resourceLabel.equals(resourceName)) resourceLabel = resourceName.replaceAll("(?<=[a-z0-9])(?=[A-Z])", " ");
         module = requireText(module, "module");
         tableName = requireText(tableName, "table_name");
         autoname = autoname == null ? null : autoname.trim();

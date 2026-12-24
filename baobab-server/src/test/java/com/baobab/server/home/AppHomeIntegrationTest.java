@@ -128,7 +128,7 @@ class AppHomeIntegrationTest {
         String desk = "/api/system/apps/desk/home";
         String page = "{\"blocks\": [{\"fieldname\": \"apps\", \"type\": \"Apps\"}]}";
         as(get(desk), clerk).andExpect(status().isOk()).andExpect(jsonPath("$.level").value("APP"))
-                .andExpect(jsonPath("$.page.blocks[0].type").value("Apps")).andExpect(jsonPath("$.can_design").value(false));
+                .andExpect(jsonPath("$.page.blocks[3].type").value("Apps")).andExpect(jsonPath("$.can_design").value(false));
         // Design rights on one app do not reach the page everyone sees.
         String role = create("Role", "{\"role_name\": \"Designer " + suffix + "\"}", "$.id");
         create("RolePermission", "{\"role\": \"" + role + "\", \"module\": \"testapp\", \"has_access\": true, \"can_design\": true}", "$.id");

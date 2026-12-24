@@ -4,6 +4,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Desk's first page has more than the apps: shortcuts to My approvals, Shared with me and the assistant for everyone, and for administrators counts of active users, published workflows, failed jobs and errors, with recent record changes and exceptions.
+- A document whose label was left as its code name reads as words everywhere (`LeaveRequest` shows as "Leave Request").
 - A home leaves out shortcuts, numbers and lists about documents the person may not read, instead of showing "You do not have access". Lists of record changes name the record that changed, with its document type, who changed it and when, instead of an id.
 - The Desk sidebar is shorter: related screens share a home. **Users** holds roles, permissions and connected apps; **Notifications** holds channels, templates, rules, the email layout, notifications sent and deliveries; **Jobs** holds background jobs, scheduled jobs and app events; **Logs** holds exceptions, record versions and metrics, with error counts. The Access group is gone; Users is under Settings.
 - Saved directory sign-in settings can be applied without a restart: **Apply now** asks for the administrator's password again, counts wrong tries towards the sign-in limit and is recorded as `security.authentication_settings.apply`. `POST /api/authentication/ad-settings/apply` does the same.

@@ -1,5 +1,138 @@
 {
-  "name" : "desk-home",
-  "title" : "Home",
-  "blocks" : [ { "id" : "apps", "fieldname" : "apps", "type" : "Apps" } ]
+  "name": "desk-home",
+  "title": "Home",
+  "blocks": [
+    {
+      "id": "my_approvals",
+      "fieldname": "my_approvals",
+      "type": "Shortcut",
+      "label": "My approvals",
+      "width": "third",
+      "settings": {
+        "open": "address",
+        "target": "/desk/approvals"
+      }
+    },
+    {
+      "id": "shared",
+      "fieldname": "shared",
+      "type": "Shortcut",
+      "label": "Shared with me",
+      "width": "third",
+      "settings": {
+        "open": "address",
+        "target": "/desk/shared"
+      }
+    },
+    {
+      "id": "assistant",
+      "fieldname": "assistant",
+      "type": "Shortcut",
+      "label": "Ask the assistant",
+      "width": "third",
+      "settings": {
+        "open": "address",
+        "target": "/desk/assistant"
+      }
+    },
+    {
+      "id": "apps",
+      "fieldname": "apps",
+      "type": "Apps"
+    },
+    {
+      "id": "active_users",
+      "fieldname": "active_users",
+      "type": "Number",
+      "label": "Active users",
+      "width": "quarter",
+      "settings": {
+        "document": "User",
+        "filters": [
+          {
+            "field": "status",
+            "op": "=",
+            "value": "Active"
+          }
+        ]
+      }
+    },
+    {
+      "id": "workflows",
+      "fieldname": "workflows",
+      "type": "Number",
+      "label": "Published workflows",
+      "width": "quarter",
+      "settings": {
+        "document": "Workflow",
+        "filters": [
+          {
+            "field": "status",
+            "op": "=",
+            "value": "Published"
+          }
+        ]
+      }
+    },
+    {
+      "id": "failed_jobs",
+      "fieldname": "failed_jobs",
+      "type": "Number",
+      "label": "Failed jobs",
+      "width": "quarter",
+      "settings": {
+        "document": "BackgroundJob",
+        "filters": [
+          {
+            "field": "status",
+            "op": "=",
+            "value": "Failed"
+          }
+        ]
+      }
+    },
+    {
+      "id": "errors",
+      "fieldname": "errors",
+      "type": "Number",
+      "label": "Errors",
+      "width": "quarter",
+      "settings": {
+        "document": "ExceptionLog",
+        "filters": [
+          {
+            "field": "level",
+            "op": "=",
+            "value": "ERROR"
+          }
+        ]
+      }
+    },
+    {
+      "id": "recent_changes",
+      "fieldname": "recent_changes",
+      "type": "List",
+      "label": "Recent record changes",
+      "width": "half",
+      "settings": {
+        "document": "Version",
+        "limit": "5",
+        "empty": "No changes recorded yet."
+      }
+    },
+    {
+      "id": "recent_exceptions",
+      "fieldname": "recent_exceptions",
+      "type": "List",
+      "label": "Recent exceptions",
+      "width": "half",
+      "settings": {
+        "document": "ExceptionLog",
+        "show": "source",
+        "badge": "level",
+        "limit": "5",
+        "empty": "No exceptions recorded."
+      }
+    }
+  ]
 }
