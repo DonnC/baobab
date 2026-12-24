@@ -4,6 +4,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- An app's home can be one of its web pages instead of blocks: choose it under **Customize › Shows** (design rights only) or ship `"web_page"` in `home.page.json`. Web pages gain **Opens**: their own window or inside Desk at `/desk/page/<route>`. Page scripts show in developer tools as `baobab-pages/<route>.js`, and the `baobab` helper gains `count` and narrow `list` options (`fields`, `where`, `order_by`). Task ships **Task console** to try it. A private page opened while signed out now asks you to sign in and comes back to it, instead of saying you have no access.
 - A **Build** home gathers document types, a new document type, apps, workflows, client scripts, web pages and files, with counts and recently changed scripts and pages. The sidebar's Build group is now Build, Documents and Apps, and Desk's first page has a Build shortcut for people who build. A shortcut to an address can name a document so only people who may read it see it.
 - Desk's first page no longer lists the apps (they are in the sidebar), so it reads the same whatever is installed: shortcuts to My approvals, Shared with me and the assistant for everyone, and for administrators counts of active users, published workflows, failed jobs and errors, with recent record changes and exceptions.
 - A document whose label was left as its code name reads as words everywhere (`LeaveRequest` shows as "Leave Request").

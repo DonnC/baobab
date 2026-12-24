@@ -156,6 +156,7 @@ A `WebPage` document with a route, HTML, styles and script. Edit in Desk, or shi
   "route_path": "/task/operations-overview",
   "enabled": true,
   "is_public": false,
+  "show_in": "Desk",
   "template": "<section>...</section>",
   "styles": ".x { color: #0f172a }",
   "script": "const tasks = await baobab.list('Task', { limit: 20 });"
@@ -164,12 +165,15 @@ A `WebPage` document with a route, HTML, styles and script. Edit in Desk, or shi
 
 Resolved through `/api/web-pages/resolve?path=...` and, for `is_public` pages, `/api/web-pages/public/resolve?path=...`. Private pages check module access or WebPage read. A public page publishes the shell, not anonymous document access.
 
-The script runs with `baobab`, `host`, `page` and `metadata`, inside an async function.
+`show_in`: `Own page` (default, full window) or `Desk` (inside Desk at `/desk/page/<route>`). A page can be an app's home: `"web_page": "/route"` in `home.page.json`, or **Customize › Shows** in Desk (design rights only).
+
+The script runs with `baobab`, `host`, `page` and `metadata`, inside an async function. It is named `baobab-pages/<route>.js` in the browser's developer tools, so breakpoints and `debugger;` work.
 
 | `baobab` | |
 | --- | --- |
 | `get_doc(type, name)` | Read |
-| `list(type, options)` | `{ limit, offset, filters }`, or `list(type, limit, offset, filters)` |
+| `list(type, options)` | `{ limit, offset, filters }`, or `list(type, limit, offset, filters)`. Narrow: `{ fields, where: [[field, op, value]], order_by, order, limit }` (at most 500) |
+| `count(type, filters, where)` | How many match, without fetching them |
 | `create_doc`, `update_doc`, `delete_doc` | Write |
 | `call_method(type, name, method, args)` | Call a `@BaobabMethod` |
 | `navigate(path)`, `msgprint`, `notify`, `today`, `now`, `context` | Utilities |

@@ -10,12 +10,15 @@ import { RequestContextService } from '../../core/auth/request-context.service';
 import { DOCUMENTS_CHANGED_CATEGORY, RealtimeService } from '../../core/realtime/realtime.service';
 import { DESK_ROUTE } from '../../utils/constants/routes.const';
 import { AppHomeChoices } from './app-home-blocks';
-import { AppHome, AppHomeLevel, AppHomeService, emptyHome, isWebPage } from './app-home.service';
+import { AppHome, AppHomeLevel, AppHomeService, emptyHome, homeWebPage, isWebPage, withWebPage } from './app-home.service';
+import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
+import { BaobabWebPageRuntime } from '../../data-access/models/baobab-api.models';
+import { WebPageHostComponent } from '../web-page/web-page-host.component';
 
 /** An app's home: shows the nearest copy, keeps its numbers current, and lets people arrange their own. */
 @Component({
   selector: 'app-home-page',
-  imports: [VfPage, VfPageBuilder],
+  imports: [VfPage, VfPageBuilder, WebPageHostComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app-home.component.html',
   // The builder's buttons stand beside Desk's, so they share a height.
@@ -32,12 +35,22 @@ export class AppHomeComponent {
   private readonly context = inject(RequestContextService);
   protected readonly choices = inject(AppHomeChoices);
   private readonly page = viewChild(VfPage);
+  private readonly http = inject(BaobabHttpService);
 
   /** A home that cannot load leaves the documents below it in place. */
   protected readonly home = resource<AppHome | null, string | undefined>({
     params: () => this.appId() || undefined, loader: ({ params }) => this.homes.home(params).catch(() => null)
   });
   protected readonly draft = signal<VfPageDefinition | null>(null);
+  /** The web page a home shows in place of its blocks, by its address; '' for blocks. */
+  protected readonly webPage = computed(() => homeWebPage(this.home.value()?.page));
+  protected readonly draftWebPage = signal('');
+  /** The app's web pages, offered when a designer chooses what the home shows. */
+  protected readonly appPages = signal<{ title: string; route_path: string }[]>([]);
+  /** The page itself, fetched as the person, with the same access check as opening it. */
+  protected readonly webPageRuntime = resource<BaobabWebPageRuntime, string | undefined>({
+    params: () => this.webPage() || undefined, loader: ({ params }) => firstValueFrom(this.http.resolveWebPage(params))
+  });
   protected readonly audience = signal<AppHomeLevel>('USER');
   protected readonly saving = signal(false);
   protected readonly dataSource = this.homes.dataSource;
@@ -45,7 +58,7 @@ export class AppHomeComponent {
   /** False keeps the page off screen while something else is shown in its place. */
   readonly shown = input(true);
   readonly settled = computed(() => !this.home.isLoading() && this.home.value() !== undefined);
-  readonly filled = computed(() => Boolean(this.home.value()?.page?.blocks?.length));
+  readonly filled = computed(() => Boolean(this.home.value()?.page?.blocks?.length || this.webPage()));
   readonly editing = computed(() => this.draft() !== null);
   readonly ready = computed(() => Boolean(this.home.value()));
 
@@ -58,10 +71,14 @@ export class AppHomeComponent {
   customize(): void {
     this.audience.set('USER');
     this.draft.set(this.home.value()?.page ?? emptyHome(this.appId()));
+    this.draftWebPage.set(this.webPage());
+    if (this.home.value()?.can_design) {
+      firstValueFrom(this.http.getAppPages(this.appId())).then(pages => this.appPages.set(pages.web_pages), () => this.appPages.set([]));
+    }
   }
 
   protected save(): Promise<void> {
-    return this.change(this.homes.save(this.appId(), this.draft()!, this.audience()));
+    return this.change(this.homes.save(this.appId(), withWebPage(this.draft()!, this.draftWebPage()), this.audience()));
   }
 
   /** Saving an unchanged copy says the newer version below it was seen. */
@@ -94,6 +111,10 @@ export class AppHomeComponent {
     if (!this.inDesk(target) && !page) return;
     event.preventDefault();
     void this.router.navigateByUrl(target);
+  }
+
+  protected hasAppPage(address: string): boolean {
+    return this.appPages().some(page => page.route_path === address);
   }
 
   private inDesk(target: string): boolean {

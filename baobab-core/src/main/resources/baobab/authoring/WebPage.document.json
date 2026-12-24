@@ -89,6 +89,15 @@
               "label": "Public",
               "default": false,
               "in_list_view": true
+            },
+            {
+              "id": "web-page-show-in",
+              "fieldname": "show_in",
+              "fieldtype": "Select",
+              "label": "Opens",
+              "options": "Own page\nDesk",
+              "default": "Own page",
+              "description": "Own page fills the window, with a small header. Desk shows it inside Desk, with the sidebar and top bar, at /desk/page followed by its address."
             }
           ]
         }

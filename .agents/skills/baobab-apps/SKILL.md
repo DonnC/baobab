@@ -168,7 +168,7 @@ Apps share a JVM, database connections and host resources. Many apps are fine at
 
 ## App Home
 
-`baobab/home.page.json` is the page an app opens on in Desk: `{ "name", "title", "blocks": [...], "client_script" }`. Blocks: `Shortcut`, `Number`, `List`, `Links`, `Text`, `Spacer`, `Html`, `Apps`. Arrange it in Desk with **Customize** and save it **In the app's files**, or write it. Full settings: docs/build/app-home.mdx.
+`baobab/home.page.json` is the page an app opens on in Desk: `{ "name", "title", "blocks": [...], "client_script", "web_page" }`. `web_page` (a web page route) shows that page in place of the blocks, inside Desk; the blocks come back when it is cleared. Blocks: `Shortcut`, `Number`, `List`, `Links`, `Text`, `Spacer`, `Html`, `Apps`. Arrange it in Desk with **Customize** and save it **In the app's files**, or write it. Full settings: docs/build/app-home.mdx.
 
 ```json
 { "fieldname": "late", "type": "Number", "label": "Overdue", "width": "quarter",

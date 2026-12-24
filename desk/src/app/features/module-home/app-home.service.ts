@@ -13,6 +13,18 @@ import { ListFilter, encodeFilters } from '../../utils/helpers/list-filter.helpe
 /** Whose copy of a home it is: the app's own, everyone's in the workspace, or the person's. */
 export type AppHomeLevel = 'APP' | 'SITE' | 'USER';
 
+/** The address of the web page a home shows in place of its blocks, or '' when it shows blocks. */
+export function homeWebPage(page: VfPageDefinition | null | undefined): string {
+  const value = (page as { web_page?: unknown } | null | undefined)?.web_page;
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/** The home with this web page in place of its blocks, or showing its blocks when the address is empty. */
+export function withWebPage(page: VfPageDefinition, address: string): VfPageDefinition {
+  const { web_page: _dropped, ...rest } = page as VfPageDefinition & { web_page?: string };
+  return (address.trim() ? { ...rest, web_page: address.trim() } : rest) as VfPageDefinition;
+}
+
 export interface AppHome {
   app_id: string;
   level: AppHomeLevel | null;

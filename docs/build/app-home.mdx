@@ -81,6 +81,20 @@ frm.on('refresh', async () => {
 
 With `refresh_every`, the block also gets a `rate_refresh` event on each refresh.
 
+## A web page as the home
+
+When blocks are not enough, an app's home can be one of its [web pages](/build/web-pages) instead: your own HTML, styles and script, shown in the same place as the blocks, under the app's name, with Desk's sidebar and top bar around it.
+
+- **Choose it in Desk.** Open the app, choose **Customize**, and set **Shows** to the web page instead of blocks. Only people with design rights on the app see this choice, because the page runs code. Save it for yourself, for everyone, or in the app's files.
+- **Ship it with the app.** Add `"web_page": "/task/console"` to `home.page.json`. Keep the blocks in the file too: they show again whenever someone sets **Shows** back to blocks.
+- **Who sees it.** The page is fetched as the person, with the same check as opening it on its own. If it is turned off, removed or not open to them, the home says so and points to Customize.
+
+```json
+{ "name": "task-home", "title": "Task", "web_page": "/task/console", "blocks": [ ... ] }
+```
+
+The Task app ships a page like this, **Task console** at `/task/console`, while its home stays on blocks. Choose it under **Shows** to try it. Write the page as the [web pages](/build/web-pages) page explains.
+
 ## Numbers that stay current
 
 When records are saved or deleted, the server tells open pages which document type changed, and nothing else. The page then asks again for the blocks that use that type, with the person's own permissions. Many changes at once lead to one refresh, and hidden tabs wait until they are seen.

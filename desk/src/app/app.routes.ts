@@ -79,6 +79,12 @@ export const routes: Routes = [
       { path: `${APP_ROUTE}/BackgroundJob/:name`, loadComponent: () => import('./features/background-jobs/background-jobs.component').then(m => m.BackgroundJobsComponent) },
       { path: `${APP_ROUTE}/:documentType`, data: { preload: true }, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
       { path: `${APP_ROUTE}/:documentType/:name`, data: { preload: true }, loadChildren: () => import('./features/document-view/document.routes').then(m => m.DOCUMENT_ROUTES) },
+      // A web page set to show in Desk: /desk/page/<its route>.
+      {
+        matcher: url => url.length > 1 && url[0]?.path === 'page' ? { consumed: url } : null,
+        data: { embedded: true },
+        loadComponent: () => import('./features/web-page/web-page-runtime.component').then(m => m.WebPageRuntimeComponent)
+      },
       // A mistyped Desk address stays in Desk, signed in, rather than looking like a sign-out.
       { path: '**', redirectTo: DEV_ROUTE }
     ]

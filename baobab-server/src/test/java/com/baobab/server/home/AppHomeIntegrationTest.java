@@ -112,6 +112,13 @@ class AppHomeIntegrationTest {
                 .andExpect(status().isOk());
         put(clerk, "{\"blocks\": [{\"fieldname\": \"x\", \"type\": \"Text\"}, {\"fieldname\": \"x\", \"type\": \"Text\"}]}").andExpect(status().isBadRequest());
 
+        // A web page in place of the blocks runs code too: only a designer chooses one, and it is named by its address.
+        put(clerk, "{\"web_page\": \"/task/console\", \"blocks\": []}").andExpect(status().isForbidden());
+        put(ADMIN, "{\"web_page\": \"javascript:alert(1)\", \"blocks\": []}").andExpect(status().isBadRequest());
+        put(ADMIN, "{\"web_page\": \"/task/console\", \"blocks\": []}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.web_page").value("/task/console"));
+        put(ADMIN, "{\"web_page\": \"\", \"blocks\": []}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.web_page").doesNotExist());
         put(ADMIN, "{\"client_script\": \"frm.set_intro('New')\", \"blocks\": [" + SHIPPED_NOTE.replace("Shipped", "New") + "]}").andExpect(status().isOk());
         as(delete(HOME), ADMIN).andExpect(status().isOk());
 

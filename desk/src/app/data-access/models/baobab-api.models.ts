@@ -262,6 +262,8 @@ export interface BaobabWebPageRuntime {
   route_path: string;
   enabled: boolean;
   is_public: boolean;
+  /** "Desk" shows the page inside Desk with its sidebar and top bar; otherwise it fills the window. */
+  show_in?: 'Own page' | 'Desk' | null;
   template?: string | null;
   script?: string | null;
   styles?: string | null;

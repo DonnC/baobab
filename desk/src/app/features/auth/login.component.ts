@@ -42,7 +42,9 @@ export class LoginComponent {
     try {
       await this.auth.login(email.trim(), password, tenant.trim());
       const requested = this.route.snapshot.queryParamMap.get('returnUrl');
-      const destination = requested?.startsWith('/desk') && !requested.startsWith('//') ? requested : `/${DESK_ROUTE}/${DEV_ROUTE}`;
+      // Any address on this site, such as a web page outside Desk; never another site.
+      const destination = requested?.startsWith('/') && !requested.startsWith('//') && !requested.startsWith('/\\') && !requested.startsWith('/login')
+        ? requested : `/${DESK_ROUTE}/${DEV_ROUTE}`;
       if (this.auth.passwordChangeRequired()) {
         await this.router.navigate(['/change-password'], { queryParams: { returnUrl: destination } });
         return undefined;
