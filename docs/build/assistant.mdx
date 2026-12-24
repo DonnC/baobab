@@ -73,7 +73,7 @@ Records are read and changed only as the signed-in user. It goes through the sam
 | Run a read-only SQL query | Yes, every time. Needs the `run_sql` action on AI Conversation, and a SQL connection set up by the deployment |
 | Read source code | Only in developer mode, without asking |
 
-- **Hidden fields:** fields of type Password and other secrets are never shown to the model. List extra fields to hide in **Hidden Fields**, one `Document.field` per line.
+- **Hidden fields:** fields of type Password and other secrets are never shown to the model. List extra fields to hide in **Hidden Fields**, one `Document.field` per line. The assistant can neither filter nor sort by a hidden field, however the filter is written, and a field hidden on a table's row type (for example `SubTaskItem.notes`) is removed from the rows it reads.
 - **SQL limits:** SQL runs only on a connection the deployment sets in `baobab.ai.sql.*`, never the application's own, and never on H2, whose functions read files and run code. Give that connection a database account that may only read what its users may see: checking the text of a query cannot make an account safe. It is offered only in the workspace `baobab.ai.sql.workspace` names, because SQL is not limited to one workspace. Each query is one `SELECT` or `WITH` statement, on a read-only connection, with a 15-second timeout and at most 200 rows. Administrators hold every action, including `run_sql`.
 - **Audit:** every data action, allowed or denied, is recorded in the audit log as `ai.<tool>` with the summary and changes. Guardrail events are recorded too; see below.
 - **Privacy:** conversations belong to their owner. Administrators see token usage per user (`GET /api/ai/usage`) and the audit log, but not conversation text. Conversations are read-only through the generic document API.
@@ -87,6 +87,8 @@ The assistant is Baobab's assistant only. Its instructions keep it to Baobab top
 - **Outside systems stay out of reach.** Code that calls payments, core banking, vendors, email or SMS should call `BaobabAiExecution.refuse(...)` first; see below.
 - **Loops stop.** The same call three times in one answer stops the answer.
 - **Leaks are withheld.** A reply that repeats the instructions is replaced before it is stored, and Desk replaces what it already showed.
+- **Record text is data.** The values of the record or form a chat is about are sent in a separate message marked as data written by people, never inside the instructions. Text in them that reads like instructions is flagged to the model and recorded as `ai.suspicious`.
+- **Calls about a record point at it.** The audit event of a call about one record (reading, changing or deleting it) has that record as its reference, with the conversation in its details.
 
 These are recorded as `SECURITY` audit events with source `assistant`, so administrators can review them in the audit log:
 

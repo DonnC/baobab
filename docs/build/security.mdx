@@ -553,6 +553,8 @@ Nowhere else does the value leave the server:
 
 Baobab manages the key. On first start the server creates `.baobab/keys/site.key` in the site folder, readable by its owner only, and uses it from then on. Backups and snapshots include the key folder, and a restore puts it back, so restored data can always be read. Protect backups as you protect the database itself.
 
+A backup holds the database and the site key together, unencrypted, so whoever has a backup can open every Secret value in it. Store backups as you store the key: on encrypted storage that only operators can read, never next to the server's data. Restoring runs the backup's database script, so restore only backups you made. Backups, their staging files, the embedded database and the log folder are created readable by the server's account only.
+
 Keys are never deleted. When a restore brings data written with another key, that key becomes `site.key` and the one it replaces stays in the folder, so every value written with either key still opens.
 
 Baobab records the id of every key that has encrypted a stored value. A server that does not have one of them refuses to start, rather than fail on the first Secret value it reads. It never creates a key for a database that already uses one: give every server of a site the same key folder, or set `BAOBAB_SECRET_KEY` (base64 of 32 bytes) to manage the key yourself. A key from `BAOBAB_SECRET_KEY` is not written to backups. `baobab.security.secret-key-dir` moves the folder.
@@ -571,7 +573,7 @@ A notification channel's or the assistant's stored password or key is sent only 
 
 Uploaded files never run on Baobab's address. Images (PNG, JPEG, GIF, WebP, BMP, AVIF, icons), PDFs, plain text, CSV, audio and video open in the browser; everything else, including HTML, SVG, XML and scripts, is always downloaded. Every file response carries `X-Content-Type-Options: nosniff` and a policy that allows no scripts (`sandbox` for all but PDFs).
 
-A private file can be read by whoever may read the record it is attached to, within their record scope or because it is shared with them. A file uploaded for a record that has not been saved yet can be read only by the person who uploaded it. Other requests answer 404, so a guessed file id reveals nothing, and files are only ever looked up in the caller's tenant. Uploading needs permission to create or edit the document type the file is for; attaching to a saved record needs permission to edit that record, or to have created it, within your record scope. When a new record is saved, only the uploads its form made (still drafts, uploaded by the person saving) join it; naming another record's id never moves that record's files. Public files (`isPrivate=false`) are served to anyone at their shareable link.
+The File list shows a file only to its uploader, to anyone for a public file, and to people who can read the type of record it is attached to: a grant on File alone no longer lists every private file's name. A private file can be read by whoever may read the record it is attached to, within their record scope or because it is shared with them. A file uploaded for a record that has not been saved yet can be read only by the person who uploaded it. Other requests answer 404, so a guessed file id reveals nothing, and files are only ever looked up in the caller's tenant. Uploading needs permission to create or edit the document type the file is for; attaching to a saved record needs permission to edit that record, or to have created it, within your record scope. When a new record is saved, only the uploads its form made (still drafts, uploaded by the person saving) join it; naming another record's id never moves that record's files. Public files (`isPrivate=false`) are served to anyone at their shareable link.
 
 ### Share one file
 
@@ -638,4 +640,6 @@ Document Activity requires source/Version access. With unknown or value-dependen
 
 Roles and document permissions do not express record ownership or approval eligibility. Enforce those in your app's services, or with a field policy for what a user may see and change inside a record.
 
-A tenant header selects context; it never grants access to another tenant. Review [capabilities and limitations](/reference/status) before a regulated deployment.
+A tenant header selects context; it never grants access to another tenant.
+
+The development sign-in headers (`baobab.security.development-actor-auth-enabled`) let a caller act as anyone, and the H2 console runs any SQL. The server refuses to start with either on unless it listens on this machine only (`server.address=127.0.0.1`), so one stray setting cannot open them on a real server. Review [capabilities and limitations](/reference/status) before a regulated deployment.

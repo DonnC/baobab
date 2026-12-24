@@ -77,12 +77,41 @@ public class AiRecords {
     Map<String, Object> view(String documentType, Map<String, Object> raw, Set<String> hidden) {
         Map<String, Object> formatted = formatter.format(documentType, new LinkedHashMap<>(raw));
         Map<String, Object> view = new LinkedHashMap<>();
+        Map<String, String> tables = new HashMap<>();
+        BResourceDefinition definition = registry.find(documentType).orElse(null);
+        if (definition != null) {
+            for (BFieldDefinition field : definition.fields()) {
+                if (field.fieldtype() == BFieldType.TABLE && field.options() != null && !field.options().isBlank()) {
+                    tables.put(field.fieldname(), field.options().trim());
+                }
+            }
+        }
         formatted.forEach((key, value) -> {
             if (hidden.contains(key) || key.startsWith("_") || key.equals("id") || key.equals("tenant_id")) return;
             if (value == null || "".equals(value)) return;
-            view.put(key, shorten(value));
+            String childType = tables.get(key);
+            view.put(key, childType != null && value instanceof List<?> rows ? childRows(childType, rows) : shorten(value));
         });
         return view;
+    }
+
+    /** Table rows with the child type's own hidden fields removed, so a hidden column never reaches the model. */
+    private Object childRows(String childType, List<?> rows) {
+        Set<String> hidden = registry.find(childType).isPresent() ? hidden(childType) : Set.of();
+        List<Object> kept = new ArrayList<>();
+        for (Object row : rows) {
+            if (!(row instanceof Map<?, ?> map)) continue;
+            Map<String, Object> clean = new LinkedHashMap<>();
+            map.forEach((key, value) -> {
+                String name = String.valueOf(key);
+                if (hidden.contains(name) || name.startsWith("_") || name.equals("id") || name.equals("tenant_id")
+                        || name.equals("parent") || name.equals("parent_id")) return;
+                if (value == null || "".equals(value)) return;
+                clean.put(name, value);
+            });
+            kept.add(clean);
+        }
+        return shorten(kept);
     }
 
     /** Fields the model may filter, set and read for {@code documentType}, by name. */
