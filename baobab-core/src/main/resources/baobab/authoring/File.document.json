@@ -72,6 +72,16 @@
               "mandatory": true,
               "indexed": true,
               "in_list_view": true
+            },
+            {
+              "id": "file-attachment-draft-id",
+              "fieldname": "attachment_draft_id",
+              "fieldtype": "Data",
+              "label": "Unsaved Form",
+              "description": "Set while the file belongs to a form that has not been saved yet.",
+              "hidden": true,
+              "read_only": true,
+              "indexed": true
             }
           ]
         }

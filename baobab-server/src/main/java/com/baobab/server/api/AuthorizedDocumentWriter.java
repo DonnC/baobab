@@ -114,6 +114,22 @@ public class AuthorizedDocumentWriter {
         return registry.find(type).map(com.baobab.core.metadata.BResourceDefinition::single).orElse(false);
     }
 
+    /** The longest text any one field may hold, in characters; files belong in attachments. */
+    static final int MAX_TEXT = 1_000_000;
+
+    private static void requireTextWithinLimit(String type, Map<String, Object> input) {
+        input.forEach((field, value) -> {
+            if (value instanceof CharSequence text && text.length() > MAX_TEXT)
+                throw new BaobabValidationException(field + " is longer than " + MAX_TEXT + " characters. Attach a file instead.");
+            if (value instanceof java.util.Collection<?> rows) rows.forEach(row -> {
+                if (row instanceof Map<?, ?> cells) cells.forEach((cell, inner) -> {
+                    if (inner instanceof CharSequence text && text.length() > MAX_TEXT)
+                        throw new BaobabValidationException(field + "." + cell + " is longer than " + MAX_TEXT + " characters. Attach a file instead.");
+                });
+            });
+        });
+    }
+
     public BaobabDocument write(String type, String key, Map<String, Object> input, String draftId) {
         require(type, key == null ? "CREATE" : "WRITE");
         return transactions.execute(status -> {
@@ -141,6 +157,7 @@ public class AuthorizedDocumentWriter {
                 requireClientScriptEditable(input.get(com.baobab.core.utils.BaobabConstants.ClientScriptFields.DOCUMENT_TYPE));
             }
             var accepted = new LinkedHashMap<>(input);
+            requireTextWithinLimit(type, accepted);
             accepted.keySet().removeAll(OWNED);
             accepted.keySet().removeAll(policies.protectedFields(type));
             if (key != null || single) { accepted.remove("id"); accepted.remove("name"); }

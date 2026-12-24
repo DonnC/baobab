@@ -64,6 +64,7 @@ class RecordSharingIntegrationTest {
     @Autowired protected MockMvc mvc;
     @Autowired protected JdbcTemplate jdbc;
     @Autowired protected BaobabDB db;
+    @Autowired com.baobab.server.files.UploadCleanup cleanup;
 
     private String suffix;
 
@@ -399,6 +400,37 @@ class RecordSharingIntegrationTest {
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.fileId");
         as(get("/api/core/files/" + image + "/content"), ADMIN)
                 .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("inline")));
+    }
+
+    @Test
+    void whatPeopleSendInIsBounded() throws Exception {
+        String worker = user("worker", role("Worker", "Task", "\"has_read\": true, \"has_create\": true, \"has_write\": true"));
+        Task task = task("Bounded");
+        // Signing in accepts only a small body.
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("{\"username\": \"" + "x".repeat(70_000) + "\"}"))
+                .andExpect(status().is(413));
+        // No single text value over a million characters.
+        as(put("/api/document/Task/" + task.name).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"description\": \"" + "y".repeat(1_000_001) + "\"}"), ADMIN).andExpect(status().isBadRequest());
+        // Publishing a file needs its own right.
+        String own = JsonPath.read(as(post("/api/document/Task").contentType(MediaType.APPLICATION_JSON).content("{\"subject\": \"Mine " + suffix + "\"}"), worker)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        as(multipart("/api/core/files/upload").file("file", "x".getBytes()).param("documentType", "Task").param("documentId", own)
+                .param("isPrivate", "false"), worker).andExpect(status().isForbidden());
+        // Bad folders and stores are plain refusals.
+        as(multipart("/api/core/files/upload").file("file", "x".getBytes()).param("documentType", "Task").param("documentId", own)
+                .param("folderPath", "../../etc"), worker).andExpect(status().isBadRequest());
+        as(multipart("/api/core/files/upload").file("file", "x".getBytes()).param("documentType", "Task").param("documentId", own)
+                .param("storageProvider", "nowhere"), worker).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void uploadsOfFormsNeverSavedAreRemoved() throws Exception {
+        String draft = UUID.randomUUID().toString();
+        String file = JsonPath.read(as(multipart("/api/core/files/upload").file("file", "x".getBytes()).param("documentType", "Task")
+                .param("attachmentDraftId", draft), ADMIN).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.fileId");
+        assertThat(cleanup.removeDraftFiles(java.time.LocalDateTime.now().plusMinutes(1))).isGreaterThanOrEqualTo(1);
+        as(get("/api/core/files/" + file + "/content"), ADMIN).andExpect(status().isNotFound());
     }
 
     private String roleOf(String email) {

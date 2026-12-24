@@ -175,7 +175,7 @@ class AiAssistantIntegrationTest {
         Sent first = fake.requests.get(0);
         assertThat(first.instructions()).contains("You are the assistant inside Baobab Desk").contains("# Knowledge index");
         assertThat(first.tools()).contains("search_knowledge", "search_records", "update_record")
-                .contains("run_sql_query") // administrators hold every action, run_sql included
+                .doesNotContain("run_sql_query") // never on H2, and only with a connection the deployment gives it
                 .doesNotContain("propose_field_values");
         assertThat(first.turnContext()).contains("Workspace: default");
         assertThat(results(fake.requests.get(1))).singleElement().satisfies(r -> assertThat(r.error()).isFalse());

@@ -66,6 +66,9 @@ public class BaobabFileController {
             @RequestParam(value = BaobabConstants.FileStorage.FORM_FIELD_FOLDER_PATH, required = false) String folderPath,
             @RequestParam(value = BaobabConstants.FileStorage.FORM_FIELD_STORAGE_PROVIDER, required = false) String storageProvider) {
         String recordId = requireAttachable(documentType, documentId, attachmentDraftId);
+        // A public file is served to anyone on this site's address, so publishing is its own right.
+        if (!isPrivate && !security.hasDocumentPermission(BaobabConstants.Resources.FILE, com.baobab.core.service.FileService.PUBLISH))
+            throw new BaobabPermissionDeniedException("Not permitted to publish files. Upload it as private, or ask for the File publish right.");
         BaobabStoredMediaResponse response = fileService.upload(
                 new BaobabFileUploadCommand(documentType, recordId, attachmentDraftId, isPrivate, folderPath, storageProvider),
                 file);

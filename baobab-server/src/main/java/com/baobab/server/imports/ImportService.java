@@ -23,6 +23,7 @@ import java.util.function.Supplier;
 @Service
 public class ImportService {
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ImportService.class);
+    static final int MAX_UNSTARTED = 10;
     private static final Set<String> SYSTEM = Set.of("id","name","tenant_id","owner","created_by","created_at","modified_by","modified_at","docstatus","version","parent_id","parenttype","parentfield","idx");
     private static final Set<String> ACTIVE = Set.of("Uploaded","Checking","Running");
     private final ImportStore store;
@@ -112,6 +113,10 @@ public class ImportService {
         // Provider identities without persisted membership cannot be safely reauthorized by the worker.
         var identity=security.resolveFreshSnapshot(execution.tenantId(),execution.userId());
         if (!BaobabSecurityService.isActiveUser(identity)) throw bad("Background imports require an active persisted user membership");
+        // One person keeps at most a few imports that have not started; unstarted ones are removed after a week.
+        Integer waiting=store.jdbc.queryForObject("SELECT COUNT(*) FROM baobab_import_run WHERE tenant_id=? AND actor=? AND state IN ('Uploaded','Draft','Ready')",
+                Integer.class,execution.tenantId(),execution.userId());
+        if (waiting!=null && waiting>=MAX_UNSTARTED) throw bad("You have "+MAX_UNSTARTED+" imports that have not started. Start or cancel one first.");
         String id=UUID.randomUUID().toString();
         var media=files.uploadPrivateSource(file);
         store.jdbc.update("INSERT INTO baobab_import_run (id,tenant_id,actor,document_type,mode,state,file_id,file_name,sheet,delimiter,headers_json,mapping_json,clear_json,total,created_at) VALUES (?,?,?,?,?,'Uploaded',?,?,?,?,?,'{}','[]',0,?)",

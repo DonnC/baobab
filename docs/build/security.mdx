@@ -563,6 +563,12 @@ When a field becomes a Secret field, the next start encrypts its existing plain 
 
 ## Files
 
+Making a file public (`isPrivate=false`) needs the `publish` action on File, which no role has by default; others upload private files. A person keeps at most `baobab.files.max-unsaved-uploads` (100) files on forms not yet saved and 10 imports that have not started; a daily job removes unsaved uploads after `baobab.files.draft-retention-hours` (24) and unstarted imports after `baobab.imports.unstarted-retention-days` (7). File names are up to 200 characters; folders use letters, digits, spaces, `_`, `-`, `.` and `/`.
+
+Request bodies are capped before anything reads them: `baobab.security.max-sign-in-request-bytes` (64 KB) for sign-in and other requests that need no account, `baobab.security.max-request-bytes` (10 MB) for the rest; uploads keep their own limit. Larger requests answer 413. One text value holds at most a million characters.
+
+A notification channel's or the assistant's stored password or key is sent only where it was entered for: changing the host, port, URL or security of a channel, or the assistant's provider or base URL, needs the secret entered again.
+
 Uploaded files never run on Baobab's address. Images (PNG, JPEG, GIF, WebP, BMP, AVIF, icons), PDFs, plain text, CSV, audio and video open in the browser; everything else, including HTML, SVG, XML and scripts, is always downloaded. Every file response carries `X-Content-Type-Options: nosniff` and a policy that allows no scripts (`sandbox` for all but PDFs).
 
 A private file can be read by whoever may read the record it is attached to, within their record scope or because it is shared with them. A file uploaded for a record that has not been saved yet can be read only by the person who uploaded it. Other requests answer 404, so a guessed file id reveals nothing, and files are only ever looked up in the caller's tenant. Uploading needs permission to create or edit the document type the file is for; attaching to a saved record needs permission to edit that record, or to have created it, within your record scope. When a new record is saved, only the uploads its form made (still drafts, uploaded by the person saving) join it; naming another record's id never moves that record's files. Public files (`isPrivate=false`) are served to anyone at their shareable link.

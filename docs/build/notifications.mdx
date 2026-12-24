@@ -203,7 +203,7 @@ Use **Send test** on a saved channel, or `POST /api/notifications/channels/{name
 
 A webhook channel POSTs JSON with `delivery_id`, `notification`, `event`, `subject`, `body`, `text`, `link`, `document`, `priority`, `workspace`, `data` and `sent_at`. Headers carry `X-Baobab-Delivery`, `X-Baobab-Event` and, when the channel has a secret, `X-Baobab-Signature: sha256=<HMAC-SHA256 of the body>`. Use the delivery id to ignore repeats.
 
-Webhooks and HTTP gateways to private, loopback and link-local addresses are refused, and redirects are not followed. The call goes to the exact address that was checked; behind an HTTP proxy, Baobab checks the address first and the proxy makes its own lookup. At most 1 MB of an answer is read, and a call is given up after twice `baobab.notifications.http.timeout-seconds` (10 by default) and tried again later. Set `baobab.notifications.http.allow-private-addresses=true` only for trusted internal targets.
+Webhooks, HTTP gateways and SMTP servers at private, loopback and link-local addresses are refused, and redirects are not followed. The call goes to the exact address that was checked; behind an HTTP proxy, Baobab checks the address first and the proxy makes its own lookup. At most 1 MB of an answer is read, and a call is given up after twice `baobab.notifications.http.timeout-seconds` (10 by default) and tried again later. Set `baobab.notifications.http.allow-private-addresses=true` only for trusted internal targets.
 
 ### HTTP gateways
 
