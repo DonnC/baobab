@@ -200,7 +200,10 @@ configured provider; there is no per-user sign-in method. A first directory sign
 administrator already added a user with the same email and no directory link, that user is linked instead and keeps
 their roles. An email linked to another directory identity causes a conflict. Local roles remain local. Adding a
 user in Baobab never creates them in the directory: the AD provider only reads it.
-A directory failure never falls through to a local password. LDAP connections are closed after use.
+Accounts the directory has not linked that have a Baobab password (the built-in administrator, developers,
+service accounts) still sign in with it when the directory refuses them or cannot be reached, so a directory outage
+or certificate change never locks everyone out. People the directory has linked sign in only through the directory,
+and its refusal of a known account (locked, disabled, expired) is final. LDAP connections are closed after use.
 
 Directory sync runs in the existing long job queue, reading pages of 100 and committing each user separately.
 It keeps the LDAP connection for the paged scan, with at most one sync queued/running per tenant/source.

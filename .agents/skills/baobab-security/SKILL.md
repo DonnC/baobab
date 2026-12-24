@@ -339,7 +339,8 @@ Generic client writes cannot forge identity bindings. Shared User auth keys/stat
 
 Native AD: opt-in baobab.security.authentication.ad.enabled, ldaps URL (name or IP), base/search-base, read-only
 bind-user/bind-password, source, tenant, optional certificate-name. Search then bind exact matched DN; objectGUID
-identity, no directory writes, no local fallback, no per-user sign-in method. First sign-in always enrols.
+identity, no directory writes, no per-user sign-in method. Unlinked accounts with a Baobab password fall back to it
+when the directory refuses or is down (break-glass); linked people and ACCOUNT_BLOCKED never fall back. First sign-in always enrols.
 Certificates: DirectoryTrust/DirectoryTrustManager/DirectorySocketFactory trust Java's CAs plus
 .baobab/directory-trust.pem for directory connections only (never JVM-wide); the leaf must name the host or the
 saved certificate-name. Desk Check connection (POST /api/authentication/ad-settings/check) shows name, issuer,

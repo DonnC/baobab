@@ -37,7 +37,7 @@ public class BaobabAuthenticationConfiguration {
             ObjectProvider<LocalBaobabCredentials> localCredentials, ObjectProvider<BaobabIdentityUsers> identityUsers,
             ObjectProvider<org.springframework.transaction.PlatformTransactionManager> transactions) {
         if (environment.getProperty("baobab.security.authentication.ad.enabled", Boolean.class, false))
-            return new NativeAdAuthenticationProvider(environment, identityUsers.getObject(), securityServices.getObject());
+            return new NativeAdAuthenticationProvider(environment, identityUsers.getObject(), securityServices.getObject(), localCredentials.getIfAvailable());
         String endpoint = environment.getProperty("baobab.security.authentication.api-url");
         if (endpoint != null && !endpoint.isBlank()) {
             return new RemoteApiBaobabAuthenticationProvider(endpoint, mapper,

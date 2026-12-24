@@ -22,14 +22,22 @@ public final class NativeAdAuthenticationProvider implements BaobabAuthenticatio
     private final LdapTemplate ldap;
     private final BaobabIdentityUsers users;
     private final BaobabSecurityService security;
+    private final LocalBaobabCredentials local;
     private final String tenant, source, base, filter;
     private final boolean domainScope;
     public NativeAdAuthenticationProvider(Environment env, BaobabIdentityUsers users, BaobabSecurityService security) {
-        this(env,users,security,null,null);
+        this(env,users,security,null,null,null);
+    }
+    public NativeAdAuthenticationProvider(Environment env, BaobabIdentityUsers users, BaobabSecurityService security, LocalBaobabCredentials local) {
+        this(env,users,security,local,null,null);
     }
     NativeAdAuthenticationProvider(Environment env,BaobabIdentityUsers users,BaobabSecurityService security,
             LdapContextSource suppliedContext,LdapTemplate suppliedLookup) {
-        this.users=users; this.security=security;
+        this(env,users,security,null,suppliedContext,suppliedLookup);
+    }
+    NativeAdAuthenticationProvider(Environment env,BaobabIdentityUsers users,BaobabSecurityService security,LocalBaobabCredentials local,
+            LdapContextSource suppliedContext,LdapTemplate suppliedLookup) {
+        this.users=users; this.security=security; this.local=local;
         tenant=env.getProperty(PREFIX+"tenant","default"); source=env.getProperty(PREFIX+"source","ad");
         base=env.getProperty(PREFIX+"search-base","");
         filter=env.getProperty(PREFIX+"user-filter","(&(objectClass=user)(!(objectClass=computer))(mail=*))");
@@ -50,7 +58,24 @@ public final class NativeAdAuthenticationProvider implements BaobabAuthenticatio
     public String tenant() { return tenant; }
     @Override public Set<Capability> capabilities() { return Set.of(Capability.LOGIN,Capability.FIND_USER,Capability.SEARCH_USERS,Capability.REFETCH,Capability.SYNC); }
     private void tenant(String value) { if(!tenant.equals(value)) throw new BaobabAuthenticationException(BaobabAuthenticationException.Reason.INVALID_CREDENTIALS,"Invalid credentials or identity"); }
+    /**
+     * Directory first. Accounts the directory has not linked that have a Baobab password (the built-in administrator,
+     * developers, service accounts) still sign in with it when the directory refuses or cannot be reached, so the
+     * directory being down or its certificate changing never locks everyone out. Linked people never fall back, and a
+     * directory refusal of a known account (locked, disabled, expired) is final.
+     */
     @Override public BaobabAuthenticatedUser authenticate(BaobabAuthenticationRequest request) {
+        try { return authenticateDirectory(request); }
+        catch(BaobabAuthenticationException refused) {
+            if(local==null || refused.getReason()==BaobabAuthenticationException.Reason.ACCOUNT_BLOCKED || request.password()==null || request.password().isEmpty()) throw refused;
+            boolean linked=TenantContext.callAs(TenantContext.system(tenant),()->users.isLinked(request.username()));
+            if(linked) throw refused;
+            if(!local.hasPassword(request.tenantId(),request.username())) throw refused;
+            try { return local.authenticate(request.tenantId(),request.username(),request.password()); }
+            catch(RuntimeException wrongPassword) { throw rejected(); }
+        }
+    }
+    private BaobabAuthenticatedUser authenticateDirectory(BaobabAuthenticationRequest request) {
         tenant(request.tenantId());
         if(request.password()==null || request.password().isEmpty()) throw rejected();
         String login=request.username();

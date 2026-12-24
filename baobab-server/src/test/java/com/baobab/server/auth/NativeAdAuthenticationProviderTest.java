@@ -66,6 +66,39 @@ class NativeAdAuthenticationProviderTest {
         var chain=(org.springframework.ldap.core.support.AggregateDirContextProcessor)provider.searchProcessor(null);
         assertThat(chain.getDirContextProcessors()).isEmpty();
     }
+    @Test void accountsTheDirectoryHasNotLinkedKeepTheirBaobabPasswordButLinkedPeopleDoNot() {
+        var context=org.mockito.Mockito.mock(org.springframework.ldap.core.support.LdapContextSource.class);
+        var lookup=org.mockito.Mockito.mock(org.springframework.ldap.core.LdapTemplate.class);
+        var users=org.mockito.Mockito.mock(BaobabIdentityUsers.class);
+        var local=org.mockito.Mockito.mock(LocalBaobabCredentials.class);
+        var env=new MockEnvironment().withProperty("baobab.security.authentication.ad.url","ldaps://directory.example.org")
+                .withProperty("baobab.security.authentication.ad.bind-user","reader").withProperty("baobab.security.authentication.ad.bind-password","test-only");
+        var provider=new NativeAdAuthenticationProvider(env,users,null,local,context,lookup);
+        // The directory does not know the built-in administrator.
+        org.mockito.Mockito.when(lookup.search(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any(javax.naming.directory.SearchControls.class),org.mockito.ArgumentMatchers.<org.springframework.ldap.core.ContextMapper<NativeAdAuthenticationProvider.DirectoryIdentity>>any(),org.mockito.ArgumentMatchers.any(org.springframework.ldap.core.DirContextProcessor.class)))
+                .thenReturn(java.util.List.of());
+        var admin=new com.baobab.core.security.BaobabAuthenticatedUser("1","admin@example.org","admin@example.org","Admin","default",java.util.Set.of(),java.util.Map.of());
+        org.mockito.Mockito.when(local.hasPassword(org.mockito.ArgumentMatchers.eq("default"),org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
+        org.mockito.Mockito.when(local.authenticate("default","admin@example.org","admin-secret")).thenReturn(admin);
+        assertThat(provider.authenticate(new com.baobab.core.security.BaobabAuthenticationRequest("default","admin@example.org","admin-secret"))).isSameAs(admin);
+        // Someone the directory linked cannot use a Baobab password instead.
+        org.mockito.Mockito.when(users.isLinked("alice@example.org")).thenReturn(true);
+        org.mockito.Mockito.when(local.authenticate("default","alice@example.org","old-secret")).thenReturn(admin);
+        assertThatThrownBy(()->provider.authenticate(new com.baobab.core.security.BaobabAuthenticationRequest("default","alice@example.org","old-secret")))
+                .isInstanceOf(com.baobab.core.exception.BaobabAuthenticationException.class);
+        // The directory being unreachable does not stop the administrator either.
+        org.mockito.Mockito.reset(lookup);
+        org.mockito.Mockito.when(lookup.search(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any(javax.naming.directory.SearchControls.class),org.mockito.ArgumentMatchers.<org.springframework.ldap.core.ContextMapper<NativeAdAuthenticationProvider.DirectoryIdentity>>any(),org.mockito.ArgumentMatchers.any(org.springframework.ldap.core.DirContextProcessor.class)))
+                .thenThrow(new org.springframework.ldap.CommunicationException(new javax.naming.CommunicationException("down")));
+        assertThat(provider.authenticate(new com.baobab.core.security.BaobabAuthenticationRequest("default","admin@example.org","admin-secret"))).isSameAs(admin);
+        // A wrong Baobab password is a wrong password, not "the directory is down".
+        org.mockito.Mockito.when(local.authenticate("default","admin@example.org","nope")).thenThrow(new org.springframework.security.authentication.BadCredentialsException("no"));
+        assertThatThrownBy(()->provider.authenticate(new com.baobab.core.security.BaobabAuthenticationRequest("default","admin@example.org","nope")))
+                .isInstanceOfSatisfying(com.baobab.core.exception.BaobabAuthenticationException.class,
+                        e->assertThat(e.getReason()).isEqualTo(com.baobab.core.exception.BaobabAuthenticationException.Reason.INVALID_CREDENTIALS));
+    }
     @Test void bindsTheExactMatchedEntryBeforeResolvingItsLocalIdentity() throws Exception {
         var context=org.mockito.Mockito.mock(org.springframework.ldap.core.support.LdapContextSource.class);
         var lookup=org.mockito.Mockito.mock(org.springframework.ldap.core.LdapTemplate.class);

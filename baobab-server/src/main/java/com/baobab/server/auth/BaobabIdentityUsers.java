@@ -66,6 +66,12 @@ public class BaobabIdentityUsers {
         }
         return disabled;
     }
+    /** Whether a directory has linked the user with this email; such people sign in only through the directory. */
+    public boolean isLinked(String email) {
+        Integer count=jdbc.queryForObject("SELECT COUNT(*) FROM baobab_user_identity i JOIN tabUser u ON u.id=i.user_id WHERE i.tenant_id=? AND lower(u.email)=?",
+                Integer.class,TenantContext.requireTenantId(),email==null?"":email.strip().toLowerCase(Locale.ROOT));
+        return count!=null && count>0;
+    }
     public int linkedCount(String source) {
         Integer count=jdbc.queryForObject("SELECT COUNT(*) FROM baobab_user_identity WHERE tenant_id=? AND source=?",Integer.class,TenantContext.requireTenantId(),source);
         return count==null?0:count;
