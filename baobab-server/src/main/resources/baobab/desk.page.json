@@ -36,11 +36,6 @@
       }
     },
     {
-      "id": "apps",
-      "fieldname": "apps",
-      "type": "Apps"
-    },
-    {
       "id": "active_users",
       "fieldname": "active_users",
       "type": "Number",
