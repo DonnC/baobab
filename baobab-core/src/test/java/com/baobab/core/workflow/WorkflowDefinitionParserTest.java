@@ -86,6 +86,18 @@ class WorkflowDefinitionParserTest {
     }
 
     @Test
+    void aMakersOwnStepCannotEndTheRequestAsApproved() {
+        String self = LOAN.replace("{\"from\": \"Corrections\", \"action\": \"Resubmit\", \"to\": \"Branch Approval\", \"then\": \"restart\"},",
+                "{\"from\": \"Corrections\", \"action\": \"Resubmit\", \"to\": \"Branch Approval\", \"then\": \"restart\"}, {\"from\": \"Corrections\", \"action\": \"Approve\", \"to\": \"Approved\"},");
+        assertThatThrownBy(() -> WorkflowDefinitionParser.parse(json(self)))
+                .hasMessageContaining("\"Corrections → Approve\": the person who made the request works on Corrections, so this button cannot end it as approved");
+        // Withdrawing is still allowed: it ends the request as rejected.
+        String withdraw = LOAN.replace("{\"from\": \"Draft\", \"action\": \"Submit\", \"to\": \"Branch Approval\"},",
+                "{\"from\": \"Draft\", \"action\": \"Submit\", \"to\": \"Branch Approval\"}, {\"from\": \"Draft\", \"action\": \"Withdraw\", \"to\": \"Rejected\"},");
+        WorkflowDefinitionParser.parse(json(withdraw));
+    }
+
+    @Test
     void movesOfOneButtonMustAgreeOnAskingForAReason() {
         String split = LOAN.replace("{\"from\": \"Credit Committee\", \"action\": \"Approve\", \"to\": \"Approved\"}",
                 "{\"from\": \"Credit Committee\", \"action\": \"Approve\", \"to\": \"Approved\", \"reason\": true}");

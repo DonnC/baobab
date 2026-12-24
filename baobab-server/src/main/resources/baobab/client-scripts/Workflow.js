@@ -252,4 +252,28 @@ frm.on('refresh', async (_value, frm) => {
 frm.on('document_type', (_value, frm) => loadOptions(frm));
 frm.on('steps', (_value, frm) => { suggestOutcomes(frm); showSteps(frm); });
 frm.on('moves', (_value, frm) => showOverdueButtons(frm));
-frm.on('editor', (_value, frm) => frm.trigger('refresh'));
+frm.on('editor', async (value, frm) => {
+  // Switching a JSON workflow (such as a copy of a shipped one) to Guided fills the tables from it straight away,
+  // or says what they cannot show and stays on JSON.
+  const empty = !(frm.get_value('steps') ?? []).length && !(frm.get_value('moves') ?? []).length;
+  const text = String(frm.get_value('definition') ?? '').trim();
+  if (value === 'Guided' && empty && text) {
+    let definition;
+    try { definition = JSON.parse(text); } catch { definition = null; }
+    if (!definition) {
+      frm.msgprint('The JSON has a mistake, so the guided tables cannot be filled from it. Fix it first, or keep the JSON editor.', 'Guided editor');
+      frm.set_value('editor', 'JSON');
+      return;
+    }
+    const response = await frm.call({ method: '/api/workflow/editor/tables', args: { definition }, freeze: true });
+    const tables = response?.message;
+    if (!response?.success || !tables) return;
+    if (tables.unsupported?.length) {
+      frm.msgprint(`The guided tables cannot show these parts, so this workflow stays in the JSON editor:<br>• ${tables.unsupported.map(escape).join('<br>• ')}`, 'Guided editor');
+      frm.set_value('editor', 'JSON');
+      return;
+    }
+    frm.set_value({ steps: tables.steps, approvers: tables.approvers, moves: tables.moves });
+  }
+  frm.trigger('refresh');
+});

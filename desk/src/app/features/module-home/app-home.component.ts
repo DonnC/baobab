@@ -47,6 +47,8 @@ export class AppHomeComponent {
   protected readonly draftWebPage = signal('');
   /** The app's web pages, offered when a designer chooses what the home shows. */
   protected readonly appPages = signal<{ title: string; route_path: string }[]>([]);
+  /** The choice is drawn once the pages are known, so it never shows one page and then another. */
+  protected readonly appPagesLoaded = signal(false);
   /** The page itself, fetched as the person, with the same access check as opening it. */
   protected readonly webPageRuntime = resource<BaobabWebPageRuntime, string | undefined>({
     params: () => this.webPage() || undefined, loader: ({ params }) => firstValueFrom(this.http.resolveWebPage(params))
@@ -73,7 +75,9 @@ export class AppHomeComponent {
     this.draft.set(this.home.value()?.page ?? emptyHome(this.appId()));
     this.draftWebPage.set(this.webPage());
     if (this.home.value()?.can_design) {
-      firstValueFrom(this.http.getAppPages(this.appId())).then(pages => this.appPages.set(pages.web_pages), () => this.appPages.set([]));
+      this.appPagesLoaded.set(false);
+      firstValueFrom(this.http.getAppPages(this.appId())).then(pages => this.appPages.set(pages.web_pages), () => this.appPages.set([]))
+        .finally(() => this.appPagesLoaded.set(true));
     }
   }
 

@@ -195,6 +195,18 @@ export class WorkflowBuilderComponent {
       moves: cleanRows<MoveRow>(record['moves'], MOVE_KEYS)
     });
     this.saved.set(this.snapshot());
+    void this.namePeople();
+  }
+
+  /** People saved from the form are kept by their user id; show their names instead, in one request. */
+  private async namePeople(): Promise<void> {
+    const { steps, approvers } = this.tables();
+    const ids = [...new Set([...steps.map(step => step.escalate_person), ...approvers.map(row => row.person)]
+      .filter((person): person is string => typeof person === 'string' && !!person && !person.includes('@')))];
+    if (!ids.length) return;
+    const titles = await firstValueFrom(this.http.get<Record<string, string>>('/api/core/document/User/titles', { params: { ids: ids.join(',') } }))
+      .catch(() => ({} as Record<string, string>));
+    this.people.set(titles);
   }
 
   /** The tables and layout as one comparable value. */
@@ -555,13 +567,22 @@ export class WorkflowBuilderComponent {
       ? { ...step, escalate_to: who, escalate_person: who ? '' : person } : step) }));
   }
 
-  /** A person is stored by email from here, or by their user id from the form; an id is not worth showing. */
+  /** Names of people kept by user id, keyed by id. */
+  protected readonly people = signal<Record<string, string>>({});
+
+  /** A person is stored by email from here, or by their user id from the form, shown by name. */
   protected personShown(person: unknown): string {
-    return typeof person === 'string' && person.includes('@') ? person : '';
+    if (typeof person !== 'string' || !person) return '';
+    return person.includes('@') ? person : this.people()[person] ?? '';
   }
 
-  protected personHint(person: unknown): string {
-    return typeof person === 'string' && person && !person.includes('@') ? 'a person chosen on the form' : 'their email';
+  protected personHint(_person: unknown): string {
+    return 'their email';
+  }
+
+  /** The typed person, or the stored one when the box still shows their name unchanged. */
+  protected typedPerson(stored: unknown, typed: string): string {
+    return typeof stored === 'string' && stored && typed.trim() === this.personShown(stored) ? stored : typed.trim();
   }
 
   protected removeApprover(index: number): void {

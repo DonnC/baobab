@@ -285,6 +285,24 @@ class WorkflowSetup {
      * be and compared with the published definition, so a changed due time or approver is refused while the same rows
      * read back in another form are not.
      */
+    /** The guided tables for a definition, ready for the form's pickers, or what they cannot show. */
+    record GuidedTables(List<java.util.Map<String, Object>> steps, List<java.util.Map<String, Object>> approvers,
+            List<java.util.Map<String, Object>> moves, List<String> unsupported) {}
+
+    /** Fills the guided tables when someone switches a JSON workflow to Guided, before anything is saved. */
+    @SuppressWarnings("unchecked")
+    GuidedTables tables(JsonNode definition) {
+        if (definition == null || !definition.isObject() || definition.path("states").isEmpty())
+            return new GuidedTables(List.of(), List.of(), List.of(), List.of());
+        WorkflowEditor.Tables tables = editor.decompile(definition, this::personId);
+        List<java.util.Map<String, Object>> steps = mapper.convertValue(tables.steps(), List.class);
+        List<java.util.Map<String, Object>> approvers = mapper.convertValue(tables.approvers(), List.class);
+        List<java.util.Map<String, Object>> moves = mapper.convertValue(tables.moves(), List.class);
+        choices(approvers, "who", "person", "who");
+        choices(steps, "escalate_to", "escalate_person", "escalate");
+        return new GuidedTables(steps, approvers, moves, tables.unsupported());
+    }
+
     private boolean tablesChange(Workflow old, Workflow row) {
         if (!Workflow.GUIDED.equals(old.getEditor()) || !WorkflowEditor.hasRows(row.getSteps(), row.getApprovers(), row.getMoves())) return false;
         try {

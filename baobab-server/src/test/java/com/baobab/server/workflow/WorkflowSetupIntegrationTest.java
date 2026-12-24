@@ -212,6 +212,12 @@ class WorkflowSetupIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.problems").isNotEmpty())
                 .andExpect(jsonPath("$.lines[?(@.action == 'Reject')].decision").value(org.hamcrest.Matchers.hasItem("reject")))
                 .andExpect(jsonPath("$.lines[?(@.action == 'Return')].decision").value(org.hamcrest.Matchers.hasItem("return")));
+
+        // Switching a JSON workflow to the guided editor fills its tables from the definition.
+        as(post("/api/workflow/editor/tables").contentType(MediaType.APPLICATION_JSON).content(given), ADMIN)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.unsupported").isEmpty())
+                .andExpect(jsonPath("$.steps").isNotEmpty())
+                .andExpect(jsonPath("$.moves[?(@.action == 'Submit')]").exists());
     }
 
     @Test

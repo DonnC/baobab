@@ -31,7 +31,7 @@ describe('workflow form', () => {
     const owned = registerWorkflowButtons(frm as never, status(), new Set(), async () => undefined);
     expect(frm.customButtons().map(button => button.label)).toEqual(['App button', 'Approve', 'Reject']);
     expect(frm.customButtons()[2].type).toBe('danger');
-    expect(frm.intro.text).toContain('Waiting for Purchase Committee 1 of 2');
+    expect(frm.intro.text).toContain('Waiting for Purchase Committee (1 approved so far)');
 
     registerWorkflowButtons(frm as never, status({ actions: [] }), owned, async () => undefined);
     expect(frm.customButtons().map(button => button.label)).toEqual(['App button']);
@@ -47,6 +47,9 @@ describe('workflow form', () => {
 
   it('explains why the reader cannot act and shows a return', () => {
     expect(workflowIntro(status({ why: 'You submitted this request.' })).text).toContain('You submitted this request.');
+    // What it waits for is said once, with one date style.
+    const waiting = workflowIntro(status({ why: 'Waiting for 2 of Purchase Committee.', due: '2026-12-26T10:00:00Z' })).text;
+    expect(waiting).toBe('Committee · Waiting for Purchase Committee (1 approved so far) · due 26 Dec 2026 · Two members approve.');
     const returned = workflowIntro(status({ kind: 'corrections', returned: { by: 'ann@example.org', reason: 'Fix the amount', from: 'Committee' } }));
     expect(returned.color).toBe('orange');
     expect(returned.text).toContain('Fix the amount');

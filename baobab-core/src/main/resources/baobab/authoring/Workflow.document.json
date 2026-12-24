@@ -122,7 +122,7 @@
     {
       "id": "workflow_approvers",
       "label": "Approvers",
-      "description": "Who decides each Review step, and how many of them must approve. One line per role, person, field or rule; two lines on one step combine as that step's \"Approvers must\" says. The person who started a request never approves it, and nobody approves two steps of the same request.",
+      "description": "Who decides each Review step, and how many of them must approve. One line each for a role, one person, a person named in a field of the request, someone's manager, or an installed app's rule. Routing by branch or department needs an app that provides such a rule. Two lines on one step combine as that step's \"Approvers must\" says. The person who started a request never approves it, and nobody approves two steps of the same request.",
       "depends_on": "doc.editor !== 'JSON'",
       "columns_count": 1,
       "columns": [

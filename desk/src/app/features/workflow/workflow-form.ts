@@ -1,3 +1,4 @@
+import { formatDate } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
 import { BbOverlay } from '@baobab/ui-angular';
 import { DocumentField, VfFormContext } from 'vant-flow';
@@ -15,10 +16,11 @@ export function workflowIntro(status: WorkflowStatus): { text: string; color: 'b
   const parts = [status.state];
   if (status.on_behalf_of) parts.push(`You decide for ${status.on_behalf_of}`);
   if (status.returned) parts.push(`Returned by ${status.returned.by}: "${status.returned.reason}"`);
-  const waiting = status.needed.filter(n => n.done < n.need).map(n => `${n.who} ${n.done} of ${n.need}`);
+  const waiting = status.needed.filter(n => n.done < n.need).map(n => `${n.who} (${n.done} approved so far)`);
   if (waiting.length) parts.push(`Waiting for ${waiting.join(', ')}`);
-  if (status.due) parts.push(`due ${new Date(status.due).toLocaleDateString()}`);
-  if (status.why) parts.push(status.why);
+  if (status.due) parts.push(`due ${formatDate(status.due, 'd MMM y', 'en-GB')}`);
+  // The reason it waits often repeats the line above; say it once.
+  if (status.why && !(waiting.length && status.why.startsWith('Waiting for'))) parts.push(status.why);
   else if (status.help) parts.push(status.help);
   return { text: parts.join(' · '), color: status.held ? 'gray' : status.returned ? 'orange' : 'blue' };
 }

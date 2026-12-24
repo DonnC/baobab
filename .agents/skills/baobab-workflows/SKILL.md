@@ -30,7 +30,7 @@ count_rejections, scope (a `WorkflowScope` name)) and `moves` (WorkflowEditorMov
 Submit, needs_reason, only_maker, when_field/when_operator/when_value plus `_2` and `_3` (all must hold) or when_rule (a
 `WorkflowCondition` name, not with field conditions), check_rule (a `WorkflowCheck` name), after, help) compile into `definition` on each Draft save (`WorkflowEditor`); `route` holds the workflow in plain sentences (`WorkflowWords`: one line per step, buttons indented as "When ..., it moves to ...", then `Check:` lines for warnings). JSON mode
 covers nested groups, more than three conditions, numeric `reject_at`, `on_overdue.notify`, non-maker `editable_by` and
-`by`; switching to Guided decompiles or names what does not fit. A
+`by`; switching to Guided fills the empty tables from the definition at once (`POST /api/workflow/editor/tables`) or names what does not fit and stays on JSON. A button from a draft or corrections state may not lead to a final `approved` state: the parser refuses it and the engine refuses it on older versions, since the maker would approve their own request. A
 definition sent alone over REST keeps JSON mode. Max 100 rows per table. The form's dropdowns come from
 `GET /api/workflow/editor/options?document=` (document types you may set up, role names capped at 500, fields, app
 rules, and `rule_help`: each rule's `label()` and `description()`, defaults on the four rule interfaces); **Try it** is `POST /api/workflow/editor/try` (the `/compile` body plus `values`, unsaved tables) or

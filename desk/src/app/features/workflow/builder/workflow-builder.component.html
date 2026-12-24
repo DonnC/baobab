@@ -202,8 +202,8 @@
                     </label>
                     @if (!step.escalate_to) {
                       <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Or one person, such as a deputy</span>
-                        <input class="bb-input" type="email" [value]="personShown(step.escalate_person)" [placeholder]="personHint(step.escalate_person)"
-                               (change)="setEscalation('', value($event))" />
+                        <input class="bb-input" type="text" inputmode="email" [value]="personShown(step.escalate_person)" [placeholder]="personHint(step.escalate_person)"
+                               (change)="setEscalation('', typedPerson(step.escalate_person, value($event)))" />
                       </label>
                     }
                   }
@@ -226,9 +226,9 @@
                         @if (entry.row.who && !hasChoice(entry.row.who)) { <option [value]="entry.row.who" selected>{{ entry.row.who }}</option> }
                       </select>
                       @if (!entry.row.who) {
-                        <input class="bb-input" type="email" aria-label="Or one person" [value]="personShown(entry.row.person)"
-                               [placeholder]="personHint(entry.row.person) || 'or one person: their email'"
-                               (change)="setApprover(entry.index, 'person', value($event))" />
+                        <input class="bb-input" type="text" inputmode="email" aria-label="Or one person" [value]="personShown(entry.row.person)"
+                               placeholder="or one person: their email"
+                               (change)="setApprover(entry.index, 'person', typedPerson(entry.row.person, value($event)))" />
                       }
                       <select class="bb-select wb-small" title="How many of them must approve: all means everyone, 51% more than half"
                               (change)="setApprover(entry.index, 'how_many', value($event))" aria-label="How many must approve">
@@ -253,6 +253,9 @@
                     </label>
                   }
                   <button type="button" class="bb-btn bb-btn-ghost" (click)="addApprover()">+ Add who decides</button>
+                  @if (!ruleChoices('scopes').length) {
+                    <p class="mt-1 text-[0.7rem] text-muted-foreground">To limit a role to the request's branch or department, an installed app must provide that rule; it then shows here as "Only those responsible".</p>
+                  }
                 </details>
               }
 

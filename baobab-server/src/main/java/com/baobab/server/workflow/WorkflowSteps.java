@@ -106,7 +106,10 @@ class WorkflowSteps {
             boolean editor = me.isEmpty() || access.allows(instance.getReferenceType(), BaobabRecordAccess.WRITE, record);
             boolean allowed = "maker".equals(state.editableBy()) ? maker || me.isEmpty() : editor;
             List<String> actions = allowed ? definition.actions(state.name()).stream()
-                    .filter(action -> definition.moves(state.name(), action).getFirst().by() == null || maker || me.isEmpty()).toList() : List.of();
+                    .filter(action -> definition.moves(state.name(), action).getFirst().by() == null || maker || me.isEmpty())
+                    // A button that would approve without a reviewer is never offered; the engine refuses it too.
+                    .filter(action -> definition.moves(state.name(), action).stream().noneMatch(move -> definition.approvesWithoutReview(move, state.name())))
+                    .toList() : List.of();
             String why = actions.isEmpty() ? "Waiting for " + (instance.getMaker() == null ? "the maker" : instance.getMaker()) + " to "
                     + (state.kind() == WorkflowDefinition.Kind.CORRECTIONS ? "make the changes and resubmit." : "submit it.") : null;
             return new Situation(state, step, decisions, List.of(), Set.of(), null, maker ? "maker" : "viewer", actions, why);

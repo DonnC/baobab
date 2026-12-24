@@ -117,6 +117,15 @@ public record WorkflowDefinition(
         return new ArrayList<>(actions);
     }
 
+    /**
+     * Whether this move ends the request as approved straight from a step its maker works on (draft or corrections),
+     * with no reviewer deciding: the maker would approve their own request.
+     */
+    public boolean approvesWithoutReview(Transition move, String from) {
+        State target = requireState(move.to());
+        return requireState(from).makerState() && target.isFinal() && "approved".equals(target.outcome());
+    }
+
     /** What a move means, from the states it joins. */
     public Decision decision(Transition move, String from) {
         State source = requireState(from);

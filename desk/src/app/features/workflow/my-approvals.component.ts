@@ -92,9 +92,9 @@ const MAX_BULK = 100;
                   </a>
                   @if (task.due) {
                     <span class="text-xs" [class.text-destructive]="task.overdue" [class.text-muted-foreground]="!task.overdue">
-                      {{ task.overdue ? 'Overdue since' : 'Due' }} {{ task.due | date: 'mediumDate' }}</span>
+                      {{ task.overdue ? 'Overdue since' : 'Due' }} {{ task.due | date: 'd MMM y' }}</span>
                   } @else {
-                    <span class="text-xs text-muted-foreground">Since {{ task.entered | date: 'mediumDate' }}</span>
+                    <span class="text-xs text-muted-foreground">Since {{ task.entered | date: 'd MMM y' }}</span>
                   }
                 </li>
               }
@@ -129,7 +129,7 @@ const MAX_BULK = 100;
                       <span class="block truncate text-xs text-muted-foreground">{{ row.document_type }} · {{ row.action }} at {{ row.state }}
                         @if (row.reason) { · "{{ row.reason }}" }</span>
                     </span>
-                    <span class="text-xs text-muted-foreground">{{ row.at | date: 'medium' }}</span>
+                    <span class="text-xs text-muted-foreground">{{ row.at | date: 'd MMM y, HH:mm' }}</span>
                   </a>
                 </li>
               }

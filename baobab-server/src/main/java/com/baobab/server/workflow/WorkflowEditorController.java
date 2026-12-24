@@ -119,6 +119,16 @@ class WorkflowEditorController {
     record CompileRequest(String workflow_name, String document_type, String description, Object steps, Object approvers, Object moves,
             tools.jackson.databind.JsonNode definition) {}
 
+    record TablesRequest(tools.jackson.databind.JsonNode definition) {}
+
+    /** The guided tables for a JSON definition, so switching to Guided shows them at once; saves nothing. */
+    @PostMapping("/tables")
+    WorkflowSetup.GuidedTables tables(@RequestBody TablesRequest request) {
+        if (!security.hasDocumentPermission(BaobabConstants.Resources.WORKFLOW, "read"))
+            throw new BaobabPermissionDeniedException("You may not set up workflows.");
+        return setup.tables(request.definition());
+    }
+
     /** What unsaved guided tables compile to (or a given definition reads as), with each move's meaning and any problems; saves nothing. */
     @PostMapping("/compile")
     WorkflowSetup.Compiled compile(@RequestBody CompileRequest request) {

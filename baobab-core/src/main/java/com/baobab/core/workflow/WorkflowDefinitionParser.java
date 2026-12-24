@@ -285,6 +285,9 @@ public final class WorkflowDefinitionParser {
             for (int i = 0; i < moves.size() - 1; i++)
                 if (!moves.get(i).conditional()) problems.add("\"" + key + "\": a move without \"when\" hides the ones after it");
             String from = key.substring(0, key.indexOf(" → "));
+            if (moves.stream().anyMatch(move -> definition.approvesWithoutReview(move, from)))
+                problems.add("\"" + key + "\": the person who made the request works on " + from
+                        + ", so this button cannot end it as approved; send it to a review step instead");
             Set<WorkflowDefinition.Decision> meanings = new HashSet<>();
             moves.forEach(move -> meanings.add(definition.decision(move, from)));
             if (meanings.size() > 1) problems.add("\"" + key + "\": its moves must all approve, all reject or all return");

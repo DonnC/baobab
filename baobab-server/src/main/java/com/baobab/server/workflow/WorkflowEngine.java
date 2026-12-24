@@ -249,6 +249,9 @@ public class WorkflowEngine implements BaobabWorkflows {
         if (moves.isEmpty())
             throw new BaobabWorkflowException(BaobabWorkflowException.Reason.UNKNOWN_ACTION, "\"" + action + "\" is not an action at " + state.name() + ".");
 
+        // Versions published before this was refused: a maker's own step never ends the request as approved.
+        if (moves.stream().anyMatch(move -> definition.approvesWithoutReview(move, state.name())))
+            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.NOT_ELIGIBLE, "\"" + action + "\" would approve this request without a reviewer, so it is refused. Ask whoever runs your workflows to send it to a review step.");
         WorkflowSteps.Situation now = steps.situation(instance, definition, record);
         if (!now.actions().contains(action))
             throw new BaobabWorkflowException(BaobabWorkflowException.Reason.NOT_ELIGIBLE, now.why() == null ? "You cannot take this action now." : now.why());
