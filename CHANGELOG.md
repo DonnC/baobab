@@ -4,6 +4,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- A **Build** home gathers document types, a new document type, apps, workflows, client scripts, web pages and files, with counts and recently changed scripts and pages. The sidebar's Build group is now Build, Documents and Apps, and Desk's first page has a Build shortcut for people who build. A shortcut to an address can name a document so only people who may read it see it.
 - Desk's first page no longer lists the apps (they are in the sidebar), so it reads the same whatever is installed: shortcuts to My approvals, Shared with me and the assistant for everyone, and for administrators counts of active users, published workflows, failed jobs and errors, with recent record changes and exceptions.
 - A document whose label was left as its code name reads as words everywhere (`LeaveRequest` shows as "Leave Request").
 - A home leaves out shortcuts, numbers and lists about documents the person may not read, instead of showing "You do not have access". Lists of record changes name the record that changed, with its document type, who changed it and when, instead of an id.

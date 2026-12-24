@@ -155,6 +155,8 @@ class AppHomeIntegrationTest {
                 .andExpect(jsonPath("$.page.blocks[0].settings.document").value("NotificationChannel"));
         as(get("/api/system/apps/jobs/home"), clerk).andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.blocks[0].settings.document").value("BackgroundJob"));
+        as(get("/api/system/apps/build/home"), clerk).andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.blocks[0].settings.target").value("/desk/documents"));
         as(get("/api/system/apps/logs/home"), clerk).andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.blocks[0].settings.document").value("ExceptionLog"));
         // A record change reads as the record it changed, then its document type, who changed it and when; never an id.

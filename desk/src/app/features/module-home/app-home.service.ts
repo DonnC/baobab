@@ -104,8 +104,10 @@ export const isWebPage = (page: unknown): boolean => /^\/(?!\/)/.test(String(pag
 const opensOnly = ({ type, settings }: VfPageBlock): boolean =>
   type === 'Shortcut' && (settings?.['open'] === 'page' ? !!settings['page'] : !!settings?.['document'] && (!!settings['open'] || !settings['count']));
 
+/** An address shortcut may also name a document: it then shows only to people who may read that document. */
 const shortcutTarget = (block: VfPageBlock): string =>
-  block.settings?.['open'] === 'new' ? `${documentTarget(block)}/new` : recordsTarget(block);
+  block.settings?.['open'] === 'address' ? String(block.settings['target'] ?? '')
+    : block.settings?.['open'] === 'new' ? `${documentTarget(block)}/new` : recordsTarget(block);
 
 function withTargets(block: VfPageBlock, answer: { value?: unknown; error?: string }): VfPageData {
   if (answer.error !== undefined) return { error: answer.error };

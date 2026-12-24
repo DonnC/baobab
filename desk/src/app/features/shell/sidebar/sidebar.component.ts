@@ -6,7 +6,7 @@ import { WorkflowService } from '../../workflow/workflow.service';
 import { BrandingService } from '../../../core/branding/branding.service';
 
 import { BaobabSystemStatus, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
-import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE, SHARED_ROUTE, APPROVALS_ROUTE, WORKFLOWS_ROUTE, USERS_ROUTE, NOTIFICATIONS_ROUTE, JOBS_ROUTE, LOGS_ROUTE } from '../../../utils/constants/routes.const';
+import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE, SHARED_ROUTE, APPROVALS_ROUTE, WORKFLOWS_ROUTE, USERS_ROUTE, NOTIFICATIONS_ROUTE, JOBS_ROUTE, LOGS_ROUTE, BUILD_ROUTE } from '../../../utils/constants/routes.const';
 import { isWorkspaceBuilder } from '../../../utils/helpers/workspace-catalog.helper';
 
 const COLLAPSED_GROUPS_KEY = 'baobab.desk.sidebar.collapsed';
@@ -55,7 +55,7 @@ export class SidebarComponent {
   protected readonly coreDocumentsRoute = CORE_DOCUMENTS_ROUTE;
   protected readonly devRoute = DEV_ROUTE;
   protected readonly moduleRoute = MODULE_ROUTE;
-  // Related screens share a home (Users, Workflows, Notifications, Jobs, Logs) so the sidebar stays short; each home links to
+  // Related screens share a home (Users, Workflows, Notifications, Build, Jobs, Logs) so the sidebar stays short; each home links to
   // the rest of its group.
   protected readonly coreGroups = [
     {
@@ -71,11 +71,9 @@ export class SidebarComponent {
     {
       label: 'Build',
       links: [
+        { label: 'Build', documentType: 'InstalledApp', icon: 'wrench', route: ['/', DESK_ROUTE, BUILD_ROUTE] },
         { label: 'Documents', route: ['/', DESK_ROUTE, CORE_DOCUMENTS_ROUTE], icon: 'book-open' },
-        { label: 'Client Scripts', documentType: 'ClientScript', icon: 'file-code-2' },
-        { label: 'Web Pages', documentType: 'WebPage', icon: 'app-window' },
-        { label: 'Apps', documentType: 'InstalledApp', icon: 'package' },
-        { label: 'Files', documentType: 'File', icon: 'hard-drive' }
+        { label: 'Apps', documentType: 'InstalledApp', icon: 'package' }
       ]
     },
     {

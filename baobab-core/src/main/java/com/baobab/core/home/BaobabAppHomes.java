@@ -26,6 +26,8 @@ public interface BaobabAppHomes {
     String JOBS = "jobs";
     /** The Logs home under Operations: exceptions, record versions and metrics. */
     String LOGS = "logs";
+    /** The Build home: document types, apps, workflows, client scripts, web pages and files. */
+    String BUILD = "build";
 
     /** Whose home it is. */
     enum Level { APP, SITE, USER }

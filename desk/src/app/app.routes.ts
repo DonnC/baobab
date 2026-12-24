@@ -13,7 +13,7 @@ import {
   DEV_ROUTE,
   LOGIN_ROUTE,
   MODULE_ROUTE,
-  SHARED_ROUTE, APPROVALS_ROUTE, WORKFLOWS_ROUTE, USERS_ROUTE, NOTIFICATIONS_ROUTE, JOBS_ROUTE, LOGS_ROUTE,
+  SHARED_ROUTE, APPROVALS_ROUTE, WORKFLOWS_ROUTE, USERS_ROUTE, NOTIFICATIONS_ROUTE, JOBS_ROUTE, LOGS_ROUTE, BUILD_ROUTE,
   SIGNUP_ROUTE,
   CHANGE_PASSWORD_ROUTE
 } from './utils/constants/routes.const';
@@ -62,6 +62,7 @@ export const routes: Routes = [
       { path: 'authentication/directory', loadComponent: () => import('./features/users/ad-settings.component').then(m => m.AdSettingsComponent) },
       { path: NOTIFICATIONS_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.NOTIFICATIONS_HOME_ROUTES) },
       { path: JOBS_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.JOBS_HOME_ROUTES) },
+      { path: BUILD_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.BUILD_HOME_ROUTES) },
       { path: LOGS_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.LOGS_HOME_ROUTES) },
       { path: USERS_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.USERS_HOME_ROUTES) },
       // A new user opens the user form; the Users screen itself shows existing people.

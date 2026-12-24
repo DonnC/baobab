@@ -7,7 +7,7 @@
       "fieldname": "my_approvals",
       "type": "Shortcut",
       "label": "My approvals",
-      "width": "third",
+      "width": "quarter",
       "settings": {
         "open": "address",
         "target": "/desk/approvals"
@@ -18,7 +18,7 @@
       "fieldname": "shared",
       "type": "Shortcut",
       "label": "Shared with me",
-      "width": "third",
+      "width": "quarter",
       "settings": {
         "open": "address",
         "target": "/desk/shared"
@@ -29,10 +29,22 @@
       "fieldname": "assistant",
       "type": "Shortcut",
       "label": "Ask the assistant",
-      "width": "third",
+      "width": "quarter",
       "settings": {
         "open": "address",
         "target": "/desk/assistant"
+      }
+    },
+    {
+      "id": "build",
+      "fieldname": "build",
+      "type": "Shortcut",
+      "label": "Build",
+      "width": "quarter",
+      "settings": {
+        "open": "address",
+        "target": "/desk/build",
+        "document": "InstalledApp"
       }
     },
     {

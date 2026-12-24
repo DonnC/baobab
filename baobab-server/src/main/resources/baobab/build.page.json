@@ -1,0 +1,178 @@
+{
+  "name": "build-home",
+  "title": "Build",
+  "blocks": [
+    {
+      "id": "documents",
+      "fieldname": "documents",
+      "type": "Shortcut",
+      "label": "Documents",
+      "width": "quarter",
+      "settings": {
+        "open": "address",
+        "target": "/desk/documents",
+        "document": "InstalledApp"
+      }
+    },
+    {
+      "id": "new_document",
+      "fieldname": "new_document",
+      "type": "Shortcut",
+      "label": "New document type",
+      "width": "quarter",
+      "settings": {
+        "open": "address",
+        "target": "/desk/new-document",
+        "document": "InstalledApp"
+      }
+    },
+    {
+      "id": "apps",
+      "fieldname": "apps",
+      "type": "Shortcut",
+      "label": "Apps",
+      "width": "quarter",
+      "settings": {
+        "document": "InstalledApp"
+      }
+    },
+    {
+      "id": "workflows",
+      "fieldname": "workflows",
+      "type": "Shortcut",
+      "label": "Workflows",
+      "width": "quarter",
+      "settings": {
+        "open": "address",
+        "target": "/desk/workflows",
+        "document": "Workflow"
+      }
+    },
+    {
+      "id": "client_scripts",
+      "fieldname": "client_scripts",
+      "type": "Shortcut",
+      "label": "Client scripts",
+      "width": "quarter",
+      "settings": {
+        "document": "ClientScript"
+      }
+    },
+    {
+      "id": "web_pages",
+      "fieldname": "web_pages",
+      "type": "Shortcut",
+      "label": "Web pages",
+      "width": "quarter",
+      "settings": {
+        "document": "WebPage"
+      }
+    },
+    {
+      "id": "files",
+      "fieldname": "files",
+      "type": "Shortcut",
+      "label": "Files",
+      "width": "quarter",
+      "settings": {
+        "document": "File"
+      }
+    },
+    {
+      "id": "room",
+      "fieldname": "room",
+      "type": "Spacer",
+      "width": "full",
+      "settings": {
+        "size": "small"
+      }
+    },
+    {
+      "id": "apps_on",
+      "fieldname": "apps_on",
+      "type": "Number",
+      "label": "Apps installed",
+      "width": "quarter",
+      "settings": {
+        "document": "InstalledApp",
+        "filters": [
+          {
+            "field": "enabled",
+            "op": "=",
+            "value": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "scripts_on",
+      "fieldname": "scripts_on",
+      "type": "Number",
+      "label": "Client scripts turned on",
+      "width": "quarter",
+      "settings": {
+        "document": "ClientScript",
+        "filters": [
+          {
+            "field": "enabled",
+            "op": "=",
+            "value": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "pages_on",
+      "fieldname": "pages_on",
+      "type": "Number",
+      "label": "Web pages turned on",
+      "width": "quarter",
+      "settings": {
+        "document": "WebPage",
+        "filters": [
+          {
+            "field": "enabled",
+            "op": "=",
+            "value": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "files_count",
+      "fieldname": "files_count",
+      "type": "Number",
+      "label": "Files",
+      "width": "quarter",
+      "settings": {
+        "document": "File",
+        "filters": []
+      }
+    },
+    {
+      "id": "recent_scripts",
+      "fieldname": "recent_scripts",
+      "type": "List",
+      "label": "Recently changed client scripts",
+      "width": "half",
+      "settings": {
+        "document": "ClientScript",
+        "limit": "5",
+        "empty": "No client scripts yet."
+      }
+    },
+    {
+      "id": "recent_pages",
+      "fieldname": "recent_pages",
+      "type": "List",
+      "label": "Recently changed web pages",
+      "width": "half",
+      "settings": {
+        "document": "WebPage",
+        "show": "module",
+        "limit": "5",
+        "empty": "No web pages yet."
+      }
+    }
+  ]
+}

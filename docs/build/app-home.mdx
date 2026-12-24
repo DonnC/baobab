@@ -3,7 +3,7 @@ title: App Home
 description: Give an app a first page in Desk with its shortcuts, numbers and lists, and let each person arrange their own.
 ---
 
-An app can open in Desk on its **App Home**: shortcuts, numbers, lists, links, text and HTML. A **Documents** button opens the app's list of documents; an app without a home opens there. Desk's own first page is a home too, the same whatever apps are installed (they are in the sidebar under Modules): shortcuts to My approvals, Shared with me and the assistant, then counts and recent lists for administrators (users, workflows, failed jobs, errors, record changes), which people who may not read them do not see. Everything on a home shows only what the signed-in person may read: a shortcut, number or list about a document they may not read is left out of their page, and the rest move up. Over REST such a block answers with `"denied": true` beside its message. A list of record changes (Version) names each changed record by its title, where the person may read it, with its document type, who changed it and when.
+An app can open in Desk on its **App Home**: shortcuts, numbers, lists, links, text and HTML. A **Documents** button opens the app's list of documents; an app without a home opens there. Desk's own first page is a home too, the same whatever apps are installed (they are in the sidebar under Modules): shortcuts to My approvals, Shared with me, the assistant and (for builders) Build, then counts and recent lists for administrators (users, workflows, failed jobs, errors, record changes), which people who may not read them do not see. Everything on a home shows only what the signed-in person may read: a shortcut, number or list about a document they may not read is left out of their page, and the rest move up. Over REST such a block answers with `"denied": true` beside its message. A list of record changes (Version) names each changed record by its title, where the person may read it, with its document type, who changed it and when.
 
 ## Arrange it in Desk
 
@@ -66,7 +66,7 @@ The app's own home is `src/main/resources/baobab/home.page.json`. Arrange it in 
 
 ### Desk's first page
 
-It is arranged in the same way. Changing it for everyone, or adding code to it, needs design rights on **App Home**. In Java and REST its id is `desk`. Baobab's other homes work the same way: Users, Workflows and Notifications under Settings, and Jobs and Logs under Operations, with the ids `users`, `workflows`, `notifications`, `jobs` and `logs`.
+It is arranged in the same way. Changing it for everyone, or adding code to it, needs design rights on **App Home**. In Java and REST its id is `desk`. Baobab's other homes work the same way: Users, Workflows and Notifications under Settings, Build, and Jobs and Logs under Operations, with the ids `users`, `workflows`, `notifications`, `build`, `jobs` and `logs`. A shortcut that opens an address can also name a document; it then shows only to people who may read that document.
 
 ## Scripts
 

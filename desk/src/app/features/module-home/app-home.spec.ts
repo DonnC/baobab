@@ -48,6 +48,13 @@ describe('App Home', () => {
     expect(hidden).toEqual(['versions', 'errors']);
   });
 
+  it('an address shortcut that names a document opens the address, for people who may read the document', async () => {
+    vi.spyOn(TestBed.inject(SchemaCacheService), 'getSystemStatus').mockReturnValue(of({ loaded_document_types: ['InstalledApp'] } as unknown as BaobabSystemStatus));
+    const block: VfPageBlock = { id: 'build', fieldname: 'build', type: 'Shortcut', settings: { open: 'address', target: '/desk/build', document: 'InstalledApp' } };
+    expect(await TestBed.inject(AppHomeService).dataSource({ blocks: [block], frm: { set_df_property: () => undefined } } as never))
+      .toEqual({ build: { value: { target: '/desk/build' } } });
+  });
+
   async function show(home: Partial<AppHome>) {
     const fixture = TestBed.createComponent(AppHomeComponent);
     fixture.componentRef.setInput('appId', 'task');
