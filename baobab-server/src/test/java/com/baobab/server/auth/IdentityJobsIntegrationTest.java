@@ -130,7 +130,7 @@ class IdentityJobsIntegrationTest {
         @SuppressWarnings("unchecked")
         var facts=(Map<String,Object>)TenantContext.callAs(new TenantExecution("default","developer@baobab.local",Set.of(),false),
                 ()->tool.execute(Map.of(),new com.baobab.core.ai.BaobabAiToolContext("c",null,null,false)));
-        assertThat(facts).containsKeys("sign_in","directory_sync","background_jobs","errors_last_day","published_workflows","installed_apps");
+        assertThat(facts).containsKeys("sign_in","directory_sync","background_jobs","errors_last_day","published_workflows","installed_apps","roles_writing_code_others_run");
         assertThat(((Map<?,?>)facts.get("sign_in")).get("identity_source")).isEqualTo("test-directory");
         assertThat(facts.toString().toLowerCase()).doesNotContain("password").doesNotContain("bind-user");
     }

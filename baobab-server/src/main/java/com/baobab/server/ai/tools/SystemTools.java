@@ -96,6 +96,7 @@ public class SystemTools {
                 "failed_last_day", count(db, registry, "BackgroundJob", List.of(new FilterCriterion("status", SqlFilterOperator.EQ, "FAILED"), new FilterCriterion("created_at", SqlFilterOperator.GTE, dayAgo))),
                 "queued", count(db, registry, "BackgroundJob", List.of(new FilterCriterion("status", SqlFilterOperator.EQ, "QUEUED"))),
                 "running", count(db, registry, "BackgroundJob", List.of(new FilterCriterion("status", SqlFilterOperator.EQ, "RUNNING")))));
+        facts.put("roles_writing_code_others_run", codeAuthorRoles(db));
         facts.put("errors_last_day", count(db, registry, "ExceptionLog", List.of(new FilterCriterion("modified_at", SqlFilterOperator.GTE, dayAgo))));
         facts.put("published_workflows", db.getList(Workflow.class, List.of(new FilterCriterion("status", SqlFilterOperator.EQ, "Published")), 50, 0)
                 .stream().map(w -> w.getWorkflowName() + " (" + w.getDocumentType() + ")").distinct().toList());
@@ -106,5 +107,31 @@ public class SystemTools {
 
     private static long count(BaobabDB db, com.baobab.core.metadata.BResourceRegistry registry, String type, List<FilterCriterion> filters) {
         return registry.find(type).map(definition -> db.count(definition, filters)).orElse(0L);
+    }
+
+    /** Code-carrying documents: whoever can create or change them runs code, or sends HTML, as the people who open them. */
+    static final List<String> CODE_TYPES = List.of(com.baobab.core.utils.BaobabConstants.Resources.CLIENT_SCRIPT,
+            com.baobab.core.utils.BaobabConstants.Resources.WEB_PAGE, com.baobab.core.utils.BaobabConstants.Resources.NOTIFICATION_TEMPLATE,
+            com.baobab.core.utils.BaobabConstants.Resources.EMAIL_LAYOUT);
+
+    /** Roles other than System Manager and Developer that may write form scripts, web pages or templates: each is a role to trust fully. */
+    static List<String> codeAuthorRoles(BaobabDB db) {
+        var grants = db.getList(com.baobab.core.document.RolePermission.class,
+                List.of(new FilterCriterion("document_type", SqlFilterOperator.IN, CODE_TYPES)), 500, 0);
+        var writing = grants.stream().filter(grant -> grant.getRole() != null && (Boolean.TRUE.equals(grant.getHasWrite())
+                || Boolean.TRUE.equals(grant.getHasCreate()) || Boolean.TRUE.equals(grant.getCanDesign()))).toList();
+        var roles = new java.util.TreeSet<String>();
+        if (writing.isEmpty()) return List.of();
+        var names = new java.util.HashMap<java.util.UUID, String>();
+        db.getList(com.baobab.core.document.Role.class, List.of(new FilterCriterion("id", SqlFilterOperator.IN,
+                writing.stream().map(grant -> grant.getRole().toString()).distinct().toList())), 500, 0)
+                .forEach(role -> names.put(role.getId(), role.getRoleName()));
+        for (var grant : writing) {
+            String name = names.get(grant.getRole());
+            if (name == null || com.baobab.core.security.BaobabSecurityService.ROLE_SYSTEM_MANAGER.equals(name)
+                    || com.baobab.core.security.BaobabSecurityService.ROLE_DEVELOPER.equals(name)) continue;
+            roles.add(name + " (" + grant.getDocumentType() + ")");
+        }
+        return List.copyOf(roles);
     }
 }

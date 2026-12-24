@@ -26,11 +26,11 @@ public class PortalCacheFilter extends OncePerRequestFilter {
     /**
      * What Desk's pages may load and run: its own files, and data only from this server, so an injected script tag
      * or inline script does not run and a page cannot send what it reads to another server. Form scripts run through
-     * {@code new Function}, hence {@code 'unsafe-eval'}; Angular sets inline styles; Desk's fonts come from Google Fonts. Override it with
+     * {@code new Function}, hence {@code 'unsafe-eval'}; Angular sets inline styles; Desk's fonts come from Google Fonts. Images load only from this server, so injected HTML cannot send data out through an image link. Override it with
      * {@code baobab.security.desk-content-security-policy}, for example to let form scripts call another API.
      */
     static final String DESK_POLICY = "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-            + "img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' ws: wss:; worker-src 'self' blob:; "
+            + "img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' ws: wss:; worker-src 'self' blob:; "
             + "frame-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
 
     private final PortalRegistry registry;

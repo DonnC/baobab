@@ -149,6 +149,18 @@ public class BaobabFileController {
         if (!readAccess.readable(fileId)) throw new BaobabNotFoundException("File", fileId.toString());
     }
 
+    private static final String FILE_POLICY = "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'";
+    private static final java.util.Set<String> IN_PAGE = java.util.Set.of("image/png", "image/jpeg", "image/gif", "image/webp",
+            "image/bmp", "image/avif", "image/x-icon", "image/vnd.microsoft.icon", "application/pdf", "text/plain", "text/csv");
+
+    /** Types shown in the browser; anything a browser could run as a page or script is downloaded instead. */
+    static boolean opensInPage(MediaType type) {
+        if (type == null) return false;
+        String base = type.getType() + "/" + type.getSubtype();
+        return IN_PAGE.contains(base.toLowerCase(java.util.Locale.ROOT))
+                || "audio".equalsIgnoreCase(type.getType()) || "video".equalsIgnoreCase(type.getType());
+    }
+
     private ResponseEntity<Resource> render(UUID fileId, boolean download) {
         AuditExecutionContext.target(BaobabConstants.Resources.FILE,fileId.toString(),fileId.toString());
         AuditExecutionContext.action(download?AuditFields.FILE_DOWNLOAD:AuditFields.FILE_CONTENT,AuditCategory.REQUEST);
@@ -157,6 +169,12 @@ public class BaobabFileController {
         String fileName = fileService.resolveDownloadFileName(fileId);
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(mediaType);
+        // Uploaded content never runs on Baobab's address: only types a browser cannot execute open in the page,
+        // everything else (HTML, SVG, XML, scripts, unknown) is downloaded, and no file response may run scripts.
+        boolean pdf = MediaType.APPLICATION_PDF.isCompatibleWith(mediaType);
+        if (!download && !opensInPage(mediaType)) download = true;
+        headers.set("X-Content-Type-Options", "nosniff");
+        headers.set("Content-Security-Policy", pdf ? FILE_POLICY : FILE_POLICY + "; sandbox");
         if (download) {
             headers.setContentDisposition(ContentDisposition.attachment().filename(fileName).build());
         } else {
