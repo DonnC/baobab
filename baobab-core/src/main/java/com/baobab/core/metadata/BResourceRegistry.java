@@ -24,6 +24,11 @@ public interface BResourceRegistry {
         require(resourceName, BResourceDefinition::withTracking);
     }
 
+    /** Whether some document type keeps rows of {@code resourceName} in a table field: those rows belong to their record. */
+    default boolean isTableRows(String resourceName) {
+        return listAll().stream().flatMap(definition -> definition.fields().stream())
+                .anyMatch(field -> field.fieldtype() == BFieldType.TABLE && resourceName.equals(field.options()));
+    }
     Optional<BResourceDefinition> find(String resourceName);
 
     Collection<BResourceDefinition> listAll();

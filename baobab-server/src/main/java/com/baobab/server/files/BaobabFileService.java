@@ -204,8 +204,14 @@ public class BaobabFileService {
                 1000,
                 0);
         int rebound = 0;
+        String actor = currentActor();
         for (BaobabDocument attachment : attachments) {
             GenericDocument fileDocument = (GenericDocument) attachment;
+            // Only the caller's own uploads that are still drafts move; files of a saved record never do.
+            if (!attachmentDraftId.equals(String.valueOf(fileDocument.getData().get(BaobabConstants.FileFields.ATTACHMENT_DRAFT_ID)))
+                    || !actor.equals(fileDocument.getOwner())) {
+                continue;
+            }
             fileDocument.getData().put(BaobabConstants.FileFields.ATTACHED_TO_ID, documentId.toString());
             fileDocument.getData().remove(BaobabConstants.FileFields.ATTACHMENT_DRAFT_ID);
             baobabDB.save(fileDefinition(), fileDocument);

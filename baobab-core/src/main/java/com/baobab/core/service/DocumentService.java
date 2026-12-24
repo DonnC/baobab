@@ -249,6 +249,9 @@ public abstract class DocumentService<T extends BaobabDocument> {
     @Transactional
     public T insert(String documentType, T doc) {
         doc.setResourceType(documentType);
+        // Inserting only ever adds: a chosen id that already exists is refused, never overwritten.
+        if (doc.getId() != null && baobabDB.getDocumentById(resourceRegistry.getRequired(documentType), doc.getId()).isPresent())
+            throw new com.baobab.core.exception.BaobabConflictException(documentType + " " + doc.getId() + " already exists; change it instead.");
         return save(documentType, doc);
     }
 

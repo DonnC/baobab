@@ -346,6 +346,46 @@ class RecordSharingIntegrationTest {
         as(get("/api/document/Task/" + task.name), guest).andExpect(status().isForbidden());
     }
 
+    @Test
+    void creatingNeverOverwritesFilesNeverMoveAndCommentsKeepTheirAuthor() throws Exception {
+        String maker = user("maker", role("Maker", "Task", "\"has_read\": true, \"has_create\": true"));
+        grant(roleOf(maker), "Comment", "\"has_read\": true, \"has_create\": true, \"has_write\": true, \"has_delete\": true");
+        Task victim = task("Victim");
+        // Create with someone else's id or name adds nothing and changes nothing.
+        as(post("/api/document/Task").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"id\": \"" + victim.id + "\", \"subject\": \"Taken\"}"), maker).andExpect(status().isCreated());
+        as(post("/api/document/Task").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"" + victim.name + "\", \"subject\": \"Taken\"}"), maker).andExpect(status().isConflict());
+        as(get("/api/document/Task/" + victim.name), ADMIN).andExpect(jsonPath("$.subject").value("Victim " + suffix))
+                .andExpect(jsonPath("$.owner").value(ADMIN));
+
+        // Naming another record's id as an upload draft moves none of its files.
+        String editor = user("editor", role("Editor"));
+        Task shared = task("Open"), secret = task("Secret");
+        String file = file("Task", secret.id);
+        share(shared, "User", editor, "Edit", null, ADMIN).andExpect(status().isOk());
+        as(put("/api/document/Task/" + shared.name).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"__baobab_attachment_draft_id\": \"" + secret.id + "\"}"), editor).andExpect(status().isOk());
+        as(get("/api/core/files/" + file + "/content"), editor).andExpect(status().isNotFound());
+
+        // Comments carry the writer's own name; only they change or delete them.
+        String mine = JsonPath.read(as(post("/api/document/Comment").contentType(MediaType.APPLICATION_JSON).content("{\"comment_type\": \"Comment\", \"reference_type\": \"Task\","
+                + " \"reference_id\": \"" + victim.id + "\", \"comment_by\": \"" + ADMIN + "\", \"content\": \"Forged\"}"), maker)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.name");
+        as(get("/api/document/Comment/" + mine), ADMIN).andExpect(jsonPath("$.comment_by").value(maker));
+        String theirs = JsonPath.read(comment(victim, ADMIN).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.name");
+        as(put("/api/document/Comment/" + theirs).contentType(MediaType.APPLICATION_JSON).content("{\"content\": \"APPROVED by me\"}"), maker)
+                .andExpect(status().isForbidden());
+        as(delete("/api/document/Comment/" + theirs), maker).andExpect(status().isForbidden());
+
+        // Table rows are reached only through their record.
+        as(get("/api/document/SubTaskItem"), maker).andExpect(status().isForbidden());
+    }
+
+    private String roleOf(String email) {
+        return jdbc.queryForObject("SELECT primary_role FROM " + db.table("User") + " WHERE email = ?", String.class, email);
+    }
+
     private ResultActions upload(String actor, String target, String id) throws Exception {
         return as(multipart("/api/core/files/upload").file("file", "x".getBytes()).param("documentType", "Task").param(target, id), actor);
     }

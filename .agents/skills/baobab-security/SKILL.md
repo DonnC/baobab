@@ -154,6 +154,8 @@ It runs with that user's roles. Give each integration its own user so access can
 
 `Role` names a group; `RolePermission` grants. A user has a `primary_role` and may have more in `role_assignments`. Effective permissions are the **union**. Permissions only grant; nothing denies.
 
+Create only adds (client `id`/`docstatus` ignored, an existing `name` is 409, `insert` refuses a stored id). Table-row types are reached only through their record (403 on `/api/document/<row type>`). The server sets `comment_by`; only the author edits a comment, and the author, a System Manager or a Developer deletes it. A new record takes only its own form's draft uploads.
+
 User write is not escalation: anyone except a System Manager or Developer gives only roles they hold, and changes, disables, deletes, sets passwords for or issues API credentials to only people whose roles they also hold (`UserService.requireCanManage`). Deleting a User removes their Baobab password, directory link and sessions. Directory linking by email skips the built-in administrator, System Managers and Developers, and removes the Baobab password of anyone it links.
 
 | Action | Module | Document | Allows |
