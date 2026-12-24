@@ -6,7 +6,7 @@ import { WorkflowService } from '../../workflow/workflow.service';
 import { BrandingService } from '../../../core/branding/branding.service';
 
 import { BaobabSystemStatus, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
-import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE, SHARED_ROUTE, APPROVALS_ROUTE, WORKFLOWS_ROUTE } from '../../../utils/constants/routes.const';
+import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE, SHARED_ROUTE, APPROVALS_ROUTE, WORKFLOWS_ROUTE, USERS_ROUTE } from '../../../utils/constants/routes.const';
 import { isWorkspaceBuilder } from '../../../utils/helpers/workspace-catalog.helper';
 
 const COLLAPSED_GROUPS_KEY = 'baobab.desk.sidebar.collapsed';
@@ -59,7 +59,7 @@ export class SidebarComponent {
     {
       label: 'Access',
       links: [
-        { label: 'Users', documentType: 'User', icon: 'users' },
+        { label: 'Users', documentType: 'User', icon: 'users', route: ['/', DESK_ROUTE, USERS_ROUTE] },
         { label: 'Roles', documentType: 'Role', icon: 'shield-check' },
         { label: 'Permissions', documentType: 'RolePermission', icon: 'key-round' },
         { label: 'Connected Apps', documentType: 'ConnectedApp', icon: 'log-in' }

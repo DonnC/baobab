@@ -28,6 +28,8 @@ public class UserManagementController {
         var provider=gateway.current();
         return Map.of("source",provider.source(),"capabilities",provider.capabilities(),
                 "canManageAuthentication",AdSettingsController.allowed(adSettings,security),
+                // Someone allowed to manage sign-in settings, on a server that has them turned off: Desk says how to turn them on.
+                "authenticationSettingsOff",!adSettings.manageable() && security.hasDocumentPermission("User",BaobabUserFields.MANAGE_AUTHENTICATION),
                 "canSync",security.hasDocumentPermission("User",BaobabUserFields.SYNC_USERS),
                 "canCreate",security.hasDocumentPermission("User","CREATE"),
                 "canWrite",security.hasDocumentPermission("User","WRITE"));

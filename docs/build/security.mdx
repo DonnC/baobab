@@ -197,9 +197,12 @@ page with `truncated=true` when more exist; use sync for a full scan.
 
 Directory settings live in `.baobab/authentication-ad.properties`, kept with owner-only permissions on POSIX systems. Protect this file as deployment configuration, including in backups; Windows administrators must restrict the directory ACL.
 
-To manage them in Desk, open **Users → Authentication settings**. Access requires the
-User `manage_authentication` action and the configured management workspace. An operator can also opt in
-through `baobab.security.authentication.ad.settings-enabled=true` and `.settings-tenant=default`.
+To manage them in Desk, open **Users** in the sidebar, then **Authentication settings** at the top of the Users home.
+The screen is off until whoever runs the server turns it on with
+`baobab.security.authentication.ad.settings-enabled=true` (as an environment variable,
+`BAOBAB_SECURITY_AUTHENTICATION_AD_SETTINGS_ENABLED=true`); `.settings-tenant` names the workspace it is managed from,
+`default` unless set. Access also requires the User `manage_authentication` action. While it is off, people who hold
+that action see a note on the Users home saying how to turn it on.
 Settings apply after restart. API responses never return the lookup password; an empty password field
 preserves it. Connection secrets are configuration, not User records or Version history. Deployment
 properties/environment variables override this private file; overridden values are identified in Desk.

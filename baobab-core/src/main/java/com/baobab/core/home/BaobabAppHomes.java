@@ -18,6 +18,8 @@ public interface BaobabAppHomes {
     String DESK = "desk";
     /** The Workflows home under Settings: workflows, approvals and delegations. */
     String WORKFLOWS = "workflows";
+    /** The Users home under Access: people, roles, permissions, connected apps and sign-in settings. */
+    String USERS = "users";
 
     /** Whose home it is. */
     enum Level { APP, SITE, USER }

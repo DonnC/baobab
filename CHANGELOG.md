@@ -4,6 +4,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- **Users** in the sidebar opens a Users home, like the Workflows one: shortcuts to users, a new user, roles, permissions and connected apps, user counts by status, recent users and roles, and **Authentication settings** for people allowed to change them. While those settings are turned off on the server, it says how to turn them on.
+- **Add user** opens a new user form; it led to the home page before.
 - Each row in **Files** has a **Share** button for that one file; for someone who may not share it, the panel says who can instead of showing an error.
 - In the workflow builder, hovering a line shows a band along it with small handles where it runs and turns, so it is clear the line can be dragged to bend it.
 

@@ -145,6 +145,13 @@ class AppHomeIntegrationTest {
     }
 
     @Test
+    void theUsersHomeShipsWithBaobabAndIsOpenToEveryone() throws Exception {
+        as(get("/api/system/apps/users/home"), clerk).andExpect(status().isOk()).andExpect(jsonPath("$.level").value("APP"))
+                .andExpect(jsonPath("$.page.blocks[0].settings.document").value("User"))
+                .andExpect(jsonPath("$.page.blocks[1].settings.open").value("new"));
+    }
+
+    @Test
     void blocksAnswerFromWhatThePersonMayRead() throws Exception {
         String me = JsonPath.read(as(get("/api/document/User").param("filters", "[[\"email\",\"=\",\"" + clerk + "\"]]"), ADMIN)
                 .andReturn().getResponse().getContentAsString(), "$[0].id");

@@ -17,6 +17,10 @@ export const WORKFLOWS_HOME_ROUTES: Routes = [
   }
 ];
 
+export const USERS_HOME_ROUTES: Routes = [
+  { path: '', providers: forms, loadComponent: () => import('../users/users-home.component').then(m => m.UsersHomeComponent) }
+];
+
 export const MODULE_HOME_ROUTES: Routes = [
   { path: '', providers: forms, loadComponent: () => import('./module-home.component').then(m => m.ModuleHomeComponent) }
 ];
