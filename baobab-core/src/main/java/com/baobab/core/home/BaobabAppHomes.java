@@ -20,6 +20,10 @@ public interface BaobabAppHomes {
     String WORKFLOWS = "workflows";
     /** The Users home under Access: people, roles, permissions, connected apps and sign-in settings. */
     String USERS = "users";
+    /** The Notifications home under Settings: channels, templates, rules, the email layout, and what was sent. */
+    String NOTIFICATIONS = "notifications";
+    /** The Jobs home under Operations: background jobs, scheduled jobs and app events. */
+    String JOBS = "jobs";
 
     /** Whose home it is. */
     enum Level { APP, SITE, USER }

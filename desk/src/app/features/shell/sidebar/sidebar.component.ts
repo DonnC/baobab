@@ -6,7 +6,7 @@ import { WorkflowService } from '../../workflow/workflow.service';
 import { BrandingService } from '../../../core/branding/branding.service';
 
 import { BaobabSystemStatus, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
-import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE, SHARED_ROUTE, APPROVALS_ROUTE, WORKFLOWS_ROUTE, USERS_ROUTE } from '../../../utils/constants/routes.const';
+import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE, SHARED_ROUTE, APPROVALS_ROUTE, WORKFLOWS_ROUTE, USERS_ROUTE, NOTIFICATIONS_ROUTE, JOBS_ROUTE } from '../../../utils/constants/routes.const';
 import { isWorkspaceBuilder } from '../../../utils/helpers/workspace-catalog.helper';
 
 const COLLAPSED_GROUPS_KEY = 'baobab.desk.sidebar.collapsed';
@@ -55,26 +55,17 @@ export class SidebarComponent {
   protected readonly coreDocumentsRoute = CORE_DOCUMENTS_ROUTE;
   protected readonly devRoute = DEV_ROUTE;
   protected readonly moduleRoute = MODULE_ROUTE;
+  // Related screens share a home (Users, Workflows, Notifications, Jobs) so the sidebar stays short; each home links to
+  // the rest of its group.
   protected readonly coreGroups = [
-    {
-      label: 'Access',
-      links: [
-        { label: 'Users', documentType: 'User', icon: 'users', route: ['/', DESK_ROUTE, USERS_ROUTE] },
-        { label: 'Roles', documentType: 'Role', icon: 'shield-check' },
-        { label: 'Permissions', documentType: 'RolePermission', icon: 'key-round' },
-        { label: 'Connected Apps', documentType: 'ConnectedApp', icon: 'log-in' }
-      ]
-    },
     {
       label: 'Settings',
       links: [
+        { label: 'Users', documentType: 'User', icon: 'users', route: ['/', DESK_ROUTE, USERS_ROUTE] },
         { label: 'Workflows', documentType: 'Workflow', icon: 'check-check', route: ['/', DESK_ROUTE, WORKFLOWS_ROUTE] },
+        { label: 'Notifications', documentType: 'NotificationRule', icon: 'bell', route: ['/', DESK_ROUTE, NOTIFICATIONS_ROUTE] },
         { label: 'Branding', documentType: 'Branding', icon: 'palette' },
-        { label: 'AI Settings', documentType: 'AiSettings', icon: 'sparkles' },
-        { label: 'Notification Channels', documentType: 'NotificationChannel', icon: 'bell' },
-        { label: 'Notification Templates', documentType: 'NotificationTemplate', icon: 'file-text' },
-        { label: 'Notification Rules', documentType: 'NotificationRule', icon: 'zap' },
-        { label: 'Email Layout', documentType: 'EmailLayout', icon: 'mail' }
+        { label: 'AI Settings', documentType: 'AiSettings', icon: 'sparkles' }
       ]
     },
     {
@@ -90,12 +81,8 @@ export class SidebarComponent {
     {
       label: 'Operations',
       links: [
-        { label: 'Background Jobs', documentType: 'BackgroundJob', icon: 'timer' },
-        { label: 'Scheduled Jobs', documentType: 'ScheduledJob', icon: 'calendar-clock' },
-        { label: 'App Events', documentType: 'InstalledAppEvent', icon: 'zap' },
+        { label: 'Jobs', documentType: 'BackgroundJob', icon: 'timer', route: ['/', DESK_ROUTE, JOBS_ROUTE] },
         { label: 'Activity', documentType: 'AuditEvent', icon: 'shield-check' },
-        { label: 'Notifications', documentType: 'Notification', icon: 'bell' },
-        { label: 'Deliveries', documentType: 'NotificationDelivery', icon: 'truck' },
         { label: 'Exceptions', documentType: 'ExceptionLog', icon: 'file-archive' },
         { label: 'Versions', documentType: 'Version', icon: 'arrow-up-down' },
         { label: 'Metrics', documentType: 'SystemMetric', icon: 'activity' }
@@ -108,7 +95,7 @@ export class SidebarComponent {
     const visibleDocuments = new Set(this.status()?.loaded_document_types ?? []);
     const builder = isWorkspaceBuilder(this.status());
     return this.coreGroups
-      .filter(group => builder || group.label === 'Access' || group.label === 'Settings')
+      .filter(group => builder || group.label === 'Settings')
       .map(group => ({
         label: group.label,
         links: group.links.filter(link => !('documentType' in link) || visibleDocuments.has(link.documentType))

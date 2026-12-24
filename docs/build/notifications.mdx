@@ -330,7 +330,7 @@ Deliveries are sent on a bounded worker pool, never on the request thread. A fai
 
 A notification's status follows its deliveries: Sent, Partly sent or Failed once each delivery has finished.
 
-In Desk, **Operations > Notifications** and **Deliveries** list what was sent, to whom and why it failed. Both are read-only. `POST /api/notifications/deliveries/{name}/retry` sends a failed delivery again.
+In Desk, **Notifications** in the sidebar opens a home for channels, templates, rules and the email layout, with counts of failed and retrying deliveries. Its **Notifications sent** and **Deliveries** list what was sent, to whom and why it failed. Both are read-only. `POST /api/notifications/deliveries/{name}/retry` sends a failed delivery again.
 
 ```yaml
 baobab:

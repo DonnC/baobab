@@ -13,7 +13,7 @@ import {
   DEV_ROUTE,
   LOGIN_ROUTE,
   MODULE_ROUTE,
-  SHARED_ROUTE, APPROVALS_ROUTE, WORKFLOWS_ROUTE, USERS_ROUTE,
+  SHARED_ROUTE, APPROVALS_ROUTE, WORKFLOWS_ROUTE, USERS_ROUTE, NOTIFICATIONS_ROUTE, JOBS_ROUTE,
   SIGNUP_ROUTE,
   CHANGE_PASSWORD_ROUTE
 } from './utils/constants/routes.const';
@@ -60,6 +60,8 @@ export const routes: Routes = [
       { path: `${APP_ROUTE}/RolePermission`, loadComponent: () => import('./features/role-permission/role-permission-manager/role-permission-manager.component').then(m => m.RolePermissionManagerComponent) },
       { path: `${APP_ROUTE}/RolePermission/list`, data: { documentType: 'RolePermission' }, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
       { path: 'authentication/directory', loadComponent: () => import('./features/users/ad-settings.component').then(m => m.AdSettingsComponent) },
+      { path: NOTIFICATIONS_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.NOTIFICATIONS_HOME_ROUTES) },
+      { path: JOBS_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.JOBS_HOME_ROUTES) },
       { path: USERS_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.USERS_HOME_ROUTES) },
       // A new user opens the user form; the Users screen itself shows existing people.
       { path: `${APP_ROUTE}/User/new`, redirectTo: `/${DESK_ROUTE}/${CORE_DOCUMENTS_ROUTE}/User/new` },

@@ -13,7 +13,27 @@ import java.util.Map;
 public class AdSettingsController {
     private final AdSettings settings;
     private final BaobabSecurityService security;
-    public AdSettingsController(AdSettings settings,BaobabSecurityService security) { this.settings=settings;this.security=security; }
+    private final com.baobab.server.auth.BaobabAuthenticationGateway gateway;
+    private final com.baobab.server.auth.PasswordConfirmation confirmation;
+    public AdSettingsController(AdSettings settings,BaobabSecurityService security,
+            com.baobab.server.auth.BaobabAuthenticationGateway gateway,com.baobab.server.auth.PasswordConfirmation confirmation) {
+        this.settings=settings;this.security=security;this.gateway=gateway;this.confirmation=confirmation;
+    }
+
+    /**
+     * Puts the saved settings into use without a restart. The person enters their password again; wrong attempts count
+     * towards the sign-in limit, and applying is recorded. People already signed in stay signed in.
+     */
+    @PostMapping("/apply")
+    public ResponseEntity<Map<String,Object>> apply(@RequestBody Map<String,String> input,
+            org.springframework.security.core.Authentication authentication) {
+        require();
+        AuditExecutionContext.action(AuditFields.AUTHENTICATION_SETTINGS_APPLY,AuditCategory.SECURITY);
+        confirmation.confirm(authentication,input==null?null:input.get("password"));
+        settings.reload();
+        gateway.rebuild();
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(settings.view());
+    }
     public static boolean allowed(AdSettings settings,BaobabSecurityService security) {
         return settings.manageable() && settings.managementTenant().equals(TenantContext.requireTenantId())
             && security.hasDocumentPermission("User",BaobabUserFields.MANAGE_AUTHENTICATION);

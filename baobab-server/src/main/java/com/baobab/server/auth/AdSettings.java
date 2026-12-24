@@ -11,7 +11,7 @@ import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.*;
 
-/** Deployment-local settings, applied on restart; secrets never leave the server. */
+/** Deployment-local settings, applied on restart or by Apply now; secrets never leave the server. */
 @Service
 public class AdSettings {
     public static final String PREFIX="baobab.security.authentication.ad.";
@@ -21,7 +21,7 @@ public class AdSettings {
     private final Path path;
     private final Environment environment;
     private final ConfigurableEnvironment active;
-    private final Properties initial;
+    private Properties initial;
     @org.springframework.beans.factory.annotation.Autowired
     public AdSettings(ConfigurableEnvironment environment, BaobabWorkspaceLocator locator) {
         this(environment,locator.workspaceRoot().resolve(".baobab").resolve(FILE));
@@ -36,6 +36,13 @@ public class AdSettings {
         active.getPropertySources().addLast(new PropertiesPropertySource("private-ad-settings",initial));
     }
     public Environment environment() { return active; }
+
+    /** Reads the saved file into the running settings; the provider is then rebuilt from them. */
+    public synchronized void reload() {
+        Properties saved=read();
+        active.getPropertySources().replace("private-ad-settings",new PropertiesPropertySource("private-ad-settings",saved));
+        initial=saved;
+    }
     public boolean manageable() {
         return active.getProperty(PREFIX+"settings-enabled",Boolean.class,false);
     }

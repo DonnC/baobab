@@ -145,10 +145,14 @@ class AppHomeIntegrationTest {
     }
 
     @Test
-    void theUsersHomeShipsWithBaobabAndIsOpenToEveryone() throws Exception {
+    void baobabsOwnHomesShipWithItAndAreOpenToEveryone() throws Exception {
         as(get("/api/system/apps/users/home"), clerk).andExpect(status().isOk()).andExpect(jsonPath("$.level").value("APP"))
                 .andExpect(jsonPath("$.page.blocks[0].settings.document").value("User"))
                 .andExpect(jsonPath("$.page.blocks[1].settings.open").value("new"));
+        as(get("/api/system/apps/notifications/home"), clerk).andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.blocks[0].settings.document").value("NotificationChannel"));
+        as(get("/api/system/apps/jobs/home"), clerk).andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.blocks[0].settings.document").value("BackgroundJob"));
     }
 
     @Test

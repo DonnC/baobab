@@ -4,6 +4,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- The Desk sidebar is shorter: related screens share a home. **Users** holds roles, permissions and connected apps; **Notifications** holds channels, templates, rules, the email layout, notifications sent and deliveries; **Jobs** holds background jobs, scheduled jobs and app events. The Access group is gone; Users is under Settings.
+- Saved directory sign-in settings can be applied without a restart: **Apply now** asks for the administrator's password again, counts wrong tries towards the sign-in limit and is recorded as `security.authentication_settings.apply`. `POST /api/authentication/ad-settings/apply` does the same.
 - **Users** in the sidebar opens a Users home, like the Workflows one: shortcuts to users, a new user, roles, permissions and connected apps, user counts by status, recent users and roles, and **Authentication settings** for people allowed to change them. While those settings are turned off on the server, it says how to turn them on.
 - **Add user** opens a new user form; it led to the home page before.
 - Each row in **Files** has a **Share** button for that one file; for someone who may not share it, the panel says who can instead of showing an error.

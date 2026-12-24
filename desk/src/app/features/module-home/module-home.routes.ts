@@ -21,6 +21,16 @@ export const USERS_HOME_ROUTES: Routes = [
   { path: '', providers: forms, loadComponent: () => import('../users/users-home.component').then(m => m.UsersHomeComponent) }
 ];
 
+const frameworkHome = () => import('./framework-home.component').then(m => m.FrameworkHomeComponent);
+
+export const NOTIFICATIONS_HOME_ROUTES: Routes = [
+  { path: '', providers: forms, data: { homeId: 'notifications', title: 'Notifications' }, loadComponent: frameworkHome }
+];
+
+export const JOBS_HOME_ROUTES: Routes = [
+  { path: '', providers: forms, data: { homeId: 'jobs', title: 'Jobs' }, loadComponent: frameworkHome }
+];
+
 export const MODULE_HOME_ROUTES: Routes = [
   { path: '', providers: forms, loadComponent: () => import('./module-home.component').then(m => m.ModuleHomeComponent) }
 ];

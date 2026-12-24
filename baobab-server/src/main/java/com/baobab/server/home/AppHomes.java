@@ -136,9 +136,9 @@ public class AppHomes extends DocumentService<AppHome> implements BaobabAppHomes
         return (builtIn(appId) ? builtInHome(appId) : apps.loadAppHome(appId).map(Object::toString)).map(json -> HomePageRules.clean(BaobabJsonUtils.toMap(json))).orElse(null);
     }
 
-    /** Homes Baobab ships itself rather than an app: Desk's first page and the Workflows and Users homes. */
+    /** Homes Baobab ships itself rather than an app: Desk's first page and the Workflows, Users, Notifications and Jobs homes. */
     private static boolean builtIn(String appId) {
-        return DESK.equals(appId) || WORKFLOWS.equals(appId) || USERS.equals(appId);
+        return java.util.Set.of(DESK, WORKFLOWS, USERS, NOTIFICATIONS, JOBS).contains(appId);
     }
 
     private static Optional<String> builtInHome(String appId) {

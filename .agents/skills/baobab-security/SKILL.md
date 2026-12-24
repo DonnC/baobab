@@ -365,8 +365,10 @@ Credential generation/rotation/revocation are explicit immediate commands, not d
 confirmation text states immediate persistence; the one-time secret dialog acknowledges Saved, and revoke
 shows saved-result feedback. Native form callbacks return false to avoid an unintended generic Save.
 
-AD administration: settings live in private `.baobab/authentication-ad.properties`; restart applies
-them. Deployment properties override the file. Optional Desk management
+AD administration: settings live in private `.baobab/authentication-ad.properties`; a restart applies
+them, or `POST /api/authentication/ad-settings/apply` (Desk: Apply now) with the caller's password re-checked through
+PasswordConfirmation (sign-in rate limit, audit action security.authentication_settings.apply); the gateway then rebuilds
+its provider and existing sessions stay. Deployment properties override the file. Optional Desk management
 requires ad.settings-enabled, ad.settings-tenant and User manage_authentication. Secrets never return in
 settings responses; blank preserves the password. Trust anchors stay operator-managed in the server JVM.
 Native AD sessions set BaobabUserFields.LOCAL_AUTHORIZATION_USER_ID to the linked UUID, so local roles and

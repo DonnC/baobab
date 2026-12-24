@@ -1,0 +1,177 @@
+{
+  "name": "notifications-home",
+  "title": "Notifications",
+  "blocks": [
+    {
+      "id": "channels",
+      "fieldname": "channels",
+      "type": "Shortcut",
+      "label": "Channels",
+      "width": "quarter",
+      "settings": {
+        "document": "NotificationChannel"
+      }
+    },
+    {
+      "id": "templates",
+      "fieldname": "templates",
+      "type": "Shortcut",
+      "label": "Templates",
+      "width": "quarter",
+      "settings": {
+        "document": "NotificationTemplate"
+      }
+    },
+    {
+      "id": "rules",
+      "fieldname": "rules",
+      "type": "Shortcut",
+      "label": "Rules",
+      "width": "quarter",
+      "settings": {
+        "document": "NotificationRule"
+      }
+    },
+    {
+      "id": "email_layout",
+      "fieldname": "email_layout",
+      "type": "Shortcut",
+      "label": "Email layout",
+      "width": "quarter",
+      "settings": {
+        "document": "EmailLayout"
+      }
+    },
+    {
+      "id": "sent",
+      "fieldname": "sent",
+      "type": "Shortcut",
+      "label": "Notifications sent",
+      "width": "quarter",
+      "settings": {
+        "document": "Notification"
+      }
+    },
+    {
+      "id": "deliveries",
+      "fieldname": "deliveries",
+      "type": "Shortcut",
+      "label": "Deliveries",
+      "width": "quarter",
+      "settings": {
+        "document": "NotificationDelivery"
+      }
+    },
+    {
+      "id": "room",
+      "fieldname": "room",
+      "type": "Spacer",
+      "width": "full",
+      "settings": {
+        "size": "small"
+      }
+    },
+    {
+      "id": "rules_on",
+      "fieldname": "rules_on",
+      "type": "Number",
+      "label": "Rules turned on",
+      "width": "quarter",
+      "settings": {
+        "document": "NotificationRule",
+        "filters": [
+          {
+            "field": "enabled",
+            "op": "=",
+            "value": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "channels_on",
+      "fieldname": "channels_on",
+      "type": "Number",
+      "label": "Channels turned on",
+      "width": "quarter",
+      "settings": {
+        "document": "NotificationChannel",
+        "filters": [
+          {
+            "field": "enabled",
+            "op": "=",
+            "value": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "retrying",
+      "fieldname": "retrying",
+      "type": "Number",
+      "label": "Deliveries retrying",
+      "width": "quarter",
+      "settings": {
+        "document": "NotificationDelivery",
+        "filters": [
+          {
+            "field": "status",
+            "op": "=",
+            "value": "Retrying"
+          }
+        ]
+      }
+    },
+    {
+      "id": "failed",
+      "fieldname": "failed",
+      "type": "Number",
+      "label": "Deliveries failed",
+      "width": "quarter",
+      "settings": {
+        "document": "NotificationDelivery",
+        "filters": [
+          {
+            "field": "status",
+            "op": "=",
+            "value": "Failed"
+          }
+        ]
+      }
+    },
+    {
+      "id": "failed_list",
+      "fieldname": "failed_list",
+      "type": "List",
+      "label": "Failed deliveries",
+      "width": "half",
+      "settings": {
+        "document": "NotificationDelivery",
+        "badge": "status",
+        "limit": "5",
+        "filters": [
+          {
+            "field": "status",
+            "op": "=",
+            "value": "Failed"
+          }
+        ],
+        "empty": "No failed deliveries."
+      }
+    },
+    {
+      "id": "recent",
+      "fieldname": "recent",
+      "type": "List",
+      "label": "Recent notifications",
+      "width": "half",
+      "settings": {
+        "document": "Notification",
+        "badge": "status",
+        "limit": "5",
+        "filters": [],
+        "empty": "No notifications yet."
+      }
+    }
+  ]
+}
