@@ -131,7 +131,6 @@
       "width": "half",
       "settings": {
         "document": "Version",
-        "show": "ref_type",
         "limit": "5",
         "empty": "No changes recorded yet."
       }

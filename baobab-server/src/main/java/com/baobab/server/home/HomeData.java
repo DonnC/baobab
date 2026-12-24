@@ -89,7 +89,10 @@ class HomeData {
             criteria.addAll(access.conditions(type, criteria));
             Object value = "List".equals(kind) ? rows(definition, criteria, settings) : number(definition, criteria, settings);
             return Map.of("value", value);
-        } catch (BaobabPermissionDeniedException | BaobabValidationException refused) {
+        } catch (BaobabPermissionDeniedException denied) {
+            // Desk leaves such a block out; the message stays for other callers.
+            return Map.of("error", denied.getMessage(), "denied", true);
+        } catch (BaobabValidationException refused) {
             return Map.of("error", refused.getMessage());
         } catch (RuntimeException failure) {
             log.warn("A home block could not load; failureType={}", failure.getClass().getSimpleName());
@@ -143,10 +146,18 @@ class HomeData {
                 .map(record -> formatter.format(type, documents.toDocumentMap(type, record))).toList();
         Map<String, String> descriptions = shown(definition, text(settings.get("show")), records);
         Map<String, String> badges = shown(definition, text(settings.get("badge")), records);
+        Map<String, String> changed = changedRecords(type, records);
         return records.stream().map(record -> {
             String name = text(record.get("name"));
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("name", name);
+            if (changed.containsKey(name)) {
+                // A record change has no title of its own: it reads as the record it changed, then what, who and when.
+                row.put("label", changed.get(name));
+                row.put("description", String.join(" · ", java.util.stream.Stream.of(words(text(record.get("ref_type"))),
+                        text(record.get("changed_by")), readableTime(text(record.get("created_at")))).filter(part -> !part.isBlank()).toList()));
+                return row;
+            }
             row.put("label", RecordTitle.of(definition, record));
             if (descriptions.containsKey(name)) row.put("description", descriptions.get(name));
             if (badges.containsKey(name)) row.put("badge", badges.get(name));
@@ -185,6 +196,41 @@ class HomeData {
                       + " " + value.substring(11, Math.min(16, value.length()));
             return text;
         } catch (java.time.format.DateTimeParseException notADate) {
+            return value;
+        }
+    }
+
+    /**
+     * For a list of record changes (Version), the title of each changed record, read in one batch per document type and
+     * only where the person may read that record; otherwise the document type, never an id.
+     */
+    private Map<String, String> changedRecords(String type, List<Map<String, Object>> records) {
+        if (!com.baobab.core.utils.BaobabConstants.Resources.VERSION.equals(type)) return Map.of();
+        Map<String, List<Map<String, Object>>> byType = records.stream()
+                .collect(Collectors.groupingBy(record -> text(record.get("ref_type")), LinkedHashMap::new, Collectors.toList()));
+        Map<String, String> labels = new LinkedHashMap<>();
+        byType.forEach((refType, group) -> {
+            Map<String, String> titles = refType.isBlank() || registry.find(refType).isEmpty() ? Map.of()
+                    : titles(refType, group.stream().map(record -> text(record.get("ref_id"))).filter(id -> BaobabUuidUtils.parseUuid(id).isPresent()).toList());
+            for (Map<String, Object> record : group) {
+                String title = titles.get(text(record.get("ref_id")));
+                labels.put(text(record.get("name")), title == null || title.isBlank() ? words(refType) + " record" : title);
+            }
+        });
+        return labels;
+    }
+
+    /** {@code SupplierPayment} reads as {@code Supplier Payment}. */
+    private static String words(String type) {
+        return type.replaceAll("(?<=[a-z0-9])(?=[A-Z])", " ");
+    }
+
+    private static String readableTime(String value) {
+        if (value.length() < 16) return value;
+        try {
+            return java.time.OffsetDateTime.parse(value).atZoneSameInstant(java.time.ZoneId.systemDefault()).format(
+                    java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", java.util.Locale.ENGLISH));
+        } catch (java.time.format.DateTimeParseException notATime) {
             return value;
         }
     }

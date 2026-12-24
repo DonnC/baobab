@@ -12,6 +12,9 @@ import { decodeFilters, describeFilter } from '../../utils/helpers/list-filter.h
 import { HOME_BLOCKS } from './app-home-blocks';
 import { AppHomeComponent } from './app-home.component';
 import { AppHome, AppHomeService, recordsTarget } from './app-home.service';
+import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
+import { of } from 'rxjs';
+import { BaobabSystemStatus } from '../../data-access/models/baobab-api.models';
 
 const URL = '/api/system/apps/task/home';
 const open: VfPageBlock = { id: 'open', fieldname: 'open', type: 'Number', label: 'Open', settings: { document: 'Task',
@@ -27,6 +30,22 @@ describe('App Home', () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
       provideVfFlow({ pageBlocks: HOME_BLOCKS }), { provide: RealtimeService, useValue: { documentEvents$: events } }] });
     http = TestBed.inject(HttpTestingController);
+    // Every document type is readable unless a test says otherwise.
+    vi.spyOn(TestBed.inject(SchemaCacheService), 'getSystemStatus').mockReturnValue(of({ loaded_document_types: [] } as unknown as BaobabSystemStatus));
+  });
+
+  it('leaves out blocks about documents the person may not read', async () => {
+    vi.spyOn(TestBed.inject(SchemaCacheService), 'getSystemStatus').mockReturnValue(of({ loaded_document_types: ['Task'] } as unknown as BaobabSystemStatus));
+    const hidden: string[] = [];
+    const frm = { set_df_property: (field: string) => hidden.push(field) };
+    const blocks: VfPageBlock[] = [{ id: 'tasks', fieldname: 'tasks', type: 'Shortcut', settings: { document: 'Task' } },
+      { id: 'versions', fieldname: 'versions', type: 'Shortcut', settings: { document: 'Version' } },
+      { id: 'errors', fieldname: 'errors', type: 'Number', settings: { document: 'Task' } }];
+    const answer = TestBed.inject(AppHomeService).dataSource({ blocks, frm } as never);
+    await new Promise(done => setTimeout(done));
+    http.expectOne('/api/system/apps/home/data').flush({ errors: { error: 'You do not have access to Task.', denied: true } });
+    expect(Object.keys(await answer)).toEqual(['tasks']);
+    expect(hidden).toEqual(['versions', 'errors']);
   });
 
   async function show(home: Partial<AppHome>) {
@@ -62,6 +81,7 @@ describe('App Home', () => {
   it('a shortcut opens a web page by its route and a portal where the server has it', async () => {
     const shortcut = (fieldname: string, page: string): VfPageBlock => ({ id: fieldname, fieldname, type: 'Shortcut', settings: { open: 'page', page } });
     const answer = TestBed.inject(AppHomeService).dataSource({ blocks: [shortcut('summary', '/task/summary'), shortcut('portal', 'task/operations'), shortcut('gone', 'old/portal')] } as never);
+    await new Promise(done => setTimeout(done));
     http.expectOne('/api/system/apps/task/pages').flush({ web_pages: [], portals: [{ id: 'operations', title: 'Operations', url: 'http://localhost:8080/task-portal/' }] });
     http.expectOne('/api/system/apps/old/pages').flush({}, { status: 403, statusText: 'Forbidden' });
     expect(await answer).toEqual({ summary: { value: { target: '/task/summary' } }, portal: { value: { target: 'http://localhost:8080/task-portal/' } }, gone: { error: 'Not available.' } });

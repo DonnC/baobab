@@ -26,7 +26,7 @@ export interface AppHome {
 /** The id of Desk's own first page, beside the apps' homes. */
 export const DESK_HOME = 'desk';
 
-type ServerAnswers = Record<string, { value?: unknown; error?: string }>;
+type ServerAnswers = Record<string, { value?: unknown; error?: string; denied?: boolean }>;
 
 @Injectable({ providedIn: 'root' })
 export class AppHomeService {
@@ -57,14 +57,21 @@ export class AppHomeService {
   }
 
   /** The server counts and lists; Desk adds where each number and record opens. */
-  readonly dataSource: VfPageDataSource = async ({ blocks }) => {
+  readonly dataSource: VfPageDataSource = async ({ blocks, frm }) => {
+    // A block about a document the person may not read is left out, not shown with "You do not have access".
+    const readable = new Set(await firstValueFrom(this.cache.getSystemStatus()).then(status => status.loaded_document_types ?? []).catch(() => null) ?? []);
+    const hide = (block: VfPageBlock) => frm?.set_df_property(block.fieldname, 'hidden', true);
+    const unreadable = blocks.filter(block => block.settings?.['document'] && readable.size > 0 && !readable.has(String(block.settings['document'])));
+    unreadable.forEach(hide);
+    blocks = blocks.filter(block => !unreadable.includes(block));
     const answered: Record<string, VfPageData> = Object.fromEntries(await Promise.all(blocks.filter(opensOnly)
       .map(async block => [block.fieldname, await this.shortcut(block)] as const)));
     const asked = blocks.filter(block => block.settings?.['document'] && !opensOnly(block) && !['page', 'address'].includes(block.settings['open']));
     if (!asked.length) return answered;
     const answers = await firstValueFrom(this.http.post<ServerAnswers>(`${API_BASE_URL}/api/system/apps/home/data`,
       { blocks: asked.map(({ fieldname, type, settings }) => ({ fieldname, type, settings })) }));
-    return { ...answered, ...Object.fromEntries(asked.filter(block => answers[block.fieldname])
+    asked.filter(block => answers[block.fieldname]?.denied).forEach(hide);
+    return { ...answered, ...Object.fromEntries(asked.filter(block => answers[block.fieldname] && !answers[block.fieldname].denied)
       .map(block => [block.fieldname, withTargets(block, answers[block.fieldname])])) };
   };
 

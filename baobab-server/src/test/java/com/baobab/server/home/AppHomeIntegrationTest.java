@@ -30,6 +30,7 @@ import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -155,6 +156,14 @@ class AppHomeIntegrationTest {
                 .andExpect(jsonPath("$.page.blocks[0].settings.document").value("BackgroundJob"));
         as(get("/api/system/apps/logs/home"), clerk).andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.blocks[0].settings.document").value("ExceptionLog"));
+        // A record change reads as the record it changed, then its document type, who changed it and when; never an id.
+        String task = create("Task", "{\"subject\": \"Changes " + suffix + "\"}", "$.id");
+        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/document/Task/" + task)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"subject\": \"Changed " + suffix + "\"}"), ADMIN).andExpect(status().isOk());
+        as(post("/api/system/apps/home/data").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"blocks\": [" + block("changes", "List", "Version", "\"limit\": \"20\"") + "]}"), ADMIN)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.changes.value[?(@.label == 'Changed " + suffix + "')].description", hasItem(containsString("Task · "))));
     }
 
     @Test
@@ -187,7 +196,9 @@ class AppHomeIntegrationTest {
                 .andExpect(jsonPath("$.next.value[0].badge").value("High"))
                 .andExpect(jsonPath("$.next.value[0].description").value(LocalDate.now().minusDays(1).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH))))
                 .andExpect(jsonPath("$.projects.error", containsString("access")))
+                .andExpect(jsonPath("$.projects.denied").value(true))
                 .andExpect(jsonPath("$.wrong.error").exists())
+                .andExpect(jsonPath("$.wrong.denied").doesNotExist())
                 .andExpect(jsonPath("$.unknown.error").exists())
                 .andExpect(jsonPath("$.rate").doesNotExist());
 
