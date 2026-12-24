@@ -55,6 +55,9 @@ public class AuthorizedDocumentWriter {
                 .get(com.baobab.core.utils.BaobabConstants.ClientScriptFields.DOCUMENT_TYPE));
     }
     public void require(String type, String action) {
+        // Table rows carry their record's permissions but not its record limits, so they are reached only through it.
+        if (registry.isTableRows(type))
+            throw new BaobabPermissionDeniedException("Rows of " + type + " are read and changed through the record they belong to.");
         if (!"READ".equals(action)) requireClientMutation(type);
         // Reading and changing are also possible for someone a record is shared with; each record is checked when it is found.
         boolean allowed = BaobabRecordAccess.READ.equals(action) || BaobabRecordAccess.WRITE.equals(action)
@@ -141,6 +144,13 @@ public class AuthorizedDocumentWriter {
             accepted.keySet().removeAll(OWNED);
             accepted.keySet().removeAll(policies.protectedFields(type));
             if (key != null || single) { accepted.remove("id"); accepted.remove("name"); }
+            if (create) {
+                // A new record never takes a client's id or document status, and never reuses an existing name.
+                accepted.remove("id"); accepted.remove("docstatus");
+                Object name = accepted.get("name");
+                if (name != null && !name.toString().isBlank() && documents.getDocument(type, name.toString()).isPresent())
+                    throw new BaobabConflictException(type + " " + name + " already exists; change it instead.");
+            }
             secretFields.resolve(type, accepted, create ? Map.of() : documents.toDocumentMap(type, doc));
             var normalized = normalizer.normalize(type, accepted, doc.getId(), draftId);
             documents.applyInput(type, doc, normalized);

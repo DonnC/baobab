@@ -13,12 +13,29 @@ public class InMemoryBResourceRegistry implements BResourceRegistry {
     @Override
     public void register(BResourceDefinition definition) {
         definitions.put(definition.resourceName(), applyRules(definition));
+        tableRows = null;
+    }
+
+    /** Types kept as table rows, worked out once per change of definitions. */
+    private volatile java.util.Set<String> tableRows;
+
+    @Override
+    public boolean isTableRows(String resourceName) {
+        java.util.Set<String> known = tableRows;
+        if (known == null) {
+            known = definitions.values().stream().flatMap(definition -> definition.fields().stream())
+                    .filter(field -> field.fieldtype() == BFieldType.TABLE && field.options() != null)
+                    .map(BFieldDefinition::options).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            tableRows = known;
+        }
+        return known.contains(resourceName);
     }
 
     @Override
     public void require(String resourceName, java.util.function.UnaryOperator<BResourceDefinition> rule) {
         rules.computeIfAbsent(resourceName, name -> new java.util.concurrent.CopyOnWriteArrayList<>()).add(rule);
         definitions.computeIfPresent(resourceName, (name, definition) -> rule.apply(definition));
+        tableRows = null;
     }
 
     private BResourceDefinition applyRules(BResourceDefinition definition) {
@@ -32,6 +49,7 @@ public class InMemoryBResourceRegistry implements BResourceRegistry {
     @Override
     public void unregister(String resourceName) {
         definitions.remove(resourceName);
+        tableRows = null;
     }
 
     @Override

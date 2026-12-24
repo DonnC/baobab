@@ -405,6 +405,8 @@ The installer asks for both passwords. `developer-secret` exists only in fresh l
 
 `Role` documents name security groups; `RolePermission` documents grant them capabilities. A user has a `primary_role` and may have more in `role_assignments`. Their optional `reports_to` names their manager, which workflows use for approval by a superior ([Workflows](workflows.mdx#approval-by-a-superior)). Their effective permissions are the **union** of every assigned role.
 
+Creating a record only ever adds one: an `id` or `docstatus` sent with a create is ignored, a `name` that already exists answers 409, and `DocumentService.insert` refuses an id that is already stored, so imports and app code cannot overwrite either. Changing a record needs Write on it. Rows of a table field (such as a task's sub-tasks) carry the permissions of the record they belong to but not its record scope, so they are read and changed only through that record; `/api/document/<row type>` answers 403, while its layout stays readable for forms.
+
 In Desk, the **Role Permission** manager edits these grants for a role, module by module:
 
 <Image zoom src="/assets/screens/desk-role-permission.png" alt="The Role Permission manager in Desk" caption="Role Permission manager: tick the actions each role may perform." />
@@ -561,7 +563,7 @@ When a field becomes a Secret field, the next start encrypts its existing plain 
 
 ## Files
 
-A private file can be read by whoever may read the record it is attached to, within their record scope or because it is shared with them. A file uploaded for a record that has not been saved yet can be read only by the person who uploaded it. Other requests answer 404, so a guessed file id reveals nothing, and files are only ever looked up in the caller's tenant. Uploading needs permission to create or edit the document type the file is for; attaching to a saved record needs permission to edit that record, or to have created it, within your record scope. Public files (`isPrivate=false`) are served to anyone at their shareable link.
+A private file can be read by whoever may read the record it is attached to, within their record scope or because it is shared with them. A file uploaded for a record that has not been saved yet can be read only by the person who uploaded it. Other requests answer 404, so a guessed file id reveals nothing, and files are only ever looked up in the caller's tenant. Uploading needs permission to create or edit the document type the file is for; attaching to a saved record needs permission to edit that record, or to have created it, within your record scope. When a new record is saved, only the uploads its form made (still drafts, uploaded by the person saving) join it; naming another record's id never moves that record's files. Public files (`isPrivate=false`) are served to anyone at their shareable link.
 
 ### Share one file
 
@@ -622,7 +624,7 @@ A form script that hides or masks a field only changes the screen: the browser s
 
 Document Activity requires source/Version access. With unknown or value-dependent policies, historical values are withheld. A static type/field-only policy may override `requiresFullRecord()` to return false and enumerate every hidden field in `hiddenFields(type)`; those fields are removed from activity diffs. Keep the default for any policy depending on record values.
 
-`Version` and `Comment` records follow the record they are about, wherever they are read. The history or comments of one record need access to that record. A list across records shows only types the user may read in full, so types limited by a record scope are left out. Values a field policy hides are removed from the changes as described above, and the changes cannot be filtered or sorted once an app registers a policy. Raw SQL applies neither scopes nor field policies.
+`Version` and `Comment` records follow the record they are about, wherever they are read. The server sets who wrote a comment; only its author changes it, and only its author, a System Manager or a Developer deletes it. The history or comments of one record need access to that record. A list across records shows only types the user may read in full, so types limited by a record scope are left out. Values a field policy hides are removed from the changes as described above, and the changes cannot be filtered or sorted once an app registers a policy. Raw SQL applies neither scopes nor field policies.
 
 ## What permissions do not cover
 
