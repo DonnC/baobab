@@ -66,6 +66,16 @@ const due = await baobab.list('Task', {
 
 The script runs as a named file, so the browser's developer tools treat it like any other code. In Chrome, open **Sources**, press Ctrl+P (Cmd+P on a Mac) and type the page's route: a page at `/task/console` is `baobab-pages/task/console.js`. Set breakpoints there, or add `debugger;` to the script. Errors in the console point to its lines. Reload the page after saving it in Desk to run the new version.
 
+### What a page can keep private
+
+Everything a page sends to the browser can be read by the person using it: its HTML, styles and script, and every answer the script gets. Anyone can open developer tools, read the script, watch the network and call the same APIs by hand. So:
+
+- **Rules belong on the server.** A check in a page script, such as "only managers may approve", is a convenience the person can skip. Put the rule in a Java method (`@BaobabMethod`) or a document hook and call it with `baobab.call_method`; the server refuses what the person may not do, whatever the page says.
+- **No secrets in pages.** Keys, passwords, tokens and internal addresses never go in a template, script or style. Call your own server code, which holds them.
+- **Ask only for what the page shows.** Use `count` and narrow `list` options, not whole records. The server already leaves out records and fields the person may not read.
+- **What stays protected.** A page runs as the signed-in person, with exactly their permissions: it cannot read or change anything their account could not. Pages are opened only by people who can use the page's app, unless the page is public. The list of all pages and their scripts is readable only by people who build. Only people with design rights can save a page or make one an app's home.
+- **Public pages** send their script to anyone. Keep them to what anyone may see.
+
 Stored scripts use `new Function` in the browser. Treat page authors as trusted code publishers. Saving a page takes design rights on **Web Page** (Developers and System Managers have them; grant **Design** on Web Page to any other role that publishes pages), not just edit rights. Cleanup and omission of a token getter do not make same-origin JavaScript a sandbox. Escape record text when building HTML and keep credentials out of templates and scripts.
 
 ## App defaults and tenant edits

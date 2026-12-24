@@ -9,7 +9,7 @@ import { By } from '@angular/platform-browser';
 
 import { DOCUMENTS_CHANGED_CATEGORY, RealtimeService } from '../../core/realtime/realtime.service';
 import { decodeFilters, describeFilter } from '../../utils/helpers/list-filter.helper';
-import { HOME_BLOCKS } from './app-home-blocks';
+import { HOME_BLOCKS, fieldNote } from './app-home-blocks';
 import { AppHomeComponent } from './app-home.component';
 import { AppHome, AppHomeService, recordsTarget } from './app-home.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
@@ -65,6 +65,11 @@ describe('App Home', () => {
     await settle();
     return { fixture, settle, text: () => (fixture.nativeElement as HTMLElement).textContent ?? '' };
   }
+
+  it('names a field by its label with its stored name beneath, so a saved block can be matched', () => {
+    expect(fieldNote('workflow_state')).toBe('workflow_state · set by the approval workflow');
+    expect(fieldNote('log_date')).toBe('log_date');
+  });
 
   it('a number opens exactly the records it counts', () => {
     const filters = decodeFilters(new URLSearchParams(recordsTarget(open).split('?')[1]).get('filters'));

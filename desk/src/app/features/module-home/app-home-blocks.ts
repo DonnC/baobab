@@ -15,7 +15,7 @@ const PAGES = 'desk://pages';
 
 const field = (fieldname: string, fieldtype: DocumentField['fieldtype'], label: string, extra: Partial<DocumentField> = {}): DocumentField =>
   ({ id: fieldname, fieldname, fieldtype, label, ...extra });
-const choice = (data_source: string) => ({ data_source, mapping: { id: 'id', title: 'title' }, cache: false });
+const choice = (data_source: string) => ({ data_source, mapping: { id: 'id', title: 'title', description: 'description' }, cache: false });
 const pick = (fieldname: string, label: string, source: string, extra: Partial<DocumentField> = {}): DocumentField =>
   field(fieldname, 'Link', label, { link_config: choice(source), placeholder: 'Search', ...extra });
 
@@ -59,6 +59,10 @@ export const HOME_BLOCKS: VfPageBlockType[] = [
     field('empty', 'Data', 'Text when empty', { placeholder: 'Nothing here.' }), OPENS, REFRESH] }
 ];
 
+/** The second line under a field in a picker: its stored name, and who sets it when people do not. */
+export const fieldNote = (fieldname: string): string =>
+  fieldname === 'workflow_state' ? 'workflow_state · set by the approval workflow' : fieldname;
+
 /** Offers the documents a person may read, the fields of the one they chose, and the pages they may open. Other links search records as on a form. */
 @Injectable({ providedIn: 'root' })
 export class AppHomeChoices {
@@ -90,11 +94,12 @@ export class AppHomeChoices {
     ]);
   }
 
-  private async fields(documentType: string, numbers: boolean): Promise<Array<{ id: string; title: string }>> {
+  private async fields(documentType: string, numbers: boolean): Promise<Array<{ id: string; title: string; description: string }>> {
     const schema = documentType ? await firstValueFrom(this.cache.getSchema(documentType, true)).catch(() => null) : null;
     if (!schema) return [];
-    if (!numbers) return listFilterFields(schema).map(item => ({ id: item.fieldname, title: item.label }));
+    // The label people know, with the name a saved block stores beneath it, so the two can be matched.
+    if (!numbers) return listFilterFields(schema).map(item => ({ id: item.fieldname, title: item.label, description: fieldNote(item.fieldname) }));
     return schema.fields.filter(item => fieldKind(item.fieldtype) === 'number' && item.storage === 'physical')
-      .map(item => ({ id: item.fieldname, title: item.label }));
+      .map(item => ({ id: item.fieldname, title: item.label, description: fieldNote(item.fieldname) }));
   }
 }
