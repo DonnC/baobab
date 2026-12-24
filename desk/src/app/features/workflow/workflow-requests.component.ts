@@ -70,7 +70,7 @@ const VIEWS: { problem: RequestProblem; label: string; empty: string }[] = [
                     @if (row.held != null) { <span class="rounded-full bg-muted px-2 py-0.5 text-xs text-foreground" [title]="row.held">On hold</span> }
                     @if (row.due) {
                       <span class="text-xs" [class.text-destructive]="row.overdue" [class.text-muted-foreground]="!row.overdue">
-                        {{ row.overdue ? 'Overdue since' : 'Due' }} {{ row.due | date: 'd MMM y' }}</span>
+                        {{ row.overdue ? 'Overdue since' : 'Due' }} {{ row.due | date: 'd MMM y, HH:mm' }}</span>
                     } @else {
                       <span class="text-xs text-muted-foreground">Since {{ row.entered | date: 'd MMM y' }}</span>
                     }

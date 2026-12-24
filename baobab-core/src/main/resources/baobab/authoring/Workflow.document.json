@@ -34,7 +34,7 @@
               "mandatory": false,
               "indexed": true,
               "in_list_view": true,
-              "description": "In JSON mode it comes from the definition."
+              "description": "Copies keep this name so a published copy becomes its next version."
             },
             {
               "id": "workflow-document-type",

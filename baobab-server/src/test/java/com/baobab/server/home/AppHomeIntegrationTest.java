@@ -174,6 +174,14 @@ class AppHomeIntegrationTest {
                 "{\"blocks\": [" + block("changes", "List", "Version", "\"limit\": \"20\"") + "]}"), ADMIN)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.changes.value[?(@.label == 'Changed " + suffix + "')].description", hasItem(containsString("Task · "))));
+        // Two rows that read the same also say when each was last changed, so they can be told apart.
+        create("Task", "{\"subject\": \"Twin " + suffix + "\"}", "$.id");
+        create("Task", "{\"subject\": \"Twin " + suffix + "\"}", "$.id");
+        String twins = "[{\"field\": \"subject\", \"op\": \"=\", \"value\": \"Twin " + suffix + "\"}]";
+        as(post("/api/system/apps/home/data").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"blocks\": [" + block("twins", "List", "Task", "\"filters\": " + twins) + "]}"), ADMIN)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.twins.value[*].description", org.hamcrest.Matchers.everyItem(containsString("changed "))));
     }
 
     @Test

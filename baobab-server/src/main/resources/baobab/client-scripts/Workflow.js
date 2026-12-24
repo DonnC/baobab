@@ -234,6 +234,8 @@ frm.on('refresh', async (_value, frm) => {
   for (const field of ['editor', 'steps', 'approvers', 'moves', 'workflow_name', 'document_type', 'description'])
     frm.set_df_property(field, 'read_only', !draft);
   frm.set_df_property('status', 'read_only', true);
+  frm.set_df_property('workflow_name', 'description', frm.get_value('editor') === 'JSON'
+    ? 'In the JSON editor the name comes from the definition.' : 'Copies keep this name so a published copy becomes its next version.');
   if (!frm.is_new()) {
     if (frm.get_value('definition')) frm.add_custom_button('Try it', () => { tryIt(frm); return false; }, 'secondary', false);
     if (status === 'Draft') {

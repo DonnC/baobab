@@ -92,7 +92,7 @@ const MAX_BULK = 100;
                   </a>
                   @if (task.due) {
                     <span class="text-xs" [class.text-destructive]="task.overdue" [class.text-muted-foreground]="!task.overdue">
-                      {{ task.overdue ? 'Overdue since' : 'Due' }} {{ task.due | date: 'd MMM y' }}</span>
+                      {{ task.overdue ? 'Overdue since' : 'Due' }} {{ task.due | date: 'd MMM y, HH:mm' }}</span>
                   } @else {
                     <span class="text-xs text-muted-foreground">Since {{ task.entered | date: 'd MMM y' }}</span>
                   }

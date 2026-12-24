@@ -1,3 +1,4 @@
+import { VF_HOST_SHOWS_CALL_ERRORS } from 'vant-flow';
 import { provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
 import {
   ApplicationConfig,
@@ -21,6 +22,8 @@ import { BrandingService } from './core/branding/branding.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
+    // Desk's HTTP interceptor already says when a request fails; form scripts' frm.call stays quiet.
+    { provide: VF_HOST_SHOWS_CALL_ERRORS, useValue: true },
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(withXhr(), withInterceptors([tenantInterceptor, authInterceptor, httpErrorInterceptor, deploymentInterceptor])),
     provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'top' }),

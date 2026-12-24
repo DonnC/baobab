@@ -18,7 +18,10 @@ export function workflowIntro(status: WorkflowStatus): { text: string; color: 'b
   if (status.returned) parts.push(`Returned by ${status.returned.by}: "${status.returned.reason}"`);
   const waiting = status.needed.filter(n => n.done < n.need).map(n => `${n.who} (${n.done} approved so far)`);
   if (waiting.length) parts.push(`Waiting for ${waiting.join(', ')}`);
-  if (status.due) parts.push(`due ${formatDate(status.due, 'd MMM y', 'en-GB')}`);
+  if (status.due) {
+    const when = formatDate(status.due, 'd MMM y, HH:mm', 'en-GB');
+    parts.push(Date.parse(status.due) < Date.now() && status.status === 'Active' ? `overdue since ${when}` : `due ${when}`);
+  }
   // The reason it waits often repeats the line above; say it once.
   if (status.why && !(waiting.length && status.why.startsWith('Waiting for'))) parts.push(status.why);
   else if (status.help) parts.push(status.help);

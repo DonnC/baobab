@@ -147,7 +147,10 @@ class HomeData {
         Map<String, String> descriptions = shown(definition, text(settings.get("show")), records);
         Map<String, String> badges = shown(definition, text(settings.get("badge")), records);
         Map<String, String> changed = changedRecords(type, records);
-        return records.stream().map(record -> {
+        // Rows that would read the same (copies of one workflow, say) also say when each was last changed.
+        Map<String, Long> sameTitle = records.stream().collect(java.util.stream.Collectors.groupingBy(
+                record -> RecordTitle.of(definition, record), java.util.stream.Collectors.counting()));
+        List<Map<String, Object>> rows = records.stream().map(record -> {
             String name = text(record.get("name"));
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("name", name);
@@ -159,10 +162,16 @@ class HomeData {
                 return row;
             }
             row.put("label", RecordTitle.of(definition, record));
-            if (descriptions.containsKey(name)) row.put("description", descriptions.get(name));
+            String description = descriptions.getOrDefault(name, "");
+            if (sameTitle.getOrDefault(text(row.get("label")), 0L) > 1) {
+                String when = readableTime(text(record.get("modified_at")));
+                if (!when.isBlank()) description = description.isBlank() ? "changed " + when : description + " · changed " + when;
+            }
+            if (!description.isBlank()) row.put("description", description);
             if (badges.containsKey(name)) row.put("badge", badges.get(name));
             return row;
         }).toList();
+        return rows;
     }
 
     /** A field's value for each record, by record name; a linked record shows its title when the user may read it. */

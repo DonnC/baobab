@@ -4,6 +4,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Workflow due times show the hour ("due 24 Dec 2026, 14:30"), and once passed the form and Journey say "overdue since …". A refused Publish shows one clear message instead of also a raw HTTP error. Home lists add the last-changed time to rows that would otherwise read the same, such as copies of one workflow. The Workflow name's hint now fits the guided editor.
+
 - Workflows: a button on the maker's own step (draft or corrections) can no longer end a request as approved; publishing refuses it and older published versions refuse the click. Switching a workflow from JSON to the guided editor fills the steps, approvers and buttons at once. The builder names a deputy by their name after reopening. The form's approval line says what it waits for once, and workflow screens write dates one way ("26 Dec 2026"). Branch routing help now says it needs an app that provides such a rule.
 - The form builder fills the shortest column first when you click a field with nothing selected, and a new document type no longer saves a placeholder description on its first section.
 

@@ -73,6 +73,8 @@ findings so far, each with its screenshot file. Keep it under 400 words.
 - **Spend little.** Keep command output short: pipe through `tail`, `head` or `grep`; never print whole logs, files or
   pages. Read each file once. Once something works, move on; do not re-check it. Stop after about 150 tool calls, or when every request is done. At about 140, save `progress.md` and write the
   report, so the next run can continue.
+- Never save or reset an app home or Desk's home, for any user: open **Customize** only to look, then **Cancel**.
+  Homes belong to the owner, and a save replaces their choices.
 - Never edit tracked files, commit, push, install software or touch anything outside this clone. Scratch work goes in
   `.baobab/persona-scratch/tinashe/`.
 - Log each real gap as you find it: append one line to `.baobab/issues.md` under `## New (from personas)` (create the

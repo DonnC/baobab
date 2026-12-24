@@ -63,7 +63,7 @@ const TONES: Record<string, Tone> = {
                 }
                 <p class="mt-1.5 text-xs text-muted-foreground">
                   @if (now.since) { <span [title]="(now.since | date: 'd MMM y, HH:mm') ?? ''">{{ waited(now.since) }}</span> }
-                  @if (now.due) { · <span [class.text-destructive]="overdue(now.due)">due {{ now.due | date: 'd MMM y' }}</span> }
+                  @if (now.due) { · <span [class.text-destructive]="overdue(now.due)">{{ overdue(now.due) ? 'overdue since' : 'due' }} {{ now.due | date: 'd MMM y, HH:mm' }}</span> }
                 </p>
                 @if (overlapping(now)) {
                   <p class="mt-1.5 text-xs text-foreground">Each group shows enough approvals, but one person counts only once even when
