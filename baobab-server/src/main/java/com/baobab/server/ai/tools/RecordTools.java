@@ -50,12 +50,13 @@ public class RecordTools {
             }
             public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = requireText(input, "document_type");
-                return BaobabAiApproval.read(type, "Read " + type + " records" + describeFilters(input));
+                return BaobabAiApproval.read(type, "Read " + type + " records" + describeFilters(filters, type, input)
+                        + describeOrder(input));
             }
             public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireReadable(requireText(input, "document_type"));
                 List<FilterCriterion> criteria = new ArrayList<>(filters.parse(type, filtersJson(input)));
-                rejectHiddenFilters(records, type, input);
+                rejectHidden(records, type, criteria, text(input, "order_by"));
                 criteria.addAll(writer.conditions(type, criteria));
                 ListOrder order = filters.order(type, text(input, "order_by"), text(input, "order"));
                 int limit = Math.max(1, number(input, "limit", 20, MAX_ROWS));
@@ -80,12 +81,12 @@ public class RecordTools {
             }
             public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = requireText(input, "document_type");
-                return BaobabAiApproval.read(type, "Count " + type + " records" + describeFilters(input));
+                return BaobabAiApproval.read(type, "Count " + type + " records" + describeFilters(filters, type, input));
             }
             public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireReadable(requireText(input, "document_type"));
-                rejectHiddenFilters(records, type, input);
                 List<FilterCriterion> criteria = new ArrayList<>(filters.parse(type, filtersJson(input)));
+                rejectHidden(records, type, criteria, null);
                 criteria.addAll(writer.conditions(type, criteria));
                 return Map.of("count", documents.count(type, criteria).orElse(0));
             }
@@ -250,24 +251,62 @@ public class RecordTools {
         return value instanceof String text ? text : BaobabJsonUtils.toJson(value);
     }
 
-    private static void rejectHiddenFilters(AiRecords records, String type, Map<String, Object> input) {
-        Object value = input.get("filters");
-        if (!(value instanceof List<?> list)) return;
+    /**
+     * Refuses filters or a sort on fields hidden from the assistant. Works on the parsed criteria, so filters sent as
+     * text or as a list, and conditions nested in any-of groups, are all checked the same way.
+     */
+    static void rejectHidden(AiRecords records, String type, List<FilterCriterion> criteria, String orderBy) {
         Set<String> hidden = records.hidden(type);
-        for (Object triple : list) {
-            if (triple instanceof List<?> parts && !parts.isEmpty() && hidden.contains(String.valueOf(parts.get(0)))) {
-                throw new com.baobab.core.exception.BaobabValidationException("The assistant cannot filter by " + parts.get(0) + ".");
+        if (orderBy != null && hidden.contains(orderBy.trim())) {
+            throw new com.baobab.core.exception.BaobabValidationException("The assistant cannot sort by " + orderBy.trim() + ".");
+        }
+        for (String field : fieldsOf(criteria)) {
+            if (hidden.contains(field)) {
+                throw new com.baobab.core.exception.BaobabValidationException("The assistant cannot filter by " + field + ".");
             }
         }
     }
 
-    private static String describeFilters(Map<String, Object> input) {
-        Object value = input.get("filters");
-        if (!(value instanceof List<?> list) || list.isEmpty()) return "";
-        StringJoiner joiner = new StringJoiner(", ", " where ", "");
-        for (Object triple : list) {
-            if (triple instanceof List<?> parts && parts.size() == 3) joiner.add(parts.get(0) + " " + parts.get(1) + " " + parts.get(2));
+    private static List<String> fieldsOf(List<FilterCriterion> criteria) {
+        List<String> fields = new ArrayList<>();
+        for (FilterCriterion criterion : criteria) {
+            if (criterion.operator() == com.baobab.core.persistence.SqlFilterOperator.ANY_OF) {
+                criterion.groups().forEach(group -> fields.addAll(fieldsOf(group)));
+            } else {
+                fields.add(criterion.field());
+            }
         }
+        return fields;
+    }
+
+    /** The approval card's wording, from the same parsed criteria the query runs, so the card shows what is read. */
+    private static String describeFilters(BaobabListFilters filters, String type, Map<String, Object> input) {
+        List<FilterCriterion> criteria = filters.parse(type, filtersJson(input));
+        if (criteria.isEmpty()) return "";
+        StringJoiner joiner = new StringJoiner(", ", " where ", "");
+        describe(criteria, joiner);
         return joiner.toString();
+    }
+
+    private static void describe(List<FilterCriterion> criteria, StringJoiner joiner) {
+        for (FilterCriterion criterion : criteria) {
+            if (criterion.operator() == com.baobab.core.persistence.SqlFilterOperator.ANY_OF) {
+                StringJoiner any = new StringJoiner(" or ", "(", ")");
+                for (List<FilterCriterion> group : criterion.groups()) {
+                    StringJoiner inner = new StringJoiner(", ");
+                    describe(group, inner);
+                    any.add(inner.toString());
+                }
+                joiner.add(any.toString());
+            } else {
+                joiner.add(criterion.field() + " " + criterion.operator().sqlSymbol().toLowerCase(java.util.Locale.ROOT)
+                        + " " + criterion.value());
+            }
+        }
+    }
+
+    private static String describeOrder(Map<String, Object> input) {
+        String orderBy = text(input, "order_by");
+        return orderBy == null || orderBy.isBlank() ? "" : ", sorted by " + orderBy.trim();
     }
 }

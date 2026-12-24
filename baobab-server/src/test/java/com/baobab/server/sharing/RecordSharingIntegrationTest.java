@@ -47,6 +47,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -431,6 +432,19 @@ class RecordSharingIntegrationTest {
                 .param("attachmentDraftId", draft), ADMIN).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.fileId");
         assertThat(cleanup.removeDraftFiles(java.time.LocalDateTime.now().plusMinutes(1))).isGreaterThanOrEqualTo(1);
         as(get("/api/core/files/" + file + "/content"), ADMIN).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aGrantOnFileAloneListsOnlyFilesOfRecordsThatCanBeRead() throws Exception {
+        Task task = task("Salaries");
+        String file = file("Task", task.id);
+        String viewer = user("filesonly", role("FilesOnly", "File", "\"has_read\": true"));
+        as(get("/api/document/File?limit=200"), viewer).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(file))));
+        String reader = user("taskreader", role("TaskReader", "Task", "\"has_read\": true"));
+        grant(roleOf(reader), "File", "\"has_read\": true");
+        as(get("/api/document/File?limit=200"), reader).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(file)));
     }
 
     private String roleOf(String email) {

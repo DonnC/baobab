@@ -57,9 +57,11 @@ class AiToolbox {
     private final AiGuard guard;
     private final AuditRecorder audit;
     private final ObjectProvider<ObservationRegistry> observations;
+    private final ObjectProvider<com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument>> documents;
 
     AiToolbox(ListableBeanFactory beans, List<ToolCallback> tools, ObjectProvider<ToolCallbackProvider> providers,
-              AiGuard guard, AuditRecorder audit, ObjectProvider<ObservationRegistry> observations) {
+              AiGuard guard, AuditRecorder audit, ObjectProvider<ObservationRegistry> observations,
+              ObjectProvider<com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument>> documents) {
         tools.forEach(tool -> add(own, tool));
         Collection<Object> annotated = beans.getBeansWithAnnotation(BaobabAiTools.class).values();
         for (Object bean : annotated) {
@@ -69,6 +71,7 @@ class AiToolbox {
         this.guard = guard;
         this.audit = audit;
         this.observations = observations;
+        this.documents = documents;
     }
 
     private static void add(Map<String, ToolCallback> all, ToolCallback tool) {
@@ -111,6 +114,7 @@ class AiToolbox {
             entry.put("kind", approval.kind().name());
             entry.put("summary", summary());
             if (approval.documentType() != null) entry.put("document_type", approval.documentType());
+            if (approval.documentType() != null && input.get("name") instanceof String record && !record.isBlank()) entry.put("record", record);
             entry.put("changes", approval.changes() == null ? Map.of() : approval.changes());
             return entry;
         }
@@ -250,12 +254,32 @@ class AiToolbox {
         if (entry.get("changes") instanceof Map<?, ?> changes && !changes.isEmpty()) details.put("changes", changes);
         if (failure != null) details.put("failure", failure);
         try {
+            // A call about one record points at that record, as its other audit events do, so "what did the assistant
+            // do with this record?" can be answered by reference; the conversation stays in the details.
+            String type = (String) entry.get("document_type");
+            String referenceId = conversation;
+            String referenceName = null;
+            if (type != null && entry.get("record") instanceof String record) {
+                referenceName = record;
+                referenceId = recordId(type, record);
+            }
             audit.record(AuditEventRequest.builder().action("ai." + entry.get("tool")).category(AuditCategory.APPLICATION).outcome(outcome)
-                    .referenceType((String) entry.getOrDefault("document_type", BaobabConstants.Resources.AI_CONVERSATION))
-                    .referenceId(conversation).source("assistant").operationId(Objects.toString(entry.get("call_id"), null))
+                    .referenceType(type != null ? type : BaobabConstants.Resources.AI_CONVERSATION)
+                    .referenceId(referenceId).referenceName(referenceName).source("assistant")
+                    .operationId(Objects.toString(entry.get("call_id"), null))
                     .details(details).build());
         } catch (RuntimeException failed) {
             log.warn("Assistant audit event could not be recorded: {}", failed.getMessage());
+        }
+    }
+
+    private String recordId(String type, String record) {
+        try {
+            var service = documents.getIfAvailable();
+            if (service == null) return record;
+            return service.getDocument(type, record).map(document -> document.getId().toString()).orElse(record);
+        } catch (RuntimeException unreadable) {
+            return record;
         }
     }
 

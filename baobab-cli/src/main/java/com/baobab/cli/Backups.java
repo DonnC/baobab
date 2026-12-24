@@ -108,8 +108,11 @@ final class Backups {
         try {
             Files.createDirectories(archive.getParent());
             Files.createDirectories(dump.getParent());
+            ownerOnly(dump.getParent(), "rwx------");
+            if (output == null) ownerOnly(archive.getParent(), "rwx------");
             dump(database, dump);
             try (OutputStream out = Files.newOutputStream(archive); ZipOutputStream zip = new ZipOutputStream(out)) {
+                ownerOnly(archive, "rw-------");
                 add(zip, stem + ".sql", Files.newInputStream(dump));
                 Path files = workspace.dataDir().resolve("files");
                 if (withFiles && Files.isDirectory(files)) {
@@ -150,6 +153,9 @@ final class Backups {
             Map<String, String> carried = carriedKeys(archive);
             String needed = manifest.get("secret_key_id") instanceof String id ? id : null;
             keys.check(carried, needed);
+            Files.createDirectories(work);
+            ownerOnly(work.getParent(), "rwx------");
+            ownerOnly(work, "rwx------");
             AppSources.extract(archive, work);
             Path dump;
             try (Stream<Path> top = Files.list(work)) {
@@ -332,5 +338,16 @@ final class Backups {
             candidate = path.resolveSibling(path.getFileName().toString().replace(".zip", "_" + i + ".zip"));
         }
         return candidate;
+    }
+
+    /** Backups and their staging dumps hold the whole database and the site keys: readable by this account only. */
+    static void ownerOnly(Path path, String permissions) {
+        try {
+            if (path.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+                Files.setPosixFilePermissions(path, java.nio.file.attribute.PosixFilePermissions.fromString(permissions));
+            }
+        } catch (java.io.IOException | UnsupportedOperationException ignored) {
+            // The folder's own access applies where permissions cannot be set.
+        }
     }
 }
