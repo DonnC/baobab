@@ -24,6 +24,8 @@ public interface BaobabAppHomes {
     String NOTIFICATIONS = "notifications";
     /** The Jobs home under Operations: background jobs, scheduled jobs and app events. */
     String JOBS = "jobs";
+    /** The Logs home under Operations: exceptions, record versions and metrics. */
+    String LOGS = "logs";
 
     /** Whose home it is. */
     enum Level { APP, SITE, USER }

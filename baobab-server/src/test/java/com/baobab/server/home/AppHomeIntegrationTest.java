@@ -153,6 +153,8 @@ class AppHomeIntegrationTest {
                 .andExpect(jsonPath("$.page.blocks[0].settings.document").value("NotificationChannel"));
         as(get("/api/system/apps/jobs/home"), clerk).andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.blocks[0].settings.document").value("BackgroundJob"));
+        as(get("/api/system/apps/logs/home"), clerk).andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.blocks[0].settings.document").value("ExceptionLog"));
     }
 
     @Test

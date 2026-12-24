@@ -17,6 +17,7 @@ export const WORKFLOWS_ROUTE = 'workflows';
 export const USERS_ROUTE = 'users';
 export const NOTIFICATIONS_ROUTE = 'notifications';
 export const JOBS_ROUTE = 'jobs';
+export const LOGS_ROUTE = 'logs';
 export const NEW_DOCUMENT_KEY = 'new';
 export const DEV_MODE_QUERY_PARAM = 'mode';
 export const DEV_MODE_VALUE = 'dev';

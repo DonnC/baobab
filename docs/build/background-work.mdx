@@ -195,7 +195,7 @@ Baobab ships these scheduled jobs:
 
 Every minute each server copies its [metrics](/operate/configuration#metrics) into **System Metric** records: one per metric and tag set, with count, average and maximum milliseconds. **Instance** names the server, and values count from that server's start, shown as **Counting Since**. Set `baobab.metrics.publish-enabled=false` to stop publishing.
 
-1. Open **Metrics** from Desk's Operations navigation.
+1. Open **Logs** under Operations in Desk's sidebar, then **Metrics**.
 2. Filter metric names, an exact server instance or tags; sort by publication time, count or timings.
 3. Open a series for its count, average/maximum milliseconds, tags and counting start.
 4. Use **Refresh metrics** to fetch the latest published snapshot. Refresh is manual.

@@ -1,0 +1,140 @@
+{
+  "name": "logs-home",
+  "title": "Logs",
+  "blocks": [
+    {
+      "id": "exceptions",
+      "fieldname": "exceptions",
+      "type": "Shortcut",
+      "label": "Exceptions",
+      "width": "third",
+      "settings": {
+        "document": "ExceptionLog"
+      }
+    },
+    {
+      "id": "versions",
+      "fieldname": "versions",
+      "type": "Shortcut",
+      "label": "Versions",
+      "width": "third",
+      "settings": {
+        "document": "Version"
+      }
+    },
+    {
+      "id": "metrics",
+      "fieldname": "metrics",
+      "type": "Shortcut",
+      "label": "Metrics",
+      "width": "third",
+      "settings": {
+        "document": "SystemMetric"
+      }
+    },
+    {
+      "id": "room",
+      "fieldname": "room",
+      "type": "Spacer",
+      "width": "full",
+      "settings": {
+        "size": "small"
+      }
+    },
+    {
+      "id": "errors",
+      "fieldname": "errors",
+      "type": "Number",
+      "label": "Errors",
+      "width": "quarter",
+      "settings": {
+        "document": "ExceptionLog",
+        "filters": [
+          {
+            "field": "level",
+            "op": "=",
+            "value": "ERROR"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fatal",
+      "fieldname": "fatal",
+      "type": "Number",
+      "label": "Fatal",
+      "width": "quarter",
+      "settings": {
+        "document": "ExceptionLog",
+        "filters": [
+          {
+            "field": "level",
+            "op": "=",
+            "value": "FATAL"
+          }
+        ]
+      }
+    },
+    {
+      "id": "warnings",
+      "fieldname": "warnings",
+      "type": "Number",
+      "label": "Warnings",
+      "width": "quarter",
+      "settings": {
+        "document": "ExceptionLog",
+        "filters": [
+          {
+            "field": "level",
+            "op": "=",
+            "value": "WARN"
+          }
+        ]
+      }
+    },
+    {
+      "id": "changes_today",
+      "fieldname": "changes_today",
+      "type": "Number",
+      "label": "Record changes today",
+      "width": "quarter",
+      "settings": {
+        "document": "Version",
+        "filters": [
+          {
+            "field": "created_at",
+            "op": ">=",
+            "value": "@today"
+          }
+        ]
+      }
+    },
+    {
+      "id": "recent_exceptions",
+      "fieldname": "recent_exceptions",
+      "type": "List",
+      "label": "Recent exceptions",
+      "width": "half",
+      "settings": {
+        "document": "ExceptionLog",
+        "show": "source",
+        "badge": "level",
+        "limit": "5",
+        "empty": "No exceptions recorded."
+      }
+    },
+    {
+      "id": "recent_versions",
+      "fieldname": "recent_versions",
+      "type": "List",
+      "label": "Recent record changes",
+      "width": "half",
+      "settings": {
+        "document": "Version",
+        "show": "ref_type",
+        "limit": "5",
+        "empty": "No changes recorded yet."
+      }
+    }
+  ]
+}

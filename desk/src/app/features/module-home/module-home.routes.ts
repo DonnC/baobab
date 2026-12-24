@@ -31,6 +31,10 @@ export const JOBS_HOME_ROUTES: Routes = [
   { path: '', providers: forms, data: { homeId: 'jobs', title: 'Jobs' }, loadComponent: frameworkHome }
 ];
 
+export const LOGS_HOME_ROUTES: Routes = [
+  { path: '', providers: forms, data: { homeId: 'logs', title: 'Logs' }, loadComponent: frameworkHome }
+];
+
 export const MODULE_HOME_ROUTES: Routes = [
   { path: '', providers: forms, loadComponent: () => import('./module-home.component').then(m => m.ModuleHomeComponent) }
 ];
