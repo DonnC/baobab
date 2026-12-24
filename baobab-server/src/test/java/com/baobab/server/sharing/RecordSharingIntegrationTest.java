@@ -382,6 +382,25 @@ class RecordSharingIntegrationTest {
         as(get("/api/document/SubTaskItem"), maker).andExpect(status().isForbidden());
     }
 
+    @Test
+    void uploadedFilesThatABrowserCouldRunAreDownloadedNeverShown() throws Exception {
+        Task task = task("Files");
+        for (String[] kind : new String[][] {{"page.html", "text/html"}, {"x.svg", "image/svg+xml"}, {"x.js", "text/javascript"}, {"x.xml", "application/xml"}}) {
+            String id = JsonPath.read(as(multipart("/api/core/files/upload").file(new org.springframework.mock.web.MockMultipartFile("file", kind[0], kind[1],
+                    "<script>alert(1)</script>".getBytes())).param("documentType", "Task").param("documentId", task.id), ADMIN)
+                    .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.fileId");
+            as(get("/api/core/files/" + id + "/content"), ADMIN).andExpect(status().isOk())
+                    .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("attachment")))
+                    .andExpect(header().string("Content-Security-Policy", org.hamcrest.Matchers.containsString("sandbox")))
+                    .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+        }
+        String image = JsonPath.read(as(multipart("/api/core/files/upload").file(new org.springframework.mock.web.MockMultipartFile("file", "x.png", "image/png",
+                new byte[] {(byte) 0x89, 'P', 'N', 'G'})).param("documentType", "Task").param("documentId", task.id), ADMIN)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.fileId");
+        as(get("/api/core/files/" + image + "/content"), ADMIN)
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("inline")));
+    }
+
     private String roleOf(String email) {
         return jdbc.queryForObject("SELECT primary_role FROM " + db.table("User") + " WHERE email = ?", String.class, email);
     }

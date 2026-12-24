@@ -361,7 +361,7 @@ that ends HTTPS set `server.forward-headers-strategy=framework`, as the [configu
 also need the anti-forgery token, so another site cannot submit them for a signed-in person; it does not protect a
 session someone has already taken, which is what the lifetimes above limit.
 
-Desk's pages carry a Content Security Policy: scripts only from Desk itself (form scripts still run, which needs
+Desk's pages carry a Content Security Policy: images only from this server (and `data:`/`blob:`), so injected HTML cannot send data out through an image link; scripts only from Desk itself (form scripts still run, which needs
 `'unsafe-eval'`), no inline scripts, data only from this server, and no framing by other sites. A script slipped into a
 page therefore cannot load more code or send what it reads elsewhere. Form scripts that call another server need it
 added to `connect-src` through `baobab.security.desk-content-security-policy`, which replaces the whole policy (an
@@ -562,6 +562,8 @@ Baobab records the id of every key that has encrypted a stored value. A server t
 When a field becomes a Secret field, the next start encrypts its existing plain values once, including values a type change moved to a `__del_` column, which it then empties. A field that stops being a Secret field keeps encrypted values; clear or re-enter them.
 
 ## Files
+
+Uploaded files never run on Baobab's address. Images (PNG, JPEG, GIF, WebP, BMP, AVIF, icons), PDFs, plain text, CSV, audio and video open in the browser; everything else, including HTML, SVG, XML and scripts, is always downloaded. Every file response carries `X-Content-Type-Options: nosniff` and a policy that allows no scripts (`sandbox` for all but PDFs).
 
 A private file can be read by whoever may read the record it is attached to, within their record scope or because it is shared with them. A file uploaded for a record that has not been saved yet can be read only by the person who uploaded it. Other requests answer 404, so a guessed file id reveals nothing, and files are only ever looked up in the caller's tenant. Uploading needs permission to create or edit the document type the file is for; attaching to a saved record needs permission to edit that record, or to have created it, within your record scope. When a new record is saved, only the uploads its form made (still drafts, uploaded by the person saving) join it; naming another record's id never moves that record's files. Public files (`isPrivate=false`) are served to anyone at their shareable link.
 
