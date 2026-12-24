@@ -55,7 +55,7 @@ public class SignInAuthenticationProvider implements AuthenticationProvider {
         }
         BaobabAuthenticatedUser user;
         try {
-            LoginRateLimiter.Decision decision = limits.account(details.tenant(), username);
+            LoginRateLimiter.Decision decision = limits.signIn(details.tenant(), username, clientAddress());
             if (!decision.allowed()) {
                 throw new TooManyAttemptsException(decision.retryAfterSeconds());
             }
@@ -97,5 +97,10 @@ public class SignInAuthenticationProvider implements AuthenticationProvider {
         Map<String, Object> metadata = mapper.convertValue(user.metadata(), new TypeReference<>() { });
         return new BaobabAuthenticatedUser(user.id(), user.username(), user.email(), user.displayName(), user.tenantId(),
                 user.roles(), metadata);
+    }
+    private static String clientAddress() {
+        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        return attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servlet
+                ? servlet.getRequest().getRemoteAddr() : "unknown";
     }
 }

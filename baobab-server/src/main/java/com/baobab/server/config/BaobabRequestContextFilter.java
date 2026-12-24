@@ -168,7 +168,15 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
         BaobabProblem.write(mapper, request, response, status, detail, code);
     }
 
+    /**
+     * The path as the router sees it: percent-decoded, with ";…" parameters dropped and repeated slashes joined, so
+     * a check on "/api/auth/login" cannot be dodged by writing it as "/api/auth/%6Cogin" or "/api//auth/login;x".
+     */
     static String path(HttpServletRequest request) {
-        return request.getRequestURI().substring(request.getContextPath().length());
+        String raw = request.getRequestURI().substring(request.getContextPath().length());
+        String decoded;
+        try { decoded = org.springframework.web.util.UriUtils.decode(raw, java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException malformed) { decoded = raw; }
+        return decoded.replaceAll(";[^/]*", "").replaceAll("/{2,}", "/");
     }
 }

@@ -211,7 +211,7 @@ class SsoPages {
 
     private void passwordForm(BaobabAuthenticatedUser user, String error, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        if (!passwords.supported()) {
+        if (!passwords.supportedFor(user.username())) {
             pages.message(request, response, user.tenantId(), null, 200, "New password needed",
                     "Change your password where your organisation manages it, then sign in again.");
             return;

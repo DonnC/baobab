@@ -60,7 +60,12 @@ public class AdSettingsController {
         AuditExecutionContext.action(AuditFields.AUTHENTICATION_SETTINGS_UPDATE,AuditCategory.SECURITY);
         confirmation.confirm(authentication,input==null?null:input.get("password"));
         String url=input.get("url")!=null && !input.get("url").isBlank()?input.get("url"):settings.saved("url");
-        String trusted=trust.trust(url,input.get("fingerprint"),settings.saved("base"),settings.saved("bind-user"),settings.bindPassword());
+        // The lookup password is only ever sent to the directory already configured, never to an address in the request.
+        String known=settings.running("url").isBlank()?settings.saved("url"):settings.running("url");
+        String host=com.baobab.server.auth.DirectoryTrust.hostOf(url), knownHost=com.baobab.server.auth.DirectoryTrust.hostOf(known);
+        boolean sameDirectory=host!=null && host.equalsIgnoreCase(knownHost);
+        String trusted=trust.trust(url,input.get("fingerprint"),settings.saved("base"),
+                sameDirectory?settings.saved("bind-user"):null,sameDirectory?settings.bindPassword():null);
         // Saved here, not left to a later Save: the certificate's name always (it then works by IP or by name), and the
         // new address when the person chose the certificate's name. Applied at once, like Apply now.
         var changes=new java.util.HashMap<String,String>();
