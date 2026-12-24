@@ -131,6 +131,9 @@ class WorkflowSteps {
         if (me.isEmpty())
             return new Situation(state, step, decisions, snapshot.leaves(), snapshot.excluded(), evaluation, "approver", definition.actions(state.name()), null);
         String email = me.get().email();
+        if (!people.active(email))
+            return new Situation(state, step, decisions, snapshot.leaves(), snapshot.excluded(), evaluation, "viewer", List.of(),
+                    "Your account is disabled, so you cannot decide.");
         boolean decided = decisions.stream().anyMatch(d -> VOTES.contains(d.getDecision()) && (email.equals(d.getCompletedBy()) || email.equals(d.getActedBy())));
         boolean eligible = gate.leaves().stream().anyMatch(leaf -> view.member(leaf, email));
         if (decided)
@@ -147,14 +150,24 @@ class WorkflowSteps {
                             definition.actions(state.name()), null, other);
             }
         }
-        String why = maker ? "You submitted this request, so someone else approves it." : "Waiting for " + waitingFor(evaluation) + ".";
+        String why = maker ? "You submitted this request, so someone else approves it."
+                : snapshot.excluded().contains(email) ? "You decided an earlier step of this request, so someone else decides this one."
+                : "Waiting for " + waitingFor(evaluation) + ".";
         return new Situation(state, step, decisions, snapshot.leaves(), snapshot.excluded(), evaluation, maker ? "maker" : "viewer", List.of(), why);
     }
 
     BaobabWorkflows.Status status(WorkflowInstance instance, WorkflowDefinition definition, Situation now, BaobabDocument record, List<String> manage) {
         List<BaobabWorkflows.Needed> needed = new ArrayList<>();
-        if (now.evaluation() != null)
-            for (GateEvaluator.LeafStatus leaf : now.evaluation().leaves()) needed.add(new BaobabWorkflows.Needed(leaf.leaf().describe(), leaf.need(), leaf.approved()));
+        if (now.evaluation() != null) {
+            // A person reassigned into a group is named with it, so people can see the change.
+            Map<Integer, Set<String>> seated = now.step() == null ? Map.of() : seats(snapshot(now.step()));
+            List<Gate.Leaf> groups = now.state().approvers() == null ? List.of() : now.state().approvers().leaves();
+            for (GateEvaluator.LeafStatus leaf : now.evaluation().leaves()) {
+                Set<String> extra = seated.getOrDefault(groups.indexOf(leaf.leaf()), Set.of());
+                String who = extra.isEmpty() ? leaf.leaf().describe() : leaf.leaf().describe() + " or " + String.join(", ", extra);
+                needed.add(new BaobabWorkflows.Needed(who, leaf.need(), leaf.approved()));
+            }
+        }
         List<BaobabWorkflows.Action> actions = now.actions().stream().map(action -> {
             WorkflowDefinition.Transition first = definition.moves(now.state().name(), action).getFirst();
             return new BaobabWorkflows.Action(action, definition.decision(now.state().name(), action).name().toLowerCase(), first.reason(), first.help());

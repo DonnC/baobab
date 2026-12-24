@@ -4,6 +4,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Workflows and people who leave: a disabled person cannot decide by any route; a step whose remaining approvers have all been disabled shows under **Nobody can decide**; Reassign refuses someone who is not an active user with a plain message instead of a server error, and the form names the reassigned person with their group. Someone who decided an earlier step is told so instead of "Waiting for …". A locked field's advice mentions returning the request only when the step can. A read-only table, such as a published workflow's steps, can no longer be typed into.
+
 - Workflow due times show the hour ("due 24 Dec 2026, 14:30"), and once passed the form and Journey say "overdue since …". A refused Publish shows one clear message instead of also a raw HTTP error. Home lists add the last-changed time to rows that would otherwise read the same, such as copies of one workflow. The Workflow name's hint now fits the guided editor.
 
 - Workflows: a button on the maker's own step (draft or corrections) can no longer end a request as approved; publishing refuses it and older published versions refuse the click. Switching a workflow from JSON to the guided editor fills the steps, approvers and buttons at once. The builder names a deputy by their name after reopening. The form's approval line says what it waits for once, and workflow screens write dates one way ("26 Dec 2026"). Branch routing help now says it needs an app that provides such a rule.

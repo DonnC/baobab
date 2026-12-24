@@ -23,6 +23,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
@@ -198,10 +199,28 @@ class WorkflowDeadlinesIntegrationTest {
         String standIn = "stand-in-" + suffix + "@example.org";
         userId("stand-in-" + suffix, role("Stand-in " + suffix), null);
         reassign(name, maker, "The manager is away").andExpect(status().isForbidden());
+        // Someone who has left cannot be given the decision.
+        String goneId = userId("gone-" + suffix, role("Gone " + suffix), null);
+        disable(goneId);
+        reassign(name, "gone-" + suffix + "@example.org", "The manager is away").andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.detail", containsString("not an active user")));
         reassign(name, standIn, "The manager is away").andExpect(status().isOk());
+        // The form says who the step now waits for, the reassigned person included.
+        stateOf(name, ADMIN).andExpect(jsonPath("$.needed[0].who", containsString(standIn)));
         as(get("/api/workflow/pending"), standIn).andExpect(jsonPath("$[*].name", hasItem(name)));
         act(name, "Approve", null, standIn).andExpect(jsonPath("$.state").value("Approved"));
         journey(name).andExpect(jsonPath("$.steps[0].decisions[*].decision", contains("hold", "release", "reassign", "approve")));
+        // A person who has left cannot decide, by any route.
+        String pads = create("Pads " + suffix, 20);
+        act(pads, "Submit", null, maker);
+        disable(managerId);
+        stateOf(pads, manager).andExpect(jsonPath("$.actions").isEmpty()).andExpect(jsonPath("$.why").value("Your account is disabled, so you cannot decide."));
+        act(pads, "Approve", null, manager).andExpect(status().isForbidden());
+    }
+
+    private void disable(String userId) throws Exception {
+        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/document/User/" + userId)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\": false}"), ADMIN).andExpect(status().isOk());
     }
 
     @Test

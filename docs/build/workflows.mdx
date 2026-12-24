@@ -401,15 +401,17 @@ what pressing it means (`approve`, `return`, `reject` or `move`), any problems, 
   them, those **On hold** (with the reason), **Overdue**, **Back with the person who started it**, or that **Nobody can
   decide**. Nobody can decide means the people now in its approver groups could not get it through even if all of
   them approved: they left, lost the role, or too few remain once the person who started it and earlier approvers are
-  left out, or everyone in a role that must approve has left or been disabled. Each row says where the request is and
-  who it waits for. Open one to hold, release or reassign it.
+  left out, or everyone in a role that must approve has left or been disabled. People counted when the step opened
+  stop counting once disabled. A disabled person cannot decide by any route, and the form tells them why. Each row says
+  where the request is and who it waits for. Open one to hold, release or reassign it.
 - An App Home can link to My approvals with a Shortcut (`"open": "address", "target": "/desk/approvals"`) and list
   records waiting at a state with a List block filtered on `workflow_state`. Task's home does both.
 - Unsaved changes must be saved before acting; an action saves on the server by itself.
 - People who manage a document's workflows (its `workflow` action) see **Hold** and **Reassign** on a review step, and
   **Release** on one on hold. Hold needs a reason; nobody can act and the due time stops until it is released, then
   moves on by the time it was held. Reassign names a person and, on a step with several groups of approvers, the group
-  they count toward (**Counts toward**). They take one place in that group, as a member would: a committee that needs
+  they count toward (**Counts toward**), who must be an active user; the form then names them with that group. They
+  take one place in that group, as a member would: a committee that needs
   everyone still needs as many approvals, and the other groups still decide. Baobab tells them and lets them see the
   record.
 - **Delegate my approvals**, on My approvals, opens **Workflow Delegation**: whose approvals, who handles them, from and

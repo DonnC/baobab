@@ -111,11 +111,19 @@ class WorkflowPeople {
      * (it is taken to have enough people).
      */
     GateEvaluator.People staffing(Gate gate, BaobabDocument record, List<Set<String>> remembered, Set<String> excluded, Map<Integer, Set<String>> seats) {
-        List<Set<String>> filled = new ArrayList<>(remembered);
+        // People remembered when the step opened may have left since: only those still active can decide now.
+        Set<String> everyone = new LinkedHashSet<>();
+        remembered.stream().filter(java.util.Objects::nonNull).forEach(everyone::addAll);
+        seats.values().forEach(everyone::addAll);
+        Set<String> stillActive = activeOf(everyone);
+        List<Set<String>> filled = new ArrayList<>();
+        for (Set<String> pool : remembered) filled.add(pool == null ? null : keepActive(pool, stillActive));
+        Map<Integer, Set<String>> activeSeats = new java.util.HashMap<>();
+        seats.forEach((group, people) -> activeSeats.put(group, keepActive(people, stillActive)));
         List<Gate.Leaf> leaves = gate.leaves();
         for (int i = 0; i < leaves.size() && i < filled.size(); i++)
             if (filled.get(i) == null && leaves.get(i).pool() == Gate.Pool.ROLE) filled.set(i, roleMembers(leaves.get(i).value()));
-        GateEvaluator.People live = view(gate, record, remembered, excluded, seats);
+        GateEvaluator.People live = view(gate, record, remembered, excluded, activeSeats);
         return new GateEvaluator.People() {
             public boolean member(Gate.Leaf leaf, String user) {
                 return live.member(leaf, user);
@@ -157,6 +165,35 @@ class WorkflowPeople {
                     String.class, tenant(), tenant(), key, tenant(), key);
             return Set.copyOf(names);
         });
+    }
+
+    private static Set<String> keepActive(Set<String> people, Set<String> active) {
+        Set<String> kept = new LinkedHashSet<>(people);
+        kept.retainAll(active);
+        return kept;
+    }
+
+    /** Whether a user exists in this workspace and is not disabled. */
+    boolean active(String email) {
+        return !activeOf(List.of(email)).isEmpty();
+    }
+
+    /** Which of these people are users of this workspace who are not disabled; at most a few hundred are asked at once. */
+    Set<String> activeOf(java.util.Collection<String> emails) {
+        Set<String> wanted = new LinkedHashSet<>();
+        emails.forEach(email -> wanted.add(normal(email)));
+        Set<String> active = new LinkedHashSet<>();
+        List<String> all = List.copyOf(wanted);
+        for (int from = 0; from < all.size(); from += 500) {
+            List<String> part = all.subList(from, Math.min(all.size(), from + 500));
+            List<Object> args = new ArrayList<>();
+            args.add(tenant());
+            args.addAll(part);
+            active.addAll(jdbc.queryForList("SELECT LOWER(email) FROM " + db.table(BaobabConstants.Resources.USER) + " WHERE tenant_id = ?"
+                    + " AND (enabled IS NULL OR enabled = TRUE) AND (status IS NULL OR status <> 'Disabled') AND LOWER(email) IN ("
+                    + String.join(",", java.util.Collections.nCopies(part.size(), "?")) + ")", String.class, args.toArray()));
+        }
+        return active;
     }
 
     /** Active users holding a role, or null when there are more than {@link #REMEMBERED}. */

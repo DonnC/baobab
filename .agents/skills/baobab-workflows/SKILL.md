@@ -16,7 +16,7 @@ another workflow is published for the document (disable it first; shipped ones t
 `POST /api/workflow/editor/{name}/status` `{"status":"Published","replace":true}`, which disables the other in the
 same transaction (Desk's Publish offers this). A published workflow's guided tables cannot change in place (the
 save is refused when they compile to something else); Desk's Duplicate opens a draft. A counted need ("all", "51%")
-of an empty role needs one person, so such a step counts as "nobody can decide". Problems shown to people use the editor's words (step, button,
+of an empty role needs one person, so such a step counts as "nobody can decide". People remembered when a step opened stop counting once disabled (`WorkflowPeople.activeOf`); a disabled actor gets no actions ("Your account is disabled, so you cannot decide."); Reassign to someone not active is refused (NOT_ELIGIBLE), and `needed[].who` names reassigned people with their group. Problems shown to people use the editor's words (step, button,
 condition); `catalog.validate` keeps the file's words. Published versions never change
 and only drafts can be deleted: duplicate to change. A person needs the `workflow` action on the document (Role
 Permission `actions`) and rights on Workflow; the document's `allow_workflow` form setting must allow it (default:

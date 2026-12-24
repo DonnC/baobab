@@ -26,6 +26,15 @@ import java.util.Set;
  */
 @Component
 class WorkflowGuard {
+    /** What to do about a locked field: a return when this step has one, otherwise who to ask. */
+    private static String lockedAdvice(WorkflowDefinition definition, WorkflowDefinition.State state) {
+        if (state.isFinal()) return ".";
+        boolean canReturn = definition.actions(state.name()).stream().anyMatch(action -> definition.moves(state.name(), action).stream()
+                .anyMatch(move -> definition.decision(move, state.name()) == WorkflowDefinition.Decision.RETURN));
+        return canReturn ? ". Ask a reviewer to return it for corrections."
+                : ". This step has no way to send it back, so ask whoever runs your workflows to change it.";
+    }
+
     private static final Set<String> SYSTEM_FIELDS = Set.of("name", "owner", "created_by", "modified_by", "created_at", "modified_at",
             "docstatus", "version", "id", "tenant_id", "additional_data", "idx");
 
@@ -79,7 +88,7 @@ class WorkflowGuard {
                 throw new BaobabWorkflowException(BaobabWorkflowException.Reason.FIELD_LOCKED, "The workflow state changes only through its actions.");
             if (!state.makerState() && !state.editable().contains(name))
                 throw new BaobabWorkflowException(BaobabWorkflowException.Reason.FIELD_LOCKED, label(field) + " cannot change while this request is at "
-                        + state.name() + (state.isFinal() ? "." : ". Ask a reviewer to return it for corrections."));
+                        + state.name() + lockedAdvice(definition, state));
             if (!state.makerState()) {
                 // A field a review state opens is for that step's reviewers, not for the maker or anyone else who may write.
                 if (reviewer == null) reviewer = reviewer(instance.get(), definition, old);

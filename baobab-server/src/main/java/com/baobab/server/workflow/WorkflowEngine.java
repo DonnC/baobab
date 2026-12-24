@@ -430,6 +430,8 @@ public class WorkflowEngine implements BaobabWorkflows {
                 to = WorkflowPeople.normal(to);
                 if (to.isEmpty() || !to.contains("@"))
                     throw new BaobabWorkflowException(BaobabWorkflowException.Reason.CHECK_FAILED, "Name the person to reassign it to, by email.");
+                if (!people.active(to))
+                    throw new BaobabWorkflowException(BaobabWorkflowException.Reason.NOT_ELIGIBLE, to + " is not an active user here, so cannot decide it. Choose someone else.");
                 if (to.equals(instance.getMaker()) || now.excluded().contains(to))
                     throw new BaobabWorkflowException(BaobabWorkflowException.Reason.NOT_ELIGIBLE, to + " submitted this request or approved another level, so cannot decide it.");
                 List<Gate.Leaf> groups = state.approvers().leaves();
