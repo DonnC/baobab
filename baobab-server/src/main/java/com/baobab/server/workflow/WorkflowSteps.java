@@ -156,6 +156,13 @@ class WorkflowSteps {
         return new Situation(state, step, decisions, snapshot.leaves(), snapshot.excluded(), evaluation, maker ? "maker" : "viewer", List.of(), why);
     }
 
+    /** The situation's explanation, or that nobody now in its groups can get it through, so people know it is stuck. */
+    private String why(Situation now, BaobabDocument record) {
+        if (now.step() == null || now.step().getHeldSince() != null || now.evaluation() == null
+                || !nobodyCanDecide(now.state(), now.step(), record, now.decisions())) return now.why();
+        return "Nobody now in its approver groups can get this through. Someone who manages this workflow can reassign it.";
+    }
+
     BaobabWorkflows.Status status(WorkflowInstance instance, WorkflowDefinition definition, Situation now, BaobabDocument record, List<String> manage) {
         List<BaobabWorkflows.Needed> needed = new ArrayList<>();
         if (now.evaluation() != null) {
@@ -164,7 +171,8 @@ class WorkflowSteps {
             List<Gate.Leaf> groups = now.state().approvers() == null ? List.of() : now.state().approvers().leaves();
             for (GateEvaluator.LeafStatus leaf : now.evaluation().leaves()) {
                 Set<String> extra = seated.getOrDefault(groups.indexOf(leaf.leaf()), Set.of());
-                String who = extra.isEmpty() ? leaf.leaf().describe() : leaf.leaf().describe() + " or " + String.join(", ", extra);
+                String who = extra.isEmpty() ? leaf.leaf().describe()
+                        : leaf.leaf().describe() + " (" + String.join(", ", extra) + (extra.size() == 1 ? " also counts)" : " also count)");
                 needed.add(new BaobabWorkflows.Needed(who, leaf.need(), leaf.approved()));
             }
         }
@@ -187,7 +195,7 @@ class WorkflowSteps {
         return new BaobabWorkflows.Status(definition.name(), instance.getWorkflowVersion(), instance.getState(), instance.getStateKind(),
                 instance.getRound(), instance.getRevision(), instance.getCurrentStep(), step == null ? null : step.getEnteredAt(),
                 step == null ? null : step.getDueAt(), instance.getStatus(), instance.getOutcome(), now.state().help(), needed,
-                now.myPart(), now.why(), actions, returned,
+                now.myPart(), why(now, record), actions, returned,
                 step != null && step.getHeldSince() != null ? new BaobabWorkflows.Held(step.getHeldSince(), step.getHeldReason() == null ? "" : step.getHeldReason(), heldBy(step)) : null,
                 now.onBehalfOf(), manage);
     }

@@ -4,6 +4,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Disabling a published workflow works again for workflows saved by an earlier version of the editor. A record saved while its workflow was off joins it once the workflow is on again, without being saved again. The form says when nobody can get a request through. User pickers leave out disabled people. A reassigned person reads as "(… also counts)". A published workflow's tables are read-only on screen, not only when saving.
+
 - Workflows and people who leave: a disabled person cannot decide by any route; a step whose remaining approvers have all been disabled shows under **Nobody can decide**; Reassign refuses someone who is not an active user with a plain message instead of a server error, and the form names the reassigned person with their group. Someone who decided an earlier step is told so instead of "Waiting for …". A locked field's advice mentions returning the request only when the step can. A read-only table, such as a published workflow's steps, can no longer be typed into.
 
 - Workflow due times show the hour ("due 24 Dec 2026, 14:30"), and once passed the form and Journey say "overdue since …". A refused Publish shows one clear message instead of also a raw HTTP error. Home lists add the last-changed time to rows that would otherwise read the same, such as copies of one workflow. The Workflow name's hint now fits the guided editor.

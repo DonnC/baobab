@@ -200,9 +200,12 @@ public class BaobabMetadataController {
             throw new com.baobab.core.exception.BaobabNotFoundException("Document type", normalizedType);
         }
 
+        boolean users = BaobabConstants.Resources.USER.equals(definition.resourceName());
         List<BaobabOptionItemResponse> items = documentService.getList(normalizedType, writer.conditions(normalizedType), pageSize, 0).stream()
-                .map(document -> fieldPolicies.beforeResponse(normalizedType,
-                        new java.util.LinkedHashMap<>(documentService.toDocumentMap(normalizedType, document))))
+                .map(document -> new java.util.LinkedHashMap<>(documentService.toDocumentMap(normalizedType, document)))
+                // A picker offers people who can still act; a disabled user stays readable where already named.
+                .filter(payload -> !users || !(Boolean.FALSE.equals(payload.get("enabled")) || "Disabled".equals(payload.get("status"))))
+                .map(payload -> fieldPolicies.beforeResponse(normalizedType, payload))
                 .map(payload -> new BaobabOptionItemResponse(
                         valueAsString(payload, "name"),
                         RecordTitle.of(definition, payload),

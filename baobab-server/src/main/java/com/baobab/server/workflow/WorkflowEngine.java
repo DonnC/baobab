@@ -134,7 +134,9 @@ public class WorkflowEngine implements BaobabWorkflows {
         instance.setStatus(WorkflowInstance.ACTIVE);
         instance.setRound(1);
         instance.setRevision(1);
-        instance.setMaker(steps.me().map(WorkflowSteps.Me::email).orElseGet(() -> text(record.fieldValue("owner"))));
+        // The person who created the record, also when it joins later; whoever happens to open it is not its maker.
+        String owner = WorkflowPeople.normal(text(record.fieldValue("owner")));
+        instance.setMaker(owner.contains("@") ? owner : steps.me().map(WorkflowSteps.Me::email).orElse(owner));
         instance.setStartedAt(Instant.now());
         instance = store.insert(instance);
         WorkflowStep step = steps.open(instance, definition, definition.first(), record);
@@ -155,11 +157,22 @@ public class WorkflowEngine implements BaobabWorkflows {
     @Override
     public Optional<Status> status(String documentType, String name) {
         BaobabDocument record = steps.readable(documentType, name);
-        return store.instance(documentType, record.getId().toString()).map(instance -> {
+        return joined(documentType, record).map(instance -> {
             WorkflowDefinition definition = catalog.version(instance.getWorkflow());
             WorkflowSteps.Situation now = steps.situation(instance, definition, record);
             return steps.status(instance, definition, now, record, manage(instance, now));
         });
+    }
+
+    /**
+     * The record's workflow, starting it now when a published workflow applies but the record has none yet: one saved
+     * while its workflow was off joins it once the workflow is on again, without being saved again.
+     */
+    private Optional<WorkflowInstance> joined(String documentType, BaobabDocument record) {
+        Optional<WorkflowInstance> found = store.instance(documentType, record.getId().toString());
+        if (found.isPresent() || catalog.forDocument(documentType).isEmpty()) return found;
+        start(documentType, record);
+        return store.instance(documentType, record.getId().toString());
     }
 
     // ---------------------------------------------------------------- act
@@ -212,7 +225,7 @@ public class WorkflowEngine implements BaobabWorkflows {
         String actor = steps.me().map(WorkflowSteps.Me::email).orElse("system");
         Act act = new Act(raw.reason(), raw.expectedStep(), storedKey(raw.key(), actor), raw.to(), raw.group());
         BaobabDocument record = steps.readable(documentType, name);
-        WorkflowInstance found = store.instance(documentType, record.getId().toString())
+        WorkflowInstance found = joined(documentType, record)
                 .orElseThrow(() -> new BaobabWorkflowException(BaobabWorkflowException.Reason.NO_WORKFLOW, name + " has no workflow."));
         store.lock(found);
         // A request key is looked up under the record's lock, so a repeat sent at the same time waits for the first, and

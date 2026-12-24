@@ -402,7 +402,8 @@ what pressing it means (`approve`, `return`, `reject` or `move`), any problems, 
   decide**. Nobody can decide means the people now in its approver groups could not get it through even if all of
   them approved: they left, lost the role, or too few remain once the person who started it and earlier approvers are
   left out, or everyone in a role that must approve has left or been disabled. People counted when the step opened
-  stop counting once disabled. A disabled person cannot decide by any route, and the form tells them why. Each row says
+  stop counting once disabled, and user pickers leave disabled people out. A disabled person cannot decide by any route,
+  and the form tells them why. The request's own form says when nobody can get it through. Each row says
   where the request is and who it waits for. Open one to hold, release or reassign it.
 - An App Home can link to My approvals with a Shortcut (`"open": "address", "target": "/desk/approvals"`) and list
   records waiting at a state with a List block filtered on `workflow_state`. Task's home does both.
@@ -410,7 +411,7 @@ what pressing it means (`approve`, `return`, `reject` or `move`), any problems, 
 - People who manage a document's workflows (its `workflow` action) see **Hold** and **Reassign** on a review step, and
   **Release** on one on hold. Hold needs a reason; nobody can act and the due time stops until it is released, then
   moves on by the time it was held. Reassign names a person and, on a step with several groups of approvers, the group
-  they count toward (**Counts toward**), who must be an active user; the form then names them with that group. They
+  they count toward (**Counts toward**), who must be an active user; the form then names them with that group ("2 of Finance Committee (hr@… also counts)"). They
   take one place in that group, as a member would: a committee that needs
   everyone still needs as many approvals, and the other groups still decide. Baobab tells them and lets them see the
   record.

@@ -202,6 +202,8 @@ class WorkflowDeadlinesIntegrationTest {
         // Someone who has left cannot be given the decision.
         String goneId = userId("gone-" + suffix, role("Gone " + suffix), null);
         disable(goneId);
+        as(get("/api/core/document/User/options").param("q", "gone-" + suffix).param("limit", "100"), ADMIN)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[*].id", not(hasItem(goneId))));
         reassign(name, "gone-" + suffix + "@example.org", "The manager is away").andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.detail", containsString("not an active user")));
         reassign(name, standIn, "The manager is away").andExpect(status().isOk());

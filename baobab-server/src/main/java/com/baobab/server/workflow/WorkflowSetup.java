@@ -308,6 +308,13 @@ class WorkflowSetup {
         try {
             JsonNode compiled = editor.compile(old.getWorkflowName(), old.getDocumentType(), old.getDescription(), row.getSteps(),
                     row.getApprovers(), row.getMoves(), null, this::personEmail);
+            // Tables against tables, both read the same way today: a version saved by an older editor may compile to
+            // slightly different JSON, and only changing its status must not count as changing it.
+            if (WorkflowEditor.hasRows(old.getSteps(), old.getApprovers(), old.getMoves())) {
+                JsonNode before = editor.compile(old.getWorkflowName(), old.getDocumentType(), old.getDescription(), old.getSteps(),
+                        old.getApprovers(), old.getMoves(), null, this::personEmail);
+                return !compiled.equals(before);
+            }
             return !compiled.equals(json(old));
         } catch (RuntimeException unreadable) {
             return true;

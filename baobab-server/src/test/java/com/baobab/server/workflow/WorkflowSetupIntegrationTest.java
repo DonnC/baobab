@@ -104,6 +104,16 @@ class WorkflowSetupIntegrationTest {
         as(get("/api/document/Workflow/" + first), ADMIN).andExpect(jsonPath("$.status").value("Published"));
         as(post("/api/workflow/editor/" + first + "/status").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"status\": \"Disabled\"}"), ADMIN).andExpect(status().isOk()).andExpect(jsonPath("$.disabled").doesNotExist());
+        // A record saved while its workflow was off joins it once the workflow is on again, with its creator as maker.
+        String late = id(as(post("/api/document/Project").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"project_name\": \"Late " + suffix + "\"}"), ADMIN).andExpect(status().isCreated()));
+        as(get("/api/workflow/Project/" + late), ADMIN).andExpect(status().isNoContent());
+        as(post("/api/workflow/editor/" + first + "/status").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\": \"Published\"}"), ADMIN).andExpect(status().isOk());
+        as(get("/api/workflow/Project/" + late), ADMIN).andExpect(status().isOk())
+                .andExpect(jsonPath("$.workflow").value("Sign-off " + suffix)).andExpect(jsonPath("$.state").value("Draft"));
+        as(post("/api/workflow/editor/" + first + "/status").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\": \"Disabled\"}"), ADMIN).andExpect(status().isOk());
     }
 
     @Test
