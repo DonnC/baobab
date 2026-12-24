@@ -56,6 +56,8 @@ Operators can keep the key out of the database or turn the assistant off for the
 | `baobab.ai.max-output-tokens` | | Upper bound for one reply (default 16000) |
 | `baobab.ai.mcp.allow-changes` | | Lets [other AI clients](#other-ai-clients) change data and run SQL (default `false`) |
 | `baobab.ai.concurrent-requests` | | Answers that may run at once across the site (default 16) |
+| `baobab.ai.sql.url`, `baobab.ai.sql.username`, `baobab.ai.sql.password` | `BAOBAB_AI_SQL_URL`, … | The database connection SQL runs on. Without it, or on H2, the assistant cannot run SQL |
+| `baobab.ai.sql.workspace` | | The one workspace SQL is offered in (default `default`) |
 
 ## What it may do
 
@@ -68,11 +70,11 @@ Records are read and changed only as the signed-in user. It goes through the sam
 | Search, count or read records | Yes. **Allow once**, or **Allow for this chat** for that document type |
 | Create, update or delete records of app documents | Yes, every time. The card shows each field's current and new value |
 | Run a document method an app opened to the assistant | Yes, every time |
-| Run a read-only SQL query | Yes, every time. Needs the `run_sql` action on AI Conversation |
+| Run a read-only SQL query | Yes, every time. Needs the `run_sql` action on AI Conversation, and a SQL connection set up by the deployment |
 | Read source code | Only in developer mode, without asking |
 
 - **Hidden fields:** fields of type Password and other secrets are never shown to the model. List extra fields to hide in **Hidden Fields**, one `Document.field` per line.
-- **SQL limits:** one `SELECT` or `WITH` statement, on a read-only connection, with a 15-second timeout and at most 200 rows. Administrators hold every action, including `run_sql`.
+- **SQL limits:** SQL runs only on a connection the deployment sets in `baobab.ai.sql.*`, never the application's own, and never on H2, whose functions read files and run code. Give that connection a database account that may only read what its users may see: checking the text of a query cannot make an account safe. It is offered only in the workspace `baobab.ai.sql.workspace` names, because SQL is not limited to one workspace. Each query is one `SELECT` or `WITH` statement, on a read-only connection, with a 15-second timeout and at most 200 rows. Administrators hold every action, including `run_sql`.
 - **Audit:** every data action, allowed or denied, is recorded in the audit log as `ai.<tool>` with the summary and changes. Guardrail events are recorded too; see below.
 - **Privacy:** conversations belong to their owner. Administrators see token usage per user (`GET /api/ai/usage`) and the audit log, but not conversation text. Conversations are read-only through the generic document API.
 

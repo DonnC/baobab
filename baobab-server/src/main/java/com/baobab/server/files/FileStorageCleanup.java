@@ -21,10 +21,13 @@ class FileStorageCleanup {
 
     private final BaobabFileStorageProviderRegistry stores;
 
-    FileStorageCleanup(HookManager hooks, BaobabFileStorageProviderRegistry stores) {
+    FileStorageCleanup(HookManager hooks, BaobabFileStorageProviderRegistry stores, com.baobab.core.cache.BaobabCaches caches) {
         this.stores = stores;
+        var descriptors = caches.workspace(BaobabConstants.CacheRegions.FILES);
         hooks.registerSystemHook(HookEvent.AFTER_DELETE, (document, context) -> {
             if (!BaobabConstants.Resources.FILE.equals(context.documentType()) || !(document instanceof BaobabDocument file)) return;
+            // A deleted file is gone for readers at once, not when its cached description expires.
+            if (file.getId() != null) descriptors.evict(file.getId().toString());
             Object provider = file.fieldValue(BaobabConstants.FileFields.STORAGE_PROVIDER);
             Object path = file.fieldValue(BaobabConstants.FileFields.STORAGE_PATH);
             if (path == null || path.toString().isBlank()) return;

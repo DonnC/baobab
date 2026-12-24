@@ -55,8 +55,26 @@ public class NotificationChannelService extends DocumentService<NotificationChan
             }
         }
         channel.setSettings(settings);
+        requireSecretForNewDestination(channel);
         if (channel.getEnabled() == null) channel.setEnabled(true);
         if (channel.getIsDefault() == null) channel.setIsDefault(false);
+    }
+
+    /** Settings that say where a channel sends; changing any of them would send its stored secret somewhere new. */
+    static final java.util.Set<String> DESTINATION = java.util.Set.of("host", "port", "url", "endpoint", "base_url", "api_url", "server", "security");
+
+    /** A stored password or key goes only where it was entered for: a new destination needs it entered again. */
+    private void requireSecretForNewDestination(NotificationChannel channel) {
+        if (channel.getName() == null) return;
+        var stored = getDocument(BaobabConstants.Resources.NOTIFICATION_CHANNEL, channel.getName()).orElse(null);
+        if (stored == null || stored.getSecret() == null || stored.getSecret().isBlank()) return;
+        if (!java.util.Objects.equals(stored.getSecret(), channel.getSecret())) return;
+        Map<String, Object> before = BaobabJsonUtils.toMap(stored.getSettings()), after = BaobabJsonUtils.toMap(channel.getSettings());
+        for (String key : DESTINATION) {
+            if (!java.util.Objects.equals(String.valueOf(before.get(key)), String.valueOf(after.get(key))))
+                throw new BaobabValidationException("Enter the password or key again when you change where this channel sends ("
+                        + key + "), so a stored secret never goes to a new server.");
+        }
     }
 
     @Override

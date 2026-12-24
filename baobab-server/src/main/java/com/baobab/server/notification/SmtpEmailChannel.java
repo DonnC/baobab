@@ -35,9 +35,18 @@ public class SmtpEmailChannel implements BaobabNotificationChannel {
     }
 
     private final MailSenders senders;
+    private final OutboundHttp outbound;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public SmtpEmailChannel(org.springframework.beans.factory.ObjectProvider<MailSenders> senders,
+            org.springframework.beans.factory.ObjectProvider<OutboundHttp> outbound) {
+        this.senders = senders.getIfAvailable(() -> SmtpEmailChannel::smtp);
+        this.outbound = outbound.getIfAvailable();
+    }
 
     public SmtpEmailChannel(org.springframework.beans.factory.ObjectProvider<MailSenders> senders) {
         this.senders = senders.getIfAvailable(() -> SmtpEmailChannel::smtp);
+        this.outbound = null;
     }
 
     @Override public String type() { return "email"; }
@@ -60,6 +69,8 @@ public class SmtpEmailChannel implements BaobabNotificationChannel {
     @Override
     public DeliveryResult send(ChannelMessage message, ChannelSettings settings) throws Exception {
         String from = settings.required("from");
+        // The same address rule as webhooks: no private or local mail servers unless the site allows them.
+        if (outbound != null) outbound.requirePublicHost(settings.required("host"));
         JavaMailSender sender = senders.create(settings);
         MimeMessage mime = sender.createMimeMessage();
         try {

@@ -99,7 +99,7 @@ curl $AUTH -F "file=@spec.pdf" -F "documentType=Task" -F "documentId=<record id>
   $BASE/api/core/files/upload
 ```
 
-Files are private unless `isPrivate=false`.
+Files are private unless `isPrivate=false`, which needs the `publish` action on File (`FileService.PUBLISH`). Unsaved-form uploads are capped per person (100) and removed after a day; names up to 200 characters, folders `[A-Za-z0-9 _./-]`.
 
 | Route | Returns |
 | --- | --- |

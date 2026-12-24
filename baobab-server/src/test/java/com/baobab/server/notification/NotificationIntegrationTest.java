@@ -533,4 +533,21 @@ class NotificationIntegrationTest {
     private ResultActions as(MockHttpServletRequestBuilder request, String actor) throws Exception {
         return mvc.perform(request.header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", actor));
     }
+
+    @Test
+    void aStoredSecretIsNeverSentToANewDestination() {
+        String name = "Mail-" + suffix();
+        system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL,
+                channel(name, "email", "smtp", "{\"host\": \"smtp.example.org\", \"from\": \"a@example.org\"}", "mail-secret")));
+        NotificationChannel stored = system(() -> channelRecords.getDocument(BaobabConstants.Resources.NOTIFICATION_CHANNEL, name).orElseThrow());
+        stored.setSettings("{\"host\": \"127.0.0.1\", \"from\": \"a@example.org\"}");
+        assertThatThrownBy(() -> system(() -> channelRecords.save(stored))).hasMessageContaining("Enter the password or key again");
+        NotificationChannel again = system(() -> channelRecords.getDocument(BaobabConstants.Resources.NOTIFICATION_CHANNEL, name).orElseThrow());
+        again.setSettings("{\"host\": \"smtp2.example.org\", \"from\": \"a@example.org\"}");
+        again.setSecret("new-secret");
+        system(() -> channelRecords.save(again));
+        NotificationChannel renamed = system(() -> channelRecords.getDocument(BaobabConstants.Resources.NOTIFICATION_CHANNEL, name).orElseThrow());
+        renamed.setSettings("{\"host\": \"smtp2.example.org\", \"from\": \"b@example.org\"}");
+        system(() -> channelRecords.save(renamed));
+    }
 }
