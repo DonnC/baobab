@@ -180,5 +180,11 @@ public final class NativeAdAuthenticationProvider implements BaobabAuthenticatio
         return message==null?rejected():new BaobabAuthenticationException(BaobabAuthenticationException.Reason.ACCOUNT_BLOCKED,message);
     }
     private static BaobabAuthenticationException rejected() { return new BaobabAuthenticationException(BaobabAuthenticationException.Reason.INVALID_CREDENTIALS,"Invalid credentials or identity"); }
-    private static BaobabAuthenticationException unavailable(Exception cause) { return new BaobabAuthenticationException(BaobabAuthenticationException.Reason.UNAVAILABLE,"Directory is temporarily unavailable",cause); }
+    private static BaobabAuthenticationException unavailable(Exception cause) {
+        for(Throwable t=cause;t!=null;t=t.getCause())
+            if(t instanceof javax.net.ssl.SSLException || t instanceof java.security.cert.CertificateException)
+                return new BaobabAuthenticationException(BaobabAuthenticationException.Reason.UNAVAILABLE,
+                        "Signing in with the directory does not work: its certificate is not trusted or does not match the address. An administrator can fix this with Check connection in the directory settings.",cause);
+        return new BaobabAuthenticationException(BaobabAuthenticationException.Reason.UNAVAILABLE,"The directory cannot be reached right now. Try again later.",cause);
+    }
 }

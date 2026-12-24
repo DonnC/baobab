@@ -34,6 +34,8 @@ public class UserManagementController {
                 "canCreate",security.hasDocumentPermission("User","CREATE"),
                 "canWrite",security.hasDocumentPermission("User","WRITE"));
     }
+    @GetMapping("/sync")
+    public Map<String,Object> syncStatus() { return lifecycle.syncStatus(); }
     @PostMapping("/sync")
     public Map<String,String> sync() {
         AuditExecutionContext.action(AuditFields.USERS_SYNC,AuditCategory.SECURITY);

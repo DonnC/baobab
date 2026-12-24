@@ -180,9 +180,9 @@ certificate does not name. **Check connection** on the settings screen handles b
    same server; the screen shows the address before and after), or keep the IP and check the certificate against the
    name.
 
-Confirming asks for your password and is recorded under Activity. `POST /api/authentication/ad-settings/check`
+Confirming asks for your password, saves the certificate's name (and the new address, if chosen) and puts them in use at once, and is recorded under Activity. The settings screen's **Sync** panel shows the last sync's result and the next scheduled one, with **Sync now** (`GET` and `POST /api/users/sync`). `POST /api/authentication/ad-settings/check`
 (`{"url": …}`) and `POST /api/authentication/ad-settings/trust` (`{"url", "fingerprint", "certificateName",
-"password"}`) do the same from code. A certificate from a new issuer stops sign-ins with a message pointing to
+"password", "address"}`) do the same from code. A certificate from a new issuer stops sign-ins with a message pointing to
 Check connection.
 
 Profiles map AD `givenName` and `sn` into Baobab first/last names, with `mobile` as the optional phone.

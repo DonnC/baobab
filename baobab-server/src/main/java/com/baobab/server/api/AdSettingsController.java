@@ -61,9 +61,15 @@ public class AdSettingsController {
         confirmation.confirm(authentication,input==null?null:input.get("password"));
         String url=input.get("url")!=null && !input.get("url").isBlank()?input.get("url"):settings.saved("url");
         String trusted=trust.trust(url,input.get("fingerprint"),settings.saved("base"),settings.saved("bind-user"),settings.bindPassword());
+        // Saved here, not left to a later Save: the certificate's name always (it then works by IP or by name), and the
+        // new address when the person chose the certificate's name. Applied at once, like Apply now.
+        var changes=new java.util.HashMap<String,String>();
         String name=input.get("certificateName");
-        if(name!=null && !name.isBlank()) settings.save(Map.of("certificate-name",name.trim()));
-        trust.apply(settings.saved("certificate-name"));
+        if(name!=null && !name.isBlank()) changes.put("certificate-name",name.trim());
+        String address=input.get("address");
+        if(address!=null && !address.isBlank()) changes.put("url",address.trim());
+        if(!changes.isEmpty()) { settings.save(changes); settings.reload(); gateway.rebuild(); }
+        trust.apply(settings.running("certificate-name"));
         var body=new java.util.LinkedHashMap<String,Object>(settings.view());
         body.put("trusted",trusted);
         return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(body);

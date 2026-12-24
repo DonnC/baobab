@@ -53,6 +53,28 @@ public class IdentityLifecycleService implements BaobabIdentityManager {
             return name;
         });
     }
+    /** The latest sync for the active source and the next scheduled one, for the settings screen. */
+    public Map<String,Object> syncStatus() {
+        writer.require("User","READ");
+        var result=new java.util.LinkedHashMap<String,Object>();
+        var provider=gateway.current();
+        result.put("supported",provider.capabilities().contains(BaobabAuthenticationProvider.Capability.SYNC));
+        String tenant=TenantContext.requireTenantId();
+        var names=jdbc.queryForList("SELECT job_name FROM baobab_identity_sync WHERE tenant_id=? AND source=?",String.class,tenant,provider.source());
+        String name=names.isEmpty()?null:names.getFirst();
+        if(name!=null) TenantContext.callAs(TenantContext.system(tenant),()->jobs.find(name)).ifPresent(job->{
+            var last=new java.util.LinkedHashMap<String,Object>();
+            last.put("status",job.getStatus()); last.put("started",String.valueOf(job.getCreatedAt())); last.put("changed",String.valueOf(job.getModifiedAt()));
+            TenantContext.callAs(TenantContext.system(tenant),()->jobs.result(name)).ifPresent(done->last.put("result",done.value()));
+            Object error=job.getData().get("error_log");
+            if(JOB_STATUS_FAILED.equals(job.getStatus()) && error!=null) last.put("error",Objects.toString(error).lines().findFirst().orElse(""));
+            result.put("last",last);
+        });
+        var next=jdbc.queryForList("SELECT next_run_at,enabled FROM tabScheduledJob WHERE job_name='identityJobs.synchronizeAll' LIMIT 1");
+        if(!next.isEmpty()) { result.put("nextRun",String.valueOf(next.getFirst().get("next_run_at"))); result.put("scheduled",next.getFirst().get("enabled")); }
+        return result;
+    }
+
     public String refetch(String name) { return refetch(name,JobOptions.builder().label("Refresh user").referenceType("User").referenceName(name).timeout(java.time.Duration.ofMinutes(2)).build()); }
     public String refetch(String name,JobOptions options) {
         requireSync(); require(BaobabAuthenticationProvider.Capability.REFETCH);
