@@ -4,6 +4,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Apps: `BaobabDocument.fieldValue(fieldname, Type.class)` reads a field as a type, from a real column or extra data, converted like request JSON; `HookContext.value` and `oldValue` now convert the same way instead of returning `null` when the stored type differs, and refuse a value that cannot be converted. `BaobabJsonUtils.convert` is available to apps.
 - Security: an assistant workflow action is tied to the step the user was shown, so an approval card left open cannot decide a request that was returned, changed and resubmitted. `workflowAct` now takes the step from `workflowRecord`.
 - Security: the assistant's workflow reads (My approvals, a record's workflow, open requests) and the Task totals tool ask first and are audited like record reads; their titles and summaries leave out fields hidden from the assistant and follow field policies. Apps mark such tools with `@BaobabAiReadsRecords`.
 - Security: turning the assistant off in AI Settings also turns off MCP for that workspace.
