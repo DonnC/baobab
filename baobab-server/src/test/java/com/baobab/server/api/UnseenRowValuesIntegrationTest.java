@@ -42,13 +42,15 @@ class UnseenRowValuesIntegrationTest {
 
     @TestConfiguration
     static class HideRowNotes {
+        /** While true the policy hides nothing, so a test can store values a saver will later not see. */
+        static volatile boolean seeding;
         @Bean
         BaobabFieldPolicy hideSubTaskNotes() {
             return new BaobabFieldPolicy() {
                 @Override
                 @SuppressWarnings("unchecked")
                 public void beforeResponse(String documentType, Map<String, Object> document) {
-                    if ("Task".equals(documentType) && document.get("sub_task_items") instanceof List<?> rows) {
+                    if (!seeding && "Task".equals(documentType) && document.get("sub_task_items") instanceof List<?> rows) {
                         // Whole rows titled HIDDEN are not shown, and nobody sees notes.
                         rows.removeIf(row -> row instanceof Map<?, ?> cells && String.valueOf(cells.get("title")).startsWith("HIDDEN"));
                         rows.forEach(row -> { if (row instanceof Map<?, ?> cells) ((Map<String, Object>) cells).remove("notes"); });
@@ -60,10 +62,12 @@ class UnseenRowValuesIntegrationTest {
 
     @Test
     void savingRowsBackKeepsWhatThePolicyHid() throws Exception {
+        HideRowNotes.seeding = true;
         String created = mvc.perform(post("/api/document/Task").header("X-Baobab-Tenant", "default").header("X-Baobab-Actor", ADMIN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"subject\":\"Rows\",\"sub_task_items\":[{\"title\":\"One\",\"status\":\"Todo\",\"notes\":\"KEEP-ME\"}]}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        HideRowNotes.seeding = false;
         String name = JsonPath.read(created, "$.name");
         String shown = mvc.perform(get("/api/document/Task/" + name).header("X-Baobab-Tenant", "default").header("X-Baobab-Actor", ADMIN))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -84,8 +88,10 @@ class UnseenRowValuesIntegrationTest {
     @Test
     @SuppressWarnings("unchecked")
     void hiddenRowsStayHiddenCellsCannotBeSetAndIdsAreChecked() throws Exception {
+        HideRowNotes.seeding = true;
         String name = JsonPath.read(send(post("/api/document/Task"), "{\"subject\":\"Rules\",\"sub_task_items\":["
                 + "{\"title\":\"Seen\",\"status\":\"Todo\",\"notes\":\"N1\"},{\"title\":\"HIDDEN fraud flag\",\"status\":\"Todo\",\"notes\":\"N2\"}]}", 201), "$.name");
+        HideRowNotes.seeding = false;
         List<Map<String, Object>> shown = JsonPath.read(send(get("/api/document/Task/" + name), null, 200), "$.sub_task_items");
         assertThat(shown).hasSize(1);
         String seenId = String.valueOf(shown.get(0).get("id"));
@@ -102,9 +108,16 @@ class UnseenRowValuesIntegrationTest {
         assertThat(rows).filteredOn(row -> "New".equals(row.get("title"))).singleElement().satisfies(row -> assertThat(row.get("notes")).isNull());
         assertThat(rows).filteredOn(row -> "Borrowed".equals(row.get("title"))).singleElement().satisfies(row -> assertThat(row.get("id")).isNotEqualTo(foreignId));
 
+        // Clearing the table removes what the saver saw, never what they did not.
+        send(put("/api/document/Task/" + name), "{\"sub_task_items\": null}", 200);
+        assertThat((List<Map<String, Object>>) stored(name).get("sub_task_items")).extracting(row -> row.get("title")).containsExactly("HIDDEN fraud flag");
+        // A new record cannot set hidden cells either.
+        String fresh = JsonPath.read(send(post("/api/document/Task"), "{\"subject\":\"Fresh\",\"sub_task_items\":[{\"title\":\"R\",\"status\":\"Todo\",\"notes\":\"PLANTED\"}]}", 201), "$.name");
+        assertThat((List<Map<String, Object>>) stored(fresh).get("sub_task_items")).singleElement().satisfies(row -> assertThat(row.get("notes")).isNull());
+
         // One id twice is refused.
         send(put("/api/document/Task/" + name), com.baobab.core.utils.BaobabJsonUtils.toJson(Map.of("sub_task_items", List.of(
-                Map.of("id", seenId, "title", "A", "status", "Todo"), Map.of("id", seenId, "title", "B", "status", "Todo")))), 400);
+                Map.of("id", "dup", "title", "A", "status", "Todo"), Map.of("id", "dup", "title", "B", "status", "Todo")))), 400);
     }
 
     private String send(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request, String body, int expected) throws Exception {

@@ -157,22 +157,22 @@ public class RecordTools {
                 String type = records.requireWritable(requireText(input, "document_type"));
                 String name = requireText(input, "name");
                 records.writable(type, map(input, "values")); // refused before the user is asked, not after
-                Map<String, Object> current = Map.of();
-                try {
-                    current = writer.find(type, name).map(document -> records.view(type, document)).orElse(Map.of());
-                } catch (RuntimeException unreadable) {
-                    // The update itself will report the permission problem.
-                }
+                // The card is about this record as it is now: it must exist, and its version is pinned, so the change is
+                // refused if the record is changed, or deleted and made again, before the user allows it.
+                BaobabDocument found = writer.find(type, name)
+                        .orElseThrow(() -> new com.baobab.core.exception.BaobabValidationException(type + " " + name + " does not exist."));
+                Map<String, Object> current = records.view(type, found);
                 Map<String, Object> changes = new LinkedHashMap<>();
                 for (Map.Entry<String, Object> entry : map(input, "values").entrySet()) {
                     changes.put(entry.getKey(), change(current.get(entry.getKey()), entry.getValue()));
                 }
-                return BaobabAiApproval.write(type, "Update " + type + " " + name, changes);
+                return BaobabAiApproval.write(type, "Update " + type + " " + name, changes).pinning(Map.of("expected", pin(found)));
             }
             public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireWritable(requireText(input, "document_type"));
                 String name = requireText(input, "name");
                 Map<String, Object> values = new LinkedHashMap<>(records.writable(type, map(input, "values")));
+                requirePinned(writer, type, name, input);
                 writer.find(type, name).ifPresent(stored -> records.keepHiddenRowValues(type, values, stored));
                 BaobabDocument saved = writer.write(type, name, values, null);
                 return Map.of("updated", saved.getName(), "record", records.view(type, saved));
@@ -190,12 +190,16 @@ public class RecordTools {
             }
             public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireWritable(requireText(input, "document_type"));
-                return BaobabAiApproval.write(type, "Delete " + type + " " + requireText(input, "name"), Map.of());
+                String name = requireText(input, "name");
+                BaobabDocument found = writer.find(type, name)
+                        .orElseThrow(() -> new com.baobab.core.exception.BaobabValidationException(type + " " + name + " does not exist."));
+                return BaobabAiApproval.write(type, "Delete " + type + " " + name, Map.of()).pinning(Map.of("expected", pin(found)));
             }
             public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireWritable(requireText(input, "document_type"));
                 String name = requireText(input, "name");
                 writer.require(type, "DELETE");
+                requirePinned(writer, type, name, input);
                 documents.delete(writer.requireDirect(type, name));
                 return Map.of("deleted", name);
             }
@@ -314,5 +318,19 @@ public class RecordTools {
     private static String describeOrder(Map<String, Object> input) {
         String orderBy = text(input, "order_by");
         return orderBy == null || orderBy.isBlank() ? "" : ", sorted by " + orderBy.trim();
+    }
+
+    /** What a card pins about a record: which one it is and which version the user was shown. */
+    static String pin(BaobabDocument document) {
+        return document.getId() + "@" + (document.getVersion() == null ? 0L : document.getVersion());
+    }
+
+    /** Refuses the call unless the record is still the one, at the version, its card showed. */
+    static void requirePinned(AuthorizedDocumentWriter writer, String type, String name, Map<String, Object> input) {
+        Object expected = input.get("expected");
+        if (expected == null) throw new com.baobab.core.exception.BaobabValidationException("This change has no card behind it. Ask the user again.");
+        String now = writer.find(type, name).map(RecordTools::pin).orElse("missing");
+        if (!expected.toString().equals(now))
+            throw new com.baobab.core.exception.BaobabConflictException(type + " " + name + " changed since the user was asked. Ask again.");
     }
 }
