@@ -516,6 +516,8 @@ Each value is encrypted with AES-256-GCM under the site key. It is bound to its 
 
 ### What clients see and send
 
+Saving a table never erases or changes rows and cells the person saving could not see. Rows a field policy hides stay as they are, in rows sent back with their id the cells a policy hid are put back from the stored row, hidden cells cannot be set in new rows, a row id from another record starts a new row, and the same row id twice is refused. This holds for REST, Desk, imports and the assistant.
+
 Records, table rows, lists and link pickers show a Secret field as `{"isSet": true}`, or `null` when it is empty. Lists cannot filter or sort by it, and Version history records that it changed, without its values.
 
 | Send | Effect |

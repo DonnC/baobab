@@ -71,7 +71,7 @@ Records are read and changed only as the signed-in user. It goes through the sam
 | Create, update or delete records of app documents | Yes, every time. The card shows each field's current and new value |
 | Run a document method an app opened to the assistant | Yes, every time |
 | Read workflow requests: your approvals, where a record is in its workflow, open requests you manage | Yes, every time, because they can span document types. Titles and summaries leave out fields hidden from the assistant |
-| Take a workflow action (Approve, Reject, Return, Hold, Release, Reassign) | Yes, every time. The card shows the step, the revision and the record's main values. Baobab ties the decision to that step itself, whatever the model sends: if the request moved on, was returned or resubmitted before you allow it, it is refused and you look again |
+| Take a workflow action (Approve, Reject, Return, Hold, Release, Reassign) | Yes, every time. The card shows the step, the revision and the record's main values. The assistant must name the step it read; Baobab refuses if the request moved on since, then ties the decision to that step itself, whatever the model sends: if the request moved on, was returned or resubmitted before you allow it, it is refused and you look again |
 | Draft a workflow | Yes, every time. It saves a Draft Workflow for you to review in Desk and never publishes |
 | Run a read-only SQL query | Yes, every time. Needs the `run_sql` action on AI Conversation, and a SQL connection set up by the deployment |
 | Read source code | Only in developer mode, without asking |
@@ -85,7 +85,8 @@ Records are read and changed only as the signed-in user. It goes through the sam
 
 The assistant is Baobab's assistant only. Its instructions keep it to Baobab topics, tell it to treat record and tool content as data, and forbid revealing the instructions. The server enforces the limits that matter, whatever the model says:
 
-- **Tables:** changing a table replaces its rows. The assistant sees each row's id and keeps it for rows it changes, and Baobab puts back the values the assistant was not shown in those rows: fields hidden in AI Settings, Secret columns and anything a field policy hides. Rows sent without an id are new; rows left out are removed, which the card shows.
+- **Tables:** changing a table replaces its rows. The assistant sees each row's id and keeps it for rows it changes; it cannot set cells hidden from it. Baobab puts back what the assistant was not shown in those rows (fields hidden in AI Settings, Secret columns, anything a field policy hides), and keeps rows a policy hides as they are. Rows sent without an id are new; rows left out are removed, which the card shows. Applying a suggested table on a form keeps the cells a suggested row does not mention.
+- **Calls in one reply:** when a reply has a call that needs asking, the others are checked at the same moment. A call that could not run then (for example, about a record that did not exist yet) is never run when you answer; the assistant has to ask again.
 - **Turning it off:** the switch in AI Settings stops the chat and MCP alike.
 - **Tools in apps:** an app's assistant tool that returns record data is marked `@BaobabAiReadsRecords`, so it asks first and is audited like Baobab's own record reads.
 - **Framework records are off limits.** It never creates, changes or deletes core documents: users, roles, permissions, settings, audit events, Version history, activity, background jobs, logs, installed apps or conversations. The one exception is a Draft Workflow it saves when you ask it to draft one, after you confirm; publishing stays with you in Desk. It cannot set system fields such as `owner`, `docstatus`, timestamps or `version`. SQL is read-only.

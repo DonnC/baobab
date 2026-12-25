@@ -48,8 +48,11 @@ class UnseenRowValuesIntegrationTest {
                 @Override
                 @SuppressWarnings("unchecked")
                 public void beforeResponse(String documentType, Map<String, Object> document) {
-                    if ("Task".equals(documentType) && document.get("sub_task_items") instanceof List<?> rows)
+                    if ("Task".equals(documentType) && document.get("sub_task_items") instanceof List<?> rows) {
+                        // Whole rows titled HIDDEN are not shown, and nobody sees notes.
+                        rows.removeIf(row -> row instanceof Map<?, ?> cells && String.valueOf(cells.get("title")).startsWith("HIDDEN"));
                         rows.forEach(row -> { if (row instanceof Map<?, ?> cells) ((Map<String, Object>) cells).remove("notes"); });
+                    }
                 }
             };
         }
@@ -76,5 +79,41 @@ class UnseenRowValuesIntegrationTest {
                 () -> documents.toDocumentMap("Task", documents.getDocument("Task", name).orElseThrow()));
         assertThat((List<Map<String, Object>>) stored.get("sub_task_items")).singleElement()
                 .satisfies(row -> assertThat(row).containsEntry("notes", "KEEP-ME").containsEntry("status", "Done"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void hiddenRowsStayHiddenCellsCannotBeSetAndIdsAreChecked() throws Exception {
+        String name = JsonPath.read(send(post("/api/document/Task"), "{\"subject\":\"Rules\",\"sub_task_items\":["
+                + "{\"title\":\"Seen\",\"status\":\"Todo\",\"notes\":\"N1\"},{\"title\":\"HIDDEN fraud flag\",\"status\":\"Todo\",\"notes\":\"N2\"}]}", 201), "$.name");
+        List<Map<String, Object>> shown = JsonPath.read(send(get("/api/document/Task/" + name), null, 200), "$.sub_task_items");
+        assertThat(shown).hasSize(1);
+        String seenId = String.valueOf(shown.get(0).get("id"));
+
+        // An unchanged save keeps the hidden row; a new row cannot carry a hidden note; an id from elsewhere starts a new row.
+        String other = JsonPath.read(send(post("/api/document/Task"), "{\"subject\":\"Other\",\"sub_task_items\":[{\"title\":\"X\",\"status\":\"Todo\"}]}", 201), "$.name");
+        String foreignId = String.valueOf(((List<Map<String, Object>>) JsonPath.read(send(get("/api/document/Task/" + other), null, 200), "$.sub_task_items")).get(0).get("id"));
+        send(put("/api/document/Task/" + name), com.baobab.core.utils.BaobabJsonUtils.toJson(Map.of("sub_task_items", List.of(
+                shown.get(0), Map.of("title", "New", "status", "Todo", "notes", "PLANTED"), Map.of("id", foreignId, "title", "Borrowed", "status", "Todo")))), 200);
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) stored(name).get("sub_task_items");
+        assertThat(rows).extracting(row -> row.get("title")).containsExactlyInAnyOrder("Seen", "HIDDEN fraud flag", "New", "Borrowed");
+        assertThat(rows).filteredOn(row -> "HIDDEN fraud flag".equals(row.get("title"))).singleElement().satisfies(row -> assertThat(row).containsEntry("notes", "N2"));
+        assertThat(rows).filteredOn(row -> "Seen".equals(row.get("title"))).singleElement().satisfies(row -> assertThat(row).containsEntry("notes", "N1"));
+        assertThat(rows).filteredOn(row -> "New".equals(row.get("title"))).singleElement().satisfies(row -> assertThat(row.get("notes")).isNull());
+        assertThat(rows).filteredOn(row -> "Borrowed".equals(row.get("title"))).singleElement().satisfies(row -> assertThat(row.get("id")).isNotEqualTo(foreignId));
+
+        // One id twice is refused.
+        send(put("/api/document/Task/" + name), com.baobab.core.utils.BaobabJsonUtils.toJson(Map.of("sub_task_items", List.of(
+                Map.of("id", seenId, "title", "A", "status", "Todo"), Map.of("id", seenId, "title", "B", "status", "Todo")))), 400);
+    }
+
+    private String send(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request, String body, int expected) throws Exception {
+        request.header("X-Baobab-Tenant", "default").header("X-Baobab-Actor", ADMIN);
+        if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(body);
+        return mvc.perform(request).andExpect(status().is(expected)).andReturn().getResponse().getContentAsString();
+    }
+
+    private Map<String, Object> stored(String name) {
+        return TenantContext.callAs(TenantContext.system("default"), () -> documents.toDocumentMap("Task", documents.getDocument("Task", name).orElseThrow()));
     }
 }

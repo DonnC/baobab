@@ -217,7 +217,8 @@ class WorkflowIntegrationTest {
     void anAssistantDecisionIsTiedToTheStepItsCardShowed() throws Exception {
         String name = create("Chairs", 300);
         act(name, "Submit", null, maker);
-        java.util.Map<String, Object> input = new java.util.HashMap<>(java.util.Map.of("document_type", TYPE, "name", name, "action", "Approve"));
+        String read = JsonPath.read(stateOf(name, manager).andReturn().getResponse().getContentAsString(), "$.step");
+        java.util.Map<String, Object> input = new java.util.HashMap<>(java.util.Map.of("document_type", TYPE, "name", name, "action", "Approve", "step", read));
         com.baobab.core.ai.BaobabAiApproval card = asUser(manager, () -> actTool.approval(input, null));
         org.assertj.core.api.Assertions.assertThat(card.pinned()).containsKey("step");
         org.assertj.core.api.Assertions.assertThat(card.changes()).containsKey("Step");
@@ -234,8 +235,13 @@ class WorkflowIntegrationTest {
         sent.putAll(card.pinned());
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> asUser(manager, () -> actTool.execute(sent, null)))
                 .hasMessageContaining("moved on");
+        // A card is never made for a step the caller read before the request moved on, as MCP clients would send.
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> asUser(manager, () -> actTool.approval(input, null)))
+                .hasMessageContaining("moved on since it was read");
         // A call with no card behind it decides nothing.
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> asUser(manager, () -> actTool.execute(input, null)))
+        java.util.Map<String, Object> bare = new java.util.HashMap<>(input);
+        bare.remove("step");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> asUser(manager, () -> actTool.execute(bare, null)))
                 .hasMessageContaining("no card");
         stateOf(name, manager).andExpect(jsonPath("$.state").value("Manager Approval"));
     }

@@ -46,8 +46,9 @@ class WorkflowActTool implements BaobabAiTool {
         return "Take a workflow action on a record for the user, such as Approve, Reject or Return for corrections. Only "
                 + "actions workflowRecord lists for the user work (its actions, or its manage list: Hold, Release, Reassign); "
                 + "give a reason when the action needs one, and for Reassign the person's email. A delegate's decision counts "
-                + "for the person they stand in for. The user sees the record's values and confirms first, and the decision "
-                + "is recorded as theirs. If the request changes before they confirm, it is refused and they look again.";
+                + "for the person they stand in for. Pass the step workflowRecord returned. The user sees the record's values and "
+                + "confirms first, and the decision is recorded as theirs. If the request changed since it was read, or changes "
+                + "before they confirm, it is refused and they look again.";
     }
 
     @Override
@@ -56,9 +57,10 @@ class WorkflowActTool implements BaobabAiTool {
         properties.put("document_type", Map.of("type", "string", "description", "Document type"));
         properties.put("name", Map.of("type", "string", "description", "Record name"));
         properties.put("action", Map.of("type", "string", "description", "Action name, such as Approve"));
+        properties.put("step", Map.of("type", "string", "description", "The step value workflowRecord returned for this record"));
         properties.put("reason", Map.of("type", "string", "description", "Reason, when the action needs one"));
         properties.put("to", Map.of("type", "string", "description", "For Reassign: the email of the person who may decide it"));
-        return Map.of("type", "object", "required", List.of("document_type", "name", "action"), "properties", properties);
+        return Map.of("type", "object", "required", List.of("document_type", "name", "action", "step"), "properties", properties);
     }
 
     @Override
@@ -69,6 +71,11 @@ class WorkflowActTool implements BaobabAiTool {
         BaobabWorkflows.Status status = workflows.status(type, name)
                 .orElseThrow(() -> new BaobabValidationException(name + " is not in a workflow."));
         if (status.step() == null) throw new BaobabValidationException(name + " is " + status.state() + "; nothing is waiting for a decision.");
+        // The decision is about the request as the caller read it: if it moved on since, nobody is asked about it.
+        String read = text(input, "step", true);
+        if (!read.equals(status.step()))
+            throw new com.baobab.core.exception.BaobabWorkflowException(com.baobab.core.exception.BaobabWorkflowException.Reason.STALE,
+                    "This request moved on since it was read. Read it again with workflowRecord.");
         Map<String, Object> shown = new LinkedHashMap<>();
         shown.put("Step", pair(status.state() + " (revision " + status.revision() + ")"));
         String reason = text(input, "reason", false);

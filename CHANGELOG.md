@@ -4,6 +4,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Security: when an assistant reply waits for the user, how its other calls stood is recorded; a call that could not run then is never run when the user answers, whatever they answer. Workflow decisions must name the step that was read and are refused if it moved on, including over MCP.
+- Security: saving a table keeps rows a field policy hides, refuses the same row id twice, starts a new row for an id from elsewhere, and does not let hidden cells be set; the assistant cannot set hidden row cells, and applying a suggested table keeps cells a suggested row does not mention.
+- Security: record text reaches the model as one JSON string with `<`, `>` and `&` escaped, so it cannot contain a tag. Typed field reads that fail name the field and type, never the value.
 - Apps: `BaobabDocument.fieldValue(fieldname, Type.class)` reads a field as a type, from a real column or extra data, converted like request JSON; `HookContext.value` and `oldValue` now convert the same way instead of returning `null` when the stored type differs, and refuse a value that cannot be converted. `BaobabJsonUtils.convert` is available to apps.
 - Security: an assistant workflow action is tied to the step the user was shown, so an approval card left open cannot decide a request that was returned, changed and resubmitted. `workflowAct` now takes the step from `workflowRecord`.
 - Security: the assistant's workflow reads (My approvals, a record's workflow, open requests) and the Task totals tool ask first and are audited like record reads; their titles and summaries leave out fields hidden from the assistant and follow field policies. Apps mark such tools with `@BaobabAiReadsRecords`.

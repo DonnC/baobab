@@ -106,7 +106,7 @@ public abstract class BaobabDocument implements Document {
             return com.baobab.core.utils.BaobabJsonUtils.convert(value, type);
         } catch (IllegalArgumentException wrong) {
             throw new com.baobab.core.exception.BaobabValidationException(
-                    "The field " + fieldname + " holds " + value + ", which is not a " + type.getSimpleName() + ".");
+                    "The field " + fieldname + " cannot be read as a " + type.getSimpleName() + ".");
         }
     }
 

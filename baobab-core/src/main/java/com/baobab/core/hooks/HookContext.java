@@ -201,7 +201,7 @@ public final class HookContext {
             return com.baobab.core.utils.BaobabJsonUtils.convert(value, targetType);
         } catch (IllegalArgumentException wrong) {
             throw new com.baobab.core.exception.BaobabValidationException(
-                    "The field " + fieldName + " holds " + value + ", which is not a " + targetType.getSimpleName() + ".");
+                    "The field " + fieldName + " cannot be read as a " + targetType.getSimpleName() + ".");
         }
     }
 

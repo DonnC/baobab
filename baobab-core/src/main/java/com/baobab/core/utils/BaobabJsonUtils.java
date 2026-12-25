@@ -142,7 +142,8 @@ public class BaobabJsonUtils {
         try {
             return mapper.convertValue(value, type);
         } catch (RuntimeException failure) {
-            throw new IllegalArgumentException("Cannot read " + value.getClass().getSimpleName() + " as " + type.getSimpleName(), failure);
+            // The value itself stays out of the message: it may be one the caller is not allowed to see.
+            throw new IllegalArgumentException("Cannot read a " + value.getClass().getSimpleName() + " as " + type.getSimpleName());
         }
     }
 
