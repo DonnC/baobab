@@ -527,6 +527,17 @@ class AiAssistantIntegrationTest {
     }
 
     @Test
+    void onlyThoseWhoConfigureTheAssistantSeeItsProviderAndModel() throws Exception {
+        as(get("/api/ai/status"), ADMIN).andExpect(jsonPath("$.provider").exists()).andExpect(jsonPath("$.model").exists())
+                // H2 never runs SQL, so the status says so even to someone granted the right.
+                .andExpect(jsonPath("$.can_run_sql").value(false));
+        as(get("/api/ai/status"), "someone.else@example.test").andExpect(status().isOk())
+                .andExpect(jsonPath("$.can_configure").value(false)).andExpect(jsonPath("$.provider").doesNotExist())
+                .andExpect(jsonPath("$.model").doesNotExist()).andExpect(jsonPath("$.providers").doesNotExist())
+                .andExpect(jsonPath("$.key_from_server").doesNotExist()).andExpect(jsonPath("$.can_run_sql").value(false));
+    }
+
+    @Test
     void theApiKeyIsNeverReturned() throws Exception {
         as(get("/api/document/AiSettings/" + AiSettingsService.NAME), ADMIN).andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("test-key"))));

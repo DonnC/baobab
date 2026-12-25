@@ -150,7 +150,7 @@ class ClaimsAgent implements BaobabAiAgent {
 }
 ```
 
-- A chat names its agent when it starts (`"agent": "claims"` on `POST /api/ai/chat`) and keeps it. `GET /api/ai/status` lists the agents the user may use.
+- A chat names its agent when it starts (`"agent": "claims"` on `POST /api/ai/chat`) and keeps it. `GET /api/ai/status` lists the agents the user may use. It also says whether the user may use or configure the assistant, and whether the SQL tool can actually run for them. The provider, model and key source are included only for people who may configure the assistant.
 - Agent guidance, like Organization Instructions, sits below Baobab's rules and cannot override them. An agent can offer fewer tools, never more, and it still acts as the user with every approval.
 - `available(context)` decides who may use an agent; `BaobabAiAgentCatalog` supplies agents that are not beans, such as agents administrators define as records. This is where user-built agents and sub-agents will plug in; Desk does not offer an agent picker yet.
 

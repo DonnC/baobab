@@ -4,6 +4,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Security: `GET /api/ai/status` returns the assistant's provider, model and key source only to people who may configure it, and `can_run_sql` is true only when the SQL tool can actually run for the person.
 - Security: tables made in the form builder that name a row type are real tables, so Secret columns in their rows are sealed, hidden columns stay hidden, and rows are reached only through their record. On start, rows still in a parent's JSON move into the row type's table, are sealed, and the table's old values leave Version history.
 - Security: the File `publish` right is checked on every save of a File, not only uploads.
 - Security: sign-in limits drop the least protective counter when full instead of refusing newcomers; wrong API and connected-app secrets count per address; password changes, verifications and sign-in have separate counters. The connected-app token endpoint now limits wrong secrets.

@@ -14,11 +14,11 @@ export interface AssistantStatus {
   can_use: boolean;
   can_configure: boolean;
   can_run_sql: boolean;
-  provider: string | null;
-  model: string | null;
-  key_from_server: boolean;
+  provider?: string | null;
+  model?: string | null;
+  key_from_server?: boolean;
   knowledge_files: number;
-  providers: { id: string; label: string; requires_api_key: boolean }[];
+  providers?: { id: string; label: string; requires_api_key: boolean }[];
 }
 
 export interface AssistantConversation {

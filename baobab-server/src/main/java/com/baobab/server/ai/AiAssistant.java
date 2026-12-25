@@ -90,15 +90,20 @@ public class AiAssistant {
         status.put("site_enabled", properties.isEnabled());
         status.put("enabled", config.enabled());
         status.put("configured", models.configured(config));
-        status.put("can_use", security.hasDocumentPermission(BaobabConstants.Resources.AI_CONVERSATION, "CREATE"));
-        status.put("can_configure", security.hasDocumentPermission(BaobabConstants.Resources.AI_SETTINGS, "WRITE"));
-        status.put("can_run_sql", security.hasDocumentPermission(BaobabConstants.Resources.AI_CONVERSATION, AiConversationService.RUN_SQL));
-        status.put("provider", config.provider());
-        status.put("model", config.model());
-        status.put("key_from_server", config.keyFromServer());
-        status.put("providers", models.providers().stream().map(p -> Map.of("id", p.id(), "label", p.label(), "requires_api_key", p.requiresApiKey())).toList());
-        status.put("knowledge_files", knowledge.size());
+        boolean canConfigure = security.hasDocumentPermission(BaobabConstants.Resources.AI_SETTINGS, "WRITE");
         BaobabAiToolContext global = contextFor(null, null);
+        status.put("can_use", security.hasDocumentPermission(BaobabConstants.Resources.AI_CONVERSATION, "CREATE"));
+        status.put("can_configure", canConfigure);
+        // True only when the SQL tool can really run for this person here, not merely when the right is granted.
+        status.put("can_run_sql", toolbox.usable(global).containsKey("run_sql_query"));
+        status.put("knowledge_files", knowledge.size());
+        if (canConfigure) {
+            // Which provider, model and key source are in use is configuration detail, for the people who configure it.
+            status.put("provider", config.provider());
+            status.put("model", config.model());
+            status.put("key_from_server", config.keyFromServer());
+            status.put("providers", models.providers().stream().map(p -> Map.of("id", p.id(), "label", p.label(), "requires_api_key", p.requiresApiKey())).toList());
+        }
         status.put("agents", agents.all().stream().filter(agent -> agent.available(global)).map(agent -> Map.of(
                 "id", agent.id(), "label", agent.label(), "description", Objects.toString(agent.description(), ""))).toList());
         return status;
