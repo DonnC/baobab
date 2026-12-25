@@ -25,6 +25,8 @@ final class AiTranscript {
     static final String APPROVALS = "approvals";
     static final String ACTIVITY = "activity";
     static final String PROPOSALS = "proposals";
+    /** For a reply that waits on the user: how each call it did not ask about stood then (not_needed, allowed_for_chat or refused). */
+    static final String PREPARED = "prepared";
 
     private AiTranscript() {}
 

@@ -209,7 +209,7 @@ export class DocumentViewComponent {
   protected applyAssistantValues(values: Record<string, unknown>): void {
     const frm = this.nativeForm();
     if (!frm || this.readonly()) return;
-    frm.set_value(values);
+    frm.set_value(mergeSuggestedRows(values, field => frm.get_value(field)));
   }
 
   /** Status, buttons and intro for a record in a workflow; only asked for when its document has one. */
@@ -990,4 +990,28 @@ export class DocumentViewComponent {
   private formatDiffValue(value: unknown): string {
     return formatVersionChangeValue(value);
   }
+}
+
+/**
+ * A suggested table replaces its rows, but the assistant only sends the cells it was shown. A suggested row that names
+ * an existing row's id keeps that row's other cells, such as ones hidden from the assistant, so applying a suggestion
+ * never erases them.
+ */
+export function mergeSuggestedRows(values: Record<string, unknown>, current: (field: string) => unknown): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...values };
+  for (const [field, value] of Object.entries(values)) {
+    const existing = current(field);
+    if (!Array.isArray(value) || !Array.isArray(existing)) continue;
+    const byId = new Map<string, Record<string, unknown>>();
+    for (const row of existing) {
+      if (row && typeof row === 'object' && (row as Record<string, unknown>)['id'] != null) byId.set(String((row as Record<string, unknown>)['id']), row as Record<string, unknown>);
+    }
+    merged[field] = value.map(row => {
+      if (!row || typeof row !== 'object') return row;
+      const id = (row as Record<string, unknown>)['id'];
+      const before = id == null ? undefined : byId.get(String(id));
+      return before ? { ...before, ...(row as Record<string, unknown>) } : row;
+    });
+  }
+  return merged;
 }

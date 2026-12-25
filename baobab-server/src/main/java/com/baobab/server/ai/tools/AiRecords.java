@@ -139,6 +139,17 @@ public class AiRecords {
             if (!fields.containsKey(key) && !key.equals("name")) {
                 throw new com.baobab.core.exception.BaobabValidationException(documentType + " has no field the assistant may set named " + key + ".");
             }
+            // Rows follow the same rule as the record: a cell the model cannot see, it cannot set.
+            BFieldDefinition field = fields.get(key);
+            if (field != null && field.fieldtype() == BFieldType.TABLE && field.options() != null && !field.options().isBlank()
+                    && registry.find(field.options().trim()).isPresent() && value instanceof Collection<?> rows) {
+                Set<String> hidden = hidden(field.options().trim());
+                for (Object row : rows) {
+                    if (row instanceof Map<?, ?> cells) for (Object cell : cells.keySet()) {
+                        if (hidden.contains(String.valueOf(cell))) throw BaobabAiExecution.denied("set the hidden field " + key + "." + cell);
+                    }
+                }
+            }
             accepted.put(key, value);
         });
         return accepted;

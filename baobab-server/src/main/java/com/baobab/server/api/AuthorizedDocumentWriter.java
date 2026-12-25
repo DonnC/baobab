@@ -185,9 +185,15 @@ public class AuthorizedDocumentWriter {
     }
 
     /**
-     * Saving a table replaces its rows, and a person only sends back what they were shown. Values a field policy hides
-     * or masks in a row they keep (same id) are put back from the stored row, so saving never erases what the saver
-     * could not see. Secret cells keep their own handling.
+     * Saving a table replaces its rows, and a person only sends back what they were shown. So that saving never erases
+     * or changes what the saver could not see:
+     * <ul>
+     *   <li>rows a field policy hid from them stay as stored, and a row id they could not see cannot be sent;</li>
+     *   <li>in rows they keep (same id), cells a policy hid or masked are put back from the stored row;</li>
+     *   <li>cells a policy hides cannot be set in new rows either, and an id from elsewhere starts a new row;</li>
+     *   <li>one id may appear only once.</li>
+     * </ul>
+     * Secret cells keep their own handling.
      */
     @SuppressWarnings("unchecked")
     void keepUnseenRowValues(String type, Map<String, Object> stored, Map<String, Object> accepted) {
@@ -196,26 +202,70 @@ public class AuthorizedDocumentWriter {
         Map<String, Object> plain = com.baobab.core.utils.BaobabJsonUtils.toMap(com.baobab.core.utils.BaobabJsonUtils.toJson(stored));
         Map<String, Object> seen = policies.beforeResponse(type,
                 com.baobab.core.utils.BaobabJsonUtils.toMap(com.baobab.core.utils.BaobabJsonUtils.toJson(stored)));
-        accepted.forEach((field, value) -> {
-            if (!(value instanceof java.util.Collection<?> incoming) || !(stored.get(field) instanceof java.util.Collection<?> storedRows)) return;
+        for (Map.Entry<String, Object> entry : accepted.entrySet()) {
+            String field = entry.getKey();
+            if (!(entry.getValue() instanceof java.util.Collection<?> incoming)) continue;
+            java.util.Collection<?> storedRows = stored.get(field) instanceof java.util.Collection<?> rows ? rows : List.of();
             Map<String, Map<String, Object>> originals = rowsById(storedRows);
             Map<String, Map<String, Object>> plainRows = rowsById(plain.get(field) instanceof java.util.Collection<?> rows ? rows : List.of());
             Map<String, Map<String, Object>> seenRows = rowsById(seen.get(field) instanceof java.util.Collection<?> rows ? rows : List.of());
+            Set<String> hiddenCells = hiddenRowCells(type, field);
+            Set<String> ids = new HashSet<>();
+            List<Object> kept = new ArrayList<>();
             for (Object row : incoming) {
-                if (!(row instanceof Map<?, ?> cells)) continue;
-                String id = rowId((Map<String, Object>) cells);
+                if (!(row instanceof Map<?, ?> raw)) { kept.add(row); continue; }
+                Map<String, Object> cells = new LinkedHashMap<>((Map<String, Object>) raw);
+                String id = rowId(cells);
+                if (id != null && !ids.add(id)) throw new BaobabValidationException(field + " has the row " + id + " twice.");
                 Map<String, Object> original = id == null ? null : originals.get(id);
-                Map<String, Object> before = id == null ? null : plainRows.get(id);
-                if (original == null || before == null) continue;
-                Map<String, Object> shown = seenRows.getOrDefault(id, Map.of());
+                if (original != null && !seenRows.containsKey(id)) continue; // a row they could not see stays as stored, below
+                if (original == null) {
+                    // A new row: an id from another record or table starts fresh, and hidden cells cannot be set.
+                    cells.remove("id"); cells.remove("name");
+                    cells.keySet().removeAll(hiddenCells);
+                    kept.add(cells);
+                    continue;
+                }
+                Map<String, Object> before = plainRows.getOrDefault(id, Map.of());
+                Map<String, Object> shown = seenRows.get(id);
+                hiddenCells.forEach(cell -> { if (!shown.containsKey(cell)) { cells.remove(cell); if (original.containsKey(cell)) cells.put(cell, original.get(cell)); } });
                 before.forEach((cell, storedValue) -> {
                     Object visible = shown.get(cell);
                     boolean secret = visible instanceof Map<?, ?> masked && masked.containsKey("isSet");
-                    if (!secret && (!shown.containsKey(cell) || !java.util.Objects.equals(visible, storedValue)))
-                        ((Map<String, Object>) cells).put(cell, original.get(cell));
+                    if (!secret && (!shown.containsKey(cell) || !java.util.Objects.equals(visible, storedValue))) cells.put(cell, original.get(cell));
                 });
+                kept.add(cells);
             }
-        });
+            // Rows the saver was not shown are kept exactly as stored.
+            originals.forEach((id, original) -> { if (!seenRows.containsKey(id)) kept.add(new LinkedHashMap<>(original)); });
+            entry.setValue(kept);
+        }
+    }
+
+    /** Cells of a table's rows that a field policy hides from the current user, found by passing a probe row through it. */
+    private Set<String> hiddenRowCells(String type, String field) {
+        Set<String> hidden = new HashSet<>();
+        registry.find(type).flatMap(definition -> definition.fields().stream().filter(f -> f.fieldname().equals(field)).findFirst())
+                .map(f -> f.options() == null ? null : f.options().trim()).flatMap(childType -> childType == null ? java.util.Optional.empty() : registry.find(childType))
+                .ifPresent(child -> {
+                    final String probe = "\u0000baobab-row-probe";
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    child.fields().forEach(f -> row.put(f.fieldname(), probe));
+                    row.put("id", "probe");
+                    Map<String, Object> parent = new LinkedHashMap<>();
+                    parent.put(field, new ArrayList<>(List.of(new LinkedHashMap<>(row))));
+                    try {
+                        policies.beforeResponse(type, parent);
+                    } catch (RuntimeException policyNeedsRealValues) {
+                        return; // such a policy is still covered row by row against stored values
+                    }
+                    Object after = parent.get(field);
+                    // A policy that drops whole rows decides by their values; those are checked against stored rows.
+                    if (!(after instanceof List<?> list) || list.isEmpty() || !(list.get(0) instanceof Map<?, ?> m)) return;
+                    Map<String, Object> seenRow = (Map<String, Object>) m;
+                    row.forEach((cell, value) -> { if (!"id".equals(cell) && !probe.equals(seenRow.get(cell))) hidden.add(cell); });
+                });
+        return hidden;
     }
 
     @SuppressWarnings("unchecked")
