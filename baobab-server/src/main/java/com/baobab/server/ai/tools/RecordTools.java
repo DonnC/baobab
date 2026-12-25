@@ -127,6 +127,7 @@ public class RecordTools {
             }
             public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireWritable(requireText(input, "document_type"));
+                records.writable(type, map(input, "values")); // refused before the user is asked, not after
                 Map<String, Object> changes = new LinkedHashMap<>();
                 map(input, "values").forEach((field, value) -> changes.put(field, change(null, value)));
                 return BaobabAiApproval.write(type, "Create a " + type, changes);
@@ -154,6 +155,7 @@ public class RecordTools {
             public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireWritable(requireText(input, "document_type"));
                 String name = requireText(input, "name");
+                records.writable(type, map(input, "values")); // refused before the user is asked, not after
                 Map<String, Object> current = Map.of();
                 try {
                     current = writer.find(type, name).map(document -> records.view(type, document)).orElse(Map.of());

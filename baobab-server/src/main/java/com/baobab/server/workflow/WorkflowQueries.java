@@ -134,7 +134,7 @@ class WorkflowQueries {
         for (WorkflowAction row : rows) {
             BaobabDocument record = records.getOrDefault(row.getReferenceType(), Map.of()).get(row.getReferenceName());
             if (record == null || !access.allows(row.getReferenceType(), BaobabRecordAccess.READ, record)) continue;
-            String title = RecordTitle.of(registry.getRequired(row.getReferenceType()), documents.toDocumentMap(row.getReferenceType(), record));
+            String title = RecordTitle.of(registry.getRequired(row.getReferenceType()), policies.beforeResponse(row.getReferenceType(), documents.toDocumentMap(row.getReferenceType(), record)));
             done.add(new BaobabWorkflows.Done(row.getReferenceType(), record.getName(), title, row.getCurrentState(), row.getAction(),
                     row.getDecision(), row.getReason(), row.getActedAt()));
         }
@@ -210,7 +210,7 @@ class WorkflowQueries {
             String approve = situation.actions().stream()
                     .filter(action -> definition.decision(step.getState(), action) == WorkflowDefinition.Decision.APPROVE).findFirst().orElse(null);
             Map<String, Object> values = documents.toDocumentMap(pool.getReferenceType(), record);
-            String title = RecordTitle.of(registry.getRequired(pool.getReferenceType()), values);
+            String title = RecordTitle.of(registry.getRequired(pool.getReferenceType()), policies.beforeResponse(pool.getReferenceType(), new LinkedHashMap<>(values)));
             if (!text.isEmpty() && !title.toLowerCase(java.util.Locale.ROOT).contains(text)
                     && !record.getName().toLowerCase(java.util.Locale.ROOT).contains(text)) continue;
             tasks.add(new BaobabWorkflows.Task(pool.getReferenceType(), record.getName(), title, step.getState(), step.getRound(), step.getEnteredAt(),
@@ -299,7 +299,7 @@ class WorkflowQueries {
                     case DRAFT, CORRECTIONS -> instance.getMaker() == null ? "the person who started it" : instance.getMaker();
                     case FINAL -> "";
                 };
-                String title = RecordTitle.of(registry.getRequired(step.getReferenceType()), documents.toDocumentMap(step.getReferenceType(), record));
+                String title = RecordTitle.of(registry.getRequired(step.getReferenceType()), policies.beforeResponse(step.getReferenceType(), documents.toDocumentMap(step.getReferenceType(), record)));
                 found.add(new BaobabWorkflows.Request(step.getReferenceType(), record.getName(), title, step.getState(), WorkflowEngine.kind(state),
                         instance.getMaker(), step.getEnteredAt(), step.getDueAt(), step.getDueAt() != null && step.getDueAt().isBefore(now),
                         step.getHeldSince() == null ? null : (step.getHeldReason() == null ? "" : step.getHeldReason()), waiting, nobody));

@@ -14,6 +14,7 @@ public class TaskTools {
         this.model = model;
     }
 
+    @com.baobab.core.ai.BaobabAiReadsRecords("Read task totals")
     @Tool(description = "How the user's workspace is doing: how many tasks are unfinished, done, blocked and past due, "
             + "and how many projects there are. Counts only what the user may read.")
     public TaskPortalReadModel.Overview taskTotals() {
