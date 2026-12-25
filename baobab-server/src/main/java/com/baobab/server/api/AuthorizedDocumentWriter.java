@@ -173,7 +173,7 @@ public class AuthorizedDocumentWriter {
                 if (name != null && !name.toString().isBlank() && documents.getDocument(type, name.toString()).isPresent())
                     throw new BaobabConflictException(type + " " + name + " already exists; change it instead.");
             }
-            if (!create) keepUnseenRowValues(type, documents.toDocumentMap(type, doc), accepted);
+            keepUnseenRowValues(type, create ? Map.of() : documents.toDocumentMap(type, doc), accepted);
             secretFields.resolve(type, accepted, create ? Map.of() : documents.toDocumentMap(type, doc));
             var normalized = normalizer.normalize(type, accepted, doc.getId(), draftId);
             documents.applyInput(type, doc, normalized);
@@ -197,49 +197,86 @@ public class AuthorizedDocumentWriter {
      */
     @SuppressWarnings("unchecked")
     void keepUnseenRowValues(String type, Map<String, Object> stored, Map<String, Object> accepted) {
-        if (accepted.values().stream().noneMatch(value -> value instanceof java.util.Collection<?>)) return;
+        Map<String, String> tables = tableFields(type);
+        if (tables.keySet().stream().noneMatch(accepted::containsKey)) return;
         // Compared in the same JSON form both ways, so only what a policy changed counts as unseen.
         Map<String, Object> plain = com.baobab.core.utils.BaobabJsonUtils.toMap(com.baobab.core.utils.BaobabJsonUtils.toJson(stored));
         Map<String, Object> seen = policies.beforeResponse(type,
                 com.baobab.core.utils.BaobabJsonUtils.toMap(com.baobab.core.utils.BaobabJsonUtils.toJson(stored)));
-        for (Map.Entry<String, Object> entry : accepted.entrySet()) {
-            String field = entry.getKey();
-            if (!(entry.getValue() instanceof java.util.Collection<?> incoming)) continue;
-            java.util.Collection<?> storedRows = stored.get(field) instanceof java.util.Collection<?> rows ? rows : List.of();
-            Map<String, Map<String, Object>> originals = rowsById(storedRows);
-            Map<String, Map<String, Object>> plainRows = rowsById(plain.get(field) instanceof java.util.Collection<?> rows ? rows : List.of());
-            Map<String, Map<String, Object>> seenRows = rowsById(seen.get(field) instanceof java.util.Collection<?> rows ? rows : List.of());
-            Set<String> hiddenCells = hiddenRowCells(type, field);
-            Set<String> ids = new HashSet<>();
-            List<Object> kept = new ArrayList<>();
-            for (Object row : incoming) {
-                if (!(row instanceof Map<?, ?> raw)) { kept.add(row); continue; }
-                Map<String, Object> cells = new LinkedHashMap<>((Map<String, Object>) raw);
-                String id = rowId(cells);
-                if (id != null && !ids.add(id)) throw new BaobabValidationException(field + " has the row " + id + " twice.");
-                Map<String, Object> original = id == null ? null : originals.get(id);
-                if (original != null && !seenRows.containsKey(id)) continue; // a row they could not see stays as stored, below
-                if (original == null) {
-                    // A new row: an id from another record or table starts fresh, and hidden cells cannot be set.
-                    cells.remove("id"); cells.remove("name");
-                    cells.keySet().removeAll(hiddenCells);
-                    kept.add(cells);
-                    continue;
-                }
-                Map<String, Object> before = plainRows.getOrDefault(id, Map.of());
-                Map<String, Object> shown = seenRows.get(id);
-                hiddenCells.forEach(cell -> { if (!shown.containsKey(cell)) { cells.remove(cell); if (original.containsKey(cell)) cells.put(cell, original.get(cell)); } });
-                before.forEach((cell, storedValue) -> {
-                    Object visible = shown.get(cell);
-                    boolean secret = visible instanceof Map<?, ?> masked && masked.containsKey("isSet");
-                    if (!secret && (!shown.containsKey(cell) || !java.util.Objects.equals(visible, storedValue))) cells.put(cell, original.get(cell));
-                });
+        tables.forEach((field, childType) -> {
+            if (!accepted.containsKey(field)) return;
+            Object value = accepted.get(field);
+            // Clearing a table is sending it empty: rows the saver could not see still stay.
+            java.util.Collection<?> incoming = value == null ? List.of() : value instanceof java.util.Collection<?> rows ? rows : null;
+            if (incoming == null) return;
+            accepted.put(field, mergeRows(childType, incoming, collection(stored.get(field)), collection(plain.get(field)),
+                    collection(seen.get(field)), hiddenRowCells(type, field)));
+        });
+    }
+
+    /**
+     * One table's rows as they will be saved: what the saver sent, plus everything they were not shown. Nested tables in
+     * kept rows go through the same rules.
+     */
+    @SuppressWarnings("unchecked")
+    private List<Object> mergeRows(String rowType, java.util.Collection<?> incoming, java.util.Collection<?> storedRows,
+                                   java.util.Collection<?> plainRows, java.util.Collection<?> seenRows, Set<String> hiddenCells) {
+        Map<String, Map<String, Object>> originals = rowsById(storedRows);
+        Map<String, Map<String, Object>> befores = rowsById(plainRows);
+        Map<String, Map<String, Object>> shownRows = rowsById(seenRows);
+        Map<String, String> nested = tableFields(rowType);
+        Set<String> ids = new HashSet<>();
+        List<Object> kept = new ArrayList<>();
+        for (Object row : incoming) {
+            if (!(row instanceof Map<?, ?> raw)) { kept.add(row); continue; }
+            Map<String, Object> cells = new LinkedHashMap<>((Map<String, Object>) raw);
+            String id = rowId(cells);
+            if (id != null && !ids.add(id)) throw new BaobabValidationException("The row " + id + " is sent twice.");
+            Map<String, Object> original = id == null ? null : originals.get(id);
+            if (original != null && !shownRows.containsKey(id)) continue; // a row they could not see stays as stored, below
+            if (original == null) {
+                // A new row: an id from another record or table starts fresh, and hidden cells cannot be set.
+                cells.remove("id"); cells.remove("name");
+                cells.keySet().removeAll(hiddenCells);
+                nested.forEach((field, childType) -> { if (cells.get(field) instanceof java.util.Collection<?> rows)
+                    cells.put(field, mergeRows(childType, rows, List.of(), List.of(), List.of(), Set.of())); });
                 kept.add(cells);
+                continue;
             }
-            // Rows the saver was not shown are kept exactly as stored.
-            originals.forEach((id, original) -> { if (!seenRows.containsKey(id)) kept.add(new LinkedHashMap<>(original)); });
-            entry.setValue(kept);
+            Map<String, Object> before = befores.getOrDefault(id, Map.of());
+            Map<String, Object> shown = shownRows.get(id);
+            hiddenCells.forEach(cell -> { if (!shown.containsKey(cell)) { cells.remove(cell); if (original.containsKey(cell)) cells.put(cell, original.get(cell)); } });
+            before.forEach((cell, storedValue) -> {
+                if (nested.containsKey(cell)) return;
+                Object visible = shown.get(cell);
+                boolean secret = visible instanceof Map<?, ?> masked && masked.containsKey("isSet");
+                if (!secret && (!shown.containsKey(cell) || !java.util.Objects.equals(visible, storedValue))) cells.put(cell, original.get(cell));
+            });
+            nested.forEach((field, childType) -> {
+                if (!cells.containsKey(field) || !shown.containsKey(field)) { cells.put(field, original.get(field)); return; }
+                Object value = cells.get(field);
+                java.util.Collection<?> rows = value == null ? List.of() : value instanceof java.util.Collection<?> list ? list : null;
+                if (rows != null) cells.put(field, mergeRows(childType, rows, collection(original.get(field)), collection(before.get(field)),
+                        collection(shown.get(field)), Set.of()));
+            });
+            kept.add(cells);
         }
+        // Rows the saver was not shown are kept exactly as stored.
+        originals.forEach((id, original) -> { if (!shownRows.containsKey(id)) kept.add(new LinkedHashMap<>(original)); });
+        return kept;
+    }
+
+    private Map<String, String> tableFields(String type) {
+        Map<String, String> tables = new LinkedHashMap<>();
+        registry.find(type).ifPresent(definition -> definition.fields().forEach(field -> {
+            if (field.fieldtype() == com.baobab.core.metadata.BFieldType.TABLE && field.options() != null && !field.options().isBlank())
+                tables.put(field.fieldname(), field.options().trim());
+        }));
+        return tables;
+    }
+
+    private static java.util.Collection<?> collection(Object value) {
+        return value instanceof java.util.Collection<?> rows ? rows : List.of();
     }
 
     /** Cells of a table's rows that a field policy hides from the current user, found by passing a probe row through it. */
@@ -263,7 +300,10 @@ public class AuthorizedDocumentWriter {
                     // A policy that drops whole rows decides by their values; those are checked against stored rows.
                     if (!(after instanceof List<?> list) || list.isEmpty() || !(list.get(0) instanceof Map<?, ?> m)) return;
                     Map<String, Object> seenRow = (Map<String, Object>) m;
-                    row.forEach((cell, value) -> { if (!"id".equals(cell) && !probe.equals(seenRow.get(cell))) hidden.add(cell); });
+                    // A Secret cell comes back masked: it can be written, just not read, so it is not hidden.
+                    row.forEach((cell, value) -> { Object seenValue = seenRow.get(cell);
+                        boolean masked = seenValue instanceof Map<?, ?> mask && mask.containsKey("isSet");
+                        if (!"id".equals(cell) && !masked && !probe.equals(seenValue)) hidden.add(cell); });
                 });
         return hidden;
     }

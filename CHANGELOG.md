@@ -4,6 +4,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Security: clearing a table (`null` or `[]`) keeps rows the saver could not see; new records cannot set hidden row cells; tables inside rows are merged the same way. Assistant update and delete cards are made only for a record that exists, pin its version, and are refused if it changed before the user allowed them.
 - Security: when an assistant reply waits for the user, how its other calls stood is recorded; a call that could not run then is never run when the user answers, whatever they answer. Workflow decisions must name the step that was read and are refused if it moved on, including over MCP.
 - Security: saving a table keeps rows a field policy hides, refuses the same row id twice, starts a new row for an id from elsewhere, and does not let hidden cells be set; the assistant cannot set hidden row cells, and applying a suggested table keeps cells a suggested row does not mention.
 - Security: record text reaches the model as one JSON string with `<`, `>` and `&` escaped, so it cannot contain a tag. Typed field reads that fail name the field and type, never the value.
