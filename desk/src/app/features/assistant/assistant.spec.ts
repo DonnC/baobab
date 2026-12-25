@@ -95,7 +95,7 @@ describe('AssistantChatComponent', () => {
     const approval = element.querySelector('[data-assistant-item="approval"]')!;
     expect(approval.textContent).toContain('Count Customer records');
     const buttons = Array.from(approval.querySelectorAll('button')).map(button => button.textContent?.trim());
-    expect(buttons).toEqual(['Allow once', 'Allow for this chat', 'Deny']);
+    expect(buttons).toEqual(['Allow once', 'Allow Customer for this chat', 'Deny']);
 
     stream = new Subject<AssistantEvent>();
     (approval.querySelectorAll('button')[2] as HTMLButtonElement).click();

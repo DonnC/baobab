@@ -40,6 +40,7 @@ class WorkflowIntegrationTest {
 
     @Autowired private MockMvc mvc;
     @Autowired private com.baobab.core.metadata.BResourceRegistry registry;
+    @Autowired private WorkflowActTool actTool;
 
     private String maker;
     private String manager;
@@ -210,6 +211,37 @@ class WorkflowIntegrationTest {
                 .andExpect(jsonPath("$.material_fields[0]").value("amount"));
         // The manager reaches records only through step shares, so the document's definition stays closed to them.
         as(get("/api/workflow/definitions/" + TYPE), manager).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void anAssistantDecisionIsTiedToTheStepItsCardShowed() throws Exception {
+        String name = create("Chairs", 300);
+        act(name, "Submit", null, maker);
+        java.util.Map<String, Object> input = new java.util.HashMap<>(java.util.Map.of("document_type", TYPE, "name", name, "action", "Approve"));
+        com.baobab.core.ai.BaobabAiApproval card = asUser(manager, () -> actTool.approval(input, null));
+        org.assertj.core.api.Assertions.assertThat(card.pinned()).containsKey("step");
+        org.assertj.core.api.Assertions.assertThat(card.changes()).containsKey("Step");
+
+        // Returned, changed and resubmitted before the manager allows the card.
+        act(name, "Return for corrections", "Check the price", manager);
+        as(put("/api/document/" + TYPE + "/" + name).contentType(MediaType.APPLICATION_JSON).content("{\"amount\": 900}"), maker).andExpect(status().isOk());
+        act(name, "Resubmit", null, maker);
+        String fresh = JsonPath.read(stateOf(name, manager).andReturn().getResponse().getContentAsString(), "$.step");
+
+        // The model sends the new step; the card's pin wins, so the decision is refused.
+        java.util.Map<String, Object> sent = new java.util.HashMap<>(input);
+        sent.put("step", fresh);
+        sent.putAll(card.pinned());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> asUser(manager, () -> actTool.execute(sent, null)))
+                .hasMessageContaining("moved on");
+        // A call with no card behind it decides nothing.
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> asUser(manager, () -> actTool.execute(input, null)))
+                .hasMessageContaining("no card");
+        stateOf(name, manager).andExpect(jsonPath("$.state").value("Manager Approval"));
+    }
+
+    private static <T> T asUser(String user, java.util.function.Supplier<T> work) {
+        return com.baobab.core.security.TenantContext.callAs(new com.baobab.core.security.TenantExecution(TENANT, user, java.util.Set.of(), false), work);
     }
 
     private String create(String title, int amount) throws Exception {

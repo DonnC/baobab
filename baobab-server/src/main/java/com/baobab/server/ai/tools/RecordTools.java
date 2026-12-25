@@ -150,7 +150,8 @@ public class RecordTools {
             }
             public Map<String, Object> inputSchema() {
                 return object(List.of("document_type", "name", "values"), "document_type", string("Document type name"),
-                        "name", string("Record name"), "values", anyObject("Field values to change, by fieldname"));
+                        "name", string("Record name"), "values", anyObject("Field values to change, by fieldname. A table replaces all its rows: "
+                                + "send every row to keep, each existing row with its id, and new rows without one"));
             }
             public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireWritable(requireText(input, "document_type"));
@@ -170,7 +171,10 @@ public class RecordTools {
             }
             public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireWritable(requireText(input, "document_type"));
-                BaobabDocument saved = writer.write(type, requireText(input, "name"), records.writable(type, map(input, "values")), null);
+                String name = requireText(input, "name");
+                Map<String, Object> values = new LinkedHashMap<>(records.writable(type, map(input, "values")));
+                writer.find(type, name).ifPresent(stored -> records.keepHiddenRowValues(type, values, stored));
+                BaobabDocument saved = writer.write(type, name, values, null);
                 return Map.of("updated", saved.getName(), "record", records.view(type, saved));
             }
         };
