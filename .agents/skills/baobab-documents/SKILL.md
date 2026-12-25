@@ -184,7 +184,7 @@ public class Task extends _Task {
 }
 ```
 
-`BaobabDocument` gives `getData()`, `fieldValue(fieldname)`, `addComment`, `attachFile`, `recordWorkflowAction`, and the convenience `save()`, `insert()` and `deleteDoc()`.
+`BaobabDocument` gives `getData()`, `fieldValue(fieldname)` and typed `fieldValue(fieldname, Type.class)` (real column first, then extra data; converted like request JSON), `addComment`, `attachFile`, `recordWorkflowAction`, and the convenience `save()`, `insert()` and `deleteDoc()`.
 
 ## Migrations
 

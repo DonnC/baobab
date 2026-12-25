@@ -129,6 +129,23 @@ public class BaobabJsonUtils {
         }
     }
 
+    /**
+     * Converts a value to {@code type} with the configured mapper, the same way request JSON is read: "1500.00" to
+     * BigDecimal, "2026-12-25" to LocalDate, a map to a record. Null stays null; a value already of that type is returned.
+     *
+     * @throws IllegalArgumentException when the value cannot become that type
+     */
+    public static <T> T convert(Object value, Class<T> type) {
+        if (value == null) return null;
+        if (type.isInstance(value)) return type.cast(value);
+        if (type == String.class) return type.cast(value instanceof Enum<?> constant ? constant.name() : String.valueOf(value));
+        try {
+            return mapper.convertValue(value, type);
+        } catch (RuntimeException failure) {
+            throw new IllegalArgumentException("Cannot read " + value.getClass().getSimpleName() + " as " + type.getSimpleName(), failure);
+        }
+    }
+
     public static <T> T fromJson(String json, Class<T> clazz) {
         if (json == null || json.isBlank())
             return null;
