@@ -221,8 +221,12 @@ final class AiAnswer implements ToolCallingManager {
     void resume(AssistantMessage reply, AiMessage waiting, Map<String, Object> content, Map<String, String> answers) {
         for (AiToolbox.Request request : requests(reply)) {
             String answer = answers.getOrDefault(request.id(), "not_needed");
+            Map<String, Object> asked = AiTranscript.list(content, AiTranscript.APPROVALS).stream()
+                    .filter(entry -> request.id().equals(entry.get("call_id"))).findFirst().orElse(null);
+            // A call the user was asked about runs with the values its card pinned, not ones worked out now.
+            AiToolbox.Request allowed = asked == null ? request : request.pinnedBy(asked);
             ToolResultPart result = answer.equals("deny") ? AiToolbox.result(request.call().id(), request.name(), AiAssistant.DENIED, true)
-                    : run(request, answer, content);
+                    : run(allowed, answer, content);
             AiTranscript.list(content, AiTranscript.PARTS).add(AiTranscript.part(result));
         }
         chats.update(waiting, "done", content);

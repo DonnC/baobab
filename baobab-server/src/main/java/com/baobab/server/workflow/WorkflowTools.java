@@ -77,7 +77,9 @@ class WorkflowTools {
                 .stream().map(t -> new BaobabWorkflows.Task(t.documentType(), t.name(), title(t.documentType(), t.name(), t.title()), t.state(), t.round(),
                         t.entered(), t.due(), t.overdue(), t.step(), t.approve(), summary(t.documentType(), t.summary()))).toList();
         BaobabWorkflows.Count count = workflows.pendingCount();
-        List<BaobabWorkflows.Done> decided = workflows.decided(5, 0).stream().map(d -> new BaobabWorkflows.Done(d.documentType(), d.name(),
+        String only = blank(documentType);
+        List<BaobabWorkflows.Done> decided = workflows.decided(only == null ? 5 : 50, 0).stream()
+                .filter(d -> only == null || only.equals(d.documentType())).limit(5).map(d -> new BaobabWorkflows.Done(d.documentType(), d.name(),
                 title(d.documentType(), d.name(), d.title()), d.state(), d.action(), d.decision(), d.reason(), d.at())).toList();
         // "more": there are more than were counted, so say "at least".
         return Map.of("count", count.count(), "more", count.more(), "first", tasks, "recently_decided", decided);
@@ -129,23 +131,6 @@ class WorkflowTools {
 
     private static String blank(String text) {
         return text == null || text.isBlank() ? null : text.trim();
-    }
-
-    @Tool(description = "Take a workflow action on a record for the user, such as Approve, Reject or Return for "
-            + "corrections. Only actions workflowRecord lists for the user work (its actions, or its manage list: Hold, "
-            + "Release, Reassign); give a reason when the action needs one, and for Reassign the person's email. A "
-            + "delegate's decision counts for the person they stand in for. The user confirms first, and the decision is "
-            + "recorded as theirs. Pass the step workflowRecord returned: if the request moved on, was returned or was "
-            + "resubmitted since, the action is refused and the user must look again.", requiresConfirmation = true)
-    public BaobabWorkflows.Result workflowAct(@ToolParam(description = "Document type") String documentType,
-            @ToolParam(description = "Record name") String name, @ToolParam(description = "Action name") String action,
-            @ToolParam(description = "The step value workflowRecord returned for this record") String step,
-            @ToolParam(description = "Reason, when the action needs one", required = false) String reason,
-            @ToolParam(description = "For Reassign: the email of the person who may decide it", required = false) String to) {
-        // The decision is tied to the step the user was shown, so a card left open cannot approve a later revision.
-        if (step == null || step.isBlank())
-            throw new com.baobab.core.exception.BaobabValidationException("Call workflowRecord first and pass its step, so the decision applies to what the user saw.");
-        return workflows.act(documentType, name, action, new BaobabWorkflows.Act(reason, step.trim(), null, to));
     }
 
     @Tool(description = "What a new workflow may use, before drafting one: the documents the user may set workflows up "

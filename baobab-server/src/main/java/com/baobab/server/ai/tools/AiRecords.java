@@ -104,7 +104,8 @@ public class AiRecords {
             Map<String, Object> clean = new LinkedHashMap<>();
             map.forEach((key, value) -> {
                 String name = String.valueOf(key);
-                if (hidden.contains(name) || name.startsWith("_") || name.equals("id") || name.equals("tenant_id")
+                // A row keeps its id, so changing it keeps the row and the values the model cannot see in it.
+                if (hidden.contains(name) || name.startsWith("_") || name.equals("tenant_id")
                         || name.equals("parent") || name.equals("parent_id")) return;
                 if (value == null || "".equals(value)) return;
                 clean.put(name, value);
@@ -138,17 +139,37 @@ public class AiRecords {
             if (!fields.containsKey(key) && !key.equals("name")) {
                 throw new com.baobab.core.exception.BaobabValidationException(documentType + " has no field the assistant may set named " + key + ".");
             }
-            // Writing a table replaces all its rows. The model never sees a row's hidden or secret values, so it cannot
-            // send them back, and a rewrite would silently erase them: such tables are changed in Desk, not here.
-            BFieldDefinition field = fields.get(key);
-            if (field != null && field.fieldtype() == BFieldType.TABLE && field.options() != null && !field.options().isBlank()
-                    && registry.find(field.options().trim()).isPresent() && !hidden(field.options().trim()).isEmpty()) {
-                throw BaobabAiExecution.denied("rewrite " + (field.label() == null ? key : field.label())
-                        + ", whose rows have fields hidden from the assistant; change it in Desk instead");
-            }
             accepted.put(key, value);
         });
         return accepted;
+    }
+
+    /**
+     * Puts back, in rows the model kept (same id), the cells it was never shown: fields AI Settings hides and Secret
+     * columns. Values a field policy hides are put back by the document writer the same way. Rows without an id are new.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> keepHiddenRowValues(String documentType, Map<String, Object> values, BaobabDocument stored) {
+        Map<String, Object> current = documents.toDocumentMap(documentType, stored);
+        Map<String, BFieldDefinition> fields = new LinkedHashMap<>();
+        registry.find(documentType).ifPresent(definition -> definition.fields().forEach(field -> fields.put(field.fieldname(), field)));
+        values.forEach((key, value) -> {
+            BFieldDefinition field = fields.get(key);
+            if (field == null || field.fieldtype() != BFieldType.TABLE || field.options() == null || field.options().isBlank()
+                    || !(value instanceof List<?> incoming) || !(current.get(key) instanceof List<?> storedRows)) return;
+            String childType = field.options().trim();
+            Set<String> hidden = registry.find(childType).isPresent() ? hidden(childType) : Set.of();
+            if (hidden.isEmpty()) return;
+            Map<String, Map<String, Object>> byId = new LinkedHashMap<>();
+            storedRows.forEach(row -> { if (row instanceof Map<?, ?> cells && cells.get("id") != null) byId.put(String.valueOf(cells.get("id")), (Map<String, Object>) cells); });
+            for (Object row : incoming) {
+                if (!(row instanceof Map<?, ?> cells) || cells.get("id") == null) continue;
+                Map<String, Object> original = byId.get(String.valueOf(cells.get("id")));
+                if (original == null) continue;
+                hidden.forEach(cell -> { if (original.containsKey(cell)) ((Map<String, Object>) cells).put(cell, original.get(cell)); });
+            }
+        });
+        return values;
     }
 
     private static Object shorten(Object value) {

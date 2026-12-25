@@ -123,7 +123,18 @@ class AiToolbox {
             if (approval.documentType() != null) entry.put("document_type", approval.documentType());
             if (approval.documentType() != null && input.get("name") instanceof String record && !record.isBlank()) entry.put("record", record);
             entry.put("changes", approval.changes() == null ? Map.of() : approval.changes());
+            if (!approval.pinned().isEmpty()) entry.put("pinned", approval.pinned());
             return entry;
+        }
+
+        /**
+         * This call with the values its card pinned. When an allowed call runs later, the card's pins are used, never
+         * new ones worked out then: the call must do what the user was shown, not what the record has become.
+         */
+        Request pinnedBy(Map<String, Object> entry) {
+            Map<String, Object> pins = new LinkedHashMap<>();
+            if (entry != null && entry.get("pinned") instanceof Map<?, ?> stored) stored.forEach((key, value) -> pins.put(String.valueOf(key), value));
+            return new Request(id, call, tool, input, approval.pinning(pins), refusal);
         }
 
         /** The tool's own words, or plain words rather than tool names and file paths. */
@@ -173,10 +184,10 @@ class AiToolbox {
             return Objects.requireNonNullElse(ours.approval(input, context), BaobabAiApproval.none());
         }
         if (reads != null) {
-            // Record data reaches the model only once the user allows it, and the read is audited like any other.
-            Object type = input.containsKey("documentType") ? input.get("documentType") : input.get("document_type");
-            String documentType = type instanceof String text && !text.isBlank() ? text.trim() : null;
-            return BaobabAiApproval.read(documentType, reads.isBlank() ? words(name(tool)) : reads);
+            // Record data reaches the model only once the user allows it, and the read is audited like any other. These
+            // tools can span document types, so no type is named: the card cannot be widened by an argument the model
+            // adds, and "allow for this chat" never applies, so each such read asks.
+            return BaobabAiApproval.read(null, reads.isBlank() ? words(name(tool)) : reads);
         }
         return tool.getToolMetadata().requiresConfirmation() ? ask(tool, input) : BaobabAiApproval.none();
     }
@@ -235,13 +246,20 @@ class AiToolbox {
     private static final DefaultToolCallingObservationConvention SPAN = new DefaultToolCallingObservationConvention();
 
     private String observed(Request request, BaobabAiToolContext context) {
-        String input = request.call().arguments() == null || request.call().arguments().isBlank() ? "{}" : request.call().arguments();
+        String sent = request.call().arguments() == null || request.call().arguments().isBlank() ? "{}" : request.call().arguments();
+        String input = sent;
+        if (!request.approval().pinned().isEmpty()) {
+            Map<String, Object> merged = new LinkedHashMap<>(Objects.requireNonNullElse(BaobabJsonUtils.toMap(sent), Map.of()));
+            merged.putAll(request.approval().pinned());
+            input = BaobabJsonUtils.toJson(merged);
+        }
+        String arguments = input;
         ToolCallback tool = Objects.requireNonNull(request.tool());
         ToolCallingObservationContext observation = ToolCallingObservationContext.builder().toolDefinition(tool.getToolDefinition())
-                .toolMetadata(tool.getToolMetadata()).toolCallId(request.id()).toolCallArguments(input).build();
+                .toolMetadata(tool.getToolMetadata()).toolCallId(request.id()).toolCallArguments(arguments).build();
         return ToolCallingObservationDocumentation.TOOL_CALL.observation(null, SPAN, () -> observation,
                 observations.getIfAvailable(() -> ObservationRegistry.NOOP)).observe(() -> {
-            String output = Objects.toString(tool.call(input, new ToolContext(Map.of(BaobabAiToolContext.KEY, context))), "");
+            String output = Objects.toString(tool.call(arguments, new ToolContext(Map.of(BaobabAiToolContext.KEY, context))), "");
             observation.setToolCallResult(output);
             return output;
         });

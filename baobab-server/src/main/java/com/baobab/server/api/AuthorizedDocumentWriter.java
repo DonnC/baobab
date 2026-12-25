@@ -173,6 +173,7 @@ public class AuthorizedDocumentWriter {
                 if (name != null && !name.toString().isBlank() && documents.getDocument(type, name.toString()).isPresent())
                     throw new BaobabConflictException(type + " " + name + " already exists; change it instead.");
             }
+            if (!create) keepUnseenRowValues(type, documents.toDocumentMap(type, doc), accepted);
             secretFields.resolve(type, accepted, create ? Map.of() : documents.toDocumentMap(type, doc));
             var normalized = normalizer.normalize(type, accepted, doc.getId(), draftId);
             documents.applyInput(type, doc, normalized);
@@ -181,5 +182,56 @@ public class AuthorizedDocumentWriter {
                 throw new BaobabPermissionDeniedException("This " + type + " would be outside the records you may work with.");
             return saved;
         });
+    }
+
+    /**
+     * Saving a table replaces its rows, and a person only sends back what they were shown. Values a field policy hides
+     * or masks in a row they keep (same id) are put back from the stored row, so saving never erases what the saver
+     * could not see. Secret cells keep their own handling.
+     */
+    @SuppressWarnings("unchecked")
+    void keepUnseenRowValues(String type, Map<String, Object> stored, Map<String, Object> accepted) {
+        if (accepted.values().stream().noneMatch(value -> value instanceof java.util.Collection<?>)) return;
+        // Compared in the same JSON form both ways, so only what a policy changed counts as unseen.
+        Map<String, Object> plain = com.baobab.core.utils.BaobabJsonUtils.toMap(com.baobab.core.utils.BaobabJsonUtils.toJson(stored));
+        Map<String, Object> seen = policies.beforeResponse(type,
+                com.baobab.core.utils.BaobabJsonUtils.toMap(com.baobab.core.utils.BaobabJsonUtils.toJson(stored)));
+        accepted.forEach((field, value) -> {
+            if (!(value instanceof java.util.Collection<?> incoming) || !(stored.get(field) instanceof java.util.Collection<?> storedRows)) return;
+            Map<String, Map<String, Object>> originals = rowsById(storedRows);
+            Map<String, Map<String, Object>> plainRows = rowsById(plain.get(field) instanceof java.util.Collection<?> rows ? rows : List.of());
+            Map<String, Map<String, Object>> seenRows = rowsById(seen.get(field) instanceof java.util.Collection<?> rows ? rows : List.of());
+            for (Object row : incoming) {
+                if (!(row instanceof Map<?, ?> cells)) continue;
+                String id = rowId((Map<String, Object>) cells);
+                Map<String, Object> original = id == null ? null : originals.get(id);
+                Map<String, Object> before = id == null ? null : plainRows.get(id);
+                if (original == null || before == null) continue;
+                Map<String, Object> shown = seenRows.getOrDefault(id, Map.of());
+                before.forEach((cell, storedValue) -> {
+                    Object visible = shown.get(cell);
+                    boolean secret = visible instanceof Map<?, ?> masked && masked.containsKey("isSet");
+                    if (!secret && (!shown.containsKey(cell) || !java.util.Objects.equals(visible, storedValue)))
+                        ((Map<String, Object>) cells).put(cell, original.get(cell));
+                });
+            }
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Map<String, Object>> rowsById(java.util.Collection<?> rows) {
+        Map<String, Map<String, Object>> byId = new LinkedHashMap<>();
+        for (Object row : rows) {
+            if (row instanceof Map<?, ?> cells) {
+                String id = rowId((Map<String, Object>) cells);
+                if (id != null) byId.put(id, (Map<String, Object>) cells);
+            }
+        }
+        return byId;
+    }
+
+    private static String rowId(Map<String, Object> row) {
+        Object id = row.get("id") != null ? row.get("id") : row.get("name");
+        return id == null || id.toString().isBlank() ? null : id.toString();
     }
 }
