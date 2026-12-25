@@ -56,7 +56,7 @@ public class PasswordChanges {
     public Optional<BaobabSignIn.LoginSession> change(Authentication authentication, String current, String chosen,
             HttpServletRequest request, HttpServletResponse response) {
         BaobabAuthenticatedUser user = (BaobabAuthenticatedUser) authentication.getPrincipal();
-        LoginRateLimiter.Decision decision = limits.account(user.tenantId(), user.username());
+        LoginRateLimiter.Decision decision = limits.passwordCheck(user.tenantId(), user.username());
         if (!decision.allowed()) {
             throw new TooManyAttemptsException(decision.retryAfterSeconds());
         }

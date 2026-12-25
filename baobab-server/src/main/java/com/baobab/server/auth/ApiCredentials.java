@@ -94,11 +94,11 @@ public class ApiCredentials implements AuthenticationConverter, AuthenticationMa
     private Authentication machineClient(String clientId, String secret, String tenant) {
         String address = clientAddress();
         // Guessing a secret stops after a few wrong tries from one address; the right secret is not counted.
-        if (limits != null && limits.peekBlocked("client/" + tenant + "/" + clientId + "/" + address))
+        if (limits != null && limits.clientBlocked(tenant, address))
             throw new BadCredentialsException("Too many wrong API secrets. Wait a minute and try again.");
         var found = security.resolveMachineClientSnapshotCached(tenant, clientId, secret);
         if (found.isEmpty()) {
-            if (limits != null) limits.clientFailure(tenant, clientId, address);
+            if (limits != null) limits.clientFailure(tenant, address);
             throw new BadCredentialsException("Machine-client credentials are invalid.");
         }
         var snapshot = found.get();

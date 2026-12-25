@@ -32,7 +32,7 @@ public class IdentityEnrollmentController {
         if(!tenant.equals(request.tenantId()) || !tenant.equals(env.getProperty("baobab.security.registration.tenant","default")))
             throw new BaobabPermissionDeniedException("Registration is not available for this tenant");
         if(request.email()==null || !request.email().matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) throw new BaobabValidationException("A valid email is required");
-        var decision=limits.account(tenant,request.email());
+        var decision=limits.verification(tenant,request.email());
         if(!decision.allowed()) return ResponseEntity.status(429).header("Retry-After",Long.toString(decision.retryAfterSeconds())).build();
         json.writeBounded(request.additionalData(),16384);
         var user=TenantContext.callAs(TenantContext.system(tenant),()->identities.register(request));
@@ -47,6 +47,6 @@ public class IdentityEnrollmentController {
         if(!TenantContext.requireTenantId().equals(request.tenantId()) || request.username()==null || request.username().isBlank() || request.username().length()>254)
             throw new BaobabValidationException("Invalid verification identity");
         json.writeBounded(request.answers(),8192);
-        if(!limits.account(request.tenantId(),request.username()).allowed()) throw new BaobabPermissionDeniedException("Verification attempt limit reached");
+        if(!limits.verification(request.tenantId(),request.username()).allowed()) throw new BaobabPermissionDeniedException("Verification attempt limit reached");
     }
 }

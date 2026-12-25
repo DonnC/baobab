@@ -21,5 +21,7 @@ class DevelopmentSwitchGuardTest {
                 new MockEnvironment().withProperty("server.address", "127.0.0.1"), true)).doesNotThrowAnyException();
         assertThatCode(() -> BaobabSecurityConfiguration.requireLoopbackForDevelopmentSwitches(new MockEnvironment(), false))
                 .doesNotThrowAnyException();
+        assertThatThrownBy(() -> BaobabSecurityConfiguration.requireLoopbackForDevelopmentSwitches(
+                new MockEnvironment().withProperty("server.forward-headers-strategy", "framework"), false)).hasMessageContaining("native");
     }
 }

@@ -5,7 +5,7 @@ description: Run Baobab on a server with Docker. Use when building or updating t
 
 # Baobab operations
 
-A server runs either the Docker image built from a clone (only Docker needed; `docs/operate/docker.mdx`) or a runtime folder with Java 25 on Linux, macOS or Windows: the `baobab-runtime-<version>.zip` attached to each release by `.github/workflows/release.yml` (no apps; it also carries the `baobab` command for projects), or `baobab build --layout DIR` from a clone (with its apps). Start it with `bin/baobab-server` or `bin\baobab-server.cmd`; settings in `config/baobab.properties` (shared with the image) or environment variables, database in `BAOBAB_DB_URL`, `BAOBAB_DB_USER`, `BAOBAB_DB_PASSWORD`. Apps reach a runtime server as packages from `baobab app build`, installed with the folder's own `bin/baobab app install PACKAGE.zip`; `bin/baobab upgrade RUNTIME_ZIP` moves the folder to a newer download (backup first, old folder kept as `<name>-<old version>`). The server is started by `bin/baobab-server` or a service manager, never by the command (`baobab-cli` skill, Server folder). `docs/operate/runtime.mdx` is the guide.
+A server runs either the Docker image built from a clone (only Docker needed; `docs/operate/docker.mdx`) or a runtime folder with Java 25 on Linux, macOS or Windows: the `baobab-runtime-<version>.zip` attached to each release by `.github/workflows/release.yml` (no apps; it also carries the `baobab` command for projects), or `baobab build --layout DIR` from a clone (with its apps). Start it with `bin/baobab-server` or `bin\baobab-server.cmd`; settings in `config/baobab.properties` (shared with the image) or environment variables, database in `BAOBAB_DB_URL`, `BAOBAB_DB_USER`, `BAOBAB_DB_PASSWORD`. The main settings also read `BAOBAB_SERVER_PORT`, `BAOBAB_CONTEXT_PATH`, `BAOBAB_FORWARD_HEADERS`, `BAOBAB_FILES_PATH`, `BAOBAB_PUBLIC_URL`, `BAOBAB_LOG_PATH`, `BAOBAB_APPS_PATH`, `BAOBAB_RUNTIME_MODE`, `BAOBAB_MCP_ENABLED`, `BAOBAB_SESSION_TIMEOUT`, upload sizes and `BAOBAB_HEAVY_REQUESTS_PER_MINUTE` (table in `docs/operate/configuration.mdx`, kept complete by `EnvironmentVariablesDocumentedTest`). Apps reach a runtime server as packages from `baobab app build`, installed with the folder's own `bin/baobab app install PACKAGE.zip`; `bin/baobab upgrade RUNTIME_ZIP` moves the folder to a newer download (backup first, old folder kept as `<name>-<old version>`). The server is started by `bin/baobab-server` or a service manager, never by the command (`baobab-cli` skill, Server folder). `docs/operate/runtime.mdx` is the guide.
 
 Confirm with the user before stopping a production service or restoring.
 
@@ -46,7 +46,7 @@ Do not strip `/baobab`, do not rewrite HTML with `sub_filter`, keep the backend 
 server.address=127.0.0.1
 server.port=8081
 server.servlet.context-path=/baobab
-server.forward-headers-strategy=framework
+server.forward-headers-strategy=native   # proxy listed in server.tomcat.remoteip.internal-proxies
 ```
 
 Uploads are limited to 20 MB a file and 22 MB a request; `docs/operate/configuration.mdx` shows how to change it.

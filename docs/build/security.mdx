@@ -356,7 +356,7 @@ baobab:
 
 The session cookie cannot be read by page scripts (HttpOnly), is not sent with requests other sites start
 (SameSite=Lax), and gets a new id at every sign-in. It is marked Secure when the server sees HTTPS, so behind a proxy
-that ends HTTPS set `server.forward-headers-strategy=framework`, as the [configuration](/operate/configuration) and
+that ends HTTPS set `server.forward-headers-strategy=native` and list the proxy in `server.tomcat.remoteip.internal-proxies`, as the [configuration](/operate/configuration) and
 [Docker](/operate/docker) pages show; without it the cookie can also travel over plain HTTP. Changes from the browser
 also need the anti-forgery token, so another site cannot submit them for a signed-in person; it does not protect a
 session someone has already taken, which is what the lifetimes above limit.
@@ -375,6 +375,8 @@ All servers must share the datasource and have synchronized clocks. Too many att
 
 To let people sign in to other applications with their Baobab account, see [Sign in with Baobab](/build/single-sign-on).
 
+
+Sign-in limits never stop newcomers: when the table of counters is full, the counter that protects least is dropped. Wrong API and connected-app secrets are counted per address, never per client id a caller types. Confirming or changing your own password, starting a verification, and signing in each have their own counters, so nobody else's attempts can stop someone changing a leaked password.
 ## Machine clients
 
 An external system authenticates as a `User` with machine-client credentials. Enable `client_auth_enabled` on the user and set `client_id` and `client_secret` (stored only as a hash). Then send either header style:
@@ -565,7 +567,7 @@ When a field becomes a Secret field, the next start encrypts its existing plain 
 
 ## Files
 
-Making a file public (`isPrivate=false`) needs the `publish` action on File, which no role has by default; others upload private files. A person keeps at most `baobab.files.max-unsaved-uploads` (100) files on forms not yet saved and 10 imports that have not started; a daily job removes unsaved uploads after `baobab.files.draft-retention-hours` (24) and unstarted imports after `baobab.imports.unstarted-retention-days` (7). File names are up to 200 characters; folders use letters, digits, spaces, `_`, `-`, `.` and `/`.
+Making a file public (`isPrivate=false`) needs the `publish` action on File, which no role has by default, on every route: uploading, creating a File record or editing one. Others keep files private. A person keeps at most `baobab.files.max-unsaved-uploads` (100) files on forms not yet saved and 10 imports that have not started; a daily job removes unsaved uploads after `baobab.files.draft-retention-hours` (24) and unstarted imports after `baobab.imports.unstarted-retention-days` (7). File names are up to 200 characters; folders use letters, digits, spaces, `_`, `-`, `.` and `/`.
 
 Request bodies are capped before anything reads them: `baobab.security.max-sign-in-request-bytes` (64 KB) for sign-in and other requests that need no account, `baobab.security.max-request-bytes` (10 MB) for the rest; uploads keep their own limit. Larger requests answer 413. One text value holds at most a million characters.
 
@@ -642,4 +644,6 @@ Roles and document permissions do not express record ownership or approval eligi
 
 A tenant header selects context; it never grants access to another tenant.
 
-The development sign-in headers (`baobab.security.development-actor-auth-enabled`) let a caller act as anyone, and the H2 console runs any SQL. The server refuses to start with either on unless it listens on this machine only (`server.address=127.0.0.1`), so one stray setting cannot open them on a real server. Review [capabilities and limitations](/reference/status) before a regulated deployment.
+The development sign-in headers (`baobab.security.development-actor-auth-enabled`) let a caller act as anyone, and the H2 console runs any SQL. The server refuses to start with either on unless it listens on this machine only (`server.address=127.0.0.1`), so one stray setting cannot open them on a real server, and development sign-in answers only requests addressed to `localhost` or `127.0.0.1`, so a page on another site cannot reach it by renaming itself.
+
+A record's document status (`docstatus`) is never taken from a client, on create or update; only server code submits or cancels. Review [capabilities and limitations](/reference/status) before a regulated deployment.

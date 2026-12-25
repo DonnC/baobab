@@ -43,7 +43,7 @@ services:
   baobab:
     environment:
       BAOBAB_NOTIFICATIONS_SITEURL: https://desk.example.org
-      SERVER_FORWARDHEADERSSTRATEGY: framework
+      SERVER_FORWARDHEADERSSTRATEGY: native
 ```
 
 To use your own PostgreSQL server without Compose, run the image with `BAOBAB_DB_URL` (`jdbc:postgresql://host:5432/name`), `BAOBAB_DB_USER`, and `BAOBAB_DB_PASSWORD` or `BAOBAB_DB_PASSWORD_FILE`, and a volume at `/opt/baobab/.baobab`.

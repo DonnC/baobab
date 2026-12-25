@@ -145,6 +145,12 @@ public class BaobabSecurityConfiguration {
      * stray setting on a real server cannot open them to the network.
      */
     static void requireLoopbackForDevelopmentSwitches(org.springframework.core.env.Environment environment, boolean actorHeaders) {
+        // The framework strategy trusts X-Forwarded-For from anyone, so a caller would choose the address that
+        // sign-in limits count. Native reads it only from server.tomcat.remoteip.internal-proxies.
+        if ("framework".equalsIgnoreCase(environment.getProperty("server.forward-headers-strategy", "").trim())) {
+            throw new IllegalStateException("server.forward-headers-strategy=framework trusts forwarded headers from any caller. "
+                    + "Use native and list your proxy in server.tomcat.remoteip.internal-proxies.");
+        }
         boolean console = environment.getProperty("spring.h2.console.enabled", Boolean.class, false);
         if (!actorHeaders && !console) return;
         if (java.util.Arrays.asList(environment.getActiveProfiles()).contains("test")) return;

@@ -42,10 +42,22 @@ class LoginRateLimitFilterTest {
         for (int i = 0; i < 40; i++) if (limits.signIn("default", "admin@example.org", "198.51.100." + i).allowed()) allowed++;
         assertThat(allowed).isLessThan(30);
     }
-    @Test void wrongApiSecretsAreLimitedPerClientAndAddress() {
+    @Test void wrongSecretsAreLimitedPerAddressWhateverClientIdIsTyped() {
         var limits = new LoginRateLimiter(Clock.systemUTC(), 3, 100, 60, null);
-        for (int i = 0; i < 3; i++) limits.clientFailure("default", "client-1", "203.0.113.9");
-        assertThat(limits.peekBlocked("client/default/client-1/203.0.113.9")).isTrue();
-        assertThat(limits.peekBlocked("client/default/client-1/192.0.2.5")).isFalse();
+        for (int i = 0; i < 6; i++) limits.clientFailure("default", "203.0.113.9");
+        assertThat(limits.clientBlocked("default", "203.0.113.9")).isTrue();
+        assertThat(limits.clientBlocked("default", "192.0.2.5")).isFalse();
+    }
+    @Test void aFullTableNeverStopsNewcomersSigningIn() {
+        var limits = new LoginRateLimiter(Clock.systemUTC(), 3, 100, 60, null, 100);
+        for (int i = 0; i < 500; i++) limits.address("10.0." + (i / 250) + "." + (i % 250));
+        assertThat(limits.signIn("default", "admin@example.org", "192.0.2.1").allowed()).isTrue();
+        assertThat(limits.address("192.0.2.77").allowed()).isTrue();
+    }
+    @Test void otherPeoplesAttemptsNeverBlockAPasswordChange() {
+        var limits = new LoginRateLimiter(Clock.systemUTC(), 3, 100, 60, null);
+        for (int i = 0; i < 20; i++) limits.verification("default", "victim@example.org");
+        for (int i = 0; i < 20; i++) limits.account("default", "victim@example.org");
+        assertThat(limits.passwordCheck("default", "victim@example.org").allowed()).isTrue();
     }
 }

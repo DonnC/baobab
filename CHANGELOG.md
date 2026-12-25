@@ -4,6 +4,13 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Security: tables made in the form builder that name a row type are real tables, so Secret columns in their rows are sealed, hidden columns stay hidden, and rows are reached only through their record. On start, rows still in a parent's JSON move into the row type's table, are sealed, and the table's old values leave Version history.
+- Security: the File `publish` right is checked on every save of a File, not only uploads.
+- Security: sign-in limits drop the least protective counter when full instead of refusing newcomers; wrong API and connected-app secrets count per address; password changes, verifications and sign-in have separate counters. The connected-app token endpoint now limits wrong secrets.
+- Security: `server.forward-headers-strategy=framework` is refused at start (it trusts `X-Forwarded-For` from anyone); use `native` with `server.tomcat.remoteip.internal-proxies`. Development sign-in answers only on `localhost` and `127.0.0.1`. Clients never set `docstatus`, and text with a null character is refused with 400.
+- Security: assistant replies make only Desk's own pages clickable.
+- Limits: each person may make `baobab.security.heavy-requests-per-minute` (30) assistant, MCP and import requests a minute on each server; 429 with `Retry-After` beyond.
+- Configuration: the main settings read short environment variables (`BAOBAB_DB_URL`, `BAOBAB_SERVER_PORT`, `BAOBAB_FILES_PATH` and others) with the local default after the colon, listed in the configuration docs and checked by a test. Spring's own names still work.
 - Security: the assistant cannot filter or sort by a hidden field, whether filters arrive as a list or as text, and its approval card and audit summary show the filter that actually runs; fields hidden on a table's row type are removed from the rows it reads. The open record's or form's values are sent as a separate message marked as data, never inside the instructions, and text in them that reads like instructions is recorded as `ai.suspicious`. Audit events of calls about one record point at that record, with the conversation in the details.
 - Security: the File list shows a file only to its uploader, to anyone for a public file, and to people who can read the type of record it is attached to. A grant on File alone no longer lists every private file.
 - Security: the embedded database, the log folder, backups and restore staging are created readable by the server's account only. The server refuses to start with the development sign-in headers or the H2 console on unless it listens on `127.0.0.1` only. The docs say backups hold the database and the site key together and must be stored like the key.

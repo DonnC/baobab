@@ -88,6 +88,7 @@ The assistant is Baobab's assistant only. Its instructions keep it to Baobab top
 - **Loops stop.** The same call three times in one answer stops the answer.
 - **Leaks are withheld.** A reply that repeats the instructions is replaced before it is stored, and Desk replaces what it already showed.
 - **Record text is data.** The values of the record or form a chat is about are sent in a separate message marked as data written by people, never inside the instructions. Text in them that reads like instructions is flagged to the model and recorded as `ai.suspicious`.
+- **Links stay in Desk.** Only links to Desk's own pages are clickable in a reply; any other address is shown as text, so a steered reply cannot send data out in one click.
 - **Calls about a record point at it.** The audit event of a call about one record (reading, changing or deleting it) has that record as its reference, with the conversation in its details.
 
 These are recorded as `SECURITY` audit events with source `assistant`, so administrators can review them in the audit log:

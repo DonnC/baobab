@@ -447,6 +447,20 @@ class RecordSharingIntegrationTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(file)));
     }
 
+    @Test
+    void editingAFileCannotPublishItWithoutThePublishRight() throws Exception {
+        Task task = task("Publish");
+        String file = file("Task", task.id);
+        String editor = user("fileeditor", role("FileEditor", "File", "\"has_read\": true, \"has_write\": true, \"has_create\": true"));
+        grant(roleOf(editor), "Task", "\"has_read\": true, \"has_write\": true");
+        as(put("/api/document/File/" + file).contentType(MediaType.APPLICATION_JSON).content("{\"is_private\": false}"), editor)
+                .andExpect(status().isForbidden());
+        as(post("/api/document/File").contentType(MediaType.APPLICATION_JSON).content("{\"file_name\": \"x.txt\", \"file_url\": \"/x\","
+                + " \"attached_to_type\": \"Task\", \"attached_to_id\": \"" + task.id + "\", \"is_private\": false}"), editor)
+                .andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("SELECT is_private FROM " + db.table("File") + " WHERE id = ?", Boolean.class, UUID.fromString(file))).isTrue();
+    }
+
     private String roleOf(String email) {
         return jdbc.queryForObject("SELECT primary_role FROM " + db.table("User") + " WHERE email = ?", String.class, email);
     }

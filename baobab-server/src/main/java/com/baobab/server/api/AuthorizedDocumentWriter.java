@@ -121,6 +121,8 @@ public class AuthorizedDocumentWriter {
         input.forEach((field, value) -> {
             if (value instanceof CharSequence text && text.length() > MAX_TEXT)
                 throw new BaobabValidationException(field + " is longer than " + MAX_TEXT + " characters. Attach a file instead.");
+            if (value instanceof CharSequence text && text.toString().indexOf('\u0000') >= 0)
+                throw new BaobabValidationException(field + " contains a null character, which cannot be stored.");
             if (value instanceof java.util.Collection<?> rows) rows.forEach(row -> {
                 if (row instanceof Map<?, ?> cells) cells.forEach((cell, inner) -> {
                     if (inner instanceof CharSequence text && text.length() > MAX_TEXT)
@@ -161,6 +163,9 @@ public class AuthorizedDocumentWriter {
             accepted.keySet().removeAll(OWNED);
             accepted.keySet().removeAll(policies.protectedFields(type));
             if (key != null || single) { accepted.remove("id"); accepted.remove("name"); }
+            // Document status changes only through the server's own submit and cancel code, never a plain update, so an
+            // app that treats a submitted record as approved cannot be fooled by a client.
+            accepted.remove("docstatus");
             if (create) {
                 // A new record never takes a client's id or document status, and never reuses an existing name.
                 accepted.remove("id"); accepted.remove("docstatus");
