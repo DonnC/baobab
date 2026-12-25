@@ -54,6 +54,8 @@ class AiToolbox {
 
     private final Map<String, ToolCallback> own = new TreeMap<>();
     private final List<ToolCallbackProvider> providers;
+    /** Tools marked as reading records, with the words their card shows. */
+    private final Map<String, String> readTools = new java.util.HashMap<>();
     private final AiGuard guard;
     private final AuditRecorder audit;
     private final ObjectProvider<ObservationRegistry> observations;
@@ -66,6 +68,11 @@ class AiToolbox {
         Collection<Object> annotated = beans.getBeansWithAnnotation(BaobabAiTools.class).values();
         for (Object bean : annotated) {
             for (ToolCallback tool : MethodToolCallbackProvider.builder().toolObjects(bean).build().getToolCallbacks()) add(own, tool);
+            for (java.lang.reflect.Method method : org.springframework.aop.support.AopUtils.getTargetClass(bean).getMethods()) {
+                com.baobab.core.ai.BaobabAiReadsRecords reads = method.getAnnotation(com.baobab.core.ai.BaobabAiReadsRecords.class);
+                org.springframework.ai.tool.annotation.Tool tool = method.getAnnotation(org.springframework.ai.tool.annotation.Tool.class);
+                if (reads != null && tool != null) readTools.put(tool.name().isBlank() ? method.getName() : tool.name(), reads.value());
+            }
         }
         this.providers = providers.orderedStream().toList();
         this.guard = guard;
@@ -144,7 +151,7 @@ class AiToolbox {
         if (tool != null) {
             try {
                 input = input(call);
-                approval = own.containsKey(call.name()) ? approval(tool, input, context) : ask(tool, input);
+                approval = own.containsKey(call.name()) ? approval(tool, input, context, readTools.get(call.name())) : ask(tool, input);
             } catch (RuntimeException invalid) {
                 refusal = invalid;
             }
@@ -161,9 +168,15 @@ class AiToolbox {
         }
     }
 
-    private static BaobabAiApproval approval(ToolCallback tool, Map<String, Object> input, BaobabAiToolContext context) {
+    private static BaobabAiApproval approval(ToolCallback tool, Map<String, Object> input, BaobabAiToolContext context, @Nullable String reads) {
         if (tool instanceof BaobabAiTool ours) {
             return Objects.requireNonNullElse(ours.approval(input, context), BaobabAiApproval.none());
+        }
+        if (reads != null) {
+            // Record data reaches the model only once the user allows it, and the read is audited like any other.
+            Object type = input.containsKey("documentType") ? input.get("documentType") : input.get("document_type");
+            String documentType = type instanceof String text && !text.isBlank() ? text.trim() : null;
+            return BaobabAiApproval.read(documentType, reads.isBlank() ? words(name(tool)) : reads);
         }
         return tool.getToolMetadata().requiresConfirmation() ? ask(tool, input) : BaobabAiApproval.none();
     }

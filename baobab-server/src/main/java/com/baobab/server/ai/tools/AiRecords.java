@@ -138,6 +138,14 @@ public class AiRecords {
             if (!fields.containsKey(key) && !key.equals("name")) {
                 throw new com.baobab.core.exception.BaobabValidationException(documentType + " has no field the assistant may set named " + key + ".");
             }
+            // Writing a table replaces all its rows. The model never sees a row's hidden or secret values, so it cannot
+            // send them back, and a rewrite would silently erase them: such tables are changed in Desk, not here.
+            BFieldDefinition field = fields.get(key);
+            if (field != null && field.fieldtype() == BFieldType.TABLE && field.options() != null && !field.options().isBlank()
+                    && registry.find(field.options().trim()).isPresent() && !hidden(field.options().trim()).isEmpty()) {
+                throw BaobabAiExecution.denied("rewrite " + (field.label() == null ? key : field.label())
+                        + ", whose rows have fields hidden from the assistant; change it in Desk instead");
+            }
             accepted.put(key, value);
         });
         return accepted;

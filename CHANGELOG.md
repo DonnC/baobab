@@ -4,6 +4,10 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Security: an assistant workflow action is tied to the step the user was shown, so an approval card left open cannot decide a request that was returned, changed and resubmitted. `workflowAct` now takes the step from `workflowRecord`.
+- Security: the assistant's workflow reads (My approvals, a record's workflow, open requests) and the Task totals tool ask first and are audited like record reads; their titles and summaries leave out fields hidden from the assistant and follow field policies. Apps mark such tools with `@BaobabAiReadsRecords`.
+- Security: turning the assistant off in AI Settings also turns off MCP for that workspace.
+- Security: the assistant refuses to rewrite a table whose rows have fields hidden from it, instead of erasing those values, and every variant of the closing data tag in record text is neutralised.
 - Security: `GET /api/ai/status` returns the assistant's provider, model and key source only to people who may configure it, and `can_run_sql` is true only when the SQL tool can actually run for the person.
 - Security: tables made in the form builder that name a row type are real tables, so Secret columns in their rows are sealed, hidden columns stay hidden, and rows are reached only through their record. On start, rows still in a parent's JSON move into the row type's table, are sealed, and the table's old values leave Version history.
 - Security: the File `publish` right is checked on every save of a File, not only uploads.

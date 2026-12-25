@@ -23,8 +23,14 @@ class WorkflowTools {
     private final WorkflowEditorController editor;
     private final com.baobab.core.service.WorkflowService records;
 
+    private final com.baobab.server.ai.tools.AiRecords visible;
+    private final com.baobab.core.metadata.BResourceRegistry registry;
+
     WorkflowTools(BaobabWorkflows workflows, WorkflowCatalog catalog, WorkflowEditorController editor,
-            com.baobab.core.service.WorkflowService records) {
+            com.baobab.core.service.WorkflowService records, com.baobab.server.ai.tools.AiRecords visible,
+            com.baobab.core.metadata.BResourceRegistry registry) {
+        this.visible = visible;
+        this.registry = registry;
         this.workflows = workflows;
         this.catalog = catalog;
         this.editor = editor;
@@ -42,6 +48,7 @@ class WorkflowTools {
     @Tool(description = "Where one record is in its workflow and why: state, round, revision, who is still needed "
             + "(\"Credit Committee 1 of 2\"), how long it has waited, what the user may do now or why not, and its "
             + "journey step by step with each decision and reason. Use it for \"why is X stuck\" and \"what happened to X\".")
+    @com.baobab.core.ai.BaobabAiReadsRecords("Read where a record is in its workflow")
     public Map<String, Object> workflowRecord(@ToolParam(description = "Document type") String documentType,
             @ToolParam(description = "Record name") String name) {
         Map<String, Object> answer = new LinkedHashMap<>();
@@ -62,19 +69,25 @@ class WorkflowTools {
     @Tool(description = "Records waiting for the user's decision, oldest first, with how many there are in all, and the "
             + "user's five most recent decisions. Each record has a summary of up to three of its list columns, such as "
             + "the amount. Optionally only one document type, one step, or records whose title or name contains a text.")
+    @com.baobab.core.ai.BaobabAiReadsRecords("Read your approvals")
     public Map<String, Object> myApprovals(@ToolParam(description = "Document type, or empty for all", required = false) String documentType,
             @ToolParam(description = "Step name, such as Credit Committee, or empty", required = false) String step,
             @ToolParam(description = "Text the title or name contains, or empty", required = false) String search) {
-        List<BaobabWorkflows.Task> tasks = workflows.pending(new BaobabWorkflows.Pending(blank(documentType), false, 50, 0, blank(step), blank(search)));
+        List<BaobabWorkflows.Task> tasks = workflows.pending(new BaobabWorkflows.Pending(blank(documentType), false, 50, 0, blank(step), blank(search)))
+                .stream().map(t -> new BaobabWorkflows.Task(t.documentType(), t.name(), title(t.documentType(), t.name(), t.title()), t.state(), t.round(),
+                        t.entered(), t.due(), t.overdue(), t.step(), t.approve(), summary(t.documentType(), t.summary()))).toList();
         BaobabWorkflows.Count count = workflows.pendingCount();
+        List<BaobabWorkflows.Done> decided = workflows.decided(5, 0).stream().map(d -> new BaobabWorkflows.Done(d.documentType(), d.name(),
+                title(d.documentType(), d.name(), d.title()), d.state(), d.action(), d.decision(), d.reason(), d.at())).toList();
         // "more": there are more than were counted, so say "at least".
-        return Map.of("count", count.count(), "more", count.more(), "first", tasks, "recently_decided", workflows.decided(5, 0));
+        return Map.of("count", count.count(), "more", count.more(), "first", tasks, "recently_decided", decided);
     }
 
     @Tool(description = "For people who manage workflows: open requests of the document types they manage, oldest "
             + "first, to find work that is stuck. problem: all, held (put on hold), overdue (past its due time), "
             + "with_maker (returned for changes), no_approver (nobody now in its groups can still get it through). Each "
             + "says where it is, who it waits for and since when. Empty when the user manages no workflows.")
+    @com.baobab.core.ai.BaobabAiReadsRecords("Read open workflow requests")
     public List<BaobabWorkflows.Request> workflowRequests(@ToolParam(description = "all, held, overdue, with_maker or no_approver") String problem,
             @ToolParam(description = "Document type, or empty for all", required = false) String documentType) {
         BaobabWorkflows.Problem which;
@@ -83,7 +96,35 @@ class WorkflowTools {
         } catch (IllegalArgumentException wrong) {
             which = BaobabWorkflows.Problem.ALL;
         }
-        return workflows.requests(new BaobabWorkflows.Requests(blank(documentType), which, 50, 0));
+        return workflows.requests(new BaobabWorkflows.Requests(blank(documentType), which, 50, 0)).stream()
+                .map(r -> new BaobabWorkflows.Request(r.documentType(), r.name(), title(r.documentType(), r.name(), r.title()), r.state(), r.kind(),
+                        r.maker(), r.entered(), r.due(), r.overdue(), r.held(), r.waitingFor(), r.noApprover())).toList();
+    }
+
+    // AI Settings can hide fields from the assistant. Workflow rows show a title and a few list columns, so a hidden
+    // field must not come back through them: its summary entry is dropped, and the title falls back to the record's name
+    // when the field it may come from is hidden.
+    private Map<String, Object> summary(String documentType, Map<String, Object> summary) {
+        java.util.Set<String> hidden = visible.hidden(documentType);
+        if (hidden.isEmpty() || summary == null) return summary;
+        java.util.Set<String> labels = new java.util.HashSet<>();
+        registry.find(documentType).ifPresent(definition -> definition.fields().stream().filter(f -> hidden.contains(f.fieldname()))
+                .forEach(f -> { labels.add(f.fieldname()); if (f.label() != null) labels.add(f.label()); }));
+        Map<String, Object> kept = new LinkedHashMap<>(summary);
+        kept.keySet().removeIf(labels::contains);
+        return kept;
+    }
+
+    private String title(String documentType, String name, String title) {
+        java.util.Set<String> hidden = visible.hidden(documentType);
+        if (hidden.isEmpty()) return title;
+        boolean titleMayBeHidden = registry.find(documentType).map(definition -> {
+            String autoname = definition.autoname() == null ? "" : definition.autoname().trim();
+            if (autoname.startsWith("field:") && hidden.contains(autoname.substring(6).trim())) return true;
+            return definition.fields().stream().anyMatch(f -> hidden.contains(f.fieldname()) && f.fieldtype() != null
+                    && (f.fieldtype().toValue().equals("data") || f.fieldtype().toValue().equals("text")));
+        }).orElse(false);
+        return titleMayBeHidden ? name : title;
     }
 
     private static String blank(String text) {
@@ -94,12 +135,17 @@ class WorkflowTools {
             + "corrections. Only actions workflowRecord lists for the user work (its actions, or its manage list: Hold, "
             + "Release, Reassign); give a reason when the action needs one, and for Reassign the person's email. A "
             + "delegate's decision counts for the person they stand in for. The user confirms first, and the decision is "
-            + "recorded as theirs.", requiresConfirmation = true)
+            + "recorded as theirs. Pass the step workflowRecord returned: if the request moved on, was returned or was "
+            + "resubmitted since, the action is refused and the user must look again.", requiresConfirmation = true)
     public BaobabWorkflows.Result workflowAct(@ToolParam(description = "Document type") String documentType,
             @ToolParam(description = "Record name") String name, @ToolParam(description = "Action name") String action,
+            @ToolParam(description = "The step value workflowRecord returned for this record") String step,
             @ToolParam(description = "Reason, when the action needs one", required = false) String reason,
             @ToolParam(description = "For Reassign: the email of the person who may decide it", required = false) String to) {
-        return workflows.act(documentType, name, action, new BaobabWorkflows.Act(reason, null, null, to));
+        // The decision is tied to the step the user was shown, so a card left open cannot approve a later revision.
+        if (step == null || step.isBlank())
+            throw new com.baobab.core.exception.BaobabValidationException("Call workflowRecord first and pass its step, so the decision applies to what the user saw.");
+        return workflows.act(documentType, name, action, new BaobabWorkflows.Act(reason, step.trim(), null, to));
     }
 
     @Tool(description = "What a new workflow may use, before drafting one: the documents the user may set workflows up "

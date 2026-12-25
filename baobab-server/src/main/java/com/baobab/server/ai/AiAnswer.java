@@ -241,7 +241,9 @@ final class AiAnswer implements ToolCallingManager {
     private String answer(AiToolbox.Request request) {
         BaobabAiApproval approval = request.approval();
         if (approval.kind() == BaobabAiApproval.Kind.NONE) return "not_needed";
-        return approval.kind() == BaobabAiApproval.Kind.READ && chats.allowedReads(now.conversation()).contains(approval.documentType())
+        // A read across document types, such as My approvals, has no type to allow for the chat, so it asks each time.
+        return approval.kind() == BaobabAiApproval.Kind.READ && approval.documentType() != null
+                && chats.allowedReads(now.conversation()).contains(approval.documentType())
                 ? "allowed_for_chat" : null;
     }
 
