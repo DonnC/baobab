@@ -43,7 +43,15 @@ describe('assistant markdown', () => {
     const html = renderAssistantMarkdown('<img src=x onerror=alert(1)> [click](javascript:alert(1)) [docs](https://example.com)');
     expect(html).not.toContain('<img');
     expect(html).not.toContain('href="javascript');
-    expect(html).toContain('href="https://example.com"');
+    expect(html).not.toContain('href="https://example.com"');
+    expect(html).toContain('docs (https://example.com)');
+  });
+
+  it('links only to Desk itself', () => {
+    expect(renderAssistantMarkdown('[Task](/desk/documents/Task/T-1)')).toContain('href="/desk/documents/Task/T-1"');
+    expect(renderAssistantMarkdown('[x](/\\collector.invalid/x)')).not.toContain('<a ');
+    expect(renderAssistantMarkdown('[x](//collector.invalid/x)')).not.toContain('<a ');
+    expect(renderAssistantMarkdown('[x](' + location.origin + '/desk)')).toContain('<a ');
   });
 });
 

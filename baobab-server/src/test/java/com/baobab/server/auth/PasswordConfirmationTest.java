@@ -26,7 +26,7 @@ class PasswordConfirmationTest {
     void theRightPasswordPassesAndAWrongOneIsRefusedAndCounted() {
         var gateway = mock(BaobabAuthenticationGateway.class);
         var limits = mock(LoginRateLimiter.class);
-        when(limits.account("default", "admin@example.org")).thenReturn(new LoginRateLimiter.Decision(true, 0));
+        when(limits.passwordCheck("default", "admin@example.org")).thenReturn(new LoginRateLimiter.Decision(true, 0));
         when(gateway.authenticate(argThat((BaobabAuthenticationRequest r) -> r != null && "right".equals(r.password())))).thenReturn(admin);
         when(gateway.authenticate(argThat((BaobabAuthenticationRequest r) -> r != null && "wrong".equals(r.password()))))
                 .thenThrow(new BadCredentialsException("no"));
@@ -35,14 +35,14 @@ class PasswordConfirmationTest {
         assertThatThrownBy(() -> confirmation.confirm(signedIn, "wrong")).isInstanceOf(BaobabPermissionDeniedException.class)
                 .hasMessage("That password is not right.");
         assertThatThrownBy(() -> confirmation.confirm(null, "right")).isInstanceOf(BaobabPermissionDeniedException.class);
-        verify(limits, times(2)).account("default", "admin@example.org");
+        verify(limits, times(2)).passwordCheck("default", "admin@example.org");
     }
 
     @Test
     void tooManyTriesStopBeforeThePasswordIsChecked() {
         var gateway = mock(BaobabAuthenticationGateway.class);
         var limits = mock(LoginRateLimiter.class);
-        when(limits.account(any(), any())).thenReturn(new LoginRateLimiter.Decision(false, 30));
+        when(limits.passwordCheck(any(), any())).thenReturn(new LoginRateLimiter.Decision(false, 30));
         assertThatThrownBy(() -> new PasswordConfirmation(gateway, limits).confirm(signedIn, "right"))
                 .isInstanceOf(TooManyAttemptsException.class);
         verify(gateway, never()).authenticate(any());

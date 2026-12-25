@@ -76,7 +76,11 @@ public class BaobabExtractedSchemaMapper {
         return switch (normalizedKey(field.fieldtype())) {
             case "data", "attach", "signature", "url", "color" -> BFieldType.DATA;
             case "password", "secret" -> BFieldType.SECRET;
-            case "text", "html", "text editor", "texteditor", "json table", "jsontable", "code" -> BFieldType.TEXT;
+            // A table that names a row type is a real table, however the form builder labels it, so its rows get
+            // Secret sealing, hidden fields and row access like any shipped table. Inline rows with no row type stay text.
+            case "table", "json table", "jsontable" -> field.options() != null && !field.options().isBlank()
+                    ? BFieldType.TABLE : BFieldType.TEXT;
+            case "text", "html", "text editor", "texteditor", "code" -> BFieldType.TEXT;
             case "select" -> BFieldType.SELECT;
             case "multiselect", "multi select" -> BFieldType.MULTISELECT;
             case "int" -> BFieldType.INT;

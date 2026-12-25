@@ -22,7 +22,7 @@ public class PasswordConfirmation {
     public void confirm(Authentication authentication, String password) {
         if (authentication == null || !(authentication.getPrincipal() instanceof BaobabAuthenticatedUser user))
             throw new BaobabPermissionDeniedException("Sign in again to do this.");
-        LoginRateLimiter.Decision decision = limits.account(user.tenantId(), user.username());
+        LoginRateLimiter.Decision decision = limits.passwordCheck(user.tenantId(), user.username());
         if (!decision.allowed()) throw new TooManyAttemptsException(decision.retryAfterSeconds());
         if (password == null || password.isEmpty()) throw new BaobabPermissionDeniedException("Enter your password to confirm.");
         BaobabAuthenticatedUser checked;

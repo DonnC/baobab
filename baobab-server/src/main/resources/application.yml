@@ -18,7 +18,7 @@ spring:
     mcp:
       server:
         # true offers the assistant's tools to other AI clients at /mcp, to callers who sign in.
-        enabled: false
+        enabled: ${BAOBAB_MCP_ENABLED:false}
         name: baobab
         # One request, one answer: each runs as whoever sent it, and any server of a cluster can take it.
         protocol: stateless
@@ -26,15 +26,15 @@ spring:
         tool-callback-converter: false
   session:
     # How long a session lasts without use. baobab.security.sessions.max-lifetime ends it however busy it is.
-    timeout: 15m
+    timeout: ${BAOBAB_SESSION_TIMEOUT:15m}
     jdbc:
       # Baobab creates the tables itself.
       initialize-schema: never
   servlet:
     multipart:
-      max-file-size: 20MB
+      max-file-size: ${BAOBAB_MAX_FILE_SIZE:20MB}
       # The whole request: the file and the fields sent with it.
-      max-request-size: 22MB
+      max-request-size: ${BAOBAB_MAX_UPLOAD_REQUEST_SIZE:22MB}
   mvc:
     apiversion:
       # Apps version their own endpoints with @GetMapping(version = "2"); a request without the header gets version 1.
@@ -52,7 +52,11 @@ spring:
     use-jackson2-defaults: true
 
 server:
-  port: 8080
+  port: ${BAOBAB_SERVER_PORT:8080}
+  servlet:
+    context-path: ${BAOBAB_CONTEXT_PATH:}
+  # native behind an HTTPS proxy; the proxy's address goes in server.tomcat.remoteip.internal-proxies.
+  forward-headers-strategy: ${BAOBAB_FORWARD_HEADERS:none}
   tomcat:
     # Reads the rest of a refused upload, so the sender gets "file too large" and not a dropped connection.
     max-swallow-size: 25MB
@@ -83,25 +87,26 @@ baobab:
     development-actor-auth-enabled: false
     # User identities are always seeded; this controls known demo machine credentials only.
     seed-demo-users: false
+    heavy-requests-per-minute: ${BAOBAB_HEAVY_REQUESTS_PER_MINUTE:30}
   logging:
-    root-path: ".baobab/logs"
+    root-path: ${BAOBAB_LOG_PATH:.baobab/logs}
   runtime:
-    mode: "live"
+    mode: ${BAOBAB_RUNTIME_MODE:live}
     allow-core-document-authoring: false
   request-logging:
     enabled: true
     slow-request-threshold-ms: 1000
   bootstrap:
     schema-sync-enabled: true
-    apps-directory: "baobab-apps"
+    apps-directory: ${BAOBAB_APPS_PATH:baobab-apps}
     workspace: ".baobab/runtime-schema"
   files:
-    root-path: ".baobab/files"
-    public-base-url: ""
+    root-path: ${BAOBAB_FILES_PATH:.baobab/files}
+    public-base-url: ${BAOBAB_PUBLIC_URL:}
   exceptions:
-    retention-days: 14
+    retention-days: ${BAOBAB_EXCEPTION_RETENTION_DAYS:14}
   datasource:
-    url: "jdbc:h2:file:./baobabDb;MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE"
-    driverClassName: "org.h2.Driver"
-    username: "sa"
-    password: ""
+    url: ${BAOBAB_DB_URL:jdbc:h2:file:./baobabDb;MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE}
+    driverClassName: ${BAOBAB_DB_DRIVER:org.h2.Driver}
+    username: ${BAOBAB_DB_USER:sa}
+    password: ${BAOBAB_DB_PASSWORD:}

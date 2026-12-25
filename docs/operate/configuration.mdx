@@ -5,14 +5,47 @@ description: Configure the runtime and expose Desk, APIs and portals under one p
 
 Every setting below is a Spring property. In the [Docker image](/operate/docker#settings) each one is an environment variable: capitals, dots as underscores, no dashes, so `server.servlet.context-path` becomes `SERVER_SERVLET_CONTEXTPATH`. In a clone, pass them to the server in `baobab-server/src/main/resources/application-local.yml`. Restart the server after a change.
 
+## Environment variables
+
+The settings an operator usually changes have short environment variables, with the local default after the colon in `application.yml`, so a clone runs with nothing set:
+
+| Variable | Default | Setting |
+| --- | --- | --- |
+| `BAOBAB_DB_URL` | H2 file `./baobabDb` (local: `.baobab/local-db/baobab`) | `baobab.datasource.url` |
+| `BAOBAB_DB_USER` | `sa` | `baobab.datasource.username` |
+| `BAOBAB_DB_PASSWORD` | empty | `baobab.datasource.password` |
+| `BAOBAB_DB_DRIVER` | `org.h2.Driver` | `baobab.datasource.driverClassName` |
+| `BAOBAB_SERVER_PORT` | `8080` | `server.port` |
+| `BAOBAB_CONTEXT_PATH` | empty | `server.servlet.context-path` |
+| `BAOBAB_FORWARD_HEADERS` | `none` | `server.forward-headers-strategy` (`native` behind a proxy) |
+| `BAOBAB_FILES_PATH` | `.baobab/files` | `baobab.files.root-path` |
+| `BAOBAB_PUBLIC_URL` | empty | `baobab.files.public-base-url` |
+| `BAOBAB_LOG_PATH` | `.baobab/logs` | `baobab.logging.root-path` |
+| `BAOBAB_APPS_PATH` | `baobab-apps` | `baobab.bootstrap.apps-directory` |
+| `BAOBAB_RUNTIME_MODE` | `live` | `baobab.runtime.mode` |
+| `BAOBAB_MCP_ENABLED` | `false` | `spring.ai.mcp.server.enabled` |
+| `BAOBAB_SESSION_TIMEOUT` | `15m` | `spring.session.timeout` |
+| `BAOBAB_MAX_FILE_SIZE` | `20MB` | `spring.servlet.multipart.max-file-size` |
+| `BAOBAB_MAX_UPLOAD_REQUEST_SIZE` | `22MB` | `spring.servlet.multipart.max-request-size` |
+| `BAOBAB_HEAVY_REQUESTS_PER_MINUTE` | `30` | `baobab.security.heavy-requests-per-minute` |
+| `BAOBAB_EXCEPTION_RETENTION_DAYS` | `14` | `baobab.exceptions.retention-days` |
+| `BAOBAB_SITE_URL` | `http://127.0.0.1:4200` (local profile only) | `baobab.notifications.site-url` |
+
+Every other setting is still an environment variable by Spring's rule below.
+
+`baobab.security.heavy-requests-per-minute` limits each person, on each server, on requests that cost far more than a read: assistant answers and approvals, MCP calls, and import uploads, checks, starts and resumes. Over the limit they get 429 with `Retry-After`. Limit ordinary traffic per address at the HTTPS proxy, for example with Nginx `limit_req`.
+
 ## Runtime configuration
 
 ```properties
 server.address=127.0.0.1
 server.port=8081
 server.servlet.context-path=/baobab
-server.forward-headers-strategy=framework
+server.forward-headers-strategy=native
+server.tomcat.remoteip.internal-proxies=127\\.0\\.0\\.1
 ```
+
+Behind a proxy that ends HTTPS, `native` lets Baobab see HTTPS and the caller's address, and it reads `X-Forwarded-For` only from the proxy addresses in `internal-proxies` (a regular expression; list your proxy's address). A caller can never choose the address the sign-in limit counts. The `framework` strategy trusts the header from anyone, so the server refuses to start with it.
 
 ### Upload size
 
