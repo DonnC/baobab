@@ -23,7 +23,7 @@ public final class DocumentCopy {
      * Table rows are copied by the same rules of their own document.
      */
     public static Map<String, Object> values(BResourceRegistry registry, BaobabDocument record) {
-        return values(registry, registry.getRequired(record.getResourceType()), record::fieldValue);
+        return values(registry, registry.getRequired(record.getResourceType()), (Function<String, Object>) record::fieldValue);
     }
 
     private static Map<String, Object> values(BResourceRegistry registry, BResourceDefinition definition, Function<String, Object> source) {
@@ -46,7 +46,7 @@ public final class DocumentCopy {
     private static Object rows(BResourceRegistry registry, BFieldDefinition field, List<?> rows) {
         BResourceDefinition child = field.options() == null || field.options().isBlank() ? null : registry.getRequired(field.options());
         return child == null ? rows : rows.stream().filter(Objects::nonNull)
-                .map(row -> values(registry, child, row instanceof BaobabDocument document ? document::fieldValue : ((Map<?, ?>) row)::get))
+                .map(row -> values(registry, child, row instanceof BaobabDocument document ? (Function<String, Object>) document::fieldValue : (Function<String, Object>) ((Map<?, ?>) row)::get))
                 .toList();
     }
 }
