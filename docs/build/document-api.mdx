@@ -211,7 +211,7 @@ GET /api/document/Task?filters=[["due_date","<","2026-12-31"],["priority","in",[
 | --- | --- |
 | `filters` | JSON list of `[field, operator, value]`, all of which must match |
 | any other field name | Equality filter on that field |
-| `search` | Text to find, ignoring case. Looks in the record's name (which already holds a naming field's value), name fields kept as JSON (a Data field labelled Display Name, Full Name, Name or Title) and title-like or listed Data and Text fields, four in all, and matches listed dropdowns by their option wording. Several words each match on their own, in any of those fields. Other fields stored as JSON are not searched unless named in `search_in`. On PostgreSQL each searched column has a trigram index, so these searches stay fast on large tables |
+| `search` | Text to find, ignoring case. Looks in the record's name, the field it is named after (edited later, it no longer matches the name), name fields kept as JSON (a Data field labelled Display Name, Full Name, Name or Title) and title-like or listed Data and Text fields, four in all, and matches listed dropdowns by their option wording. Several words each match on their own, in any of those fields. Other fields stored as JSON are not searched unless named in `search_in`. On PostgreSQL each searched column has a trigram index, so these searches stay fast on large tables |
 | `search_in` | The fields to search instead, comma-separated, up to 8 |
 | `count` | `false` leaves out the total. On a large table, counting takes as long as the search |
 | `order_by`, `order` | Sort by one field, `asc` (default) or `desc`; ties and the default are the most recently changed first |

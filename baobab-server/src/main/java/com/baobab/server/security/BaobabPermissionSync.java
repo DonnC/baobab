@@ -1,7 +1,6 @@
 package com.baobab.server.security;
 
 import com.baobab.core.security.BaobabPermissionCache;
-import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -12,16 +11,14 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Carries permission changes between servers that share a database. A change bumps one counter
- * row after it commits; every server reads the counter every few seconds and clears its
- * permission cache when it moved, so a disabled user or removed grant stops working everywhere
- * within {@code baobab.security.permission-sync-seconds} (default 2; 0 turns syncing off).
+ * row after it commits. Before this server serves a cached permission, it reads the counter if it
+ * has not done so in the last {@code baobab.security.permission-sync-seconds} (default 5; 0 turns
+ * syncing off) and clears its cache when it moved. So a disabled user or removed grant stops
+ * working everywhere within that time, and an idle server sends the database nothing.
  */
 @Component
 public class BaobabPermissionSync {
@@ -30,34 +27,32 @@ public class BaobabPermissionSync {
 
     private final JdbcTemplate jdbc;
     private final BaobabPermissionCache cache;
-    private final long intervalMillis;
+    private final long intervalNanos;
     private final AtomicLong seen = new AtomicLong(-1);
-    private ScheduledExecutorService poller;
+    private volatile long checkedAt;
+    private volatile boolean ready;
 
     public BaobabPermissionSync(JdbcTemplate jdbc, BaobabPermissionCache cache,
                                 @Value("${baobab.security.permission-sync-seconds:5}") double intervalSeconds) {
         this.jdbc = jdbc;
         this.cache = cache;
-        this.intervalMillis = Math.round(Math.max(0, intervalSeconds) * 1000);
+        this.intervalNanos = Math.round(Math.max(0, intervalSeconds) * 1_000_000_000L);
     }
 
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
-        if (intervalMillis == 0 || poller != null) {
+        if (intervalNanos == 0 || ready) {
             return;
         }
         prepare();
-        poller = Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "baobab-permission-sync");
-            thread.setDaemon(true);
-            return thread;
-        });
-        poller.scheduleWithFixedDelay(this::pollSafely, intervalMillis, intervalMillis, TimeUnit.MILLISECONDS);
+        ready = true;
+        checkSafely();
+        cache.beforeRead(this::checkIfDue);
     }
 
     @EventListener
     public void permissionsChanged(BaobabPermissionCache.PermissionsChanged ignored) {
-        if (intervalMillis == 0) {
+        if (intervalNanos == 0) {
             return;
         }
         try {
@@ -66,6 +61,18 @@ public class BaobabPermissionSync {
         } catch (DataAccessException failure) {
             // Other servers still catch up when their cache entries expire.
             log.warn("Could not announce a permission change to other servers: {}", failure.getMessage());
+        }
+    }
+
+    /** Reads the counter when the last read is older than the interval: one primary-key read at most that often. */
+    void checkIfDue() {
+        if (!ready || System.nanoTime() - checkedAt < intervalNanos) {
+            return;
+        }
+        synchronized (this) {
+            if (System.nanoTime() - checkedAt >= intervalNanos) {
+                checkSafely();
+            }
         }
     }
 
@@ -88,18 +95,14 @@ public class BaobabPermissionSync {
         }
     }
 
-    private void pollSafely() {
+    private void checkSafely() {
         try {
             poll();
+            checkedAt = System.nanoTime();
         } catch (RuntimeException failure) {
+            // Not marked as checked, so the next read tries again; a failed read clears the cache to stay safe.
+            cache.clearLocal();
             log.warn("Could not check for permission changes from other servers: {}", failure.getMessage());
-        }
-    }
-
-    @PreDestroy
-    public void stop() {
-        if (poller != null) {
-            poller.shutdownNow();
         }
     }
 }

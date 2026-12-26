@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -142,6 +143,16 @@ class BaobabUniqueFieldIntegrationTest {
             jdbc.execute("CREATE UNIQUE INDEX fuq_badgecard_badge_code ON " + table(TABLE) + " (tenant_id, badge_code)");
         }
         assertThat(schema.differences("BadgeCard")).isEmpty();
+    }
+
+    @Test
+    void noTwoIndexesCoverTheSameColumns() {
+        var migrations = new com.baobab.core.generator.BaobabMigrationService(jdbc.getDataSource());
+        for (String name : List.of("User", "WorkflowStepPool")) {
+            var columns = migrations.getIndexColumns(table("tab" + name).replace("\"", "")).values().stream()
+                    .map(com.baobab.core.generator.BaobabMigrationService.IndexColumns::columns).toList();
+            assertThat(columns).as(name).isNotEmpty().doesNotHaveDuplicates();
+        }
     }
 
     private String table(String name) {

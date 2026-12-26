@@ -33,6 +33,22 @@ class BaobabPermissionSyncTest {
         assertThat(second.permissionsLoaded()).as("nothing changed since").isEqualTo(2);
     }
 
+    @Test
+    void aReadChecksForChangesOnlyOnceTheIntervalHasPassed() throws Exception {
+        Server first = new Server(0.2);
+        Server second = new Server(0.2);
+        first.sync.start();
+        second.sync.start();
+        assertThat(second.permissionsLoaded()).isEqualTo(1);
+
+        first.cache.invalidateAll();
+        assertThat(second.permissionsLoaded()).as("within the interval the cache is used").isEqualTo(1);
+
+        Thread.sleep(250);
+        assertThat(second.permissionsLoaded()).as("the first read after the interval sees the change").isEqualTo(2);
+        assertThat(second.permissionsLoaded()).as("and nothing changed since").isEqualTo(2);
+    }
+
     private final class Server {
         private final AtomicInteger loads = new AtomicInteger();
         private BaobabPermissionSync sync;
@@ -40,7 +56,11 @@ class BaobabPermissionSyncTest {
                 event -> sync.permissionsChanged((BaobabPermissionCache.PermissionsChanged) event));
 
         Server() {
-            sync = new BaobabPermissionSync(sharedDatabase, cache, 2);
+            this(2);
+        }
+
+        Server(double syncSeconds) {
+            sync = new BaobabPermissionSync(sharedDatabase, cache, syncSeconds);
         }
 
         int permissionsLoaded() {

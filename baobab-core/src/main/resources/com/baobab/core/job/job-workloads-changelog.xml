@@ -14,4 +14,10 @@
     <createIndex tableName="baobab_job_workload_lane" indexName="idx_job_workload_turn"><column name="queue_name"/><column name="last_served"/></createIndex>
     <createIndex tableName="tabBackgroundJob" indexName="idx_job_workload_status"><column name="queue_name"/><column name="status"/></createIndex>
   </changeSet>
+  <!-- An idle server asks "is anything waiting?" often; this index holds only waiting and running jobs, so the answer
+       reads a page or two however long the job history grows. Built without blocking writes. -->
+  <changeSet id="20261226-job-waiting-index" author="baobab" dbms="postgresql" runInTransaction="false">
+    <preConditions onFail="MARK_RAN"><not><indexExists indexName="idx_job_waiting"/></not></preConditions>
+    <sql>CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_job_waiting ON "tabBackgroundJob" (queue_name) WHERE status IN ('Queued','Running')</sql>
+  </changeSet>
 </databaseChangeLog>

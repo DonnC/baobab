@@ -429,6 +429,47 @@ public class BaobabMigrationService {
         }
     }
 
+    /** One index's columns, in order and lower case, and whether it is unique. */
+    public record IndexColumns(List<String> columns, boolean unique) {}
+
+    /** Each plain index on the table by lower-case name; expression and partial indexes are left out. */
+    public java.util.Map<String, IndexColumns> getIndexColumns(String tableName) {
+        try (Connection connection = dataSource.getConnection()) {
+            DatabaseMetaData metaData = connection.getMetaData();
+            java.util.Map<String, java.util.TreeMap<Integer, String>> columns = new java.util.HashMap<>();
+            java.util.Map<String, Boolean> unique = new java.util.HashMap<>();
+            java.util.Set<String> expressions = new HashSet<>();
+            for (String candidate : List.of(tableName, tableName.toUpperCase(Locale.ROOT))) {
+                try (ResultSet resultSet = metaData.getIndexInfo(null, null, candidate, false, true)) {
+                    while (resultSet.next()) {
+                        String name = resultSet.getString("INDEX_NAME");
+                        if (name == null) continue;
+                        name = name.toLowerCase(Locale.ROOT);
+                        String column = resultSet.getString("COLUMN_NAME");
+                        String filter = null;
+                        try { filter = resultSet.getString("FILTER_CONDITION"); } catch (java.sql.SQLException none) { /* not reported */ }
+                        // A partial index covers only some rows, so it cannot stand in for a field index either.
+                        if (column == null || column.contains("(") || (filter != null && !filter.isBlank())) {
+                            expressions.add(name);
+                            continue;
+                        }
+                        columns.computeIfAbsent(name, key -> new java.util.TreeMap<>())
+                                .put(resultSet.getInt("ORDINAL_POSITION"), column.replace("\"", "").toLowerCase(Locale.ROOT));
+                        unique.put(name, !resultSet.getBoolean("NON_UNIQUE"));
+                    }
+                }
+                if (!columns.isEmpty() || !expressions.isEmpty()) break;
+            }
+            java.util.Map<String, IndexColumns> result = new java.util.HashMap<>();
+            columns.forEach((name, ordered) -> {
+                if (!expressions.contains(name)) result.put(name, new IndexColumns(List.copyOf(ordered.values()), unique.get(name)));
+            });
+            return result;
+        } catch (Exception exception) {
+            throw new BaobabPersistenceException("Failed to inspect indexes for " + tableName, exception);
+        }
+    }
+
     /**
      * Whether two records already share a non-empty value in {@code column}, within one tenant when
      * {@code tenantScoped}. A unique index cannot be created over such rows.

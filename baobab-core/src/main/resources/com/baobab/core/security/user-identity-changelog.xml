@@ -25,4 +25,13 @@
   <changeSet id="20261207-user-api-key-unique" author="baobab">
     <addUniqueConstraint tableName="tabUser" columnNames="tenant_id,client_id" constraintName="uq_user_tenant_api_key"/>
   </changeSet>
+  <!-- The User definition's field indexes (fuq_user_email, fuq_user_client_id) hold the same rule; two would double every write. -->
+  <changeSet id="20261226-user-duplicate-email-index" author="baobab">
+    <preConditions onFail="MARK_RAN"><indexExists tableName="tabUser" indexName="fuq_user_email"/></preConditions>
+    <dropUniqueConstraint tableName="tabUser" constraintName="uq_user_tenant_email"/>
+  </changeSet>
+  <changeSet id="20261226-user-duplicate-client-index" author="baobab">
+    <preConditions onFail="MARK_RAN"><indexExists tableName="tabUser" indexName="fuq_user_client_id"/></preConditions>
+    <dropUniqueConstraint tableName="tabUser" constraintName="uq_user_tenant_api_key"/>
+  </changeSet>
 </databaseChangeLog>
