@@ -57,4 +57,29 @@ public class OrganizationRecordScope implements BaobabRecordScope {
         List<FilterCriterion>[] array = groups.toArray(new List[0]);
         return List.of(FilterCriterion.anyOf(array));
     }
+
+    /**
+     * Whether the current person may put a record of {@code documentType} in {@code unit}, judged by the units they
+     * have before this save. Assignment needs this before its save: a new assignment changes its holder's own units,
+     * so a check after the save would let someone grant themselves any unit.
+     */
+    public boolean allowsUnit(String documentType, UUID unit) {
+        OrganizationSettingsCache.UnitField rule = settings.limitedTypes().get(documentType);
+        if (rule == null) return true;
+        TenantExecution user = TenantContext.current().orElse(null);
+        if (user == null || user.systemMode() || user.userId() == null) return true;
+        if (user.roles().contains(BaobabSecurityService.ROLE_SYSTEM_MANAGER) || user.roles().stream().anyMatch(settings.everyUnitRoles()::contains)) {
+            return true;
+        }
+        if (unit == null) return false;
+        Set<UUID> mine = people.unitsOf(user.userId());
+        if (mine.isEmpty()) return false;
+        if (!rule.includeBelow()) return mine.contains(unit);
+        return people.lineOf(unit).stream().anyMatch(mine::contains);
+    }
+
+    /** The field holding the unit on {@code documentType}, when its records are limited by unit. */
+    public java.util.Optional<String> limitedField(String documentType) {
+        return java.util.Optional.ofNullable(settings.limitedTypes().get(documentType)).map(OrganizationSettingsCache.UnitField::field);
+    }
 }

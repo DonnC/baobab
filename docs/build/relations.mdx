@@ -24,7 +24,9 @@ erDiagram
 { "fieldname": "sub_task_items", "fieldtype": "table", "options": "SubTaskItem", "storage": "jsonb" }
 ```
 
-Index a physical link field when you filter or join on it, as Task does for `project`.
+Index a physical link field when you filter or join on it, as Task does for `project`. An indexed link's index also
+carries the list order (newest first), so a list of records linked to some values, such as records of a few units,
+reads only the page it shows.
 
 ## Links store ids
 

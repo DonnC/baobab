@@ -142,6 +142,9 @@ class OrganizationTest {
         String ended = assign(second, theirs, null, false, false, today.minusDays(400).toString(), today.minusDays(300).toString());
         client.asAdmin().post("/api/organization/transfer", "{\"assignment\":\"" + ended + "\",\"unit\":\"" + mine + "\"}")
                 .andExpect(status().is4xxClientError());
+        client.asAdmin().post("/api/organization/transfer", "{\"assignment\":\"" + ended + "\",\"unit\":\"" + mine
+                        + "\",\"from\":\"" + today.minusDays(350) + "\"}")
+                .andExpect(status().is4xxClientError());
         client.asAdmin().get("/api/document/Assignment/" + ended).andExpect(jsonPath("$.to_date").value(today.minusDays(300).toString()));
 
         // Settings refuse a unit field that doesn't link to a unit.
@@ -164,6 +167,12 @@ class OrganizationTest {
             List<String> emails = JsonPath.read(seen, "$[*].email");
             assertThat(emails).contains(officerEmail, "first-" + tag + "@example.org").doesNotContain("other-" + tag + "@example.org");
             client.as(officerEmail).get("/api/organization/superior?person=other-" + tag + "@example.org").andExpect(status().isNotFound());
+            // They can't widen their own reach: an assignment of themselves to another unit is refused before it saves.
+            client.as(officerEmail).post("/api/document/Assignment", "{\"person\":\"" + officer + "\",\"unit\":\"" + theirs
+                    + "\",\"is_primary\":false,\"from_date\":\"" + today + "\"}").andExpect(status().isForbidden());
+            String after = client.as(officerEmail).get("/api/organization/people?unit=" + region + "&below=true")
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(JsonPath.<List<String>>read(after, "$[*].email")).doesNotContain("other-" + tag + "@example.org");
             // The admin (System Manager) still sees every unit.
             String all = client.asAdmin().get("/api/organization/people?unit=" + region + "&below=true").andReturn().getResponse().getContentAsString();
             assertThat(JsonPath.<List<String>>read(all, "$[*].email")).contains("other-" + tag + "@example.org");

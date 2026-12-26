@@ -350,7 +350,7 @@ public class BaobabGeneratorService {
     static final String BASE_INDEX_PREFIX = "bidx_";
 
     /** The version of the rules in {@link #planBaseIndexes}; part of the sync inputs, so a change reaches every table. */
-    static final int INDEX_RULES = 8;
+    static final int INDEX_RULES = 9;
 
     /**
      * The indexes every list and table-row read needs: {@code (parent_id, parentfield, idx)} on table rows, so a
@@ -477,12 +477,17 @@ public class BaobabGeneratorService {
             }
             FieldModel column = mapField(definition, field);
             String columnName = column.getDbColumnName().toLowerCase(Locale.ROOT);
-            String indexName = fieldIndexName(definition.resourceName(), columnName, field.unique());
+            // An indexed Link also serves "records of these units, newest first" (record scopes, filtered lists) from
+            // the index alone, so it carries the list order; its own name lets existing tables move to it.
+            boolean recent = field.fieldtype() == BFieldType.LINK && !field.unique();
+            String indexName = fieldIndexName(definition.resourceName(), recent ? columnName + "_r" : columnName, field.unique());
             boolean text = "text".equals(BaobabMigrationService.typeFamily(column.getSqlType()));
+            List<String> columns = new ArrayList<>(definition.tenantScoped() ? List.of("tenant_id", columnName) : List.of(columnName));
+            if (recent) columns.addAll(List.of("modified_at", "created_at"));
             wanted.put(indexName, IndexModel.builder()
                     .indexName(indexName)
                     .column(columnName)
-                    .columns(definition.tenantScoped() ? List.of("tenant_id", columnName) : List.of(columnName))
+                    .columns(columns)
                     .unique(field.unique())
                     .clearBlanks(field.unique() && text)
                     .build());

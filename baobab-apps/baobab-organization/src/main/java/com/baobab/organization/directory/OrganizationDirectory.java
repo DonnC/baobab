@@ -82,12 +82,13 @@ public class OrganizationDirectory {
         return found;
     }
 
-    /** Whether any of the person's assignments passes {@code within}, such as a caller's record scope. */
+    /** Whether any of the person's current assignments passes {@code within}, such as a caller's record scope. */
     public boolean anyAssignmentWithin(String email, List<FilterCriterion> within) {
         if (within.isEmpty()) return true;
         Optional<UUID> person = userId(email);
         if (person.isEmpty()) return false;
         List<FilterCriterion> filters = new ArrayList<>(within);
+        filters.addAll(currentOn(today()));
         filters.add(new FilterCriterion("person", SqlFilterOperator.EQ, person.get()));
         return !system(() -> assignments.getList(ASSIGNMENT, filters, 1, 0)).isEmpty();
     }
@@ -197,8 +198,8 @@ public class OrganizationDirectory {
         Assignment old = assignments.getDocument(ASSIGNMENT, assignmentName)
                 .orElseThrow(() -> new BaobabNotFoundException("Assignment", assignmentName));
         LocalDate start = from == null ? today() : from;
-        if (old.getToDate() != null && !old.getToDate().isAfter(start)) {
-            throw new BaobabValidationException("This assignment ends on " + old.getToDate() + ", before the transfer would start. "
+        if (old.getToDate() != null && (!old.getToDate().isAfter(today()) || !old.getToDate().isAfter(start))) {
+            throw new BaobabValidationException("This assignment ends on " + old.getToDate() + ". "
                     + "Ended assignments stay as they are; create a new assignment instead.");
         }
         if (old.getFromDate() != null && !start.isAfter(old.getFromDate())) {
@@ -206,6 +207,16 @@ public class OrganizationDirectory {
         }
         UUID unit = BaobabUuidUtils.toUuid(requireUnit(toUnit).getId());
         if (unit.equals(old.getUnit())) throw new BaobabValidationException("The person is already in that unit.");
+        // Every rule this transfer touches, taken up front in one order, so two crossed transfers wait instead of
+        // each holding one and waiting for the other.
+        java.util.TreeSet<String> keys = new java.util.TreeSet<>();
+        if (Boolean.TRUE.equals(old.getIsPrimary())) keys.add("organization-primary:" + old.getPerson());
+        if (old.getResponsibility() != null) {
+            keys.add("organization-holder:" + old.getUnit() + ":" + old.getResponsibility());
+            keys.add("organization-holder:" + unit + ":" + old.getResponsibility());
+        }
+        keys.forEach(key -> Baobab.db().lockUntilCommit(key));
+        LocalDate plannedEnd = old.getToDate();
         old.setToDate(start);
         assignments.save(old);
         Assignment next = new Assignment();
@@ -216,6 +227,7 @@ public class OrganizationDirectory {
         next.setIsActing(old.getIsActing());
         next.setReportsTo(old.getReportsTo());
         next.setFromDate(start);
+        next.setToDate(plannedEnd);
         return assignments.save(next);
     }
 

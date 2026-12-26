@@ -32,10 +32,13 @@ import java.util.List;
 public class AssignmentRules {
     private final AssignmentService assignments;
     private final ResponsibilityService responsibilities;
+    private final com.baobab.organization.access.OrganizationRecordScope scope;
 
-    public AssignmentRules(AssignmentService assignments, ResponsibilityService responsibilities) {
+    public AssignmentRules(AssignmentService assignments, ResponsibilityService responsibilities,
+                           com.baobab.organization.access.OrganizationRecordScope scope) {
         this.assignments = assignments;
         this.responsibilities = responsibilities;
+        this.scope = scope;
     }
 
     @BaobabHook(resource = "Assignment", event = HookEvent.BEFORE_SAVE)
@@ -49,6 +52,16 @@ public class AssignmentRules {
         if (assignment.getReportsTo() != null && assignment.getReportsTo().equals(assignment.getPerson())) {
             throw new BaobabValidationException("A person can't report to themselves.");
         }
+        // Records by unit on Assignment: the unit must be one the saver may work with before this save, since the
+        // new assignment would otherwise widen their own reach and pass the framework's check after the save.
+        if (!context.systemMode() && scope.limitedField(OrganizationDirectory.ASSIGNMENT).isPresent()
+                && (context.oldDocument() == null || context.hasChanged("unit") || context.hasChanged("person"))
+                && !scope.allowsUnit(OrganizationDirectory.ASSIGNMENT, assignment.getUnit())) {
+            throw new com.baobab.core.exception.BaobabPermissionDeniedException("You can only assign people to units you work with.");
+        }
+        // Ending an assignment sooner, and nothing else, can never create an overlap, so it skips the checks; that
+        // also lets someone end one of two holders that were saved before these rules.
+        if (onlyEndsSooner(assignment, context)) return;
         boolean timing = context.oldDocument() == null || context.hasChanged("from_date") || context.hasChanged("to_date");
         if (assignment.getIsPrimary() && (timing || context.hasChanged("is_primary") || context.hasChanged("person"))) {
             Baobab.db().lockUntilCommit("organization-primary:" + assignment.getPerson());
@@ -81,6 +94,15 @@ public class AssignmentRules {
                 }
             }
         }
+    }
+
+    private static boolean onlyEndsSooner(Assignment assignment, HookContext context) {
+        Assignment old = context.oldDoc(Assignment.class);
+        if (old == null || assignment.getToDate() == null) return false;
+        for (String field : List.of("person", "unit", "responsibility", "is_primary", "is_acting", "from_date")) {
+            if (context.hasChanged(field)) return false;
+        }
+        return old.getToDate() == null || assignment.getToDate().isBefore(old.getToDate());
     }
 
     /** Other assignments whose dates overlap this one's. */

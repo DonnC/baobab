@@ -80,6 +80,17 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
                 BaobabErrors.INVALID);
     }
 
+    /**
+     * Two saves waited for each other (a deadlock) or a lock could not be had: nothing was saved, and trying again
+     * normally works. A conflict, not a server fault.
+     */
+    @ExceptionHandler(org.springframework.dao.PessimisticLockingFailureException.class)
+    public ResponseEntity<ProblemDetail> handleLockConflict(org.springframework.dao.PessimisticLockingFailureException exception,
+            WebRequest request, HttpServletRequest servletRequest) {
+        return handleBaobabException(new com.baobab.core.exception.BaobabConflictException(
+                "Someone else was saving related records at the same moment, so nothing was saved. Try again."), request, servletRequest);
+    }
+
     @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
     public ResponseEntity<ProblemDetail> handleDataIntegrity(
             org.springframework.dao.DataIntegrityViolationException exception,
