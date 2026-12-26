@@ -54,6 +54,9 @@ class UnseenRowValuesIntegrationTest {
                         // Whole rows titled HIDDEN are not shown, and nobody sees notes.
                         rows.removeIf(row -> row instanceof Map<?, ?> cells && String.valueOf(cells.get("title")).startsWith("HIDDEN"));
                         rows.forEach(row -> { if (row instanceof Map<?, ?> cells) ((Map<String, Object>) cells).remove("notes"); });
+                        // Rows titled MASKED show their status masked rather than left out.
+                        rows.forEach(row -> { if (row instanceof Map<?, ?> cells && String.valueOf(cells.get("title")).startsWith("MASKED"))
+                            ((Map<String, Object>) cells).put("status", "***"); });
                     }
                 }
             };
@@ -123,6 +126,18 @@ class UnseenRowValuesIntegrationTest {
         // One id twice is refused.
         send(put("/api/document/Task/" + name), com.baobab.core.utils.BaobabJsonUtils.toJson(Map.of("sub_task_items", List.of(
                 Map.of("id", "dup", "title", "A", "status", "Todo"), Map.of("id", "dup", "title", "B", "status", "Todo")))), 400);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aRowWithAMaskedValueCannotBeRemovedBySomeoneWhoSeesItMasked() throws Exception {
+        HideRowNotes.seeding = true;
+        String name = JsonPath.read(send(post("/api/document/Task"), "{\"subject\":\"Masked\",\"sub_task_items\":["
+                + "{\"title\":\"MASKED row\",\"status\":\"Done\"},{\"title\":\"Plain\",\"status\":\"Todo\"}]}", 201), "$.name");
+        HideRowNotes.seeding = false;
+        send(put("/api/document/Task/" + name), "{\"sub_task_items\":[{\"title\":\"Plain\",\"status\":\"Todo\"}]}", 400);
+        send(put("/api/document/Task/" + name), "{\"sub_task_items\":null}", 400);
+        assertThat((List<Map<String, Object>>) stored(name).get("sub_task_items")).extracting(row -> row.get("status")).contains("Done");
     }
 
     private String send(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request, String body, int expected) throws Exception {

@@ -276,8 +276,16 @@ public class AuthorizedDocumentWriter {
         shownRows.forEach((id, shown) -> {
             if (ids.contains(id)) return;
             Map<String, Object> before = befores.getOrDefault(id, Map.of());
-            boolean unseen = before.entrySet().stream().anyMatch(cell -> !shown.containsKey(cell.getKey())
-                    && !"id".equals(cell.getKey()) && !"name".equals(cell.getKey()) && hasValue(cell.getValue()));
+            // Unseen: a cell left out of what they were shown, or shown masked (other than the Secret "set" mark: a set
+            // Secret is known to be there, so its row can be removed like a record holding one can be deleted).
+            boolean unseen = before.entrySet().stream().anyMatch(cell -> {
+                String key = cell.getKey();
+                if ("id".equals(key) || "name".equals(key) || !hasValue(cell.getValue())) return false;
+                if (!shown.containsKey(key)) return true;
+                Object visible = shown.get(key);
+                boolean secretMark = visible instanceof Map<?, ?> mask && mask.containsKey("isSet");
+                return !secretMark && !java.util.Objects.equals(visible, cell.getValue());
+            });
             if (unseen) throw new BaobabValidationException("A row of " + rowType + " holds values you cannot see, so you cannot remove "
                     + "or replace it. Send each row back with its id, or ask someone who can see the whole row.");
         });
@@ -285,7 +293,8 @@ public class AuthorizedDocumentWriter {
     }
 
     private static boolean hasValue(Object value) {
-        if (value == null) return false;
+        if (value == null || Boolean.FALSE.equals(value)) return false;
+        if (value instanceof Number number) return number.doubleValue() != 0;
         if (value instanceof String text) return !text.isBlank();
         if (value instanceof java.util.Collection<?> list) return !list.isEmpty();
         if (value instanceof Map<?, ?> map) return !map.isEmpty();

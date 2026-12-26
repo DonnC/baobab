@@ -96,6 +96,9 @@ public class BaobabDocumentAuthoringService {
             throw new BaobabValidationException("A child table cannot be a single document.");
         }
         requireNoTableInTableRows(documentType, definition);
+        if (!definition.coreDocument() && (definition.module() == null || definition.module().isBlank())) {
+            throw new BaobabValidationException("Choose the app " + documentType + " belongs to.");
+        }
         return record;
     }
 
@@ -321,6 +324,12 @@ public class BaobabDocumentAuthoringService {
         for (BFieldDefinition field : definition.fields()) {
             if (field.fieldtype() != BFieldType.TABLE || field.options() == null || field.options().isBlank()) continue;
             String rowType = field.options().trim();
+            // The row type is named exactly: padding or another case would leave a table no save can find.
+            boolean misspelt = !rowType.equals(field.options()) || (resourceRegistry.find(rowType).isEmpty()
+                    && resourceRegistry.listAll().stream().anyMatch(other -> other.resourceName().equalsIgnoreCase(rowType)));
+            if (misspelt) throw new BaobabValidationException("The table " + field.label() + " must name its row type exactly, as \""
+                    + resourceRegistry.listAll().stream().map(BResourceDefinition::resourceName).filter(name -> name.equalsIgnoreCase(rowType))
+                    .findFirst().orElse(rowType) + "\".");
             boolean rowsHaveTable = rowType.equals(documentType) || resourceRegistry.find(rowType).map(rows -> rows.fields().stream()
                     .anyMatch(column -> column.fieldtype() == BFieldType.TABLE)).orElse(false);
             if (rowsHaveTable) throw new BaobabValidationException("The table " + field.label() + " uses " + rowType

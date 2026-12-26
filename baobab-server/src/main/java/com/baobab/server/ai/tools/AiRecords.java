@@ -174,10 +174,16 @@ public class AiRecords {
         values.forEach((key, value) -> {
             BFieldDefinition field = fields.get(key);
             if (field == null || field.fieldtype() != BFieldType.TABLE || field.options() == null || field.options().isBlank()
-                    || !(value instanceof List<?> incoming) || !(current.get(key) instanceof List<?> storedRows)) return;
+                    || !(current.get(key) instanceof List<?> storedRows)) return;
+            // Clearing a table (null) removes every row, so it is checked like an empty list.
+            List<?> incoming = value == null ? List.of() : value instanceof List<?> list ? list : null;
+            if (incoming == null) return;
             String childType = field.options().trim();
             Set<String> hidden = registry.find(childType).isPresent() ? hidden(childType) : Set.of();
             if (hidden.isEmpty()) return;
+            // A set Secret is known to be there; only values the assistant was not shown at all block removing a row.
+            Set<String> blocking = new java.util.HashSet<>(hidden);
+            fields(childType).values().forEach(column -> { if (column.fieldtype() == BFieldType.SECRET) blocking.remove(column.fieldname()); });
             Map<String, Map<String, Object>> byId = new LinkedHashMap<>();
             storedRows.forEach(row -> { if (row instanceof Map<?, ?> cells && cells.get("id") != null) byId.put(String.valueOf(cells.get("id")), (Map<String, Object>) cells); });
             Set<String> sent = new java.util.HashSet<>();
@@ -191,7 +197,7 @@ public class AiRecords {
             // A row left out is removed. One that holds values hidden from the assistant cannot be removed by it, since
             // that would erase what it was never shown (this is also what happens when rows are sent without their ids).
             byId.forEach((id, original) -> {
-                if (!sent.contains(id) && hidden.stream().anyMatch(cell -> hasValue(original.get(cell))))
+                if (!sent.contains(id) && blocking.stream().anyMatch(cell -> hasValue(original.get(cell))))
                     throw new com.baobab.core.exception.BaobabValidationException("A row of " + field.label()
                             + " holds values hidden from the assistant, so it cannot remove or replace it. Keep each row's id, or change this table in Desk.");
             });
@@ -200,7 +206,8 @@ public class AiRecords {
     }
 
     static boolean hasValue(Object value) {
-        if (value == null) return false;
+        if (value == null || Boolean.FALSE.equals(value)) return false;
+        if (value instanceof Number number) return number.doubleValue() != 0;
         if (value instanceof String text) return !text.isBlank();
         if (value instanceof Collection<?> list) return !list.isEmpty();
         if (value instanceof Map<?, ?> map) return !map.isEmpty();
