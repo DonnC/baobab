@@ -338,7 +338,9 @@ class SsoIntegrationTest {
                 .andExpect(jsonPath("$.client_id").value(server.getClientId()))
                 .andExpect(jsonPath("$.scopes").value("openid profile email"))
                 .andExpect(jsonPath("$.problems").isEmpty())
-                .andExpect(jsonPath("$.examples[*].label").value(org.hamcrest.Matchers.contains("Spring Boot", "Node.js", "Any other application")))
+                .andExpect(jsonPath("$.examples[*].label").value(org.hamcrest.Matchers.contains("Spring Boot", "Node.js", "Python (FastAPI)", "Any other application")))
+                .andExpect(jsonPath("$.examples[2].code").value(containsString("client_id=\"" + server.getClientId() + "\"")))
+                .andExpect(jsonPath("$.examples[2].code").value(containsString("\"code_challenge_method\": \"S256\"")))
                 .andExpect(jsonPath("$.examples[0].code").value(containsString("client-id: " + server.getClientId())))
                 .andExpect(content().string(org.hamcrest.Matchers.not(containsString(secret))));
 
