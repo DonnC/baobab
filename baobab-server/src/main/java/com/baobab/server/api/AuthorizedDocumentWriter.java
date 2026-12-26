@@ -253,6 +253,8 @@ public class AuthorizedDocumentWriter {
                 if (!secret && (!shown.containsKey(cell) || !java.util.Objects.equals(visible, storedValue))) cells.put(cell, original.get(cell));
             });
             nested.forEach((field, childType) -> {
+                // Nothing stored to compare with: what was sent is saved as sent, never replaced by a missing value.
+                if (!original.containsKey(field)) return;
                 if (!cells.containsKey(field) || !shown.containsKey(field)) { cells.put(field, original.get(field)); return; }
                 Object value = cells.get(field);
                 java.util.Collection<?> rows = value == null ? List.of() : value instanceof java.util.Collection<?> list ? list : null;

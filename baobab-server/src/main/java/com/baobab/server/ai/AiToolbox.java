@@ -249,9 +249,11 @@ class AiToolbox {
         String sent = request.call().arguments() == null || request.call().arguments().isBlank() ? "{}" : request.call().arguments();
         String input = sent;
         if (!request.approval().pinned().isEmpty()) {
-            Map<String, Object> merged = new LinkedHashMap<>(Objects.requireNonNullElse(BaobabJsonUtils.toMap(sent), Map.of()));
-            merged.putAll(request.approval().pinned());
-            input = BaobabJsonUtils.toJson(merged);
+            // Edited as JSON, not re-serialised, so values the model set to null (clearing a field) stay null.
+            tools.jackson.databind.node.ObjectNode merged = BaobabJsonUtils.fromJson(sent, tools.jackson.databind.node.ObjectNode.class);
+            request.approval().pinned().forEach((key, value) -> merged.set(key,
+                    BaobabJsonUtils.fromJson(BaobabJsonUtils.toJson(value), tools.jackson.databind.JsonNode.class)));
+            input = merged.toString();
         }
         String arguments = input;
         ToolCallback tool = Objects.requireNonNull(request.tool());
