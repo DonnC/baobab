@@ -215,7 +215,8 @@ own.
 
 Some steps need the maker's own manager. Add a review state whose approvers are `{ "manager": "maker" }`, and route to it
 only when needed with `when`, such as amounts above a limit. Set each person's **Reports To** on their User record, or let
-an app answer with a `WorkflowSuperiors` bean. If the maker has no manager, Submit is refused with the reason, so the
+an app answer with a `WorkflowSuperiors` bean; the optional [Organization app](/build/organization) does this from units,
+assignments and managers. If the maker has no manager, Submit is refused with the reason, so the
 request never waits for nobody.
 
 The server refuses to start when a workflow file is wrong, and lists every problem at once, so a broken route never

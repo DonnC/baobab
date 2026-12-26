@@ -1,0 +1,51 @@
+{
+  "resource_name" : "UnitType",
+  "resource_label" : "Unit Type",
+  "module" : "organization",
+  "table_name" : "tabUnitType",
+  "tenant_scoped" : true,
+  "autoname" : "field:unit_type_name",
+  "track_changes" : true,
+  "user_cannot_create" : false,
+  "virtual_document" : false,
+  "single" : false,
+  "track_views" : false,
+  "fields" : [ {
+    "field_id" : "unit-type-unit-type-name",
+    "fieldname" : "unit_type_name",
+    "label" : "Unit Type Name",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : true,
+    "indexed" : false,
+    "in_list_view" : true,
+    "unique" : true,
+    "no_copy" : false
+  }, {
+    "field_id" : "unit-type-is-active",
+    "fieldname" : "is_active",
+    "label" : "Active",
+    "fieldtype" : "boolean",
+    "storage" : "physical",
+    "required" : false,
+    "default_value" : true,
+    "indexed" : false,
+    "in_list_view" : true,
+    "unique" : false,
+    "no_copy" : false
+  }, {
+    "field_id" : "unit-type-description",
+    "fieldname" : "description",
+    "label" : "Description",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "unique" : false,
+    "no_copy" : false
+  } ],
+  "core_document" : false,
+  "authoring_editable" : true,
+  "read_only" : false
+}

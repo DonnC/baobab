@@ -1,0 +1,54 @@
+{
+  "name" : "UnitType",
+  "module" : "organization",
+  "description" : "Unit Type",
+  "version" : "1",
+  "is_child_table" : false,
+  "is_stepper" : false,
+  "show_section_navigator" : false,
+  "intro_color" : "blue",
+  "metadata" : {
+    "resource_label" : "Unit Type",
+    "resource_type" : "document",
+    "tenant_scoped" : true,
+    "track_changes" : true,
+    "table_name" : "tabUnitType",
+    "autoname" : "field:unit_type_name"
+  },
+  "sections" : [ {
+    "id" : "main",
+    "label" : "Unit type",
+    "description" : "",
+    "columns_count" : 2,
+    "columns" : [ {
+      "id" : "main_c1",
+      "fields" : [ {
+        "id" : "unit-type-unit-type-name",
+        "fieldname" : "unit_type_name",
+        "fieldtype" : "Data",
+        "label" : "Unit Type Name",
+        "mandatory" : true,
+        "unique" : true,
+        "in_list_view" : true,
+        "description" : "Such as Company, Region, Branch, Department or Team."
+      }, {
+        "id" : "unit-type-is-active",
+        "fieldname" : "is_active",
+        "fieldtype" : "Check",
+        "label" : "Active",
+        "default" : 1,
+        "in_list_view" : true,
+        "description" : "Inactive types cannot be given to new units."
+      } ]
+    }, {
+      "id" : "main_c2",
+      "fields" : [ {
+        "id" : "unit-type-description",
+        "fieldname" : "description",
+        "fieldtype" : "Text",
+        "label" : "Description"
+      } ]
+    } ]
+  } ],
+  "actions" : [ ]
+}

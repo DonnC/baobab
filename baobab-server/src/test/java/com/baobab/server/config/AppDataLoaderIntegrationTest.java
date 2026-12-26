@@ -114,6 +114,26 @@ class AppDataLoaderIntegrationTest {
     }
 
     @Test
+    void sampleRecordsReferToSeedRecordsLoadedAtAnEarlierStart() throws Exception {
+        String base = unique("Seed base");
+        String sample = unique("Sample on seed");
+        String appId = unique("sample-on-seed");
+        String seed = """
+                { "records": [ { "key": "base", "document": "Project",
+                  "values": { "project_name": "%s", "status": "Planning", "start_date": { "$days": 0 } } } ] }""".formatted(base);
+        String samples = """
+                { "records": [ { "key": "on-base", "document": "Project",
+                  "values": { "project_name": "%s", "status": "Planning", "start_date": { "$days": 0 },
+                              "description": { "$ref": "base", "field": "name" } } } ] }""".formatted(sample);
+        loader(new WorkspaceAppResourceLoader.AppData(appId, "baobab-" + appId, files("10.json", seed), files(), false)).run(null);
+        loader(new WorkspaceAppResourceLoader.AppData(appId, "baobab-" + appId, files("10.json", seed), files("10.json", samples), true)).run(null);
+
+        assertThat(projects(sample)).hasSize(1);
+        assertThat(projects(sample).get(0).fieldValue("description")).isEqualTo(projects(base).get(0).getName());
+        assertThat(projects(base)).hasSize(1);
+    }
+
+    @Test
     void seedRecordsLoadEverywhereAndAnUpgradeAddsOnlyNewKeys() throws Exception {
         String first = unique("Seed one");
         String second = unique("Seed two");

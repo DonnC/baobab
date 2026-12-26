@@ -78,7 +78,7 @@ record AppTemplate(String name, String slug, String description, String javaPack
 
                     @Test
                     void theServerStartsWithThisApp() throws Exception {
-                        client.asAdmin().get("/api/auth/me").andExpect(status().isOk());
+                        client.asAdmin().get("/api/document/User?limit=1").andExpect(status().isOk());
                     }
                 }
                 """.formatted(javaPackage));

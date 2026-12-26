@@ -1,0 +1,60 @@
+{
+  "name" : "OrganizationUnitField",
+  "module" : "organization",
+  "description" : "Organization Unit Field",
+  "version" : "1",
+  "is_child_table" : true,
+  "is_stepper" : false,
+  "show_section_navigator" : false,
+  "intro_color" : "blue",
+  "metadata" : {
+    "resource_label" : "Organization Unit Field",
+    "resource_type" : "document",
+    "tenant_scoped" : true,
+    "track_changes" : false,
+    "table_name" : "tabOrganizationUnitField",
+    "autoname" : "UUID"
+  },
+  "sections" : [ {
+    "id" : "main",
+    "label" : "Unit field",
+    "description" : "",
+    "columns_count" : 2,
+    "columns" : [ {
+      "id" : "main_c1",
+      "fields" : [ {
+        "id" : "organization-unit-field-document-type",
+        "fieldname" : "document_type",
+        "fieldtype" : "Data",
+        "label" : "Document Type",
+        "mandatory" : true,
+        "in_list_view" : true,
+        "description" : "Such as Loan."
+      }, {
+        "id" : "organization-unit-field-unit-field",
+        "fieldname" : "unit_field",
+        "fieldtype" : "Data",
+        "label" : "Unit Field",
+        "mandatory" : true,
+        "in_list_view" : true,
+        "description" : "Its Link to Organization Unit, such as branch."
+      } ]
+    }, {
+      "id" : "main_c2",
+      "fields" : [ {
+        "id" : "organization-unit-field-records-by-unit",
+        "fieldname" : "records_by_unit",
+        "fieldtype" : "Check",
+        "label" : "People see only their units' records",
+        "in_list_view" : true
+      }, {
+        "id" : "organization-unit-field-include-below",
+        "fieldname" : "include_below",
+        "fieldtype" : "Check",
+        "label" : "Also records of units below",
+        "in_list_view" : true
+      } ]
+    } ]
+  } ],
+  "actions" : [ ]
+}

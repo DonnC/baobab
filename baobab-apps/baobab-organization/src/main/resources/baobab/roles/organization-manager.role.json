@@ -1,0 +1,12 @@
+{
+  "role_name": "Organization Manager",
+  "description": "Keeps units, responsibilities and who works where up to date, and transfers people between units",
+  "permissions": [
+    { "module": "organization" },
+    { "document": "UnitType", "read": true, "create": true, "write": true, "delete": true },
+    { "document": "Responsibility", "read": true, "create": true, "write": true, "delete": true },
+    { "document": "OrganizationUnit", "read": true, "create": true, "write": true, "delete": true },
+    { "document": "Assignment", "read": true, "create": true, "write": true, "delete": true },
+    { "document": "OrganizationSettings", "read": true, "write": true }
+  ]
+}

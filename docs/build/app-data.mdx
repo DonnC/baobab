@@ -57,7 +57,7 @@ Files load in file name order, so prefix them (`10-projects.json`, `20-tasks.jso
 | --- | --- |
 | `records` | Records to create, in order. `key` names one so later entries can refer to it. |
 | `changes` | Edits to records created above, applied after the file's records. They leave real history in **Activity**. In seed data a change applies only when its record is first loaded. |
-| `{"$ref": "key"}` | The id of a record from the same data, which is what link fields and comments store. Add `"field": "name"` for another of its fields. |
+| `{"$ref": "key"}` | The id of a record from the same data, which is what link fields and comments store. Sample records can also refer to the app's seed records. Add `"field": "name"` for another of its fields. |
 | `{"$days": n}` | The date n days from the day the data loads, so samples never look out of date. |
 
 Keep seed keys stable from one release to the next: the key is how an upgrade knows a workspace already has a record. Renaming a key ships the record again.

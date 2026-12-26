@@ -1,0 +1,110 @@
+{
+  "resource_name" : "OrganizationUnit",
+  "resource_label" : "Organization Unit",
+  "module" : "organization",
+  "table_name" : "tabOrganizationUnit",
+  "tenant_scoped" : true,
+  "autoname" : "UNIT-{#####}",
+  "track_changes" : true,
+  "user_cannot_create" : false,
+  "virtual_document" : false,
+  "single" : false,
+  "track_views" : false,
+  "fields" : [ {
+    "field_id" : "organization-unit-unit-name",
+    "fieldname" : "unit_name",
+    "label" : "Unit Name",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : true,
+    "indexed" : true,
+    "in_list_view" : true,
+    "unique" : false,
+    "no_copy" : false
+  }, {
+    "field_id" : "organization-unit-code",
+    "fieldname" : "code",
+    "label" : "Code",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : true,
+    "in_list_view" : true,
+    "unique" : true,
+    "no_copy" : false
+  }, {
+    "field_id" : "organization-unit-unit-type",
+    "fieldname" : "unit_type",
+    "label" : "Unit Type",
+    "fieldtype" : "link",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : true,
+    "in_list_view" : true,
+    "options" : "UnitType",
+    "unique" : false,
+    "no_copy" : false,
+    "link_filters" : {
+      "is_active" : 1
+    }
+  }, {
+    "field_id" : "organization-unit-parent-unit",
+    "fieldname" : "parent_unit",
+    "label" : "Parent Unit",
+    "fieldtype" : "link",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : true,
+    "in_list_view" : true,
+    "options" : "OrganizationUnit",
+    "unique" : false,
+    "no_copy" : false,
+    "link_filters" : {
+      "is_group" : 1
+    }
+  }, {
+    "field_id" : "organization-unit-is-group",
+    "fieldname" : "is_group",
+    "label" : "Has units under it",
+    "fieldtype" : "boolean",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "unique" : false,
+    "no_copy" : false
+  }, {
+    "field_id" : "organization-unit-is-active",
+    "fieldname" : "is_active",
+    "label" : "Active",
+    "fieldtype" : "boolean",
+    "storage" : "physical",
+    "required" : false,
+    "default_value" : true,
+    "indexed" : false,
+    "in_list_view" : true,
+    "unique" : false,
+    "no_copy" : false
+  }, {
+    "field_id" : "organization-unit-sort-order",
+    "fieldname" : "sort_order",
+    "label" : "Sort Order",
+    "fieldtype" : "int",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "unique" : false,
+    "no_copy" : false
+  } ],
+  "tree" : {
+    "parent_field" : "parent_unit",
+    "group_field" : "is_group",
+    "order_field" : "sort_order",
+    "code_field" : "code",
+    "badge_field" : "unit_type"
+  },
+  "core_document" : false,
+  "authoring_editable" : true,
+  "read_only" : false
+}

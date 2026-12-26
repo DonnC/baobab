@@ -18,6 +18,7 @@ baobab-server/.baobab/*
 # Custom apps stay separate. These optional reference apps ship as source, never auto-installed.
 /baobab-apps/*
 !/baobab-apps/baobab-task/
+!/baobab-apps/baobab-organization/
 !/baobab-apps/baobab-java-rpa-playwright/
 !/baobab-apps/python-rpa-selenium/
 baobab-apps/python-rpa-selenium/.demo/

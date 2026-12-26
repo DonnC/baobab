@@ -5,7 +5,7 @@ description: Create and structure Baobab apps. Use when creating a new app, unde
 
 # Baobab apps
 
-An app packages documents, Spring components and optional portals. Custom apps use their own repositories inside `baobab-apps/`. Task and Java Playwright are optional reference apps; source presence does not imply installation. Apps run with the framework's privileges. `baobab-apps/python-rpa-selenium` is a normal standalone Python project, not an installed Java app; its worker lifecycle is independent of Desk.
+An app packages documents, Spring components and optional portals. Custom apps use their own repositories inside `baobab-apps/`. Task, Organization and Java Playwright are optional reference apps (Organization: units in a tree, assignments, superiors for workflows, records by unit, `OrganizationDirectory` and `/api/organization`); source presence does not imply installation. Apps run with the framework's privileges. `baobab-apps/python-rpa-selenium` is a normal standalone Python project, not an installed Java app; its worker lifecycle is independent of Desk.
 
 ## Create an app
 

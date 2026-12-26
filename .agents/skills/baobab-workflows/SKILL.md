@@ -75,7 +75,7 @@ person confirms; returns the route and problems; never publishes).
   (`approved` or `rejected`); it is never guessed from the name. Versions published before this load as they did.
 - A step lists at most 10 approver lines (`GateEvaluator.MAX_LEAVES`).
 - Approver rules: `role`, `user`, `field`, `rule` (Java `WorkflowApprovers`), `manager` (`"maker"` or a person field:
-  their superior, from User `reports_to` or an app's `WorkflowSuperiors` bean), with `need` (`2`, `"all"`, `"51%"`),
+  their superior, from User `reports_to` or an app's `WorkflowSuperiors` bean; the optional Organization app supplies one, plus `organization.unit-manager`/`unit-head` approvers and `organization.same-unit`/`unit-and-above` scopes), with `need` (`2`, `"all"`, `"51%"`),
   `reject_at` (`1` veto by default, or `"none"`), `scope` (Java `WorkflowScope`), combined with `all_of` / `any_of`.
   There is no `group` key: a group is a role.
 - Deadlines, review states with `due` only: `remind_before` (`"4h"`) and `on_overdue` `{notify: [leaf], escalate_to:

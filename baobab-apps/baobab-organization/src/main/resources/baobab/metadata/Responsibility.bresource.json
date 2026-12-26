@@ -1,0 +1,62 @@
+{
+  "resource_name" : "Responsibility",
+  "resource_label" : "Responsibility",
+  "module" : "organization",
+  "table_name" : "tabResponsibility",
+  "tenant_scoped" : true,
+  "autoname" : "field:responsibility_name",
+  "track_changes" : true,
+  "user_cannot_create" : false,
+  "virtual_document" : false,
+  "single" : false,
+  "track_views" : false,
+  "fields" : [ {
+    "field_id" : "responsibility-responsibility-name",
+    "fieldname" : "responsibility_name",
+    "label" : "Responsibility Name",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : true,
+    "indexed" : false,
+    "in_list_view" : true,
+    "unique" : true,
+    "no_copy" : false
+  }, {
+    "field_id" : "responsibility-one-holder",
+    "fieldname" : "one_holder",
+    "label" : "One holder at a time",
+    "fieldtype" : "boolean",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : true,
+    "unique" : false,
+    "no_copy" : false
+  }, {
+    "field_id" : "responsibility-is-active",
+    "fieldname" : "is_active",
+    "label" : "Active",
+    "fieldtype" : "boolean",
+    "storage" : "physical",
+    "required" : false,
+    "default_value" : true,
+    "indexed" : false,
+    "in_list_view" : false,
+    "unique" : false,
+    "no_copy" : false
+  }, {
+    "field_id" : "responsibility-description",
+    "fieldname" : "description",
+    "label" : "Description",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "unique" : false,
+    "no_copy" : false
+  } ],
+  "core_document" : false,
+  "authoring_editable" : true,
+  "read_only" : false
+}
