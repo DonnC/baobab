@@ -151,6 +151,19 @@ class BaobabTreeIntegrationTest {
         assertThat(JsonPath.<List<Object>>read(paths, "$['Bank']")).isEmpty();
     }
 
+    @Test
+    void aLinkLimitedToRecordsThatAreNotGroupsRefusesAGroup() throws Exception {
+        String bank = create("Bank", null, true);
+        create("Harare", bank, false);
+        update("Harare", "{\"home_unit\": \"Bank\"}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Home Unit: only Tree Unit records where Is Group is not ticked can be chosen."));
+        create("Mutare", bank, false);
+        update("Harare", "{\"home_unit\": \"Mutare\"}").andExpect(status().isOk());
+        // A value saved before the limit tightened is not checked again while it stays the same.
+        update("Mutare", "{\"is_group\": true}").andExpect(status().isOk());
+        update("Harare", "{\"unit_name\": \"Harare\", \"home_unit\": \"Mutare\"}").andExpect(status().isOk());
+    }
+
     private Map<String, Object> place(String id) {
         return jdbc.queryForObject("SELECT tree_path, tree_depth FROM " + table() + " WHERE id = ?",
                 (rs, row) -> { Map<String, Object> place = new java.util.HashMap<>(); place.put("path", rs.getString(1));
@@ -194,7 +207,9 @@ class BaobabTreeIntegrationTest {
                     "sections": [{ "id": "main", "columns_count": 1, "columns": [{ "id": "main_column", "fields": [
                       { "id": "unit_name", "fieldname": "unit_name", "label": "Unit Name", "fieldtype": "Data" },
                       { "id": "parent_unit", "fieldname": "parent_unit", "label": "Parent Unit", "fieldtype": "Link", "options": "TreeUnit" },
-                      { "id": "is_group", "fieldname": "is_group", "label": "Is Group", "fieldtype": "Check" }
+                      { "id": "is_group", "fieldname": "is_group", "label": "Is Group", "fieldtype": "Check" },
+                      { "id": "home_unit", "fieldname": "home_unit", "label": "Home Unit", "fieldtype": "Link", "options": "TreeUnit",
+                        "link_config": { "data_source": "baobab://document/TreeUnit", "filters": { "is_group": 0 } } }
                     ] }] }]
                   },
                   "extracted_schema": {
@@ -208,7 +223,9 @@ class BaobabTreeIntegrationTest {
                       { "field_id": "parent_unit", "fieldname": "parent_unit", "label": "Parent Unit", "fieldtype": "Link",
                         "options": "TreeUnit", "required": false, "indexed": false, "in_list_view": true, "unique": false, "virtual": false },
                       { "field_id": "is_group", "fieldname": "is_group", "label": "Is Group", "fieldtype": "Check",
-                        "required": false, "indexed": false, "in_list_view": false, "unique": false, "virtual": false }
+                        "required": false, "indexed": false, "in_list_view": false, "unique": false, "virtual": false },
+                      { "field_id": "home_unit", "fieldname": "home_unit", "label": "Home Unit", "fieldtype": "Link",
+                        "options": "TreeUnit", "required": false, "indexed": false, "in_list_view": false, "unique": false, "virtual": false }
                     ]
                   }
                 }

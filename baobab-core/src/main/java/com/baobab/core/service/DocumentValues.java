@@ -392,6 +392,39 @@ final class DocumentValues {
     }
 
     /**
+     * Refuses a Link to a record its field does not allow, such as a record that is not a group where only groups may
+     * be chosen ({@code link_filters}). One read per limited Link whose value changed; unchanged values are not checked,
+     * so tightening a limit does not block later edits to older records.
+     */
+    void requireLinkChoices(BResourceDefinition definition, BaobabDocument doc, Supplier<Optional<? extends BaobabDocument>> stored) {
+        for (BFieldDefinition field : definition.fields()) {
+            if (field.linkFilters() == null || !isManagedLinkField(field)) continue;
+            Optional<UUID> chosen = BaobabUuidUtils.parseUuid(read(doc, field));
+            if (chosen.isEmpty()) continue;
+            Object before = stored.get().map(old -> read(old, field)).orElse(null);
+            if (chosen.equals(BaobabUuidUtils.parseUuid(before))) continue;
+            BResourceDefinition target = service.resourceRegistry.getRequired(field.options());
+            List<com.baobab.core.persistence.FilterCriterion> filters = new ArrayList<>(List.of(new com.baobab.core.persistence.FilterCriterion(
+                    BaobabConstants.FIELD_ID, com.baobab.core.persistence.SqlFilterOperator.EQ, chosen.get())));
+            List<String> rules = new ArrayList<>();
+            field.linkFilters().forEach((name, value) -> {
+                BFieldDefinition limited = target.fields().stream().filter(candidate -> candidate.fieldname().equals(name)).findFirst()
+                        .orElseThrow(() -> new BaobabValidationException(field.label() + " is limited by " + name
+                                + ", which " + target.resourceLabel() + " does not have."));
+                filters.add(new com.baobab.core.persistence.FilterCriterion(name, com.baobab.core.persistence.SqlFilterOperator.EQ,
+                        limited.fieldtype() == BFieldType.BOOLEAN ? com.baobab.core.utils.BaobabFieldValues.isTruthy(value) : value));
+                rules.add(limited.fieldtype() == BFieldType.BOOLEAN
+                        ? limited.label() + (com.baobab.core.utils.BaobabFieldValues.isTruthy(value) ? " is ticked" : " is not ticked")
+                        : limited.label() + " is " + value);
+            });
+            if (service.baobabDB.countMatching(target, filters, 1) == 0) {
+                throw new BaobabValidationException(field.label() + ": only " + target.resourceLabel() + " records where "
+                        + String.join(" and ", rules) + " can be chosen.");
+            }
+        }
+    }
+
+    /**
      * Refuses a save that leaves a required field empty, also in table rows. A field the stored record already had
      * empty stays allowed, so making a field required does not block later changes to older records. A field the type's
      * form script hides or makes optional is left to the form, which alone knows when.

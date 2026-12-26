@@ -65,6 +65,13 @@ Picking a task fills the project at once. The server does the same on save, so R
 
 Saving a document is refused when `fetch_from` names a link or field that does not exist.
 
+### Limit which records a link can choose
+
+`link_filters` lets a Link choose only records where each named field has a value, up to 5 conditions:
+`"link_filters": { "status": "Active" }`. In a form the same limit is `link_config.filters`. Desk's picker offers only
+those records and every save refuses others; a value saved before the limit stays allowed while it is unchanged. For
+tree types the form builder offers "Groups only" and "Only records that are not groups"; see [Trees](/build/trees).
+
 ## Tables hold child rows
 
 A table field becomes a list of the child document's class:

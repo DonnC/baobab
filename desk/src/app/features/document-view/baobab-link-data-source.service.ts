@@ -69,10 +69,22 @@ export class BaobabLinkDataSourceService {
     const rows = query ? await this.search(documentType, schema, query, narrowing) : await this.page(documentType, narrowing);
     const titleFields = this.titleFields(schema);
 
-    return rows
+    const options = rows
       .map(row => this.toOption(row, titleFields, documentType))
       .filter(option => option.id.length > 0)
       .slice(0, OPTION_LIMIT);
+    return schema.tree ? this.withPaths(documentType, options) : options;
+  }
+
+  /** In a tree, each option says where it sits ("Holdings › Bank"), from one request for all of them. */
+  private async withPaths(documentType: string, options: LinkOptionRecord[]): Promise<LinkOptionRecord[]> {
+    if (!options.length) return options;
+    const paths = await firstValueFrom(this.http.getTreePaths(documentType, options.map(option => option.name)))
+      .catch(() => ({} as Record<string, Array<{ title?: string; name: string }>>));
+    return options.map(option => {
+      const above = paths[option.name] ?? [];
+      return above.length ? { ...option, description: above.map(node => node.title || node.name).join(' › ') } : option;
+    });
   }
 
   /** The fields an option shows as its title: list-view fields and the usual title names, in form order. */

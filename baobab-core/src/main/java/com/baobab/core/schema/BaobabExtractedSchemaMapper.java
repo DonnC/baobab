@@ -59,7 +59,8 @@ public class BaobabExtractedSchemaMapper {
                 field.unique(),
                 field.fetchFrom(),
                 field.noCopy(),
-                mappedType == BFieldType.FLOAT || mappedType == BFieldType.CURRENCY ? field.precision() : null);
+                mappedType == BFieldType.FLOAT || mappedType == BFieldType.CURRENCY ? field.precision() : null,
+                mappedType == BFieldType.LINK ? field.linkFilters() : null);
     }
 
     /** Check fields keep their default as "0" or "1"; the runtime field is a boolean. */

@@ -162,6 +162,8 @@ Pattern tokens: `{YYYY}`, `{YY}`, `{MM}`, `{DD}`, `{#####}` (the number of `#` s
 { "fieldname": "sub_task_items", "fieldtype": "table", "options": "SubTaskItem", "storage": "jsonb" }
 ```
 
+`link_filters` limits which records a Link can choose (`{"is_group": 0}`, up to 5 field = value conditions; `link_config.filters` in the form, checked on every save; the builder offers Groups only / Only records that are not groups for tree types).
+
 `fetch_from` fills a field from a link in the same record or row, in the form and on save: `"fetch_from": "task.project"`. A value given explicitly is kept, and only what the user may read is copied. Use it instead of a client script or hook. Put it in both `vant_schema` and `extracted_schema`.
 
 Generated Java:

@@ -6,7 +6,7 @@ Install it with `baobab app install baobab-apps/baobab-task`.
 
 ## Fill it with sample records
 
-Task ships sample records to look around with: 3 projects, 18 tasks, 5 timesheets and 6 comments. They load only when you ask:
+Task ships sample records to look around with: 16 project categories in a tree, 6 projects, 25 tasks, 5 timesheets and 6 comments. They load only when you ask:
 
 ```bash
 baobab app install baobab-apps/baobab-task --sample-data   # first install
@@ -14,7 +14,7 @@ baobab app install task --sample-data                      # already installed: 
 baobab up                                                  # they load as the server starts
 ```
 
-Without `--sample-data` the command asks on a terminal; `--no-sample-data` skips them. They load once into each workspace, so a later start does not add them again. Dates are relative to the day they load. The records are in [`sample/task.json`](src/main/resources/baobab/data/sample/task.json); `baobab app export-data task` writes your own records there.
+Without `--sample-data` the command asks on a terminal; `--no-sample-data` skips them. Each record loads once into each workspace: a later version of Task adds only its new sample records, and records you edited or deleted are left alone. Dates are relative to the day they load. The records are in [`sample/task.json`](src/main/resources/baobab/data/sample/task.json); `baobab app export-data task` writes your own records there.
 
 ## Where to look
 

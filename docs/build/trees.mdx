@@ -117,6 +117,29 @@ Tree reads that the list API does not cover, each limited to what the caller may
 | `GET /api/core/document/<Type>/tree/under-hidden` | Ids of readable records whose parent the caller cannot read |
 | `POST /api/core/document/<Type>/tree/rebuild` | Places every record again in the background, after parents were changed outside Baobab |
 
+## Link fields to a tree type
+
+A Link to a tree type shows where each match sits in the picker ("Operations › Branch services"), from one request for
+the whole list.
+
+A Link can also be limited to some records. In the form builder, a Link to a tree type with a group field has
+**Records that can be chosen**:
+
+| Choice | Use it for |
+| --- | --- |
+| Any record | No limit |
+| Groups only | A parent field: only groups can have records under them |
+| Only records that are not groups | Where work is recorded, as ledgers post only to accounts that are not groups |
+
+The choice is stored as the field's limit (`link_filters` in a definition file, `link_config.filters` in a form).
+Desk's picker offers only those records, and every save from Desk, REST, imports and Java refuses any other, with a
+message such as "Category: only Project Category records where Is Group is not ticked can be chosen." A value saved
+before the limit was set is not checked again while it stays the same.
+
+```json
+{ "fieldname": "category", "fieldtype": "link", "options": "ProjectCategory", "link_filters": { "is_group": 0 } }
+```
+
 ## Java
 
 ```java

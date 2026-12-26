@@ -150,7 +150,8 @@ public class BaobabAuthoringContractFactory {
                 hasText(field.options()) ? field.options() : text(rawField, "options", null),
                 hasText(field.fetchFrom()) ? field.fetchFrom() : text(rawField, "fetch_from", null),
                 field.noCopy() || rawField != null && rawField.path("no_copy").asBoolean(false),
-                field.precision() != null ? field.precision() : precision(rawField));
+                field.precision() != null ? field.precision() : precision(rawField),
+                field.linkFilters() != null ? field.linkFilters() : linkFilters(rawField));
     }
 
     private List<BaobabExtractedFieldContract> extractFields(JsonNode vantSchema) {
@@ -184,7 +185,21 @@ public class BaobabAuthoringContractFactory {
                 text(field, "options", null),
                 text(field, "fetch_from", null),
                 field.path("no_copy").asBoolean(false),
-                precision(field));
+                precision(field),
+                linkFilters(field));
+    }
+
+    /** A Link's choice limits from the form builder (`link_config.filters`): field names and single values only. */
+    private java.util.Map<String, Object> linkFilters(JsonNode field) {
+        JsonNode filters = field == null ? null : field.path("link_config").path("filters");
+        if (filters == null || !filters.isObject() || filters.isEmpty()) return null;
+        java.util.Map<String, Object> limits = new java.util.LinkedHashMap<>();
+        for (var entry : filters.properties()) {
+            if (entry.getValue().isValueNode() && !entry.getValue().isNull()) {
+                limits.put(entry.getKey(), objectMapper.convertValue(entry.getValue(), Object.class));
+            }
+        }
+        return limits.isEmpty() ? null : limits;
     }
 
     /** A Float's decimal places from the form builder, when set. */

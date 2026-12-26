@@ -16,6 +16,15 @@ public final class BaobabFieldValues {
      * A MultiSelect value as a list of distinct, trimmed strings. Accepts a collection, a JSON list such as
      * {@code ["email","sms"]}, or text separated by commas or new lines, so values saved by older forms still read.
      */
+    /** A Check value as true or false: true, 1, "1", "true" and "yes" are ticked; anything else is not. */
+    public static boolean isTruthy(Object value) {
+        if (value instanceof Boolean bool) return bool;
+        if (value instanceof Number number) return number.doubleValue() != 0;
+        if (value == null) return false;
+        String text = value.toString().trim().toLowerCase(java.util.Locale.ROOT);
+        return text.equals("1") || text.equals("true") || text.equals("yes");
+    }
+
     public static List<String> stringList(Object value) {
         Set<String> values = new LinkedHashSet<>();
         if (value instanceof Collection<?> collection) {

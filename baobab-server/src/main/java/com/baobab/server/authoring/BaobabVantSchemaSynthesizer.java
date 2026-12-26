@@ -192,6 +192,10 @@ public class BaobabVantSchemaSynthesizer {
         linkConfig.put("cache", true);
         linkConfig.put("min_query_length", 0);
         linkConfig.put("page_size", 20);
+        if (field.linkFilters() != null) {
+            ObjectNode filters = linkConfig.putObject("filters");
+            field.linkFilters().forEach((name, value) -> filters.putPOJO(name, value));
+        }
     }
 
 }

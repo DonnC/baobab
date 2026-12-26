@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** App data loads through the normal save path: seed records by key, sample records once, whole or not at all. */
+/** App data loads through the normal save path: each keyed record once, whole or not at all. */
 @SpringBootTest(classes = BaobabServerApplication.class)
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -93,6 +93,24 @@ class AppDataLoaderIntegrationTest {
                   "start_date": { "$days": 0 } } } ] }""".formatted(project)), false)).run(null);
 
         assertThat(projects(project)).isEmpty();
+    }
+
+    @Test
+    void aLaterVersionAddsOnlyItsNewSampleRecords() throws Exception {
+        String first = unique("Sample one");
+        String second = unique("Sample two");
+        String appId = unique("sample-upgrade");
+        String record = """
+                { "key": "%s", "document": "Project", "values": { "project_name": "%s", "status": "Planning", "start_date": { "$days": 0 } } }""";
+        loader(new WorkspaceAppResourceLoader.AppData(appId, "baobab-" + appId, files(),
+                files("10.json", "{ \"records\": [ " + record.formatted("one", first) + " ] }"), true)).run(null);
+        // Someone deletes the first sample record; the next version adds a second one, and the first stays deleted.
+        asAdmin(() -> { documents.delete(projects(first).get(0)); return null; });
+        loader(new WorkspaceAppResourceLoader.AppData(appId, "baobab-" + appId, files(), files("10.json",
+                "{ \"records\": [ " + record.formatted("one", first) + ", " + record.formatted("two", second) + " ] }"), true)).run(null);
+
+        assertThat(projects(second)).hasSize(1);
+        assertThat(projects(first)).isEmpty();
     }
 
     @Test

@@ -371,7 +371,7 @@ export class DocumentViewComponent {
     return schema ? extractBaobabContract(schema) : null;
   });
   protected readonly builderMetadata = computed(() =>
-    mergeRuntimeMetadataWithDocumentChoices(this.vm()?.metadata ?? null, this.documentChoices(), this.linkedFields.fields())
+    mergeRuntimeMetadataWithDocumentChoices(this.vm()?.metadata ?? null, this.documentChoices(), this.linkedFields.fields(), this.linkedFields.presets())
   );
   private readonly loadLinkedFields = effect(() => {
     if (this.vm()?.builderMode) {

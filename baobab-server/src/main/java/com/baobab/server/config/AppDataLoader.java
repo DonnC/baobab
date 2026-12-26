@@ -38,8 +38,9 @@ import java.util.SortedMap;
  *   <li>{@code seed/*.json}: records the app needs, such as categories or lookup values. Every workspace gets them.
  *   Each has a {@code key}; a key loads once, so a later app version can add records, and records people have edited
  *   or deleted are left alone.</li>
- *   <li>{@code sample/*.json}: records to explore the app with. They load once, and only when someone asked for them
- *   ({@code baobab app install APP --sample-data}).</li>
+ *   <li>{@code sample/*.json}: records to explore the app with, loaded only when someone asked for them
+ *   ({@code baobab app install APP --sample-data}). Like seeds, each key loads once: a later app version adds its new
+ *   sample records, and sample records people have edited or deleted are left alone.</li>
  * </ul>
  *
  * <pre>{@code
@@ -143,9 +144,6 @@ public class AppDataLoader implements ApplicationRunner {
         }
         String eventKey = eventKey(kind, data.appId(), tenantId);
         Optional<BaobabDocument> event = documentService.getDocument(BaobabConstants.Resources.INSTALLED_APP_EVENT, eventKey);
-        if (kind == Kind.SAMPLE && event.isPresent()) {
-            return;
-        }
         Map<String, Loaded> loaded = event.map(this::loadedRecords).orElseGet(LinkedHashMap::new);
         try {
             Integer added = transactions.execute(status -> {

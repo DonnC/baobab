@@ -8,15 +8,15 @@ An app can ship records as well as documents. There are two kinds, and they live
 ```text
 src/main/resources/baobab/data/
   seed/     loaded into every workspace; an upgrade adds what is new
-  sample/   loaded only when someone asks for it, once per workspace
+  sample/   loaded only when someone asks for it, each record once per workspace
 ```
 
 | | Seed data | Sample data |
 | --- | --- | --- |
 | Use it for | Records the app needs to work: categories, statuses, default settings, starter templates | Example records to explore: projects, tasks, comments, history |
 | Loaded | Every workspace, at every start, without asking | Only after `baobab app install APP --sample-data` |
-| On upgrade | Records with new keys are added. Records already loaded are never touched, so edits made in Desk stay | Never loaded twice |
-| Keys | Every record needs one | Optional, used for references |
+| On upgrade | Records with new keys are added. Records already loaded are never touched, so edits made in Desk stay | The same, in workspaces that asked for sample data |
+| Keys | Every record needs one | Give each one, so a later version adds only new records; a record without a key loads once with its file |
 
 Both are saved through the same path as the [document API](/build/document-api): naming series, validation and your app's hooks all apply, and child table rows go in as rows. Each workspace gets a whole file set or none of it. If a record is refused, nothing from that load is kept, the server logs why, and the next start tries again.
 
@@ -24,8 +24,8 @@ Both are saved through the same path as the [document API](/build/document-api):
 flowchart LR
     Start[Server start] --> Seed[Seed: add records whose keys this workspace has not had]
     Seed --> Asked{Sample data asked for?}
-    Asked -->|Yes, not loaded yet| Sample[Load the whole sample set once]
-    Asked -->|No, or already loaded| Done[Done]
+    Asked -->|Yes| Sample[Sample: add records whose keys this workspace has not had]
+    Asked -->|No| Done[Done]
     Sample --> Done
 ```
 

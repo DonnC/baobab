@@ -51,19 +51,22 @@
               "options": "ProjectCategory",
               "in_list_view": true,
               "link_config": {
-                "data_source": "/api/core/document/ProjectCategory/options",
                 "method": "GET",
                 "cache": true,
                 "min_query_length": 0,
                 "page_size": 20,
+                "search_param": "q",
+                "limit_param": "limit",
+                "data_source": "baobab://document/ProjectCategory",
                 "mapping": {
                   "id": "id",
                   "title": "title",
                   "description": "description"
                 },
-                "search_param": "q",
-                "limit_param": "limit",
-                "results_path": "items"
+                "results_path": "items",
+                "filters": {
+                  "is_group": 1
+                }
               },
               "description": "The category this one sits under. Leave empty for a top category."
             },

@@ -225,6 +225,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         };
         values.requireFilled(definition, doc, stored);
         values.requireOfferedChoices(definition, doc, stored);
+        values.requireLinkChoices(definition, doc, stored);
         values.sealSecrets(definition, documentType, doc);
         com.baobab.core.tree.TreePaths trees = trees(definition, doc);
         com.baobab.core.tree.TreePaths.Change treeChange = trees == null ? null : trees.beforeSave(definition, doc);

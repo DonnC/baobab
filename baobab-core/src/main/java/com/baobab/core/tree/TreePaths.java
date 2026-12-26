@@ -505,8 +505,7 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
     }
 
     private static boolean flag(Object value) {
-        return value instanceof Boolean bool ? bool
-                : value != null && ("1".equals(value.toString()) || "true".equalsIgnoreCase(value.toString()));
+        return com.baobab.core.utils.BaobabFieldValues.isTruthy(value);
     }
 
     private static boolean isGroup(BaobabDocument document, BTreeSettings tree) {
