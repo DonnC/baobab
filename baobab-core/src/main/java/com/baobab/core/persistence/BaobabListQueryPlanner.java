@@ -261,9 +261,25 @@ public class BaobabListQueryPlanner {
                 FilterValues.toBind(field, filter, resourceRegistry), parameters));
     }
 
-    /** Records under one record, by the indexed path every one of them starts with; none when that record is not found. */
+    /**
+     * Records under one record, by the indexed path every one of them starts with; none when that record is not found.
+     * On a tree type's own name or parent field it reads the type's own paths. On a Link to another tree type, such as a
+     * Loan's branch, it keeps records whose linked record sits under that one: one subquery on the target's path index.
+     */
     private void appendTreeFilter(StringBuilder sql, List<Object> parameters, BResourceDefinition definition,
             FilterCriterion filter, String tenantId) {
+        BFieldDefinition link = definition.fields().stream().filter(field -> field.fieldname().equals(filter.field())).findFirst().orElse(null);
+        boolean ownTree = definition.isTree() && (com.baobab.core.utils.BaobabConstants.FIELD_NAME.equals(filter.field())
+                || definition.tree().parentField().equals(filter.field()));
+        if (!ownTree && link != null && link.fieldtype() == com.baobab.core.metadata.BFieldType.LINK && link.storage() != FieldStorage.JSONB) {
+            BResourceDefinition target = resourceRegistry != null ? resourceRegistry.find(link.options()).orElse(null)
+                    : Baobab.meta().find(link.options()).orElse(null);
+            if (target == null || !target.isTree()) {
+                throw new IllegalArgumentException(link.label() + " does not link to a tree, so it has no \"descendant of\".");
+            }
+            appendLinkedTreeFilter(sql, parameters, link, target, filter, tenantId);
+            return;
+        }
         if (!definition.isTree()) {
             throw new IllegalArgumentException(definition.resourceLabel() + " is not a tree, so it has no \"descendant of\".");
         }
@@ -281,6 +297,32 @@ public class BaobabListQueryPlanner {
                 .append(pathLiteral(place.get().below())).append("%'");
         if (filter.operator() == SqlFilterOperator.DESCENDANT_OF_OR_SELF) {
             sql.append(" OR id = ?");
+            parameters.add(place.get().id());
+        }
+        sql.append(")");
+    }
+
+    private void appendLinkedTreeFilter(StringBuilder sql, List<Object> parameters, BFieldDefinition link,
+            BResourceDefinition target, FilterCriterion filter, String tenantId) {
+        if (treeLocator == null) {
+            throw new IllegalStateException("Tree filters need the framework's tree service");
+        }
+        String targetTenant = target.tenantScoped() ? tenantId : null;
+        Optional<? extends TreeLocator.Place> place = treeLocator.locate(target, targetTenant, String.valueOf(filter.value()));
+        if (place.isEmpty()) {
+            sql.append(" AND 1 = 0");
+            return;
+        }
+        sql.append(" AND (").append(link.fieldname()).append(" IN (SELECT id FROM ").append(sqlDialect.tableName(target.tableName()))
+                .append(" WHERE ").append(com.baobab.core.metadata.BTreeSettings.PATH_COLUMN).append(" LIKE '")
+                .append(pathLiteral(place.get().below())).append("%'");
+        if (target.tenantScoped() && targetTenant != null) {
+            sql.append(" AND tenant_id = ?");
+            parameters.add(targetTenant);
+        }
+        sql.append(")");
+        if (filter.operator() == SqlFilterOperator.DESCENDANT_OF_OR_SELF) {
+            sql.append(" OR ").append(link.fieldname()).append(" = ?");
             parameters.add(place.get().id());
         }
         sql.append(")");

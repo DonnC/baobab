@@ -92,17 +92,19 @@ GET /api/document/ProjectCategory?filters=[["name","descendant of","Operations"]
 GET /api/document/ProjectCategory?filters=[["name","descendant of or self","Operations"]]
 ```
 
-`descendant of` takes a record's name or id. It works wherever filters do: lists, `DocumentService.getList` with
-`SqlFilterOperator.DESCENDANT_OF`, and **record scopes**, so "my branch and everything below it" is one condition:
+`descendant of` takes a record's name or id. It also works on a **Link to a tree type** in any other document: a
+Loan's branch, a Project's category. `[["branch", "descendant of or self", "Northern Region"]]` finds loans of that
+region and of every unit under it, with one subquery on the tree's path index.
+
+It works wherever filters do: lists, `DocumentService.getList` with `SqlFilterOperator.DESCENDANT_OF`, and **record
+scopes**, so "my branch and everything below it" is one condition:
 
 ```java
 @Component
 class BranchScope implements BaobabRecordScope {
     public List<FilterCriterion> conditions(String documentType) {
         if (!"Loan".equals(documentType)) return List.of();
-        String branch = myBranch();   // from the user's own record
-        return List.of(new FilterCriterion("branch", SqlFilterOperator.IN, new RecordSelection("Unit", "id",
-                List.of(new FilterCriterion("name", SqlFilterOperator.DESCENDANT_OF_OR_SELF, branch)))));
+        return List.of(new FilterCriterion("branch", SqlFilterOperator.DESCENDANT_OF_OR_SELF, myBranch()));
     }
 }
 ```

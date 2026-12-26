@@ -209,9 +209,12 @@ public class BaobabListFilters {
                 return new FilterCriterion(name, SqlFilterOperator.ILIKE, scalar(field, value));
             }
             case "descendant of", "descendant of or self" -> {
-                if (!fields.definition().isTree() || !name.equals(fields.definition().tree().parentField())
-                        && !BaobabConstants.FIELD_NAME.equals(name)) {
-                    throw new BaobabValidationException("Use descendant of with the name or the parent field of a tree.");
+                boolean ownTree = fields.definition().isTree() && (name.equals(fields.definition().tree().parentField())
+                        || BaobabConstants.FIELD_NAME.equals(name));
+                boolean linkToTree = field.fieldtype() == BFieldType.LINK && field.storage() != FieldStorage.JSONB
+                        && registry.find(field.options()).map(BResourceDefinition::isTree).orElse(false);
+                if (!ownTree && !linkToTree) {
+                    throw new BaobabValidationException("Use descendant of with a tree's name or parent field, or a Link to a tree.");
                 }
                 return new FilterCriterion(name, operator.trim().toLowerCase(Locale.ROOT).endsWith("self")
                         ? SqlFilterOperator.DESCENDANT_OF_OR_SELF : SqlFilterOperator.DESCENDANT_OF, scalarText(value, field));

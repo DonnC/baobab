@@ -222,7 +222,7 @@ GET /api/document/Task?filters=[["due_date","<","2026-12-31"],["priority","in",[
 | `like` | Text with `%` as a wildcard; ignores case |
 | `in` | A list of values |
 | `is` | `"set"` or `"not set"` |
-| `descendant of`, `descendant of or self` | A record's name or id, on the name or parent field of a [tree](/build/trees): every record under it, at any depth |
+| `descendant of`, `descendant of or self` | A record's name or id, on the name or parent field of a [tree](/build/trees), or on a Link to a tree type: every record under it (or linked to one under it), at any depth |
 
 In place of a value, `@me` is the signed-in person, in links to User and in `owner`, `created_by` and `modified_by`. `@today`, `@today+7` and `@today-30` are days in date fields.
 

@@ -164,6 +164,24 @@ class BaobabTreeIntegrationTest {
         update("Harare", "{\"unit_name\": \"Harare\", \"home_unit\": \"Mutare\"}").andExpect(status().isOk());
     }
 
+    @Test
+    void aLinkToATreeFindsRecordsLinkedAnywhereUnderARecord() throws Exception {
+        String bank = create("Bank", null, true);
+        String north = create("North", bank, true);
+        create("Harare", north, false);
+        create("Gweru", bank, false);
+        create("Other", null, true);
+        create("Desk A", null, false);
+        update("Desk A", "{\"home_unit\": \"Harare\"}").andExpect(status().isOk());
+        create("Desk B", null, false);
+        update("Desk B", "{\"home_unit\": \"Gweru\"}").andExpect(status().isOk());
+        assertThat(JsonPath.<List<String>>read(list("[[\"home_unit\", \"descendant of\", \"North\"]]"), "$[*].name")).containsExactly("Desk A");
+        assertThat(JsonPath.<List<String>>read(list("[[\"home_unit\", \"descendant of\", \"Bank\"]]"), "$[*].name"))
+                .containsExactlyInAnyOrder("Desk A", "Desk B");
+        assertThat(JsonPath.<List<String>>read(list("[[\"home_unit\", \"descendant of or self\", \"Gweru\"]]"), "$[*].name")).containsExactly("Desk B");
+        assertThat(JsonPath.<List<String>>read(list("[[\"home_unit\", \"descendant of\", \"Other\"]]"), "$[*].name")).isEmpty();
+    }
+
     private Map<String, Object> place(String id) {
         return jdbc.queryForObject("SELECT tree_path, tree_depth FROM " + table() + " WHERE id = ?",
                 (rs, row) -> { Map<String, Object> place = new java.util.HashMap<>(); place.put("path", rs.getString(1));
