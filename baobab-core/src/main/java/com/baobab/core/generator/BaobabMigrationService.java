@@ -169,22 +169,38 @@ public class BaobabMigrationService {
             releaseStaleLock(staleLockMinutes);
         }
         LIQUIBASE.lock();
+        boolean postgres = isPostgres();
         try (Connection connection = dataSource.getConnection()) {
-            Database database = DatabaseFactory.getInstance()
-                    .findCorrectDatabaseImplementation(new JdbcConnection(connection));
-            Liquibase liquibase = new Liquibase(changelog, resources, database);
-            LoggerUIService uiService = new LoggerUIService();
-            uiService.setStandardLogLevel(Level.FINE);
-            uiService.setErrorLogLevel(Level.WARNING);
-            // Liquibase remembers by file name that a changelog had nothing left to do; generated files keep
-            // their name when their content changes.
-            Scope.getCurrentScope().getSingleton(FastCheckService.class).clearCache();
-            Scope.child(
-                    Map.of(Scope.Attr.ui.name(), uiService),
-                    () -> liquibase.update(new Contexts(), new LabelExpression()));
+            // Liquibase stamps its lock with the database clock in the session's zone. In UTC, every server's stamp
+            // reads the same, so a stale lock is judged by its real age whatever zone each server runs in.
+            if (postgres) {
+                try (Statement zone = connection.createStatement()) { zone.execute("SET TIME ZONE 'UTC'"); }
+            }
+            try {
+                runOn(connection, changelog, resources);
+            } finally {
+                if (postgres) {
+                    try (Statement zone = connection.createStatement()) { zone.execute("RESET TIME ZONE"); }
+                }
+            }
         } finally {
             LIQUIBASE.unlock();
         }
+    }
+
+    private static void runOn(Connection connection, String changelog, ResourceAccessor resources) throws Exception {
+        Database database = DatabaseFactory.getInstance()
+                .findCorrectDatabaseImplementation(new JdbcConnection(connection));
+        Liquibase liquibase = new Liquibase(changelog, resources, database);
+        LoggerUIService uiService = new LoggerUIService();
+        uiService.setStandardLogLevel(Level.FINE);
+        uiService.setErrorLogLevel(Level.WARNING);
+        // Liquibase remembers by file name that a changelog had nothing left to do; generated files keep
+        // their name when their content changes.
+        Scope.getCurrentScope().getSingleton(FastCheckService.class).clearCache();
+        Scope.child(
+                Map.of(Scope.Attr.ui.name(), uiService),
+                () -> liquibase.update(new Contexts(), new LabelExpression()));
     }
 
     /**
@@ -526,14 +542,17 @@ public class BaobabMigrationService {
      * to a sync still running (index builds of that length are not expected at start). Logged as a warning.
      */
     public void releaseStaleLock(long minutes) {
-        // Liquibase stamps the lock with the clock of the server that took it, in that server's zone. Counting from
-        // the earlier of UTC and local time keeps a lock taken anywhere from looking older than it is.
-        java.time.LocalDateTime utc = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC);
-        java.time.LocalDateTime local = java.time.LocalDateTime.now();
-        java.time.LocalDateTime cutoff = (utc.isBefore(local) ? utc : local).minusMinutes(minutes);
-        try (Connection connection = dataSource.getConnection(); var statement = connection.prepareStatement(
-                "UPDATE databasechangeloglock SET locked = FALSE, lockgranted = NULL, lockedby = NULL WHERE locked = TRUE AND lockgranted < ?")) {
-            statement.setTimestamp(1, java.sql.Timestamp.valueOf(cutoff));
+        // On PostgreSQL the lock is stamped in UTC (see runLiquibase) and compared on the database's own clock, so
+        // neither a server's zone nor its clock drift matters. H2 is one local process: its stamp is local time.
+        boolean postgres = isPostgres();
+        String sql = "UPDATE databasechangeloglock SET locked = FALSE, lockgranted = NULL, lockedby = NULL WHERE locked = TRUE AND lockgranted < "
+                + (postgres ? "(now() AT TIME ZONE 'UTC') - make_interval(mins => ?)" : "?");
+        try (Connection connection = dataSource.getConnection(); var statement = connection.prepareStatement(sql)) {
+            if (postgres) {
+                statement.setInt(1, (int) Math.min(Integer.MAX_VALUE, minutes));
+            } else {
+                statement.setTimestamp(1, java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusMinutes(minutes)));
+            }
             if (statement.executeUpdate() > 0) log.warn("Released a database migration lock older than {} minutes, left by a stopped start", minutes);
         } catch (Exception notThere) {
             // No lock table yet, or another database layout: nothing to release.

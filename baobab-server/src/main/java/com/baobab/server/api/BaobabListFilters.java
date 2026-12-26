@@ -129,7 +129,8 @@ public class BaobabListFilters {
     /**
      * The default search: "contains" on {@link com.baobab.core.metadata.BaobabSearchFields} (the columns with search
      * indexes) and, for list Select fields, an exact match on the options whose label or value contains the text.
-     * Fields stored as JSON are left out, so the database never has to read every record; name them in
+     * Fields stored as JSON are left out (except name fields, which have an index on the value), so the database
+     * never has to read every record; name them in
      * {@code search_in} to search them anyway. Hidden fields are never searched.
      */
     private FilterCriterion indexedSearch(Fields fields, String text) {

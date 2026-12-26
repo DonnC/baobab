@@ -8,8 +8,9 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Which fields a "contains" search looks in, in the database: the record name, then the naming field, title-like
- * fields and the list's text columns, physical Data and Text only, at most {@link #MAX}. List search and link pickers
+ * Which fields a "contains" search looks in, in the database: the record name (which already holds the naming field's
+ * value), name fields kept in extra data, then title-like fields and the list's text columns, physical Data and Text,
+ * at most {@link #MAX}. List search and link pickers
  * search exactly these, and on PostgreSQL each has a trigram index, so a search that finds nothing reads a few index
  * pages. Select fields are matched by their option labels instead, as an exact match.
  */
@@ -18,6 +19,8 @@ public final class BaobabSearchFields {
     public static final int MAX = 4;
     private static final Set<BFieldType> TEXT = Set.of(BFieldType.DATA, BFieldType.TEXT);
     private static final Set<String> TITLE_LABELS = Set.of("title", "name", "display name", "full name", "subject", "label", "description", "email");
+    /** Name fields kept in extra data are searched too (people are found by the name they go by), with an index on the value. */
+    private static final Set<String> JSON_NAME_LABELS = Set.of("title", "name", "display name", "full name");
 
     private BaobabSearchFields() {}
 
@@ -26,12 +29,23 @@ public final class BaobabSearchFields {
         LinkedHashSet<String> names = new LinkedHashSet<>(List.of("name"));
         String autoname = definition.autoname() == null ? "" : definition.autoname().trim();
         for (BFieldDefinition field : definition.fields()) {
+            if (nameInExtraData(field)) {
+                names.add(field.fieldname());
+                continue;
+            }
             if (field.storage() != FieldStorage.PHYSICAL || !TEXT.contains(field.fieldtype())) continue;
-            boolean naming = autoname.equals("field:" + field.fieldname());
+            // A type named after a field already searches that value as its name: no second column or index for it.
+            if (autoname.equals("field:" + field.fieldname())) continue;
             boolean title = field.label() != null && TITLE_LABELS.contains(field.label().trim().toLowerCase(Locale.ROOT));
-            if (naming || title || field.inListView()) names.add(field.fieldname());
+            if (title || field.inListView()) names.add(field.fieldname());
         }
         return names.stream().limit(MAX).toList();
+    }
+
+    /** A Data field kept in extra data whose label says it is the record's name, such as a person's display name. */
+    public static boolean nameInExtraData(BFieldDefinition field) {
+        return field.storage() != FieldStorage.PHYSICAL && field.fieldtype() == BFieldType.DATA && field.label() != null
+                && JSON_NAME_LABELS.contains(field.label().trim().toLowerCase(Locale.ROOT));
     }
 
     /** Select fields a search matches by option label: those in the list view, stored in a real column. */

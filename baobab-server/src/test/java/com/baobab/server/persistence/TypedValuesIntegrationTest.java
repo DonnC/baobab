@@ -27,15 +27,19 @@ class TypedValuesIntegrationTest {
     private static final String ADMIN = BaobabSecurityService.ADMIN_EMAIL;
 
     @Autowired private MockMvc mvc;
-    @Autowired private com.baobab.core.generator.BaobabMigrationService migrations;
+    @Autowired protected com.baobab.core.generator.BaobabMigrationService migrations;
     @Autowired private com.baobab.core.metadata.BResourceRegistry registry;
-    @Autowired private javax.sql.DataSource dataSource;
+    @Autowired protected javax.sql.DataSource dataSource;
 
     @Test
     void everyTableHasItsListIndexAndRowsHaveTheirRecordIndex() {
-        assertThat(migrations.getExistingIndexes(registry.getRequired("Task").tableName())).contains("bidx_task_recent", "bidx_task_sel_status");
+        // Status is already indexed, so its dropdown search uses that index and gets no second one.
+        assertThat(migrations.getExistingIndexes(registry.getRequired("Task").tableName())).contains("bidx_task_recent", "fidx_task_status")
+                .doesNotContain("bidx_task_sel_status");
         if (migrations.trigramAvailable()) {
             assertThat(migrations.getExistingIndexes(registry.getRequired("Task").tableName())).contains("bidx_task_search_name", "bidx_task_search_subject");
+            // A user's display name is kept in extra data and still has its search index.
+            assertThat(migrations.getExistingIndexes(registry.getRequired("User").tableName())).contains("bidx_user_search_display_name");
         }
         String rowType = registry.listAll().stream().filter(d -> registry.isTableRows(d.resourceName()))
                 .map(d -> d.resourceName()).findFirst().orElseThrow();
@@ -87,9 +91,14 @@ class TypedValuesIntegrationTest {
                 .content("{\"email\":\"" + email + "\",\"first_name\":\"Wombat\",\"last_name\":\"" + last + "\"}"), 201);
         assertThat(send(get("/api/core/document/User/options").param("q", "wombat " + last), 200)).contains(email);
         assertThat(send(get("/api/core/document/User/options").param("q", "wombat zzz"), 200)).doesNotContain(email);
-        if (migrations.trigramAvailable()) {
-            assertThat(migrations.getExistingIndexes(registry.getRequired("Task").tableName())).contains("bidx_task_sel_status");
-        }
+        // A display name kept in extra data is found too.
+        String other = "Pangolin" + Long.toString(System.nanoTime(), 36);
+        String otherEmail = other.toLowerCase() + "@example.org";
+        send(post("/api/document/User").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + otherEmail + "\",\"first_name\":\"Ann\",\"display_name\":\"" + other + " Moyo\"}"), 201);
+        assertThat(send(get("/api/document/User").param("search", other.toLowerCase()).param("fields", "name"), 200)).contains(otherEmail);
+        assertThat(com.baobab.core.metadata.BaobabSearchFields.of(registry.getRequired("User")))
+                .containsExactlyInAnyOrder("name", "display_name", "first_name", "last_name");
     }
 
     @Test
@@ -100,9 +109,9 @@ class TypedValuesIntegrationTest {
                     java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusHours(15)));
             migrations.releaseStaleLock(30);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM databasechangeloglock WHERE locked = TRUE", Integer.class)).isZero();
-            // Taken a minute ago by a server on UTC: never older than 30 minutes, whatever this server's zone.
+            // Taken a minute ago (H2 is one local process, so its stamps are local time): kept.
             jdbc.update("UPDATE databasechangeloglock SET locked = TRUE, lockedby = 'busy', lockgranted = ?",
-                    java.sql.Timestamp.valueOf(java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(1)));
+                    java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusMinutes(1)));
             migrations.releaseStaleLock(30);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM databasechangeloglock WHERE locked = TRUE", Integer.class)).isOne();
         } finally {

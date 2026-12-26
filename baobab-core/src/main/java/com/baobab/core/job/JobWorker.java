@@ -86,6 +86,8 @@ public class JobWorker {
     @org.springframework.transaction.event.TransactionalEventListener(fallbackExecution = true)
     public void onQueued(JobQueuedEvent queued) {
         // Not before the first regular check: baobab.jobs.initial-delay still holds the worker back after start.
+        idleUntil = 0;
+        idleFor = 0;
         if (!started || !waking.compareAndSet(false, true)) return;
         try {
             wakes.execute(() -> { waking.set(false); executeQueuedJobs(); });
@@ -95,11 +97,29 @@ public class JobWorker {
     }
 
     private volatile boolean started;
+    /** While nothing waits, the regular check backs off: 10, 20, 40, then every {@code idle-poll-max} milliseconds. */
+    private volatile long idleUntil;
+    private volatile long idleFor;
+    @org.springframework.beans.factory.annotation.Value("${baobab.jobs.poll-interval:10000}") private long pollInterval = 10000;
+    @org.springframework.beans.factory.annotation.Value("${baobab.jobs.idle-poll-max:60000}") private long idlePollMax = 60000;
 
-    /** The regular check, a fallback for jobs added on other servers and jobs that become due. */
+    /**
+     * The regular check, a fallback for jobs added on other servers and jobs that become due. It first asks once
+     * whether anything waits at all; while nothing does it checks less often, and a job added here resets that.
+     */
     @Scheduled(fixedDelayString="${baobab.jobs.poll-interval:10000}", initialDelayString="${baobab.jobs.initial-delay:5000}")
     public void check() {
         started = true;
+        if (!ready || !schedulingEnabled) return;
+        long now = System.currentTimeMillis();
+        if (now < idleUntil) return;
+        if (!queue.anyWaiting()) {
+            idleFor = Math.min(Math.max(idlePollMax, pollInterval), idleFor == 0 ? pollInterval : idleFor * 2);
+            idleUntil = now + idleFor - pollInterval / 2;
+            return;
+        }
+        idleUntil = 0;
+        idleFor = 0;
         executeQueuedJobs();
     }
 
