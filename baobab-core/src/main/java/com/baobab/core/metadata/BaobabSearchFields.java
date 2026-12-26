@@ -39,7 +39,14 @@ public final class BaobabSearchFields {
             boolean naming = autoname.equals("field:" + field.fieldname());
             if (naming && BaobabConstants.Resources.USER.equals(definition.resourceName())) continue;
             boolean title = field.label() != null && TITLE_LABELS.contains(field.label().trim().toLowerCase(Locale.ROOT));
-            if (naming || title || field.inListView()) names.add(field.fieldname());
+            if (naming) {
+                // Right after the name, so the limit never leaves it out.
+                LinkedHashSet<String> ordered = new LinkedHashSet<>(List.of("name", field.fieldname()));
+                ordered.addAll(names);
+                names = ordered;
+            } else if (title || field.inListView()) {
+                names.add(field.fieldname());
+            }
         }
         return names.stream().limit(MAX).toList();
     }

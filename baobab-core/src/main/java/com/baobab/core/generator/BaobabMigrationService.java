@@ -431,30 +431,51 @@ public class BaobabMigrationService {
 
     /**
      * Builds a PostgreSQL index Baobab needs outside document definitions, without blocking writes, and builds it again
-     * when an earlier build was stopped part way (an invalid index is maintained on every write but never read). A build
-     * another server is running is left alone. Nothing on other databases.
+     * when an earlier build was stopped part way (an invalid index is maintained on every write but never read). One
+     * server builds at a time: two concurrent builds of one index deadlock. Returns whether the index is there and valid,
+     * so the caller tries again later when not; always true on other databases.
      */
-    public void ensureIndex(String indexName, String createSql) {
-        if (!isPostgres()) return;
+    public boolean ensureIndex(String indexName, String createSql) {
+        if (!isPostgres()) return true;
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(true);
-            boolean invalid;
-            try (var statement = connection.prepareStatement(
-                    "SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = ? AND NOT i.indisvalid"
-                            + " AND NOT EXISTS (SELECT 1 FROM pg_locks l WHERE l.relation = i.indrelid AND l.mode = 'ShareUpdateExclusiveLock'"
-                            + " AND l.pid <> pg_backend_pid())")) {
-                statement.setString(1, indexName);
-                try (ResultSet rows = statement.executeQuery()) { invalid = rows.next(); }
-            }
-            try (var statement = connection.createStatement()) {
-                if (invalid) {
-                    statement.execute("DROP INDEX CONCURRENTLY IF EXISTS " + indexName);
-                    log.warn("Dropped the unfinished index {}; it is built again now", indexName);
+            try (var statement = connection.prepareStatement("SELECT pg_try_advisory_lock(hashtext(?))")) {
+                statement.setString(1, "baobab-index:" + indexName);
+                try (ResultSet rows = statement.executeQuery()) {
+                    if (!rows.next() || !rows.getBoolean(1)) return false; // another server is building it
                 }
-                statement.execute(createSql);
+            }
+            try {
+                Boolean valid = indexValid(connection, indexName);
+                if (Boolean.TRUE.equals(valid)) return true;
+                try (var statement = connection.createStatement()) {
+                    if (valid != null) {
+                        statement.execute("DROP INDEX CONCURRENTLY IF EXISTS " + indexName);
+                        log.warn("Dropped the unfinished index {}; it is built again now", indexName);
+                    }
+                    statement.execute(createSql);
+                }
+                return Boolean.TRUE.equals(indexValid(connection, indexName));
+            } finally {
+                try (var statement = connection.prepareStatement("SELECT pg_advisory_unlock(hashtext(?))")) {
+                    statement.setString(1, "baobab-index:" + indexName);
+                    statement.execute();
+                }
             }
         } catch (Exception exception) {
             log.warn("Could not build the index {}: {}", indexName, exception.getMessage());
+            return false;
+        }
+    }
+
+    /** Whether the index is valid, or null when there is none. */
+    private static Boolean indexValid(Connection connection, String indexName) throws java.sql.SQLException {
+        try (var statement = connection.prepareStatement(
+                "SELECT i.indisvalid FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = ?")) {
+            statement.setString(1, indexName);
+            try (ResultSet rows = statement.executeQuery()) {
+                return rows.next() ? rows.getBoolean(1) : null;
+            }
         }
     }
 

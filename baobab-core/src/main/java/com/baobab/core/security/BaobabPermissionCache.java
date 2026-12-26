@@ -41,10 +41,11 @@ public class BaobabPermissionCache {
 
     @SuppressWarnings("unchecked")
     public <T> T get(String key, Supplier<T> loader) {
+        // Run even with the cache off: the check also refreshes the records permissions are loaded from.
+        beforeRead.run();
         if (ttl.isZero()) {
             return loader.get();
         }
-        beforeRead.run();
         long loadedAt = generation.get();
         Instant now = Instant.now();
         Entry cached = entries.get(key);

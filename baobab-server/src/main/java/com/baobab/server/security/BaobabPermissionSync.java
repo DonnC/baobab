@@ -68,7 +68,10 @@ public class BaobabPermissionSync {
         }
         try {
             prepare();
+            long before = generation();
             jdbc.update("UPDATE baobab_permission_generation SET generation = generation + 1 WHERE id = 1");
+            // This server's own change is already applied here: skip it, unless another server's slipped in between.
+            seen.compareAndSet(before, before + 1 == generation() ? before + 1 : before);
         } catch (DataAccessException failure) {
             // Other servers still catch up when their cache entries expire.
             log.warn("Could not announce a permission change to other servers: {}", failure.getMessage());
@@ -89,21 +92,38 @@ public class BaobabPermissionSync {
 
     /** Clears this server's cache when another server changed permissions since the last look. */
     void poll() {
-        long current = jdbc.queryForObject("SELECT generation FROM baobab_permission_generation WHERE id = 1", Long.class);
+        long current = generation();
         long previous = seen.getAndSet(current);
         if (previous >= 0 && previous != current) {
             clearLocal();
         }
     }
 
+    private long generation() {
+        return jdbc.queryForObject("SELECT generation FROM baobab_permission_generation WHERE id = 1", Long.class);
+    }
+
+    /** Document types permissions are loaded from; cached records of other types are left alone. */
+    private static final java.util.regex.Pattern PERMISSION_RECORDS = java.util.regex.Pattern.compile(
+            "(^|[\\[, ])(" + BaobabConstants.Resources.USER + "|" + BaobabConstants.Resources.ROLE + "|"
+                    + BaobabConstants.Resources.ROLE_PERMISSION + "):");
+
     /**
      * Permissions are loaded from User, Role and RolePermission records, which this server also caches: those copies may
-     * predate the other server's change (a user disabled there), so they are cleared with the permissions.
+     * predate the other server's change (a user disabled there), so they are dropped with the permissions. Only those:
+     * other records stay cached. A cache that cannot be walked is cleared whole.
      */
     private void clearLocal() {
         if (caches != null) {
             try {
-                caches.shared(BaobabConstants.CacheRegions.DOCUMENTS).clear();
+                org.springframework.cache.Cache records = caches.shared(BaobabConstants.CacheRegions.DOCUMENTS);
+                if (records.getNativeCache() instanceof com.github.benmanes.caffeine.cache.Cache<?, ?> caffeine) {
+                    caffeine.asMap().keySet().removeIf(key -> PERMISSION_RECORDS.matcher(String.valueOf(key)).find());
+                } else if (records.getNativeCache() instanceof java.util.Map<?, ?> map) {
+                    map.keySet().removeIf(key -> PERMISSION_RECORDS.matcher(String.valueOf(key)).find());
+                } else {
+                    records.clear();
+                }
             } catch (RuntimeException noSuchCache) {
                 // Records are not cached here, so there is nothing to refresh.
             }
