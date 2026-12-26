@@ -5,6 +5,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 ## Unreleased
 
 - Apps: an optional **Organization** app (`baobab-apps/baobab-organization`): unit types, responsibilities, units in a tree and assignments of people to units, with acting holders and dated history. Workflows use it for superiors (Reports To on the assignment, then the unit's manager, then the nearest unit above) and gain approvers "Manager/Head of the request's unit" and limits "People in the request's unit (or a unit above)". Document types can be limited to people's own units, with roles that see every unit. `OrganizationDirectory` and `/api/organization` give units, people, holders, superiors and transfers; sample data loads Example Bank.
+- Database: `Baobab.db().lockUntilCommit(key)` makes saves with the same key take turns until commit, for rules that read before they write.
 - Trees: apps can add computed columns to a tree view with a `BaobabTreeColumn` bean, asked once per page of rows on screen (for example People per unit). `Baobab.db().countBy` counts records per value of a field in one query.
 - Forms: Link pickers offer **Create a new …** to people allowed to create that type. It opens in a new tab, so the form being filled is kept.
 - App data: sample records can refer to the app's seed records with `$ref`, also when the seed records loaded at an earlier start.

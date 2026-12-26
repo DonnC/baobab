@@ -130,6 +130,7 @@ Baobab.cache(); Baobab.hooks(); Baobab.metrics(); Baobab.registry();
 
 Baobab.asSystem(() -> projectService.save(project));        // Trusted work in this tenant
 Baobab.tree("Account").children("Assets", 50, 0);           // Tree types, as the user: roots, descendants, ancestors, paths, rebuild
+Baobab.db().lockUntilCommit("org-holder:" + unit + ":" + duty);  // read-then-write rules take turns until commit (PG advisory xact lock; H2 no-op)
 Baobab.db().countBy(definition, filters, "unit");            // count per value of a stored field, one GROUP BY, max 1,000 groups, no permission checks
 // Extra tree-view columns (People per unit, totals): a BaobabTreeColumn bean, values for up to 200 readable ids per call
 ```

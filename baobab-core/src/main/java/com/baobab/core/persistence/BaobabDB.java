@@ -579,6 +579,21 @@ public class BaobabDB {
         return count == null ? 0 : count.longValue();
     }
 
+    /**
+     * Makes saves that use the same {@code key} in this workspace take turns until the current transaction ends: for
+     * rules such as "one manager per unit", which read before they write and would otherwise both pass when two
+     * people save at once. Hold it only around the check and the save; use a key as narrow as the rule (the unit and
+     * the responsibility, not the whole table). On PostgreSQL a transaction-scoped advisory lock, released on commit or
+     * rollback and safe with a pooler in transaction mode; H2, for development, runs one save at a time anyway.
+     */
+    public void lockUntilCommit(String key) {
+        requireJdbcTemplate();
+        if (sqlDialect != BaobabSqlDialect.POSTGRESQL) return;
+        String tenant = com.baobab.core.security.TenantContext.current().map(com.baobab.core.security.TenantExecution::tenantId).orElse("");
+        jdbcTemplate.query("SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))", resultSet -> null,
+                "baobab-app:" + (tenant == null ? "" : tenant), key);
+    }
+
     /** Most groups {@link #countBy} returns. */
     public static final int MAX_GROUPS = 1_000;
 

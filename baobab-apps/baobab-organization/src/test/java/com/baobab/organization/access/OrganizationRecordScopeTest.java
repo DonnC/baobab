@@ -54,6 +54,19 @@ class OrganizationRecordScopeTest {
     }
 
     @Test
+    void belowUsesTheUnitIdsTheyCoverAndSystemManagersSeeAll() {
+        when(settings.limitedTypes()).thenReturn(Map.of("Loan", new OrganizationSettingsCache.UnitField("Loan", "branch", true, true)));
+        when(settings.everyUnitRoles()).thenReturn(Set.of());
+        when(people.unitsOf("manager@example.org")).thenReturn(Set.of(HARARE));
+        when(people.coveredUnits("manager@example.org")).thenReturn(java.util.Optional.of(List.of(HARARE, GWERU)));
+        signedIn("manager@example.org", "Loan Officer");
+        assertThat(scope.conditions("Loan")).containsExactly(new FilterCriterion("branch", SqlFilterOperator.IN, List.of(HARARE, GWERU)));
+
+        signedIn("admin@example.org", "System Manager");
+        assertThat(scope.conditions("Loan")).isEmpty();
+    }
+
+    @Test
     void withoutBelowOnlyTheirOwnUnitsAndEveryUnitRolesSeeAll() {
         when(settings.limitedTypes()).thenReturn(Map.of("Loan", new OrganizationSettingsCache.UnitField("Loan", "branch", true, false)));
         when(settings.everyUnitRoles()).thenReturn(Set.of("Auditor"));

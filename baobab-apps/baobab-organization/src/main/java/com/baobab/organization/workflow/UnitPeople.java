@@ -18,7 +18,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * What workflow approvers and scopes need: a record's unit, its manager or head, a person's units and the units
  * above a unit. A person's units and a unit's line are kept for a minute per workspace (workflow scopes ask for every record on a
- * queue page), and dropped on this server when an Assignment or Organization Unit is saved.
+ * queue page), and dropped on this server when an Assignment or Organization Unit is saved or deleted, again after
+ * commit. Other servers see a change within a minute.
  */
 @Component
 public class UnitPeople {
@@ -31,8 +32,16 @@ public class UnitPeople {
 
     private final Map<String, KeptLine> lines = new ConcurrentHashMap<>();
 
+    private final Map<String, KeptCover> covers = new ConcurrentHashMap<>();
+
     private record Kept(long at, Set<UUID> own) {
     }
+
+    private record KeptCover(long at, Optional<List<UUID>> units) {
+    }
+
+    /** Most units {@link #coveredUnits} lists; a person covering more is limited with a tree subquery instead. */
+    public static final int MAX_COVERED = 2_000;
 
     private record KeptLine(long at, List<UUID> line) {
     }
@@ -68,6 +77,37 @@ public class UnitPeople {
         return kept.own();
     }
 
+    /**
+     * The person's units and every unit below them, at most {@value #MAX_COVERED}; empty when they cover more. One
+     * read on the unit tree's path index, kept with their units.
+     */
+    public Optional<List<UUID>> coveredUnits(String email) {
+        String key = com.baobab.core.Baobab.tenant() + "|" + (email == null ? "" : email.trim().toLowerCase(java.util.Locale.ROOT));
+        KeptCover kept = covers.get(key);
+        if (kept == null || System.currentTimeMillis() - kept.at() > KEEP_MILLIS) {
+            if (covers.size() > MAX_KEPT) covers.clear();
+            Set<UUID> own = unitsOf(email);
+            Optional<List<UUID>> units;
+            if (own.isEmpty()) {
+                units = Optional.of(List.of());
+            } else {
+                List<List<com.baobab.core.persistence.FilterCriterion>> groups = own.stream()
+                        .map(unit -> List.of(new com.baobab.core.persistence.FilterCriterion("name",
+                                com.baobab.core.persistence.SqlFilterOperator.DESCENDANT_OF_OR_SELF, unit.toString()))).toList();
+                @SuppressWarnings("unchecked")
+                List<com.baobab.core.persistence.FilterCriterion>[] array = groups.toArray(new List[0]);
+                List<com.baobab.core.persistence.FilterCriterion> filters = List.of(com.baobab.core.persistence.FilterCriterion.anyOf(array));
+                List<UUID> found = com.baobab.core.Baobab.asSystem(() -> com.baobab.core.Baobab.db().getList(
+                                com.baobab.core.Baobab.meta().getRequired(OrganizationDirectory.UNIT), filters, MAX_COVERED + 1, 0))
+                        .stream().map(unit -> BaobabUuidUtils.toUuid(unit.getId())).toList();
+                units = found.size() > MAX_COVERED ? Optional.empty() : Optional.of(found);
+            }
+            kept = new KeptCover(System.currentTimeMillis(), units);
+            covers.put(key, kept);
+        }
+        return kept.units();
+    }
+
     /** The unit and every unit above it, nearest first. */
     public List<UUID> lineOf(UUID unit) {
         String key = com.baobab.core.Baobab.tenant() + "|" + unit;
@@ -83,15 +123,32 @@ public class UnitPeople {
     public void forget() {
         units.clear();
         lines.clear();
+        covers.clear();
+    }
+
+    /** Dropped now and again after commit, so a read in between can't keep what the transaction changed. */
+    private void forgetAfterCommit() {
+        forget();
+        com.baobab.core.utils.CommittedEffects.run(this::forget);
     }
 
     @BaobabHook(resource = "Assignment", event = HookEvent.AFTER_SAVE)
     public void assignmentSaved(BaobabDocument ignored) {
-        forget();
+        forgetAfterCommit();
+    }
+
+    @BaobabHook(resource = "Assignment", event = HookEvent.AFTER_DELETE)
+    public void assignmentDeleted(BaobabDocument ignored) {
+        forgetAfterCommit();
     }
 
     @BaobabHook(resource = "OrganizationUnit", event = HookEvent.AFTER_SAVE)
     public void unitSaved(BaobabDocument ignored) {
-        forget();
+        forgetAfterCommit();
+    }
+
+    @BaobabHook(resource = "OrganizationUnit", event = HookEvent.AFTER_DELETE)
+    public void unitDeleted(BaobabDocument ignored) {
+        forgetAfterCommit();
     }
 }

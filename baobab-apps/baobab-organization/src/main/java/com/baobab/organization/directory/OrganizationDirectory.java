@@ -82,6 +82,16 @@ public class OrganizationDirectory {
         return found;
     }
 
+    /** Whether any of the person's assignments passes {@code within}, such as a caller's record scope. */
+    public boolean anyAssignmentWithin(String email, List<FilterCriterion> within) {
+        if (within.isEmpty()) return true;
+        Optional<UUID> person = userId(email);
+        if (person.isEmpty()) return false;
+        List<FilterCriterion> filters = new ArrayList<>(within);
+        filters.add(new FilterCriterion("person", SqlFilterOperator.EQ, person.get()));
+        return !system(() -> assignments.getList(ASSIGNMENT, filters, 1, 0)).isEmpty();
+    }
+
     /** Ids of the person's current units, primary first. */
     public List<UUID> unitsOf(String email) {
         return assignmentsOf(email).stream().map(Assignment::getUnit).filter(Objects::nonNull).distinct().toList();
@@ -89,8 +99,14 @@ public class OrganizationDirectory {
 
     /** Current people of a unit (and of every unit below it when {@code below}), a page at a time. */
     public List<Member> people(String unit, boolean below, int limit, int offset) {
-        UUID unitId = requireUnit(unit).getId() == null ? null : BaobabUuidUtils.toUuid(requireUnit(unit).getId());
+        return people(unit, below, limit, offset, List.of());
+    }
+
+    /** As {@link #people(String, boolean, int, int)}, limited further by {@code within}, such as a caller's record scope. */
+    public List<Member> people(String unit, boolean below, int limit, int offset, List<FilterCriterion> within) {
+        UUID unitId = BaobabUuidUtils.toUuid(requireUnit(unit).getId());
         List<FilterCriterion> filters = new ArrayList<>(currentOn(today()));
+        filters.addAll(within);
         filters.add(below ? new FilterCriterion("unit", SqlFilterOperator.DESCENDANT_OF_OR_SELF, unitId.toString())
                 : new FilterCriterion("unit", SqlFilterOperator.EQ, unitId));
         List<Assignment> found = system(() -> assignments.getList(ASSIGNMENT, filters, ListOrder.ascending("from_date"),
@@ -100,10 +116,15 @@ public class OrganizationDirectory {
 
     /** Current holders of a responsibility for one unit, acting holders first. */
     public List<Member> holders(String unit, String responsibility) {
+        return holders(unit, responsibility, List.of());
+    }
+
+    /** As {@link #holders(String, String)}, limited further by {@code within}, such as a caller's record scope. */
+    public List<Member> holders(String unit, String responsibility, List<FilterCriterion> within) {
         UUID unitId = BaobabUuidUtils.toUuid(requireUnit(unit).getId());
         UUID duty = settings.responsibilityId(responsibility)
                 .orElseThrow(() -> new BaobabNotFoundException("Responsibility", responsibility));
-        return members(holdersIn(List.of(unitId), duty).stream()
+        return members(holdersIn(List.of(unitId), duty, within).stream()
                 .sorted(Comparator.comparing((Assignment assignment) -> !Boolean.TRUE.equals(assignment.getIsActing()))).toList());
     }
 
@@ -141,7 +162,7 @@ public class OrganizationDirectory {
         List<UUID> line = lineUp(unit);
         Map<UUID, String> names = new HashMap<>();
         Map<UUID, List<Assignment>> byUnit = new LinkedHashMap<>();
-        for (Assignment holder : holdersIn(line, duty)) byUnit.computeIfAbsent(holder.getUnit(), key -> new ArrayList<>()).add(holder);
+        for (Assignment holder : holdersIn(line, duty, List.of())) byUnit.computeIfAbsent(holder.getUnit(), key -> new ArrayList<>()).add(holder);
         Map<UUID, String> emails = emails(byUnit.values().stream().flatMap(List::stream).map(Assignment::getPerson).toList());
         for (int index = 0; index < line.size(); index++) {
             UUID at = line.get(index);
@@ -176,6 +197,10 @@ public class OrganizationDirectory {
         Assignment old = assignments.getDocument(ASSIGNMENT, assignmentName)
                 .orElseThrow(() -> new BaobabNotFoundException("Assignment", assignmentName));
         LocalDate start = from == null ? today() : from;
+        if (old.getToDate() != null && !old.getToDate().isAfter(start)) {
+            throw new BaobabValidationException("This assignment ends on " + old.getToDate() + ", before the transfer would start. "
+                    + "Ended assignments stay as they are; create a new assignment instead.");
+        }
         if (old.getFromDate() != null && !start.isAfter(old.getFromDate())) {
             throw new BaobabValidationException("The transfer must start after " + old.getFromDate() + ", when this assignment began.");
         }
@@ -203,9 +228,10 @@ public class OrganizationDirectory {
         return line;
     }
 
-    private List<Assignment> holdersIn(Collection<UUID> unitIds, UUID duty) {
+    private List<Assignment> holdersIn(Collection<UUID> unitIds, UUID duty, List<FilterCriterion> within) {
         if (unitIds.isEmpty()) return List.of();
         List<FilterCriterion> filters = new ArrayList<>(currentOn(today()));
+        filters.addAll(within);
         filters.add(new FilterCriterion("responsibility", SqlFilterOperator.EQ, duty));
         filters.add(new FilterCriterion("unit", SqlFilterOperator.IN, List.copyOf(unitIds)));
         return system(() -> assignments.getList(ASSIGNMENT, filters, ListOrder.ascending("from_date"), MAX_HOLDERS, 0));

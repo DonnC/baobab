@@ -15,7 +15,13 @@ to see only their own unit's records.
 | **Organization Settings** | Which responsibility means Manager and Head, which document types are limited to people's units, and which roles see every unit. |
 
 Rules on every save: To Date after From Date; nobody reports to themselves; one primary assignment per person at a time;
-one regular (and one acting) holder per unit for a responsibility held by one person.
+one regular (and one acting) holder per unit for a responsibility held by one person. Unticked checkboxes are stored as
+unticked, and two saves for the same person, or the same unit and responsibility, take turns, so two people saving at once
+can't both pass. An ended assignment can't be transferred, so its history stays as it was.
+
+**Records by unit:** System Managers and the roles under **See every unit** see everything; others see records of their
+units (and units below, when the row says so); someone with no current unit sees none. Organization Settings refuses a
+unit field that isn't a Link to Organization Unit. Index the unit field of each type you limit this way.
 
 ## Superiors
 
@@ -43,6 +49,9 @@ The request's unit is the field Organization Settings names for its type, or its
 
 `OrganizationDirectory` (Spring bean): `unitsOf(email)`, `people(unit, below, limit, offset)`, `holders(unit, responsibility)`,
 `superiorOf(email)`, `isIn(email, unit, below)`, `transfer(assignment, toUnit, from)`.
+
+Over REST the answers follow the caller's own limits on Assignment: someone who sees only their units gets only those
+people, and asking about a person they can't see returns 404.
 
 | REST | Needs |
 |---|---|

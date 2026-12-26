@@ -97,12 +97,42 @@ public class OrganizationSettingsCache {
 
     @BaobabHook(resource = "OrganizationSettings", event = HookEvent.AFTER_SAVE)
     public void settingsSaved(BaobabDocument ignored) {
-        byTenant.clear();
+        forget();
     }
 
     @BaobabHook(resource = "Responsibility", event = HookEvent.AFTER_SAVE)
     public void responsibilitySaved(BaobabDocument ignored) {
+        forget();
+    }
+
+    @BaobabHook(resource = "Responsibility", event = HookEvent.AFTER_DELETE)
+    public void responsibilityDeleted(BaobabDocument ignored) {
+        forget();
+    }
+
+    /**
+     * A unit field must be a Link to Organization Unit on the named type, or every list of that type would fail. Checked
+     * when settings are saved, so a mistake is refused with a reason instead.
+     */
+    @BaobabHook(resource = "OrganizationSettings", event = HookEvent.BEFORE_SAVE)
+    public void checkSettings(OrganizationSettings settings) {
+        for (OrganizationUnitField row : settings.getUnitFields() == null ? List.<OrganizationUnitField>of() : settings.getUnitFields()) {
+            String type = row.getDocumentType() == null ? "" : row.getDocumentType().trim();
+            String field = row.getUnitField() == null ? "" : row.getUnitField().trim();
+            BResourceDefinition definition = Baobab.meta().find(type).orElseThrow(() ->
+                    new com.baobab.core.exception.BaobabValidationException("Unit fields: there is no document type called \"" + type + "\"."));
+            boolean link = definition.fields().stream().anyMatch(candidate -> candidate.fieldname().equals(field)
+                    && candidate.fieldtype() == BFieldType.LINK && OrganizationDirectory.UNIT.equals(candidate.options()));
+            if (!link) {
+                throw new com.baobab.core.exception.BaobabValidationException("Unit fields: " + type + " has no field \"" + field
+                        + "\" that links to Organization Unit. Name one of its Link fields to Organization Unit.");
+            }
+        }
+    }
+
+    private void forget() {
         byTenant.clear();
+        com.baobab.core.utils.CommittedEffects.run(byTenant::clear);
     }
 
     private Snapshot snapshot() {

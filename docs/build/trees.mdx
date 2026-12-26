@@ -181,6 +181,10 @@ public class UnitPeopleColumn implements BaobabTreeColumn {
 }
 ```
 
+For rules such as "one manager per unit", which read before they write, call `Baobab.db().lockUntilCommit(key)` with a
+key as narrow as the rule before the check: saves with the same key take turns until commit (a transaction-scoped
+advisory lock on PostgreSQL).
+
 Answer for the whole list in one or two queries, never one per row. `Baobab.db().countBy(type, filters, field)` counts
 records per value of a stored field in one `GROUP BY` (at most 1,000 groups); it checks no permissions, so the column
 decides what may be shown. `GET /api/core/document/{type}/tree/columns?ids=` returns the columns and their values.

@@ -3,6 +3,7 @@ package com.baobab.organization.access;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.BaobabRecordScope;
+import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.organization.directory.OrganizationSettingsCache;
@@ -17,8 +18,9 @@ import java.util.UUID;
 /**
  * Records by unit: for each document type Organization Settings marks, people see only records of their own units
  * (and of units below them when the row says so). Roles listed under "See every unit" see everything; someone with
- * no current unit sees none of those records. One condition per unit the person has, so the cost follows the person,
- * not the size of the organization; "below" uses the unit tree's path index in one subquery.
+ * no current unit sees none of those records; System Managers see every unit. "Below" becomes the list of unit ids the
+ * person covers (at most 2,000, cached with their units), which the record's unit field index serves directly; someone
+ * covering more is limited with one tree subquery per unit they hold.
  */
 @Component
 public class OrganizationRecordScope implements BaobabRecordScope {
@@ -39,10 +41,15 @@ public class OrganizationRecordScope implements BaobabRecordScope {
         TenantExecution user = TenantContext.current().orElse(null);
         if (user == null || user.systemMode() || user.userId() == null) return List.of();
         Set<String> everyUnit = settings.everyUnitRoles();
-        if (user.roles().stream().anyMatch(everyUnit::contains)) return List.of();
+        if (user.roles().contains(BaobabSecurityService.ROLE_SYSTEM_MANAGER) || user.roles().stream().anyMatch(everyUnit::contains)) {
+            return List.of();
+        }
         Set<UUID> mine = people.unitsOf(user.userId());
         if (mine.isEmpty()) return List.of(new FilterCriterion(rule.field(), SqlFilterOperator.EQ, UUID.fromString(NOTHING)));
         if (!rule.includeBelow()) return List.of(new FilterCriterion(rule.field(), SqlFilterOperator.IN, List.copyOf(mine)));
+        // Below their units: the unit ids themselves when there are not too many, which the field's index serves directly.
+        java.util.Optional<List<UUID>> covered = people.coveredUnits(user.userId());
+        if (covered.isPresent()) return List.of(new FilterCriterion(rule.field(), SqlFilterOperator.IN, covered.get()));
         List<List<FilterCriterion>> groups = new ArrayList<>();
         for (UUID unit : mine) groups.add(List.of(new FilterCriterion(rule.field(), SqlFilterOperator.DESCENDANT_OF_OR_SELF, unit.toString())));
         if (groups.size() == 1) return groups.get(0);

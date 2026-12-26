@@ -1,5 +1,6 @@
 package com.baobab.organization.rules;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.hooks.BaobabHook;
 import com.baobab.core.hooks.HookContext;
@@ -21,7 +22,11 @@ import java.util.List;
  * Rules every Assignment save follows, from Desk, REST, imports or Java:
  * it ends after it starts; nobody reports to themselves; a person has one primary assignment at a time; a
  * responsibility held by one person is held by one regular and at most one acting person per unit at a time.
- * Each check is one bounded read on the Assignment indexes, and only runs when a field it depends on changed.
+ *
+ * <p>Each check is one bounded read on the Assignment indexes and runs only when a field it depends on changed. Two
+ * saves for the same person, or the same unit and responsibility, take turns until commit
+ * ({@code lockUntilCommit}), so two people saving at once can't both pass. Unticked checkboxes are stored as false,
+ * never empty, so the checks see every row.</p>
  */
 @Component
 public class AssignmentRules {
@@ -35,6 +40,8 @@ public class AssignmentRules {
 
     @BaobabHook(resource = "Assignment", event = HookEvent.BEFORE_SAVE)
     public void check(Assignment assignment, HookContext context) {
+        if (assignment.getIsPrimary() == null) assignment.setIsPrimary(false);
+        if (assignment.getIsActing() == null) assignment.setIsActing(false);
         if (assignment.getFromDate() == null) assignment.setFromDate(LocalDate.now());
         if (assignment.getToDate() != null && !assignment.getToDate().isAfter(assignment.getFromDate())) {
             throw new BaobabValidationException("To Date must be after From Date.");
@@ -43,7 +50,8 @@ public class AssignmentRules {
             throw new BaobabValidationException("A person can't report to themselves.");
         }
         boolean timing = context.oldDocument() == null || context.hasChanged("from_date") || context.hasChanged("to_date");
-        if (Boolean.TRUE.equals(assignment.getIsPrimary()) && (timing || context.hasChanged("is_primary") || context.hasChanged("person"))) {
+        if (assignment.getIsPrimary() && (timing || context.hasChanged("is_primary") || context.hasChanged("person"))) {
+            Baobab.db().lockUntilCommit("organization-primary:" + assignment.getPerson());
             List<FilterCriterion> filters = overlapping(assignment);
             filters.add(new FilterCriterion("person", SqlFilterOperator.EQ, assignment.getPerson()));
             filters.add(new FilterCriterion("is_primary", SqlFilterOperator.EQ, true));
@@ -57,14 +65,19 @@ public class AssignmentRules {
                     List.of(new FilterCriterion("id", SqlFilterOperator.EQ, assignment.getResponsibility())), 1, 0)
                     .stream().findFirst().orElse(null);
             if (duty != null && Boolean.TRUE.equals(duty.getOneHolder())) {
+                Baobab.db().lockUntilCommit("organization-holder:" + assignment.getUnit() + ":" + assignment.getResponsibility());
+                boolean acting = assignment.getIsActing();
                 List<FilterCriterion> filters = overlapping(assignment);
                 filters.add(new FilterCriterion("unit", SqlFilterOperator.EQ, assignment.getUnit()));
                 filters.add(new FilterCriterion("responsibility", SqlFilterOperator.EQ, assignment.getResponsibility()));
-                filters.add(new FilterCriterion("is_acting", SqlFilterOperator.EQ, Boolean.TRUE.equals(assignment.getIsActing())));
+                // Rows saved before checkboxes defaulted to false may hold no value; they count as not acting.
+                filters.add(acting ? new FilterCriterion("is_acting", SqlFilterOperator.EQ, true)
+                        : FilterCriterion.anyOf(List.of(new FilterCriterion("is_acting", SqlFilterOperator.EQ, false)),
+                                List.of(new FilterCriterion("is_acting", SqlFilterOperator.EQ, null))));
                 if (!assignments.getList(OrganizationDirectory.ASSIGNMENT, filters, 1, 0).isEmpty()) {
                     throw new BaobabValidationException(duty.getResponsibilityName() + " is held by one person per unit, and this unit already has "
-                            + (Boolean.TRUE.equals(assignment.getIsActing()) ? "an acting " : "a ") + duty.getResponsibilityName().toLowerCase()
-                            + " for these dates. End that assignment first" + (Boolean.TRUE.equals(assignment.getIsActing()) ? "." : ", or tick Acting."));
+                            + (acting ? "an acting " : "a ") + duty.getResponsibilityName().toLowerCase()
+                            + " for these dates. End that assignment first" + (acting ? "." : ", or tick Acting."));
                 }
             }
         }

@@ -120,4 +120,55 @@ class OrganizationTest {
         client.asAdmin().get("/api/document/Assignment/" + tellerJob).andExpect(jsonPath("$.to_date").value(today.plusDays(1).toString()));
         client.asAdmin().get("/api/document/Assignment/" + next).andExpect(jsonPath("$.unit").value(other));
     }
+
+    @Test
+    void rulesHoldWithoutTheCheckboxesAndScopedPeopleSeeOnlyTheirUnits() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 6);
+        String manager = duty("Manager", true);
+        LocalDate today = LocalDate.now();
+        String region = unit("Scoped region " + tag, "SR" + tag, null, true);
+        String mine = unit("Mine " + tag, "SM" + tag, region, false);
+        String theirs = unit("Theirs " + tag, "ST" + tag, region, false);
+
+        // Is Acting not sent: it is stored as unticked, so a second manager is still refused.
+        String first = person("first-" + tag + "@example.org");
+        String second = person("second-" + tag + "@example.org");
+        client.asAdmin().post("/api/document/Assignment", "{\"person\":\"" + first + "\",\"unit\":\"" + mine
+                + "\",\"responsibility\":\"" + manager + "\",\"from_date\":\"" + today.minusDays(10) + "\"}").andExpect(status().isCreated());
+        client.asAdmin().post("/api/document/Assignment", "{\"person\":\"" + second + "\",\"unit\":\"" + mine
+                + "\",\"responsibility\":\"" + manager + "\",\"from_date\":\"" + today + "\"}").andExpect(status().is4xxClientError());
+
+        // An ended assignment is never transferred: its history stays as it was.
+        String ended = assign(second, theirs, null, false, false, today.minusDays(400).toString(), today.minusDays(300).toString());
+        client.asAdmin().post("/api/organization/transfer", "{\"assignment\":\"" + ended + "\",\"unit\":\"" + mine + "\"}")
+                .andExpect(status().is4xxClientError());
+        client.asAdmin().get("/api/document/Assignment/" + ended).andExpect(jsonPath("$.to_date").value(today.minusDays(300).toString()));
+
+        // Settings refuse a unit field that doesn't link to a unit.
+        client.asAdmin().put("/api/document/OrganizationSettings/OrganizationSettings",
+                        "{\"unit_fields\":[{\"document_type\":\"Assignment\",\"unit_field\":\"person\",\"records_by_unit\":1}]}")
+                .andExpect(status().is4xxClientError());
+        client.asAdmin().put("/api/document/OrganizationSettings/OrganizationSettings",
+                        "{\"unit_fields\":[{\"document_type\":\"Assignment\",\"unit_field\":\"unit\",\"records_by_unit\":1,\"include_below\":1}]}")
+                .andExpect(status().isOk());
+        try {
+            String role = JsonPath.read(client.asAdmin().get("/api/document/Role/Organization Manager").andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString(), "$.id");
+            String officerEmail = "officer-" + tag + "@example.org";
+            String officer = id("User", "{\"email\":\"" + officerEmail + "\",\"first_name\":\"Officer\",\"login_enabled\":false,\"primary_role\":\"" + role + "\"}");
+            assign(officer, mine, null, true, false, today.minusDays(5).toString(), null);
+            assign(person("other-" + tag + "@example.org"), theirs, null, true, false, today.minusDays(5).toString(), null);
+
+            String seen = client.as(officerEmail).get("/api/organization/people?unit=" + region + "&below=true").andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            List<String> emails = JsonPath.read(seen, "$[*].email");
+            assertThat(emails).contains(officerEmail, "first-" + tag + "@example.org").doesNotContain("other-" + tag + "@example.org");
+            client.as(officerEmail).get("/api/organization/superior?person=other-" + tag + "@example.org").andExpect(status().isNotFound());
+            // The admin (System Manager) still sees every unit.
+            String all = client.asAdmin().get("/api/organization/people?unit=" + region + "&below=true").andReturn().getResponse().getContentAsString();
+            assertThat(JsonPath.<List<String>>read(all, "$[*].email")).contains("other-" + tag + "@example.org");
+        } finally {
+            client.asAdmin().put("/api/document/OrganizationSettings/OrganizationSettings", "{\"unit_fields\":[]}").andExpect(status().isOk());
+        }
+    }
 }
