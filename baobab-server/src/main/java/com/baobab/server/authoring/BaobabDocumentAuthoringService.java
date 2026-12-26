@@ -95,6 +95,7 @@ public class BaobabDocumentAuthoringService {
         if (definition.single() && record.extractedSchema().isChildTable()) {
             throw new BaobabValidationException("A child table cannot be a single document.");
         }
+        requireNoTableInTableRows(documentType, definition);
         return record;
     }
 
@@ -310,6 +311,31 @@ public class BaobabDocumentAuthoringService {
                 .filter(BResourceDefinition::coreDocument)
                 .ifPresent(existing -> {
                     runtimeModeGuard.requireCoreDocumentAuthoringAllowed();
+                });
+    }
+
+    /**
+     * Table rows cannot hold a table yet: rows are stored one level deep, so a table inside a row would not be kept.
+     * Refused both ways: a table field whose rows have a table, and a table field on a type used as another's rows.
+     */
+    private void requireNoTableInTableRows(String documentType, BResourceDefinition definition) {
+        for (BFieldDefinition field : definition.fields()) {
+            if (field.fieldtype() != BFieldType.TABLE || field.options() == null || field.options().isBlank()) continue;
+            String rowType = field.options().trim();
+            boolean rowsHaveTable = rowType.equals(documentType) || resourceRegistry.find(rowType).map(rows -> rows.fields().stream()
+                    .anyMatch(column -> column.fieldtype() == BFieldType.TABLE)).orElse(false);
+            if (rowsHaveTable) throw new BaobabValidationException("The table " + field.label() + " uses " + rowType
+                    + " for its rows, which has a table of its own. A table inside table rows is not supported yet.");
+        }
+        if (definition.fields().stream().noneMatch(field -> field.fieldtype() == BFieldType.TABLE)) return;
+        resourceRegistry.listAll().stream()
+                .filter(other -> !other.resourceName().equals(documentType))
+                .filter(other -> other.fields().stream().anyMatch(field -> field.fieldtype() == BFieldType.TABLE
+                        && field.options() != null && documentType.equals(field.options().trim())))
+                .findFirst()
+                .ifPresent(parent -> {
+                    throw new BaobabValidationException(documentType + " is used for the rows of a table in " + parent.resourceName()
+                            + ", so it cannot have a table of its own. A table inside table rows is not supported yet.");
                 });
     }
 

@@ -88,7 +88,7 @@ Requirements and warnings:
   creates it the first time. A second create is refused (409), and delete and rename are refused. In Java,
   `Baobab.single(MySettings.class)` (or `Baobab.single("MySettings")`) returns it, trusting the caller like
   `Baobab.service`; save it with `Baobab.service(MySettings.class).save(record)`. Desk opens the form directly,
-  without a list. A child table cannot be single. Turning `single` on keeps an existing record (renamed after the
+  without a list. A child table cannot be single, and cannot have a table of its own yet (refused on save). Turning `single` on keeps an existing record (renamed after the
   type) and is refused while a workspace holds several. Branding and AI Settings are single.
 - `table_name`: `tab` plus the document name.
 - `indexed`: adds a database index to a physical column (runtime schema sync; never written into app changelogs).

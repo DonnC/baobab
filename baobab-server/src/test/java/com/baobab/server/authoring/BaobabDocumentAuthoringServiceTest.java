@@ -132,6 +132,38 @@ class BaobabDocumentAuthoringServiceTest {
     }
 
     @Test
+    void refusesATableInsideTableRowsBothWays() throws Exception {
+        InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
+        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        BaobabDocumentAuthoringService service = new BaobabDocumentAuthoringService(
+                new InMemoryBaobabDocumentAuthoringStore(), registry, new BaobabExtractedSchemaMapper(),
+                new BaobabAuthoringContractFactory(objectMapper), mock(BaobabGeneratorService.class),
+                mock(WorkspaceBaobabDocumentBlueprintWriter.class), emptyAppResourceLoader(objectMapper), runtimeModeGuard(true),
+                mock(BaobabDB.class), workspaceLocator(), mock(BaobabSecurityBootstrapper.class),
+                new BaobabDocumentCustomizationService(emptyAppResourceLoader(objectMapper),
+                        new BaobabAuthoringContractFactory(objectMapper), registry, objectMapper),
+                ".baobab/test-runtime-schema");
+        java.util.function.BiFunction<String, List<BaobabExtractedFieldContract>, BaobabDocumentAuthoringRequest> request = (name, fields) ->
+                new BaobabDocumentAuthoringRequest(objectMapper.valueToTree(Map.of("name", name, "sections", List.of())),
+                        new BaobabExtractedSchemaContract(name, name, "stock", "tab" + name, true, "hash", true, false, false, null, false, fields), null);
+        java.util.function.BiFunction<String, String, BaobabExtractedFieldContract> table = (field, rows) ->
+                new BaobabExtractedFieldContract(field, field, field, "Table", false, null, false, false, false, false, rows);
+        BaobabExtractedFieldContract text = new BaobabExtractedFieldContract("note", "note", "Note", "Data", false, null, false, false, false, false, null);
+
+        service.save("Sub", request.apply("Sub", List.of(text)));
+        service.save("Line", request.apply("Line", List.of(text, table.apply("subs", "Sub"))));
+        // Order uses Line for its rows, but Line has a table.
+        assertThatThrownBy(() -> service.save("Order", request.apply("Order", List.of(table.apply("lines", "Line")))))
+                .isInstanceOf(BaobabValidationException.class).hasMessageContaining("A table inside table rows is not supported yet.");
+
+        service.save("Plain", request.apply("Plain", List.of(text)));
+        service.save("Holder", request.apply("Holder", List.of(table.apply("rows", "Plain"))));
+        // Plain is already used for rows, so it cannot gain a table.
+        assertThatThrownBy(() -> service.save("Plain", request.apply("Plain", List.of(text, table.apply("subs", "Sub")))))
+                .isInstanceOf(BaobabValidationException.class).hasMessageContaining("is used for the rows of a table in Holder");
+    }
+
+    @Test
     void shouldExtractBackendContractFromRealVantSchema() throws Exception {
         InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
         ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
