@@ -1,5 +1,6 @@
 package com.baobab.server.workflow;
 
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.Workflow;
 import com.baobab.core.exception.BaobabWorkflowException;
 import com.baobab.core.metadata.BFieldDefinition;
@@ -197,20 +198,52 @@ public class WorkflowCatalog implements ApplicationRunner {
     }
 
     public Optional<WorkflowCondition> condition(String name) { return Optional.ofNullable(conditions.get(name)); }
-    public Optional<WorkflowApprovers> approvers(String name) { return Optional.ofNullable(approvers.get(name)); }
+    /** The approver rule a workflow names, as {@code rule} or {@code rule:variant}. */
+    public Optional<WorkflowApprovers> approvers(String name) {
+        if (name == null) return Optional.empty();
+        WorkflowApprovers exact = approvers.get(name);
+        if (exact != null) return Optional.of(exact);
+        int colon = name.indexOf(':');
+        return colon > 0 ? Optional.ofNullable(approvers.get(name.substring(0, colon))) : Optional.empty();
+    }
+
+    /** The people a named approver rule gives for the record, passing on the variant after {@code :} when there is one. */
+    public List<String> approverPeople(String name, BaobabDocument record) {
+        WorkflowApprovers rule = approvers(name).orElseThrow();
+        return approvers.containsKey(name) ? rule.approvers(record) : rule.approvers(record, name.substring(name.indexOf(':') + 1));
+    }
+
+    private static final int MAX_VARIANTS = 200;
+
+    /** Each rule's variants for a document type, by full name; a rule that fails to list them offers none. */
+    private Map<String, WorkflowApprovers.Variant> variants(String documentType) {
+        Map<String, WorkflowApprovers.Variant> all = new java.util.TreeMap<>();
+        for (WorkflowApprovers rule : approvers.values()) {
+            try {
+                rule.variants(documentType).stream().limit(MAX_VARIANTS)
+                        .forEach(variant -> all.put(rule.name() + ":" + variant.value(), variant));
+            } catch (RuntimeException failure) {
+                log.warn("Approver rule {} could not list its choices: {}", rule.name(), failure.getMessage());
+            }
+        }
+        return all;
+    }
     public Optional<WorkflowScope> scope(String name) { return Optional.ofNullable(scopes.get(name)); }
     public Optional<WorkflowCheck> check(String name) { return Optional.ofNullable(checks.get(name)); }
 
     /** The names of the app rules installed, by kind: what a workflow may name. */
-    Map<String, List<String>> ruleNames() {
-        return Map.of("approvers", sorted(approvers.keySet()), "conditions", sorted(conditions.keySet()),
+    Map<String, List<String>> ruleNames(String documentType) {
+        Set<String> approverNames = new java.util.TreeSet<>(approvers.keySet());
+        approverNames.addAll(variants(documentType).keySet());
+        return Map.of("approvers", sorted(approverNames), "conditions", sorted(conditions.keySet()),
                 "checks", sorted(checks.keySet()), "scopes", sorted(scopes.keySet()));
     }
 
     /** The label and description of every installed app rule, by name, for the guided editor's lists. */
-    Map<String, RuleHelp> ruleHelp() {
+    Map<String, RuleHelp> ruleHelp(String documentType) {
         Map<String, RuleHelp> help = new java.util.TreeMap<>();
         approvers.values().forEach(rule -> help.put(rule.name(), new RuleHelp(rule.label(), rule.description())));
+        variants(documentType).forEach((name, variant) -> help.put(name, new RuleHelp(variant.label(), variant.description())));
         conditions.values().forEach(rule -> help.put(rule.name(), new RuleHelp(rule.label(), rule.description())));
         checks.values().forEach(rule -> help.put(rule.name(), new RuleHelp(rule.label(), rule.description())));
         scopes.values().forEach(rule -> help.put(rule.name(), new RuleHelp(rule.label(), rule.description())));
@@ -255,7 +288,7 @@ public class WorkflowCatalog implements ApplicationRunner {
             }
             for (Gate.Leaf leaf : leaves) {
                 if (leaf.pool() == Gate.Pool.FIELD || leaf.pool() == Gate.Pool.MANAGER && !"maker".equals(leaf.value())) field.accept(leaf.value());
-                if (leaf.pool() == Gate.Pool.RULE && !approvers.containsKey(leaf.value()))
+                if (leaf.pool() == Gate.Pool.RULE && approvers(leaf.value()).isEmpty())
                     problems.add("no app rule named \"" + leaf.value() + "\" gives approvers (a WorkflowApprovers bean)");
                 if (leaf.scope() != null && !scopes.containsKey(leaf.scope()))
                     problems.add("no app scope named \"" + leaf.scope() + "\" (a WorkflowScope bean)");

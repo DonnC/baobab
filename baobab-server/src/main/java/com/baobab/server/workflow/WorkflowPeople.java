@@ -252,7 +252,7 @@ class WorkflowPeople {
     private Set<String> ruleUsers(String rule, BaobabDocument record) {
         List<String> people;
         try {
-            people = catalog.approvers(rule).orElseThrow().approvers(record);
+            people = catalog.approverPeople(rule, record);
         } catch (RuntimeException failure) {
             throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, WorkflowEngine.failed(failure, "The approver rule \"" + rule + "\" failed."), List.of(), failure);
         }

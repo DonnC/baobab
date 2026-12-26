@@ -36,6 +36,7 @@ public abstract class _Assignment extends BaobabDocument {
     private Boolean isActing;
     private java.time.LocalDate fromDate;
     private java.time.LocalDate toDate;
+    private BigDecimal approvalLimit;
 
 
 }

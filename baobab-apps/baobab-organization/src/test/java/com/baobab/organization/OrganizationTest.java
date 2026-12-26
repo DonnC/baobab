@@ -188,4 +188,68 @@ class OrganizationTest {
             client.asAdmin().put("/api/document/OrganizationSettings/OrganizationSettings", "{\"unit_fields\":[]}").andExpect(status().isOk());
         }
     }
+
+    @Test
+    void committeesApprovalLimitsAndSuperiorsUpTheLine() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 6);
+        String manager = duty("Manager", true);
+        String committee = duty("Committee-" + tag, false);
+        String approver = id("Responsibility", "{\"responsibility_name\":\"Approver-" + tag + "\",\"is_active\":true,\"approval_limit\":10000}");
+        String chief = id("Responsibility", "{\"responsibility_name\":\"Chief-" + tag + "\",\"is_active\":true,\"no_limit\":true}");
+        String bank = unit("Bank " + tag, "B" + tag, null, true);
+        String region = unit("Region " + tag, "R" + tag, bank, true);
+        String branch = unit("Branch " + tag, "BR" + tag, region, true);
+        String counter = unit("Counter " + tag, "C" + tag, branch, false);
+        LocalDate start = LocalDate.now().minusDays(30);
+
+        String regionBoss = person("rboss-" + tag + "@example.org");
+        String branchBoss = person("bboss-" + tag + "@example.org");
+        String first = person("member1-" + tag + "@example.org");
+        String second = person("member2-" + tag + "@example.org");
+        String teller = person("teller-" + tag + "@example.org");
+        assign(regionBoss, region, manager, true, false, start.toString(), null);
+        assign(branchBoss, branch, manager, true, false, start.toString(), null);
+        assign(first, region, committee, true, false, start.toString(), null);
+        assign(second, region, committee, true, false, start.toString(), null);
+        assign(branchBoss, branch, approver, false, false, start.toString(), null);
+        assign(regionBoss, region, chief, false, false, start.toString(), null);
+        String tellerJob = assign(teller, counter, null, true, false, start.toString(), null);
+
+        // A committee: nobody at the counter or branch holds it, so the region's members are the answer.
+        client.asAdmin().get("/api/organization/nearest-holders?unit=" + counter + "&responsibility=Committee-" + tag)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.people.length()").value(2))
+                .andExpect(jsonPath("$.how").value("Committee-" + tag + " of Region " + tag + ", a unit above"));
+
+        // Approval limits: 5,000 is within the branch approver's 10,000; 50,000 goes up to the chief with no limit.
+        client.asAdmin().get("/api/organization/authority?unit=" + counter + "&amount=5000")
+                .andExpect(jsonPath("$.people[0].email").value("bboss-" + tag + "@example.org"))
+                .andExpect(jsonPath("$.how").value("Approver-" + tag + " of Branch " + tag + ", a unit above, whose approval limit of 10000 covers 5000"));
+        client.asAdmin().get("/api/organization/authority?unit=" + counter + "&amount=50000")
+                .andExpect(jsonPath("$.people[0].email").value("rboss-" + tag + "@example.org"))
+                .andExpect(jsonPath("$.how").value("Chief-" + tag + " of Region " + tag + ", a unit above, with no approval limit"));
+        // A person's own limit on their assignment wins over their responsibility's.
+        String job = client.asAdmin().get("/api/document/Assignment/" + tellerJob).andReturn().getResponse().getContentAsString();
+        client.asAdmin().put("/api/document/Assignment/" + tellerJob, job.replaceFirst("\\{", "{\"approval_limit\":60000,"))
+                .andExpect(status().isOk());
+        client.asAdmin().get("/api/organization/authority?unit=" + counter + "&amount=50000")
+                .andExpect(jsonPath("$.people[0].email").value("teller-" + tag + "@example.org"));
+
+        // Superiors up the line, nearest first.
+        String chain = client.asAdmin().get("/api/organization/superiors?levels=3&person=teller-" + tag + "@example.org")
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        List<String> superiors = JsonPath.read(chain, "$.superiors[*].email");
+        assertThat(superiors).containsExactly("bboss-" + tag + "@example.org", "rboss-" + tag + "@example.org");
+
+        // Workflows can pick these as approvers: one choice per responsibility, and a choice per amount field.
+        String options = client.asAdmin().get("/api/workflow/editor/options?document=Assignment").andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        List<String> rules = JsonPath.read(options, "$.rules.approvers");
+        assertThat(rules).contains("organization.unit-holders:Committee-" + tag, "organization.authority:approval_limit",
+                "organization.superior-level:2");
+        assertThat((String) JsonPath.read(options, "$.rule_help['organization.unit-holders:Committee-" + tag + "'].label"))
+                .isEqualTo("Committee-" + tag + " of the request's unit");
+        assertThat(committee).isNotBlank();
+        assertThat(chief).isNotBlank();
+    }
 }

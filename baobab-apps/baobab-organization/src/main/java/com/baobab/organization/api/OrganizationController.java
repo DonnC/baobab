@@ -67,6 +67,29 @@ public class OrganizationController {
         return directory.holders(unit, responsibility, scope());
     }
 
+    /** Everyone holding the responsibility in the unit, or in the nearest unit above that has holders. */
+    @GetMapping("/nearest-holders")
+    public Map<String, Object> nearestHolders(@RequestParam String unit, @RequestParam String responsibility) {
+        return directory.nearestHolders(unit, responsibility, scope())
+                .<Map<String, Object>>map(found -> Map.of("unit", found.unit(), "people", found.people(), "how", found.how()))
+                .orElseGet(() -> Map.of("people", List.of(), "how", "Nobody holds " + responsibility + " in this unit or any unit above it."));
+    }
+
+    /** Who may approve the amount for the unit: the first unit upwards where someone's approval limit covers it. */
+    @GetMapping("/authority")
+    public Map<String, Object> authority(@RequestParam String unit, @RequestParam java.math.BigDecimal amount) {
+        return directory.authorityFor(com.baobab.core.utils.BaobabUuidUtils.toUuid(directory.unitId(unit)), amount, scope())
+                .<Map<String, Object>>map(found -> Map.of("unit", found.unit(), "people", found.people(), "how", found.how()))
+                .orElseGet(() -> Map.of("people", List.of(), "how", "Nobody in this unit or above has an approval limit that covers " + amount.toPlainString() + "."));
+    }
+
+    /** The person's superiors, nearest first, up to {@code levels} (at most 10). */
+    @GetMapping("/superiors")
+    public Map<String, Object> superiors(@RequestParam String person, @RequestParam(defaultValue = "3") int levels) {
+        requireVisible(person, scope());
+        return Map.of("person", person, "superiors", directory.superiorsOf(person, levels));
+    }
+
     @GetMapping("/superior")
     public Map<String, Object> superior(@RequestParam String person) {
         requireVisible(person, scope());

@@ -17,6 +17,7 @@ import com.baobab.organization.service.OrganizationUnitService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -64,6 +65,18 @@ public class OrganizationDirectory {
     }
 
     /** One person in a unit now, with what they hold there. */
+    /** Who holds a responsibility, the unit they were found in, and how, such as "Credit Committee of Northern Region, a unit above". */
+    public record Holders(String unit, List<Member> people, String how) {}
+
+    /** The people who may approve an amount, the unit they were found in, and how. */
+    public record Authority(String unit, List<Member> people, String how) {}
+
+    /** How many levels up {@link #superiorsOf(String, int)} goes at most. */
+    public static final int MAX_LEVELS = 10;
+    /** Responsibility and Assignment fields: an approval limit, and (on Responsibility) no limit at all. */
+    public static final String LIMIT = "approval_limit";
+    public static final String NO_LIMIT = "no_limit";
+
     public record Member(String assignment, String email, String unit, String responsibility, boolean primary, boolean acting) {
     }
 
@@ -184,6 +197,121 @@ public class OrganizationDirectory {
         return Optional.empty();
     }
 
+    /**
+     * Everyone who holds a responsibility in the unit now, or, when nobody there does, in the nearest unit above that
+     * has holders; acting holders first. Such as a credit committee of a branch, else of its region. Empty when no unit
+     * up the line has any. Two queries: the unit's place in the tree, then the holders along it.
+     */
+    public Optional<Holders> nearestHolders(String unit, String responsibility) {
+        return nearestHolders(unit, responsibility, List.of());
+    }
+
+    /** As {@link #nearestHolders(String, String)}, limited further by {@code within}, such as a caller's record scope. */
+    public Optional<Holders> nearestHolders(String unit, String responsibility, List<FilterCriterion> within) {
+        UUID duty = settings.responsibilityId(responsibility).orElseThrow(() -> new BaobabNotFoundException("Responsibility", responsibility));
+        return nearestHolders(BaobabUuidUtils.toUuid(requireUnit(unit).getId()), duty, within);
+    }
+
+    /** As {@link #nearestHolders(String, String)}, by ids. */
+    public Optional<Holders> nearestHolders(UUID unit, UUID duty, List<FilterCriterion> within) {
+        List<UUID> line = lineUp(unit);
+        Map<UUID, List<Assignment>> byUnit = new LinkedHashMap<>();
+        for (Assignment holder : holdersIn(line, duty, within, MAX_PAGE)) byUnit.computeIfAbsent(holder.getUnit(), key -> new ArrayList<>()).add(holder);
+        String dutyName = settings.responsibilityName(duty).orElse("Holders");
+        for (int index = 0; index < line.size(); index++) {
+            List<Assignment> found = byUnit.get(line.get(index));
+            if (found == null || found.isEmpty()) continue;
+            found.sort(Comparator.comparing((Assignment assignment) -> !Boolean.TRUE.equals(assignment.getIsActing())));
+            String unitName = unitTitle(line.get(index));
+            return Optional.of(new Holders(unitName, members(found), dutyName + " of " + unitName + (index == 0 ? "" : ", a unit above")));
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The people who may approve {@code amount} for the unit: from the unit upwards, the first unit where someone's
+     * approval limit covers it. A person's limit is their assignment's own Approval Limit when set, else their
+     * responsibility's; a responsibility marked No Limit covers any amount. Acting holders first. Empty when nobody up
+     * the line may approve it.
+     */
+    public Optional<Authority> authorityFor(String unit, BigDecimal amount) {
+        return authorityFor(BaobabUuidUtils.toUuid(requireUnit(unit).getId()), amount, List.of());
+    }
+
+    /** As {@link #authorityFor(String, BigDecimal)}, by id and limited further by {@code within}. */
+    public Optional<Authority> authorityFor(UUID unit, BigDecimal amount, List<FilterCriterion> within) {
+        if (amount == null) throw new BaobabValidationException("Give the amount to approve.");
+        Map<UUID, Limit> duties = limits();
+        List<UUID> line = lineUp(unit);
+        Map<String, Assignment> candidates = new LinkedHashMap<>();
+        if (!duties.isEmpty()) holdersIn(line, List.copyOf(duties.keySet()), within).forEach(found -> candidates.put(found.getName(), found));
+        List<FilterCriterion> own = new ArrayList<>(within);
+        own.add(new FilterCriterion(LIMIT, SqlFilterOperator.NE, null));
+        holdersIn(line, (UUID) null, own, MAX_PAGE).forEach(found -> candidates.putIfAbsent(found.getName(), found));
+        Map<UUID, List<Assignment>> byUnit = new LinkedHashMap<>();
+        Map<String, BigDecimal> covers = new HashMap<>();
+        for (Assignment candidate : candidates.values()) {
+            Object ownLimit = candidate.fieldValue(LIMIT);
+            Limit limit = ownLimit != null ? new Limit(new BigDecimal(ownLimit.toString()), false)
+                    : duties.get(candidate.getResponsibility());
+            if (limit == null || !limit.covers(amount)) continue;
+            byUnit.computeIfAbsent(candidate.getUnit(), key -> new ArrayList<>()).add(candidate);
+            covers.put(candidate.getName(), limit.unlimited() ? null : limit.amount());
+        }
+        for (int index = 0; index < line.size(); index++) {
+            List<Assignment> found = byUnit.get(line.get(index));
+            if (found == null || found.isEmpty()) continue;
+            found.sort(Comparator.comparing((Assignment assignment) -> !Boolean.TRUE.equals(assignment.getIsActing())));
+            String unitName = unitTitle(line.get(index));
+            BigDecimal limit = covers.get(found.get(0).getName());
+            String duty = found.get(0).getResponsibility() == null ? "Approver"
+                    : settings.responsibilityName(found.get(0).getResponsibility()).orElse("Approver");
+            return Optional.of(new Authority(unitName, members(found), duty + " of " + unitName + (index == 0 ? "" : ", a unit above")
+                    + (limit == null ? ", with no approval limit" : ", whose approval limit of " + limit.stripTrailingZeros().toPlainString()
+                    + " covers " + amount.stripTrailingZeros().toPlainString())));
+        }
+        return Optional.empty();
+    }
+
+    private record Limit(BigDecimal amount, boolean unlimited) {
+        boolean covers(BigDecimal wanted) {
+            return unlimited || amount != null && amount.compareTo(wanted) >= 0;
+        }
+    }
+
+    /** Active responsibilities that carry an approval limit, or no limit. One small read. */
+    private Map<UUID, Limit> limits() {
+        BResourceDefinition definition = Baobab.meta().getRequired("Responsibility");
+        Map<UUID, Limit> limits = new HashMap<>();
+        for (BaobabDocument duty : system(() -> Baobab.db().getList(definition,
+                List.of(new FilterCriterion("is_active", SqlFilterOperator.EQ, true)), MAX_PAGE, 0))) {
+            boolean unlimited = Boolean.TRUE.equals(duty.fieldValue(NO_LIMIT)) || "1".equals(String.valueOf(duty.fieldValue(NO_LIMIT)));
+            Object amount = duty.fieldValue(LIMIT);
+            if (unlimited || amount != null) limits.put(BaobabUuidUtils.toUuid(duty.getId()),
+                    new Limit(amount == null ? null : new BigDecimal(amount.toString()), unlimited));
+        }
+        return limits;
+    }
+
+    /**
+     * The person's superiors, nearest first: their superior, that person's superior, and so on, up to {@code levels}
+     * (at most {@value #MAX_LEVELS}). Stops early when someone has no superior or the chain comes back to someone already
+     * in it.
+     */
+    public List<Superior> superiorsOf(String email, int levels) {
+        int wanted = Math.max(1, Math.min(levels, MAX_LEVELS));
+        List<Superior> chain = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>(List.of(normal(email)));
+        String current = normal(email);
+        while (chain.size() < wanted) {
+            Optional<Superior> next = superiorOf(current);
+            if (next.isEmpty() || !seen.add(next.get().email())) break;
+            chain.add(next.get());
+            current = next.get().email();
+        }
+        return chain;
+    }
+
     /** Whether the person is assigned to the unit now (or, with {@code below}, to a unit under it). */
     public boolean isIn(String email, String unit, boolean below) {
         UUID target = BaobabUuidUtils.toUuid(requireUnit(unit).getId());
@@ -250,12 +378,26 @@ public class OrganizationDirectory {
     }
 
     private List<Assignment> holdersIn(Collection<UUID> unitIds, UUID duty, List<FilterCriterion> within) {
+        return holdersIn(unitIds, duty, within, MAX_HOLDERS);
+    }
+
+    private List<Assignment> holdersIn(Collection<UUID> unitIds, UUID duty, List<FilterCriterion> within, int limit) {
         if (unitIds.isEmpty()) return List.of();
         List<FilterCriterion> filters = new ArrayList<>(currentOn(today()));
         filters.addAll(within);
-        filters.add(new FilterCriterion("responsibility", SqlFilterOperator.EQ, duty));
+        if (duty != null) filters.add(new FilterCriterion("responsibility", SqlFilterOperator.EQ, duty));
         filters.add(new FilterCriterion("unit", SqlFilterOperator.IN, List.copyOf(unitIds)));
-        return system(() -> assignments.getList(ASSIGNMENT, filters, ListOrder.ascending("from_date"), MAX_HOLDERS, 0));
+        return system(() -> assignments.getList(ASSIGNMENT, filters, ListOrder.ascending("from_date"), limit, 0));
+    }
+
+    /** Current assignments along the units holding any of the responsibilities. */
+    private List<Assignment> holdersIn(Collection<UUID> unitIds, List<UUID> duties, List<FilterCriterion> within) {
+        if (unitIds.isEmpty() || duties.isEmpty()) return List.of();
+        List<FilterCriterion> filters = new ArrayList<>(currentOn(today()));
+        filters.addAll(within);
+        filters.add(new FilterCriterion("responsibility", SqlFilterOperator.IN, duties));
+        filters.add(new FilterCriterion("unit", SqlFilterOperator.IN, List.copyOf(unitIds)));
+        return system(() -> assignments.getList(ASSIGNMENT, filters, ListOrder.ascending("from_date"), MAX_PAGE, 0));
     }
 
     private List<Member> members(List<Assignment> found) {
@@ -269,6 +411,18 @@ public class OrganizationDirectory {
                     Boolean.TRUE.equals(assignment.getIsPrimary()), Boolean.TRUE.equals(assignment.getIsActing())));
         }
         return members;
+    }
+
+    /** A person's email from an email or a User id, such as a record's owner; empty when neither finds anyone. */
+    public Optional<String> personOf(String emailOrUserId) {
+        if (emailOrUserId == null || emailOrUserId.isBlank()) return Optional.empty();
+        if (emailOrUserId.contains("@")) return Optional.of(normal(emailOrUserId));
+        return BaobabUuidUtils.parseUuid(emailOrUserId).flatMap(this::emailOf);
+    }
+
+    /** The id of a unit named by its name, code or id. */
+    public String unitId(String nameOrId) {
+        return String.valueOf(requireUnit(nameOrId).getId());
     }
 
     private OrganizationUnit requireUnit(String nameOrId) {

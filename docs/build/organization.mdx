@@ -44,15 +44,28 @@ Each answer says how it was found ("Acting manager of Harare Central Branch, a u
 |---|---|---|
 | `organization.unit-manager` | Approvers (`rule`) | Manager of the request's unit, or of the nearest unit above |
 | `organization.unit-head` | Approvers (`rule`) | Head of the request's unit, or of the nearest unit above |
+| `organization.unit-holders:<responsibility>` | Approvers (`rule`) | Everyone holding the responsibility in the request's unit, or in the nearest unit above with holders, such as a credit committee. Use with "how many" for 2 of 5 |
+| `organization.unit-holder:<unit>/<Manager or Head>` | Approvers (`rule`) | The Manager or Head of one chosen unit, such as Compliance at head office, whichever unit the request comes from. The editor lists group units |
+| `organization.authority:<amount field>` | Approvers (`rule`) | From the request's unit upwards, the first people whose approval limit covers the amount |
+| `organization.superior-level:<2–4>` | Approvers (`rule`) | The request owner's superior that many levels up |
 | `organization.same-unit` | Limit on who can act | People assigned to the request's unit |
 | `organization.unit-and-above` | Limit on who can act | People in the request's unit or a unit above it |
 
 The request's unit is the field Organization Settings names for its type, or its only Link to Organization Unit.
 
+**Approval limits.** A Responsibility has an **Approval Limit**, or **No Approval Limit** for any amount. An Assignment's
+**Own Approval Limit** overrides its responsibility's for that one person. "Who may approve 50,000 for this branch" walks
+from the branch upwards and stops at the first unit where someone's limit covers it, and says how it was found, such as
+"Regional Manager of Northern Region, a unit above, whose approval limit of 100000 covers 50000".
+
+These answers are general: any app can ask them through `OrganizationDirectory` or REST, and workflows are one user of
+them.
+
 ## Java and REST
 
 `OrganizationDirectory` (Spring bean): `unitsOf(email)`, `people(unit, below, limit, offset)`, `holders(unit, responsibility)`,
-`superiorOf(email)`, `isIn(email, unit, below)`, `transfer(assignment, toUnit, from)`.
+`superiorOf(email)`, `superiorsOf(email, levels)` (nearest first, at most 10), `nearestHolders(unit, responsibility)`,
+`authorityFor(unit, amount)`, `isIn(email, unit, below)`, `transfer(assignment, toUnit, from)`.
 
 Over REST the answers follow the caller's own limits on Assignment: someone who sees only their units gets only those
 people, and asking about a person they can't see returns 404.
@@ -63,8 +76,15 @@ people, and asking about a person they can't see returns 404.
 | `GET /api/organization/people?unit=&below=&limit=&offset=` (pages of at most 200) | Read on Assignment |
 | `GET /api/organization/holders?unit=&responsibility=` (at most 50) | Read on Assignment |
 | `GET /api/organization/superior?person=` | Read on Assignment |
+| `GET /api/organization/superiors?person=&levels=` (at most 10) | Read on Assignment |
+| `GET /api/organization/nearest-holders?unit=&responsibility=` | Read on Assignment |
+| `GET /api/organization/authority?unit=&amount=` | Read on Assignment |
 | `GET /api/organization/is-in?person=&unit=&below=` | Read on Assignment |
 | `POST /api/organization/transfer` `{"assignment","unit","from"}` | Write on Assignment |
+
+**The assistant** can answer questions about the organization with the app's `ask_organization` tool (someone's units,
+who works in a unit and below, holders and committees, superiors, who may approve an amount), following the same limits.
+It browses the unit tree with the framework's `browse_tree` tool, which works for every tree.
 
 Another app can filter its own records by unit with the framework's tree filter, for example
 `new FilterCriterion("branch", SqlFilterOperator.DESCENDANT_OF_OR_SELF, regionId)`.

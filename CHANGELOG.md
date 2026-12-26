@@ -4,6 +4,15 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Workflows: an approver rule can offer choices (`variants(documentType)` and `approvers(record, variant)` on
+  `WorkflowApprovers`), named in a workflow as `rule:value` and listed in the guided editor one by one.
+- Organization app: committees (everyone holding a responsibility in a unit, or the nearest unit above), the holder of a
+  responsibility in a chosen unit, approval limits on responsibilities and assignments with "who may approve this
+  amount" walking up the units, and superiors several levels up. Each is a Java and REST answer any app can use, and an
+  approver workflows can pick.
+- Assistant: `browse_tree` shows where a record sits in any tree and what is directly under it; search filters mention
+  `descendant of`. The Organization app adds `ask_organization` for questions about units, people, holders, superiors
+  and approval authority.
 - Trees: a column an app adds to a tree view can open a list filtered to the row (`listDocumentType()` and `listField()`
   on `BaobabTreeColumn`); the Organization app's People numbers open that unit's assignments, and the unit's **People**
   button opens the assignments of the unit and every unit below it as an ordinary list instead of a popup. List filter

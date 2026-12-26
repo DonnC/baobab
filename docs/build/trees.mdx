@@ -186,6 +186,9 @@ public class UnitPeopleColumn implements BaobabTreeColumn {
 With `listDocumentType()` and `listField()`, each value becomes a link to that document type's list, filtered to the row
 (`[listField, "=", row id]`), for people who may read that type. Without them, values are plain text.
 
+The assistant browses any tree with its `browse_tree` tool (where a record sits and what is directly under it, a page at a
+time, as the user may see it) and finds or counts everything under a record with the `descendant of` filters below.
+
 To open a list of everything under a record, filter a Link field to a tree type with `descendant of or self`, such as
 `[["unit", "descendant of or self", "<unit id>"]]`; Desk shows that filter as "Unit is Head Office or below".
 

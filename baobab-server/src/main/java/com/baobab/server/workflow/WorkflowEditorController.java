@@ -100,7 +100,7 @@ class WorkflowEditorController {
                         fields.add(new FieldChoice(field.fieldname(), field.label() == null ? field.fieldname() : field.label(),
                                 field.fieldtype().name().toLowerCase(), field.fieldtype() == BFieldType.LINK ? field.options() : null));
             });
-        return new Options(types, roles, fields, catalog.ruleNames(), capped, catalog.ruleHelp());
+        return new Options(types, roles, fields, catalog.ruleNames(document), capped, catalog.ruleHelp(document));
     }
 
     record StatusRequest(String status, boolean replace) {}

@@ -109,6 +109,17 @@
     "in_list_view" : true,
     "unique" : false,
     "no_copy" : false
+  }, {
+    "field_id" : "assignment-approval-limit",
+    "fieldname" : "approval_limit",
+    "label" : "Own Approval Limit",
+    "fieldtype" : "float",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "unique" : false,
+    "no_copy" : false
   } ],
   "core_document" : false,
   "authoring_editable" : true,

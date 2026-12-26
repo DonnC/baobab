@@ -30,7 +30,8 @@ public class RecordTools {
 
     private static Map<String, Object> filtersSchema() {
         return Map.of("type", "array", "description", "Filters as [field, operator, value]. Operators: =, !=, >, >=, <, <=, "
-                + "like (ignores case, % matches anything), in (a list), is with 'set' or 'not set'.",
+                + "like (ignores case, % matches anything), in (a list), is with 'set' or 'not set', and on trees descendant of / "
+                + "descendant of or self with a record's name (on the tree's name field or a Link to a tree).",
                 "items", Map.of("type", "array"));
     }
 

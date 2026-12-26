@@ -179,6 +179,12 @@
         "indexed" : true,
         "in_list_view" : true,
         "description" : "Leave empty while it lasts. The assignment ends the day before this date."
+      }, {
+        "id" : "assignment-approval-limit",
+        "fieldname" : "approval_limit",
+        "fieldtype" : "Float",
+        "label" : "Own Approval Limit",
+        "description" : "Only when this person's limit differs from their responsibility's."
       } ]
     } ]
   } ],

@@ -55,6 +55,28 @@
     "in_list_view" : false,
     "unique" : false,
     "no_copy" : false
+  }, {
+    "field_id" : "responsibility-approval-limit",
+    "fieldname" : "approval_limit",
+    "label" : "Approval Limit",
+    "fieldtype" : "float",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "unique" : false,
+    "no_copy" : false
+  }, {
+    "field_id" : "responsibility-no-limit",
+    "fieldname" : "no_limit",
+    "label" : "No Approval Limit",
+    "fieldtype" : "boolean",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "unique" : false,
+    "no_copy" : false
   } ],
   "core_document" : false,
   "authoring_editable" : true,
