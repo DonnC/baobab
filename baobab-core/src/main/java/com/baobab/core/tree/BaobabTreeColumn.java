@@ -42,4 +42,12 @@ public interface BaobabTreeColumn {
     default String listField() {
         return null;
     }
+
+    /**
+     * More list filters, as {@code [field, operator, value]}, so the list matches what the value counts, such as only
+     * current assignments: {@code List.of(List.of("to_date", "empty or >", "@today"))}.
+     */
+    default List<List<Object>> listFilters() {
+        return List.of();
+    }
 }

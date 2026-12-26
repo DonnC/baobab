@@ -9,7 +9,9 @@ async function openPeople(frm) {
   const unit = found.success && Array.isArray(found.message) ? found.message[0]?.id : null;
   if (!unit) return;
   const url = new URL('desk/app/Assignment', document.baseURI);
-  url.searchParams.set('filters', JSON.stringify([['unit', 'descendant of or self', unit]]));
+  // People there now, as the People numbers count them; clear the date filters to see history.
+  url.searchParams.set('filters', JSON.stringify([['unit', 'descendant of or self', unit],
+    ['from_date', '<=', '@today'], ['to_date', 'empty or >', '@today']]));
   // Desk follows the browser's history, so this opens the list without reloading the page.
   window.history.pushState(null, '', url.pathname + url.search);
   window.dispatchEvent(new PopStateEvent('popstate', { state: null }));

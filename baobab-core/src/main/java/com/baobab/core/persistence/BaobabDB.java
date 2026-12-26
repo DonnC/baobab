@@ -595,7 +595,7 @@ public class BaobabDB {
                     "baobab-app:" + (tenant == null ? "" : tenant), key);
         } catch (org.springframework.dao.PessimisticLockingFailureException busy) {
             throw new com.baobab.core.exception.BaobabConflictException(
-                    "Someone else was saving related records at the same moment, so nothing was saved. Try again.");
+                    "Someone else was saving related records at the same moment, so nothing was saved. Try again.", busy);
         }
     }
 

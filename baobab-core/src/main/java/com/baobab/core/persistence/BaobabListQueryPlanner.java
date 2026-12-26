@@ -51,7 +51,24 @@ public class BaobabListQueryPlanner {
         }
 
         Optional<N> locate(BResourceDefinition definition, String tenantId, String nameOrId);
+
+        /** The ids of every record under {@code place}, or empty when there are more than {@code max}. */
+        default Optional<List<java.util.UUID>> idsUnder(BResourceDefinition definition, String tenantId, Place place, int max) {
+            return Optional.empty();
+        }
+
+        /** Whether at most {@code max} records of {@code definition} have {@code field} among {@code values}. */
+        default boolean fewRows(BResourceDefinition definition, String tenantId, String field, List<java.util.UUID> values, int max) {
+            return false;
+        }
     }
+
+    /** Units (or other tree records) bound as ids rather than a sub-select, up to this many. */
+    public static final int MAX_BOUND_TREE_IDS = 2_000;
+    /** At or below this many matching rows, sorting them beats walking the newest-first index. */
+    private static final int FEW_ROWS = 1_000;
+    /** Set while one list is planned when its tree filter matches few rows; read and cleared by the planner. */
+    private static final ThreadLocal<Boolean> FEW = new ThreadLocal<>();
 
     private volatile TreeLocator<?> treeLocator;
 
@@ -124,13 +141,24 @@ public class BaobabListQueryPlanner {
         }
         StringBuilder sql = new StringBuilder("SELECT * FROM ");
         List<Object> parameters = new ArrayList<>();
-        appendFromWhere(sql, parameters, definition, filters, tenantId, enforceTenantScope);
+        boolean few;
+        try {
+            FEW.remove();
+            appendFromWhere(sql, parameters, definition, filters, tenantId, enforceTenantScope);
+            few = Boolean.TRUE.equals(FEW.get());
+        } finally {
+            FEW.remove();
+        }
         sql.append(" ORDER BY ");
         if (order != null) {
             sql.append(orderExpression(definition, order.field())).append(order.descending() ? " DESC" : " ASC")
                     .append(", ");
         }
-        sql.append(oldestFirst ? "created_at ASC" : "modified_at DESC, created_at DESC").append(" LIMIT ? OFFSET ?");
+        // With few matching rows (such as one small unit), "+ interval '0'" stops PostgreSQL walking the whole
+        // newest-first index looking for them; it sorts the few instead.
+        String newest = few && order == null && sqlDialect == BaobabSqlDialect.POSTGRESQL
+                ? "modified_at + interval '0' DESC, created_at DESC" : "modified_at DESC, created_at DESC";
+        sql.append(oldestFirst ? "created_at ASC" : newest).append(" LIMIT ? OFFSET ?");
         parameters.add(limit);
         parameters.add(offset);
         return new ListQueryPlan(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toList());
@@ -291,7 +319,7 @@ public class BaobabListQueryPlanner {
             if (target == null || !target.isTree()) {
                 throw new IllegalArgumentException(link.label() + " does not link to a tree, so it has no \"descendant of\".");
             }
-            appendLinkedTreeFilter(sql, parameters, link, target, filter, tenantId);
+            appendLinkedTreeFilter(sql, parameters, definition, link, target, filter, tenantId);
             return;
         }
         if (!definition.isTree()) {
@@ -316,7 +344,7 @@ public class BaobabListQueryPlanner {
         sql.append(")");
     }
 
-    private void appendLinkedTreeFilter(StringBuilder sql, List<Object> parameters, BFieldDefinition link,
+    private void appendLinkedTreeFilter(StringBuilder sql, List<Object> parameters, BResourceDefinition definition, BFieldDefinition link,
             BResourceDefinition target, FilterCriterion filter, String tenantId) {
         if (treeLocator == null) {
             throw new IllegalStateException("Tree filters need the framework's tree service");
@@ -326,6 +354,25 @@ public class BaobabListQueryPlanner {
         if (place.isEmpty()) {
             sql.append(" AND 1 = 0");
             return;
+        }
+        // On PostgreSQL, a subtree of at most a few thousand records is bound as ids: the planner then sees how few
+        // they are, and with few matching rows the list sorts them instead of reading the whole table in order.
+        if (sqlDialect == BaobabSqlDialect.POSTGRESQL) {
+            Optional<List<java.util.UUID>> under = treeLocator.idsUnder(target, targetTenant, place.get(), MAX_BOUND_TREE_IDS);
+            if (under.isPresent()) {
+                List<java.util.UUID> ids = new ArrayList<>(under.get());
+                if (filter.operator() == SqlFilterOperator.DESCENDANT_OF_OR_SELF) ids.add(place.get().id());
+                if (ids.isEmpty()) {
+                    sql.append(" AND 1 = 0");
+                    return;
+                }
+                sql.append(" AND ").append(link.fieldname()).append(" IN (")
+                        .append(String.join(", ", java.util.Collections.nCopies(ids.size(), "?"))).append(")");
+                parameters.addAll(ids);
+                String ownTenant = definition.tenantScoped() ? tenantId : null;
+                if (treeLocator.fewRows(definition, ownTenant, link.fieldname(), ids, FEW_ROWS)) FEW.set(true);
+                return;
+            }
         }
         sql.append(" AND (").append(link.fieldname()).append(" IN (SELECT id FROM ").append(sqlDialect.tableName(target.tableName()))
                 .append(" WHERE ").append(com.baobab.core.metadata.BTreeSettings.PATH_COLUMN).append(" LIKE '")

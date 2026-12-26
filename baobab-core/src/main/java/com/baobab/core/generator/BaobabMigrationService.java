@@ -175,12 +175,16 @@ public class BaobabMigrationService {
             // reads the same, so a stale lock is judged by its real age whatever zone each server runs in.
             if (postgres) {
                 try (Statement zone = connection.createStatement()) { zone.execute("SET TIME ZONE 'UTC'"); }
+                holdMigrationLock(connection);
             }
             try {
                 runOn(connection, changelog, resources);
             } finally {
                 if (postgres) {
-                    try (Statement zone = connection.createStatement()) { zone.execute("RESET TIME ZONE"); }
+                    try (Statement zone = connection.createStatement()) {
+                        zone.execute("SELECT pg_advisory_unlock(hashtext('" + MIGRATION_LOCK + "'))");
+                        zone.execute("RESET TIME ZONE");
+                    }
                 }
             }
         } finally {
@@ -591,6 +595,27 @@ public class BaobabMigrationService {
      * Releases Liquibase's lock when a start was killed while holding it: older than {@code minutes}, it cannot belong
      * to a sync still running (index builds of that length are not expected at start). Logged as a warning.
      */
+    private static final String MIGRATION_LOCK = "baobab:migrations";
+
+    /**
+     * Every server migrates while holding a session lock that PostgreSQL frees the moment that server's connection
+     * ends, even when it is killed. So once this one holds it, nobody else is migrating, and a Liquibase lock still
+     * marked taken was left by a stopped start: it is cleared at once instead of after the stale-lock wait. Needs a
+     * direct connection (or a session pooler), not a transaction pooler, as Liquibase does anyway.
+     */
+    private void holdMigrationLock(Connection connection) throws java.sql.SQLException {
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("SELECT pg_advisory_lock(hashtext('" + MIGRATION_LOCK + "'))");
+            boolean table;
+            try (var found = statement.executeQuery("SELECT to_regclass('databasechangeloglock') IS NOT NULL")) {
+                table = found.next() && found.getBoolean(1);
+            }
+            if (table && statement.executeUpdate("UPDATE databasechangeloglock SET locked = FALSE, lockgranted = NULL, lockedby = NULL WHERE locked = TRUE") > 0) {
+                log.warn("Released a database migration lock left by a start that stopped before finishing");
+            }
+        }
+    }
+
     public void releaseStaleLock(long minutes) {
         // On PostgreSQL the lock is stamped in UTC (see runLiquibase) and compared on the database's own clock, so
         // neither a server's zone nor its clock drift matters. H2 is one local process: its stamp is local time.

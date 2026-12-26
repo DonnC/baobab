@@ -9,7 +9,7 @@ export interface ListFilter {
   value: string | string[];
 }
 
-export type ListFilterOperator = '=' | '!=' | '>' | '>=' | '<' | '<=' | 'like' | 'in' | 'is' | 'descendant of' | 'descendant of or self';
+export type ListFilterOperator = '=' | '!=' | '>' | '>=' | '<' | '<=' | 'like' | 'in' | 'is' | 'descendant of' | 'descendant of or self' | 'empty or >' | 'empty or >=';
 
 export type ListFieldKind = 'text' | 'number' | 'date' | 'datetime' | 'select' | 'link' | 'check';
 
@@ -194,6 +194,10 @@ export const describeFilter = (
   const label = field?.label ?? filter.field;
   if (filter.op === 'is') {
     return `${label} is ${filter.value === 'set' ? 'filled' : 'empty'}`;
+  }
+  if (filter.op === 'empty or >' || filter.op === 'empty or >=') {
+    const value = displayValue ?? (Array.isArray(filter.value) ? filter.value.join(', ') : meaning(filter.value));
+    return `${label} is empty or ${filter.op === 'empty or >' ? 'after' : 'on or after'} ${value}`;
   }
   if (filter.op === 'descendant of' || filter.op === 'descendant of or self') {
     const place = displayValue ?? String(filter.value);

@@ -9,6 +9,11 @@ public class BaobabConflictException extends BaobabException {
         super(message);
     }
 
+    /** Keeps the cause, such as a database deadlock, for the log. */
+    public BaobabConflictException(String message, Throwable cause) {
+        super(message, cause);
+    }
+
     @Override
     public int getStatusCode() {
         return 409;

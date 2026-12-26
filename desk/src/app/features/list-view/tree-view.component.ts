@@ -50,7 +50,7 @@ const ROOT = '';
 interface TreeAppColumn {
   key: string;
   label: string;
-  list?: { document_type: string; field: string };
+  list?: { document_type: string; field: string; filters?: unknown[][] };
 }
 
 @Component({
@@ -286,7 +286,7 @@ export class TreeViewComponent {
   protected openList(column: TreeAppColumn, row: TreeRow): void {
     if (!column.list) return;
     void this.router.navigate(['/', DESK_ROUTE, this.documentRoute(), column.list.document_type],
-      { queryParams: { filters: JSON.stringify([[column.list.field, '=', row.id]]) } });
+      { queryParams: { filters: JSON.stringify([[column.list.field, '=', row.id], ...(column.list.filters ?? [])]) } });
   }
 
   protected async remove(row: TreeRow): Promise<void> {

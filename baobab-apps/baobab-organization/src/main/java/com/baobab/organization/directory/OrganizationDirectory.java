@@ -60,12 +60,12 @@ public class OrganizationDirectory {
         this.scope = scope;
     }
 
-    /** Someone's superior and how they were found, such as "Manager of Harare Branch". */
+    /** Someone's superior and how they were found, such as "Manager of the Finance department". */
     public record Superior(String email, String how) {
     }
 
     /** One person in a unit now, with what they hold there. */
-    /** Who holds a responsibility, the unit they were found in, and how, such as "Credit Committee of Northern Region, a unit above". */
+    /** Who holds a responsibility, the unit they were found in, and how, such as "Review Committee of the Operations division, a unit above". */
     public record Holders(String unit, List<Member> people, String how) {}
 
     /** The people who may approve an amount, the unit they were found in, and how. */
@@ -199,7 +199,7 @@ public class OrganizationDirectory {
 
     /**
      * Everyone who holds a responsibility in the unit now, or, when nobody there does, in the nearest unit above that
-     * has holders; acting holders first. Such as a credit committee of a branch, else of its region. Empty when no unit
+     * has holders; acting holders first. Such as a review committee of a department, else of the division above. Empty when no unit
      * up the line has any. Two queries: the unit's place in the tree, then the holders along it.
      */
     public Optional<Holders> nearestHolders(String unit, String responsibility) {

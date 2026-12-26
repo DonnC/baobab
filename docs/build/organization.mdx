@@ -4,7 +4,7 @@ description: Units, responsibilities and who works where, for approvals by unit,
 ---
 
 Units, unit types, responsibilities and who works where, for approvals, visibility and other apps. It is optional, like Task:
-install it when an organization wants workflows to follow its structure (branch approvals, line managers) or wants people
+install it when an organization wants workflows to follow its structure (approvals by unit, line managers) or wants people
 to see only their own unit's records.
 
 ## What it adds
@@ -13,7 +13,7 @@ to see only their own unit's records.
 |---|---|
 | **Unit Type** | A kind of unit: Company, Region, Branch, Department, Section, Team. Shipped as seed data; add your own. |
 | **Responsibility** | Something a person holds in a unit: Manager, Head, Supervisor. **Held by one person** allows one regular and one acting holder per unit at a time. |
-| **Organization Unit** | A unit, in a tree (List or Tree view in Desk). Its type shows as a badge and the tree has a **People** column (current assignments). Each People number opens the Assignment list for that unit. The **People** button on a unit opens the Assignment list for that unit and every unit below it, as an ordinary list you can filter, sort and export. To move a unit, change its parent. |
+| **Organization Unit** | A unit, in a tree (List or Tree view in Desk). Its type shows as a badge and the tree has a **People** column (current assignments). Each People number opens the current assignments of that unit. The **People** button on a unit opens the current assignments of that unit and every unit below it, as an ordinary list you can filter, sort and export (clear the date filters to see history). To move a unit, change its parent. |
 | **Assignment** | A person in a unit from a date, optionally with a responsibility, Reports To, Primary and Acting. Ending it (To Date) keeps the history. |
 | **Organization Settings** | Which responsibility means Manager and Head, which document types are limited to people's units, and which roles see every unit. |
 
@@ -36,7 +36,7 @@ Workflows that ask for someone's superior use this app when it is installed. The
 3. The Manager of the nearest unit above that has one.
 4. **Reports To** on their user record.
 
-Each answer says how it was found ("Acting manager of Harare Central Branch, a unit above").
+Each answer says how it was found ("Acting manager of the Finance department, a unit above").
 
 ## For workflows
 
@@ -44,8 +44,8 @@ Each answer says how it was found ("Acting manager of Harare Central Branch, a u
 |---|---|---|
 | `organization.unit-manager` | Approvers (`rule`) | Manager of the request's unit, or of the nearest unit above |
 | `organization.unit-head` | Approvers (`rule`) | Head of the request's unit, or of the nearest unit above |
-| `organization.unit-holders:<responsibility>` | Approvers (`rule`) | Everyone holding the responsibility in the request's unit, or in the nearest unit above with holders, such as a credit committee. Use with "how many" for 2 of 5 |
-| `organization.unit-holder:<unit>/<Manager or Head>` | Approvers (`rule`) | The Manager or Head of one chosen unit, such as Compliance at head office, whichever unit the request comes from. The editor lists group units |
+| `organization.unit-holders:<responsibility>` | Approvers (`rule`) | Everyone holding the responsibility in the request's unit, or in the nearest unit above with holders, such as a review committee. Use with "how many" for 2 of 5 |
+| `organization.unit-holder:<unit>/<Manager or Head>` | Approvers (`rule`) | The Manager or Head of one chosen unit, such as Finance at head office, whichever unit the request comes from. The editor lists group units |
 | `organization.authority:<amount field>` | Approvers (`rule`) | From the request's unit upwards, the first people whose approval limit covers the amount |
 | `organization.superior-level:<2–4>` | Approvers (`rule`) | The request owner's superior that many levels up |
 | `organization.same-unit` | Limit on who can act | People assigned to the request's unit |
@@ -54,8 +54,8 @@ Each answer says how it was found ("Acting manager of Harare Central Branch, a u
 The request's unit is the field Organization Settings names for its type, or its only Link to Organization Unit.
 
 **Approval limits.** A Responsibility has an **Approval Limit**, or **No Approval Limit** for any amount. An Assignment's
-**Own Approval Limit** overrides its responsibility's for that one person. "Who may approve 50,000 for this branch" walks
-from the branch upwards and stops at the first unit where someone's limit covers it, and says how it was found, such as
+**Own Approval Limit** overrides its responsibility's for that one person. "Who may approve 50,000 for this unit" walks
+from the unit upwards and stops at the first unit where someone's limit covers it, and says how it was found, such as
 "Regional Manager of Northern Region, a unit above, whose approval limit of 100000 covers 50000".
 
 These answers are general: any app can ask them through `OrganizationDirectory` or REST, and workflows are one user of

@@ -184,13 +184,20 @@ public class UnitPeopleColumn implements BaobabTreeColumn {
 ```
 
 With `listDocumentType()` and `listField()`, each value becomes a link to that document type's list, filtered to the row
-(`[listField, "=", row id]`), for people who may read that type. Without them, values are plain text.
+(`[listField, "=", row id]`) plus `listFilters()`, so the list shows what the number counts (only current assignments,
+say), for people who may read that type. Without them, values are plain text. A column's values are reads too: count only
+rows the person may see.
 
 The assistant browses any tree with its `browse_tree` tool (where a record sits and what is directly under it, a page at a
 time, as the user may see it) and finds or counts everything under a record with the `descendant of` filters below.
 
 To open a list of everything under a record, filter a Link field to a tree type with `descendant of or self`, such as
-`[["unit", "descendant of or self", "<unit id>"]]`; Desk shows that filter as "Unit is Head Office or below".
+`[["unit", "descendant of or self", "<unit id>"]]`; Desk shows that filter as "Unit is Head Office or below". On
+PostgreSQL a subtree of up to 2,000 records is sent as their ids, and when few rows match the list sorts them rather than
+reading the table in date order.
+
+For open-ended values, such as an end date that is empty or still ahead, use `empty or >` (or `empty or >=`):
+`["to_date", "empty or >", "@today"]` keeps records that haven't ended.
 
 For rules such as "one manager per unit", which read before they write, call `Baobab.db().lockUntilCommit(key)` with a
 key as narrow as the rule before the check: saves with the same key take turns until commit (a transaction-scoped

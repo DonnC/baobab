@@ -66,7 +66,8 @@ public class BaobabTreeController {
             Map<String, Object> head = new LinkedHashMap<>(Map.of("key", column.key(), "label", column.label()));
             if (column.listDocumentType() != null && column.listField() != null
                     && com.baobab.core.Baobab.can(column.listDocumentType(), "READ")) {
-                head.put("list", Map.of("document_type", column.listDocumentType(), "field", column.listField()));
+                head.put("list", Map.of("document_type", column.listDocumentType(), "field", column.listField(),
+                        "filters", column.listFilters()));
             }
             heads.add(head);
             values.put(column.key(), readableIds.isEmpty() ? Map.of() : column.values(readableIds));

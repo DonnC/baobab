@@ -46,7 +46,7 @@ public class OrganizationAiTool implements BaobabAiTool {
                 "question", Map.of("type", "string", "enum", QUESTIONS),
                 "person", Map.of("type", "string", "description", "Email"),
                 "unit", Map.of("type", "string", "description", "Unit name, code or id"),
-                "responsibility", Map.of("type", "string", "description", "Such as Manager, Head or Credit Committee"),
+                "responsibility", Map.of("type", "string", "description", "Such as Manager, Head or Review Committee"),
                 "below", Map.of("type", "boolean", "description", "Include units below"),
                 "levels", Map.of("type", "integer", "description", "1-10, default 3"),
                 "amount", Map.of("type", "number"),

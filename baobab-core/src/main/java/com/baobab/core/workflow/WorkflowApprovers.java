@@ -26,7 +26,7 @@ public interface WorkflowApprovers {
 
     /**
      * One choice a rule offers, such as one per responsibility. A workflow names it as {@code "rule:value"}, for example
-     * {@code "organization.unit-holders:Credit Committee"}.
+     * {@code "organization.unit-holders:Review Committee"}.
      */
     record Variant(String value, String label, String description) {}
 

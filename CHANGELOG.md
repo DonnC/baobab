@@ -4,6 +4,12 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Lists: `empty or >` and `empty or >=` filters keep open-ended records, such as `["to_date", "empty or >", "@today"]`.
+  On PostgreSQL, "descendant of" on a Link sends a subtree of up to 2,000 records as ids and sorts small results instead
+  of reading the whole table in date order. Tree columns can add list filters (`listFilters()`), so the People number
+  and the list it opens agree; the People count leaves out units the person can't see.
+- Migrations on PostgreSQL hold a session lock, so a start can clear a migration lock left by a killed start at once
+  instead of waiting 30 minutes. A rule's own 409 message is kept; deadlock causes stay in the log.
 - Workflows: an approver rule can offer choices (`variants(documentType)` and `approvers(record, variant)` on
   `WorkflowApprovers`), named in a workflow as `rule:value` and listed in the guided editor one by one.
 - Organization app: committees (everyone holding a responsibility in a unit, or the nearest unit above), the holder of a

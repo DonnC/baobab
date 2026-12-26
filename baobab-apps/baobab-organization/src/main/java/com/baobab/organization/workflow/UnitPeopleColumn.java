@@ -19,6 +19,12 @@ import java.util.UUID;
 @Component
 public class UnitPeopleColumn implements BaobabTreeColumn {
 
+    private final org.springframework.beans.factory.ObjectProvider<com.baobab.organization.access.OrganizationRecordScope> scope;
+
+    public UnitPeopleColumn(org.springframework.beans.factory.ObjectProvider<com.baobab.organization.access.OrganizationRecordScope> scope) {
+        this.scope = scope;
+    }
+
     @Override
     public String documentType() {
         return OrganizationDirectory.UNIT;
@@ -45,6 +51,15 @@ public class UnitPeopleColumn implements BaobabTreeColumn {
         return "unit";
     }
 
+    /** The list shows the people the number counts: assignments current today. */
+    @Override
+    public List<List<Object>> listFilters() {
+        return CURRENT;
+    }
+
+    /** Current today, as list filters; the same rule as {@link OrganizationDirectory#currentOn}. */
+    public static final List<List<Object>> CURRENT = List.of(List.of("from_date", "<=", "@today"), List.of("to_date", "empty or >", "@today"));
+
     @Override
     public boolean visible() {
         return Baobab.can(OrganizationDirectory.ASSIGNMENT, "READ");
@@ -52,7 +67,10 @@ public class UnitPeopleColumn implements BaobabTreeColumn {
 
     @Override
     public Map<String, Object> values(List<String> ids) {
-        List<UUID> units = ids.stream().map(BaobabUuidUtils::parseUuid).flatMap(java.util.Optional::stream).toList();
+        // Only units whose assignments the person may see are counted: a count is a read too.
+        com.baobab.organization.access.OrganizationRecordScope limits = scope.getObject();
+        List<UUID> units = ids.stream().map(BaobabUuidUtils::parseUuid).flatMap(java.util.Optional::stream)
+                .filter(unit -> limits.allowsUnit(OrganizationDirectory.ASSIGNMENT, unit)).toList();
         if (units.isEmpty()) return Map.of();
         List<FilterCriterion> filters = new ArrayList<>(OrganizationDirectory.currentOn(LocalDate.now()));
         filters.add(new FilterCriterion("unit", SqlFilterOperator.IN, units));

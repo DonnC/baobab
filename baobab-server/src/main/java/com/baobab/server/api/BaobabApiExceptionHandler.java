@@ -53,7 +53,9 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
         }
         // A rule that waited on another save (a deadlock inside a hook) is a conflict to retry, not a server fault.
         if (exception instanceof BaobabHookInvocationException && lockConflict(exception)) {
-            return handleBaobabException(new com.baobab.core.exception.BaobabConflictException(
+            // A rule's own conflict keeps its message; a database deadlock gets the plain "try again".
+            com.baobab.core.exception.BaobabConflictException own = ownConflict(exception);
+            return handleBaobabException(own != null ? own : new com.baobab.core.exception.BaobabConflictException(
                     "Someone else was saving related records at the same moment, so nothing was saved. Try again."), request, servletRequest);
         }
         if (exception.getStatusCode() >= 500
@@ -217,6 +219,13 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
         snapshot.put("query", request.getQueryString());
         snapshot.put("request_id", com.baobab.core.audit.BaobabReference.current().orElse(null));
         return snapshot;
+    }
+
+    private static com.baobab.core.exception.BaobabConflictException ownConflict(Throwable error) {
+        for (Throwable cause = error.getCause(); cause != null && cause != cause.getCause(); cause = cause.getCause()) {
+            if (cause instanceof com.baobab.core.exception.BaobabConflictException conflict) return conflict;
+        }
+        return null;
     }
 
     private static boolean lockConflict(Throwable error) {

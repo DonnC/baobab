@@ -219,6 +219,13 @@ public class BaobabListFilters {
                 return new FilterCriterion(name, operator.trim().toLowerCase(Locale.ROOT).endsWith("self")
                         ? SqlFilterOperator.DESCENDANT_OF_OR_SELF : SqlFilterOperator.DESCENDANT_OF, scalarText(value, field));
             }
+            case "empty or >", "empty or >=" -> {
+                // Open-ended values, such as an end date that is empty or still ahead: "still current".
+                if (value.isNull()) throw new BaobabValidationException("Give a value to compare " + field.label() + " with.");
+                SqlFilterOperator after = operator.trim().endsWith(">=") ? SqlFilterOperator.GTE : SqlFilterOperator.GT;
+                return FilterCriterion.anyOf(List.of(new FilterCriterion(name, SqlFilterOperator.EQ, null)),
+                        List.of(new FilterCriterion(name, after, FilterValues.fromText(field, scalar(field, value), registry))));
+            }
             case "in" -> {
                 if (!value.isArray()) {
                     throw new BaobabValidationException("Use a list of values with in.");
@@ -247,7 +254,7 @@ public class BaobabListFilters {
             case "<" -> SqlFilterOperator.LT;
             case "<=" -> SqlFilterOperator.LTE;
             default -> throw new BaobabValidationException("Unknown filter operator: " + operator
-                    + ". Use =, !=, >, >=, <, <=, like, in, is or descendant of.");
+                    + ". Use =, !=, >, >=, <, <=, like, in, is, empty or >, empty or >= or descendant of.");
         };
     }
 

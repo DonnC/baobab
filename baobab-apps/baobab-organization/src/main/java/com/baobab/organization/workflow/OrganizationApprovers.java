@@ -49,13 +49,13 @@ public class OrganizationApprovers {
         };
     }
 
-    /** {@code organization.unit-holders:Credit Committee}: a committee of the request's unit, or of the nearest unit above. */
+    /** {@code organization.unit-holders:Review Committee}: a committee of the request's unit, or of the nearest unit above. */
     @Bean
     WorkflowApprovers unitHolders(UnitPeople people, OrganizationDirectory directory, OrganizationSettingsCache settings) {
         return new WorkflowApprovers() {
             public String name() { return "organization.unit-holders"; }
             public String label() { return "Everyone holding a responsibility in the request's unit"; }
-            public String description() { return "Pick the responsibility, such as Credit Committee. Use with \"how many\" for 2 of 5."; }
+            public String description() { return "Pick the responsibility, such as Review Committee. Use with \"how many\" for 2 of 5."; }
             public List<Variant> variants(String documentType) {
                 return responsibilities().stream().map(duty -> new Variant(duty, duty + " of the request's unit",
                         "Everyone holding " + duty + " in the unit on the request; if nobody there does, in the nearest unit above.")).toList();
@@ -77,7 +77,7 @@ public class OrganizationApprovers {
         return new WorkflowApprovers() {
             public String name() { return "organization.unit-holder"; }
             public String label() { return "A responsibility in a chosen unit"; }
-            public String description() { return "Such as the Head of Compliance, whichever unit the request comes from."; }
+            public String description() { return "Such as the Head of Finance, whichever unit the request comes from."; }
             public List<Variant> variants(String documentType) {
                 List<Variant> variants = new ArrayList<>();
                 List<String> duties = List.of("Manager", "Head");

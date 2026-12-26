@@ -130,6 +130,36 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
                 .or(() -> rows.stream().findFirst());
     }
 
+    @Override
+    public Optional<List<UUID>> idsUnder(BResourceDefinition definition, String tenantId,
+            BaobabListQueryPlanner.TreeLocator.Place place, int max) {
+        StringBuilder sql = new StringBuilder("SELECT id FROM ").append(table(definition)).append(" WHERE ")
+                .append(BTreeSettings.PATH_COLUMN).append(" LIKE '").append(BaobabListQueryPlanner.pathLiteral(place.below())).append("%'");
+        List<Object> parameters = new ArrayList<>();
+        if (tenantId != null && definition.tenantScoped()) {
+            sql.append(" AND tenant_id = ?");
+            parameters.add(tenantId);
+        }
+        sql.append(" LIMIT ").append(max + 1);
+        List<UUID> ids = jdbc.query(sql.toString(), (rs, row) -> BaobabUuidUtils.toUuid(rs.getObject(1)), parameters.toArray());
+        return ids.size() > max ? Optional.empty() : Optional.of(ids);
+    }
+
+    @Override
+    public boolean fewRows(BResourceDefinition definition, String tenantId, String field, List<UUID> values, int max) {
+        if (values.isEmpty()) return true;
+        StringBuilder sql = new StringBuilder("SELECT count(*) FROM (SELECT 1 FROM ").append(table(definition)).append(" WHERE ")
+                .append(field).append(" IN (").append(String.join(", ", java.util.Collections.nCopies(values.size(), "?"))).append(")");
+        List<Object> parameters = new ArrayList<>(values);
+        if (tenantId != null) {
+            sql.append(" AND tenant_id = ?");
+            parameters.add(tenantId);
+        }
+        sql.append(" LIMIT ").append(max + 1).append(") few");
+        Long count = jdbc.queryForObject(sql.toString(), Long.class, parameters.toArray());
+        return count != null && count <= max;
+    }
+
     private String select(BResourceDefinition definition) {
         return "SELECT id, name, " + BTreeSettings.PATH_COLUMN + ", " + BTreeSettings.DEPTH_COLUMN + " FROM "
                 + table(definition) + " WHERE ";
