@@ -257,11 +257,19 @@ class NotificationIntegrationTest {
     void storedSmsAndWhatsAppSettingsMoveToThePhoneType() {
         String name = "Old texts " + suffix();
         system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL, channel(name, "email", "http", "{\"url\": \"https://texts.example.org/send\"}", null)));
+        String custom = "Gateway " + suffix();
+        system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL, channel(custom, "email", "http", "{\"url\": \"https://texts.example.org/send\"}", null)));
         jdbc.update("UPDATE tabNotificationChannel SET channel_type = 'whatsapp', is_default = FALSE WHERE channel_name = ?", name);
-        phoneUpgrade.run();
+        jdbc.update("UPDATE tabNotificationChannel SET channel_type = 'sms-gateway', is_default = FALSE WHERE channel_name = ?", custom);
+        phoneUpgrade.move();
         assertThat(jdbc.queryForObject("SELECT channel_type FROM tabNotificationChannel WHERE channel_name = ?", String.class, name)).isEqualTo("phone");
+        // Only whole names move; a custom type that merely contains "sms" is kept.
+        assertThat(jdbc.queryForObject("SELECT channel_type FROM tabNotificationChannel WHERE channel_name = ?", String.class, custom)).isEqualTo("sms-gateway");
+        // Startup already recorded the move, so running it again at a later start changes nothing.
+        jdbc.update("UPDATE tabNotificationChannel SET channel_type = 'sms' WHERE channel_name = ?", name);
         phoneUpgrade.run();
-        jdbc.update("DELETE FROM tabNotificationChannel WHERE channel_name = ?", name);
+        assertThat(jdbc.queryForObject("SELECT channel_type FROM tabNotificationChannel WHERE channel_name = ?", String.class, name)).isEqualTo("sms");
+        jdbc.update("DELETE FROM tabNotificationChannel WHERE channel_name IN (?, ?)", name, custom);
     }
 
     @Test

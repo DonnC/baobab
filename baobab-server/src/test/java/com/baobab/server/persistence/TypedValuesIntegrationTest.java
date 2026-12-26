@@ -68,6 +68,19 @@ class TypedValuesIntegrationTest {
         assertThat(found).contains(wanted).doesNotContain("Filler");
     }
 
+    @Test
+    void searchMatchesDropdownsByTheirWordingAndOnlyReadsIndexedText() throws Exception {
+        String blocked = JsonPath.read(send(post("/api/document/Task").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"subject\":\"Quokka audit\",\"status\":\"Blocked\"}"), 201), "$.name");
+        // "lock" is in the Blocked option, not in any subject: found through the dropdown as an exact match.
+        String found = send(get("/api/document/Task").param("search", "lock").param("fields", "name,status").param("limit", "500"), 200);
+        assertThat(found).contains(blocked);
+        assertThat(com.baobab.core.metadata.BaobabSearchFields.of(registry.getRequired("Task")))
+                .startsWith("name").contains("subject").doesNotContain("status", "priority", "due_date", "project");
+        String picker = send(get("/api/core/document/Task/options").param("q", "quokka"), 200);
+        assertThat(picker).contains(blocked);
+    }
+
     private String send(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request, int expected) throws Exception {
         request.header("X-Baobab-Tenant", "default").header("X-Baobab-Actor", ADMIN);
         return mvc.perform(request).andExpect(status().is(expected)).andReturn().getResponse().getContentAsString();

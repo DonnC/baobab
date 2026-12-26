@@ -87,6 +87,8 @@ public class AppSignIns {
     }
 
     @BaobabJob(schedule = "0 45 2 * * *", description = "Deletes finished sign-ins to connected apps a day after their last token expired.")
+    /** Daily: sign-ins and tokens a day past their expiry, including the one-hour tokens services ask for. */
+    @org.springframework.scheduling.annotation.Scheduled(cron = "${baobab.sso.cleanup-cron:0 40 3 * * *}")
     public void removeExpired() {
         Timestamp dayAgo = Timestamp.from(Instant.now().minus(Duration.ofDays(1)));
         jdbc.update("""

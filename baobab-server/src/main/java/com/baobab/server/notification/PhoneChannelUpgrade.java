@@ -20,8 +20,9 @@ import java.util.Map;
 
 /**
  * SMS and WhatsApp channels became one Phone type. Moves stored channels, templates, preferences and rule channel
- * lists from {@code sms} or {@code whatsapp} to {@code phone}. Each statement only touches rows still on an old name,
- * so later starts change nothing; delivery history keeps the type it was sent with.
+ * lists from {@code sms} or {@code whatsapp} to {@code phone}, once per database (recorded in the schema ledger).
+ * Only whole type names change; a custom channel named, say, {@code sms-gateway} is left alone. Delivery history keeps
+ * the type it was sent with.
  */
 @Component
 class PhoneChannelUpgrade {
@@ -30,15 +31,26 @@ class PhoneChannelUpgrade {
     private final JdbcTemplate jdbc;
     private final BResourceRegistry registry;
     private final BaobabSqlDialect dialect;
+    private final com.baobab.core.generator.BaobabMigrationService ledger;
+    private static final String DONE = "upgrade/phone-channel";
 
-    PhoneChannelUpgrade(JdbcTemplate jdbc, BResourceRegistry registry, BaobabListQueryPlanner planner) {
+    PhoneChannelUpgrade(JdbcTemplate jdbc, BResourceRegistry registry, BaobabListQueryPlanner planner,
+                        com.baobab.core.generator.BaobabMigrationService ledger) {
         this.jdbc = jdbc;
         this.registry = registry;
         this.dialect = planner.sqlDialect();
+        this.ledger = ledger;
     }
 
     @EventListener(ApplicationReadyEvent.class)
     void run() {
+        if (ledger.alreadyApplied(DONE, "1")) return;
+        move();
+        ledger.markApplied(DONE, "1");
+    }
+
+    /** The move itself; touches only rows still on an old whole name. */
+    void move() {
         int moved = 0;
         for (String type : List.of(BaobabConstants.Resources.NOTIFICATION_CHANNEL, BaobabConstants.Resources.NOTIFICATION_TEMPLATE,
                 BaobabConstants.Resources.NOTIFICATION_PREFERENCE)) {
@@ -55,8 +67,10 @@ class PhoneChannelUpgrade {
             for (Object[] rule : found) {
                 Map<String, Object> data = BaobabJsonUtils.toMap((String) rule[1]);
                 Object stored = data.get("channels");
+                List<String> before = com.baobab.core.utils.BaobabFieldValues.stringList(stored);
                 LinkedHashSet<String> renamed = new LinkedHashSet<>();
-                com.baobab.core.utils.BaobabFieldValues.stringList(stored).forEach(value -> renamed.add(NotificationChannels.normalize(value)));
+                before.forEach(value -> renamed.add(NotificationChannels.normalize(value)));
+                if (List.copyOf(renamed).equals(before)) continue;
                 data.put("channels", stored instanceof List<?> ? List.copyOf(renamed) : String.join("\n", renamed));
                 moved += jdbc.update("UPDATE " + rules + " SET additional_data = " + dialect.jsonParameter() + " WHERE id = ?",
                         BaobabJsonUtils.toJson(data), rule[0]);

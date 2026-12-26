@@ -106,11 +106,10 @@ public class BaobabListFilters {
      */
     public FilterCriterion search(String documentType, String text, String fieldnames) {
         Fields fields = fields(documentType);
-        List<String> names = fieldnames == null || fieldnames.isBlank()
-                ? java.util.stream.Stream.concat(java.util.stream.Stream.of("name"), fields.definition().fields().stream()
-                        .filter(field -> field.inListView() && TEXT_TYPES.contains(field.fieldtype()) && !fields.hidden().contains(field.fieldname()))
-                        .map(BFieldDefinition::fieldname)).limit(MAX_SEARCHED).toList()
-                : java.util.Arrays.stream(fieldnames.split(",")).map(String::trim).distinct().toList();
+        if (fieldnames == null || fieldnames.isBlank()) {
+            return indexedSearch(fields, text);
+        }
+        List<String> names = java.util.Arrays.stream(fieldnames.split(",")).map(String::trim).distinct().toList();
         if (names.size() > MAX_SEARCHED) {
             throw new BaobabValidationException("Search at most " + MAX_SEARCHED + " fields.");
         }
@@ -124,17 +123,27 @@ public class BaobabListFilters {
      * title-like text fields (Title, Subject, Full Name...), and the list's text fields, never a hidden one.
      */
     public FilterCriterion searchPicker(String documentType, String text) {
-        Fields fields = fields(documentType);
+        return indexedSearch(fields(documentType), text);
+    }
+
+    /**
+     * The default search: "contains" on {@link com.baobab.core.metadata.BaobabSearchFields} (the columns with search
+     * indexes) and, for list Select fields, an exact match on the options whose label or value contains the text.
+     * Fields stored as JSON are left out, so the database never has to read every record; name them in
+     * {@code search_in} to search them anyway. Hidden fields are never searched.
+     */
+    private FilterCriterion indexedSearch(Fields fields, String text) {
         BResourceDefinition definition = fields.definition();
-        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>(List.of("name"));
-        String autoname = definition.autoname() == null ? "" : definition.autoname().trim();
-        if (autoname.startsWith("field:")) names.add(autoname.substring("field:".length()).trim());
-        List<String> titles = List.of("title", "name", "display name", "full name", "subject", "label", "description", "email");
-        definition.fields().stream().filter(field -> TEXT_TYPES.contains(field.fieldtype()))
-                .filter(field -> field.inListView() || (field.label() != null && titles.contains(field.label().trim().toLowerCase(java.util.Locale.ROOT))))
-                .forEach(field -> names.add(field.fieldname()));
-        names.removeIf(name -> fields.hidden().contains(name) || (!"name".equals(name) && definition.fields().stream().noneMatch(field -> field.fieldname().equals(name))));
-        return search(documentType, text, String.join(",", names.stream().limit(MAX_SEARCHED).toList()));
+        JsonNode pattern = objectMapper.valueToTree("%" + text.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+        List<List<FilterCriterion>> groups = new java.util.ArrayList<>();
+        com.baobab.core.metadata.BaobabSearchFields.of(definition).stream().filter(name -> !fields.hidden().contains(name))
+                .forEach(name -> groups.add(List.of(criterion(fields, name, "like", pattern))));
+        for (BFieldDefinition select : com.baobab.core.metadata.BaobabSearchFields.selects(definition)) {
+            if (fields.hidden().contains(select.fieldname())) continue;
+            List<String> matching = com.baobab.core.utils.BaobabFieldValues.optionValuesMatching(select.options(), text);
+            if (!matching.isEmpty()) groups.add(List.of(new FilterCriterion(select.fieldname(), SqlFilterOperator.IN, matching)));
+        }
+        return new FilterCriterion("*", SqlFilterOperator.ANY_OF, groups);
     }
 
     /** {@code field = value}, as sent in a plain query parameter. */
