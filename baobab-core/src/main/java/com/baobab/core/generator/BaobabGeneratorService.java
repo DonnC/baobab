@@ -341,7 +341,7 @@ public class BaobabGeneratorService {
     static final String BASE_INDEX_PREFIX = "bidx_";
 
     /** The version of the rules in {@link #planBaseIndexes}; part of the sync inputs, so a change reaches every table. */
-    static final int INDEX_RULES = 3;
+    static final int INDEX_RULES = 4;
 
     /**
      * The indexes every list and table-row read needs: {@code (parent_id, parentfield, idx)} on table rows, so a
@@ -369,7 +369,8 @@ public class BaobabGeneratorService {
         if (searched) {
             boolean trigram = migrationService.trigramAvailable();
             searchedColumns(definition).forEach((column, expression) -> {
-                String name = baseIndexName(definition.resourceName(), "search_" + column);
+                // Values in extra data get "searchx_", so a field moved to its own column gets a new index, not the old one.
+                String name = baseIndexName(definition.resourceName(), (expression == null ? "search_" : "searchx_") + column);
                 keepSearch.add(name);
                 if (trigram) {
                     wanted.add(IndexModel.builder().indexName(name).column(column).columns(List.of(column))
@@ -391,7 +392,8 @@ public class BaobabGeneratorService {
         Set<String> keep = wanted.stream().map(IndexModel::getIndexName).collect(java.util.stream.Collectors.toSet());
         keep.addAll(keepSearch);
         String own = BASE_INDEX_PREFIX + definition.resourceName().toLowerCase(Locale.ROOT) + "_";
-        existing.stream().filter(name -> (name.startsWith(own + "search_") || name.startsWith(own + "sel_")) && !keep.contains(name))
+        existing.stream().filter(name -> (name.startsWith(own + "search_") || name.startsWith(own + "searchx_") || name.startsWith(own + "sel_"))
+                        && !keep.contains(name))
                 .forEach(stale::add);
         return wanted.stream().filter(index -> !existing.contains(index.getIndexName())).toList();
     }

@@ -18,4 +18,9 @@
     <createIndex tableName="tabWorkflowStep" indexName="idx_workflow_step_remind"><column name="tenant_id"/><column name="status"/><column name="remind_at"/></createIndex>
     <createIndex tableName="tabWorkflowDelegation" indexName="idx_workflow_delegation_delegate"><column name="tenant_id"/><column name="enabled"/><column name="ends_on"/></createIndex>
   </changeSet>
+  <!-- The step field's own index (fidx_workflowsteppool_step) covers the same columns. -->
+  <changeSet id="workflow-indexes-4" author="baobab">
+    <preConditions onFail="MARK_RAN"><indexExists tableName="tabWorkflowStepPool" indexName="fidx_workflowsteppool_step"/></preConditions>
+    <dropIndex tableName="tabWorkflowStepPool" indexName="idx_workflow_pool_step"/>
+  </changeSet>
 </databaseChangeLog>

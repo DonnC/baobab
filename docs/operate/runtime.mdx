@@ -84,6 +84,8 @@ bin/baobab-server                                   # or start your service
 
 It checks the download's checksum, refuses an older version, says which installed apps were built with another version, and backs up the database, uploaded files and keys. Then it unpacks the new runtime beside the folder, copies the apps, `.baobab/installed-apps.json` and your `config/baobab.properties` into it (the new default is kept as `config/baobab.properties.new`, to compare), renames the old folder to `<name>-<old version>`, moves the new one into its place, and moves `.baobab/` across. The folder's path does not change, so the service needs no change. The database is brought up to date when the server starts.
 
+With several servers on one database, stop all of them before upgrading and start the upgraded ones after: Baobab does not upgrade one server at a time. If a start was stopped part way and the next one waits on the migration lock for more than 30 minutes, release it in the database with `UPDATE databasechangeloglock SET locked = false, lockedby = NULL, lockgranted = NULL;`.
+
 To go back, stop the server, move `.baobab/` into the kept folder, give it the original name, and restore the backup with `bin/baobab restore`.
 
 ## Develop apps in a project

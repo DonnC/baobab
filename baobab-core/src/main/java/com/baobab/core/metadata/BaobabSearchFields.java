@@ -8,8 +8,8 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Which fields a "contains" search looks in, in the database: the record name (which already holds the naming field's
- * value), name fields kept in extra data, then title-like fields and the list's text columns, physical Data and Text,
+ * Which fields a "contains" search looks in, in the database: the record name, the field a type is named after (its
+ * value can be edited later while the name stays), name fields kept in extra data, then title-like fields and the list's text columns, physical Data and Text,
  * at most {@link #MAX}. List search and link pickers
  * search exactly these, and on PostgreSQL each has a trigram index, so a search that finds nothing reads a few index
  * pages. Select fields are matched by their option labels instead, as an exact match.
@@ -34,8 +34,8 @@ public final class BaobabSearchFields {
                 continue;
             }
             if (field.storage() != FieldStorage.PHYSICAL || !TEXT.contains(field.fieldtype())) continue;
-            // A type named after a field already searches that value as its name: no second column or index for it.
-            if (autoname.equals("field:" + field.fieldname())) continue;
+            // A user's email is their name and cannot drift from it; any other naming field can be edited later.
+            if (autoname.equals("field:" + field.fieldname()) && BaobabConstants.Resources.USER.equals(definition.resourceName())) continue;
             boolean title = field.label() != null && TITLE_LABELS.contains(field.label().trim().toLowerCase(Locale.ROOT));
             if (title || field.inListView()) names.add(field.fieldname());
         }
