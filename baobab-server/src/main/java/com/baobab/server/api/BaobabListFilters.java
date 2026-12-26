@@ -133,6 +133,17 @@ public class BaobabListFilters {
      * {@code search_in} to search them anyway. Hidden fields are never searched.
      */
     private FilterCriterion indexedSearch(Fields fields, String text) {
+        // Several words each match on their own, in any searched field: "Ann Moyo" finds a first and a last name
+        // kept in separate columns. Each word still uses the same indexes.
+        List<String> words = java.util.Arrays.stream(text.trim().split("\\s+")).filter(word -> !word.isBlank()).distinct().limit(3).toList();
+        if (words.size() > 1) {
+            return new FilterCriterion("*", SqlFilterOperator.ANY_OF,
+                    List.of(words.stream().map(word -> indexedWord(fields, word)).toList()));
+        }
+        return indexedWord(fields, text);
+    }
+
+    private FilterCriterion indexedWord(Fields fields, String text) {
         BResourceDefinition definition = fields.definition();
         JsonNode pattern = objectMapper.valueToTree("%" + text.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
         List<List<FilterCriterion>> groups = new java.util.ArrayList<>();

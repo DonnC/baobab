@@ -166,7 +166,7 @@ curl -u "$CLIENT_ID:$CLIENT_SECRET" -d grant_type=client_credentials https://bao
 
 The token lasts an hour (`baobab.security.sso.access-token-lifetime`) and comes without a refresh token: when it runs out, the service asks again with its secret, as most OAuth client libraries do on their own. Every call checks that the app is enabled and its Acts As user is still active, so switching either off stops the service at once, mid-token. Your other services can check Baobab's tokens themselves against `/oauth2/jwks`.
 
-Each token leaves a small record in the sign-in store; a daily job (03:40, `baobab.sso.cleanup-cron`) removes those a day past their expiry, along with unfinished and ended sign-ins. A service that asks once an hour adds about 24 a day, so ask for a new token only when the old one runs out.
+Each token leaves a small record in the sign-in store; a daily background job (02:45) removes those a day past their expiry, along with unfinished and ended sign-ins. A service that asks once an hour adds about 24 a day, so ask for a new token only when the old one runs out.
 
 API credentials (a client id and secret on a user, sent on every call) still work and need no token request; use whichever your services already speak.
 
