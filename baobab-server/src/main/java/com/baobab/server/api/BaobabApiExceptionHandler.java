@@ -51,6 +51,11 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
                 && exception.getCause() instanceof com.baobab.core.automation.AutomationException automation) {
             return handleAutomationException(automation, request);
         }
+        // A rule that waited on another save (a deadlock inside a hook) is a conflict to retry, not a server fault.
+        if (exception instanceof BaobabHookInvocationException && lockConflict(exception)) {
+            return handleBaobabException(new com.baobab.core.exception.BaobabConflictException(
+                    "Someone else was saving related records at the same moment, so nothing was saved. Try again."), request, servletRequest);
+        }
         if (exception.getStatusCode() >= 500
                 && BaobabHookInvocationException.refusal(exception).isEmpty()) {
             queueExceptionLog("API " + exception.getClass().getSimpleName(), exception.getErrorCode(), exception, servletRequest);
@@ -212,5 +217,13 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
         snapshot.put("query", request.getQueryString());
         snapshot.put("request_id", com.baobab.core.audit.BaobabReference.current().orElse(null));
         return snapshot;
+    }
+
+    private static boolean lockConflict(Throwable error) {
+        for (Throwable cause = error.getCause(); cause != null && cause != cause.getCause(); cause = cause.getCause()) {
+            if (cause instanceof org.springframework.dao.PessimisticLockingFailureException) return true;
+            if (cause instanceof com.baobab.core.exception.BaobabConflictException) return true;
+        }
+        return false;
     }
 }

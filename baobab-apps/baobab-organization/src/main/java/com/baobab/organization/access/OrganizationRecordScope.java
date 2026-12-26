@@ -82,4 +82,28 @@ public class OrganizationRecordScope implements BaobabRecordScope {
     public java.util.Optional<String> limitedField(String documentType) {
         return java.util.Optional.ofNullable(settings.limitedTypes().get(documentType)).map(OrganizationSettingsCache.UnitField::field);
     }
+
+    private static final ThreadLocal<UUID> PREAPPROVED = new ThreadLocal<>();
+
+    /**
+     * Runs {@code work} with {@code unit} judged once, up front, by the units the person has now: a transfer ends their
+     * old assignment before it adds the new one, and in between they would have no unit left to judge by.
+     */
+    public <T> T withUnitJudgedNow(String documentType, UUID unit, java.util.function.Supplier<T> work) {
+        if (!allowsUnit(documentType, unit)) {
+            throw new com.baobab.core.exception.BaobabPermissionDeniedException("You can only assign people to units you work with.");
+        }
+        UUID before = PREAPPROVED.get();
+        PREAPPROVED.set(unit);
+        try {
+            return work.get();
+        } finally {
+            if (before == null) PREAPPROVED.remove(); else PREAPPROVED.set(before);
+        }
+    }
+
+    /** Whether {@code unit} was judged up front for the work running now. */
+    public boolean preapproved(UUID unit) {
+        return unit != null && unit.equals(PREAPPROVED.get());
+    }
 }

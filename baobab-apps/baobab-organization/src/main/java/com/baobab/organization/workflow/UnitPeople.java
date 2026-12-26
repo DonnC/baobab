@@ -126,10 +126,21 @@ public class UnitPeople {
         covers.clear();
     }
 
-    /** Dropped now and again after commit, so a read in between can't keep what the transaction changed. */
+    /**
+     * Dropped now and again when the transaction ends, committed or rolled back, so nothing read in between (which may
+     * include the transaction's own uncommitted changes) is kept.
+     */
     private void forgetAfterCommit() {
         forget();
-        com.baobab.core.utils.CommittedEffects.run(this::forget);
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCompletion(int status) {
+                            forget();
+                        }
+                    });
+        }
     }
 
     @BaobabHook(resource = "Assignment", event = HookEvent.AFTER_SAVE)

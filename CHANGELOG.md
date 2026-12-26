@@ -5,8 +5,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 ## Unreleased
 
 - Apps: an optional **Organization** app (`baobab-apps/baobab-organization`): unit types, responsibilities, units in a tree and assignments of people to units, with acting holders and dated history. Workflows use it for superiors (Reports To on the assignment, then the unit's manager, then the nearest unit above) and gain approvers "Manager/Head of the request's unit" and limits "People in the request's unit (or a unit above)". Document types can be limited to people's own units, with roles that see every unit. `OrganizationDirectory` and `/api/organization` give units, people, holders, superiors and transfers; sample data loads Example Bank.
-- Database: an indexed Link field's index also holds the list order, so lists of records linked to a few values read only their page. Existing indexes are rebuilt once.
-- API: two saves that wait for each other (a deadlock) return 409 "Try again" instead of a server error; nothing is saved.
+- Database: an indexed Link field's index also holds the list order, so lists of records linked to a few values read only their page. Existing indexes are rebuilt once. On PostgreSQL, field indexes are now built and dropped concurrently (new one first, then the old one), so reads and writes continue while a large table is indexed.
+- API: two saves that wait for each other (a deadlock) return 409 "Try again" instead of a server error, also when it happens inside an app's rule; nothing is saved.
 - Database: `Baobab.db().lockUntilCommit(key)` makes saves with the same key take turns until commit, for rules that read before they write.
 - Trees: apps can add computed columns to a tree view with a `BaobabTreeColumn` bean, asked once per page of rows on screen (for example People per unit). `Baobab.db().countBy` counts records per value of a field in one query.
 - Forms: Link pickers offer **Create a new …** to people allowed to create that type. It opens in a new tab, so the form being filled is kept.

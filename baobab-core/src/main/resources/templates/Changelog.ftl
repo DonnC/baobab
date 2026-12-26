@@ -107,9 +107,39 @@
     </changeSet>
     </#if>
 
-    <#-- Field indexes follow the indexed and unique flags. Runtime sync only; app changelogs never carry them. -->
+    <#-- Field indexes follow the indexed and unique flags. Runtime sync only; app changelogs never carry them.
+         PostgreSQL builds the new index concurrently first and then drops the old one concurrently, so reads and writes
+         keep going on large tables; an index being replaced on a retyped column is dropped first. -->
     <#if (dropIndexes![])?has_content || (createIndexes![])?has_content>
-    <changeSet id="${changeSetPrefix}-indexes-${retypeStamp}" author="baobab-engine" failOnError="true">
+    <#assign creatingNames = (createIndexes![])?map(index -> index.indexName)>
+    <#list dropIndexes![] as indexName>
+    <#if creatingNames?seq_contains(indexName)>
+    <changeSet id="${changeSetPrefix}-drop-${indexName}-pg-${retypeStamp}" author="baobab-engine" dbms="postgresql" runInTransaction="false" failOnError="true">
+        <sql>DROP INDEX CONCURRENTLY IF EXISTS "${indexName}"</sql>
+    </changeSet>
+    </#if>
+    </#list>
+    <#list createIndexes![] as index>
+    <#if index.clearBlanks>
+    <changeSet id="${changeSetPrefix}-blanks-${index.indexName}-pg-${retypeStamp}" author="baobab-engine" dbms="postgresql" failOnError="true">
+        <update tableName="${tableName}">
+            <column name="${index.column}" valueComputed="NULL"/>
+            <where>${index.column} = ''</where>
+        </update>
+    </changeSet>
+    </#if>
+    <changeSet id="${changeSetPrefix}-create-${index.indexName}-pg-${retypeStamp}" author="baobab-engine" dbms="postgresql" runInTransaction="false" failOnError="true">
+        <sql>CREATE <#if index.unique>UNIQUE </#if>INDEX CONCURRENTLY IF NOT EXISTS "${index.indexName}" ON "${tableName}" (<#list index.columns as column>${column}<#sep>, </#sep></#list>)</sql>
+    </changeSet>
+    </#list>
+    <#list dropIndexes![] as indexName>
+    <#if !creatingNames?seq_contains(indexName)>
+    <changeSet id="${changeSetPrefix}-drop-${indexName}-pg-${retypeStamp}" author="baobab-engine" dbms="postgresql" runInTransaction="false" failOnError="true">
+        <sql>DROP INDEX CONCURRENTLY IF EXISTS "${indexName}"</sql>
+    </changeSet>
+    </#if>
+    </#list>
+    <changeSet id="${changeSetPrefix}-indexes-${retypeStamp}" author="baobab-engine" dbms="!postgresql" failOnError="true">
         <#list dropIndexes![] as indexName>
         <dropIndex tableName="${tableName}" indexName="${indexName}"/>
         </#list>
@@ -128,6 +158,7 @@
         </#list>
     </changeSet>
     </#if>
+
     <#-- Base indexes (rows by record, newest-first order). PostgreSQL builds them without blocking writes. -->
     <#list baseIndexes![] as index>
     <#if index.trigram>

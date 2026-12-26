@@ -48,11 +48,15 @@ public class OrganizationDirectory {
     private final AssignmentService assignments;
     private final OrganizationUnitService units;
     private final OrganizationSettingsCache settings;
+    /** Records by unit, asked lazily: it depends on this directory itself. */
+    private final org.springframework.beans.factory.ObjectProvider<com.baobab.organization.access.OrganizationRecordScope> scope;
 
-    public OrganizationDirectory(AssignmentService assignments, OrganizationUnitService units, OrganizationSettingsCache settings) {
+    public OrganizationDirectory(AssignmentService assignments, OrganizationUnitService units, OrganizationSettingsCache settings,
+                                 org.springframework.beans.factory.ObjectProvider<com.baobab.organization.access.OrganizationRecordScope> scope) {
         this.assignments = assignments;
         this.units = units;
         this.settings = settings;
+        this.scope = scope;
     }
 
     /** Someone's superior and how they were found, such as "Manager of Harare Branch". */
@@ -216,6 +220,11 @@ public class OrganizationDirectory {
             keys.add("organization-holder:" + unit + ":" + old.getResponsibility());
         }
         keys.forEach(key -> Baobab.db().lockUntilCommit(key));
+        // The new unit is judged by the person's units before the old assignment ends.
+        return scope.getObject().withUnitJudgedNow(ASSIGNMENT, unit, () -> move(old, unit, start));
+    }
+
+    private Assignment move(Assignment old, UUID unit, LocalDate start) {
         LocalDate plannedEnd = old.getToDate();
         old.setToDate(start);
         assignments.save(old);

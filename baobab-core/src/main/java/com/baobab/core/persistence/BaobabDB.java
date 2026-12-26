@@ -590,8 +590,13 @@ public class BaobabDB {
         requireJdbcTemplate();
         if (sqlDialect != BaobabSqlDialect.POSTGRESQL) return;
         String tenant = com.baobab.core.security.TenantContext.current().map(com.baobab.core.security.TenantExecution::tenantId).orElse("");
-        jdbcTemplate.query("SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))", resultSet -> null,
-                "baobab-app:" + (tenant == null ? "" : tenant), key);
+        try {
+            jdbcTemplate.query("SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))", resultSet -> null,
+                    "baobab-app:" + (tenant == null ? "" : tenant), key);
+        } catch (org.springframework.dao.PessimisticLockingFailureException busy) {
+            throw new com.baobab.core.exception.BaobabConflictException(
+                    "Someone else was saving related records at the same moment, so nothing was saved. Try again.");
+        }
     }
 
     /** Most groups {@link #countBy} returns. */

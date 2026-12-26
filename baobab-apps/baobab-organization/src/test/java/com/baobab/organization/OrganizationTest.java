@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @BaobabAppTest
 class OrganizationTest {
     @Autowired private BaobabTestClient client;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private String post(String type, String json) throws Exception {
         return client.asAdmin().post("/api/document/" + type, json).andExpect(status().isCreated())
@@ -137,6 +138,11 @@ class OrganizationTest {
                 + "\",\"responsibility\":\"" + manager + "\",\"from_date\":\"" + today.minusDays(10) + "\"}").andExpect(status().isCreated());
         client.asAdmin().post("/api/document/Assignment", "{\"person\":\"" + second + "\",\"unit\":\"" + mine
                 + "\",\"responsibility\":\"" + manager + "\",\"from_date\":\"" + today + "\"}").andExpect(status().is4xxClientError());
+
+        // Two managers saved before the rules (an empty Acting box on one) can still be told apart and one ended.
+        String acting = assign(person("acting2-" + tag + "@example.org"), mine, manager, false, true, today.minusDays(3).toString(), null);
+        jdbc.update("UPDATE tabAssignment SET is_acting = NULL WHERE name = ?", acting);
+        client.asAdmin().put("/api/document/Assignment/" + acting, "{\"to_date\":\"" + today.plusDays(1) + "\"}").andExpect(status().isOk());
 
         // An ended assignment is never transferred: its history stays as it was.
         String ended = assign(second, theirs, null, false, false, today.minusDays(400).toString(), today.minusDays(300).toString());
