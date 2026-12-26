@@ -327,11 +327,25 @@ public class BaobabGeneratorService {
                 .columns(definition.tenantScoped() ? List.of("tenant_id", "modified_at", "created_at")
                         : List.of("modified_at", "created_at"))
                 .build());
-        if (migrationService.trigramAvailable() && com.baobab.core.metadata.BaobabSearchFields.searched(definition, childRelation != null)) {
+        boolean searched = com.baobab.core.metadata.BaobabSearchFields.searched(definition, childRelation != null);
+        if (searched && migrationService.trigramAvailable()) {
             searchedColumns(definition).forEach(column -> wanted.add(IndexModel.builder()
                     .indexName(baseIndexName(definition.resourceName(), "search_" + column)).column(column).columns(List.of(column))
                     .trigram(true).build()));
         }
+        if (searched) {
+            // A search matching a dropdown's wording becomes an exact match on its values: an ordinary index serves it.
+            com.baobab.core.metadata.BaobabSearchFields.selects(definition).stream().limit(com.baobab.core.metadata.BaobabSearchFields.MAX)
+                    .map(field -> mapField(definition, field).getDbColumnName().toLowerCase(Locale.ROOT))
+                    .forEach(column -> wanted.add(IndexModel.builder()
+                            .indexName(baseIndexName(definition.resourceName(), "sel_" + column)).column(column)
+                            .columns(definition.tenantScoped() ? List.of("tenant_id", column) : List.of(column)).build()));
+        }
+        // Search indexes no longer wanted (the field left the list, or the type became rows or a log) cost every write.
+        Set<String> keep = wanted.stream().map(IndexModel::getIndexName).collect(java.util.stream.Collectors.toSet());
+        String own = BASE_INDEX_PREFIX + definition.resourceName().toLowerCase(Locale.ROOT) + "_";
+        existing.stream().filter(name -> (name.startsWith(own + "search_") || name.startsWith(own + "sel_")) && !keep.contains(name))
+                .forEach(name -> migrationService.dropIndex(name));
         return wanted.stream().filter(index -> !existing.contains(index.getIndexName())).toList();
     }
 

@@ -145,7 +145,29 @@ public class BaobabMigrationService {
         return true;
     }
 
+    private volatile boolean staleLockChecked;
+    @Value("${baobab.schema.stale-lock-minutes:30}")
+    private long staleLockMinutes = 30;
+
+    /** Drops one of Baobab's own indexes by name; on PostgreSQL without blocking writes. */
+    public void dropIndex(String indexName) {
+        String quoted = "\"" + indexName.replace("\"", "") + "\"";
+        try (Connection connection = dataSource.getConnection(); var statement = connection.createStatement()) {
+            connection.setAutoCommit(true);
+            statement.execute(isPostgres() ? "DROP INDEX CONCURRENTLY IF EXISTS " + quoted : "DROP INDEX IF EXISTS " + quoted);
+            log.info("Dropped the search index {}, no longer used", indexName);
+        } catch (Exception exception) {
+            log.warn("Could not drop the index {}: {}", indexName, exception.getMessage());
+        }
+    }
+
     private void runLiquibase(String changelog, ResourceAccessor resources) throws Exception {
+        if (!staleLockChecked) {
+            // Before the first change set of this start, framework, app or document: a lock left by a killed start
+            // would otherwise block all of them.
+            staleLockChecked = true;
+            releaseStaleLock(staleLockMinutes);
+        }
         LIQUIBASE.lock();
         try (Connection connection = dataSource.getConnection()) {
             Database database = DatabaseFactory.getInstance()
@@ -448,13 +470,23 @@ public class BaobabMigrationService {
         if (!isPostgres()) return;
         try (Connection connection = dataSource.getConnection()) {
             List<String[]> invalid = new java.util.ArrayList<>();
+            // A build in progress holds a share-update-exclusive lock on its table; pg_locks shows it to every role.
             try (var statement = connection.createStatement(); ResultSet rows = statement.executeQuery(
                     "SELECT c.relname, t.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_class t ON t.oid = i.indrelid"
                             + " WHERE NOT i.indisvalid AND (c.relname LIKE 'bidx\\_%' OR c.relname LIKE 'fidx\\_%' OR c.relname LIKE 'fuq\\_%')"
-                            + " AND i.indexrelid NOT IN (SELECT index_relid FROM pg_stat_progress_create_index WHERE index_relid IS NOT NULL)")) {
+                            + " AND NOT EXISTS (SELECT 1 FROM pg_locks l WHERE l.relation = i.indrelid AND l.mode = 'ShareUpdateExclusiveLock'"
+                            + " AND l.pid <> pg_backend_pid())")) {
                 while (rows.next()) invalid.add(new String[] {rows.getString(1), rows.getString(2)});
             }
             connection.setAutoCommit(true);
+            if (!invalid.isEmpty()) {
+                // Forget which tables were up to date before dropping anything: if this start fails before rebuilding,
+                // the next one still checks every table and builds the index again.
+                ensureLedger();
+                try (var statement = connection.createStatement()) {
+                    statement.executeUpdate("DELETE FROM " + LEDGER + " WHERE changelog_key LIKE 'inputs/%'");
+                }
+            }
             for (String[] index : invalid) {
                 try (var statement = connection.createStatement()) {
                     statement.execute("DROP INDEX CONCURRENTLY IF EXISTS \"" + index[0].replace("\"", "") + "\"");
@@ -472,9 +504,14 @@ public class BaobabMigrationService {
      * to a sync still running (index builds of that length are not expected at start). Logged as a warning.
      */
     public void releaseStaleLock(long minutes) {
+        // Liquibase stamps the lock with the clock of the server that took it, in that server's zone. Counting from
+        // the earlier of UTC and local time keeps a lock taken anywhere from looking older than it is.
+        java.time.LocalDateTime utc = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC);
+        java.time.LocalDateTime local = java.time.LocalDateTime.now();
+        java.time.LocalDateTime cutoff = (utc.isBefore(local) ? utc : local).minusMinutes(minutes);
         try (Connection connection = dataSource.getConnection(); var statement = connection.prepareStatement(
                 "UPDATE databasechangeloglock SET locked = FALSE, lockgranted = NULL, lockedby = NULL WHERE locked = TRUE AND lockgranted < ?")) {
-            statement.setTimestamp(1, java.sql.Timestamp.from(java.time.Instant.now().minus(java.time.Duration.ofMinutes(minutes))));
+            statement.setTimestamp(1, java.sql.Timestamp.valueOf(cutoff));
             if (statement.executeUpdate() > 0) log.warn("Released a database migration lock older than {} minutes, left by a stopped start", minutes);
         } catch (Exception notThere) {
             // No lock table yet, or another database layout: nothing to release.

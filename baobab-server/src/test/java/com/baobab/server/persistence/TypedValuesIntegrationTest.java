@@ -29,10 +29,11 @@ class TypedValuesIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private com.baobab.core.generator.BaobabMigrationService migrations;
     @Autowired private com.baobab.core.metadata.BResourceRegistry registry;
+    @Autowired private javax.sql.DataSource dataSource;
 
     @Test
     void everyTableHasItsListIndexAndRowsHaveTheirRecordIndex() {
-        assertThat(migrations.getExistingIndexes(registry.getRequired("Task").tableName())).contains("bidx_task_recent");
+        assertThat(migrations.getExistingIndexes(registry.getRequired("Task").tableName())).contains("bidx_task_recent", "bidx_task_sel_status");
         if (migrations.trigramAvailable()) {
             assertThat(migrations.getExistingIndexes(registry.getRequired("Task").tableName())).contains("bidx_task_search_name", "bidx_task_search_subject");
         }
@@ -79,6 +80,34 @@ class TypedValuesIntegrationTest {
                 .startsWith("name").contains("subject").doesNotContain("status", "priority", "due_date", "project");
         String picker = send(get("/api/core/document/Task/options").param("q", "quokka"), 200);
         assertThat(picker).contains(blocked);
+        // Words match on their own, so a first and last name kept in separate columns are found together.
+        String last = "Ndlovu" + Long.toString(System.nanoTime(), 36);
+        String email = "wombat." + last.toLowerCase() + "@example.org";
+        send(post("/api/document/User").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\",\"first_name\":\"Wombat\",\"last_name\":\"" + last + "\"}"), 201);
+        assertThat(send(get("/api/core/document/User/options").param("q", "wombat " + last), 200)).contains(email);
+        assertThat(send(get("/api/core/document/User/options").param("q", "wombat zzz"), 200)).doesNotContain(email);
+        if (migrations.trigramAvailable()) {
+            assertThat(migrations.getExistingIndexes(registry.getRequired("Task").tableName())).contains("bidx_task_sel_status");
+        }
+    }
+
+    @Test
+    void aMigrationLockLeftByAKilledStartIsReleasedButAFreshOneIsKept() {
+        var jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+        try {
+            jdbc.update("UPDATE databasechangeloglock SET locked = TRUE, lockedby = 'gone', lockgranted = ?",
+                    java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusHours(15)));
+            migrations.releaseStaleLock(30);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM databasechangeloglock WHERE locked = TRUE", Integer.class)).isZero();
+            // Taken a minute ago by a server on UTC: never older than 30 minutes, whatever this server's zone.
+            jdbc.update("UPDATE databasechangeloglock SET locked = TRUE, lockedby = 'busy', lockgranted = ?",
+                    java.sql.Timestamp.valueOf(java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(1)));
+            migrations.releaseStaleLock(30);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM databasechangeloglock WHERE locked = TRUE", Integer.class)).isOne();
+        } finally {
+            jdbc.update("UPDATE databasechangeloglock SET locked = FALSE, lockedby = NULL, lockgranted = NULL");
+        }
     }
 
     private String send(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request, int expected) throws Exception {
