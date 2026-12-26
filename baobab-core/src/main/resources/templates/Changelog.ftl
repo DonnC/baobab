@@ -115,4 +115,17 @@
         </#list>
     </changeSet>
     </#if>
+    <#-- Base indexes (rows by record, newest-first order). PostgreSQL builds them without blocking writes. -->
+    <#list baseIndexes![] as index>
+    <changeSet id="${changeSetPrefix}-${index.indexName}-pg-${retypeStamp}" author="baobab-engine" dbms="postgresql" runInTransaction="false" failOnError="true">
+        <sql>CREATE INDEX CONCURRENTLY IF NOT EXISTS ${index.indexName} ON ${tableName} (<#list index.columns as column>${column}<#sep>, </#sep></#list>)</sql>
+    </changeSet>
+    <changeSet id="${changeSetPrefix}-${index.indexName}-${retypeStamp}" author="baobab-engine" dbms="!postgresql" failOnError="true">
+        <createIndex indexName="${index.indexName}" tableName="${tableName}">
+            <#list index.columns as column>
+            <column name="${column}"/>
+            </#list>
+        </createIndex>
+    </changeSet>
+    </#list>
 </databaseChangeLog>

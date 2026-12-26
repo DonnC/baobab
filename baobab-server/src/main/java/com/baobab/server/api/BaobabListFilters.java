@@ -119,6 +119,24 @@ public class BaobabListFilters {
                 .map(name -> List.of(criterion(fields, name, "like", pattern))).toList());
     }
 
+    /**
+     * Records whose name, title or listed text contains {@code text}, as a link picker searches: the naming field,
+     * title-like text fields (Title, Subject, Full Name...), and the list's text fields, never a hidden one.
+     */
+    public FilterCriterion searchPicker(String documentType, String text) {
+        Fields fields = fields(documentType);
+        BResourceDefinition definition = fields.definition();
+        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>(List.of("name"));
+        String autoname = definition.autoname() == null ? "" : definition.autoname().trim();
+        if (autoname.startsWith("field:")) names.add(autoname.substring("field:".length()).trim());
+        List<String> titles = List.of("title", "name", "display name", "full name", "subject", "label", "description", "email");
+        definition.fields().stream().filter(field -> TEXT_TYPES.contains(field.fieldtype()))
+                .filter(field -> field.inListView() || (field.label() != null && titles.contains(field.label().trim().toLowerCase(java.util.Locale.ROOT))))
+                .forEach(field -> names.add(field.fieldname()));
+        names.removeIf(name -> fields.hidden().contains(name) || (!"name".equals(name) && definition.fields().stream().noneMatch(field -> field.fieldname().equals(name))));
+        return search(documentType, text, String.join(",", names.stream().limit(MAX_SEARCHED).toList()));
+    }
+
     /** {@code field = value}, as sent in a plain query parameter. */
     public FilterCriterion equalTo(String documentType, String fieldname, String value) {
         BFieldDefinition field = fields(documentType).require(fieldname);

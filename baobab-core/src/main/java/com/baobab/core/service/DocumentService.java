@@ -292,6 +292,15 @@ public abstract class DocumentService<T extends BaobabDocument> {
         return resolvePersistenceAdapter(definition, null).count(definition, filters);
     }
 
+    /**
+     * How many records match, counting no further than {@code cap}. Use it to show "1,000+" rather than make the
+     * database count millions of rows; {@link #count} stays exact.
+     */
+    public java.util.OptionalLong countUpTo(String documentType, List<FilterCriterion> filters, int cap) {
+        BResourceDefinition definition = resourceRegistry.getRequired(documentType);
+        return resolvePersistenceAdapter(definition, null).countUpTo(definition, filters, cap);
+    }
+
     public List<T> getList(String documentType, List<FilterCriterion> filters, int limit, int offset) {
         return getList(documentType, filters, null, limit, offset);
     }

@@ -156,15 +156,31 @@ class WorkflowPeople {
         return remembered == null ? List.of() : remembered.stream().map(person -> "user:" + person).toList();
     }
 
+    /**
+     * Remembers a lookup for the rest of this web request, so a page checking thousands of waiting steps asks the
+     * database once per person or role rather than once per step. Outside a request (jobs) it asks every time.
+     */
+    @SuppressWarnings("unchecked")
+    private <T> T perRequest(String key, java.util.function.Supplier<T> load) {
+        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (attributes == null) return load.get();
+        String name = WorkflowPeople.class.getName() + "|" + tenant() + "|" + key;
+        Object known = attributes.getAttribute(name, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
+        if (known != null) return (T) known;
+        T loaded = load.get();
+        if (loaded != null) attributes.setAttribute(name, loaded, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
+        return loaded;
+    }
+
     Set<String> rolesOf(String email, Map<String, Set<String>> cache) {
-        return cache.computeIfAbsent(normal(email), key -> {
+        return cache.computeIfAbsent(normal(email), key -> perRequest("roles|" + key, () -> {
             List<String> names = jdbc.queryForList("SELECT r.role_name FROM " + db.table(BaobabConstants.Resources.ROLE) + " r WHERE r.tenant_id = ? AND r.id IN ("
                     + " SELECT u.primary_role FROM " + db.table(BaobabConstants.Resources.USER) + " u WHERE u.tenant_id = ? AND LOWER(u.email) = ?"
                     + " UNION SELECT a.role FROM " + db.table(BaobabConstants.Resources.USER_ROLE_ASSIGNMENT) + " a JOIN " + db.table(BaobabConstants.Resources.USER)
                     + " u ON u.id = a.parent_id WHERE u.tenant_id = ? AND LOWER(u.email) = ? AND a.parenttype = 'User')",
                     String.class, tenant(), tenant(), key, tenant(), key);
             return Set.copyOf(names);
-        });
+        }));
     }
 
     private static Set<String> keepActive(Set<String> people, Set<String> active) {
@@ -175,7 +191,7 @@ class WorkflowPeople {
 
     /** Whether a user exists in this workspace and is not disabled. */
     boolean active(String email) {
-        return !activeOf(List.of(email)).isEmpty();
+        return perRequest("active|" + normal(email), () -> !activeOf(List.of(email)).isEmpty());
     }
 
     /** Which of these people are users of this workspace who are not disabled; at most a few hundred are asked at once. */
@@ -198,6 +214,11 @@ class WorkflowPeople {
 
     /** Active users holding a role, or null when there are more than {@link #REMEMBERED}. */
     private Set<String> roleMembers(String roleName) {
+        Optional<Set<String>> members = perRequest("members|" + roleName, () -> Optional.ofNullable(loadRoleMembers(roleName)));
+        return members.orElse(null);
+    }
+
+    private Set<String> loadRoleMembers(String roleName) {
         List<Object> ids = jdbc.queryForList("SELECT id FROM " + db.table(BaobabConstants.Resources.ROLE) + " WHERE tenant_id = ? AND role_name = ?",
                 Object.class, tenant(), roleName);
         if (ids.isEmpty()) return Set.of();
@@ -224,8 +245,8 @@ class WorkflowPeople {
         if (value == null || value.toString().isBlank()) return Optional.empty();
         String key = value.toString().trim();
         if (key.contains("@")) return Optional.of(normal(key));
-        return documents.getDocument(BaobabConstants.Resources.USER, key)
-                .map(user -> user.fieldValue("email")).map(Object::toString).map(WorkflowPeople::normal);
+        return perRequest("user|" + key, () -> documents.getDocument(BaobabConstants.Resources.USER, key)
+                .map(user -> user.fieldValue("email")).map(Object::toString).map(WorkflowPeople::normal));
     }
 
     private Set<String> ruleUsers(String rule, BaobabDocument record) {

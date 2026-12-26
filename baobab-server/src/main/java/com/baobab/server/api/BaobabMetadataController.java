@@ -58,6 +58,7 @@ public class BaobabMetadataController {
     private final BaobabFieldPolicies fieldPolicies;
     private final AuthorizedDocumentWriter writer;
     private final BaobabReadableRecords readableRecords;
+    private final BaobabListFilters listFilters;
     private com.baobab.server.workflow.WorkflowForm workflowForm;
 
     /** The workflow owns its Approval section: the builder shows it locked, and a save leaves it out. */
@@ -90,7 +91,8 @@ public class BaobabMetadataController {
             BaobabCaches caches,
             BaobabFieldPolicies fieldPolicies,
             AuthorizedDocumentWriter writer,
-            BaobabReadableRecords readableRecords) {
+            BaobabReadableRecords readableRecords,
+            BaobabListFilters listFilters) {
         this.resourceRegistry = resourceRegistry;
         this.appRegistry = appRegistry;
         this.securityService = securityService;
@@ -103,6 +105,7 @@ public class BaobabMetadataController {
         this.fieldPolicies = fieldPolicies;
         this.writer = writer;
         this.readableRecords = readableRecords;
+        this.listFilters = listFilters;
     }
 
     /** Every document type the caller may see, or one app's, as a summary without fields: for menus, home pages and pickers. */
@@ -201,7 +204,11 @@ public class BaobabMetadataController {
         }
 
         boolean users = BaobabConstants.Resources.USER.equals(definition.resourceName());
-        List<BaobabOptionItemResponse> items = documentService.getList(normalizedType, writer.conditions(normalizedType), pageSize, 0).stream()
+        // The database searches before the page limit, so a match past the first page is still offered.
+        List<com.baobab.core.persistence.FilterCriterion> criteria = new java.util.ArrayList<>();
+        if (query != null && !query.isBlank()) criteria.add(listFilters.searchPicker(normalizedType, query));
+        criteria.addAll(writer.conditions(normalizedType, criteria));
+        List<BaobabOptionItemResponse> items = documentService.getList(normalizedType, criteria, pageSize, 0).stream()
                 .map(document -> new java.util.LinkedHashMap<>(documentService.toDocumentMap(normalizedType, document)))
                 // A picker offers people who can still act; a disabled user stays readable where already named.
                 .filter(payload -> !users || !(Boolean.FALSE.equals(payload.get("enabled")) || "Disabled".equals(payload.get("status"))))
@@ -211,7 +218,6 @@ public class BaobabMetadataController {
                         RecordTitle.of(definition, payload),
                         resolveDocumentDescription(payload)))
                 .filter(item -> item.id() != null && !item.id().isBlank())
-                .filter(item -> matchesQuery(query, item.id(), item.title(), item.description()))
                 .toList();
         return ResponseEntity.ok(new BaobabOptionsResponse(items));
     }

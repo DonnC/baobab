@@ -200,7 +200,7 @@ A code is two to six capital letters, a dash and two digits. The server does not
 
 ## Lists: filters, sort and total
 
-`limit` defaults to 20 and is capped at 1000 rows per request; page with `offset`. The `X-Total-Count` header carries the number of matching records across every page, counted with the same filters and record scopes as the page itself.
+`limit` defaults to 20 and is capped at 1000 rows per request; page with `offset`. The `X-Total-Count` header carries the number of matching records across every page, counted with the same filters and record scopes as the page itself. Counting stops at 1,000: when more match, `X-Total-Count` reads `1000` and `X-Total-Count-More: true` is added, so keep paging while pages come back full. Send `count=false` to skip the count, for example when only the page changes. In Java, `DocumentService.count` stays exact and `countUpTo(type, filters, cap)` stops at a cap.
 
 ```text
 GET /api/document/Project?limit=20&offset=0&status=Planning

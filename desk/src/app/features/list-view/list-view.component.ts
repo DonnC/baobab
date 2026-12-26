@@ -112,6 +112,9 @@ export class ListViewComponent {
       return '';
     }
     const module = this.shellState.moduleLabel(current.schema.module);
+    if (current.atLeast !== null) {
+      return `${module} · ${current.atLeast.toLocaleString()}+ ${this.isFiltered() ? 'matching' : 'records'}`;
+    }
     if (current.total === null) {
       return module;
     }
@@ -125,6 +128,7 @@ export class ListViewComponent {
     }
     const start = current.page * current.pageSize + 1;
     const end = current.page * current.pageSize + current.rows.length;
+    if (current.atLeast !== null) return `${start}–${end} of ${current.atLeast.toLocaleString()}+`;
     return current.total === null ? `${start}–${end}` : `${start}–${end} of ${current.total.toLocaleString()}`;
   });
   protected readonly filterFields = computed<ListFilterField[]>(() => {

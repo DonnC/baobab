@@ -148,6 +148,18 @@ public class BaobabListQueryPlanner {
         return new ListQueryPlan(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toList());
     }
 
+    /**
+     * Counts what {@link #planListQuery} would list, stopping at {@code cap}: the database stops reading once it has
+     * found that many, so a count over millions of records costs no more than reading {@code cap} index entries.
+     */
+    public ListQueryPlan planCountQuery(BResourceDefinition definition, List<FilterCriterion> filters, String tenantId, int cap) {
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM (SELECT 1 AS one FROM ");
+        List<Object> parameters = new ArrayList<>();
+        appendFromWhere(sql, parameters, definition, filters, tenantId, true);
+        sql.append(" LIMIT ").append(Math.max(1, cap)).append(") capped");
+        return new ListQueryPlan(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toList());
+    }
+
     /** The ids of the matching records, to use inside another query: {@code id IN (...)}. */
     public ListQueryPlan planIdQuery(BResourceDefinition definition, List<FilterCriterion> filters, String tenantId) {
         StringBuilder sql = new StringBuilder("SELECT id FROM ");

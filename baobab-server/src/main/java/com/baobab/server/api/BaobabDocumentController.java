@@ -50,6 +50,10 @@ public class BaobabDocumentController {
 
     /** The number of records matching a list request's filters, across all pages. */
     public static final String TOTAL_COUNT_HEADER = "X-Total-Count";
+    /** Set to {@code true} when more records match than {@link #TOTAL_COUNT_CAP}; the total then reads the cap. */
+    public static final String TOTAL_MORE_HEADER = "X-Total-Count-More";
+    /** Lists count matching records up to this many, so a count never reads a whole large table. */
+    public static final int TOTAL_COUNT_CAP = 1000;
 
     @GetMapping("/{documentType}")
     @PreAuthorize("hasPermission(#documentType, 'READ_RECORDS')")
@@ -81,11 +85,15 @@ public class BaobabDocumentController {
                     documentType, filterCriteria, listOrder, Math.min(limit, MAX_LIST_LIMIT), offset)
                     : projection.read(documentType, fields, filterCriteria, listOrder, Math.min(limit, MAX_LIST_LIMIT), offset);
             // Same filters and record scopes as the page, so the total never reveals records out of reach.
-            java.util.OptionalLong total = count ? documentService.count(documentType, filterCriteria)
+            java.util.OptionalLong total = count ? documentService.countUpTo(documentType, filterCriteria, TOTAL_COUNT_CAP + 1)
                     : java.util.OptionalLong.empty();
             ResponseEntity.BodyBuilder response = ResponseEntity.ok();
             if (total.isPresent()) {
-                response.header(TOTAL_COUNT_HEADER, Long.toString(total.getAsLong()));
+                boolean more = total.getAsLong() > TOTAL_COUNT_CAP;
+                response.header(TOTAL_COUNT_HEADER, Long.toString(Math.min(total.getAsLong(), TOTAL_COUNT_CAP)));
+                if (more) {
+                    response.header(TOTAL_MORE_HEADER, "true");
+                }
             }
             return response.body(documents.stream()
                     .map(document -> fields == null ? toResponsePayload(documentType, (BaobabDocument) document) : document)

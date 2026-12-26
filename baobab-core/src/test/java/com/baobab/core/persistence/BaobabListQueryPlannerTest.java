@@ -44,6 +44,15 @@ class BaobabListQueryPlannerTest {
     }
 
     @Test
+    void aCappedCountStopsReadingAtTheCap() {
+        var definition = new BResourceDefinition("Transfer", "Transfer", "stock", "tabTransfer", true, "UUID",
+                List.of(new BFieldDefinition("a", "sender", "Sender", BFieldType.DATA, FieldStorage.PHYSICAL, false, null, true, true)));
+        var plan = planner.planCountQuery(definition, List.of(new FilterCriterion("sender", SqlFilterOperator.EQ, "North")), "default", 1001);
+        assertThat(plan.sql()).startsWith("SELECT COUNT(*) FROM (SELECT 1 AS one FROM ").endsWith(" LIMIT 1001) capped");
+        assertThat(plan.parameters()).containsExactly("default", "North");
+    }
+
+    @Test
     void shouldBuildTenantScopedQueryForPhysicalAndJsonbFilters() {
         BResourceDefinition definition = new BResourceDefinition(
                 "Task",

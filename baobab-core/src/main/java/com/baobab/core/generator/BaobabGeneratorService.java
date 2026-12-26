@@ -299,8 +299,42 @@ public class BaobabGeneratorService {
                 ? planFieldIndexes(definition, existingColumns, retypedFields, dropIndexes, createIndexes) : List.of());
         model.put("dropIndexes", dropIndexes);
         model.put("createIndexes", createIndexes);
+        model.put("baseIndexes", options.isIncludeIndexes() ? planBaseIndexes(definition, childRelation) : List.of());
 
         return model;
+    }
+
+    /** Indexes every table gets whatever its fields: rows by their record, and the newest-first list order. */
+    static final String BASE_INDEX_PREFIX = "bidx_";
+
+    /**
+     * The indexes every list and table-row read needs: {@code (parent_id, parentfield, idx)} on table rows, so a
+     * record's rows load without scanning every row of the type, and {@code ([tenant_id,] modified_at, created_at)},
+     * which serves the newest-first default order (read backwards) with a short stop at the page size.
+     * Only missing ones are returned; on PostgreSQL they are built without blocking writes.
+     */
+    private List<IndexModel> planBaseIndexes(BResourceDefinition definition, ChildRelationModel childRelation) {
+        Set<String> existing = migrationService.getExistingIndexes(definition.tableName());
+        List<IndexModel> wanted = new ArrayList<>();
+        if (childRelation != null) {
+            wanted.add(IndexModel.builder().indexName(baseIndexName(definition.resourceName(), "parent"))
+                    .column("parent_id").columns(List.of("parent_id", "parentfield", "idx")).build());
+        }
+        wanted.add(IndexModel.builder().indexName(baseIndexName(definition.resourceName(), "recent"))
+                .column("modified_at")
+                .columns(definition.tenantScoped() ? List.of("tenant_id", "modified_at", "created_at")
+                        : List.of("modified_at", "created_at"))
+                .build());
+        return wanted.stream().filter(index -> !existing.contains(index.getIndexName())).toList();
+    }
+
+    static String baseIndexName(String resourceName, String purpose) {
+        String name = BASE_INDEX_PREFIX + resourceName.toLowerCase(Locale.ROOT) + "_" + purpose;
+        if (name.length() <= MAX_INDEX_NAME_LENGTH) {
+            return name;
+        }
+        String hash = Integer.toHexString(name.hashCode() & 0x7fffffff);
+        return name.substring(0, MAX_INDEX_NAME_LENGTH - hash.length() - 1) + "_" + hash;
     }
 
     /** Index names schema sync owns start with these; other indexes on the table are never touched. */

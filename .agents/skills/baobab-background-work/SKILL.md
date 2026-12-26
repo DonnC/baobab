@@ -87,7 +87,7 @@ Built in:
 
 | Property | Default | Effect |
 | --- | --- | --- |
-| `baobab.jobs.poll-interval` | `1000` | Milliseconds between polls |
+| `baobab.jobs.poll-interval` | `10000` | Milliseconds between checks; a job added on this server starts once committed, without waiting |
 | `baobab.jobs.queues` | `short:1,normal:2,long:1` | Workers per queue. A running job uses two pooled connections, so startup fits them into `baobab.datasource.maximum-pool-size` and warns when it lowers them |
 | `baobab.jobs.initial-delay` | `5000` | Before the first poll |
 | `baobab.scheduler.tick-interval` | `30000` | Between checks for due jobs |
@@ -209,7 +209,7 @@ exceptionLogger.logException(
 
 ## Metrics
 
-Published through Actuator, and copied each minute into **System Metric** records in Desk (`baobab.metrics.publish-enabled`, `baobab.metrics.publish-interval`). Values count from each server's start.
+Published through Actuator, and copied every five minutes into **System Metric** records in Desk (`baobab.metrics.publish-enabled`, `baobab.metrics.publish-interval`). Values count from each server's start.
 
 | Metric | Tags |
 | --- | --- |

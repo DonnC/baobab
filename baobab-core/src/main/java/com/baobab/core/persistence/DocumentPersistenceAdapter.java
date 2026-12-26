@@ -41,4 +41,9 @@ public interface DocumentPersistenceAdapter {
     default java.util.OptionalLong count(BResourceDefinition definition, List<FilterCriterion> filters) {
         return java.util.OptionalLong.empty();
     }
+
+    /** How many records match, counting no further than {@code cap}; stores that cannot stop early count them all. */
+    default java.util.OptionalLong countUpTo(BResourceDefinition definition, List<FilterCriterion> filters, int cap) {
+        return count(definition, filters);
+    }
 }

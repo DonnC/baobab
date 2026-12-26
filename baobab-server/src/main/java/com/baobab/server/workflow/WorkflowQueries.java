@@ -198,6 +198,11 @@ class WorkflowQueries {
             BaobabDocument record = records.getOrDefault(pool.getReferenceType(), Map.of()).get(pool.getReferenceName());
             if (step == null || instance == null || record == null || !step.getName().equals(instance.getCurrentStep())) continue;
             if (!access.allows(pool.getReferenceType(), BaobabRecordAccess.READ, record)) continue;
+            // Search first: a request that does not match costs no approver checks.
+            Map<String, Object> values = documents.toDocumentMap(pool.getReferenceType(), record);
+            String title = RecordTitle.of(registry.getRequired(pool.getReferenceType()), policies.beforeResponse(pool.getReferenceType(), new LinkedHashMap<>(values)));
+            if (!text.isEmpty() && !title.toLowerCase(java.util.Locale.ROOT).contains(text)
+                    && !record.getName().toLowerCase(java.util.Locale.ROOT).contains(text)) continue;
             WorkflowSteps.Situation situation;
             try {
                 situation = steps.situation(instance, catalog.version(instance.getWorkflow()), record, step,
@@ -209,10 +214,6 @@ class WorkflowQueries {
             WorkflowDefinition definition = catalog.version(instance.getWorkflow());
             String approve = situation.actions().stream()
                     .filter(action -> definition.decision(step.getState(), action) == WorkflowDefinition.Decision.APPROVE).findFirst().orElse(null);
-            Map<String, Object> values = documents.toDocumentMap(pool.getReferenceType(), record);
-            String title = RecordTitle.of(registry.getRequired(pool.getReferenceType()), policies.beforeResponse(pool.getReferenceType(), new LinkedHashMap<>(values)));
-            if (!text.isEmpty() && !title.toLowerCase(java.util.Locale.ROOT).contains(text)
-                    && !record.getName().toLowerCase(java.util.Locale.ROOT).contains(text)) continue;
             tasks.add(new BaobabWorkflows.Task(pool.getReferenceType(), record.getName(), title, step.getState(), step.getRound(), step.getEnteredAt(),
                     step.getDueAt(), step.getDueAt() != null && step.getDueAt().isBefore(now), step.getName(), approve,
                     summary(pool.getReferenceType(), values)));

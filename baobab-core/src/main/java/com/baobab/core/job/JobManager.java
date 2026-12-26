@@ -59,6 +59,8 @@ public class JobManager {
         job.setArgumentsJson(args != null ? json.writeBounded(args, JobContext.MAX_JSON_BYTES) : null);
 
         jobService.save(job);
+        // The worker here starts it as soon as it is committed; other servers find it at their next check.
+        context.publishEvent(new JobQueuedEvent(job.getName()));
         return job.getName();
     }
 

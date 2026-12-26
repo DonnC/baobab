@@ -51,13 +51,27 @@ class AuthoredTableRows {
         this.transactions = new TransactionTemplate(transactions);
     }
 
+    /** Ledger names start with this, beside the Secret clean-up's field names in {@code baobab_secret_backfill}. */
+    private static final String LEDGER_PREFIX = "table:";
+
+    /**
+     * Each table field is checked once and recorded in {@code baobab_secret_backfill}, so later starts read nothing
+     * but that small ledger, however large the tables are.
+     */
     void run() {
+        java.util.Set<String> done = new java.util.HashSet<>(jdbc.queryForList(
+                "SELECT document_type || '/' || fieldname FROM baobab_secret_backfill WHERE fieldname LIKE ?", String.class, LEDGER_PREFIX + "%"));
         for (BResourceDefinition parent : registry.listAll()) {
             if (parent.tableName() == null || parent.tableName().isBlank()) continue;
             for (BFieldDefinition field : parent.fields()) {
                 if (field.fieldtype() != BFieldType.TABLE || field.options() == null) continue;
+                if (done.contains(parent.resourceName() + "/" + LEDGER_PREFIX + field.fieldname())) continue;
                 registry.find(field.options()).filter(child -> child.tableName() != null && !child.tableName().isBlank())
-                        .ifPresent(child -> move(parent, field, child));
+                        .ifPresent(child -> {
+                            move(parent, field, child);
+                            jdbc.update("INSERT INTO baobab_secret_backfill (document_type, fieldname, done_at) VALUES (?, ?, ?)",
+                                    parent.resourceName(), LEDGER_PREFIX + field.fieldname(), java.sql.Timestamp.from(java.time.Instant.now()));
+                        });
             }
         }
     }

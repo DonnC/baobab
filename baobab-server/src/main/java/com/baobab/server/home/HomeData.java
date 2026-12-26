@@ -122,11 +122,28 @@ class HomeData {
         return List.of(text(row.get("field")), op, value);
     }
 
+    /** Home numbers counted no further than this; beyond it a block reads "10,000+". */
+    static final int NUMBER_CAP = 10_000;
+    /**
+     * Each person's numbers for a minute, keyed by who asks and exactly what is counted, so a home opened again and
+     * again does not count again. Record scopes are in the criteria, so nobody sees another person's number.
+     */
+    private final com.github.benmanes.caffeine.cache.Cache<String, Object> numbers = com.github.benmanes.caffeine.cache.Caffeine
+            .newBuilder().expireAfterWrite(java.time.Duration.ofMinutes(1)).maximumSize(10_000).build();
+
     private Object number(BResourceDefinition definition, List<FilterCriterion> criteria, Map<?, ?> settings) {
+        var signedIn = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        String key = String.join("|", definition.tenantScoped() ? TenantContext.requireTenantId() : "",
+                signedIn == null ? "" : signedIn.getName(), definition.resourceName(), text(settings.get("sum")), criteria.toString());
+        return numbers.get(key, ignored -> counted(definition, criteria, settings));
+    }
+
+    private Object counted(BResourceDefinition definition, List<FilterCriterion> criteria, Map<?, ?> settings) {
         String sum = text(settings.get("sum"));
         if (sum.isBlank()) {
-            return documents.count(definition.resourceName(), criteria)
+            long count = documents.countUpTo(definition.resourceName(), criteria, NUMBER_CAP + 1)
                     .orElseThrow(() -> new BaobabValidationException(definition.resourceLabel() + " cannot be counted."));
+            return count > NUMBER_CAP ? String.format(java.util.Locale.ROOT, "%,d+", NUMBER_CAP) : count;
         }
         BFieldDefinition field = field(definition, sum);
         if (!NUMBERS.contains(field.fieldtype()) || field.storage() != FieldStorage.PHYSICAL) {

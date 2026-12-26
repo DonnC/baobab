@@ -2,7 +2,7 @@ import { isDynamicLink } from '../../utils/helpers/vant-schema-runtime.helper';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, combineLatest, forkJoin, map, of, switchMap } from 'rxjs';
 
-import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
+import { BaobabHttpService, BaobabListRequest } from '../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import {
   BaobabDocument,
@@ -19,6 +19,8 @@ export interface ListViewVm {
   rows: BaobabDocument[];
   /** Records matching the filters across every page, or null when the storage cannot count them. */
   total: number | null;
+  /** When more match than the server counts: at least this many, shown as "1,000+". */
+  atLeast: number | null;
   /** The server refused the filters or sort, with its reason. */
   error: string | null;
   page: number;
@@ -31,6 +33,8 @@ export interface ListViewVm {
 export class ListViewFacade {
   private readonly http = inject(BaobabHttpService);
   private readonly cache = inject(SchemaCacheService);
+  /** The last total, kept while only the page changes so paging does not count again. */
+  private counted: { key: string; total: number | null; atLeast: number | null } | null = null;
 
   load(
     documentType: string,
@@ -46,28 +50,35 @@ export class ListViewFacade {
       authoring: this.cache.getFieldTypes(documentType).pipe(catchError(() => of(null)))
     }).pipe(
       switchMap(({ schema, authoring }) => {
-        const request = {
+        const request: BaobabListRequest = {
           limit: pageSize,
           offset: page * pageSize,
           filters: toServerFilters(withSearch(schema, filters, search)),
           orderBy: order?.field ?? null,
           order: order?.direction
         };
+        const key = JSON.stringify([documentType, request.filters]);
+        const known = page > 0 && this.counted?.key === key ? this.counted : null;
+        if (known) request.count = false;
         const fields = listFields(this.mergeSchemaWithAuthoring(schema, authoring), chosenColumns, order);
         // A narrowed page, or the whole rows when the server cannot narrow this document's list.
         const page$ = fields
           ? this.http.getListResult(documentType, { ...request, fields }).pipe(catchError(() => this.http.getListResult(documentType, request)))
           : this.http.getListResult(documentType, request);
         return page$.pipe(
-        map(result => ({ schema, authoring, result: { ...result, error: null as string | null } })),
+        map(result => {
+          const counted = known ?? { key, total: result.total, atLeast: result.atLeast ?? null };
+          this.counted = counted;
+          return { schema, authoring, result: { ...result, total: counted.total, atLeast: counted.atLeast, error: null as string | null } };
+        }),
         catchError((error: { error?: { detail?: string } }) => of({
           schema,
           authoring,
-          result: { rows: [] as BaobabDocument[], total: null, error: error?.error?.detail ?? 'The list could not be loaded.' }
+          result: { rows: [] as BaobabDocument[], total: null, atLeast: null as number | null, error: error?.error?.detail ?? 'The list could not be loaded.' }
         })));
       }),
       switchMap(({ schema, authoring, result }) => {
-        const { rows, total, error } = result;
+        const { rows, total, atLeast, error } = result;
         const mergedSchema = this.mergeSchemaWithAuthoring(schema, authoring);
         return this.hydrateRows(documentType, mergedSchema, rows, shownColumns(mergedSchema, chosenColumns)).pipe(
           map(hydratedRows => ({
@@ -76,6 +87,7 @@ export class ListViewFacade {
             columns: buildListColumns(mergedSchema),
             rows: hydratedRows,
             total,
+            atLeast,
             error,
             page,
             pageSize,
