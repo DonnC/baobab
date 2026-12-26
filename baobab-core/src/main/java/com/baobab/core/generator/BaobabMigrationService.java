@@ -417,10 +417,11 @@ public class BaobabMigrationService {
                 try {
                     statement.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm");
                 } catch (java.sql.SQLException refused) {
-                    LoggerFactory.getLogger(BaobabMigrationService.class).info(
+                    log.info(
                             "pg_trgm cannot be added by this database account; text searches run without their indexes");
                 }
-                try (ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM pg_extension WHERE extname = 'pg_trgm'")) {
+                // Usable only when its operator class is visible on the search path, wherever the extension lives.
+                try (ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM pg_opclass WHERE opcname = 'gin_trgm_ops' AND pg_opclass_is_visible(oid)")) {
                     known = rows.next() && rows.getInt(1) > 0;
                 }
             } catch (Exception exception) {
@@ -431,32 +432,52 @@ public class BaobabMigrationService {
         return known;
     }
 
+    private final Set<String> resync = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Whether a table lost an unfinished index at this start, so its schema is synced again whatever the ledger says. */
+    public boolean needsResync(String tableName) {
+        return tableName != null && resync.contains(tableName.toLowerCase(Locale.ROOT));
+    }
+
     /**
-     * Drops this table's Baobab indexes that a cancelled {@code CREATE INDEX CONCURRENTLY} left invalid: PostgreSQL
-     * keeps maintaining them on every write but never reads them, and they would otherwise count as present. The next
-     * schema sync builds them again. Only {@code bidx_} and {@code fidx_}/{@code fuq_} indexes are touched.
+     * Drops Baobab's indexes (bidx_, fidx_, fuq_) that a cancelled {@code CREATE INDEX CONCURRENTLY} left invalid, in
+     * one query for the whole database: PostgreSQL keeps maintaining them on every write but never reads them. A build
+     * another server is running right now is left alone. Their tables are synced again at this start.
      */
-    public void dropInvalidIndexes(String tableName) {
+    public void dropInvalidIndexes() {
         if (!isPostgres()) return;
         try (Connection connection = dataSource.getConnection()) {
-            List<String> invalid = new java.util.ArrayList<>();
-            try (var statement = connection.prepareStatement("SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid"
-                    + " JOIN pg_class t ON t.oid = i.indrelid WHERE NOT i.indisvalid AND t.relname = ?"
-                    + " AND (c.relname LIKE 'bidx\\_%' OR c.relname LIKE 'fidx\\_%' OR c.relname LIKE 'fuq\\_%')")) {
-                statement.setString(1, tableName);
-                try (ResultSet rows = statement.executeQuery()) {
-                    while (rows.next()) invalid.add(rows.getString(1));
-                }
+            List<String[]> invalid = new java.util.ArrayList<>();
+            try (var statement = connection.createStatement(); ResultSet rows = statement.executeQuery(
+                    "SELECT c.relname, t.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_class t ON t.oid = i.indrelid"
+                            + " WHERE NOT i.indisvalid AND (c.relname LIKE 'bidx\\_%' OR c.relname LIKE 'fidx\\_%' OR c.relname LIKE 'fuq\\_%')"
+                            + " AND i.indexrelid NOT IN (SELECT index_relid FROM pg_stat_progress_create_index WHERE index_relid IS NOT NULL)")) {
+                while (rows.next()) invalid.add(new String[] {rows.getString(1), rows.getString(2)});
             }
             connection.setAutoCommit(true);
-            for (String index : invalid) {
+            for (String[] index : invalid) {
                 try (var statement = connection.createStatement()) {
-                    statement.execute("DROP INDEX CONCURRENTLY IF EXISTS \"" + index.replace("\"", "") + "\"");
+                    statement.execute("DROP INDEX CONCURRENTLY IF EXISTS \"" + index[0].replace("\"", "") + "\"");
                 }
-                LoggerFactory.getLogger(BaobabMigrationService.class).warn("Dropped the unfinished index {} on {}; it is built again now", index, tableName);
+                resync.add(index[1].toLowerCase(Locale.ROOT));
+                log.warn("Dropped the unfinished index {} on {}; it is built again now", index[0], index[1]);
             }
         } catch (Exception exception) {
-            throw new BaobabPersistenceException("Failed to check " + tableName + " for unfinished indexes", exception);
+            log.warn("Could not check for unfinished indexes: {}", exception.getMessage());
+        }
+    }
+
+    /**
+     * Releases Liquibase's lock when a start was killed while holding it: older than {@code minutes}, it cannot belong
+     * to a sync still running (index builds of that length are not expected at start). Logged as a warning.
+     */
+    public void releaseStaleLock(long minutes) {
+        try (Connection connection = dataSource.getConnection(); var statement = connection.prepareStatement(
+                "UPDATE databasechangeloglock SET locked = FALSE, lockgranted = NULL, lockedby = NULL WHERE locked = TRUE AND lockgranted < ?")) {
+            statement.setTimestamp(1, java.sql.Timestamp.from(java.time.Instant.now().minus(java.time.Duration.ofMinutes(minutes))));
+            if (statement.executeUpdate() > 0) log.warn("Released a database migration lock older than {} minutes, left by a stopped start", minutes);
+        } catch (Exception notThere) {
+            // No lock table yet, or another database layout: nothing to release.
         }
     }
 

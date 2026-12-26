@@ -28,9 +28,18 @@ public class BaobabSchemaBootstrapper implements ApplicationRunner {
     private final Path workspaceRoot;
     private com.baobab.core.persistence.BaobabDB database;
 
+    private com.baobab.core.generator.BaobabMigrationService migrations;
+    @Value("${baobab.schema.stale-lock-minutes:30}")
+    private long staleLockMinutes = 30;
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setDatabase(com.baobab.core.persistence.BaobabDB database) {
         this.database = database;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setMigrations(com.baobab.core.generator.BaobabMigrationService migrations) {
+        this.migrations = migrations;
     }
 
     public BaobabSchemaBootstrapper(
@@ -62,6 +71,11 @@ public class BaobabSchemaBootstrapper implements ApplicationRunner {
         Path prepareRoot = workspaceRoot.resolve("prepare");
         Path relationsRoot = workspaceRoot.resolve("relations");
 
+        if (migrations != null) {
+            // A start killed mid-sync can leave the migration lock held and an index half built.
+            migrations.releaseStaleLock(staleLockMinutes);
+            migrations.dropInvalidIndexes();
+        }
         long started = System.nanoTime();
         int changed = 0;
         for (BResourceDefinition definition : definitions) {

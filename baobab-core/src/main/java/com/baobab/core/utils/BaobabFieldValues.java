@@ -43,6 +43,23 @@ public final class BaobabFieldValues {
         return new ArrayList<>(values);
     }
 
+    /**
+     * The stored values of the options whose value or label contains {@code text}, case ignored: how a search on a
+     * Select field becomes an exact match on its values.
+     */
+    public static List<String> optionValuesMatching(String options, String text) {
+        List<String> matching = new ArrayList<>();
+        if (options == null || text == null || text.isBlank()) return matching;
+        String wanted = text.trim().toLowerCase(java.util.Locale.ROOT);
+        for (String line : options.split("\\R")) {
+            if (!line.toLowerCase(java.util.Locale.ROOT).contains(wanted)) continue;
+            int bar = line.indexOf('|');
+            String value = (bar < 0 ? line : line.substring(0, bar)).trim();
+            if (!value.isEmpty() && !matching.contains(value)) matching.add(value);
+        }
+        return matching;
+    }
+
     private static void add(Set<String> into, Object entry) {
         if (entry == null) return;
         String text = entry.toString().trim();

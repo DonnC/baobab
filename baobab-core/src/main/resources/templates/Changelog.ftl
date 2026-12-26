@@ -119,7 +119,7 @@
     <#list baseIndexes![] as index>
     <#if index.trigram>
     <changeSet id="${changeSetPrefix}-${index.indexName}-pg-${retypeStamp}" author="baobab-engine" dbms="postgresql" runInTransaction="false" failOnError="true">
-        <preConditions onFail="MARK_RAN"><sqlCheck expectedResult="1">SELECT COUNT(*) FROM pg_extension WHERE extname = 'pg_trgm'</sqlCheck></preConditions>
+        <preConditions onFail="MARK_RAN"><sqlCheck expectedResult="1">SELECT COUNT(*) FROM pg_opclass WHERE opcname = 'gin_trgm_ops' AND pg_opclass_is_visible(oid)</sqlCheck></preConditions>
         <sql>CREATE INDEX CONCURRENTLY IF NOT EXISTS ${index.indexName} ON "${tableName}" USING gin (LOWER(${index.column}::text) gin_trgm_ops)</sql>
     </changeSet>
     <#else>
