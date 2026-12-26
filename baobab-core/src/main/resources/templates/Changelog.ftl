@@ -101,6 +101,12 @@
     </changeSet>
     </#if>
 
+    <#if treeStatistics!false>
+    <changeSet id="${changeSetPrefix}-tree-statistics" author="baobab-engine" dbms="postgresql" failOnError="true">
+        <sql>ALTER TABLE "${tableName}" ALTER COLUMN tree_path SET STATISTICS 1000</sql>
+    </changeSet>
+    </#if>
+
     <#-- Field indexes follow the indexed and unique flags. Runtime sync only; app changelogs never carry them. -->
     <#if (dropIndexes![])?has_content || (createIndexes![])?has_content>
     <changeSet id="${changeSetPrefix}-indexes-${retypeStamp}" author="baobab-engine" failOnError="true">

@@ -84,7 +84,7 @@ public class BaobabTrees {
             List<FilterCriterion> top = List.of(new FilterCriterion(settings.parentField(), SqlFilterOperator.EQ, null));
             List<BaobabDocument> found = new ArrayList<>(list(top, limit, offset));
             if (found.size() < page(limit) && !readsAll()) {
-                found.addAll(orphans(page(limit) - found.size()));
+                found.addAll(underHiddenRecords(page(limit) - found.size()));
             }
             return found;
         }
@@ -115,7 +115,45 @@ public class BaobabTrees {
             return ids.stream().filter(found::containsKey).map(found::get).toList();
         }
 
-        /** How many readable records sit directly under each of these ids; records with none are left out. */
+        /**
+         * The readable records above each of these names, top first, in a few reads whatever the number of names:
+         * hidden ancestors are left out, never named, and names that are not readable are left out.
+         */
+        public Map<String, List<Ancestor>> paths(Collection<String> names) {
+            String tenant = definition.tenantScoped() ? TenantContext.requireTenantId() : null;
+            List<TreePaths.Node> nodes = paths.locateAll(definition, tenant, names.stream().distinct().limit(MAX_PAGE).toList());
+            java.util.Set<UUID> wanted = new java.util.LinkedHashSet<>();
+            nodes.forEach(node -> { wanted.add(node.id()); wanted.addAll(node.ancestorIds()); });
+            Map<UUID, Ancestor> visible = new LinkedHashMap<>();
+            List<UUID> ids = new ArrayList<>(wanted);
+            for (int from = 0; from < ids.size(); from += MAX_PAGE) {
+                List<UUID> chunk = ids.subList(from, Math.min(ids.size(), from + MAX_PAGE));
+                List<FilterCriterion> filters = new ArrayList<>(List.of(new FilterCriterion(BaobabConstants.FIELD_ID, SqlFilterOperator.IN, chunk)));
+                filters.addAll(access.conditions(definition.resourceName(), BaobabRecordAccess.READ, filters));
+                for (BaobabDocument document : documents.getList(definition.resourceName(), filters, chunk.size(), 0)) {
+                    visible.put(BaobabUuidUtils.toUuid(document.getId()), new Ancestor(String.valueOf(document.getId()), document.getName()));
+                }
+            }
+            Map<String, List<Ancestor>> result = new LinkedHashMap<>();
+            for (TreePaths.Node node : nodes) {
+                if (!visible.containsKey(node.id())) continue;
+                result.put(node.name(), node.ancestorIds().stream().filter(visible::containsKey).map(visible::get).toList());
+            }
+            return result;
+        }
+
+        /**
+         * Sets every record's place again from its parent, in the background, for when parents were changed outside
+         * Baobab. Needs permission to design the document type.
+         */
+        public void rebuild() {
+            if (!security.canDesign(definition.resourceName())) {
+                throw new BaobabPermissionDeniedException("Not permitted to rebuild " + definition.resourceLabel());
+            }
+            paths.rebuild(definition);
+        }
+
+        /** How many readable records sit directly under each of these ids, counting up to 101; records with none are left out. */
         public Map<String, Long> childCounts(Collection<String> ids) {
             List<UUID> parents = ids.stream().map(BaobabUuidUtils::parseUuid).flatMap(java.util.Optional::stream).distinct()
                     .limit(MAX_PAGE).toList();
@@ -182,21 +220,12 @@ public class BaobabTrees {
             return readsAll() ? List.of() : orphans(page(limit));
         }
 
-        /** Readable records whose parent is hidden from the user, as extra top records. Bounded by {@code limit}. */
+        /** Readable records whose parent is hidden from the user, in one query, as extra top records. */
         private List<BaobabDocument> orphans(int limit) {
-            List<FilterCriterion> filters = new ArrayList<>(List.of(new FilterCriterion(settings.parentField(), SqlFilterOperator.NE, null)));
-            filters.addAll(access.conditions(definition.resourceName(), BaobabRecordAccess.READ, filters));
-            List<BaobabDocument> candidates = documents.getList(definition.resourceName(), filters, order(), MAX_PAGE, 0);
-            if (candidates.isEmpty()) return List.of();
-            java.util.Set<String> visible = new java.util.HashSet<>();
-            List<FilterCriterion> parents = new ArrayList<>(List.of(new FilterCriterion(BaobabConstants.FIELD_ID, SqlFilterOperator.IN,
-                    candidates.stream().map(document -> document.fieldValue(settings.parentField())).filter(java.util.Objects::nonNull)
-                            .map(BaobabUuidUtils::toUuid).distinct().toList())));
-            parents.addAll(access.conditions(definition.resourceName(), BaobabRecordAccess.READ, parents));
-            documents.getList(definition.resourceName(), parents, MAX_PAGE, 0).forEach(parent -> visible.add(String.valueOf(parent.getId())));
-            return candidates.stream()
-                    .filter(document -> !visible.contains(String.valueOf(BaobabUuidUtils.toUuid(document.fieldValue(settings.parentField())))))
-                    .limit(limit).toList();
+            ListQueryPlan plan = readable.of(definition.resourceName()).ids();
+            List<UUID> ids = paths.underHidden(definition, plan.sql(), plan.parameters(), BTreeSettings.childOrderColumn(definition), limit);
+            if (ids.isEmpty()) return List.of();
+            return list(List.of(new FilterCriterion(BaobabConstants.FIELD_ID, SqlFilterOperator.IN, ids)), ids.size(), 0);
         }
 
         private boolean readsAll() {
@@ -205,7 +234,7 @@ public class BaobabTrees {
         }
 
         private ListOrder order() {
-            return ListOrder.ascending(settings.orderField() != null ? settings.orderField() : BaobabConstants.FIELD_NAME);
+            return ListOrder.ascending(BTreeSettings.childOrderColumn(definition));
         }
     }
 

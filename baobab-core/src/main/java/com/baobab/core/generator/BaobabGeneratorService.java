@@ -311,6 +311,9 @@ public class BaobabGeneratorService {
 
         List<FieldModel> newFields = detectNewFields(definition, existingColumns, childRelation);
         model.put("newFields", newFields);
+        // A path prefix is estimated badly with the default statistics, and PostgreSQL then scans the table.
+        model.put("treeStatistics", definition.isTree() && newFields.stream()
+                .anyMatch(field -> BTreeSettings.PATH_COLUMN.equals(field.getDbColumnName())));
         model.put("linkForeignKeys", definition.fields().stream()
                 .filter(this::isManagedLinkField)
                 .filter(field -> field.options() != null && !field.options().isBlank())
@@ -347,7 +350,7 @@ public class BaobabGeneratorService {
     static final String BASE_INDEX_PREFIX = "bidx_";
 
     /** The version of the rules in {@link #planBaseIndexes}; part of the sync inputs, so a change reaches every table. */
-    static final int INDEX_RULES = 7;
+    static final int INDEX_RULES = 8;
 
     /**
      * The indexes every list and table-row read needs: {@code (parent_id, parentfield, idx)} on table rows, so a
@@ -369,10 +372,15 @@ public class BaobabGeneratorService {
                         : List.of("modified_at", "created_at"))
                 .build());
         if (definition.isTree()) {
-            // Children of a record, and everything under it: the path index serves "starts with" on PostgreSQL too.
+            // One page of a record's children in tree order, read from the index alone; and everything under a record,
+            // where the path index serves "starts with" on PostgreSQL too.
             String parent = definition.tree().parentField().toLowerCase(Locale.ROOT);
-            wanted.add(IndexModel.builder().indexName(baseIndexName(definition.resourceName(), "tparent")).column(parent)
-                    .columns(definition.tenantScoped() ? List.of("tenant_id", parent) : List.of(parent)).build());
+            String order = BTreeSettings.childOrderColumn(definition).toLowerCase(Locale.ROOT);
+            List<String> child = new ArrayList<>();
+            if (definition.tenantScoped()) child.add("tenant_id");
+            child.addAll(List.of(parent, order, "modified_at", "created_at"));
+            wanted.add(IndexModel.builder().indexName(baseIndexName(definition.resourceName(), "tchild_" + order)).column(parent)
+                    .columns(child.stream().distinct().toList()).build());
             wanted.add(IndexModel.builder().indexName(baseIndexName(definition.resourceName(), "tpath"))
                     .column(BTreeSettings.PATH_COLUMN).pgOpclass("varchar_pattern_ops")
                     .columns(definition.tenantScoped() ? List.of("tenant_id", BTreeSettings.PATH_COLUMN) : List.of(BTreeSettings.PATH_COLUMN))
@@ -409,7 +417,8 @@ public class BaobabGeneratorService {
         keep.addAll(keepSearch);
         String own = BASE_INDEX_PREFIX + definition.resourceName().toLowerCase(Locale.ROOT) + "_";
         existing.stream().filter(name -> (name.startsWith(own + "search_") || name.startsWith(own + "searchx_") || name.startsWith(own + "sel_")
-                        || name.equals(baseIndexName(definition.resourceName(), "tparent")) || name.equals(baseIndexName(definition.resourceName(), "tpath")))
+                        || name.equals(baseIndexName(definition.resourceName(), "tparent")) || name.equals(baseIndexName(definition.resourceName(), "tpath"))
+                        || name.startsWith(own + "tchild_"))
                         && !keep.contains(name))
                 .forEach(stale::add);
         return wanted.stream().filter(index -> !existing.contains(index.getIndexName())).toList();

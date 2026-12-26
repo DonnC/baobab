@@ -53,13 +53,25 @@ public class BaobabTreeController {
         if (names.size() > MAX_PATHS) {
             throw new BaobabValidationException("Ask for at most " + MAX_PATHS + " paths at a time.");
         }
-        BaobabTrees.Tree tree = trees.of(documentType);
+        Map<String, List<BaobabTrees.Ancestor>> found = trees.of(documentType).paths(names);
+        List<UUID> all = found.values().stream().flatMap(List::stream).map(ancestor -> BaobabUuidUtils.toUuid(ancestor.id()))
+                .distinct().toList();
+        Map<UUID, Map<String, Object>> titles = new LinkedHashMap<>();
+        titled(documentType, all).forEach(row -> titles.put(UUID.fromString(String.valueOf(row.get("id"))), row));
         Map<String, List<Map<String, Object>>> paths = new LinkedHashMap<>();
-        for (String name : names) {
-            List<UUID> ids = tree.ancestors(name).stream().map(ancestor -> BaobabUuidUtils.toUuid(ancestor.id())).toList();
-            paths.put(name, titled(documentType, ids));
-        }
+        found.forEach((name, above) -> paths.put(name, above.stream().map(ancestor -> titles.get(BaobabUuidUtils.toUuid(ancestor.id())))
+                .filter(java.util.Objects::nonNull).toList()));
         return paths;
+    }
+
+    /**
+     * Sets every record's place again from its parent, in the background, after parents were changed outside Baobab
+     * (a database tool, a script). Needs permission to design the document type.
+     */
+    @PostMapping("/rebuild")
+    public Map<String, Object> rebuild(@PathVariable String documentType) {
+        trees.of(documentType).rebuild();
+        return Map.of("started", true);
     }
 
     static final int MAX_PATHS = 50;

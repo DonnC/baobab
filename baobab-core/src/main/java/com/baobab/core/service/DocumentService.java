@@ -227,10 +227,10 @@ public abstract class DocumentService<T extends BaobabDocument> {
         values.requireOfferedChoices(definition, doc, stored);
         values.sealSecrets(definition, documentType, doc);
         com.baobab.core.tree.TreePaths trees = trees(definition, doc);
-        if (trees != null) trees.beforeSave(definition, doc);
+        com.baobab.core.tree.TreePaths.Change treeChange = trees == null ? null : trees.beforeSave(definition, doc);
         T saved = resolvePersistenceAdapter(definition, doc).save(definition, docClass, doc);
         saved.setResourceType(documentType);
-        if (trees != null) trees.afterSave(definition, saved);
+        if (trees != null) trees.afterSave(definition, saved, treeChange);
         boolean markSaved = saved != doc && isNew(doc);
         if (markSaved) {
             CREATING.get().put(saved, Boolean.TRUE);

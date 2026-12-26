@@ -52,13 +52,22 @@ The parent Link holds the parent's id. Baobab also keeps two hidden columns on t
 ancestors (`tree_path`, top first) and its level (`tree_depth`, 0 for a top record). They are never in a form, a list
 or an API response, and nobody writes them but Baobab.
 
-- **Children** of a record are a filter on the parent field, with an index.
+- **Children** of a record are a filter on the parent field. One index holds the parent and the tree's order (the order
+  field, else the field records are named after, else the name), so a page of a wide branch reads only that page.
 - **Everything under** a record is one indexed "starts with" on the path, at any depth, on H2 and PostgreSQL.
 - **Moving** a record is an ordinary save of its parent field. Baobab rewrites the path of the moved branch in the same
-  transaction. A branch of more than 50,000 records is refused. On PostgreSQL moves within one type take turns, so two
-  people moving records at once cannot make a loop.
-- **Turning a tree on** for a type that already has records places them at the next start, or on the first read that
-  needs a path. Records that point at each other in a loop are left out and logged, until their parent is changed.
+  transaction. A branch of more than 10,000 records is refused: move its branches one at a time.
+- **Saves that change nothing in the tree cost nothing extra.** Editing a record without changing its parent or its
+  group tick takes no lock and writes no path. On PostgreSQL, moves and unticking a group take turns within one type
+  and workspace, and new records and deletes wait for them, so two people at once cannot make a loop or leave records
+  under a record that is not a group. If two saves still collide, one is refused with "try again".
+- **Turning a tree on** for a type that already has records places them in the background, at the next start or as
+  soon as a record without a place is asked for, 10,000 records per statement, one server at a time. Until then, those
+  records are not found under anything, and a record cannot be added under one of them ("still being placed; try again
+  in a minute"). Records that point at each other in a loop are left out and logged, until their parent is changed.
+- **Parents changed outside Baobab** (a database tool, a script) leave paths out of date. Rebuild the tree afterwards:
+  `POST /api/core/document/<Type>/tree/rebuild` or `Baobab.tree(type).rebuild()`, which needs permission to design the
+  type and places every record again in the background.
 
 ## The rules on every save
 
@@ -104,8 +113,9 @@ Tree reads that the list API does not cover, each limited to what the caller may
 | --- | --- |
 | `GET /api/core/document/<Type>/tree/ancestors?name=X` | The readable records above X, top first: `id`, `name`, `title` |
 | `POST /api/core/document/<Type>/tree/paths` with up to 50 names | The same for each name, for showing where records sit |
-| `GET /api/core/document/<Type>/tree/child-counts?ids=a,b` | How many readable records sit directly under each id (up to 200) |
+| `GET /api/core/document/<Type>/tree/child-counts?ids=a,b` | How many readable records sit directly under each id (up to 200 ids). Counting stops at 101; Desk shows "100+" |
 | `GET /api/core/document/<Type>/tree/under-hidden` | Ids of readable records whose parent the caller cannot read |
+| `POST /api/core/document/<Type>/tree/rebuild` | Places every record again in the background, after parents were changed outside Baobab |
 
 ## Java
 
@@ -115,7 +125,9 @@ categories.roots(50, 0);                       // top records, and records whose
 categories.children("Operations", 50, 0);      // directly under it, in the tree's order
 categories.descendants("Operations", 200, 0);  // everything under it
 categories.ancestors("Card operations");       // [Operations, Branch services]
-categories.childCounts(ids);                   // id -> count
+categories.childCounts(ids);                   // id -> count, up to 101
+categories.paths(names);                       // name -> readable records above it, in a few reads
+categories.rebuild();                          // place every record again, in the background
 categories.isUnder("Card operations", "Operations");
 categories.move("Card operations", "Technology"); // a save of the parent field, as the current user
 ```
@@ -144,5 +156,5 @@ A search shows the matching records as a list.
 
 ## Limits
 
-32 levels at most, 3 value fields, 50 records a branch page in Desk (200 through the API), moves of up to 50,000
-records, paths for 50 records and child counts for 200 per request.
+32 levels at most, 3 value fields, 50 records a branch page in Desk (200 through the API), moves of up to 10,000
+records, paths for 50 records and child counts for 200 per request, each count stopping at 101.

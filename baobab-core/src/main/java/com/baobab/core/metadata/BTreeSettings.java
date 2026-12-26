@@ -61,6 +61,21 @@ public record BTreeSettings(
         return new BTreeSettings(parentField, null, null, null, null, List.of(), null);
     }
 
+    /**
+     * The column records sharing a parent are ordered by: the order field, else the field records are named after,
+     * else the name; only a field with its own column, so an index can serve the order.
+     */
+    public static String childOrderColumn(BResourceDefinition definition) {
+        BTreeSettings tree = definition.tree();
+        String autoname = definition.autoname() == null ? "" : definition.autoname().trim();
+        for (String candidate : new String[]{tree.orderField(), autoname.startsWith("field:") ? autoname.substring(6).trim() : null}) {
+            if (candidate == null) continue;
+            BFieldDefinition field = definition.fields().stream().filter(f -> f.fieldname().equals(candidate)).findFirst().orElse(null);
+            if (field != null && (field.storage() == FieldStorage.PHYSICAL || field.storage() == FieldStorage.SYSTEM)) return candidate;
+        }
+        return "name";
+    }
+
     /** The most levels below a top record. */
     public int depthLimit() {
         return maxDepth == null ? MAX_DEPTH : maxDepth;

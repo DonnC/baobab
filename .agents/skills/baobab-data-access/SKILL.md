@@ -129,7 +129,7 @@ Baobab.realtime();              // RealtimeService
 Baobab.cache(); Baobab.hooks(); Baobab.metrics(); Baobab.registry();
 
 Baobab.asSystem(() -> projectService.save(project));        // Trusted work in this tenant
-Baobab.tree("Account").children("Assets", 50, 0);           // Tree types, as the user: roots, descendants, ancestors, move
+Baobab.tree("Account").children("Assets", 50, 0);           // Tree types, as the user: roots, descendants, ancestors, paths, move, rebuild
 ```
 
 Prefer constructor injection in services; use these where injection does not fit.

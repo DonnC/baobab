@@ -48,6 +48,8 @@ class BaobabTreeIntegrationTest {
     @MockitoSpyBean private BaobabGeneratorService generatorService;
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private com.baobab.core.tree.TreePaths treePaths;
+    @Autowired private com.baobab.core.metadata.BResourceRegistry registry;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -118,15 +120,41 @@ class BaobabTreeIntegrationTest {
         String bank = create("Bank", null, true);
         String north = create("North", bank, true);
         jdbc.update("UPDATE " + table() + " SET tree_path = NULL, tree_depth = NULL");
-        // The first tree read finds no path and places every record.
-        String under = list("[[\"name\", \"descendant of\", \"Bank\"]]");
-        assertThat(JsonPath.<List<String>>read(under, "$[*].name")).containsExactly("North");
+        // Reads never fill: a record not placed yet is simply not found under anything.
+        assertThat(JsonPath.<List<String>>read(list("[[\"name\", \"descendant of\", \"Bank\"]]"), "$[*].name")).isEmpty();
+        // Rebuilding fills every record in the background.
+        as(post("/api/core/document/TreeUnit/tree/rebuild")).andExpect(status().isOk());
+        for (int wait = 0; wait < 100 && place(north).get("path") == null; wait++) Thread.sleep(50);
         assertThat(place(north)).isEqualTo(Map.of("path", "/" + bank + "/", "depth", 1));
+        assertThat(JsonPath.<List<String>>read(list("[[\"name\", \"descendant of\", \"Bank\"]]"), "$[*].name")).containsExactly("North");
+    }
+
+    @Test
+    void recordsUnderAHiddenParentAreFoundInOneQueryHoweverManyThereAre() throws Exception {
+        String bank = create("Bank", null, true);
+        for (int i = 0; i < 230; i++) create("Branch " + String.format("%03d", i), bank, false);
+        String other = create("Other", null, true);
+        create("Lone", other, false);
+        // Someone who reads every branch but not Bank or Other: the 230 branches and Lone come back as top records.
+        String readable = "SELECT id FROM " + table() + " WHERE unit_name NOT IN ('Bank', 'Other')";
+        var definition = registry.getRequired("TreeUnit");
+        List<java.util.UUID> first = treePaths.underHidden(definition, readable, List.of(), "name", 200);
+        assertThat(first).hasSize(200);
+        assertThat(treePaths.underHidden(definition, readable, List.of(), "name", 500)).hasSize(231);
+        // Counts stop at 101, and the paths of many records come back together.
+        assertThat(treePaths.childCounts(definition, List.of(java.util.UUID.fromString(bank)), null, List.of()))
+                .containsEntry(java.util.UUID.fromString(bank), 101L);
+        String paths = as(post("/api/core/document/TreeUnit/tree/paths").contentType(MediaType.APPLICATION_JSON)
+                .content("[\"Branch 001\", \"Lone\", \"Bank\"]")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<List<String>>read(paths, "$['Branch 001'][*].name")).containsExactly("Bank");
+        assertThat(JsonPath.<List<String>>read(paths, "$['Lone'][*].name")).containsExactly("Other");
+        assertThat(JsonPath.<List<Object>>read(paths, "$['Bank']")).isEmpty();
     }
 
     private Map<String, Object> place(String id) {
         return jdbc.queryForObject("SELECT tree_path, tree_depth FROM " + table() + " WHERE id = ?",
-                (rs, row) -> Map.of("path", rs.getString(1), "depth", rs.getInt(2)), java.util.UUID.fromString(id));
+                (rs, row) -> { Map<String, Object> place = new java.util.HashMap<>(); place.put("path", rs.getString(1));
+                    place.put("depth", rs.getObject(2) == null ? null : rs.getInt(2)); return place; }, java.util.UUID.fromString(id));
     }
 
     private String create(String name, String parent, boolean group) throws Exception {

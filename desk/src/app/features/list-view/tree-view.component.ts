@@ -91,7 +91,7 @@ const ROOT = '';
                 <button type="button" tabindex="-1" class="truncate text-left font-medium text-foreground hover:underline" (click)="open(row)">{{ row.title }}</button>
                 @if (row.code) { <span class="shrink-0 font-mono text-[11px] text-muted-foreground">{{ row.code }}</span> }
                 @if (row.badge) { <span class="shrink-0 rounded-full border border-border bg-muted/60 px-2 py-px text-[10px] text-muted-foreground">{{ row.badge }}</span> }
-                @if (counts()[row.id]; as count) { <span class="shrink-0 text-[10px] text-muted-foreground" [title]="count + ' directly under it'">{{ count }}</span> }
+                @if (counts()[row.id]; as count) { <span class="shrink-0 text-[10px] text-muted-foreground" [title]="(count > 100 ? 'More than 100' : count) + ' directly under it'">{{ count > 100 ? '100+' : count }}</span> }
               </span>
               @for (value of row.values; track $index) {
                 <span role="gridcell" class="w-36 shrink-0 truncate text-right tabular-nums text-foreground max-md:hidden">{{ value }}</span>
