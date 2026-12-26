@@ -73,7 +73,7 @@ A table field becomes a list of the child document's class:
 private List<SubTaskItem> subTaskItems = new ArrayList<>();
 ```
 
-Add, change and remove rows through that list and save the parent. The framework persists the rows with the parent; you do not write child-row SQL. A child document used for table rows cannot have a table of its own yet: saving such a type in the form builder or through the authoring API is refused, both for a table whose rows have a table and for adding a table to a type already used for rows. Only rows that were added, changed, moved or removed are written. The others keep their `modified_at` and `version`, and the record's history lists the table only when a row changed.
+Add, change and remove rows through that list and save the parent. The framework persists the rows with the parent; you do not write child-row SQL. A child document used for table rows cannot have a table of its own yet: saving such a type in the form builder, through the authoring API or as a customization is refused, both for a table whose rows have a table and for adding a table to a type already used for rows. A type that already has one (made earlier, or shipped in an app) still loads with a warning in the log, and any save that carries rows inside rows is refused rather than dropping them. Only rows that were added, changed, moved or removed are written. The others keep their `modified_at` and `version`, and the record's history lists the table only when a row changed.
 
 ## Reading relations
 
