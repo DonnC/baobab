@@ -59,11 +59,13 @@ export class BrowserAuth {
   async login(username: string, password: string, tenant: string): Promise<void> {
     const response = await firstValueFrom(this.http.post<LoginSession>('/api/auth/login', { username, password },
       { headers: new HttpHeaders({ 'X-Baobab-Tenant': tenant }), context: silentHttpContext() }));
-    if (response.user?.tenantId !== tenant) {
+    // The server may spell the workspace as it stores it (such as "default" for "Default").
+    const signedInTo = response.user?.tenantId;
+    if (!signedInTo || signedInTo.toLowerCase() !== tenant.toLowerCase()) {
       throw new Error('Invalid authentication response');
     }
     this.clear();
-    this.context.updateContext({ tenantId: tenant });
+    this.context.updateContext({ tenantId: signedInTo });
     this.start(response.user);
   }
 

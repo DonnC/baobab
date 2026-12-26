@@ -41,6 +41,13 @@ export class LoginComponent {
     const { tenant, email, password } = this.credentials();
     try {
       await this.auth.login(email.trim(), password, tenant.trim());
+    } catch (error) {
+      this.form.password().value.set('');
+      const status = error instanceof HttpErrorResponse ? error.status : 0;
+      return { kind: 'server', message: status === 401 ? 'The credentials or workspace are not valid.' : status === 429
+        ? 'Too many sign-in attempts. Wait before trying again.' : 'Sign-in is unavailable. Check your connection or authentication setup.' };
+    }
+    try {
       const requested = this.route.snapshot.queryParamMap.get('returnUrl');
       // Any address on this site, such as a web page outside Desk; never another site.
       const destination = requested?.startsWith('/') && !requested.startsWith('//') && !requested.startsWith('/\\') && !requested.startsWith('/login')
@@ -51,10 +58,10 @@ export class LoginComponent {
       }
       await this.router.navigateByUrl(destination);
       return undefined;
-    } catch (error) {
-      const status = error instanceof HttpErrorResponse ? error.status : 0;
-      return { kind: 'server', message: status === 401 ? 'The credentials or workspace are not valid.' : status === 429
-        ? 'Too many sign-in attempts. Wait before trying again.' : 'Sign-in is unavailable. Check your connection or authentication setup.' };
+    } catch {
+      // Signed in, but this page is older than Desk (Desk was updated or restarted): load Desk afresh.
+      window.location.assign(new URL(`${DESK_ROUTE}/${DEV_ROUTE}`, document.baseURI).href);
+      return undefined;
     } finally { this.form.password().value.set(''); }
   }
 
