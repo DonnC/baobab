@@ -229,15 +229,14 @@ public class BaobabDocumentAuthoringService {
     }
 
     private void persistBlueprintIfPossible(BResourceDefinition definition, BaobabDocumentAuthoringRecord record) {
+        // A document type lives in its app's files. Without them it would last only until the next restart while its
+        // table and records stayed behind, so the save is refused before anything changes.
         try {
             blueprintWriter.writeBlueprint(definition, record);
         } catch (BaobabConfigurationException exception) {
-            if (!definition.coreDocument()) {
-                log.warn(
-                        "Skipping blueprint persistence for {} because no installed app module was found for {}",
-                        definition.resourceName(),
-                        definition.module());
-                return;
+            if (!definition.coreDocument() && appResourceLoader.findConfiguredAppModule(definition.module()).isEmpty()) {
+                throw new BaobabValidationException("No app installed here owns the module " + definition.module() + ", so "
+                        + definition.resourceName() + " would not be kept. Choose the app this document belongs to.");
             }
             throw exception;
         }

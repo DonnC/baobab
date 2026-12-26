@@ -131,6 +131,20 @@ final class ChildRows {
         return statementCount;
     }
 
+    /** Refuses rows inside rows before anything of the save is written. */
+    @SuppressWarnings("unchecked")
+    void requireStorable(BResourceDefinition definition, BaobabDocument resource) {
+        for (BFieldDefinition field : definition.fields()) {
+            if (field.fieldtype() != BFieldType.TABLE || field.options() == null) continue;
+            BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(resource);
+            String propertyName = toCamelCase(field.fieldname());
+            Object value = wrapper.isReadableProperty(propertyName) ? wrapper.getPropertyValue(propertyName)
+                    : resource.getAdditionalData().get(field.fieldname());
+            if (value instanceof List<?> children && !children.isEmpty())
+                requireNoRowsInsideRows(db.metadata().getRequired(field.options()), field, (List<BaobabDocument>) children);
+        }
+    }
+
     /**
      * Rows are stored one level deep. A row type with a table of its own (made before such types were refused, or
      * shipped in an app) would accept rows inside rows and silently drop them, so a save that carries any is refused.

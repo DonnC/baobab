@@ -4,6 +4,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Security: a table save that would remove or replace a row holding values the saver cannot see (rows sent without ids, rows left out, a cleared table) is refused, through REST, Desk and the assistant; the assistant refuses it before the card. Applying a suggested table in Desk matches rows by id or row name and never removes rows.
+- Documents: saving a document type whose module no installed app owns is refused; it used to last only until the next restart. App code saves of a record and its rows run in one transaction and check rows before writing. Customizations recognise every spelling of a table field and need its row type named exactly.
 - Documents: a table inside table rows is refused when a document type or a customization is saved, and any save carrying rows inside rows is refused instead of answering success and dropping them; such rows were never stored. Types that already have one log a warning at startup. Assistant cards that run a record's method now pin the record, like update and delete cards.
 - Security: an allowed assistant card that clears a field now clears it; it used to report success and change nothing.
 - Security: clearing a table (`null` or `[]`) keeps rows the saver could not see; new records cannot set hidden row cells; tables inside rows are merged the same way. Assistant update and delete cards are made only for a record that exists, pin its version, and are refused if it changed before the user allowed them.

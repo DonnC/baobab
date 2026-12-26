@@ -219,9 +219,13 @@ public class BaobabDocumentCustomizationService {
 
     /** Table rows are stored one level deep, so a customization cannot put a table inside table rows. */
     private void requireNoTableInTableRows(String documentType, ObjectNode field) {
-        String type = field.path("fieldtype").asString("").replace(" ", "").toLowerCase(java.util.Locale.ROOT);
-        if (!type.equals("table") && !type.equals("childtable") && !type.equals("tablemultiselect")) return;
+        if (!com.baobab.core.schema.BaobabExtractedSchemaMapper.isTableType(field.path("fieldtype").asString(""))) return;
         String label = field.path("label").asString(field.path("fieldname").asString(""));
+        String named = field.path("options").asString("").trim();
+        // A table names its row type exactly; any other spelling would leave a field every save then fails on.
+        if (!named.isEmpty() && resourceRegistry.find(named).isEmpty()) {
+            throw new BaobabValidationException("The table " + label + " names " + named + " for its rows, which is not a document type here.");
+        }
         if (resourceRegistry.isTableRows(documentType)) {
             throw new BaobabValidationException(documentType + " is used for the rows of a table, so the table " + label
                     + " cannot be added to it. A table inside table rows is not supported yet.");

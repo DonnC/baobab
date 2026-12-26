@@ -271,7 +271,25 @@ public class AuthorizedDocumentWriter {
         }
         // Rows the saver was not shown are kept exactly as stored.
         originals.forEach((id, original) -> { if (!shownRows.containsKey(id)) kept.add(new LinkedHashMap<>(original)); });
+        // A row they saw but left out is removed. If it holds values they were not shown, removing it would erase those
+        // unseen (this is also what happens when rows are sent back without their ids), so the save is refused.
+        shownRows.forEach((id, shown) -> {
+            if (ids.contains(id)) return;
+            Map<String, Object> before = befores.getOrDefault(id, Map.of());
+            boolean unseen = before.entrySet().stream().anyMatch(cell -> !shown.containsKey(cell.getKey())
+                    && !"id".equals(cell.getKey()) && !"name".equals(cell.getKey()) && hasValue(cell.getValue()));
+            if (unseen) throw new BaobabValidationException("A row of " + rowType + " holds values you cannot see, so you cannot remove "
+                    + "or replace it. Send each row back with its id, or ask someone who can see the whole row.");
+        });
         return kept;
+    }
+
+    private static boolean hasValue(Object value) {
+        if (value == null) return false;
+        if (value instanceof String text) return !text.isBlank();
+        if (value instanceof java.util.Collection<?> list) return !list.isEmpty();
+        if (value instanceof Map<?, ?> map) return !map.isEmpty();
+        return true;
     }
 
     private Map<String, String> tableFields(String type) {

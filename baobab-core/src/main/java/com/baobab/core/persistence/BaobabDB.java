@@ -151,10 +151,20 @@ public class BaobabDB {
         Objects.requireNonNull(definition, "definition must not be null");
         Objects.requireNonNull(resource, "resource must not be null");
         Objects.requireNonNull(saveOptions, "saveOptions must not be null");
+        enforceTenantConsistency(definition, resource);
+        if (saveOptions.runDeltaEngine()) childRows.requireStorable(definition, resource);
+        // One transaction for the record and its rows (or the caller's, when there is one), so a refused or failed
+        // row save never leaves the record half written.
+        javax.sql.DataSource dataSource = jdbcTemplate.getDataSource();
+        if (dataSource == null) return saveInTransaction(definition, resource, saveOptions); // a template without a data source, as in unit tests
+        TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        return transaction.execute(status -> saveInTransaction(definition, resource, saveOptions));
+    }
+
+    private BaobabDocument saveInTransaction(BResourceDefinition definition, BaobabDocument resource, SaveOptions saveOptions) {
         long startedAt = System.nanoTime();
         int statementCount = 0;
 
-        enforceTenantConsistency(definition, resource);
         if (saveOptions.appendOnly()) {
             statementCount += executeInsert(definition, resource);
         } else {
