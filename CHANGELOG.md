@@ -4,6 +4,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Documents: a table inside table rows is refused when a document type is saved. Such rows were never stored. Assistant cards that run a record's method now pin the record, like update and delete cards.
 - Security: an allowed assistant card that clears a field now clears it; it used to report success and change nothing.
 - Security: clearing a table (`null` or `[]`) keeps rows the saver could not see; new records cannot set hidden row cells; tables inside rows are merged the same way. Assistant update and delete cards are made only for a record that exists, pin its version, and are refused if it changed before the user allowed them.
 - Security: when an assistant reply waits for the user, how its other calls stood is recorded; a call that could not run then is never run when the user answers, whatever they answer. Workflow decisions must name the step that was read and are refused if it moved on, including over MCP.

@@ -221,8 +221,12 @@ public class RecordTools {
             public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireWritable(requireText(input, "document_type"));
                 requireAssistantMethod(documents, type, requireText(input, "method"));
-                return BaobabAiApproval.write(type, "Run " + requireText(input, "method") + " on " + type + " "
-                        + requireText(input, "name"), new LinkedHashMap<>(map(input, "args")));
+                String name = requireText(input, "name");
+                // Like update and delete: only for a record that exists, and refused if it changes before the user allows.
+                BaobabDocument found = writer.find(type, name)
+                        .orElseThrow(() -> new com.baobab.core.exception.BaobabValidationException(type + " " + name + " does not exist."));
+                return BaobabAiApproval.write(type, "Run " + requireText(input, "method") + " on " + type + " " + name,
+                        new LinkedHashMap<>(map(input, "args"))).pinning(Map.of("expected", pin(found)));
             }
             public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireWritable(requireText(input, "document_type"));
@@ -230,6 +234,7 @@ public class RecordTools {
                 String method = requireText(input, "method");
                 writer.requireClientMutation(type);
                 requireAssistantMethod(documents, type, method);
+                requirePinned(writer, type, name, input);
                 BaobabDocument document = writer.requireDirect(type, name);
                 Baobab.requirePermission(type, documents.requiredMethodPermission(type, method));
                 Object result = documents.callWhitelistedMethod(method, document, map(input, "args"));
