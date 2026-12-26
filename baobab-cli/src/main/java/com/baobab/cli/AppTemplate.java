@@ -56,11 +56,32 @@ record AppTemplate(String name, String slug, String description, String javaPack
                 + "- Documents: `src/main/java/" + folder + "/document`\n"
                 + "- Services and hooks: `src/main/java/" + folder + "/service`\n"
                 + "- Document definitions: `src/main/resources/baobab/metadata`\n"
-                + "- App details: `src/main/resources/baobab-app.json`\n");
+                + "- App details: `src/main/resources/baobab-app.json`\n"
+                + "- Tests: `src/test/java/" + folder + "` run against a real Baobab server with `@BaobabAppTest`\n");
         write(module.resolve("src/main/resources/baobab/metadata/.gitkeep"), "");
         write(module.resolve("src/main/java/" + folder + "/document/package-info.java"), "package " + javaPackage + ".document;\n");
         write(module.resolve("src/main/java/" + folder + "/service/package-info.java"), "package " + javaPackage + ".service;\n");
-        write(module.resolve("src/test/java/" + folder + "/package-info.java"), "package " + javaPackage + ";\n");
+        write(module.resolve("src/test/java/" + folder + "/AppStartsTest.java"), """
+                package %s;
+
+                import com.baobab.test.BaobabAppTest;
+                import com.baobab.test.BaobabTestClient;
+                import org.junit.jupiter.api.Test;
+                import org.springframework.beans.factory.annotation.Autowired;
+
+                import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+                /** Starts a real Baobab server with this app on an in-memory database. Add your own tests next to it. */
+                @BaobabAppTest
+                class AppStartsTest {
+                    @Autowired private BaobabTestClient client;
+
+                    @Test
+                    void theServerStartsWithThisApp() throws Exception {
+                        client.asAdmin().get("/api/auth/me").andExpect(status().isOk());
+                    }
+                }
+                """.formatted(javaPackage));
         write(module.resolve(".gitignore"), "target/\nnode_modules/\n.angular/\ndist/\n.env*\n");
         // Each app is its own repository; the framework clone ignores baobab-apps/.
         com.baobab.cli.support.Shell.output("git", "init", "--quiet", "--initial-branch=main", module.toString());
@@ -154,13 +175,15 @@ record AppTemplate(String name, String slug, String description, String javaPack
                             <scope>provided</scope>
                         </dependency>
                 %s        <dependency>
-                            <groupId>org.springframework.boot</groupId>
-                            <artifactId>spring-boot-starter-test</artifactId>
+                            <!-- Tests against a real Baobab server on an in-memory database: @BaobabAppTest. -->
+                            <groupId>%s</groupId>
+                            <artifactId>baobab-test</artifactId>
+                            <version>%s</version>
                             <scope>test</scope>
                         </dependency>
                     </dependencies>
                 </project>
-                """.formatted(group, version, parentPath, own, artifactId(), artifactId(), repositories, group, version, apps);
+                """.formatted(group, version, parentPath, own, artifactId(), artifactId(), repositories, group, version, apps, group, version);
     }
 
     private static void write(Path file, String text) {

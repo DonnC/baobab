@@ -100,6 +100,7 @@ public class BaobabGeneratorService {
         return !Boolean.TRUE.equals(model.get("tableExists"))
                 || !((List<?>) model.get("newFields")).isEmpty()
                 || !((List<?>) model.get("retypedFields")).isEmpty()
+                || !((List<?>) model.get("rescaledFields")).isEmpty()
                 || !((List<?>) model.get("retiredFields")).isEmpty()
                 || (Boolean.TRUE.equals(model.get("includeForeignKeys"))
                     && (!((List<?>) model.get("linkForeignKeys")).isEmpty() || Boolean.TRUE.equals(model.get("childForeignKeyMissing"))));
@@ -219,6 +220,27 @@ public class BaobabGeneratorService {
                 .toList();
     }
 
+    /**
+     * Decimal columns whose decimal places changed: altered in place, keeping their values (more places add zeros,
+     * fewer round), unlike a change of type, which starts a new column.
+     */
+    private List<FieldModel> detectRescaledFields(BResourceDefinition definition, List<String> existingColumns, List<FieldModel> retyped) {
+        if (existingColumns == null || existingColumns.isEmpty()) return List.of();
+        Map<String, Integer> scales = migrationService.getExistingDecimalScales(definition.tableName());
+        Set<String> retypedColumns = retyped.stream().map(FieldModel::getDbColumnName).collect(Collectors.toSet());
+        return definition.fields().stream()
+                .filter(this::isSchemaColumnField)
+                .filter(field -> field.fieldtype() == BFieldType.FLOAT || field.fieldtype() == BFieldType.CURRENCY)
+                .map(field -> java.util.Map.entry(field, mapField(definition, field)))
+                .filter(entry -> !retypedColumns.contains(entry.getValue().getDbColumnName()))
+                .filter(entry -> {
+                    Integer current = scales.get(entry.getValue().getDbColumnName().toLowerCase(Locale.ROOT));
+                    return current != null && current != entry.getKey().decimals();
+                })
+                .map(java.util.Map.Entry::getValue)
+                .toList();
+    }
+
     private List<String> detectRetiredFields(BResourceDefinition definition,
             List<String> existingColumns) {
         if (existingColumns == null || existingColumns.isEmpty())
@@ -268,6 +290,7 @@ public class BaobabGeneratorService {
         // a new one of the right type, so saves never meet a column of the wrong type.
         List<FieldModel> retypedFields = detectRetypedFields(definition, existingColumns);
         model.put("retypedFields", retypedFields);
+        model.put("rescaledFields", detectRescaledFields(definition, existingColumns, retypedFields));
         Set<String> existingForeignKeys = migrationService.getExistingForeignKeys(definition.tableName());
         ChildRelationModel childRelation = detectChildRelation(definition).orElse(null);
         model.put("childRelation", childRelation);
@@ -459,7 +482,8 @@ public class BaobabGeneratorService {
                 break;
             case FLOAT, CURRENCY:
                 javaType = "java.math.BigDecimal";
-                sqlType = "decimal(18,2)";
+                // Sixteen whole digits whatever the decimal places: decimal(18,2) by default, decimal(22,6) for 6.
+                sqlType = "decimal(" + (16 + field.decimals()) + "," + field.decimals() + ")";
                 break;
             case DATE:
                 javaType = "java.time.LocalDate";

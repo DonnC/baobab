@@ -51,5 +51,12 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <!-- Tests against a real Baobab server on an in-memory database; see TaskApiTest. -->
+            <groupId>com.baobab</groupId>
+            <artifactId>baobab-test</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>

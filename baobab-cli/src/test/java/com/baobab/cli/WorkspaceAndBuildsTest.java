@@ -142,6 +142,31 @@ class WorkspaceAndBuildsTest {
     }
 
     @Test
+    void aChangedAppRebuildsTheAppsThatDependOnItAfterIt() throws IOException {
+        Workspace workspace = newClone();
+        StringBuilder entries = new StringBuilder();
+        String[][] apps = {{"payouts", "\"baobab-core\", \"customer >=0.1.0\""}, {"customer", "\"baobab-core\""}, {"other", "\"baobab-core\""}};
+        int order = 10;
+        for (String[] app : apps) {
+            Path module = root.resolve("baobab-apps/baobab-" + app[0]);
+            Files.createDirectories(module.resolve("src/main/resources"));
+            Files.writeString(module.resolve("pom.xml"), "<project/>");
+            Files.writeString(module.resolve("src/main/resources/baobab-app.json"), """
+                    {"app_id": "%s", "artifact_id": "baobab-%s", "app_name": "%s", "app_label": "%s", "package_name": "com.example.%s",
+                     "version": "0.1.0", "manifest_version": "1", "author": "Test", "description": "Test app", "dependencies": [%s]}
+                    """.formatted(app[0], app[0], app[0], app[0], app[0], app[1]));
+            if (entries.length() > 0) entries.append(",");
+            entries.append("""
+                    {"app_id": "%s", "artifact_id": "baobab-%s", "enabled": true, "installed": true, "install_order": %d}""".formatted(app[0], app[0], order += 10));
+        }
+        Files.writeString(root.resolve(".baobab/installed-apps.json"), "{\"version\": 1, \"apps\": [" + entries + "]}");
+        Builds builds = new Builds(workspace);
+        // Payouts loads first but needs Customer, so it is rebuilt after it; Other is untouched.
+        assertThat(builds.withApps(List.of("app:baobab-customer"))).containsExactly("app:baobab-customer", "app:baobab-payouts");
+        assertThat(builds.withApps(List.of("app:baobab-payouts"))).containsExactly("app:baobab-payouts");
+    }
+
+    @Test
     void aChangedPortalIsBuiltBeforeItsAppWhichIsRebuiltToPackageIt() throws IOException {
         Workspace workspace = newClone();
         installApp("shop", true);

@@ -21,7 +21,9 @@ description: Test and diagnose Baobab. Use when writing tests for an app, runnin
 
 ## Test an app
 
-Tests live in `src/test/java`. App poms include `spring-boot-starter-test` and test-scoped H2.
+Tests live in `src/test/java`. App POMs depend on `baobab-test` (test scope); `baobab app create` adds it with `AppStartsTest`, and `up` moves its version with the pin.
+
+`@BaobabAppTest` starts a real server once per test run: the app found from its `baobab-app.json` (`package_name` scanned), in-memory H2, folders under `target/baobab-test`, `127.0.0.1` only, profile `baobab-test`. Inject `BaobabTestClient`: `asAdmin()`, `as(email)`, `inWorkspace(tenant)`, then `get/post/put/delete(path[, json])` returning `ResultActions`. It signs in with `X-Baobab-Actor`, allowed only in that profile. See `TaskApiTest` in the Task app and docs `/build/testing`.
 
 Plain unit tests suit document classes. See `ProjectTimesheetDocumentTest` in the Task app.
 

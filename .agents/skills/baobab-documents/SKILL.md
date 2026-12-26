@@ -107,7 +107,7 @@ The form builder uses authoring types; metadata stores the mapped type.
 | Password | `secret` | Own column, encrypted; see `baobab-security` (Secret fields) |
 | Select | `select` | Own column |
 | Int | `int` | Own column |
-| Float | `float` | Own column |
+| Float | `float` | Own column, `decimal(16+p, p)` with `precision` p decimal places (0 to 9, default 2) |
 | Date | `date` | Own column |
 | Datetime, Time | `datetime` | Own column |
 | Check | `boolean` | Own column |

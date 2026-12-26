@@ -1,18 +1,18 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { BrandingService } from '../../core/branding/branding.service';
 import { form, FormField, FormRoot, maxLength, required } from '@angular/forms/signals';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { BbIcon } from '@baobab/ui-angular';
 import { BrowserAuth } from '../../core/auth/browser-auth';
 import { RequestContextService } from '../../core/auth/request-context.service';
 
-import { DESK_ROUTE, DEV_ROUTE, SIGNUP_ROUTE } from '../../utils/constants/routes.const';
+import { DESK_ROUTE, DEV_ROUTE, RESET_PASSWORD_ROUTE, SIGNUP_ROUTE } from '../../utils/constants/routes.const';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [FormField, FormRoot, BbIcon],
+  imports: [FormField, FormRoot, BbIcon, RouterLink],
   templateUrl: './login.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -59,4 +59,5 @@ export class LoginComponent {
   }
 
   protected readonly signupRoute = `/${SIGNUP_ROUTE}`;
+  protected readonly resetRoute = `/${RESET_PASSWORD_ROUTE}`;
 }

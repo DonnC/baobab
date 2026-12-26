@@ -17,7 +17,7 @@ Commands ask on a terminal for what is missing and stop without one, naming the 
 
 | Command | What it does |
 | --- | --- |
-| `baobab up [--watch] [--desk-dev] [--timeout SECONDS]` | Build what changed (no tests) and start Baobab. Desk is served by the server at `http://127.0.0.1:8080/desk-ui/login`. `--watch` rebuilds and restarts on code, metadata and Desk changes, ignoring files the server writes itself (form builder saves); Ctrl+C stops watching and leaves Baobab running. `--desk-dev` runs Desk on Angular's dev server at 4200 instead, for working on Desk (clone only) |
+| `baobab up [--watch] [--desk-dev] [--timeout SECONDS]` | Build what changed, plus the apps that depend on a changed app (no tests) and start Baobab. Desk is served by the server at `http://127.0.0.1:8080/desk-ui/login`. `--watch` rebuilds and restarts on code, metadata and Desk changes, ignoring files the server writes itself (form builder saves); Ctrl+C stops watching and leaves Baobab running. `--desk-dev` runs Desk on Angular's dev server at 4200 instead, for working on Desk (clone only) |
 | `baobab build [--all] [--layout DIR]` | Build what changed without starting anything; `--all` builds everything; `--layout` also lays out a runnable server (server, Desk, apps, their extra libraries, `config/baobab.properties`, `bin/baobab-server[.cmd]`, relative `runtime/launch.args`) as the runtime download and Docker image do, plus the project tools: `bin/baobab[.cmd]` and `cli/`, the Maven wrapper in `maven/`, and `packages/` (`web`, built `ui-angular`, `angular-cli.version`) |
 | `baobab down` | Stop the server and the Desk dev server; data is kept |
 | `baobab status` | Each process, whether it is ready, its address and the loaded apps |

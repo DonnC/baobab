@@ -15,7 +15,8 @@ import {
   MODULE_ROUTE,
   SHARED_ROUTE, APPROVALS_ROUTE, WORKFLOWS_ROUTE, USERS_ROUTE, NOTIFICATIONS_ROUTE, JOBS_ROUTE, LOGS_ROUTE, BUILD_ROUTE,
   SIGNUP_ROUTE,
-  CHANGE_PASSWORD_ROUTE
+  CHANGE_PASSWORD_ROUTE,
+  RESET_PASSWORD_ROUTE
 } from './utils/constants/routes.const';
 
 export const routes: Routes = [
@@ -27,6 +28,10 @@ export const routes: Routes = [
   {
     path: SIGNUP_ROUTE,
     loadComponent: () => import('./features/auth/signup.component').then(m => m.SignupComponent)
+  },
+  {
+    path: RESET_PASSWORD_ROUTE,
+    loadComponent: () => import('./features/auth/reset-password.component').then(m => m.ResetPasswordComponent)
   },
   {
     path: CHANGE_PASSWORD_ROUTE,

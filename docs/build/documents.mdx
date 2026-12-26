@@ -239,10 +239,12 @@ Baobab enforces the declaration:
 
 | Operation | Check |
 | --- | --- |
-| Build | Dependency app modules are built first. |
+| Build | Dependency app modules are built first, and changing an app rebuilds the apps that depend on it, so none keeps code compiled against its old API. |
 | `app install` | Refused until every dependency is installed and in range. |
 | `app uninstall` | Refused while an installed app depends on the app. |
 | Server startup | Refused if an installed app's dependency is missing or out of range. Update related apps together. |
+
+Each document type belongs to one app. If a second app defines a type with the same name, the server refuses to start and names both apps, and Desk refuses to save a type under a name another app owns. To add to another app's type, use custom fields and hooks rather than redefining it.
 
 Treat a shared app's services as a public API. Keep breaking changes behind a new major version, and let dependent apps choose when to move by updating their constraint.
 

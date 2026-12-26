@@ -59,6 +59,13 @@
     </changeSet>
     </#list>
 
+    <#-- A change of decimal places keeps the values: the column is altered in place. -->
+    <#list rescaledFields![] as field>
+    <changeSet id="${changeSetPrefix}-rescale-${field.dbColumnName}-${retypeStamp}" author="baobab-engine" failOnError="true">
+        <modifyDataType tableName="${tableName}" columnName="${field.dbColumnName}" newDataType="${field.sqlType}"/>
+    </changeSet>
+    </#list>
+
     <#if (newFields?size > 0) || (retiredFields?size > 0) || (includeForeignKeys && ((linkForeignKeys?size > 0) || childForeignKeyMissing))>
     <changeSet id="${changeSetPrefix}-columns" author="baobab-engine" failOnError="true"<#if syncChangeSetRunOnChange> runOnChange="true"</#if>>
         <#list newFields as field>

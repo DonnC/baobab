@@ -103,6 +103,25 @@ An administrator resets a password from the user's page (**Set password**) or wi
 `PUT /api/auth/users/{email}/password` and `{"password": "...", "require_change": true}`; `require_change` asks for a new
 password at the next sign-in. Users change their own from the account menu (**Change password**).
 
+### Forgotten passwords
+
+**Forgot password?** on the sign-in page emails a link that lets someone choose a new password. It works for accounts
+with a Baobab password; people linked to a directory or another provider reset it there.
+
+1. `POST /api/auth/password/forgot` with `{"email": "..."}` always answers 202, so it does not reveal whether an
+   account exists. For an eligible account it sends the **Password reset** notification by email, mandatory, with a
+   link valid for 30 minutes.
+2. The link opens Desk's **Choose a new password** page, which calls `POST /api/auth/password/reset` with
+   `{"token": "...", "password": "..."}` (204). The password rules below apply.
+3. The new password ends every session of that account and every other reset link, and the owner is told their
+   password changed.
+
+Both count towards the sign-in limits (429 with `Retry-After`) and accept small bodies only. Only a hash of each token
+is stored. Set `BAOBAB_PUBLIC_URL` to Desk's public address: links use it, never the address a request came in on, and
+without it links are sent only to a server reached on `localhost`. The link is also kept in that notification's data,
+which people allowed to read Notification records (administrators by default) can see; they can set passwords anyway.
+An email channel must be set up for the message to leave.
+
 User email is the main identifier and document name. It is trimmed/lowercased by the lifecycle and unique
 within its tenant; the internal UUID remains the stable record identity. Mobile (`phone`) is optional.
 `User.getData()` provides persisted extension space. Provider profiles carry `additionalData`; imported
@@ -319,8 +338,10 @@ The identity's roles decide its permissions, as for sign-in. Verification runs o
 | --- | --- | --- |
 | `POST /api/auth/password` | The signed-in user, for themselves | `{"current_password": "...", "new_password": "..."}` |
 | `PUT /api/auth/users/{email}/password` | Anyone allowed to edit `User` records | `{"password": "..."}` |
+| `POST /api/auth/password/forgot` | Anyone; see [Forgotten passwords](#forgotten-passwords) | `{"email": "..."}` |
+| `POST /api/auth/password/reset` | Whoever holds a reset link | `{"token": "...", "password": "..."}` |
 
-Local passwords need at least `baobab.security.password.min-length` characters (default 12, minimum 8), at most 72 bytes, and must not contain the user name. A wrong current password answers 403 and counts towards the sign-in limit. Changing a password does not end sessions already open; disable the user to do that.
+Local passwords need at least `baobab.security.password.min-length` characters (default 12, minimum 8), at most 72 bytes, and must not contain the user name. A wrong current password answers 403 and counts towards the sign-in limit. A new password ends the user's other sessions.
 
 ## Sign-in API
 

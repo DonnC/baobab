@@ -25,6 +25,7 @@
         <module>extensions/baobab-ai</module>
         <module>baobab-server</module>
         <module>baobab-cli</module>
+        <module>baobab-test</module>
     </modules>
 
     <properties>

@@ -188,7 +188,7 @@ final class Project {
 
     /** An app's reference to the framework: the parent and baobab-core, by version. */
     private static final java.util.regex.Pattern FRAMEWORK_VERSION = java.util.regex.Pattern.compile(
-            "(<groupId>com\\.github\\.DonnC\\.baobab</groupId>\\s*<artifactId>baobab-(?:parent|core)</artifactId>\\s*<version>)([^<]+)(</version>)");
+            "(<groupId>com\\.github\\.DonnC\\.baobab</groupId>\\s*<artifactId>baobab-(?:parent|core|test)</artifactId>\\s*<version>)([^<]+)(</version>)");
 
     /**
      * After the pin in baobab.json changes, moves the project's apps to that version. A backup is made first, with the

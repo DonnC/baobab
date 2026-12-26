@@ -18,7 +18,7 @@ import java.util.Locale;
 
 /**
  * Caps request bodies before anything reads them: {@code baobab.security.max-sign-in-request-bytes} (64 KB) for
- * sign-in and other requests that need no account, {@code baobab.security.max-request-bytes} (10 MB) for the rest.
+ * sign-in and any request that carries no credentials, such as an app's guest form, {@code baobab.security.max-request-bytes} (10 MB) for the rest.
  * Uploads keep their own multipart limit. A body without a length is counted as it is read.
  */
 @Component
@@ -39,7 +39,8 @@ public class RequestSizeFilter extends OncePerRequestFilter {
         String type = request.getContentType() == null ? "" : request.getContentType().toLowerCase(Locale.ROOT);
         if (type.startsWith("multipart/")) { chain.doFilter(request, response); return; }
         String path = BaobabRequestContextFilter.path(request);
-        long cap = path.startsWith("/api/auth/") || path.startsWith("/sso/") || path.startsWith("/oauth2/") ? signInLimit : limit;
+        long cap = path.startsWith("/api/auth/") || path.startsWith("/sso/") || path.startsWith("/oauth2/") || !credentialed(request)
+                ? signInLimit : limit;
         long declared = request.getContentLengthLong();
         if (declared > cap) { tooLarge(response, cap); return; }
         try {
@@ -47,6 +48,18 @@ public class RequestSizeFilter extends OncePerRequestFilter {
         } catch (TooLarge stopped) {
             if (!response.isCommitted()) tooLarge(response, cap);
         }
+    }
+
+    /** A token, an API key or a session cookie; whether it is valid is checked later. */
+    private static boolean credentialed(HttpServletRequest request) {
+        if (com.baobab.server.auth.BaobabSessionIdResolver.hasCredentials(request)
+                || request.getHeader(com.baobab.core.utils.BaobabConstants.HEADER_ACTOR) != null) return true;
+        jakarta.servlet.http.Cookie[] cookies = request.getCookies();
+        if (cookies == null) return false;
+        for (jakarta.servlet.http.Cookie cookie : cookies) {
+            if (com.baobab.server.auth.BaobabSessionIdResolver.COOKIE.equals(cookie.getName())) return true;
+        }
+        return false;
     }
 
     private static void tooLarge(HttpServletResponse response, long cap) throws IOException {

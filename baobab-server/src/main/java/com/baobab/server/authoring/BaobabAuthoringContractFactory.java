@@ -129,7 +129,8 @@ public class BaobabAuthoringContractFactory {
                 virtual,
                 hasText(field.options()) ? field.options() : text(rawField, "options", null),
                 hasText(field.fetchFrom()) ? field.fetchFrom() : text(rawField, "fetch_from", null),
-                field.noCopy() || rawField != null && rawField.path("no_copy").asBoolean(false));
+                field.noCopy() || rawField != null && rawField.path("no_copy").asBoolean(false),
+                field.precision() != null ? field.precision() : precision(rawField));
     }
 
     private List<BaobabExtractedFieldContract> extractFields(JsonNode vantSchema) {
@@ -162,7 +163,13 @@ public class BaobabAuthoringContractFactory {
                 resolveVirtual(field),
                 text(field, "options", null),
                 text(field, "fetch_from", null),
-                field.path("no_copy").asBoolean(false));
+                field.path("no_copy").asBoolean(false),
+                precision(field));
+    }
+
+    /** A Float's decimal places from the form builder, when set. */
+    private static Integer precision(JsonNode field) {
+        return field != null && field.path("precision").isNumber() ? field.path("precision").asInt() : null;
     }
 
     private JsonNode metadataNode(JsonNode vantSchema) {

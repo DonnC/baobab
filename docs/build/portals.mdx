@@ -126,6 +126,39 @@ SecurityFilterChain guestEnquiries(HttpSecurity http) throws Exception {
 
 The request then runs as `anonymous` in the tenant named by `X-Baobab-Tenant`, or `default` without one, and has no permissions. Choose the tenant on the server rather than trusting the header, and save through `Baobab.asSystem` after validating every field. Everything else stays protected.
 
+A complete guest form takes only the fields it needs and writes only those:
+
+```java
+@RestController
+@RequestMapping("/api/expenses/guest")
+class GuestEnquiryController {
+    record Enquiry(@NotBlank @Size(max = 120) String name,
+                   @NotBlank @Email @Size(max = 254) String email,
+                   @NotBlank @Size(max = 2000) String message) {}
+
+    @PostMapping("/enquiry")
+    ResponseEntity<Void> submit(@Valid @RequestBody Enquiry enquiry) {
+        Baobab.asSystem(() -> Baobab.create("Enquiry", Map.of(
+                "full_name", enquiry.name(), "email", enquiry.email(),
+                "message", enquiry.message(), "status", "New")));
+        return ResponseEntity.accepted().build();   // no record id or details back
+    }
+}
+```
+
+Before opening it to the internet:
+
+| Check | Why |
+| --- | --- |
+| A record of its own (`Enquiry`), never a business record such as an invoice | Staff review it before anything acts on it |
+| Fixed fields, each with a length cap, and fixed values for status and owner | Guests cannot set what they should not |
+| Answer 202 with nothing from the database | A form must not reveal other records or whether an email is known |
+| A per-address limit at your HTTPS proxy, and a challenge (CAPTCHA) for busy forms | Baobab caps a request without credentials at 64 KB, but does not count guest requests |
+| Uploads only if needed, with a size and type check in your controller | Guest files reach staff browsers |
+| A test with `@BaobabAppTest` that posts as nobody | Proves the route is open and the rest is not ([Test your app](/build/testing)) |
+
+A public website (a product page, a catalogue) is a portal or a [web page](/build/web-pages) served without sign-in. It reads through the same kind of narrow guest route, returning only what the public may see, and is best cached at the proxy.
+
 Do not make generic CRUD public or rely on hidden fields for authorization. Same-origin frontend code is not a sandbox; untrusted third-party frontends need a separate security boundary.
 
 ## Ship the portal
