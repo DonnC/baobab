@@ -33,6 +33,9 @@ class TypedValuesIntegrationTest {
     @Test
     void everyTableHasItsListIndexAndRowsHaveTheirRecordIndex() {
         assertThat(migrations.getExistingIndexes(registry.getRequired("Task").tableName())).contains("bidx_task_recent");
+        if (migrations.trigramAvailable()) {
+            assertThat(migrations.getExistingIndexes(registry.getRequired("Task").tableName())).contains("bidx_task_search_name", "bidx_task_search_subject");
+        }
         String rowType = registry.listAll().stream().filter(d -> registry.isTableRows(d.resourceName()))
                 .map(d -> d.resourceName()).findFirst().orElseThrow();
         assertThat(migrations.getExistingIndexes(registry.getRequired(rowType).tableName()))
@@ -47,6 +50,10 @@ class TypedValuesIntegrationTest {
         assertThat((String) JsonPath.read(send(get("/api/document/Task/" + name), 200), "$.due_date")).isEqualTo("2027-01-15");
         String found = send(get("/api/document/Task").param("filters", "[[\"due_date\",\">=\",\"2027-01-01\"],[\"subject\",\"=\",\"Dated\"]]"), 200);
         assertThat(found).contains(name);
+        // A narrowed list gives the calendar date, not a midnight timestamp shifted by the server's time zone.
+        String narrowed = send(get("/api/document/Task").param("fields", "name,due_date")
+                .param("filters", "[[\"name\",\"=\",\"" + name + "\"]]"), 200);
+        assertThat((String) JsonPath.read(narrowed, "$[0].due_date")).isEqualTo("2027-01-15");
         send(post("/api/document/Task").contentType(MediaType.APPLICATION_JSON).content("{\"subject\":\"Bad\",\"due_date\":\"next week\"}"), 400);
     }
 

@@ -200,7 +200,7 @@ A code is two to six capital letters, a dash and two digits. The server does not
 
 ## Lists: filters, sort and total
 
-`limit` defaults to 20 and is capped at 1000 rows per request; page with `offset`. The `X-Total-Count` header carries the number of matching records across every page, counted with the same filters and record scopes as the page itself. Counting stops at 1,000: when more match, `X-Total-Count` reads `1000` and `X-Total-Count-More: true` is added, so keep paging while pages come back full. Send `count=false` to skip the count, for example when only the page changes. In Java, `DocumentService.count` stays exact and `countUpTo(type, filters, cap)` stops at a cap.
+`limit` defaults to 20 and is capped at 1000 rows per request; page with `offset`. The `X-Total-Count` header carries the number of matching records across every page, counted with the same filters and record scopes as the page itself. Counting stops at 1,000: when more match, `X-Total-Count` reads `1000` and `X-Total-Count-More: true` is added, so keep paging while pages come back full. Send `count=false` to skip the count, for example when only the page changes. To read every record, page until a page comes back shorter than `limit`; do not loop while `offset < X-Total-Count`, which stops at 1,000. Date fields come back as `yyyy-MM-dd`. In Java, `DocumentService.count` stays exact and `countUpTo(type, filters, cap)` stops at a cap.
 
 ```text
 GET /api/document/Project?limit=20&offset=0&status=Planning
@@ -211,7 +211,7 @@ GET /api/document/Task?filters=[["due_date","<","2026-12-31"],["priority","in",[
 | --- | --- |
 | `filters` | JSON list of `[field, operator, value]`, all of which must match |
 | any other field name | Equality filter on that field |
-| `search` | Text to find, ignoring case, in the record's name and the text fields its list shows |
+| `search` | Text to find, ignoring case, in the record's name and the text fields its list shows. On PostgreSQL the name, title and first list text columns have trigram indexes, so these searches stay fast on large tables |
 | `search_in` | The fields to search instead, comma-separated, up to 8 |
 | `count` | `false` leaves out the total. On a large table, counting takes as long as the search |
 | `order_by`, `order` | Sort by one field, `asc` (default) or `desc`; ties and the default are the most recently changed first |

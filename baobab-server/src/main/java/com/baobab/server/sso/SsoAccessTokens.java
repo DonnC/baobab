@@ -25,11 +25,19 @@ class SsoAccessTokens implements BaobabTokenAuthenticator {
     @Override
     public Optional<BaobabAuthenticatedUser> authenticate(String token, String tenantId) {
         String id;
+        org.springframework.security.oauth2.jwt.Jwt jwt;
         try {
-            id = token.chars().filter(character -> character == '.').count() == 2
-                    ? decoder.decode(token).getClaimAsString(SsoClaims.AUTHORIZATION) : null;
+            jwt = token.chars().filter(character -> character == '.').count() == 2 ? decoder.decode(token) : null;
+            id = jwt == null ? null : jwt.getClaimAsString(SsoClaims.AUTHORIZATION);
         } catch (JwtException notOurs) {
             return Optional.empty();
+        }
+        String service = jwt == null ? null : jwt.getClaimAsString(SsoClaims.SERVICE_CLIENT);
+        if (id == null && service != null) {
+            // A Server app calling as itself: its service user, as long as the app and that user may still act.
+            String subject = jwt.getSubject();
+            return apps.byClientId(service).flatMap(people::serviceUser)
+                    .filter(user -> user.id().equals(subject) && user.tenantId().equals(tenantId));
         }
         OAuth2Authorization authorization = id == null ? null : authorizations.findById(id);
         OAuth2Authorization.Token<OAuth2AccessToken> access = authorization == null ? null : authorization.getAccessToken();

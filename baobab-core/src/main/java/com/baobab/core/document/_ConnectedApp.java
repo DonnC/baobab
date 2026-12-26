@@ -20,6 +20,7 @@ public abstract class _ConnectedApp extends BaobabDocument {
     private String appType;
     private String clientId;
     private UUID role;
+    private UUID serviceUser;
     private Boolean askConsent;
 
     public String getRedirectUris() { return readDataValue("redirect_uris", String.class); }

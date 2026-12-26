@@ -43,7 +43,7 @@ public final class NotificationBuilder {
         this.event = event == null || event.isBlank() ? null : event.trim();
     }
 
-    /** Channel types, such as {@code system} (Desk), {@code email}, {@code sms}. Without any, in-app only. */
+    /** Channel types, such as {@code system} (Desk), {@code email}, {@code phone}. Without any, in-app only. */
     public NotificationBuilder channels(String... types) { channels.addAll(Arrays.asList(types)); return this; }
 
     /** One Notification Channel by name; its type is used. */

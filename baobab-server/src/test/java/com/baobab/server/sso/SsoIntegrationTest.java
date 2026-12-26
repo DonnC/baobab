@@ -222,6 +222,34 @@ class SsoIntegrationTest {
     }
 
     @Test
+    void aServerAppCallsAsItsServiceUserWithClientCredentials() throws Exception {
+        // What Desk saves in the Acts As link: the user's id.
+        String adminUser = system(() -> Baobab.service(com.baobab.core.document.BaobabDocument.class).getList("User",
+                java.util.List.of(new com.baobab.core.persistence.FilterCriterion("email", com.baobab.core.persistence.SqlFilterOperator.EQ, ADMIN)), 1, 0)
+                .getFirst().getId().toString());
+        ConnectedApp service = app(Map.of("scopes", java.util.List.of("api"), "service_user", adminUser));
+        String secret = secret(service);
+        var answer = mvc.perform(token(service, secret).param("grant_type", "client_credentials")).andReturn().getResponse();
+        assertThat(answer.getStatus()).as(answer.getContentAsString()).isEqualTo(200);
+        String tokens = answer.getContentAsString();
+        assertThat(tokens).doesNotContain("refresh_token").doesNotContain("id_token");
+        String access = JsonPath.read(tokens, "$.access_token");
+        api(access).andExpect(status().isOk());
+        mvc.perform(token(service, "wrong").param("grant_type", "client_credentials")).andExpect(status().isUnauthorized());
+
+        enable(service, false);
+        api(access).andExpect(status().isUnauthorized());
+        enable(service, true);
+        api(access).andExpect(status().isOk());
+
+        // Without a service user, or without API, an app gets no token of its own.
+        ConnectedApp person = app(Map.of("scopes", java.util.List.of("api")));
+        mvc.perform(token(person, secret(person)).param("grant_type", "client_credentials")).andExpect(status().isBadRequest());
+        ConnectedApp noApi = app(Map.of("scopes", java.util.List.of("profile"), "service_user", adminUser));
+        mvc.perform(token(noApi, secret(noApi)).param("grant_type", "client_credentials")).andExpect(status().is4xxClientError());
+    }
+
+    @Test
     void aRefreshTokenWorksOnceAndEndsWithThePersonsAccessOrTheirPassword() throws Exception {
         ConnectedApp app = trusted(Map.of());
         String secret = secret(app);

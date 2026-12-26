@@ -15,9 +15,20 @@ public class NotificationChannels {
     /** Desk's own notifications: the bell and the inbox. */
     public static final String SYSTEM = "system";
 
-    /** A channel type trimmed; null becomes blank. */
+    /** Messages to a phone number; the provider decides whether they go as SMS, WhatsApp or otherwise. */
+    public static final String PHONE = "phone";
+    /** Types that were separate before Phone covered them; still accepted from app code and old settings. */
+    private static final java.util.Set<String> FORMER_PHONE_TYPES = java.util.Set.of("sms", "whatsapp");
+
+    /** A channel type trimmed; null becomes blank, and the former {@code sms} and {@code whatsapp} become {@code phone}. */
     public static String normalize(String type) {
-        return type == null ? "" : type.trim();
+        String trimmed = type == null ? "" : type.trim();
+        return FORMER_PHONE_TYPES.contains(trimmed.toLowerCase(java.util.Locale.ROOT)) ? PHONE : trimmed;
+    }
+
+    /** The former type names, for the one-time move of stored settings. */
+    static java.util.Set<String> formerPhoneTypes() {
+        return FORMER_PHONE_TYPES;
     }
 
     private final List<BaobabNotificationChannel> channels;

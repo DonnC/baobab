@@ -197,11 +197,11 @@ class NotificationRulesIntegrationTest {
         as(get("/api/notifications/options")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.channel_types[0].type").value("system"))
                 .andExpect(jsonPath("$.channel_types[?(@.type == 'email')].providers[*].provider").value(org.hamcrest.Matchers.contains("smtp", "http")))
-                .andExpect(jsonPath("$.channel_types[?(@.type == 'sms')].label").value("SMS"))
+                .andExpect(jsonPath("$.channel_types[?(@.type == 'phone')].label").value("Phone"))
                 .andExpect(jsonPath("$.channel_types[?(@.type == 'email')].providers[?(@.provider == 'smtp')].label").value(org.hamcrest.Matchers.hasItem("SMTP")))
                 .andExpect(jsonPath("$.channel_types[?(@.type == 'email')].providers[?(@.provider == 'smtp')].settings_example")
                         .value(org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.containsString("\"host\""))))
-                .andExpect(jsonPath("$.channel_types[?(@.type == 'sms')].providers[?(@.provider == 'http')].settings_example")
+                .andExpect(jsonPath("$.channel_types[?(@.type == 'phone')].providers[?(@.provider == 'http')].settings_example")
                         .value(org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.containsString("{{ text }}"))))
                 .andExpect(jsonPath("$.document_types[?(@.name == 'Task')].label").value("Task"))
                 .andExpect(jsonPath("$.events[?(@.name == 'baobab.job.failed')].label").value("Background job failed"));

@@ -82,6 +82,7 @@ class NotificationIntegrationTest {
     @Autowired private NotificationDispatcher dispatcher;
     @Autowired private NotificationChannelService channelRecords;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private PhoneChannelUpgrade phoneUpgrade;
     @Autowired private BaobabDB db;
     @Autowired private TransactionTemplate transactions;
     @Autowired private BaobabCaches cache;
@@ -253,6 +254,17 @@ class NotificationIntegrationTest {
     }
 
     @Test
+    void storedSmsAndWhatsAppSettingsMoveToThePhoneType() {
+        String name = "Old texts " + suffix();
+        system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL, channel(name, "email", "http", "{\"url\": \"https://texts.example.org/send\"}", null)));
+        jdbc.update("UPDATE tabNotificationChannel SET channel_type = 'whatsapp', is_default = FALSE WHERE channel_name = ?", name);
+        phoneUpgrade.run();
+        assertThat(jdbc.queryForObject("SELECT channel_type FROM tabNotificationChannel WHERE channel_name = ?", String.class, name)).isEqualTo("phone");
+        phoneUpgrade.run();
+        jdbc.update("DELETE FROM tabNotificationChannel WHERE channel_name = ?", name);
+    }
+
+    @Test
     void emailGoesThroughTheDefaultSmtpChannelAndUnconfiguredChannelsFail() throws Exception {
         String suffix = suffix();
         system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL, channel("Mail-" + suffix, "email", "smtp",
@@ -269,8 +281,9 @@ class NotificationIntegrationTest {
             assertThat(delivery.address()).isEqualTo("ann@example.org");
         });
         assertThat(outcome.deliveries()).anySatisfy(delivery -> {
-            assertThat(delivery.channelType()).isEqualTo("whatsapp");
-            assertThat(delivery.status()).isEqualTo(NotificationStatus.FAILED);
+            assertThat(delivery.channelType()).isEqualTo("phone"); // "whatsapp" from app code is the Phone type now
+            // Failed when no Phone channel is set up yet; skipped when another test set one up (no number here).
+            assertThat(delivery.status()).isIn(NotificationStatus.FAILED, NotificationStatus.SKIPPED);
             assertThat(delivery.error()).isNotBlank();
         });
         assertThat(MAIL).singleElement().satisfies(mail -> {

@@ -107,8 +107,9 @@ public class SsoConfiguration {
         }
 
         @Bean
-        SsoPeople ssoPeople(BaobabSecurityService security, ObjectMapper mapper) {
-            return new SsoPeople(security, mapper);
+        SsoPeople ssoPeople(BaobabSecurityService security, ObjectMapper mapper,
+                com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument> documents) {
+            return new SsoPeople(security, mapper, documents);
         }
 
         @Bean

@@ -1,5 +1,7 @@
 package com.baobab.core.generator;
 
+import org.slf4j.LoggerFactory;
+
 import com.baobab.core.exception.BaobabPersistenceException;
 import com.baobab.core.persistence.BaobabSqlDialect;
 import lombok.extern.slf4j.Slf4j;
@@ -384,6 +386,77 @@ public class BaobabMigrationService {
             }
         } catch (Exception exception) {
             throw new BaobabPersistenceException("Failed to check " + tableName + "." + column + " for duplicate values", exception);
+        }
+    }
+
+    private volatile Boolean postgres;
+
+    /** Whether the database is PostgreSQL; asked once. */
+    public boolean isPostgres() {
+        Boolean known = postgres;
+        if (known == null) {
+            known = "postgresql".equalsIgnoreCase(databaseShortName());
+            postgres = known;
+        }
+        return known;
+    }
+
+    private volatile Boolean trigram;
+
+    /**
+     * Whether PostgreSQL's {@code pg_trgm} extension is there for "contains" search indexes. Baobab adds it once when
+     * the database account may (it is a trusted extension from PostgreSQL 13); otherwise searches work without it.
+     */
+    public boolean trigramAvailable() {
+        Boolean known = trigram;
+        if (known != null) return known;
+        known = false;
+        if (isPostgres()) {
+            try (Connection connection = dataSource.getConnection(); var statement = connection.createStatement()) {
+                connection.setAutoCommit(true);
+                try {
+                    statement.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm");
+                } catch (java.sql.SQLException refused) {
+                    LoggerFactory.getLogger(BaobabMigrationService.class).info(
+                            "pg_trgm cannot be added by this database account; text searches run without their indexes");
+                }
+                try (ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM pg_extension WHERE extname = 'pg_trgm'")) {
+                    known = rows.next() && rows.getInt(1) > 0;
+                }
+            } catch (Exception exception) {
+                known = false;
+            }
+        }
+        trigram = known;
+        return known;
+    }
+
+    /**
+     * Drops this table's Baobab indexes that a cancelled {@code CREATE INDEX CONCURRENTLY} left invalid: PostgreSQL
+     * keeps maintaining them on every write but never reads them, and they would otherwise count as present. The next
+     * schema sync builds them again. Only {@code bidx_} and {@code fidx_}/{@code fuq_} indexes are touched.
+     */
+    public void dropInvalidIndexes(String tableName) {
+        if (!isPostgres()) return;
+        try (Connection connection = dataSource.getConnection()) {
+            List<String> invalid = new java.util.ArrayList<>();
+            try (var statement = connection.prepareStatement("SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid"
+                    + " JOIN pg_class t ON t.oid = i.indrelid WHERE NOT i.indisvalid AND t.relname = ?"
+                    + " AND (c.relname LIKE 'bidx\\_%' OR c.relname LIKE 'fidx\\_%' OR c.relname LIKE 'fuq\\_%')")) {
+                statement.setString(1, tableName);
+                try (ResultSet rows = statement.executeQuery()) {
+                    while (rows.next()) invalid.add(rows.getString(1));
+                }
+            }
+            connection.setAutoCommit(true);
+            for (String index : invalid) {
+                try (var statement = connection.createStatement()) {
+                    statement.execute("DROP INDEX CONCURRENTLY IF EXISTS \"" + index.replace("\"", "") + "\"");
+                }
+                LoggerFactory.getLogger(BaobabMigrationService.class).warn("Dropped the unfinished index {} on {}; it is built again now", index, tableName);
+            }
+        } catch (Exception exception) {
+            throw new BaobabPersistenceException("Failed to check " + tableName + " for unfinished indexes", exception);
         }
     }
 
