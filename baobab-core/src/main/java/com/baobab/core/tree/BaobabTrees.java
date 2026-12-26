@@ -176,24 +176,6 @@ public class BaobabTrees {
             return node.path().startsWith(above.below());
         }
 
-        /**
-         * Moves {@code name} under {@code newParent}, or to the top when it is null: an ordinary save of the parent
-         * field, as the current user, so permissions, hooks, version history and workflows apply.
-         */
-        public BaobabDocument move(String name, String newParent) {
-            BaobabDocument record = documents.getDocument(definition.resourceName(), name)
-                    .orElseThrow(() -> new BaobabNotFoundException(definition.resourceLabel(), name));
-            if (!security.hasDocumentPermission(definition.resourceName(), BaobabRecordAccess.WRITE)
-                    || !access.conditions(definition.resourceName(), BaobabRecordAccess.WRITE).isEmpty()
-                    && list(List.of(new FilterCriterion(BaobabConstants.FIELD_ID, SqlFilterOperator.EQ, record.getId())), 1, 0).isEmpty()) {
-                throw new BaobabPermissionDeniedException("Not permitted to change " + definition.resourceName());
-            }
-            Object parentId = newParent == null ? null : require(newParent).id().toString();
-            Map<String, Object> change = new java.util.HashMap<>();
-            change.put(settings.parentField(), parentId);
-            return documents.save(documents.applyInput(definition.resourceName(), record, change));
-        }
-
         private TreePaths.Node require(String nameOrId) {
             String tenant = definition.tenantScoped() ? TenantContext.requireTenantId() : null;
             TreePaths.Node node = paths.locate(definition, tenant, nameOrId)

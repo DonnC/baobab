@@ -152,7 +152,6 @@ categories.childCounts(ids);                   // id -> count, up to 101
 categories.paths(names);                       // name -> readable records above it, in a few reads
 categories.rebuild();                          // place every record again, in the background
 categories.isUnder("Card operations", "Operations");
-categories.move("Card operations", "Technology"); // a save of the parent field, as the current user
 ```
 
 Every method works as the current user: the same permissions, record scopes and shares as a list. Pages hold at most
@@ -170,7 +169,8 @@ A tree type's list has a **List | Tree** switch, remembered for each person. The
 - opens one branch at a time, 50 records a page, with **Load more**;
 - shows folders for groups and records with records under them, the code and tag after the title, and the chosen
   values on the right (hidden on narrow screens);
-- has **Add under**, **Move** and **Delete** on each row, for people allowed to do them;
+- has **Add under** and **Delete** on each row, for people allowed to do them; to move a record, open it and change
+  its parent;
 - applies the list's filters to every branch;
 - has **Expand all**, which stops at 3 levels or 500 rows and says so;
 - works from the keyboard: Up and Down move, Right opens, Left closes or goes to the parent, Enter opens the record.

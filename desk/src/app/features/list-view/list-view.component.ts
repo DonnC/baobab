@@ -193,10 +193,6 @@ export class ListViewComponent {
     return this.treeChoice()[current.documentType] ?? localStorage.getItem(TREE_CHOICE_KEY + current.documentType) !== 'list';
   });
   protected readonly treeFilters = computed(() => toServerFilters(this.filters()), { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
-  protected readonly canWriteCurrentDocument = computed(() => {
-    const current = this.vm();
-    return current ? resolveDocumentPermission(this.status(), current.documentType).write && !current.schema.read_only : false;
-  });
   protected readonly canDeleteCurrentDocument = computed(() => {
     const current = this.vm();
     return current ? resolveDocumentPermission(this.status(), current.documentType).delete && !current.schema.read_only : false;

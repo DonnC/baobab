@@ -100,9 +100,6 @@ const ROOT = '';
                 @if (canCreate() && (row.group || !groupField())) {
                   <button type="button" tabindex="-1" class="bb-btn-icon" [title]="'Add under ' + row.title" [attr.aria-label]="'Add under ' + row.title" (click)="addChild(row)"><bb-icon name="plus" [size]="14" /></button>
                 }
-                @if (canWrite()) {
-                  <button type="button" tabindex="-1" class="bb-btn-icon" [title]="'Move ' + row.title" [attr.aria-label]="'Move ' + row.title" (click)="startMove(row)"><bb-icon name="move" [size]="14" /></button>
-                }
                 @if (canDelete()) {
                   <button type="button" tabindex="-1" class="bb-btn-icon" [title]="'Delete ' + row.title" [attr.aria-label]="'Delete ' + row.title" (click)="remove(row)"><bb-icon name="trash" [size]="14" /></button>
                 }
@@ -129,19 +126,6 @@ const ROOT = '';
       </div>
     </div>
 
-    @if (moving(); as row) {
-      <bb-dialog [title]="'Move ' + row.title" size="sm" (closed)="moving.set(null)">
-        <label class="block text-xs font-medium text-foreground" for="tree-move-search">Put it under</label>
-        <input id="tree-move-search" class="bb-input mt-1" placeholder="Search" [value]="moveQuery()" (input)="searchDestinations($any($event.target).value)">
-        <ul class="mt-2 max-h-64 space-y-0.5 overflow-y-auto" role="listbox" aria-label="Destinations">
-          <li><button type="button" class="w-full rounded px-2 py-1.5 text-left text-xs hover:bg-accent" (click)="move(row, null)">The top level</button></li>
-          @for (choice of destinations(); track choice.id) {
-            <li><button type="button" class="w-full rounded px-2 py-1.5 text-left text-xs hover:bg-accent" (click)="move(row, choice)">{{ choice.title }}</button></li>
-          }
-        </ul>
-        @if (moveError()) { <p class="mt-2 text-xs text-destructive" role="alert">{{ moveError() }}</p> }
-      </bb-dialog>
-    }
   `
 })
 export class TreeViewComponent {
@@ -157,7 +141,6 @@ export class TreeViewComponent {
   readonly filters = input<Array<[string, string, string | string[]]>>([]);
   readonly documentRoute = input.required<string>();
   readonly canCreate = input(false);
-  readonly canWrite = input(false);
   readonly canDelete = input(false);
   readonly changed = output<void>();
 
@@ -168,11 +151,6 @@ export class TreeViewComponent {
   protected readonly focused = signal<string | null>(null);
   protected readonly notice = signal('');
   protected readonly expanding = signal(false);
-  protected readonly moving = signal<TreeRow | null>(null);
-  protected readonly moveQuery = signal('');
-  protected readonly destinations = signal<TreeRow[]>([]);
-  protected readonly moveError = signal('');
-
   private readonly tree = computed(() => this.schema().tree!);
   protected readonly groupField = computed(() => this.tree().group_field ?? null);
   protected readonly valueFields = computed(() => (this.tree().value_fields ?? [])
@@ -277,45 +255,6 @@ export class TreeViewComponent {
   protected addChild(row: TreeRow | null): void {
     if (row) this.drafts.setCopyDraft(this.documentType(), { [this.tree().parent_field]: row.id });
     void this.router.navigate(['/', DESK_ROUTE, this.documentRoute(), this.documentType(), 'new']);
-  }
-
-  protected startMove(row: TreeRow): void {
-    this.moveError.set('');
-    this.moveQuery.set('');
-    this.destinations.set([]);
-    this.moving.set(row);
-    void this.searchDestinations('');
-  }
-
-  /** Groups (or any record, when the tree has no group field) matching the search, the moved record left out. */
-  protected async searchDestinations(text: string): Promise<void> {
-    this.moveQuery.set(text);
-    const moving = this.moving();
-    if (!moving) return;
-    const filters: Array<[string, string, string | string[]]> = [];
-    if (this.groupField()) filters.push([this.groupField()!, '=', '1']);
-    if (text.trim()) filters.push([this.titleField(), 'like', text.trim()]);
-    try {
-      const result = await firstValueFrom(this.http.getListResult(this.documentType(), {
-        limit: 20, offset: 0, filters, count: false, fields: this.fields(), orderBy: this.titleField(), order: 'asc'
-      }));
-      this.destinations.set(result.rows.map(row => this.toRow(row)).filter(row => row.id !== moving.id));
-    } catch {
-      this.destinations.set([]);
-    }
-  }
-
-  protected async move(row: TreeRow, to: TreeRow | null): Promise<void> {
-    this.moveError.set('');
-    try {
-      await firstValueFrom(this.http.updateDocument(this.documentType(), row.name, { [this.tree().parent_field]: to?.id ?? null }));
-      this.moving.set(null);
-      if (to) this.expanded.update(open => new Set(open).add(to.id));
-      await this.reload();
-      this.changed.emit();
-    } catch (error) {
-      this.moveError.set((error as { error?: { detail?: string } })?.error?.detail ?? 'It could not be moved.');
-    }
   }
 
   protected async remove(row: TreeRow): Promise<void> {

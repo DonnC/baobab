@@ -186,7 +186,7 @@
 
   @if (treeMode()) {
   <app-tree-view [documentType]="viewModel.documentType" [schema]="viewModel.schema" [filters]="treeFilters()"
-    [documentRoute]="documentRoute" [canCreate]="canCreateCurrentDocument()" [canWrite]="canWriteCurrentDocument()"
+    [documentRoute]="documentRoute" [canCreate]="canCreateCurrentDocument()"
     [canDelete]="canDeleteCurrentDocument()" (changed)="refresh()"></app-tree-view>
   } @else if (isFileView()) {
   <app-file-browser [rows]="viewModel.rows" [documentType]="viewModel.documentType" (changed)="refresh()"></app-file-browser>

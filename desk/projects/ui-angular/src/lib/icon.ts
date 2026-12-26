@@ -37,7 +37,6 @@ export type IconName =
   | 'file-text'
   | 'folder'
   | 'list-tree'
-  | 'move'
   | 'folder-open'
   | 'folder-plus'
   | 'grid-3x3'
@@ -130,7 +129,6 @@ const ICON_PATHS: Record<IconName, string[]> = {
   layers: ['m12 3 9 4.5-9 4.5L3 7.5 12 3Z', 'm3 12 9 4.5 9-4.5', 'm3 16.5 9 4.5 9-4.5'],
   'layout-grid': ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M3 14h7v7H3z', 'M14 14h7v7h-7z'],
   'list-tree': ['M21 12h-8', 'M21 6H8', 'M21 18h-8', 'M3 6v4c0 1.1.9 2 2 2h3', 'M3 10v6c0 1.1.9 2 2 2h3'],
-  move: ['M5 9l-3 3 3 3', 'M9 5l3-3 3 3', 'M15 19l-3 3-3-3', 'M19 9l3 3-3 3', 'M2 12h20', 'M12 2v20'],
   list: ['M8 6h13', 'M8 12h13', 'M8 18h13', 'M3 6h.01', 'M3 12h.01', 'M3 18h.01'],
   lock: ['M6 10h12v10H6z', 'M8 10V7a4 4 0 0 1 8 0v3'],
   'more-horizontal': ['M12 12h.01', 'M19 12h.01', 'M5 12h.01'],
