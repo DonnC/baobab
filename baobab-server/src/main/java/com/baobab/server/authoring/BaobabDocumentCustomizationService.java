@@ -221,9 +221,10 @@ public class BaobabDocumentCustomizationService {
     private void requireNoTableInTableRows(String documentType, ObjectNode field) {
         if (!com.baobab.core.schema.BaobabExtractedSchemaMapper.isTableType(field.path("fieldtype").asString(""))) return;
         String label = field.path("label").asString(field.path("fieldname").asString(""));
-        String named = field.path("options").asString("").trim();
+        String raw = field.path("options").asString("");
+        String named = raw.trim();
         // A table names its row type exactly; any other spelling would leave a field every save then fails on.
-        if (!named.isEmpty() && resourceRegistry.find(named).isEmpty()) {
+        if (!named.isEmpty() && (resourceRegistry.find(named).isEmpty() || !named.equals(raw))) {
             throw new BaobabValidationException("The table " + label + " names " + named + " for its rows, which is not a document type here.");
         }
         if (resourceRegistry.isTableRows(documentType)) {
