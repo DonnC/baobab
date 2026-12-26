@@ -12,6 +12,12 @@ public class InMemoryBResourceRegistry implements BResourceRegistry {
 
     @Override
     public void register(BResourceDefinition definition) {
+        otherOwner(definition.resourceName(), definition.module()).ifPresent(owner -> {
+            throw new com.baobab.core.exception.BaobabConfigurationException("Document type " + definition.resourceName()
+                    + " is defined by the app " + owner + " and again by " + definition.module()
+                    + ". Each document type name belongs to one app: rename one of them, or extend " + owner
+                    + "'s type with custom fields and hooks.");
+        });
         definitions.put(definition.resourceName(), applyRules(definition));
         tableRows = null;
     }

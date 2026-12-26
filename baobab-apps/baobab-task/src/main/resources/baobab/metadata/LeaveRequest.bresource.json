@@ -1,0 +1,49 @@
+{
+  "resource_name" : "LeaveRequest",
+  "resource_label" : "Leave Request",
+  "module" : "task",
+  "table_name" : "tabLeaveRequest",
+  "tenant_scoped" : true,
+  "track_changes" : false,
+  "user_cannot_create" : false,
+  "virtual_document" : false,
+  "single" : false,
+  "track_views" : false,
+  "fields" : [ {
+    "field_id" : "id_1_aoawp",
+    "fieldname" : "employee",
+    "label" : "Employee",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "unique" : false,
+    "no_copy" : false
+  }, {
+    "field_id" : "id_2_4rm83",
+    "fieldname" : "days",
+    "label" : "Days",
+    "fieldtype" : "int",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "unique" : false,
+    "no_copy" : false
+  }, {
+    "field_id" : "id_3_r5alj",
+    "fieldname" : "start_date",
+    "label" : "Start Date",
+    "fieldtype" : "date",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "unique" : false,
+    "no_copy" : false
+  } ],
+  "core_document" : false,
+  "authoring_editable" : true,
+  "read_only" : false
+}

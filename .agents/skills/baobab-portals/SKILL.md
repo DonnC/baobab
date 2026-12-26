@@ -139,6 +139,8 @@ SecurityFilterChain guestEnquiries(HttpSecurity http) throws Exception {
 
 The request runs as `anonymous`, with no permissions, in the tenant named by `X-Baobab-Tenant` or `default`. Everything else stays protected.
 
+Recipe (full example in docs `/build/portals#guest-submissions`): a record type of its own (`Enquiry`), a request record with `@Valid` and a `@Size` on every field, `Baobab.asSystem(() -> Baobab.create(...))` with fixed status and owner values, 202 with nothing from the database, a per-address limit at the proxy (Baobab caps bodies without credentials at 64 KB but does not count guest requests), and a `@BaobabAppTest` that posts as nobody. Public read-only sites use the same kind of narrow route and proxy caching.
+
 - **Set the tenant on the server.** A guest controls that header. Pass a fixed tenant to `TenantContext.callAs(TenantContext.system(tenant), ...)`.
 - Validate every field and accept only named fields, never a whole document.
 - Add abuse controls: rate limits, size limits, a challenge.

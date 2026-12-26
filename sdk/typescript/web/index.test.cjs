@@ -185,8 +185,34 @@ test('workflow helpers call the workflow API as the signed-in user', async () =>
   await api.workflowPreview('Loan', { amount: 10 });
   assert.deepEqual(seen, [
     ['/api/workflow/Loan/T-2', 'GET', null, null],
-    ['/api/workflow/Loan/L%201/actions', 'POST', '{"action":"Approve","reason":null,"expected_step":"s1","to":null}', 'k1'],
+    ['/api/workflow/Loan/L%201/actions', 'POST', '{"action":"Approve","reason":null,"expected_step":"s1","to":null,"group":null}', 'k1'],
     ['/api/workflow/pending?overdue=true&limit=5', 'GET', null, null],
     ['/api/workflow/Loan/preview', 'POST', '{"amount":10}', null],
   ]);
+});
+
+test('a sign-in that needs a code says so, and the code is sent back as a factor', async () => {
+  const api = new BaobabApi('default');
+  const user = { id: '1', username: 'ann', tenantId: 'default', roles: [], metadata: {} };
+  global.fetch = async (url, options) => {
+    const body = JSON.parse(options.body);
+    if (!body.factors) {
+      return new Response(JSON.stringify({ reason: 'NEXT_STEP', challenge: 'otp', details: { label: 'Code' } }), { status: 401 });
+    }
+    assert.deepEqual(body.factors, { otp: '123456' });
+    return new Response(JSON.stringify({ accessToken: 't', expiresAt: new Date(Date.now() + 60000).toISOString(), user }));
+  };
+  const refused = await api.login('ann', 'pw').catch(error => error);
+  assert.ok(refused instanceof BaobabApiError);
+  assert.deepEqual(refused.nextStep, { challenge: 'otp', details: { label: 'Code' } });
+  assert.deepEqual(await api.login('ann', 'pw', { [refused.nextStep.challenge]: '123456' }), user);
+});
+
+test('forgotten passwords: ask for a link, then reset with its token', async () => {
+  const api = new BaobabApi('default');
+  const calls = [];
+  global.fetch = async (url, options) => { calls.push([url, JSON.parse(options.body)]); return new Response(null, { status: url.endsWith('forgot') ? 202 : 204 }); };
+  await api.forgotPassword('ann@example.org');
+  await api.resetPassword('tok', 'New-password-1!');
+  assert.deepEqual(calls, [['/api/auth/password/forgot', { email: 'ann@example.org' }], ['/api/auth/password/reset', { token: 'tok', password: 'New-password-1!' }]]);
 });

@@ -48,7 +48,7 @@ Field properties: `id`, `fieldname`, `fieldtype`, `label`, `default`, `mandatory
 - `fetch_from`: `link_field.field`, fills the field when the link changes. See `baobab-documents`.
 - `depends_on`: visible when the expression is truthy; `mandatory_depends_on` likewise for required.
 
-Field types: Data, Select, MultiSelect, Url, Link, Check, Int, Text, Html, Date, Float, Password, Button, Text Editor, Code, Table, JSONTable, ChildTable, Datetime, Time, Signature, Attach. Select and MultiSelect options are `value` or `value | Label` lines. Code takes a language in `options` (`json`, `html`, `javascript`, `python`, `sql`, ...). Give fields a `placeholder` showing an example value rather than a description; `frm.set_df_property(field, 'placeholder', ...)` changes it at runtime. Which get a column is in `baobab-documents`.
+Field types: Data, Select, MultiSelect, Url, Link, Check, Int, Text, Html, Date, Float, Password, Button, Text Editor, Code, Table, JSONTable, ChildTable, Datetime, Time, Signature, Attach. Select and MultiSelect options are `value` or `value | Label` lines. Code takes a language in `options` (`json`, `html`, `javascript`, `python`, `sql`, ...). Float fields take `precision`, the decimal places kept (0 to 9, default 2; **Decimals** in the builder), for rates and measurements; changing it converts the column and keeps its values, rounded when places are removed. Give fields a `placeholder` showing an example value rather than a description; `frm.set_df_property(field, 'placeholder', ...)` changes it at runtime. Which get a column is in `baobab-documents`.
 
 Prefer the Desk form builder, which keeps layout, metadata and code aligned. In a clone, `GET` and `PUT /api/core/document/{document}/authoring` do the same with no browser.
 

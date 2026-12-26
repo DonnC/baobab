@@ -56,7 +56,8 @@
       {"title": "App Home", "href": "/build/app-home"},
       {"title": "Sign in with Baobab", "href": "/build/single-sign-on"},
       {"title": "APIs and integrations", "href": "/build/integrations"},
-      {"title": "External systems and data", "href": "/build/external-data"}
+      {"title": "External systems and data", "href": "/build/external-data"},
+      {"title": "Test your app", "href": "/build/testing"}
     ]},
     {"group": "Deployment and operations", "tab": "operate", "pages": [
       {"title": "Operate Baobab", "href": "/operate"},

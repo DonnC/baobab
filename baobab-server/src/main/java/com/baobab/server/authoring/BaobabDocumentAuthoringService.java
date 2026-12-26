@@ -2,6 +2,7 @@ package com.baobab.server.authoring;
 
 import com.baobab.core.generator.BaobabGeneratorService;
 import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.exception.BaobabPersistenceException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.metadata.BFieldDefinition;
@@ -96,6 +97,10 @@ public class BaobabDocumentAuthoringService {
             throw new BaobabValidationException("A child table cannot be a single document.");
         }
         requireNoTableInTableRows(documentType, definition);
+        resourceRegistry.otherOwner(documentType, definition.module()).ifPresent(owner -> {
+            throw new BaobabValidationException(documentType + " already belongs to the app " + owner
+                    + ". Choose another name, or add fields to it with Customize.");
+        });
         if (!definition.coreDocument() && (definition.module() == null || definition.module().isBlank())) {
             throw new BaobabValidationException("Choose the app " + documentType + " belongs to.");
         }
@@ -109,17 +114,56 @@ public class BaobabDocumentAuthoringService {
         if (single && resourceRegistry.find(documentType).filter(existing -> !existing.single()).isPresent()) {
             baobabDB.adoptSingleRecord(definition);   // refuses before anything changes when there are several records
         }
-        // The app's own files and classes describe only its own fields; other apps' custom fields join at runtime.
-        persistBlueprintIfPossible(definition, record);
-        BResourceDefinition effective = effectiveDefinition(record);
-        resourceRegistry.register(effective);
-        syncRuntimeSchema(effective);
-        if (single) {
-            baobabDB.adoptSingleRecord(effective);
+        // Files, registry and database cannot share one transaction, so a save runs in two stages. Until the table is
+        // changed, a failure puts the previous files and definition back. Once it is changed, the record is stored
+        // first, so what is stored always matches the table, and a later failure says that saving again finishes it.
+        java.util.Optional<BResourceDefinition> previous = resourceRegistry.find(documentType);
+        java.util.Optional<BaobabDocumentAuthoringRecord> previousRecord = store.find(documentType);
+        BResourceDefinition effective;
+        try {
+            // The app's own files and classes describe only its own fields; other apps' custom fields join at runtime.
+            persistBlueprintIfPossible(definition, record);
+            effective = effectiveDefinition(record);
+            resourceRegistry.register(effective);
+            syncRuntimeSchema(effective);
+        } catch (RuntimeException failure) {
+            undo(documentType, definition, previous, previousRecord);
+            throw failure instanceof BaobabValidationException ? failure : new BaobabPersistenceException("Saving " + documentType
+                    + " failed before its table changed, and its previous definition was put back: " + failure.getMessage(), failure);
         }
-        scaffoldAppSources(definition);
-        securityBootstrapper.ensureDeveloperPermissions(effective);
-        return store.save(record);
+        BaobabDocumentAuthoringRecord saved = store.save(record);
+        try {
+            if (single) {
+                baobabDB.adoptSingleRecord(effective);
+            }
+            scaffoldAppSources(definition);
+            securityBootstrapper.ensureDeveloperPermissions(effective);
+        } catch (BaobabValidationException refused) {
+            throw refused;
+        } catch (RuntimeException failure) {
+            throw new BaobabPersistenceException(documentType + " was saved and its table updated, but finishing failed: "
+                    + failure.getMessage() + ". Save it again to finish.", failure);
+        }
+        return saved;
+    }
+
+    /** Puts back the definition and app files a failed save replaced, or removes those of a new document type. */
+    private void undo(String documentType, BResourceDefinition attempted, java.util.Optional<BResourceDefinition> previous,
+                      java.util.Optional<BaobabDocumentAuthoringRecord> previousRecord) {
+        try {
+            if (previous.isPresent()) {
+                resourceRegistry.register(previous.get());
+            } else {
+                resourceRegistry.unregister(documentType);
+            }
+            if (previousRecord.isPresent()) {
+                blueprintWriter.writeBlueprint(extractedSchemaMapper.map(previousRecord.get().extractedSchema()), previousRecord.get());
+            } else if (previous.isEmpty()) {
+                blueprintWriter.deleteBlueprint(attempted);
+            }
+        } catch (RuntimeException alsoFailed) {
+            log.warn("Could not fully put back {} after a failed save: {}", documentType, alsoFailed.getMessage());
+        }
     }
 
     public BaobabDocumentAuthoringRecord seedBundled(String documentType, BaobabDocumentAuthoringRequest request) {

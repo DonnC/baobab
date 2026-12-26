@@ -120,20 +120,66 @@ final class Builds {
     }
 
     /**
-     * Apps compile against the framework, so a framework change rebuilds them too, and an app packages its portals,
-     * so a portal change rebuilds its app. Framework first, then each app's portals before the app, Desk last.
+     * Apps compile against the framework, so a framework change rebuilds them too; an app packages its portals, so a
+     * portal change rebuilds its app; and an app compiles against the apps it depends on (its manifest's
+     * {@code dependencies}), so a change to one rebuilds its dependents, which would otherwise keep binaries built
+     * against the old API. Framework first, then apps after the apps they need, each after its portals; Desk last.
      */
     List<String> withApps(List<String> changed) {
         List<String> ordered = new ArrayList<>();
         boolean framework = changed.contains(FRAMEWORK);
         if (framework) ordered.add(FRAMEWORK);
-        for (String part : parts(false).keySet()) {
-            if (part.startsWith("portal:") && changed.contains(part)) ordered.add(part);
+        List<String> parts = new ArrayList<>(parts(false).keySet());
+        java.util.Set<String> rebuilt = new java.util.LinkedHashSet<>();
+        for (String part : parts) {
             if (part.startsWith("app:") && (framework || changed.contains(part)
-                    || changed.stream().anyMatch(other -> other.startsWith("portal:" + part.substring(4) + "/")))) ordered.add(part);
+                    || changed.stream().anyMatch(other -> other.startsWith("portal:" + part.substring(4) + "/")))) rebuilt.add(part);
+        }
+        Map<String, List<String>> needs = appNeeds(parts);
+        for (boolean grew = true; grew; ) {
+            grew = false;
+            for (var entry : needs.entrySet()) {
+                if (!rebuilt.contains(entry.getKey()) && entry.getValue().stream().anyMatch(rebuilt::contains)) {
+                    rebuilt.add(entry.getKey());
+                    grew = true;
+                }
+            }
+        }
+        java.util.Set<String> done = new java.util.HashSet<>();
+        List<String> waiting = parts.stream().filter(rebuilt::contains).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        while (!waiting.isEmpty()) {
+            // The first app, in install order, whose rebuilt dependencies are already built; a cycle takes the first.
+            String next = waiting.stream().filter(app -> needs.getOrDefault(app, List.of()).stream()
+                    .noneMatch(need -> rebuilt.contains(need) && !done.contains(need))).findFirst().orElse(waiting.get(0));
+            parts.stream().filter(part -> part.startsWith("portal:" + next.substring(4) + "/") && changed.contains(part)).forEach(ordered::add);
+            ordered.add(next);
+            done.add(next);
+            waiting.remove(next);
         }
         if (changed.contains(DESK)) ordered.add(DESK);
         return ordered;
+    }
+
+    /** For each app part, the app parts it depends on, from the manifests' dependencies. */
+    private Map<String, List<String>> appNeeds(List<String> parts) {
+        Map<String, String> partOfApp = new java.util.HashMap<>();
+        Map<String, List<String>> declared = new LinkedHashMap<>();
+        for (String part : parts) {
+            if (!part.startsWith("app:")) continue;
+            Path module = workspace.apps().resolve(part.substring(4));
+            if (!Files.isRegularFile(Apps.manifestPath(module))) continue;
+            try {
+                var manifest = Apps.read(module);
+                partOfApp.put(manifest.appId(), part);
+                declared.put(part, manifest.dependencies() == null ? List.of() : manifest.dependencies());
+            } catch (RuntimeException unreadable) {
+                // An unreadable manifest is reported when the app is built; it adds no dependency here.
+            }
+        }
+        Map<String, List<String>> needs = new LinkedHashMap<>();
+        declared.forEach((part, dependencies) -> needs.put(part, dependencies.stream()
+                .map(com.baobab.core.module.BaobabAppDependencies::appName).map(partOfApp::get).filter(java.util.Objects::nonNull).toList()));
+        return needs;
     }
 
     private boolean output(String part) {

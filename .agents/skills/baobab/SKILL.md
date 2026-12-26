@@ -124,9 +124,9 @@ State these honestly rather than promising them:
 
 - List API filters and sort cover a document's own fields only, one sort field at a time; no paths into child tables or linked documents.
 - Async hooks are not durable and there is no built-in outbox.
-- Saving a document definition updates files, schema and registry in separate steps, not one transaction.
+- Saving a document definition updates files, schema and registry in separate steps; a failure before the table changes puts the previous definition back, and a later one is finished by saving again.
 - The document cache is local to each server; another server can show a record up to five minutes old.
-- No built-in one-time codes, SSO or forgotten-password flow, only extension points. Desk has no password-change screens yet; use the password endpoints.
+- No built-in one-time codes (extension point only) and no email verification for self-registered customers. Single sign-on, Desk password screens and a forgotten-password email for local accounts ship.
 - Field policies do not cover `Version` history, list filters on the protected field, or raw SQL.
 - Realtime uses an in-process broker, so it does not span servers.
 - Built on Spring Boot 4.2, Spring Framework 7.1 and Jackson 3 (`tools.jackson`). The server and apps use Java 25; external bots on the RPA SDK can use 17 or newer.

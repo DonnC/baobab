@@ -70,7 +70,8 @@ import java.util.stream.Stream;
 public class BaobabSecurityConfiguration {
 
     private static final Set<String> SIGN_IN_PATHS = Set.of("/api/auth/login", "/api/auth/register",
-            "/api/auth/verification/start", "/api/auth/verification/complete");
+            "/api/auth/verification/start", "/api/auth/verification/complete",
+            "/api/auth/password/forgot", "/api/auth/password/reset");
     private static final RequestMatcher SIGN_IN_REQUESTS =
             request -> SIGN_IN_PATHS.contains(BaobabRequestContextFilter.path(request));
     private static final RequestMatcher H2_CONSOLE = PathPatternRequestMatcher.pathPattern("/h2-console/**");

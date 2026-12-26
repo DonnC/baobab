@@ -125,8 +125,12 @@ Service-to-service: a **Server** Connected App with **Acts As** (a User) and `ap
 | --- | --- | --- |
 | `POST /api/auth/password` | The user | `{"current_password", "new_password"}` |
 | `PUT /api/auth/users/{email}/password` | Anyone who may edit `User` | `{"password"}` |
+| `POST /api/auth/password/forgot` | Anyone; always 202 | `{"email"}` |
+| `POST /api/auth/password/reset` | Holder of a reset link | `{"token", "password"}` |
 
 Local passwords: at least `baobab.security.password.min-length` characters (default 12, minimum 8), at most 72 bytes, not containing the user name. A new password ends the user's other sessions.
+
+Forgotten passwords (`PasswordResets`): only for accounts with a Baobab password and no directory link. The mandatory `baobab.user.password_reset` email carries a 30-minute link to Desk's `/desk-ui/reset-password`; only token hashes are stored, links use `BAOBAB_PUBLIC_URL` (or a `localhost` server), and a reset ends all sessions and other links. Both endpoints count towards the sign-in limits. The link is in the Notification record's data, readable by whoever may read Notification. `@baobab/web` has `forgotPassword(email)` and `resetPassword(token, password)`; `login(user, password, factors)` and `error.nextStep` handle a second sign-in step.
 
 ## Machine clients
 

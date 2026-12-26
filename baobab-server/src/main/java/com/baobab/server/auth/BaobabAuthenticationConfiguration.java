@@ -50,7 +50,7 @@ public class BaobabAuthenticationConfiguration {
             UserDetailsService service = users.getIfAvailable();
             if (service == null) {
                 // Explicit local/test convenience only. Custom providers and Spring stores always take precedence.
-                boolean demo = environment.acceptsProfiles(org.springframework.core.env.Profiles.of("local", "test", "load-test"))
+                boolean demo = environment.acceptsProfiles(org.springframework.core.env.Profiles.of("local", "test", "load-test", "baobab-test"))
                         && environment.getProperty("baobab.security.seed-demo-users", Boolean.class, false);
                 var local = localCredentials.getIfAvailable();
                 if (local != null) {

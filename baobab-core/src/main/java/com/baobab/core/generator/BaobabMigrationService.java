@@ -330,6 +330,28 @@ public class BaobabMigrationService {
         }
     }
 
+    /** The decimal places of each numeric column of a table, keyed by lower-case column name. */
+    public Map<String, Integer> getExistingDecimalScales(String tableName) {
+        try (Connection connection = dataSource.getConnection()) {
+            DatabaseMetaData metaData = connection.getMetaData();
+            Map<String, Integer> scales = new java.util.LinkedHashMap<>();
+            for (String candidate : List.of(tableName, tableName.toUpperCase(Locale.ROOT))) {
+                try (ResultSet resultSet = metaData.getColumns(null, null, candidate, null)) {
+                    while (resultSet.next()) {
+                        String type = resultSet.getString("TYPE_NAME").toLowerCase(Locale.ROOT);
+                        if (type.startsWith("numeric") || type.startsWith("decimal")) {
+                            scales.put(resultSet.getString("COLUMN_NAME").toLowerCase(Locale.ROOT), resultSet.getInt("DECIMAL_DIGITS"));
+                        }
+                    }
+                }
+                if (!scales.isEmpty()) break;
+            }
+            return Map.copyOf(scales);
+        } catch (Exception exception) {
+            throw new BaobabPersistenceException("Failed to inspect column types for " + tableName, exception);
+        }
+    }
+
     /** The family of an SQL type, as PostgreSQL or H2 names it, or as Baobab writes it in a changelog. */
     public static String typeFamily(String typeName) {
         String type = typeName == null ? "" : typeName.trim().toLowerCase(Locale.ROOT);

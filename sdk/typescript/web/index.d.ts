@@ -11,6 +11,8 @@ export interface BaobabUser {
 export class BaobabApiError extends Error {
   readonly status: number;
   readonly details: unknown;
+  /** Set when signing in needs one more step; send `factors: { [challenge]: answer }` to `login` again. */
+  readonly nextStep: { challenge: string; details: Record<string, unknown> } | null;
   constructor(status: number, details: unknown);
 }
 export class BaobabApi {
@@ -24,7 +26,9 @@ export class BaobabApi {
   /** With `session: 'cookie'`: the user of the session the browser still has, in any workspace, otherwise null. */
   resume(): Promise<BaobabUser | null>;
   get user(): BaobabUser | null;
-  login(username: string, password: string): Promise<BaobabUser>;
+  login(username: string, password: string, factors?: Record<string, string>): Promise<BaobabUser>;
+  forgotPassword(email: string): Promise<void>;
+  resetPassword(token: string, password: string): Promise<void>;
   /** Leaves for Baobab's sign-in page; `finishSignIn` completes it when the browser comes back. */
   signInWithBaobab(options: { clientId: string; scope?: string; redirectUri?: string }): Promise<void>;
   /** The user when the portal was opened by a finished sign-in, otherwise null. */

@@ -410,6 +410,9 @@ class RecordSharingIntegrationTest {
         // Signing in accepts only a small body.
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("{\"username\": \"" + "x".repeat(70_000) + "\"}"))
                 .andExpect(status().is(413));
+        // So does any request without credentials, such as an app's guest form.
+        mvc.perform(post("/api/anything/guest").contentType(MediaType.APPLICATION_JSON).content("{\"note\": \"" + "x".repeat(70_000) + "\"}"))
+                .andExpect(status().is(413));
         // No single text value over a million characters.
         as(put("/api/document/Task/" + task.name).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"description\": \"" + "y".repeat(1_000_001) + "\"}"), ADMIN).andExpect(status().isBadRequest());

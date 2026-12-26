@@ -1,0 +1,22 @@
+# The baobab-test profile: a throwaway server for one test run. Nothing here reads or writes your workspace.
+spring:
+  liquibase:
+    enabled: false
+server:
+  address: 127.0.0.1
+baobab:
+  bootstrap:
+    workspace: "target/baobab-test/runtime-schema/${random.uuid}"
+    workspace-root: "target/baobab-test/workspace"
+  files:
+    root-path: "target/baobab-test/files/${random.uuid}"
+  security:
+    # Tests name the user on each request (BaobabTestClient); a real server never allows this.
+    development-actor-auth-enabled: true
+    heavy-requests-per-minute: 100000
+    seed-demo-users: true
+  datasource:
+    url: "jdbc:h2:mem:baobab_app_test_${random.uuid};MODE=PostgreSQL;DB_CLOSE_DELAY=-1"
+    username: "sa"
+    password: ""
+    driver-class-name: "org.h2.Driver"

@@ -7,7 +7,18 @@ import java.util.Optional;
 
 public interface BResourceRegistry {
 
+    /**
+     * Adds or refreshes a document type. A name is owned by one app: registering it again from another app is
+     * refused with a {@link com.baobab.core.exception.BaobabConfigurationException} naming both, instead of one app
+     * silently replacing the other's type. Refreshing from the same app, and customizations, are unaffected.
+     */
     void register(BResourceDefinition definition);
+
+    /** The app that already owns {@code resourceName}, when it differs from {@code module}. */
+    default java.util.Optional<String> otherOwner(String resourceName, String module) {
+        return find(resourceName).map(BResourceDefinition::module)
+                .filter(owner -> owner != null && !owner.isBlank() && module != null && !module.isBlank() && !owner.equalsIgnoreCase(module));
+    }
 
     void unregister(String resourceName);
 

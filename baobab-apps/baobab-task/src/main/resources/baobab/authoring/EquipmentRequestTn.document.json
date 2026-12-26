@@ -1,0 +1,101 @@
+{
+  "name" : "EquipmentRequestTn",
+  "module" : "task",
+  "description" : "Equipment Request TN",
+  "is_child_table" : false,
+  "autoname" : "DOC-{YYYY}-{####}",
+  "track_changes" : false,
+  "readonly_after_save" : true,
+  "user_cannot_create" : false,
+  "metadata" : {
+    "resource_type" : "document",
+    "tenant_scoped" : true,
+    "autoname" : "DOC-{YYYY}-{####}",
+    "track_changes" : false,
+    "is_child_table" : false,
+    "readonly_after_save" : true,
+    "user_cannot_create" : false
+  },
+  "sections" : [ {
+    "id" : "main-section",
+    "label" : "Main",
+    "description" : "Start adding fields for this Document.",
+    "columns_count" : 2,
+    "columns" : [ {
+      "id" : "left-column",
+      "fields" : [ ]
+    }, {
+      "id" : "right-column",
+      "fields" : [ {
+        "id" : "id_1_6boso",
+        "fieldname" : "item",
+        "fieldtype" : "Data",
+        "label" : "Item",
+        "hidden" : false,
+        "read_only" : false,
+        "mandatory" : false,
+        "indexed" : false,
+        "in_list_view" : false,
+        "unique" : false,
+        "virtual" : false
+      }, {
+        "id" : "id_2_wxxap",
+        "fieldname" : "branch",
+        "fieldtype" : "Select",
+        "label" : "Branch",
+        "hidden" : false,
+        "read_only" : false,
+        "mandatory" : false,
+        "indexed" : false,
+        "in_list_view" : false,
+        "unique" : false,
+        "virtual" : false,
+        "options" : "Harare\nBulawayo\nMutare"
+      }, {
+        "id" : "id_3_fk5y2",
+        "fieldname" : "amount",
+        "fieldtype" : "Float",
+        "label" : "Amount",
+        "hidden" : false,
+        "read_only" : false,
+        "mandatory" : false,
+        "indexed" : false,
+        "in_list_view" : false,
+        "unique" : false,
+        "virtual" : false
+      }, {
+        "id" : "id_4_ft7ip",
+        "fieldname" : "currency",
+        "fieldtype" : "Select",
+        "label" : "Currency",
+        "hidden" : false,
+        "read_only" : false,
+        "mandatory" : false,
+        "indexed" : false,
+        "in_list_view" : false,
+        "unique" : false,
+        "virtual" : false,
+        "options" : "USD\nZiG"
+      }, {
+        "id" : "id_5_txel6",
+        "fieldname" : "reason",
+        "fieldtype" : "Text",
+        "label" : "Reason",
+        "hidden" : false,
+        "read_only" : false,
+        "mandatory" : false,
+        "indexed" : false,
+        "in_list_view" : false,
+        "unique" : false,
+        "virtual" : false
+      } ]
+    } ]
+  } ],
+  "actions" : {
+    "submit" : {
+      "label" : "Save",
+      "visible" : true,
+      "type" : "primary"
+    }
+  }
+}

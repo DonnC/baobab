@@ -9,6 +9,15 @@ export class BaobabApiError extends Error {
     this.status = status;
     this.details = details;
   }
+
+  /**
+   * When signing in needs one more step (a code, for example): `{ challenge, details }`, where `challenge` names the
+   * answer to send back as a factor. Otherwise null.
+   */
+  get nextStep() {
+    const d = this.details;
+    return this.status === 401 && d && d.reason === 'NEXT_STEP' ? { challenge: d.challenge, details: d.details ?? {} } : null;
+  }
 }
 
 export class BaobabApi {
@@ -35,10 +44,14 @@ export class BaobabApi {
     return this.#identity;
   }
 
-  async login(username, password) {
+  /**
+   * Signs in. When the sign-in needs another step it throws a `BaobabApiError` whose `nextStep.challenge` names the
+   * answer; call again with `factors` such as `{ [nextStep.challenge]: code }`.
+   */
+  async login(username, password, factors) {
     this.clearSession();
     const result = await this.request('/api/auth/login', {
-      method: 'POST', body: JSON.stringify({ username, password }),
+      method: 'POST', body: JSON.stringify(factors ? { username, password, factors } : { username, password }),
     });
     const expiry = Date.parse(result.expiresAt);
     if (result.user?.tenantId !== this.tenant || (!this.#cookie && (!result.accessToken || !Number.isFinite(expiry) || expiry <= Date.now()))) {
@@ -51,6 +64,16 @@ export class BaobabApi {
     }
     this.#identity = result.user;
     return result.user;
+  }
+
+  /** Emails a one-time link to choose a new password, when the address has a Baobab password. Says nothing either way. */
+  async forgotPassword(email) {
+    await this.request('/api/auth/password/forgot', { method: 'POST', body: JSON.stringify({ email }) });
+  }
+
+  /** Sets a new password with the `token` from that link (its `token` query parameter). */
+  async resetPassword(token, password) {
+    await this.request('/api/auth/password/reset', { method: 'POST', body: JSON.stringify({ token, password }) });
   }
 
   /** With `session: 'cookie'`: the user of the session the browser still has, in any workspace, otherwise null. */
