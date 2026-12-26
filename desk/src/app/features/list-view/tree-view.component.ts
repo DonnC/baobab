@@ -62,13 +62,16 @@ const ROOT = '';
     </div>
 
     <div class="min-h-0 flex-1 overflow-auto bg-card">
-      <div role="treegrid" [attr.aria-label]="schema().resource_label" [attr.aria-colcount]="1 + valueFields().length"
+      <div role="treegrid" [attr.aria-label]="schema().resource_label" [attr.aria-colcount]="1 + valueFields().length + appColumns().length"
         class="min-w-full text-xs" (keydown)="onKey($event)">
-        @if (valueFields().length) {
+        @if (valueFields().length || appColumns().length) {
           <div role="row" class="sticky top-0 z-10 flex border-b border-border bg-card px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             <span role="columnheader" class="flex-1">{{ schema().resource_label }}</span>
             @for (field of valueFields(); track field.fieldname) {
               <span role="columnheader" class="w-36 shrink-0 text-right max-md:hidden">{{ field.label }}</span>
+            }
+            @for (column of appColumns(); track column.key) {
+              <span role="columnheader" class="w-28 shrink-0 text-right max-md:hidden">{{ column.label }}</span>
             }
             <span class="w-28 shrink-0"></span>
           </div>
@@ -95,6 +98,9 @@ const ROOT = '';
               </span>
               @for (value of row.values; track $index) {
                 <span role="gridcell" class="w-36 shrink-0 truncate text-right tabular-nums text-foreground max-md:hidden">{{ value }}</span>
+              }
+              @for (column of appColumns(); track column.key) {
+                <span role="gridcell" class="w-28 shrink-0 truncate text-right tabular-nums text-foreground max-md:hidden">{{ appValues()[column.key]?.[row.id] ?? '' }}</span>
               }
               <span class="flex w-28 shrink-0 justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus:opacity-100 group-focus-within:opacity-100">
                 @if (canCreate() && (row.group || !groupField())) {
@@ -153,6 +159,9 @@ export class TreeViewComponent {
   protected readonly expanding = signal(false);
   private readonly tree = computed(() => this.schema().tree!);
   protected readonly groupField = computed(() => this.tree().group_field ?? null);
+  /** Columns an app adds to this tree, and their values for the rows loaded so far. */
+  protected readonly appColumns = signal<{ key: string; label: string }[]>([]);
+  protected readonly appValues = signal<Record<string, Record<string, unknown>>>({});
   protected readonly valueFields = computed(() => (this.tree().value_fields ?? [])
     .map(name => this.schema().fields.find(field => field.fieldname === name))
     .filter((field): field is NonNullable<typeof field> => Boolean(field)));
@@ -327,8 +336,19 @@ export class TreeViewComponent {
       await this.labelLinks(rows);
       this.branches.update(all => ({ ...all, [parent]: { rows: [...(offset ? all[parent]?.rows ?? [] : []), ...rows], more: result.rows.length === PAGE, loading: false } }));
       if (rows.length) {
-        const counts = await firstValueFrom(this.http.getTreeChildCounts(this.documentType(), rows.map(row => row.id))).catch(() => ({}));
+        const ids = rows.map(row => row.id);
+        const [counts, extra] = await Promise.all([
+          firstValueFrom(this.http.getTreeChildCounts(this.documentType(), ids)).catch(() => ({})),
+          firstValueFrom(this.http.getTreeColumns(this.documentType(), ids)).catch(() => ({ columns: [], values: {} }))
+        ]);
         this.counts.update(all => ({ ...all, ...counts }));
+        // Columns an app adds (such as People per unit), computed only for these rows.
+        if (extra.columns.length) this.appColumns.set(extra.columns);
+        this.appValues.update(all => {
+          const next = { ...all };
+          for (const [key, values] of Object.entries(extra.values)) next[key] = { ...(next[key] ?? {}), ...values };
+          return next;
+        });
       }
     } catch (error) {
       this.branches.update(all => ({ ...all, [parent]: { rows: before?.rows ?? [], more: false, loading: false } }));

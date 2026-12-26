@@ -3,7 +3,7 @@
 
 function addTransfer(frm) {
   const canWrite = frm.metadata.permissions?.documents?.Assignment?.write ?? false;
-  if (frm.is_new() || frm.metadata.read_only || !canWrite || frm.doc.to_date) return;
+  if (frm.is_new() || frm.metadata.read_only || !canWrite || frm.get_value('to_date')) return;
   frm.add_custom_button('Transfer', async () => {
     const values = await frm.prompt([
       { id: 'transfer-unit', fieldname: 'unit', fieldtype: 'Link', options: 'OrganizationUnit', label: 'New unit', mandatory: true },

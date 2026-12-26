@@ -178,6 +178,20 @@ public class BaobabListQueryPlanner {
         return new ListQueryPlan(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toList());
     }
 
+    /**
+     * Counts the matching records for each value of {@code field}: {@code SELECT field, COUNT(*) ... GROUP BY field},
+     * at most {@code maxGroups} groups. Callers bound the groups with a filter on the field, such as an IN list.
+     */
+    public ListQueryPlan planGroupCountQuery(BResourceDefinition definition, List<FilterCriterion> filters, String field,
+            String tenantId, int maxGroups) {
+        String column = validateProjection(definition, List.of(field)).get(0);
+        StringBuilder sql = new StringBuilder("SELECT " + column + " AS grp, COUNT(*) AS cnt FROM ");
+        List<Object> parameters = new ArrayList<>();
+        appendFromWhere(sql, parameters, definition, filters, tenantId, true);
+        sql.append(" GROUP BY ").append(column).append(" LIMIT ").append(Math.max(1, maxGroups));
+        return new ListQueryPlan(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toList());
+    }
+
     /** The ids of the matching records, to use inside another query: {@code id IN (...)}. */
     public ListQueryPlan planIdQuery(BResourceDefinition definition, List<FilterCriterion> filters, String tenantId) {
         StringBuilder sql = new StringBuilder("SELECT id FROM ");

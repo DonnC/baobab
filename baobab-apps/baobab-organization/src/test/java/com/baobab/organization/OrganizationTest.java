@@ -105,6 +105,13 @@ class OrganizationTest {
         client.asAdmin().get("/api/organization/is-in?below=true&person=teller-" + tag + "@example.org&unit=" + region)
                 .andExpect(jsonPath("$.in").value(true));
 
+        // The unit tree's People column: current assignments per unit on screen, in one query.
+        client.asAdmin().get("/api/core/document/OrganizationUnit/tree/columns?ids=" + counter + "," + branch)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.columns[0].label").value("People"))
+                .andExpect(jsonPath("$.values.people['" + counter + "']").value(1))
+                .andExpect(jsonPath("$.values.people['" + branch + "']").value(2));
+
         // Transfer: the old assignment ends, a new one starts in the other unit.
         String moved = client.asAdmin().post("/api/organization/transfer",
                         "{\"assignment\":\"" + tellerJob + "\",\"unit\":\"" + other + "\",\"from\":\"" + today.plusDays(1) + "\"}")

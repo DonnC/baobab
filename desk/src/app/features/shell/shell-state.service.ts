@@ -56,6 +56,9 @@ export class ShellStateService {
     shareReplay(1)
   );
 
+  /** The latest status, for code that must answer at once (such as whether a Link picker offers "Create a new …"). */
+  readonly status = toSignal(this.status$, { initialValue: EMPTY_STATUS });
+
   readonly apps$: Observable<BaobabAppSummary[]> = this.changes$.pipe(
     switchMap((_, index) => (index === 0 ? this.cache.getApps() : this.cache.reloadApps()).pipe(catchError(() => of([])), startWith([]))),
     shareReplay(1)

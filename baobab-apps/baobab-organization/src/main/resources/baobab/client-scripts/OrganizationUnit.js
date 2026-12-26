@@ -3,7 +3,7 @@
 function addPeople(frm) {
   if (frm.is_new()) return;
   frm.add_custom_button('People', async () => {
-    const below = frm.doc.is_group ? await frm.prompt([
+    const below = frm.get_value('is_group') ? await frm.prompt([
       { id: 'people-below', fieldname: 'below', fieldtype: 'Check', label: 'Include units below', default: 1 }
     ], undefined, 'People') : { below: 0 };
     if (!below) return false;

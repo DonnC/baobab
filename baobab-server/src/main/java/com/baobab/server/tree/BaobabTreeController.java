@@ -34,10 +34,39 @@ public class BaobabTreeController {
     private final BaobabReadableRecords readable;
     private final BResourceRegistry registry;
 
-    public BaobabTreeController(BaobabTrees trees, BaobabReadableRecords readable, BResourceRegistry registry) {
+    private final List<com.baobab.core.tree.BaobabTreeColumn> columns;
+
+    public BaobabTreeController(BaobabTrees trees, BaobabReadableRecords readable, BResourceRegistry registry,
+                                org.springframework.beans.factory.ObjectProvider<com.baobab.core.tree.BaobabTreeColumn> columns) {
         this.trees = trees;
         this.readable = readable;
         this.registry = registry;
+        this.columns = columns.orderedStream().toList();
+    }
+
+    /**
+     * Columns apps add to this tree, with their values for up to 200 records on screen: {@code {"columns": [{key,
+     * label}], "values": {key: {id: value}}}}. Only ids the caller can read are passed on.
+     */
+    @GetMapping("/columns")
+    public Map<String, Object> columns(@PathVariable String documentType, @RequestParam(required = false) List<String> ids) {
+        registry.getRequired(documentType);
+        List<com.baobab.core.tree.BaobabTreeColumn> mine = columns.stream()
+                .filter(column -> documentType.equals(column.documentType()) && column.visible()).toList();
+        List<String> wanted = ids == null ? List.of() : ids;
+        if (wanted.size() > BaobabTrees.MAX_PAGE) {
+            throw new BaobabValidationException("Ask for at most " + BaobabTrees.MAX_PAGE + " records at a time.");
+        }
+        List<UUID> parsed = wanted.stream().map(com.baobab.core.utils.BaobabUuidUtils::parseUuid).flatMap(java.util.Optional::stream).distinct().toList();
+        List<String> readableIds = mine.isEmpty() || parsed.isEmpty() ? List.of()
+                : readable.of(documentType).load(parsed).keySet().stream().map(String::valueOf).toList();
+        List<Map<String, Object>> heads = new ArrayList<>();
+        Map<String, Object> values = new java.util.LinkedHashMap<>();
+        for (com.baobab.core.tree.BaobabTreeColumn column : mine) {
+            heads.add(Map.of("key", column.key(), "label", column.label()));
+            values.put(column.key(), readableIds.isEmpty() ? Map.of() : column.values(readableIds));
+        }
+        return Map.of("columns", heads, "values", values);
     }
 
     /** The readable records above one record, top first, with their titles: for breadcrumbs and "show in tree". */

@@ -10,7 +10,7 @@ to see only their own unit's records.
 |---|---|
 | **Unit Type** | A kind of unit: Company, Region, Branch, Department, Section, Team. Shipped as seed data; add your own. |
 | **Responsibility** | Something a person holds in a unit: Manager, Head, Supervisor. **Held by one person** allows one regular and one acting holder per unit at a time. |
-| **Organization Unit** | A unit, in a tree (List or Tree view in Desk). Its type shows as a badge. To move a unit, change its parent. |
+| **Organization Unit** | A unit, in a tree (List or Tree view in Desk). Its type shows as a badge and the tree has a **People** column (current assignments). The **People** button on a unit lists who works there. To move a unit, change its parent. |
 | **Assignment** | A person in a unit from a date, optionally with a responsibility, Reports To, Primary and Acting. Ending it (To Date) keeps the history. |
 | **Organization Settings** | Which responsibility means Manager and Head, which document types are limited to people's units, and which roles see every unit. |
 

@@ -579,6 +579,25 @@ public class BaobabDB {
         return count == null ? 0 : count.longValue();
     }
 
+    /** Most groups {@link #countBy} returns. */
+    public static final int MAX_GROUPS = 1_000;
+
+    /**
+     * How many records match, for each value of {@code field}, in one query: for example current assignments per unit
+     * for the units on screen. Values with no records are left out. Bound the groups with a filter on the field (an IN
+     * list); at most {@value #MAX_GROUPS} groups come back. No permission checks: callers decide what may be counted.
+     */
+    public Map<Object, Long> countBy(BResourceDefinition definition, List<FilterCriterion> filters, String field) {
+        requireJdbcTemplate();
+        ListQueryPlan plan = listQueryPlanner.planGroupCountQuery(definition, filters, field, currentTenantId(definition), MAX_GROUPS);
+        Map<Object, Long> counts = new java.util.LinkedHashMap<>();
+        jdbcTemplate.query(plan.sql(), resultSet -> {
+            Object group = resultSet.getObject("grp");
+            if (group != null) counts.put(group instanceof UUID || group instanceof String ? group : String.valueOf(group), resultSet.getLong("cnt"));
+        }, plan.parameters().toArray());
+        return counts;
+    }
+
     public boolean exists(BResourceDefinition definition, String name) {
         return count(definition, List.of(new FilterCriterion("name", SqlFilterOperator.EQ, name))) > 0;
     }

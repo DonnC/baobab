@@ -1,7 +1,9 @@
 import { EnvironmentProviders, Provider, effect, inject, provideEnvironmentInitializer } from '@angular/core';
 import { Routes } from '@angular/router';
 import { provideMonacoEditor } from 'ngx-monaco-editor-v2';
-import { VfFlowConfig, clearVfLinkCaches, provideVfFlow } from 'vant-flow';
+import { VF_LINK_CREATE_HREF, VfFlowConfig, clearVfLinkCaches, provideVfFlow } from 'vant-flow';
+import { ShellStateService } from '../shell/shell-state.service';
+import { resolveDocumentPermission } from '../../utils/helpers/workspace-catalog.helper';
 import { baobabLinkHref } from 'vant-flow/baobab';
 
 import { BrowserAuth } from '../../core/auth/browser-auth';
@@ -24,6 +26,15 @@ export const deskForms = (options: VfFlowConfig = {}): Array<Provider | Environm
   provideMonacoEditor({ baseUrl: MONACO_BASE_URL, requireConfig: { paths: { vs: MONACO_BASE_URL } } }),
   // Child tables show 10 rows a page with a row search; a field can opt out with pagination or searchable: false.
   provideVfFlow({ injectTheme: false, linkHref: baobabLinkHref(DESK_DOCUMENT_BASE), tablePagination: true, tableSearch: true, ...options }),
+  // Link pickers offer "Create a new …" only to people allowed to create that type; it opens in a new tab.
+  {
+    provide: VF_LINK_CREATE_HREF,
+    useFactory: () => {
+      const shell = inject(ShellStateService);
+      return (documentType: string) => resolveDocumentPermission(shell.status(), documentType).create
+        ? `${DESK_DOCUMENT_BASE}/${encodeURIComponent(documentType)}/new` : null;
+    }
+  },
   // One person's Link search results are never shown to the next.
   provideEnvironmentInitializer(() => {
     const auth = inject(BrowserAuth);

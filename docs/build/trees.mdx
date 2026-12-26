@@ -159,6 +159,32 @@ categories.isUnder("Card operations", "Operations");
 Every method works as the current user: the same permissions, record scopes and shares as a list. Pages hold at most
 200 records.
 
+### Columns an app computes
+
+A tree view can show columns that aren't fields of the record, such as the number of people in each unit. Declare a
+`BaobabTreeColumn` bean. The tree view asks it once per page of rows, with at most 200 ids the person may read:
+
+```java
+@Component
+public class UnitPeopleColumn implements BaobabTreeColumn {
+    public String documentType() { return "OrganizationUnit"; }
+    public String key() { return "people"; }
+    public String label() { return "People"; }
+    public boolean visible() { return Baobab.can("Assignment", "READ"); }   // hide it from people who can't see assignments
+    public Map<String, Object> values(List<String> ids) {                  // one query for every row on screen
+        List<FilterCriterion> filters = List.of(new FilterCriterion("unit", SqlFilterOperator.IN, ids));
+        Map<String, Object> values = new HashMap<>();
+        Baobab.db().countBy(Baobab.meta().getRequired("Assignment"), filters, "unit")
+                .forEach((unit, count) -> values.put(String.valueOf(unit), count));
+        return values;
+    }
+}
+```
+
+Answer for the whole list in one or two queries, never one per row. `Baobab.db().countBy(type, filters, field)` counts
+records per value of a stored field in one `GROUP BY` (at most 1,000 groups); it checks no permissions, so the column
+decides what may be shown. `GET /api/core/document/{type}/tree/columns?ids=` returns the columns and their values.
+
 ## Permissions
 
 A person sees only the records they may read. A readable record whose parent is hidden from them shows as a top
