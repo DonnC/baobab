@@ -1,6 +1,8 @@
 package com.baobab.server.security;
 
+import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.security.BaobabPermissionCache;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -44,14 +46,17 @@ class BaobabPermissionSyncTest {
         first.cache.invalidateAll();
         assertThat(second.permissionsLoaded()).as("within the interval the cache is used").isEqualTo(1);
 
+        second.records.shared("documents").put("User:clerk", "enabled");
         Thread.sleep(250);
         assertThat(second.permissionsLoaded()).as("the first read after the interval sees the change").isEqualTo(2);
+        assertThat(second.records.shared("documents").get("User:clerk")).as("records cached before the change are dropped").isNull();
         assertThat(second.permissionsLoaded()).as("and nothing changed since").isEqualTo(2);
     }
 
     private final class Server {
         private final AtomicInteger loads = new AtomicInteger();
         private BaobabPermissionSync sync;
+        private final BaobabCaches records = new BaobabCaches(new ConcurrentMapCacheManager("documents"));
         private final BaobabPermissionCache cache = new BaobabPermissionCache(30,
                 event -> sync.permissionsChanged((BaobabPermissionCache.PermissionsChanged) event));
 
@@ -60,7 +65,7 @@ class BaobabPermissionSyncTest {
         }
 
         Server(double syncSeconds) {
-            sync = new BaobabPermissionSync(sharedDatabase, cache, syncSeconds);
+            sync = new BaobabPermissionSync(sharedDatabase, cache, records, syncSeconds);
         }
 
         int permissionsLoaded() {

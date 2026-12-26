@@ -34,10 +34,12 @@ public final class BaobabSearchFields {
                 continue;
             }
             if (field.storage() != FieldStorage.PHYSICAL || !TEXT.contains(field.fieldtype())) continue;
-            // A user's email is their name and cannot drift from it; any other naming field can be edited later.
-            if (autoname.equals("field:" + field.fieldname()) && BaobabConstants.Resources.USER.equals(definition.resourceName())) continue;
+            // A user's email is their name and cannot drift from it; any other naming field can be edited later, so it
+            // is searched wherever it is shown.
+            boolean naming = autoname.equals("field:" + field.fieldname());
+            if (naming && BaobabConstants.Resources.USER.equals(definition.resourceName())) continue;
             boolean title = field.label() != null && TITLE_LABELS.contains(field.label().trim().toLowerCase(Locale.ROOT));
-            if (title || field.inListView()) names.add(field.fieldname());
+            if (naming || title || field.inListView()) names.add(field.fieldname());
         }
         return names.stream().limit(MAX).toList();
     }
