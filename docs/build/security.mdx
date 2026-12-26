@@ -578,11 +578,46 @@ Nowhere else does the value leave the server:
 
 Baobab manages the key. On first start the server creates `.baobab/keys/site.key` in the site folder, readable by its owner only, and uses it from then on. Backups and snapshots include the key folder, and a restore puts it back, so restored data can always be read. Protect backups as you protect the database itself.
 
-A backup holds the database and the site key together, unencrypted, so whoever has a backup can open every Secret value in it. Store backups as you store the key: on encrypted storage that only operators can read, never next to the server's data. Restoring runs the backup's database script, so restore only backups you made. Backups, their staging files, the embedded database and the log folder are created readable by the server's account only.
+A backup holds the database and the site keys together, so whoever has a plain backup can open every Secret value in it. Encrypt backups with a passphrase: `baobab backup --encrypt` asks for one, and when `BAOBAB_BACKUP_PASSPHRASE` is set every backup is encrypted with it, including the automatic ones made before upgrades, uninstalls and version changes. An encrypted backup ends in `.zip.enc`; `baobab restore` recognises it and asks for the passphrase (or reads the variable). It uses AES-256-GCM in 1 MiB parts, with the key derived from the passphrase (PBKDF2-HMAC-SHA256, 600,000 rounds), so a wrong passphrase, a changed byte or a cut-off file is refused before anything is restored. Keep the passphrase away from the server and the backups: without it a backup cannot be restored, and nobody can recover it.
 
-Keys are never deleted. When a restore brings data written with another key, that key becomes `site.key` and the one it replaces stays in the folder, so every value written with either key still opens.
+Store plain backups as you store the key: on encrypted storage that only operators can read, never next to the server's data. Restoring runs the backup's database script, so restore only backups you made. Backups, their staging files, the embedded database and the log folder are created readable by the server's account only.
+
+Keys are not deleted on their own. When a restore brings data written with another key, that key becomes `site.key` and the one it replaces stays in the folder, so every value written with either key still opens.
 
 Baobab records the id of every key that has encrypted a stored value. A server that does not have one of them refuses to start, rather than fail on the first Secret value it reads. It never creates a key for a database that already uses one: give every server of a site the same key folder, or set `BAOBAB_SECRET_KEY` (base64 of 32 bytes) to manage the key yourself. A key from `BAOBAB_SECRET_KEY` is not written to backups. `baobab.security.secret-key-dir` moves the folder.
+
+### Rotating the key
+
+A System Manager of the main workspace rotates the key from **Users → Site key** in Desk, after entering their password, or with `POST /api/system/secret-keys/rotate` (`{"password": "..."}`); `GET /api/system/secret-keys` lists the key ids and which are still used. Java code uses `Baobab.service(BaobabKeyRotation.class)`. Key material never leaves the server; only ids are shown.
+
+1. A new `site.key` is written and encrypts every new Secret value at once. The old key is kept as `<id>.key`, so stored values still open. Other servers sharing the key folder pick up the new key within 30 seconds.
+2. A background job, **Encrypt secrets with the new site key**, then opens every stored secret with the key that sealed it and seals it again with the new one: Secret fields in columns and in extra data, their table rows, and the sign-in signing keys, in every workspace, page by page. It changes a value only if nobody changed it meanwhile, and repeats until nothing uses an old key. Version history never holds secret values, so there is nothing to change there.
+3. When no stored value uses an old key, the database stops requiring it at start. **Retire unused keys** (`POST /api/system/secret-keys/retire`) then moves those key files to the key folder's `retired/` folder; servers stop loading them at their next start.
+
+Rotating, the end of the job and retiring are each recorded under Activity (security) and sent to System Managers as a notification. A rotation cannot start while the previous one is still running.
+
+With `BAOBAB_SECRET_KEY`, the deployment owns the key: put the new key in the variable, save the old one as a file in the key folder (base64, owner-only, named anything ending in `.key`), restart, then run **Encrypt with current key**. Once it reports nothing left on the old key, remove that file.
+
+Old backups were made with old keys and include them, so they still restore after a rotation. Keep retired keys with those backups, unless the key was exposed.
+
+### If the key is lost
+
+Baobab cannot recover a lost key, and nobody else can: Secret values encrypted with it are gone. Everything else (records, files, users, history) is unaffected.
+
+- **Look for a copy first.** Every backup includes the key folder (unless the key comes from `BAOBAB_SECRET_KEY`): restore the latest backup into a scratch folder, or open its `keys/` entries, and copy the key back to `.baobab/keys/`. For an encrypted backup you also need its passphrase.
+- **If there is no copy,** the server refuses to start because the database needs a key it cannot find. To start without it, delete that key's row from `baobab_secret_key` in the database, start, and re-enter each Secret value: notification channel passwords, assistant API keys and any Secret fields in apps. Values that cannot be opened show as set but cannot be used until they are replaced. People sign in again, because the sign-in signing keys are re-created.
+
+### If the key may have been stolen
+
+A stolen key only opens Secret values for whoever also has the database or a backup. Treat both as exposed if either may have been.
+
+1. **Rotate the key at once** (above), and wait for the job to report that nothing still uses the old key.
+2. **Retire the old key, then delete it** from `retired/` and from any backup you keep. Old backups still open with it, so delete or re-encrypt them, or keep them offline.
+3. **Change the secrets themselves.** Rotating the key does not change a password or API key: if the database may also have been copied, whoever has it and the old key can read the old values. Change each one at its source (mail server, assistant provider, connected systems) and enter the new value in Baobab.
+4. **Check Activity** for the rotation, and for who signed in and what was read around the time of the exposure.
+5. If the key came from `BAOBAB_SECRET_KEY`, also replace it wherever the deployment stores it (secret manager, environment files, CI).
+
+The directory lookup password is not a Secret field: it is kept in `authentication-ad.properties` in the site folder, readable by the server's account only, so change it in the directory and in **Authentication settings** after an exposure too.
 
 ### Upgrades
 

@@ -88,10 +88,11 @@ See [documents](/build/documents#apply-a-layout-from-the-command-line) and [chec
 
 ```bash
 baobab backup                     # Database, uploaded files and site keys in one zip
+baobab backup --encrypt           # The same, encrypted with a passphrase
 baobab restore .baobab/backups/baobab-20261219-101500.zip
 ```
 
-`backup` writes to `.baobab/backups`; `--no-files` leaves the uploaded files out. The local H2 database is backed up with Baobab stopped; PostgreSQL uses `pg_dump`. `restore` needs Baobab stopped and changes the database, files and keys together: a restore that fails changes nothing. Backups carry the site keys that encrypt [secret fields](/build/security#secret-fields), and a restore refuses data whose key it cannot supply.
+`backup` writes to `.baobab/backups`; `--no-files` leaves the uploaded files out. The local H2 database is backed up with Baobab stopped; PostgreSQL uses `pg_dump`. `restore` needs Baobab stopped and changes the database, files and keys together: a restore that fails changes nothing. Backups carry the site keys that encrypt [secret fields](/build/security#secret-fields), and a restore refuses data whose key it cannot supply. `--encrypt` asks for a passphrase and writes a `.zip.enc`; when `BAOBAB_BACKUP_PASSPHRASE` is set, every backup is encrypted with it, including the automatic ones before upgrades and uninstalls. `restore` recognises an encrypted backup and asks for its passphrase. See [rotating the site key](/build/security#rotating-the-key) and what to do if it is lost or stolen.
 
 ## On a server
 
