@@ -217,7 +217,7 @@ manual Desk refresh and can be disabled with the existing property above.
 
 | Property | Default | Effect |
 | --- | --- | --- |
-| `baobab.jobs.poll-interval` | `1000` | Milliseconds between queue polls; free slots also dispatch after a chunk finishes |
+| `baobab.jobs.poll-interval` | `10000` | Milliseconds between queue checks. A job added on this server starts as soon as its transaction commits, so this check only finds jobs added on other servers or that became due; free slots also dispatch after a chunk finishes |
 | `baobab.jobs.queues` | `short:1,normal:2,long:1` | Named queue worker allocations; 0–16 per queue, at most 64 total, fitted to the connection pool |
 | `baobab.jobs.workers` | `2` | Normal allocation when queues are not explicitly configured |
 | `baobab.jobs.recovery-delay-seconds` | `30` | Stale execution recovery threshold, minimum 5 seconds |
@@ -226,7 +226,7 @@ manual Desk refresh and can be disabled with the existing property above.
 | `baobab.scheduling.enabled` | `true` | `false` stops the job worker and scheduler on this instance |
 | `baobab.jobs.completed-retention-days` | `7` | Age at which completed jobs are deleted |
 | `baobab.jobs.failed-retention-days` | `30` | Age at which failed jobs are deleted |
-| `baobab.metrics.publish-interval` | `60000` | Milliseconds between System Metric updates |
+| `baobab.metrics.publish-interval` | `300000` | Milliseconds between System Metric updates |
 | `baobab.async.core-pool-size` | `5` | Threads kept for async hooks and log writes |
 | `baobab.async.max-pool-size` | `20` | Upper thread limit |
 | `baobab.async.queue-capacity` | `500` | Waiting tasks before the pool grows |

@@ -46,4 +46,27 @@ describe('List pages', () => {
     await firstValueFrom(facade.load('Task', 0, 20, [], null, '', ['name', 'notes']));
     expect(http.getListResult.mock.calls[1][1].fields).toBeUndefined();
   });
+
+  it('count once per filter, keep it while paging, and say when more match than were counted', async () => {
+    const fields = [{ fieldname: 'subject', label: 'Subject', fieldtype: 'data', storage: 'physical', in_list_view: true }];
+    const rows = Array.from({ length: 20 }, (_, index) => ({ name: `T-${index}`, subject: 'A' }));
+    const http = { getListResult: vi.fn().mockReturnValue(of({ rows, total: null, atLeast: 1000 })) };
+    const cache = { getSchema: vi.fn().mockReturnValue(of({ resource_name: 'Task', fields })),
+      getFieldTypes: vi.fn().mockReturnValue(of(null)), getTitles: vi.fn().mockReturnValue(of({})) };
+    TestBed.configureTestingModule({ providers: [ListViewFacade, { provide: SchemaCacheService, useValue: cache },
+      { provide: BaobabHttpService, useValue: http }] });
+    const facade = TestBed.inject(ListViewFacade);
+
+    const first = await firstValueFrom(facade.load('Task', 0, 20));
+    expect(first.atLeast).toBe(1000);
+    expect(first.hasNextPage).toBe(true);
+    expect(http.getListResult.mock.calls[0][1].count).toBeUndefined();
+
+    const second = await firstValueFrom(facade.load('Task', 1, 20));
+    expect(http.getListResult.mock.calls[1][1].count).toBe(false);
+    expect(second.atLeast).toBe(1000);
+
+    await firstValueFrom(facade.load('Task', 1, 20, [{ field: 'subject', op: '=', value: 'B' }]));
+    expect(http.getListResult.mock.calls[2][1].count).toBeUndefined();
+  });
 });

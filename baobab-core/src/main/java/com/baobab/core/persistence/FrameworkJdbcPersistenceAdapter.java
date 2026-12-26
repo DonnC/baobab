@@ -83,4 +83,9 @@ public class FrameworkJdbcPersistenceAdapter implements DocumentPersistenceAdapt
     public java.util.OptionalLong count(BResourceDefinition definition, List<FilterCriterion> filters) {
         return java.util.OptionalLong.of(baobabDB.countMatching(definition, filters));
     }
+
+    @Override
+    public java.util.OptionalLong countUpTo(BResourceDefinition definition, List<FilterCriterion> filters, int cap) {
+        return java.util.OptionalLong.of(baobabDB.countMatching(definition, filters, cap));
+    }
 }

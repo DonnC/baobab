@@ -571,6 +571,14 @@ public class BaobabDB {
         return count == null ? 0 : count.longValue();
     }
 
+    /** As {@link #countMatching(BResourceDefinition, List)}, but stops counting at {@code cap}. */
+    public long countMatching(BResourceDefinition definition, List<FilterCriterion> filters, int cap) {
+        requireJdbcTemplate();
+        ListQueryPlan plan = listQueryPlanner.planCountQuery(definition, filters, currentTenantId(definition), cap);
+        Number count = jdbcTemplate.queryForObject(plan.sql(), Number.class, plan.parameters().toArray());
+        return count == null ? 0 : count.longValue();
+    }
+
     public boolean exists(BResourceDefinition definition, String name) {
         return count(definition, List.of(new FilterCriterion("name", SqlFilterOperator.EQ, name))) > 0;
     }

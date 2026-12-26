@@ -57,7 +57,7 @@ curl $AUTH -X DELETE $BASE/api/document/Task/TSK-2026-00001
 ### Listing
 
 - `limit` defaults to 20 and is capped at 1000; page with `offset`.
-- The `X-Total-Count` response header gives the number of matching records across every page, within the caller's record scopes. Virtual documents whose storage cannot count leave it out.
+- The `X-Total-Count` response header gives the number of matching records across every page, within the caller's record scopes. It stops at 1,000; when more match it reads `1000` and `X-Total-Count-More: true` is sent. `count=false` skips it. Java: `DocumentService.countUpTo(type, filters, cap)`; `count` stays exact. Virtual documents whose storage cannot count leave it out.
 - `filters` is a JSON list of `[field, operator, value]`. Operators: `=`, `!=`, `>`, `>=`, `<`, `<=`, `like` (ignores case; `%` matches anything), `in` (a list), and `is` with `"set"` or `"not set"`. `!=` also matches records where the field is empty.
 - Filter values can be `@me` (the caller, in links to User and in `owner`, `created_by`, `modified_by`), `@today`, `@today+7` and `@today-30`.
 - Any other query parameter is an equality filter on that field.

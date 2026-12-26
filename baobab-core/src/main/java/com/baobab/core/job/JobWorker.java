@@ -73,7 +73,36 @@ public class JobWorker {
     }
     @EventListener(ContextRefreshedEvent.class) public void ready() { ready = true; }
 
-    @Scheduled(fixedDelayString="${baobab.jobs.poll-interval:1000}", initialDelayString="${baobab.jobs.initial-delay:5000}")
+    /** One waiting wake-up at a time: jobs added together are dispatched together. */
+    private final java.util.concurrent.atomic.AtomicBoolean waking = new java.util.concurrent.atomic.AtomicBoolean();
+    private final java.util.concurrent.ExecutorService wakes = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "baobab-job-wake"); thread.setDaemon(true); return thread;
+    });
+
+    /**
+     * A job added on this server starts once its transaction commits, without waiting for the next check, so the
+     * regular check can be rare and an idle server barely touches the database.
+     */
+    @org.springframework.transaction.event.TransactionalEventListener(fallbackExecution = true)
+    public void onQueued(JobQueuedEvent queued) {
+        // Not before the first regular check: baobab.jobs.initial-delay still holds the worker back after start.
+        if (!started || !waking.compareAndSet(false, true)) return;
+        try {
+            wakes.execute(() -> { waking.set(false); executeQueuedJobs(); });
+        } catch (java.util.concurrent.RejectedExecutionException closed) {
+            waking.set(false);
+        }
+    }
+
+    private volatile boolean started;
+
+    /** The regular check, a fallback for jobs added on other servers and jobs that become due. */
+    @Scheduled(fixedDelayString="${baobab.jobs.poll-interval:10000}", initialDelayString="${baobab.jobs.initial-delay:5000}")
+    public void check() {
+        started = true;
+        executeQueuedJobs();
+    }
+
     public void executeQueuedJobs() {
         if (!ready || !schedulingEnabled || BaobabUpgradeMaintenance.isActive(Path.of(workspaceRoot))) return;
         // Start with another queue each time, so none is last whenever the queues share fewer slots than they have.
@@ -205,6 +234,7 @@ public class JobWorker {
     @PreDestroy public void close() {
         ready = false;
         timeouts.shutdownNow();
+        wakes.shutdownNow();
         executor.shutdown();
         try { if (!executor.awaitTermination(5, TimeUnit.SECONDS)) executor.shutdownNow(); }
         catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); executor.shutdownNow(); }

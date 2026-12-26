@@ -37,8 +37,8 @@ public class SystemMetricService extends DocumentService<SystemMetric> {
     }
 
     @Scheduled(
-            fixedDelayString = "${baobab.metrics.publish-interval:60000}",
-            initialDelayString = "${baobab.metrics.publish-interval:60000}")
+            fixedDelayString = "${baobab.metrics.publish-interval:300000}",
+            initialDelayString = "${baobab.metrics.publish-interval:300000}")
     public void publish() {
         if (!publishEnabled || metrics == null) {
             return;

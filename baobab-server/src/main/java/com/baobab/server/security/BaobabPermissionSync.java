@@ -35,7 +35,7 @@ public class BaobabPermissionSync {
     private ScheduledExecutorService poller;
 
     public BaobabPermissionSync(JdbcTemplate jdbc, BaobabPermissionCache cache,
-                                @Value("${baobab.security.permission-sync-seconds:2}") double intervalSeconds) {
+                                @Value("${baobab.security.permission-sync-seconds:5}") double intervalSeconds) {
         this.jdbc = jdbc;
         this.cache = cache;
         this.intervalMillis = Math.round(Math.max(0, intervalSeconds) * 1000);

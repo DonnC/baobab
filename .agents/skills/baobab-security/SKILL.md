@@ -169,7 +169,7 @@ User write is not escalation: anyone except a System Manager or Developer gives 
 - Designing a document does not grant its records.
 - Any document action implies `access`. A module stays visible while any of its documents is granted.
 - System Manager and Developer can author any document. Developer is granted every registered document at startup. Give business users their own roles.
-- Changes apply to open sessions on their next request. Each server caches for `baobab.security.permission-cache-seconds` (default 30, `0` disables). Servers sharing a database sync through `baobab.security.permission-sync-seconds` (default 2).
+- Changes apply to open sessions on their next request. Each server caches for `baobab.security.permission-cache-seconds` (default 30, `0` disables). Servers sharing a database sync through `baobab.security.permission-sync-seconds` (default 5).
 
 Desk has a role permissions grid. In code: `Baobab.can`, `Baobab.requirePermission`, and `@PreAuthorize("hasPermission('Task', 'READ')")`.
 

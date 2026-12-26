@@ -3,7 +3,7 @@ import { NOTIFICATION_OPTIONS_PATH, NotificationSetupOptions } from '../../featu
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
-import { totalCount } from './page-resource';
+import { countedUpTo, totalCount, totalMore } from './page-resource';
 import { HANDLES_RECORD_CONFLICT, silentHttpContext } from '../../core/interceptors/http-context-tokens';
 import {
   BAOBAB_FILE_UPLOAD_FORM_ATTACHMENT_DRAFT_ID,
@@ -77,6 +77,8 @@ export interface BaobabListResult {
   rows: BaobabDocument[];
   /** Matching records across every page, or null when the storage cannot count them. */
   total: number | null;
+  /** Set when more records match than the server counts: at least this many (1,000). */
+  atLeast?: number | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -271,7 +273,11 @@ export class BaobabHttpService {
   getListResult(documentType: string, request: BaobabListRequest): Observable<BaobabListResult> {
     const { url, params, context } = this.listRequest(documentType, request);
     return this.http.get<BaobabDocument[]>(url, { params, context, observe: 'response' })
-      .pipe(map(response => ({ rows: response.body ?? [], total: totalCount(response.headers) })));
+      .pipe(map(response => ({
+        rows: response.body ?? [],
+        total: totalCount(response.headers),
+        atLeast: totalMore(response.headers) ? countedUpTo(response.headers) : null
+      })));
   }
 
   /** The request behind {@link getListResult}, for pages that load through `pageResource`. */
