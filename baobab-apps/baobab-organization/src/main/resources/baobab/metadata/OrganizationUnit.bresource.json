@@ -13,7 +13,7 @@
   "fields" : [ {
     "field_id" : "organization-unit-unit-name",
     "fieldname" : "unit_name",
-    "label" : "Unit Name",
+    "label" : "Name",
     "fieldtype" : "data",
     "storage" : "physical",
     "required" : true,

@@ -29,4 +29,17 @@ public interface BaobabTreeColumn {
 
     /** Values for these record ids, keyed by id. Ids left out show as blank. */
     Map<String, Object> values(List<String> ids);
+
+    /**
+     * The document type whose list a value opens, filtered to that row, such as {@code Assignment}. None by default, so
+     * values are plain text. Desk links a value only when the person may read this type.
+     */
+    default String listDocumentType() {
+        return null;
+    }
+
+    /** The Link field on {@link #listDocumentType()} that points at the row, such as {@code unit}. */
+    default String listField() {
+        return null;
+    }
 }

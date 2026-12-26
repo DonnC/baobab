@@ -1,27 +1,24 @@
-// People: who works in this unit now, and what they hold. Includes units below it when asked.
+// People: opens the Assignment list for this unit and every unit below it, as an ordinary filtered list.
 
-function addPeople(frm) {
-  if (frm.is_new()) return;
-  frm.add_custom_button('People', async () => {
-    const below = frm.get_value('is_group') ? await frm.prompt([
-      { id: 'people-below', fieldname: 'below', fieldtype: 'Check', label: 'Include units below', default: 1 }
-    ], undefined, 'People') : { below: 0 };
-    if (!below) return false;
-    const response = await frm.call({
-      method: '/api/organization/people', type: 'GET',
-      args: { unit: frm.metadata.document_name, below: !!below.below, limit: 200 }
-    });
-    if (!response.success) return false;
-    const people = response.message ?? [];
-    if (!people.length) {
-      frm.msgprint('Nobody is assigned here now.', 'info');
-      return false;
-    }
-    const lines = people.map(person => [person.email, person.responsibility && `${person.acting ? 'Acting ' : ''}${person.responsibility}`]
-      .filter(Boolean).join(' · '));
-    frm.msgprint(`${people.length}${people.length === 200 ? '+' : ''} ${people.length === 1 ? 'person' : 'people'}:\n${lines.join('\n')}`, 'info');
-    return false;
-  }, 'secondary', false);
+async function openPeople(frm) {
+  // The list filter names the unit by id, so its chip can show the unit's title.
+  const found = await frm.call({
+    method: '/api/document/OrganizationUnit', type: 'GET',
+    args: { filters: JSON.stringify([['name', '=', frm.metadata.document_name]]), fields: 'id', limit: 1 }
+  });
+  const unit = found.success && Array.isArray(found.message) ? found.message[0]?.id : null;
+  if (!unit) return;
+  const url = new URL('desk/app/Assignment', document.baseURI);
+  url.searchParams.set('filters', JSON.stringify([['unit', 'descendant of or self', unit]]));
+  // Desk follows the browser's history, so this opens the list without reloading the page.
+  window.history.pushState(null, '', url.pathname + url.search);
+  window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
 }
 
-frm.on('refresh', (_value, frm) => addPeople(frm));
+frm.on('refresh', (_value, frm) => {
+  if (frm.is_new()) return;
+  frm.add_custom_button('People', () => {
+    void openPeople(frm);
+    return false;
+  }, 'secondary', false);
+});

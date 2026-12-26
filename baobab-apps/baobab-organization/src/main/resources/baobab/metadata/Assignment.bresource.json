@@ -106,7 +106,7 @@
     "storage" : "physical",
     "required" : false,
     "indexed" : true,
-    "in_list_view" : false,
+    "in_list_view" : true,
     "unique" : false,
     "no_copy" : false
   } ],

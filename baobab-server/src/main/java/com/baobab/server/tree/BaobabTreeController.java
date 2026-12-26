@@ -63,7 +63,12 @@ public class BaobabTreeController {
         List<Map<String, Object>> heads = new ArrayList<>();
         Map<String, Object> values = new java.util.LinkedHashMap<>();
         for (com.baobab.core.tree.BaobabTreeColumn column : mine) {
-            heads.add(Map.of("key", column.key(), "label", column.label()));
+            Map<String, Object> head = new LinkedHashMap<>(Map.of("key", column.key(), "label", column.label()));
+            if (column.listDocumentType() != null && column.listField() != null
+                    && com.baobab.core.Baobab.can(column.listDocumentType(), "READ")) {
+                head.put("list", Map.of("document_type", column.listDocumentType(), "field", column.listField()));
+            }
+            heads.add(head);
             values.put(column.key(), readableIds.isEmpty() ? Map.of() : column.values(readableIds));
         }
         return Map.of("columns", heads, "values", values);

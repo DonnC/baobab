@@ -36,6 +36,16 @@ public class UnitPeopleColumn implements BaobabTreeColumn {
 
     /** Only people who may read assignments see how many each unit has. */
     @Override
+    public String listDocumentType() {
+        return OrganizationDirectory.ASSIGNMENT;
+    }
+
+    @Override
+    public String listField() {
+        return "unit";
+    }
+
+    @Override
     public boolean visible() {
         return Baobab.can(OrganizationDirectory.ASSIGNMENT, "READ");
     }

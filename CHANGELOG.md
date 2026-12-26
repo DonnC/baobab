@@ -4,6 +4,10 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Trees: a column an app adds to a tree view can open a list filtered to the row (`listDocumentType()` and `listField()`
+  on `BaobabTreeColumn`); the Organization app's People numbers open that unit's assignments, and the unit's **People**
+  button opens the assignments of the unit and every unit below it as an ordinary list instead of a popup. List filter
+  chips show a linked record's title, not its id, and `descendant of` filters read "Unit is Head Office or below".
 - Apps: an optional **Organization** app (`baobab-apps/baobab-organization`): unit types, responsibilities, units in a tree and assignments of people to units, with acting holders and dated history. Workflows use it for superiors (Reports To on the assignment, then the unit's manager, then the nearest unit above) and gain approvers "Manager/Head of the request's unit" and limits "People in the request's unit (or a unit above)". Document types can be limited to people's own units, with roles that see every unit. `OrganizationDirectory` and `/api/organization` give units, people, holders, superiors and transfers; sample data loads Example Bank.
 - Database: an indexed Link field's index also holds the list order, so lists of records linked to a few values read only their page. Existing indexes are rebuilt once. On PostgreSQL, field indexes are now built and dropped concurrently (new one first, then the old one), so reads and writes continue while a large table is indexed.
 - API: two saves that wait for each other (a deadlock) return 409 "Try again" instead of a server error, also when it happens inside an app's rule; nothing is saved.

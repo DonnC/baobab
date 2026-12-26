@@ -145,8 +145,8 @@ export class BaobabHttpService {
   }
 
   /** Columns apps add to a tree, with their values for up to 200 records on screen. */
-  getTreeColumns(documentType: string, ids: string[]): Observable<{ columns: { key: string; label: string }[]; values: Record<string, Record<string, unknown>> }> {
-    return this.http.get<{ columns: { key: string; label: string }[]; values: Record<string, Record<string, unknown>> }>(
+  getTreeColumns(documentType: string, ids: string[]): Observable<{ columns: { key: string; label: string; list?: { document_type: string; field: string } }[]; values: Record<string, Record<string, unknown>> }> {
+    return this.http.get<{ columns: { key: string; label: string; list?: { document_type: string; field: string } }[]; values: Record<string, Record<string, unknown>> }>(
       this.treeUrl(documentType, 'columns'), { params: new HttpParams().set('ids', ids.join(',')), context: silentHttpContext() });
   }
 

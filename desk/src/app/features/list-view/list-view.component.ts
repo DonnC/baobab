@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, combineLatest, debounceTime, distinctUntilChanged, firstValueFrom, map, of, switchMap } from 'rxjs';
@@ -60,6 +60,8 @@ export class ListViewComponent {
   protected readonly filterPanelOpen = signal(false);
   protected readonly selectedColumnKeys = signal<string[]>([]);
   protected readonly linkChoices = signal<Record<string, LinkChoice[]>>({});
+  /** Titles of linked records named in the filters (such as a unit opened from a tree), read once by id. */
+  private readonly filterTitles = signal<Record<string, string>>({});
 
   private readonly documentType$ = this.route.paramMap.pipe(
     map(params => params.get('documentType') ?? this.route.snapshot.data['documentType'] ?? 'Task')
@@ -147,13 +149,30 @@ export class ListViewComponent {
     const label = this.searchField()?.label ?? 'ID';
     return `Search ${label === 'ID' ? label : label.toLowerCase()}`;
   });
+  // A filter that arrives in the address names a record by id; fetch only those titles, for the chips.
+  private readonly loadFilterTitles = effect(() => {
+    const fields = this.filterFields();
+    const known = untracked(() => this.filterTitles());
+    const wanted = new Map<string, string[]>();
+    for (const filter of this.filters()) {
+      const linkTo = fields.find(candidate => candidate.fieldname === filter.field)?.linkTo;
+      if (!linkTo || typeof filter.value !== 'string' || known[filter.value] || !/^[0-9a-f-]{36}$/i.test(filter.value)) continue;
+      wanted.set(linkTo, [...(wanted.get(linkTo) ?? []), filter.value]);
+    }
+    for (const [documentType, ids] of wanted) {
+      this.http.getTitles(documentType, ids).subscribe({
+        next: titles => this.filterTitles.update(all => ({ ...all, ...titles })),
+        error: () => undefined
+      });
+    }
+  });
   protected readonly filterChips = computed(() => {
     const fields = this.filterFields();
     const choices = this.linkChoices();
     return this.filters().map((filter, index) => {
       const field = fields.find(candidate => candidate.fieldname === filter.field);
       const linkTitle = field?.linkTo && typeof filter.value === 'string'
-        ? choices[field.linkTo]?.find(choice => choice.id === filter.value)?.title
+        ? choices[field.linkTo]?.find(choice => choice.id === filter.value)?.title ?? this.filterTitles()[filter.value]
         : undefined;
       return { index, label: describeFilter(filter, field, linkTitle) };
     });

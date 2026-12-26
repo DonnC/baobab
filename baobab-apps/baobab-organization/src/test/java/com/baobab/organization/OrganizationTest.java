@@ -110,6 +110,8 @@ class OrganizationTest {
         client.asAdmin().get("/api/core/document/OrganizationUnit/tree/columns?ids=" + counter + "," + branch)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.columns[0].label").value("People"))
+                .andExpect(jsonPath("$.columns[0].list.document_type").value("Assignment"))
+                .andExpect(jsonPath("$.columns[0].list.field").value("unit"))
                 .andExpect(jsonPath("$.values.people['" + counter + "']").value(1))
                 .andExpect(jsonPath("$.values.people['" + branch + "']").value(2));
 

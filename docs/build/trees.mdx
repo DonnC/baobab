@@ -178,8 +178,16 @@ public class UnitPeopleColumn implements BaobabTreeColumn {
                 .forEach((unit, count) -> values.put(String.valueOf(unit), count));
         return values;
     }
+    public String listDocumentType() { return "Assignment"; }   // optional: each value opens this list...
+    public String listField() { return "unit"; }                // ...filtered to records whose unit is that row
 }
 ```
+
+With `listDocumentType()` and `listField()`, each value becomes a link to that document type's list, filtered to the row
+(`[listField, "=", row id]`), for people who may read that type. Without them, values are plain text.
+
+To open a list of everything under a record, filter a Link field to a tree type with `descendant of or self`, such as
+`[["unit", "descendant of or self", "<unit id>"]]`; Desk shows that filter as "Unit is Head Office or below".
 
 For rules such as "one manager per unit", which read before they write, call `Baobab.db().lockUntilCommit(key)` with a
 key as narrow as the rule before the check: saves with the same key take turns until commit (a transaction-scoped

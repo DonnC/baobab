@@ -45,6 +45,14 @@ const ROOT = '';
  * A document type's records as a tree: each branch loads one page when opened, with child counts for the rows shown.
  * Built on the ordinary list API, so filters, permissions and record scopes apply as in the list.
  */
+
+/** A column an app adds to the tree; `list` makes its values open that list, filtered to the row. */
+interface TreeAppColumn {
+  key: string;
+  label: string;
+  list?: { document_type: string; field: string };
+}
+
 @Component({
   selector: 'app-tree-view',
   imports: [BbIcon, BbDialog],
@@ -100,7 +108,15 @@ const ROOT = '';
                 <span role="gridcell" class="w-36 shrink-0 truncate text-right tabular-nums text-foreground max-md:hidden">{{ value }}</span>
               }
               @for (column of appColumns(); track column.key) {
-                <span role="gridcell" class="w-28 shrink-0 truncate text-right tabular-nums text-foreground max-md:hidden">{{ appValues()[column.key]?.[row.id] ?? '' }}</span>
+                <span role="gridcell" class="w-28 shrink-0 truncate text-right tabular-nums text-foreground max-md:hidden">
+                  @if (column.list && appValues()[column.key]?.[row.id] != null) {
+                    <button type="button" class="rounded px-1 text-primary underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2"
+                      [attr.aria-label]="column.label + ' in ' + row.title" [title]="'Show ' + column.label + ' in ' + row.title"
+                      (click)="$event.stopPropagation(); openList(column, row)">{{ appValues()[column.key][row.id] }}</button>
+                  } @else {
+                    {{ appValues()[column.key]?.[row.id] ?? '' }}
+                  }
+                </span>
               }
               <span class="flex w-28 shrink-0 justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus:opacity-100 group-focus-within:opacity-100">
                 @if (canCreate() && (row.group || !groupField())) {
@@ -160,7 +176,7 @@ export class TreeViewComponent {
   private readonly tree = computed(() => this.schema().tree!);
   protected readonly groupField = computed(() => this.tree().group_field ?? null);
   /** Columns an app adds to this tree, and their values for the rows loaded so far. */
-  protected readonly appColumns = signal<{ key: string; label: string }[]>([]);
+  protected readonly appColumns = signal<TreeAppColumn[]>([]);
   protected readonly appValues = signal<Record<string, Record<string, unknown>>>({});
   protected readonly valueFields = computed(() => (this.tree().value_fields ?? [])
     .map(name => this.schema().fields.find(field => field.fieldname === name))
@@ -264,6 +280,13 @@ export class TreeViewComponent {
   protected addChild(row: TreeRow | null): void {
     if (row) this.drafts.setCopyDraft(this.documentType(), { [this.tree().parent_field]: row.id });
     void this.router.navigate(['/', DESK_ROUTE, this.documentRoute(), this.documentType(), 'new']);
+  }
+
+  /** The records a column counts for one row, such as the people in a unit, as an ordinary filtered list. */
+  protected openList(column: TreeAppColumn, row: TreeRow): void {
+    if (!column.list) return;
+    void this.router.navigate(['/', DESK_ROUTE, this.documentRoute(), column.list.document_type],
+      { queryParams: { filters: JSON.stringify([[column.list.field, '=', row.id]]) } });
   }
 
   protected async remove(row: TreeRow): Promise<void> {
