@@ -112,7 +112,7 @@ public class NotificationDispatcher {
     }
 
     /** Picks up due retries, deliveries the queue could not take, and sends interrupted by a stopped server. */
-    @Scheduled(fixedDelayString = "${baobab.notifications.sweep-interval-ms:15000}", initialDelayString = "${baobab.notifications.sweep-interval-ms:15000}")
+    @Scheduled(fixedDelayString = "${baobab.notifications.sweep-interval-ms:60000}", initialDelayString = "${baobab.notifications.sweep-interval-ms:60000}")
     public void sweep() {
         Instant now = Instant.now();
         List<Map<String, Object>> due;

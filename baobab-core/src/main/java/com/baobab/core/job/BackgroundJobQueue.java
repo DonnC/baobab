@@ -57,6 +57,19 @@ public class BackgroundJobQueue {
         workloadSchemaReady = true;
     }
     public Claim next() { return next(JobWorkload.NORMAL); }
+
+    /**
+     * Whether any job is waiting or running in any queue: one indexed query, so an idle server checks cheaply before
+     * looking queue by queue. A table not created yet counts as nothing waiting.
+     */
+    public boolean anyWaiting() {
+        try {
+            return !jdbc.queryForList("SELECT 1 FROM " + table() + " WHERE status IN ('" + JOB_STATUS_QUEUED + "','" + JOB_STATUS_RUNNING
+                    + "') FETCH FIRST 1 ROWS ONLY").isEmpty();
+        } catch (org.springframework.dao.DataAccessException notReady) {
+            return false;
+        }
+    }
     public Claim next(JobWorkload workload) {
         return next(workload.queueName());
     }
