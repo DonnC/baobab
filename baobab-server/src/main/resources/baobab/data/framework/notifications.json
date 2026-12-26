@@ -53,6 +53,19 @@
       }
     },
     {
+      "key": "template-site-key",
+      "document": "NotificationTemplate",
+      "values": {
+        "template_name": "Site key",
+        "event": "baobab.site_key",
+        "engine": "simple",
+        "enabled": true,
+        "subject": "Site key: {{ data.step }}",
+        "body": "<p>{{ data.message }}</p>",
+        "text_body": "{{ data.message }}"
+      }
+    },
+    {
       "key": "rule-welcome",
       "document": "NotificationRule",
       "values": {

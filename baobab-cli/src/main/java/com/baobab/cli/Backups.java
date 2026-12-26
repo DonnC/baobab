@@ -54,10 +54,14 @@ final class Backups {
         @Option(names = "--no-files", description = "Leave the uploaded files out.")
         boolean noFiles;
 
+        @Option(names = "--encrypt", description = "Encrypt it with a passphrase (from BAOBAB_BACKUP_PASSPHRASE, or asked for). Backups are always encrypted when that variable is set.")
+        boolean encrypt;
+
         @Override
         public Integer call() {
             Workspace workspace = Workspace.current();
-            Path archive = workspace.exclusively(() -> create(workspace, output, !noFiles));
+            char[] passphrase = encrypt ? BackupCipher.passphrase(true) : BackupCipher.fromEnvironment();
+            Path archive = workspace.exclusively(() -> create(workspace, Database.of(workspace), output, !noFiles, passphrase));
             Terminal.ok("Backed up to " + archive);
             return 0;
         }
@@ -92,11 +96,17 @@ final class Backups {
         return create(workspace, Database.of(workspace), output, withFiles);
     }
 
+    /** Automatic backups (before upgrades, uninstalls and pins) are encrypted when BAOBAB_BACKUP_PASSPHRASE is set. */
     static Path create(Workspace workspace, Database database, Path output, boolean withFiles) {
+        return create(workspace, database, output, withFiles, BackupCipher.fromEnvironment());
+    }
+
+    static Path create(Workspace workspace, Database database, Path output, boolean withFiles, char[] passphrase) {
         if (database.isH2()) requireStopped(workspace, "backing up the local database");
+        String extension = passphrase == null ? ".zip" : BackupCipher.EXTENSION;
         String stem = "baobab-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
-        Path archive = output != null ? output.toAbsolutePath().normalize() : unique(workspace.dataDir().resolve("backups/" + stem + ".zip"));
-        stem = archive.getFileName().toString().replaceFirst("\\.zip$", "");
+        Path archive = output != null ? output.toAbsolutePath().normalize() : unique(workspace.dataDir().resolve("backups/" + stem + extension));
+        stem = archive.getFileName().toString().replaceFirst("\\.zip(\\.enc)?$", "");
         Path dump = workspace.dataDir().resolve("staging/" + stem + ".sql");
         SiteKeys keys = new SiteKeys(workspace);
         Map<String, Object> manifest = new LinkedHashMap<>();
@@ -105,14 +115,17 @@ final class Backups {
         manifest.put("database", database.isH2() ? "h2" : "postgresql");
         manifest.put("files_included", withFiles);
         manifest.put("secret_key_id", keys.currentId());
+        manifest.put("encrypted", passphrase != null);
         try {
             Files.createDirectories(archive.getParent());
             Files.createDirectories(dump.getParent());
             ownerOnly(dump.getParent(), "rwx------");
             if (output == null) ownerOnly(archive.getParent(), "rwx------");
             dump(database, dump);
-            try (OutputStream out = Files.newOutputStream(archive); ZipOutputStream zip = new ZipOutputStream(out)) {
-                ownerOnly(archive, "rw-------");
+            OutputStream target = Files.newOutputStream(archive);
+            ownerOnly(archive, "rw-------");
+            try (OutputStream out = passphrase == null ? target : BackupCipher.encrypting(target, passphrase);
+                 ZipOutputStream zip = new ZipOutputStream(out)) {
                 add(zip, stem + ".sql", Files.newInputStream(dump));
                 Path files = workspace.dataDir().resolve("files");
                 if (withFiles && Files.isDirectory(files)) {
@@ -144,6 +157,28 @@ final class Backups {
     }
 
     static void restore(Workspace workspace, Database database, Path archive) {
+        restore(workspace, database, archive, null);
+    }
+
+    /** {@code passphrase} opens an encrypted backup; null asks for it (or reads BAOBAB_BACKUP_PASSPHRASE) when needed. */
+    static void restore(Workspace workspace, Database database, Path archive, char[] passphrase) {
+        if (BackupCipher.isEncrypted(archive)) {
+            // Opened into this account's own staging folder, used as a plain backup, then deleted.
+            Path plain = workspace.dataDir().resolve("staging/decrypted-" + UUID.randomUUID().toString().substring(0, 8) + ".zip");
+            try {
+                Files.createDirectories(plain.getParent());
+                ownerOnly(plain.getParent(), "rwx------");
+                Files.createFile(plain);
+                ownerOnly(plain, "rw-------");
+                BackupCipher.decrypt(archive, plain, passphrase != null ? passphrase : BackupCipher.passphrase(false));
+                restore(workspace, database, plain);
+            } catch (IOException error) {
+                throw new UncheckedIOException(error);
+            } finally {
+                plain.toFile().delete();
+            }
+            return;
+        }
         SiteKeys keys = new SiteKeys(workspace);
         Path work = workspace.dataDir().resolve("staging/restore-" + UUID.randomUUID().toString().substring(0, 8));
         List<Runnable> undo = new ArrayList<>();
@@ -335,7 +370,9 @@ final class Backups {
     private static Path unique(Path path) {
         Path candidate = path;
         for (int i = 1; Files.exists(candidate); i++) {
-            candidate = path.resolveSibling(path.getFileName().toString().replace(".zip", "_" + i + ".zip"));
+            String name = path.getFileName().toString();
+            int dot = name.indexOf(".zip");
+            candidate = path.resolveSibling(name.substring(0, dot) + "_" + i + name.substring(dot));
         }
         return candidate;
     }

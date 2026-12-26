@@ -65,6 +65,7 @@ export const routes: Routes = [
       { path: `${APP_ROUTE}/RolePermission`, loadComponent: () => import('./features/role-permission/role-permission-manager/role-permission-manager.component').then(m => m.RolePermissionManagerComponent) },
       { path: `${APP_ROUTE}/RolePermission/list`, data: { documentType: 'RolePermission' }, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
       { path: 'authentication/directory', loadComponent: () => import('./features/users/ad-settings.component').then(m => m.AdSettingsComponent) },
+      { path: 'authentication/site-key', loadComponent: () => import('./features/users/site-key.component').then(m => m.SiteKeyComponent) },
       { path: NOTIFICATIONS_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.NOTIFICATIONS_HOME_ROUTES) },
       { path: JOBS_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.JOBS_HOME_ROUTES) },
       { path: BUILD_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.BUILD_HOME_ROUTES) },

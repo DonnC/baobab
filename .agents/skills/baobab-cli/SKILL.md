@@ -60,10 +60,10 @@ New apps load with `baobab up`.
 
 | Command | What it does |
 | --- | --- |
-| `baobab backup [-o FILE] [--no-files]` | The database, uploaded files (`.baobab/files`) and site keys (`.baobab/keys`) in one owner-only zip under `.baobab/backups`. H2 needs Baobab stopped; PostgreSQL uses `pg_dump` |
-| `baobab restore FILE [--yes]` | With Baobab stopped, replaces the database, files and keys. Everything that can fail is prepared first and the database switches last, so a failed restore changes nothing. Refuses a backup whose Secret values this site could not read |
+| `baobab backup [-o FILE] [--no-files] [--encrypt]` | The database, uploaded files (`.baobab/files`) and site keys (`.baobab/keys`) in one owner-only zip under `.baobab/backups`. H2 needs Baobab stopped; PostgreSQL uses `pg_dump`. `--encrypt` asks for a passphrase; with `BAOBAB_BACKUP_PASSPHRASE` set every backup (automatic ones too) is encrypted, as `.zip.enc` |
+| `baobab restore FILE [--yes]` | With Baobab stopped, replaces the database, files and keys. An encrypted backup asks for its passphrase (or reads `BAOBAB_BACKUP_PASSPHRASE`). Everything that can fail is prepared first and the database switches last, so a failed restore changes nothing. Refuses a backup whose Secret values this site could not read |
 
-There are no key commands: the server creates and keeps the site keys, and `BAOBAB_SECRET_KEY` replaces the current key when set.
+There are no key commands: the server creates and keeps the site keys, and `BAOBAB_SECRET_KEY` replaces the current key when set. Rotating and retiring keys is done in Desk (**Users → Site key**) or REST (`/api/system/secret-keys`).
 
 ## Talking to a running Baobab
 

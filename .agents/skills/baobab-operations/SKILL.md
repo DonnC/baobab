@@ -75,7 +75,7 @@ Site defaults come from `baobab.branding.*` (`product-name`, `brand-color`, `sid
 
 ## Backup and recovery
 
-Back up the database and the data volume together: the volume holds uploaded files and the site key that encrypts Secret fields (`.baobab/keys/`). Without the key, stored secrets cannot be read.
+Back up the database and the data volume together: the volume holds uploaded files and the site key that encrypts Secret fields (`.baobab/keys/`). Without the key, stored secrets cannot be read. Encrypt backups (`baobab backup --encrypt`, or set `BAOBAB_BACKUP_PASSPHRASE`) and keep the passphrase off the server. Rotate the key from Desk (**Users → Site key**) on a schedule or after an exposure; `docs/build/security.mdx` covers a lost or stolen key.
 
 ```bash
 docker compose stop baobab

@@ -30,6 +30,18 @@ public class NotificationEvents {
                 .body("<p>The password for {{ data.email }} was changed {{ data.how }}. If this was not you, contact your administrator.</p>")
                 .text("The password for {{ data.email }} was changed {{ data.how }}. If this was not you, contact your administrator.")
                 .asMandatory());
+        register(NotificationEvent.of(SystemEvents.PASSWORD_RESET, "Password reset link").channels("email")
+                .describe("Sent by email to someone who asked to reset a forgotten password, with a link valid for 30 minutes.")
+                .subject("Reset your password")
+                .body("<p><a href=\"{{ data.link }}\">Choose a new password</a>. The link works once, for {{ data.minutes }} minutes.</p>")
+                .text("Choose a new password here: {{ data.link }} The link works once, for {{ data.minutes }} minutes.")
+                .asMandatory());
+        register(NotificationEvent.of(SystemEvents.SITE_KEY, "Site key").channels("system", "email")
+                .describe("Sent to System Managers when the site key is rotated, when stored secrets have been encrypted again, and when old keys are retired.")
+                .subject("Site key: {{ data.step }}")
+                .body("<p>{{ data.message }}</p>")
+                .text("{{ data.message }}")
+                .asMandatory());
         register(NotificationEvent.of(SystemEvents.RECORD_SHARED, "Record shared with you").channels("system", "email")
                 .describe("Sent to the people a record is shared with. Not sent when a share is changed or removed.")
                 .subject("{{ data.shared_by }} shared {{ data.record }} with you")

@@ -61,6 +61,36 @@ class SiteSecretKeysTest {
     }
 
     @Test
+    void rotatingKeepsTheOldKeyAndOtherServersPickUpTheNewOne() throws Exception {
+        Path keys = folder.resolve("keys");
+        SiteSecretKeys site = keys(keys, null);
+        BaobabSecretKeys.Key first = site.provision().orElseThrow();
+        SiteSecretKeys other = keys(keys, null);
+        assertThat(other.current()).contains(first);
+
+        BaobabSecretKeys.Key second = site.rotate();
+        assertThat(second).isNotEqualTo(first);
+        assertThat(site.current()).contains(second);
+        assertThat(site.find(first.id())).contains(first);
+        assertThat(Files.exists(keys.resolve(first.id() + ".key"))).isTrue();
+        // Another server sees the new key through find() at once, and as current within its reload interval.
+        assertThat(other.find(second.id())).contains(second);
+        assertThat(other.current()).contains(second);
+        if (posix()) assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(keys.resolve("site.key")))).isEqualTo("rw-------");
+
+        assertThat(site.retire(java.util.List.of(first.id(), second.id()))).containsExactly(first.id());
+        assertThat(Files.exists(keys.resolve("retired").resolve(first.id() + ".key"))).isTrue();
+        assertThat(keys(keys, null).find(first.id())).isEmpty();
+    }
+
+    @Test
+    void anEnvironmentKeyIsRotatedByTheDeployment() throws Exception {
+        SiteSecretKeys site = keys(folder.resolve("keys"), Base64.getEncoder().encodeToString(new byte[32]));
+        assertThat(site.rotatable()).isFalse();
+        assertThatThrownBy(site::rotate).isInstanceOf(BaobabConfigurationException.class);
+    }
+
+    @Test
     void aKeyOthersCanReadIsRefused() throws Exception {
         assumeTrue(posix());
         Path keys = folder.resolve("keys");

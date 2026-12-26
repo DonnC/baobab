@@ -155,6 +155,28 @@ class AppLifecycleTest {
     }
 
     @Test
+    void anEncryptedBackupHidesItsKeysAndRestoresWithItsPassphrase() throws Exception {
+        Workspace workspace = workspace();
+        sql(workspace, "CREATE TABLE tabnote (id VARCHAR(36) PRIMARY KEY, body VARCHAR(140))", "INSERT INTO tabnote VALUES ('1', 'kept')");
+        String key = siteKey(workspace);
+        char[] passphrase = "a long backup passphrase".toCharArray();
+
+        Path archive = Backups.create(workspace, Database.of(workspace), root.resolve("backup.zip.enc"), true, passphrase);
+        assertThat(BackupCipher.isEncrypted(archive)).isTrue();
+        assertThat(new String(Files.readAllBytes(archive), java.nio.charset.StandardCharsets.ISO_8859_1)).doesNotContain(key, "keys/", "tabnote");
+        sql(workspace, "INSERT INTO tabnote VALUES ('2', 'later')");
+
+        assertThatThrownBy(() -> Backups.restore(workspace, Database.of(workspace), archive, "not the passphrase".toCharArray()))
+                .hasMessageContaining("passphrase is not right");
+        assertThat(count(workspace, "tabnote")).isEqualTo(2);
+        Backups.restore(workspace, Database.of(workspace), archive, passphrase);
+        assertThat(count(workspace, "tabnote")).isEqualTo(1);
+        try (java.util.stream.Stream<Path> staging = Files.list(root.resolve(".baobab/staging"))) {
+            assertThat(staging.map(Path::getFileName).map(Path::toString)).noneMatch(name -> name.startsWith("decrypted-"));
+        }
+    }
+
+    @Test
     void aBackupRestoresTheDatabaseFilesAndKeys() throws Exception {
         Workspace workspace = workspace();
         sql(workspace, "CREATE TABLE tabnote (id VARCHAR(36) PRIMARY KEY, body VARCHAR(140))", "INSERT INTO tabnote VALUES ('1', 'kept')");

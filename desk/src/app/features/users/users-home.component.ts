@@ -22,6 +22,7 @@ interface Provider { canManageAuthentication?: boolean; authenticationSettingsOf
       <div class="flex flex-wrap items-center gap-2">
         @if (provider()?.canManageAuthentication) {
         <a [routerLink]="authenticationLink" class="bb-btn"><bb-icon name="key-round" [size]="14"></bb-icon>Authentication settings</a>
+        <a [routerLink]="siteKeyLink" class="bb-btn"><bb-icon name="lock" [size]="14"></bb-icon>Site key</a>
         }
         @if (home.ready() && !home.editing()) {
         <button type="button" class="bb-btn" title="Arrange this page" (click)="home.customize()">
@@ -45,6 +46,7 @@ export class UsersHomeComponent {
   private readonly http = inject(HttpClient);
   protected readonly provider = signal<Provider | null>(null);
   protected readonly authenticationLink = ['/', DESK_ROUTE, 'authentication', 'directory'];
+  protected readonly siteKeyLink = ['/', DESK_ROUTE, 'authentication', 'site-key'];
 
   constructor() {
     firstValueFrom(this.http.get<Provider>('/api/users/provider')).then(p => this.provider.set(p)).catch(() => undefined);
