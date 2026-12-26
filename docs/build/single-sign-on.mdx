@@ -9,7 +9,7 @@ It uses OpenID Connect, so any library or product that supports it works.
 
 | What you are building | How people sign in |
 | --- | --- |
-| A separate application with its own server, in any language | A Connected App of type **Server**. [Spring Boot](#a-spring-boot-application), [Node.js](#a-node-js-application), [anything else](#any-other-application) |
+| A separate application with its own server, in any language | A Connected App of type **Server**. [Spring Boot](#a-spring-boot-application), [Node.js](#a-node-js-application), [Python](#a-python-application), [anything else](#any-other-application) |
 | A single-page or mobile app without a server, on any site | A Connected App of type **Browser or mobile**, with the [`@baobab/web`](#a-portal-or-single-page-app) |
 | A portal inside a Baobab app | The same, or the [portal's own sign-in form](/build/portals), which needs no Connected App |
 | Java code, client scripts and pages in a Baobab app | Nothing to add: they already run as the signed-in user |
@@ -112,6 +112,44 @@ app.get('/callback', async (req, res) => {
 ```
 
 **Connect** shows the whole file. An application that also works with Baobab's data asks for the `api` scope and sends `tokens.access_token` as `Authorization: Bearer` to [the API](/build/document-api), as that person.
+
+## A Python application
+
+With FastAPI and [Authlib](https://docs.authlib.org/en/latest/client/fastapi.html), which reads Baobab's discovery address, uses PKCE and checks the ID token:
+
+```python
+# pip install fastapi uvicorn authlib httpx itsdangerous
+oauth = OAuth()
+oauth.register(
+    "baobab",
+    server_metadata_url="https://baobab.example.com/.well-known/openid-configuration",
+    client_id="default.bbk_…",
+    client_secret=os.environ["BAOBAB_CLIENT_SECRET"],
+    client_kwargs={"scope": "openid profile email", "code_challenge_method": "S256"},
+)
+
+@app.get("/login")
+async def login(request: Request):
+    return await oauth.baobab.authorize_redirect(request, "https://your-app.example.com/callback")
+
+@app.get("/callback")
+async def callback(request: Request):
+    tokens = await oauth.baobab.authorize_access_token(request)   # checks state, PKCE and the ID token
+    request.session.clear()
+    request.session["user"] = dict(tokens["userinfo"])          # sub, name, email
+    return RedirectResponse("/")
+```
+
+It needs Starlette's `SessionMiddleware`; **Connect** shows the whole file. Libraries that cannot read a discovery address or send a PKCE challenge, such as `fastapi-sso` with its generic provider, need those filled in by hand.
+
+## Sessions and signing out
+
+Your application keeps its own session, as in the examples. Baobab keeps the person's Baobab session separately.
+
+- When your session ends, send the person to sign in again. While their Baobab session lasts they come straight back, without a page; otherwise they see Baobab's sign-in page.
+- A server application that calls the API with the person's access token (one hour by default) gets a new one with its refresh token (twelve hours), until the person is disabled, takes the application away, changes their password, or the refresh token runs out. Then the API answers `401` and the application signs the person in again.
+- `GET /userinfo` with `Authorization: Bearer <access token>` returns the same claims as the ID token, for the scopes allowed, and checks again that the person may still use the application.
+- To sign out of Baobab too, send the browser to `/connect/logout?id_token_hint=…&post_logout_redirect_uri=…`.
 
 ## A portal or single-page app
 

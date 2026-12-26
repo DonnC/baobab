@@ -4,6 +4,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Sign in with Baobab: **Connect** and the docs show a Python (FastAPI with Authlib) example, and the docs explain sessions, refresh, `/userinfo` and signing out.
 - Security: masked row values count as unseen, so their rows cannot be removed or replaced by someone who sees them masked; a set Secret does not block removing its row, and `false`, `0` and empty values never do. The assistant checks a table set to `null` like any other. MCP keeps `null` arguments, so clearing a field works there too. Table row types must be named exactly (no padding or other case), and a document type needs an app.
 - Security: a table save that would remove or replace a row holding values the saver cannot see (rows sent without ids, rows left out, a cleared table) is refused, through REST, Desk and the assistant; the assistant refuses it before the card. Applying a suggested table in Desk matches rows by id or row name and never removes rows.
 - Documents: saving a document type whose module no installed app owns is refused; it used to last only until the next restart. App code saves of a record and its rows run in one transaction and check rows before writing. Customizations recognise every spelling of a table field and need its row type named exactly.
