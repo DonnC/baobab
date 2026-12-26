@@ -97,6 +97,17 @@
       "options": "Role"
     },
     {
+      "field_id": "connected-app-service-user",
+      "fieldname": "service_user",
+      "label": "Acts As",
+      "fieldtype": "link",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "User"
+    },
+    {
       "field_id": "connected-app-ask-consent",
       "fieldname": "ask_consent",
       "label": "Ask People First",

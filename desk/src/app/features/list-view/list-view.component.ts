@@ -463,8 +463,9 @@ export class ListViewComponent {
     const rows = result.rows.map(row =>
       Object.fromEntries(columns.map(column => [column.label, readCellValue(row, column.key)]))
     );
-    if (result.total !== null && result.total > EXPORT_LIMIT) {
-      this.overlay.showInfo('Export limited', `The file has the first ${EXPORT_LIMIT.toLocaleString()} of ${result.total.toLocaleString()} records. Filter the list to export the rest.`);
+    if (result.atLeast != null || (result.total ?? 0) > EXPORT_LIMIT) {
+      const of = result.atLeast != null ? `more than ${result.atLeast.toLocaleString()}` : (result.total ?? 0).toLocaleString();
+      this.overlay.showInfo('Export limited', `The file has the first ${EXPORT_LIMIT.toLocaleString()} of ${of} records. Filter the list to export the rest.`);
     }
     this.downloadBlob(
       new Blob([this.toCsv(columns.map(column => column.label), rows)], { type: 'text/csv;charset=utf-8;' }),

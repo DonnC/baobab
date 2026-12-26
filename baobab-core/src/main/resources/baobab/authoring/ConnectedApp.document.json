@@ -104,6 +104,15 @@
               "fieldtype": "Link",
               "label": "Only for Role",
               "options": "Role"
+            },
+            {
+              "id": "connected-app-service-user",
+              "fieldname": "service_user",
+              "fieldtype": "Link",
+              "label": "Acts As",
+              "options": "User",
+              "depends_on": "doc.app_type === 'Server'",
+              "description": "For the app's own calls (no person signed in): it gets tokens with its client id and secret and acts as this user. Needs API in May See."
             }
           ]
         },

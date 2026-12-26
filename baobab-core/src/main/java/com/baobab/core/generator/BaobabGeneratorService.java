@@ -314,6 +314,7 @@ public class BaobabGeneratorService {
      * Only missing ones are returned; on PostgreSQL they are built without blocking writes.
      */
     private List<IndexModel> planBaseIndexes(BResourceDefinition definition, ChildRelationModel childRelation) {
+        migrationService.dropInvalidIndexes(definition.tableName());
         Set<String> existing = migrationService.getExistingIndexes(definition.tableName());
         List<IndexModel> wanted = new ArrayList<>();
         if (childRelation != null) {
@@ -325,7 +326,36 @@ public class BaobabGeneratorService {
                 .columns(definition.tenantScoped() ? List.of("tenant_id", "modified_at", "created_at")
                         : List.of("modified_at", "created_at"))
                 .build());
+        if (migrationService.trigramAvailable()) {
+            searchedColumns(definition).forEach(column -> wanted.add(IndexModel.builder()
+                    .indexName(baseIndexName(definition.resourceName(), "search_" + column)).column(column).columns(List.of(column))
+                    .trigram(true).build()));
+        }
         return wanted.stream().filter(index -> !existing.contains(index.getIndexName())).toList();
+    }
+
+    /** Text field types a list search or link picker looks in. */
+    private static final Set<BFieldType> SEARCHED_TYPES = Set.of(BFieldType.DATA, BFieldType.TEXT);
+    /** Labels a record's title is taken from; such fields are searched by link pickers. */
+    private static final Set<String> TITLE_LABELS = Set.of("title", "name", "display name", "full name", "subject", "label", "description", "email");
+    /** Each index costs every write; a few cover the record name, its title and the first list columns. */
+    private static final int MAX_SEARCH_INDEXES = 4;
+
+    /**
+     * The real text columns that "contains" searches read: the name, the naming field, title-like fields and the
+     * list's text columns. On PostgreSQL each gets a trigram index on its lower-case value, so a search that matches
+     * nothing reads a few index pages instead of the whole table.
+     */
+    private List<String> searchedColumns(BResourceDefinition definition) {
+        java.util.LinkedHashSet<String> columns = new java.util.LinkedHashSet<>(List.of("name"));
+        String autoname = definition.autoname() == null ? "" : definition.autoname().trim();
+        for (BFieldDefinition field : definition.fields()) {
+            if (effectiveStorage(field) != FieldStorage.PHYSICAL || !SEARCHED_TYPES.contains(field.fieldtype())) continue;
+            boolean naming = autoname.equals("field:" + field.fieldname());
+            boolean title = field.label() != null && TITLE_LABELS.contains(field.label().trim().toLowerCase(Locale.ROOT));
+            if (naming || title || field.inListView()) columns.add(mapField(definition, field).getDbColumnName().toLowerCase(Locale.ROOT));
+        }
+        return columns.stream().limit(MAX_SEARCH_INDEXES).toList();
     }
 
     static String baseIndexName(String resourceName, String purpose) {
@@ -702,6 +732,8 @@ public class BaobabGeneratorService {
         private List<String> columns;
         private boolean unique;
         private boolean clearBlanks;
+        /** A PostgreSQL trigram index on the lower-case value, for "contains" searches. */
+        private boolean trigram;
     }
 
     @Data

@@ -117,8 +117,14 @@
     </#if>
     <#-- Base indexes (rows by record, newest-first order). PostgreSQL builds them without blocking writes. -->
     <#list baseIndexes![] as index>
+    <#if index.trigram>
     <changeSet id="${changeSetPrefix}-${index.indexName}-pg-${retypeStamp}" author="baobab-engine" dbms="postgresql" runInTransaction="false" failOnError="true">
-        <sql>CREATE INDEX CONCURRENTLY IF NOT EXISTS ${index.indexName} ON ${tableName} (<#list index.columns as column>${column}<#sep>, </#sep></#list>)</sql>
+        <preConditions onFail="MARK_RAN"><sqlCheck expectedResult="1">SELECT COUNT(*) FROM pg_extension WHERE extname = 'pg_trgm'</sqlCheck></preConditions>
+        <sql>CREATE INDEX CONCURRENTLY IF NOT EXISTS ${index.indexName} ON "${tableName}" USING gin (LOWER(${index.column}::text) gin_trgm_ops)</sql>
+    </changeSet>
+    <#else>
+    <changeSet id="${changeSetPrefix}-${index.indexName}-pg-${retypeStamp}" author="baobab-engine" dbms="postgresql" runInTransaction="false" failOnError="true">
+        <sql>CREATE INDEX CONCURRENTLY IF NOT EXISTS ${index.indexName} ON "${tableName}" (<#list index.columns as column>${column}<#sep>, </#sep></#list>)</sql>
     </changeSet>
     <changeSet id="${changeSetPrefix}-${index.indexName}-${retypeStamp}" author="baobab-engine" dbms="!postgresql" failOnError="true">
         <createIndex indexName="${index.indexName}" tableName="${tableName}">
@@ -127,5 +133,6 @@
             </#list>
         </createIndex>
     </changeSet>
+    </#if>
     </#list>
 </databaseChangeLog>

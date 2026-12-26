@@ -1,5 +1,7 @@
 package com.baobab.server.sso;
 
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+
 import com.baobab.core.document.ConnectedApp;
 import com.baobab.core.security.BaobabAuthenticatedUser;
 import com.baobab.core.security.BaobabSignInClaims;
@@ -31,6 +33,8 @@ class SsoClaims implements OAuth2TokenCustomizer<JwtEncodingContext> {
 
     /** The authorization an access token belongs to, so taking that back ends the token too. */
     static final String AUTHORIZATION = "authorization_id";
+    /** On a token a Server app got for itself: its client id. Such tokens act as the app's service user. */
+    static final String SERVICE_CLIENT = "service_client";
 
     private final ConnectedAppService apps;
     private final SsoPeople people;
@@ -41,6 +45,15 @@ class SsoClaims implements OAuth2TokenCustomizer<JwtEncodingContext> {
     @Override
     public void customize(JwtEncodingContext context) {
         ConnectedApp app = app(context.getRegisteredClient().getClientId());
+        if (AuthorizationGrantType.CLIENT_CREDENTIALS.equals(context.getAuthorizationGrantType())) {
+            BaobabAuthenticatedUser service = people.serviceUser(app).orElseThrow(() -> new OAuth2AuthenticationException(new OAuth2Error(
+                    OAuth2ErrorCodes.INVALID_CLIENT, "This application has no active service user, or may not use the API.", null)));
+            context.getJwsHeader().keyId(keys.current());
+            // Checked again on every call, so disabling the app or its service user stops the token at once.
+            context.getClaims().subject(service.id()).claim("tenant", service.tenantId())
+                    .claim(SERVICE_CLIENT, app.getClientId());
+            return;
+        }
         BaobabAuthenticatedUser user = allowed(context.getPrincipal(), app, OAuth2ErrorCodes.INVALID_GRANT);
         context.getJwsHeader().keyId(keys.current());
         if (OidcParameterNames.ID_TOKEN.equals(context.getTokenType().getValue())) {

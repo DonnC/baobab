@@ -107,8 +107,13 @@ final class DocumentRows {
         return row;
     }
 
-    /** H2 returns long text columns as CLOBs; read them as text so they map like PostgreSQL's strings. */
+    /**
+     * H2 returns long text columns as CLOBs; read them as text so they map like PostgreSQL's strings. A date column
+     * comes back as a calendar date ({@code 2026-12-01}), never as a midnight timestamp that a time zone shifts to the
+     * day before.
+     */
     private static Object columnValue(Object value) throws SQLException {
+        if (value instanceof java.sql.Date date) return date.toLocalDate();
         return value instanceof java.sql.Clob ? BaobabJsonUtils.columnText(value) : value;
     }
 

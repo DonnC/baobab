@@ -13,7 +13,7 @@ It uses OpenID Connect, so any library or product that supports it works.
 | A single-page or mobile app without a server, on any site | A Connected App of type **Browser or mobile**, with the [`@baobab/web`](#a-portal-or-single-page-app) |
 | A portal inside a Baobab app | The same, or the [portal's own sign-in form](/build/portals), which needs no Connected App |
 | Java code, client scripts and pages in a Baobab app | Nothing to add: they already run as the signed-in user |
-| A program with no person in front of it | [API credentials](/build/integrations), not this |
+| A program with no person in front of it | A Server app with **Acts As** ([service tokens](#a-service-calling-as-itself)), or [API credentials](/build/integrations) |
 
 ## Start in five minutes
 
@@ -150,6 +150,23 @@ Your application keeps its own session, as in the examples. Baobab keeps the per
 - A server application that calls the API with the person's access token (one hour by default) gets a new one with its refresh token (twelve hours), until the person is disabled, takes the application away, changes their password, or the refresh token runs out. Then the API answers `401` and the application signs the person in again.
 - `GET /userinfo` with `Authorization: Bearer <access token>` returns the same claims as the ID token, for the scopes allowed, and checks again that the person may still use the application.
 - To sign out of Baobab too, send the browser to `/connect/logout?id_token_hint=…&post_logout_redirect_uri=…`.
+
+## A service calling as itself
+
+A program with no person in front of it, such as one of your microservices, can get standard OAuth tokens too (the client credentials grant).
+
+1. Make a Connected App of type **Server**, tick **API** in **May See**, and choose a user in **Acts As**: a user made for that service, holding only the roles it needs. That user may have interactive sign-in turned off; it never signs in.
+2. The service asks for a token with its client id and secret:
+
+```bash
+curl -u "$CLIENT_ID:$CLIENT_SECRET" -d grant_type=client_credentials https://baobab.example.com/oauth2/token
+```
+
+3. It calls Baobab with `Authorization: Bearer <access_token>` and `X-Baobab-Tenant`. Each call runs with the Acts As user's permissions, record limits and field rules, and shows under that user in Activity.
+
+The token lasts an hour (`baobab.security.sso.access-token-lifetime`) and comes without a refresh token: when it runs out, the service asks again with its secret, as most OAuth client libraries do on their own. Every call checks that the app is enabled and its Acts As user is still active, so switching either off stops the service at once, mid-token. Your other services can check Baobab's tokens themselves against `/oauth2/jwks`.
+
+API credentials (a client id and secret on a user, sent on every call) still work and need no token request; use whichever your services already speak.
 
 ## A portal or single-page app
 

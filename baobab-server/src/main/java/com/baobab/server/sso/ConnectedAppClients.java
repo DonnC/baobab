@@ -50,6 +50,10 @@ class ConnectedAppClients implements RegisteredClientRepository {
         if (app.publicClient()) {
             return client.clientAuthenticationMethod(ClientAuthenticationMethod.NONE).build();
         }
+        if (app.serviceUser() != null) {
+            // It may also call Baobab as itself, as its service user.
+            client.authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS);
+        }
         return client.clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_POST)
                 .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)

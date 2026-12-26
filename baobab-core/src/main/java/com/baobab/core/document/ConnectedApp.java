@@ -13,6 +13,14 @@ public class ConnectedApp extends _ConnectedApp {
         return BROWSER.equals(getAppType());
     }
 
+    /**
+     * The user a Server app acts as when it calls Baobab for itself (the client credentials grant), or null. Its
+     * permissions, record limits and Activity apply to those calls, as for a person.
+     */
+    public String serviceUser() {
+        return getServiceUser() == null ? null : getServiceUser().toString();
+    }
+
     public List<String> returnAddresses() {
         return lines(getRedirectUris());
     }
