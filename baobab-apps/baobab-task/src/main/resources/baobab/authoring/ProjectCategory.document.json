@@ -96,7 +96,7 @@
             {
               "id": "project-category-budget",
               "fieldname": "budget",
-              "fieldtype": "Currency",
+              "fieldtype": "Float",
               "label": "Annual Budget",
               "in_list_view": true
             }
