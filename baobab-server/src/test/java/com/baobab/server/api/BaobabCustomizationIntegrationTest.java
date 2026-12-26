@@ -149,6 +149,13 @@ class BaobabCustomizationIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("A table inside table rows is not supported yet")));
         assertThat(USER_CUSTOMIZATIONS.resolve("custom_hr_team.json")).doesNotExist();
+        // Other spellings of a table are caught too, and a row type must be named exactly.
+        as(put("/api/core/document/User/customizations/hr").contentType(MediaType.APPLICATION_JSON).content(nested.replace("\"Table\"", "\"JSON Table\"")))
+                .andExpect(status().isBadRequest());
+        as(put("/api/core/document/User/customizations/hr").contentType(MediaType.APPLICATION_JSON)
+                        .content(nested.replace("\"options\": \"User\"", "\"options\": \"user\"")))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("is not a document type here")));
 
         String fine = """
                 { "owner": "hr", "fields": [ { "field": { "fieldname": "custom_hr_note", "fieldtype": "Data", "label": "Note" }, "placement": {} } ] }

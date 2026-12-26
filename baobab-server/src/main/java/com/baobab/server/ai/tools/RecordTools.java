@@ -162,6 +162,9 @@ public class RecordTools {
                 BaobabDocument found = writer.find(type, name)
                         .orElseThrow(() -> new com.baobab.core.exception.BaobabValidationException(type + " " + name + " does not exist."));
                 Map<String, Object> current = records.view(type, found);
+                // Refuses before the card a table change that would erase rows holding values hidden from the assistant.
+                // Checked on a copy, so the card never receives the hidden values put back into rows.
+                records.keepHiddenRowValues(type, BaobabJsonUtils.toMap(BaobabJsonUtils.toJson(map(input, "values"))), found);
                 Map<String, Object> changes = new LinkedHashMap<>();
                 for (Map.Entry<String, Object> entry : map(input, "values").entrySet()) {
                     changes.put(entry.getKey(), change(current.get(entry.getKey()), entry.getValue()));

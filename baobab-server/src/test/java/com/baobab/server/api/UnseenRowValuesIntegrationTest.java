@@ -108,9 +108,14 @@ class UnseenRowValuesIntegrationTest {
         assertThat(rows).filteredOn(row -> "New".equals(row.get("title"))).singleElement().satisfies(row -> assertThat(row.get("notes")).isNull());
         assertThat(rows).filteredOn(row -> "Borrowed".equals(row.get("title"))).singleElement().satisfies(row -> assertThat(row.get("id")).isNotEqualTo(foreignId));
 
-        // Clearing the table removes what the saver saw, never what they did not.
-        send(put("/api/document/Task/" + name), "{\"sub_task_items\": null}", 200);
-        assertThat((List<Map<String, Object>>) stored(name).get("sub_task_items")).extracting(row -> row.get("title")).containsExactly("HIDDEN fraud flag");
+        // Leaving out a row whose notes the saver cannot see (as rows sent without ids do) is refused.
+        String withoutIds = send(put("/api/document/Task/" + name), "{\"sub_task_items\":[{\"title\":\"Seen\",\"status\":\"Todo\"}]}", 400);
+        assertThat(withoutIds).contains("holds values you cannot see");
+
+        // Clearing the table would erase those notes too, so it is refused; rows hidden as a whole are never touched.
+        send(put("/api/document/Task/" + name), "{\"sub_task_items\": null}", 400);
+        assertThat((List<Map<String, Object>>) stored(name).get("sub_task_items")).extracting(row -> row.get("title"))
+                .contains("Seen", "HIDDEN fraud flag");
         // A new record cannot set hidden cells either.
         String fresh = JsonPath.read(send(post("/api/document/Task"), "{\"subject\":\"Fresh\",\"sub_task_items\":[{\"title\":\"R\",\"status\":\"Todo\",\"notes\":\"PLANTED\"}]}", 201), "$.name");
         assertThat((List<Map<String, Object>>) stored(fresh).get("sub_task_items")).singleElement().satisfies(row -> assertThat(row.get("notes")).isNull());

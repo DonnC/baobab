@@ -144,9 +144,16 @@ public class AiRecords {
             if (field != null && field.fieldtype() == BFieldType.TABLE && field.options() != null && !field.options().isBlank()
                     && registry.find(field.options().trim()).isPresent() && value instanceof Collection<?> rows) {
                 Set<String> hidden = hidden(field.options().trim());
+                Set<String> innerTables = fields(field.options().trim()).values().stream()
+                        .filter(column -> column.fieldtype() == BFieldType.TABLE).map(BFieldDefinition::fieldname)
+                        .collect(java.util.stream.Collectors.toSet());
                 for (Object row : rows) {
                     if (row instanceof Map<?, ?> cells) for (Object cell : cells.keySet()) {
                         if (hidden.contains(String.valueOf(cell))) throw BaobabAiExecution.denied("set the hidden field " + key + "." + cell);
+                        // Refused before a card is shown: rows inside table rows would not be kept.
+                        if (innerTables.contains(String.valueOf(cell)) && hasValue(cells.get(cell)))
+                            throw new com.baobab.core.exception.BaobabValidationException("Rows of " + field.label() + " cannot hold rows in "
+                                    + cell + ": a table inside table rows is not supported yet.");
                     }
                 }
             }
@@ -173,14 +180,31 @@ public class AiRecords {
             if (hidden.isEmpty()) return;
             Map<String, Map<String, Object>> byId = new LinkedHashMap<>();
             storedRows.forEach(row -> { if (row instanceof Map<?, ?> cells && cells.get("id") != null) byId.put(String.valueOf(cells.get("id")), (Map<String, Object>) cells); });
+            Set<String> sent = new java.util.HashSet<>();
             for (Object row : incoming) {
                 if (!(row instanceof Map<?, ?> cells) || cells.get("id") == null) continue;
+                sent.add(String.valueOf(cells.get("id")));
                 Map<String, Object> original = byId.get(String.valueOf(cells.get("id")));
                 if (original == null) continue;
                 hidden.forEach(cell -> { if (original.containsKey(cell)) ((Map<String, Object>) cells).put(cell, original.get(cell)); });
             }
+            // A row left out is removed. One that holds values hidden from the assistant cannot be removed by it, since
+            // that would erase what it was never shown (this is also what happens when rows are sent without their ids).
+            byId.forEach((id, original) -> {
+                if (!sent.contains(id) && hidden.stream().anyMatch(cell -> hasValue(original.get(cell))))
+                    throw new com.baobab.core.exception.BaobabValidationException("A row of " + field.label()
+                            + " holds values hidden from the assistant, so it cannot remove or replace it. Keep each row's id, or change this table in Desk.");
+            });
         });
         return values;
+    }
+
+    static boolean hasValue(Object value) {
+        if (value == null) return false;
+        if (value instanceof String text) return !text.isBlank();
+        if (value instanceof Collection<?> list) return !list.isEmpty();
+        if (value instanceof Map<?, ?> map) return !map.isEmpty();
+        return true;
     }
 
     private static Object shorten(Object value) {

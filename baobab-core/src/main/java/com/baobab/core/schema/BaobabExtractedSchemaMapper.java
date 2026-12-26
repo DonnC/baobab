@@ -72,6 +72,14 @@ public class BaobabExtractedSchemaMapper {
         return text.equals("1") || text.equals("true") || text.equals("yes");
     }
 
+    /** Whether a form builder field type means a table, in any of the spellings the mapper accepts. */
+    public static boolean isTableType(String fieldtype) {
+        return switch (normalizedKey(fieldtype)) {
+            case "table", "json table", "jsontable", "childtable" -> true;
+            default -> false;
+        };
+    }
+
     private BFieldType mapFieldType(BaobabExtractedFieldContract field) {
         return switch (normalizedKey(field.fieldtype())) {
             case "data", "attach", "signature", "url", "color" -> BFieldType.DATA;

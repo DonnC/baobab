@@ -27,7 +27,7 @@ public interface BResourceRegistry {
     /** Whether some document type keeps rows of {@code resourceName} in a table field: those rows belong to their record. */
     default boolean isTableRows(String resourceName) {
         return listAll().stream().flatMap(definition -> definition.fields().stream())
-                .anyMatch(field -> field.fieldtype() == BFieldType.TABLE && resourceName.equals(field.options()));
+                .anyMatch(field -> field.fieldtype() == BFieldType.TABLE && field.options() != null && resourceName.equals(field.options().trim()));
     }
     Optional<BResourceDefinition> find(String resourceName);
 
