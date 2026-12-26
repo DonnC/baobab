@@ -47,9 +47,15 @@ class BaobabPermissionSyncTest {
         assertThat(second.permissionsLoaded()).as("within the interval the cache is used").isEqualTo(1);
 
         second.records.shared("documents").put("User:clerk", "enabled");
+        second.records.shared("documents").put("Task:TASK-1", "open");
+        first.records.shared("documents").put("Task:TASK-2", "open");
         Thread.sleep(250);
         assertThat(second.permissionsLoaded()).as("the first read after the interval sees the change").isEqualTo(2);
         assertThat(second.records.shared("documents").get("User:clerk")).as("records cached before the change are dropped").isNull();
+        assertThat(second.records.shared("documents").get("Task:TASK-1")).as("other records stay cached").isNotNull();
+        Thread.sleep(250);
+        first.permissionsLoaded();
+        assertThat(first.records.shared("documents").get("Task:TASK-2")).as("the saving server keeps its cache").isNotNull();
         assertThat(second.permissionsLoaded()).as("and nothing changed since").isEqualTo(2);
     }
 

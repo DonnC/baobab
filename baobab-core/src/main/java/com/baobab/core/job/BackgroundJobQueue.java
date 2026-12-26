@@ -54,11 +54,19 @@ public class BackgroundJobQueue {
                 "com/baobab/core/job/job-workloads-changelog.xml", getClass().getClassLoader());
         new BaobabMigrationService(jdbc.getDataSource()).executeClasspathMigrationIfChanged("framework:job-labels",
                 "com/baobab/core/job/job-labels-changelog.xml", getClass().getClassLoader());
-        // An idle server asks "is anything waiting?" often; this index holds only waiting and running jobs, so the
-        // answer reads a page or two however long the job history grows.
-        new BaobabMigrationService(jdbc.getDataSource()).ensureIndex("idx_job_waiting", "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_job_waiting ON "
-                + table() + " (queue_name) WHERE status IN ('" + JOB_STATUS_QUEUED + "','" + JOB_STATUS_RUNNING + "')");
         workloadSchemaReady = true;
+    }
+
+    private volatile boolean waitingIndexReady;
+    /**
+     * An idle server asks "is anything waiting?" often; this index holds only waiting and running jobs, so the answer
+     * reads a page or two however long the job history grows. Tried at each check until it is there and valid.
+     */
+    private void ensureWaitingIndex() {
+        if (waitingIndexReady) return;
+        waitingIndexReady = new BaobabMigrationService(jdbc.getDataSource()).ensureIndex("idx_job_waiting",
+                "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_job_waiting ON " + table()
+                        + " (queue_name) WHERE status IN ('" + JOB_STATUS_QUEUED + "','" + JOB_STATUS_RUNNING + "')");
     }
     public Claim next() { return next(JobWorkload.NORMAL); }
 
@@ -69,6 +77,7 @@ public class BackgroundJobQueue {
     public boolean anyWaiting() {
         try {
             ensureWorkloadSchema();
+            ensureWaitingIndex();
         } catch (RuntimeException notYet) {
             // Tried again on the next check; the question below is answered either way.
         }
