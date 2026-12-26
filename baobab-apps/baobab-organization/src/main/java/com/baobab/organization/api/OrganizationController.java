@@ -72,15 +72,16 @@ public class OrganizationController {
     public Map<String, Object> nearestHolders(@RequestParam String unit, @RequestParam String responsibility) {
         return directory.nearestHolders(unit, responsibility, scope())
                 .<Map<String, Object>>map(found -> Map.of("unit", found.unit(), "people", found.people(), "how", found.how()))
-                .orElseGet(() -> Map.of("people", List.of(), "how", "Nobody holds " + responsibility + " in this unit or any unit above it."));
+                .orElseGet(() -> Map.of("people", List.of(), "how", nobody("holds " + responsibility)));
     }
 
     /** Who may approve the amount for the unit: the first unit upwards where someone's approval limit covers it. */
     @GetMapping("/authority")
     public Map<String, Object> authority(@RequestParam String unit, @RequestParam java.math.BigDecimal amount) {
+        OrganizationDirectory.checkAmount(amount);
         return directory.authorityFor(com.baobab.core.utils.BaobabUuidUtils.toUuid(directory.unitId(unit)), amount, scope())
                 .<Map<String, Object>>map(found -> Map.of("unit", found.unit(), "people", found.people(), "how", found.how()))
-                .orElseGet(() -> Map.of("people", List.of(), "how", "Nobody in this unit or above has an approval limit that covers " + amount.toPlainString() + "."));
+                .orElseGet(() -> Map.of("people", List.of(), "how", nobody("has an approval limit that covers " + amount.stripTrailingZeros().toPlainString())));
     }
 
     /** The person's superiors, nearest first, up to {@code levels} (at most 10). */
@@ -88,6 +89,12 @@ public class OrganizationController {
     public Map<String, Object> superiors(@RequestParam String person, @RequestParam(defaultValue = "3") int levels) {
         requireVisible(person, scope());
         return Map.of("person", person, "superiors", directory.superiorsOf(person, levels));
+    }
+
+    /** "Nobody …", or, for someone who sees only some units, "nobody you can see …": the answer may lie outside their view. */
+    private String nobody(String what) {
+        return scope().isEmpty() ? "Nobody in this unit or any unit above it " + what + "."
+                : "Nobody you can see in this unit or above it " + what + ". Someone in a unit you can't see may.";
     }
 
     @GetMapping("/superior")

@@ -130,8 +130,24 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
                 .or(() -> rows.stream().findFirst());
     }
 
+    private record KeptIds(long at, Optional<List<UUID>> ids) {}
+    private final Map<String, KeptIds> recentIds = new ConcurrentHashMap<>();
+
     @Override
     public Optional<List<UUID>> idsUnder(BResourceDefinition definition, String tenantId,
+            BaobabListQueryPlanner.TreeLocator.Place place, int max) {
+        // A list and its count plan the same filter moments apart: answer both from one read.
+        String key = definition.tableName() + "|" + tenantId + "|" + place.below() + "|" + max;
+        long now = System.currentTimeMillis();
+        KeptIds kept = recentIds.get(key);
+        if (kept != null && now - kept.at() < 2_000) return kept.ids();
+        if (recentIds.size() > 1_000) recentIds.clear();
+        Optional<List<UUID>> ids = readIdsUnder(definition, tenantId, place, max);
+        recentIds.put(key, new KeptIds(now, ids));
+        return ids;
+    }
+
+    private Optional<List<UUID>> readIdsUnder(BResourceDefinition definition, String tenantId,
             BaobabListQueryPlanner.TreeLocator.Place place, int max) {
         StringBuilder sql = new StringBuilder("SELECT id FROM ").append(table(definition)).append(" WHERE ")
                 .append(BTreeSettings.PATH_COLUMN).append(" LIKE '").append(BaobabListQueryPlanner.pathLiteral(place.below())).append("%'");
@@ -146,17 +162,8 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
     }
 
     @Override
-    public boolean fewRows(BResourceDefinition definition, String tenantId, String field, List<UUID> values, int max) {
-        if (values.isEmpty()) return true;
-        StringBuilder sql = new StringBuilder("SELECT count(*) FROM (SELECT 1 FROM ").append(table(definition)).append(" WHERE ")
-                .append(field).append(" IN (").append(String.join(", ", java.util.Collections.nCopies(values.size(), "?"))).append(")");
-        List<Object> parameters = new ArrayList<>(values);
-        if (tenantId != null) {
-            sql.append(" AND tenant_id = ?");
-            parameters.add(tenantId);
-        }
-        sql.append(" LIMIT ").append(max + 1).append(") few");
-        Long count = jdbc.queryForObject(sql.toString(), Long.class, parameters.toArray());
+    public boolean fewRows(String select, List<Object> parameters, int max) {
+        Long count = jdbc.queryForObject("SELECT count(*) FROM (" + select + " LIMIT " + (max + 1) + ") few", Long.class, parameters.toArray());
         return count != null && count <= max;
     }
 

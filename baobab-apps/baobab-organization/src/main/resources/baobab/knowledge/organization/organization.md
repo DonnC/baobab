@@ -55,6 +55,13 @@ The request's unit is the field Organization Settings names for its type, or its
 from the unit upwards and stops at the first unit where someone's limit covers it, and says how it was found, such as
 "Regional Manager of Northern Region, a unit above, whose approval limit of 100000 covers 50000".
 
+Only people who may change Responsibilities can set an Own Approval Limit, and nobody can change the responsibility or
+limit on their own assignment. Amounts have at most 18 whole digits and 6 decimals and can't be negative. Each step up
+the line is one query, nearest unit first, with the amount in the query.
+
+When someone who sees only some units asks and gets no answer, they're told nobody *they can see* qualifies: the answer
+may be in a unit outside their view.
+
 These answers are general: any app can ask them through `OrganizationDirectory` or REST, and workflows are one user of
 them.
 

@@ -4,6 +4,13 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Organization app: "who may approve this amount" and committees search one unit at a time, nearest first, so older
+  holders higher up no longer hide a nearer one; amounts are bounded (18 whole digits, 6 decimals, not negative); an Own
+  Approval Limit needs permission to change Responsibilities, and nobody changes the responsibility or limit on their
+  own assignment; answers for people who see only some units say so.
+- Migrations wait for each other by asking every second instead of blocking, so one server's lock can't deadlock
+  another's concurrent index build. Lists under a tree record check "few rows" with every condition of the list,
+  including dates and the person's own limits.
 - Lists: `empty or >` and `empty or >=` filters keep open-ended records, such as `["to_date", "empty or >", "@today"]`.
   On PostgreSQL, "descendant of" on a Link sends a subtree of up to 2,000 records as ids and sorts small results instead
   of reading the whole table in date order. Tree columns can add list filters (`listFilters()`), so the People number

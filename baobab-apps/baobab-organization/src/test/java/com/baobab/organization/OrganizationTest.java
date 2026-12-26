@@ -251,5 +251,20 @@ class OrganizationTest {
                 .isEqualTo("Committee-" + tag + " of the request's unit");
         assertThat(committee).isNotBlank();
         assertThat(chief).isNotBlank();
+
+        // Amounts are bounded: no huge or negative numbers.
+        client.asAdmin().get("/api/organization/authority?unit=" + counter + "&amount=1e999999999").andExpect(status().isBadRequest());
+        client.asAdmin().get("/api/organization/authority?unit=" + counter + "&amount=-5").andExpect(status().isBadRequest());
+
+        // Nobody raises their own approval limit or changes their own responsibility, even an Organization Manager.
+        String role = JsonPath.read(client.asAdmin().get("/api/document/Role/Organization Manager").andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        String keeperEmail = "keeper-" + tag + "@example.org";
+        String keeper = id("User", "{\"email\":\"" + keeperEmail + "\",\"first_name\":\"Keeper\",\"login_enabled\":false,\"primary_role\":\"" + role + "\"}");
+        String keeperJob = assign(keeper, branch, null, true, false, start.toString(), null);
+        client.as(keeperEmail).put("/api/document/Assignment/" + keeperJob, "{\"approval_limit\":999999999999}").andExpect(status().isForbidden());
+        client.as(keeperEmail).put("/api/document/Assignment/" + keeperJob, "{\"responsibility\":\"" + chief + "\"}").andExpect(status().isForbidden());
+        // They can set someone else's.
+        client.as(keeperEmail).put("/api/document/Assignment/" + tellerJob, "{\"approval_limit\":70000}").andExpect(status().isOk());
     }
 }

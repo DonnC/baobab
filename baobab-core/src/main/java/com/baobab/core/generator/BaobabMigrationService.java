@@ -604,8 +604,29 @@ public class BaobabMigrationService {
      * direct connection (or a session pooler), not a transaction pooler, as Liquibase does anyway.
      */
     private void holdMigrationLock(Connection connection) throws java.sql.SQLException {
+        connection.setAutoCommit(true);
         try (Statement statement = connection.createStatement()) {
-            statement.execute("SELECT pg_advisory_lock(hashtext('" + MIGRATION_LOCK + "'))");
+            // Ask, and wait a second between asks, rather than block: a blocked query holds a snapshot, and another
+            // server's CREATE INDEX CONCURRENTLY waits for every snapshot to end, so blocking here could deadlock it.
+            long started = System.currentTimeMillis();
+            long lastNote = started;
+            while (true) {
+                boolean held;
+                try (var got = statement.executeQuery("SELECT pg_try_advisory_lock(hashtext('" + MIGRATION_LOCK + "'))")) {
+                    held = got.next() && got.getBoolean(1);
+                }
+                if (held) break;
+                if (System.currentTimeMillis() - lastNote > 30_000) {
+                    lastNote = System.currentTimeMillis();
+                    log.info("Waiting for another server to finish updating the database ({} s so far)", (lastNote - started) / 1000);
+                }
+                try {
+                    Thread.sleep(1_000);
+                } catch (InterruptedException stop) {
+                    Thread.currentThread().interrupt();
+                    throw new java.sql.SQLException("Stopped while waiting for the database update lock", stop);
+                }
+            }
             boolean table;
             try (var found = statement.executeQuery("SELECT to_regclass('databasechangeloglock') IS NOT NULL")) {
                 table = found.next() && found.getBoolean(1);

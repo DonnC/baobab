@@ -212,20 +212,26 @@ public class OrganizationDirectory {
         return nearestHolders(BaobabUuidUtils.toUuid(requireUnit(unit).getId()), duty, within);
     }
 
-    /** As {@link #nearestHolders(String, String)}, by ids. */
+    /** As {@link #nearestHolders(String, String)}, by ids. One query per unit up the line, nearest first. */
     public Optional<Holders> nearestHolders(UUID unit, UUID duty, List<FilterCriterion> within) {
         List<UUID> line = lineUp(unit);
-        Map<UUID, List<Assignment>> byUnit = new LinkedHashMap<>();
-        for (Assignment holder : holdersIn(line, duty, within, MAX_PAGE)) byUnit.computeIfAbsent(holder.getUnit(), key -> new ArrayList<>()).add(holder);
         String dutyName = settings.responsibilityName(duty).orElse("Holders");
         for (int index = 0; index < line.size(); index++) {
-            List<Assignment> found = byUnit.get(line.get(index));
-            if (found == null || found.isEmpty()) continue;
+            List<Assignment> found = new ArrayList<>(holdersIn(List.of(line.get(index)), duty, within, MAX_PAGE));
+            if (found.isEmpty()) continue;
             found.sort(Comparator.comparing((Assignment assignment) -> !Boolean.TRUE.equals(assignment.getIsActing())));
             String unitName = unitTitle(line.get(index));
             return Optional.of(new Holders(unitName, members(found), dutyName + " of " + unitName + (index == 0 ? "" : ", a unit above")));
         }
         return Optional.empty();
+    }
+
+    /** The largest amount {@link #authorityFor} accepts: 18 whole digits and 6 decimals, never negative. */
+    public static void checkAmount(BigDecimal amount) {
+        if (amount == null) throw new BaobabValidationException("Give the amount to approve.");
+        if (amount.signum() < 0) throw new BaobabValidationException("The amount can't be negative.");
+        if (amount.scale() > 6 || amount.precision() - amount.scale() > 18)
+            throw new BaobabValidationException("The amount can have at most 18 whole digits and 6 decimals.");
     }
 
     /**
@@ -238,37 +244,36 @@ public class OrganizationDirectory {
         return authorityFor(BaobabUuidUtils.toUuid(requireUnit(unit).getId()), amount, List.of());
     }
 
-    /** As {@link #authorityFor(String, BigDecimal)}, by id and limited further by {@code within}. */
+    /**
+     * As {@link #authorityFor(String, BigDecimal)}, by id and limited further by {@code within}. Up the line one unit at
+     * a time, nearest first, with the amount in the query: responsibilities whose limit covers it (for people without
+     * their own limit), and people whose own limit covers it.
+     */
     public Optional<Authority> authorityFor(UUID unit, BigDecimal amount, List<FilterCriterion> within) {
-        if (amount == null) throw new BaobabValidationException("Give the amount to approve.");
+        checkAmount(amount);
         Map<UUID, Limit> duties = limits();
+        List<UUID> covering = duties.entrySet().stream().filter(entry -> entry.getValue().covers(amount)).map(Map.Entry::getKey).toList();
         List<UUID> line = lineUp(unit);
-        Map<String, Assignment> candidates = new LinkedHashMap<>();
-        if (!duties.isEmpty()) holdersIn(line, List.copyOf(duties.keySet()), within).forEach(found -> candidates.put(found.getName(), found));
-        List<FilterCriterion> own = new ArrayList<>(within);
-        own.add(new FilterCriterion(LIMIT, SqlFilterOperator.NE, null));
-        holdersIn(line, (UUID) null, own, MAX_PAGE).forEach(found -> candidates.putIfAbsent(found.getName(), found));
-        Map<UUID, List<Assignment>> byUnit = new LinkedHashMap<>();
-        Map<String, BigDecimal> covers = new HashMap<>();
-        for (Assignment candidate : candidates.values()) {
-            Object ownLimit = candidate.fieldValue(LIMIT);
-            Limit limit = ownLimit != null ? new Limit(new BigDecimal(ownLimit.toString()), false)
-                    : duties.get(candidate.getResponsibility());
-            if (limit == null || !limit.covers(amount)) continue;
-            byUnit.computeIfAbsent(candidate.getUnit(), key -> new ArrayList<>()).add(candidate);
-            covers.put(candidate.getName(), limit.unlimited() ? null : limit.amount());
-        }
         for (int index = 0; index < line.size(); index++) {
-            List<Assignment> found = byUnit.get(line.get(index));
-            if (found == null || found.isEmpty()) continue;
+            List<UUID> here = List.of(line.get(index));
+            List<Assignment> found = new ArrayList<>();
+            if (!covering.isEmpty()) {
+                List<FilterCriterion> byDuty = new ArrayList<>(within);
+                byDuty.add(new FilterCriterion(LIMIT, SqlFilterOperator.EQ, null));
+                found.addAll(holdersIn(here, covering, byDuty));
+            }
+            List<FilterCriterion> own = new ArrayList<>(within);
+            own.add(new FilterCriterion(LIMIT, SqlFilterOperator.GTE, amount));
+            found.addAll(holdersIn(here, (UUID) null, own, MAX_PAGE));
+            if (found.isEmpty()) continue;
             found.sort(Comparator.comparing((Assignment assignment) -> !Boolean.TRUE.equals(assignment.getIsActing())));
+            Assignment first = found.get(0);
+            Limit limit = first.getApprovalLimit() != null ? new Limit(first.getApprovalLimit(), false) : duties.get(first.getResponsibility());
             String unitName = unitTitle(line.get(index));
-            BigDecimal limit = covers.get(found.get(0).getName());
-            String duty = found.get(0).getResponsibility() == null ? "Approver"
-                    : settings.responsibilityName(found.get(0).getResponsibility()).orElse("Approver");
+            String duty = first.getResponsibility() == null ? "Approver" : settings.responsibilityName(first.getResponsibility()).orElse("Approver");
             return Optional.of(new Authority(unitName, members(found), duty + " of " + unitName + (index == 0 ? "" : ", a unit above")
-                    + (limit == null ? ", with no approval limit" : ", whose approval limit of " + limit.stripTrailingZeros().toPlainString()
-                    + " covers " + amount.stripTrailingZeros().toPlainString())));
+                    + (limit == null || limit.unlimited() ? ", with no approval limit" : ", whose approval limit of "
+                    + limit.amount().stripTrailingZeros().toPlainString() + " covers " + amount.stripTrailingZeros().toPlainString())));
         }
         return Optional.empty();
     }

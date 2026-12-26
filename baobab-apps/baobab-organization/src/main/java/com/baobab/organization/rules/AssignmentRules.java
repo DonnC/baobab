@@ -33,12 +33,15 @@ public class AssignmentRules {
     private final AssignmentService assignments;
     private final ResponsibilityService responsibilities;
     private final com.baobab.organization.access.OrganizationRecordScope scope;
+    private final org.springframework.beans.factory.ObjectProvider<OrganizationDirectory> directory;
 
     public AssignmentRules(AssignmentService assignments, ResponsibilityService responsibilities,
-                           com.baobab.organization.access.OrganizationRecordScope scope) {
+                           com.baobab.organization.access.OrganizationRecordScope scope,
+                           org.springframework.beans.factory.ObjectProvider<OrganizationDirectory> directory) {
         this.assignments = assignments;
         this.responsibilities = responsibilities;
         this.scope = scope;
+        this.directory = directory;
     }
 
     @BaobabHook(resource = "Assignment", event = HookEvent.BEFORE_SAVE)
@@ -57,6 +60,22 @@ public class AssignmentRules {
                 && !scope.preapproved(assignment.getUnit())
                 && !scope.allowsUnit(OrganizationDirectory.ASSIGNMENT, assignment.getUnit())) {
             throw new com.baobab.core.exception.BaobabPermissionDeniedException("You can only assign people to units you work with.");
+        }
+        // Authority: an Own Approval Limit is set by people who may change responsibilities (where limits live), and
+        // nobody changes the responsibility or limit on their own assignment, which would raise what they may approve.
+        if (!context.systemMode()) {
+            boolean limit = context.oldDocument() == null ? assignment.getApprovalLimit() != null : context.hasChanged(OrganizationDirectory.LIMIT);
+            boolean duty = context.oldDocument() != null && context.hasChanged("responsibility") || context.oldDocument() == null && assignment.getResponsibility() != null;
+            if (limit && !Baobab.can("Responsibility", "WRITE")) {
+                throw new com.baobab.core.exception.BaobabPermissionDeniedException(
+                        "Only people who may change responsibilities can set an Own Approval Limit.");
+            }
+            if ((limit || duty) && assignment.getPerson() != null && context.userId() != null
+                    && directory.getObject().personOf(assignment.getPerson().toString())
+                            .filter(person -> person.equalsIgnoreCase(context.userId().trim())).isPresent()) {
+                throw new com.baobab.core.exception.BaobabPermissionDeniedException(
+                        "You can't change the responsibility or approval limit on your own assignment. Ask someone else.");
+            }
         }
         // Ending an assignment sooner, and nothing else, can never create an overlap, so it skips the checks; that
         // also lets someone end one of two holders that were saved before these rules.

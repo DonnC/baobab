@@ -57,8 +57,8 @@ public class BaobabListQueryPlanner {
             return Optional.empty();
         }
 
-        /** Whether at most {@code max} records of {@code definition} have {@code field} among {@code values}. */
-        default boolean fewRows(BResourceDefinition definition, String tenantId, String field, List<java.util.UUID> values, int max) {
+        /** Whether {@code select} (a whole list query without order or limit) returns at most {@code max} rows. */
+        default boolean fewRows(String select, List<Object> parameters, int max) {
             return false;
         }
     }
@@ -67,8 +67,8 @@ public class BaobabListQueryPlanner {
     public static final int MAX_BOUND_TREE_IDS = 2_000;
     /** At or below this many matching rows, sorting them beats walking the newest-first index. */
     private static final int FEW_ROWS = 1_000;
-    /** Set while one list is planned when its tree filter matches few rows; read and cleared by the planner. */
-    private static final ThreadLocal<Boolean> FEW = new ThreadLocal<>();
+    /** Set while one list is planned when it has a tree filter on a Link; read and cleared by the planner. */
+    private static final ThreadLocal<Boolean> TREE_LINK = new ThreadLocal<>();
 
     private volatile TreeLocator<?> treeLocator;
 
@@ -141,14 +141,19 @@ public class BaobabListQueryPlanner {
         }
         StringBuilder sql = new StringBuilder("SELECT * FROM ");
         List<Object> parameters = new ArrayList<>();
-        boolean few;
+        boolean treeLink;
         try {
-            FEW.remove();
+            TREE_LINK.remove();
             appendFromWhere(sql, parameters, definition, filters, tenantId, enforceTenantScope);
-            few = Boolean.TRUE.equals(FEW.get());
+            treeLink = Boolean.TRUE.equals(TREE_LINK.get());
         } finally {
-            FEW.remove();
+            TREE_LINK.remove();
         }
+        // Under a unit (or any tree record), count up to 1,001 rows with every condition of this list, the person's own
+        // limits and dates included: with few, sorting them beats walking the newest-first index through the table.
+        boolean few = treeLink && order == null && !oldestFirst && sqlDialect == BaobabSqlDialect.POSTGRESQL && treeLocator != null
+                && treeLocator.fewRows("SELECT 1" + sql.substring("SELECT *".length()),
+                        parameters.stream().map(sqlDialect::jdbcValue).toList(), FEW_ROWS);
         sql.append(" ORDER BY ");
         if (order != null) {
             sql.append(orderExpression(definition, order.field())).append(order.descending() ? " DESC" : " ASC")
@@ -369,11 +374,11 @@ public class BaobabListQueryPlanner {
                 sql.append(" AND ").append(link.fieldname()).append(" IN (")
                         .append(String.join(", ", java.util.Collections.nCopies(ids.size(), "?"))).append(")");
                 parameters.addAll(ids);
-                String ownTenant = definition.tenantScoped() ? tenantId : null;
-                if (treeLocator.fewRows(definition, ownTenant, link.fieldname(), ids, FEW_ROWS)) FEW.set(true);
+                TREE_LINK.set(true);
                 return;
             }
         }
+        TREE_LINK.set(true);
         sql.append(" AND (").append(link.fieldname()).append(" IN (SELECT id FROM ").append(sqlDialect.tableName(target.tableName()))
                 .append(" WHERE ").append(com.baobab.core.metadata.BTreeSettings.PATH_COLUMN).append(" LIKE '")
                 .append(pathLiteral(place.get().below())).append("%'");
