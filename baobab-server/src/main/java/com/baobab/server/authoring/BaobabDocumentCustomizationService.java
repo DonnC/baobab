@@ -200,6 +200,7 @@ public class BaobabDocumentCustomizationService {
             if (!taken.add(fieldname)) {
                 throw new BaobabValidationException("Field " + fieldname + " already exists on " + documentType + ".");
             }
+            requireNoTableInTableRows(documentType, field);
             files.put(fieldname + ".json", fileOf(documentType, FIELD, field, entry.path(PLACEMENT)));
         }
 
@@ -214,6 +215,25 @@ public class BaobabDocumentCustomizationService {
                     empty.putArray("fields");
                     return empty;
                 });
+    }
+
+    /** Table rows are stored one level deep, so a customization cannot put a table inside table rows. */
+    private void requireNoTableInTableRows(String documentType, ObjectNode field) {
+        String type = field.path("fieldtype").asString("").replace(" ", "").toLowerCase(java.util.Locale.ROOT);
+        if (!type.equals("table") && !type.equals("childtable") && !type.equals("tablemultiselect")) return;
+        String label = field.path("label").asString(field.path("fieldname").asString(""));
+        if (resourceRegistry.isTableRows(documentType)) {
+            throw new BaobabValidationException(documentType + " is used for the rows of a table, so the table " + label
+                    + " cannot be added to it. A table inside table rows is not supported yet.");
+        }
+        String rowType = field.path("options").asString("").trim();
+        boolean rowsHaveTable = rowType.equals(documentType) || resourceRegistry.find(rowType)
+                .map(rows -> rows.fields().stream().anyMatch(column -> column.fieldtype() == com.baobab.core.metadata.BFieldType.TABLE))
+                .orElse(false);
+        if (rowsHaveTable) {
+            throw new BaobabValidationException("The table " + label + " uses " + rowType
+                    + " for its rows, which has a table of its own. A table inside table rows is not supported yet.");
+        }
     }
 
     /** Refuses documents that cannot be customized by {@code appId}. */

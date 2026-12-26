@@ -230,6 +230,12 @@ public class AuthorizedDocumentWriter {
         for (Object row : incoming) {
             if (!(row instanceof Map<?, ?> raw)) { kept.add(row); continue; }
             Map<String, Object> cells = new LinkedHashMap<>((Map<String, Object>) raw);
+            // Rows are stored one level deep: rows inside a row would not be kept, so they are refused, not dropped.
+            nested.forEach((inner, innerType) -> {
+                if (cells.get(inner) instanceof java.util.Collection<?> innerRows && !innerRows.isEmpty())
+                    throw new BaobabValidationException("Rows of " + rowType + " cannot hold rows in " + inner
+                            + ": a table inside table rows is not supported yet, so they would not be kept.");
+            });
             String id = rowId(cells);
             if (id != null && !ids.add(id)) throw new BaobabValidationException("The row " + id + " is sent twice.");
             Map<String, Object> original = id == null ? null : originals.get(id);
