@@ -1,6 +1,6 @@
 ---
 name: baobab-business-logic
-description: Write server-side business rules in Baobab. Use when adding validation, writing a DocumentService, using @BaobabHook or BaobabDocumentListener, exposing @BaobabMethod actions, building transactional commands, designing approvals, or reacting to another app's documents.
+description: Write server-side business rules in Baobab. Use when adding validation, writing a DocumentService, using @BaobabHook or BaobabDocumentListener, exposing @BaobabMethod actions, building transactional commands, designing approvals (see baobab-workflows), or reacting to another app's documents.
 ---
 
 # Baobab business logic
@@ -218,18 +218,10 @@ Baobab.asSystem(() -> projectService.save(project));
 
 ## Approvals
 
-Baobab supplies documents, services, hooks and commands; it does not infer approval policy from a status field. The app owns stages, eligibility, quorum and rejection destinations.
-
-- Represent requests, stages and decisions as documents.
-- In one concurrency-safe command, check the current stage, the eligible actor, duplicate decisions and the required count.
-- Persist the decision and the permitted transition together.
-- Use `baobabDB.updateIf(definition, name, expected, changes)`, which returns whether it won, or the `version` check, to stop two approvers racing.
-- Sending back for correction needs an explicit destination and reason.
-- A group stage must state whether all, any or a quorum advances it.
-- Design retries and downstream notification failures explicitly.
-- Client scripts may guide the user; they cannot stop an API client.
-
-Record decisions with `document.recordWorkflowAction(action, currentState, nextState, completedBy)` and notes with `addComment(commentType, content, author)`.
+Use a workflow file, not hand-built stages: see the `baobab-workflows` skill. It covers committees and quorums, vetoes,
+returns, conditions, locked fields, races between approvers and the journey. Write hooks on `HookEvent.WORKFLOW_TRANSITION`
+or `WORKFLOW_TRANSITIONED` for rules a workflow move must run, and named Java rules (`WorkflowCheck`, `WorkflowScope`,
+`WorkflowApprovers`, `WorkflowCondition`) for branch, limit and completeness checks.
 
 ## Testing rules
 

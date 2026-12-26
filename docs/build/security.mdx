@@ -103,6 +103,25 @@ An administrator resets a password from the user's page (**Set password**) or wi
 `PUT /api/auth/users/{email}/password` and `{"password": "...", "require_change": true}`; `require_change` asks for a new
 password at the next sign-in. Users change their own from the account menu (**Change password**).
 
+### Forgotten passwords
+
+**Forgot password?** on the sign-in page emails a link that lets someone choose a new password. It works for accounts
+with a Baobab password; people linked to a directory or another provider reset it there.
+
+1. `POST /api/auth/password/forgot` with `{"email": "..."}` always answers 202, so it does not reveal whether an
+   account exists. For an eligible account it sends the **Password reset** notification by email, mandatory, with a
+   link valid for 30 minutes.
+2. The link opens Desk's **Choose a new password** page, which calls `POST /api/auth/password/reset` with
+   `{"token": "...", "password": "..."}` (204). The password rules below apply.
+3. The new password ends every session of that account and every other reset link, and the owner is told their
+   password changed.
+
+Both count towards the sign-in limits (429 with `Retry-After`) and accept small bodies only. Only a hash of each token
+is stored. Set `BAOBAB_PUBLIC_URL` to Desk's public address: links use it, never the address a request came in on, and
+without it links are sent only to a server reached on `localhost`. The link is also kept in that notification's data,
+which people allowed to read Notification records (administrators by default) can see; they can set passwords anyway.
+An email channel must be set up for the message to leave.
+
 User email is the main identifier and document name. It is trimmed/lowercased by the lifecycle and unique
 within its tenant; the internal UUID remains the stable record identity. Mobile (`phone`) is optional.
 `User.getData()` provides persisted extension space. Provider profiles carry `additionalData`; imported
@@ -156,7 +175,7 @@ Enable `baobab.security.authentication.ad.enabled=true` and configure these prop
 
 | Property | Purpose |
 | --- | --- |
-| `url` | `ldaps://` directory endpoint; JVM-trusted certificate required |
+| `url` | `ldaps://` directory address, by name or IP, for example `ldaps://192.168.0.10:636` |
 | `base` | Directory base DN |
 | `search-base` | Optional relative subtree |
 | `bind-user`, `bind-password` | Read-only lookup account, supplied through deployment secrets |
@@ -164,32 +183,67 @@ Enable `baobab.security.authentication.ad.enabled=true` and configure these prop
 | `source` | Stable identity source key, default `ad` |
 | `user-filter` | Trusted administrator filter; defaults to non-computer users with mail |
 | `domain-scope` | Default true; require AD searches to stay in the configured naming context, avoiding continuation referrals. Set false only for an explicitly designed referral strategy; partial-result failures remain errors. |
-| `provision-on-login` | Default false; explicit enrollment of a successfully verified directory identity |
+| `certificate-name` | Optional. The name on the directory's certificate, checked when `url` is an IP address the certificate does not list. Set by **Check connection**. |
 
-Use the directory's certificate DNS name in `url`; an IP address works only if it is present in the
-certificate's subject alternative names. Supply the organization's issuing CA through an application-scoped
-JVM trust store when it is not already trusted. Keep hostname and certificate verification enabled; do not
-import a test CA into system-wide trust as a shortcut.
+Only secure connections (LDAPS) are used, and the certificate is always checked: it must come from a trusted issuer
+and carry the address's name, or the saved `certificate-name`. Company directories are usually signed by the
+company's own certificate authority, which Java does not trust, and are often given out as an IP address the
+certificate does not name. **Check connection** on the settings screen handles both without any certificate command:
+
+1. It connects to the address and shows what the directory presents, before anything is trusted: the name on the
+   certificate, the issuer, the expiry and the SHA-256 fingerprint.
+2. If the issuer is not trusted, confirming trusts it. The issuer comes from the directory, or from its certificate
+   authority entry read with the lookup account. It is saved in `.baobab/directory-trust.pem` and used for directory
+   connections only, never for the rest of the server. A renewed certificate from the same issuer keeps working.
+3. If the certificate names a different host, you choose: use that name as the address (offered when it reaches the
+   same server; the screen shows the address before and after), or keep the IP and check the certificate against the
+   name.
+
+Confirming asks for your password, saves the certificate's name (and the new address, if chosen) and puts them in use at once, and is recorded under Activity. The settings screen's **Sync** panel shows the last sync's result and the next scheduled one, with **Sync now** (`GET` and `POST /api/users/sync`). `POST /api/authentication/ad-settings/check`
+(`{"url": …}`) and `POST /api/authentication/ad-settings/trust` (`{"url", "fingerprint", "certificateName",
+"password", "address"}`) do the same from code. A certificate from a new issuer stops sign-ins with a message pointing to
+Check connection.
 
 Profiles map AD `givenName` and `sn` into Baobab first/last names, with `mobile` as the optional phone.
 These structured fields may differ from the directory's `name` (RDN), which older integrations sometimes
-use as a single display string. Disabled or locked accounts are returned as disabled profiles and cannot
-sign in; directory reads do not attempt passwords or unlock accounts.
+use as a single display string. Accounts disabled in the directory sync as disabled Baobab users. A lockout after
+wrong passwords is not copied to Baobab, because it clears by itself in the directory; the person sees why at
+sign-in. Sign-in names the directory's reason when it refuses a correct password: locked, disabled, password
+expired or must be changed, account expired, or not allowed at this time (error code `ACCOUNT_BLOCKED`, 403).
+Baobab's own limit on wrong tries still applies. Directory reads never attempt passwords or unlock accounts.
 
 Login searches exact mail, UPN or account name, then binds the exact matched DN. User input is escaped;
 empty passwords and ambiguous results fail. Lookups use bounded connection/read/search timeouts. Passwords
-are never stored. AD objectGUID plus the source identifies the linked local User. An existing email belonging
-to another identity causes a conflict; email matching alone never links accounts. Local roles remain local.
-A directory failure never falls through to a local password. LDAP connections are closed after use.
+are never stored. AD objectGUID plus the source identifies the linked local User. Everyone signs in through the
+configured provider; there is no per-user sign-in method. A first directory sign-in adds the person. If an
+administrator already added a user with the same email and no directory link, that user is linked instead and keeps
+their roles. An email linked to another directory identity causes a conflict. Local roles remain local. Adding a
+user in Baobab never creates them in the directory: the AD provider only reads it.
+Accounts the directory has not linked that have a Baobab password (the built-in administrator, developers,
+service accounts) still sign in with it when the directory refuses them or cannot be reached, so a directory outage
+or certificate change never locks everyone out. People the directory has linked sign in only through the directory,
+and its refusal of a known account (locked, disabled, expired) is final. LDAP connections are closed after use.
+A first sign-in or sync never links the built-in administrator, a System Manager or a Developer by email, so editing an
+email in the directory cannot take one over; those accounts keep their Baobab password. Linking anyone else removes
+their Baobab password, so it cannot come back if directory sign-in is later switched off. A sync that finds nobody,
+or fewer than half of the people it linked, stops without disabling anyone and records why. While directory sign-in
+is on, people the directory has not linked can still change their Baobab password.
+**Check connection** sends the lookup password only to the directory already in use (same host); checking any other
+address connects without it. Baobab trusts the issuer only if it really signed the directory's certificate.
 
 Directory sync runs in the existing long job queue, reading pages of 100 and committing each user separately.
 It keeps the LDAP connection for the paged scan, with at most one sync queued/running per tenant/source.
 LDAP paging cookies are connection-bound, so this adapter uses an ordinary bounded-time job rather than
 claiming restartable cursors. An interrupted run fails; rerunning upserts the same identities. It occupies
 one long worker until it returns and reports a processed-count result on completion. Refetch is a separate
-normal job. No new executor, scheduler or job per user is created. Apps can schedule `identities.sync()` from
-their normal `@BaobabJob` methods. There is no automatic schedule or deletion of missing directory users.
-Directory disable/lock state can disable a profile; synchronization does not unlock a locally disabled user.
+normal job. No new executor, scheduler or job per user is created.
+
+A shipped scheduled job, **identityJobs.synchronizeAll**, syncs on the 1st and 15th of each month at 01:00
+(`0 0 1 1,15 * *`). It does nothing where the provider cannot sync. Change or switch it off under Scheduled Jobs;
+**Sync users** on the Users home runs one at once. Leavers: linked users the directory no longer lists are disabled,
+never deleted. If a sync lists fewer than half of more than ten linked people (a wrong filter, a partial answer), it
+disables nobody and its result says so. Users the directory disabled are enabled again when the directory enables
+them; a user an administrator disabled stays disabled.
 Changes do not provide immediate external revocation between checks. A normal AD search returns one bounded
 page with `truncated=true` when more exist; use sync for a full scan.
 
@@ -197,16 +251,19 @@ page with `truncated=true` when more exist; use sync for a full scan.
 
 Directory settings live in `.baobab/authentication-ad.properties`, kept with owner-only permissions on POSIX systems. Protect this file as deployment configuration, including in backups; Windows administrators must restrict the directory ACL.
 
-To manage them in Desk, open **Users → Authentication settings**. Access requires the
-User `manage_authentication` action and the configured management workspace. An operator can also opt in
-through `baobab.security.authentication.ad.settings-enabled=true` and `.settings-tenant=default`.
-Settings apply after restart. API responses never return the lookup password; an empty password field
+To manage them in Desk, open **Users** in the sidebar, then **Authentication settings** at the top of the Users home.
+The screen is off until whoever runs the server turns it on with
+`baobab.security.authentication.ad.settings-enabled=true` (as an environment variable,
+`BAOBAB_SECURITY_AUTHENTICATION_AD_SETTINGS_ENABLED=true`); `.settings-tenant` names the workspace it is managed from,
+`default` unless set. Access also requires the User `manage_authentication` action. While it is off, people who hold
+that action see a note on the Users home saying how to turn it on.
+Saved settings apply after a restart, or at once with **Apply now** on the same screen: it asks for your password again, counts wrong tries towards the sign-in limit, and is recorded under Activity as `security.authentication_settings.apply`. People already signed in stay signed in; keep a session open while you test new settings. `POST /api/authentication/ad-settings/apply` with `{"password": …}` does the same from code. API responses never return the lookup password; an empty password field
 preserves it. Connection secrets are configuration, not User records or Version history. Deployment
 properties/environment variables override this private file; overridden values are identified in Desk.
 
 In a clone, run `baobab up` again after a change; in Docker, restart the container.
-Manage the trusted issuing CA through the server JVM trust store separately. Desk does not install trust
-anchors, bypass TLS, restart the server or submit password tests automatically. In multi-node deployments,
+Trust for the directory's certificate is managed with Check connection (above). Desk never bypasses TLS, restarts the
+server or tries passwords on its own. In multi-node deployments,
 manage the same file on every node; this file is deployment-local, not a shared-database settings record.
 Custom provider beans retain precedence. Keep the source stable after linking users.
 
@@ -222,6 +279,12 @@ Open **User** for a dedicated list/detail workspace. Filter status/API access, i
 control interactive login independently from API access, and queue supported directory operations. Profile
 and role editing reuse the standard document form, including custom fields and server validation. Both
 standard views remain accessible. Every account is a User; there is no required human/machine classification.
+
+Write permission on User is not a way to more rights. Anyone who is not a System Manager or Developer can give only
+roles they hold themselves, and can change, disable, delete, set the password of, or create API credentials for only
+people whose roles they also hold. A helpdesk role can therefore reset clerks' passwords but not an administrator's,
+and cannot make itself an administrator. Deleting a User also deletes their Baobab password, directory link and
+sessions, so a new account with the same email starts clean.
 
 API credential generation/rotation opens a modal showing only the one-time API secret, with a copy button, and stores only its hash. Both views use the same credential commands. The standard form exposes them through native Vant form buttons. Generate/Rotate/Revoke save immediately after confirmation; they need no additional Save. Other profile edits use the ordinary Save button and must be saved before credential commands run. The optional Client Label describes the access; raw secrets are hidden in the standard User form. Password forms require confirmation. Revocation removes
 that User's credential pair. These actions require User write permission, record scope and applicable field
@@ -275,8 +338,10 @@ The identity's roles decide its permissions, as for sign-in. Verification runs o
 | --- | --- | --- |
 | `POST /api/auth/password` | The signed-in user, for themselves | `{"current_password": "...", "new_password": "..."}` |
 | `PUT /api/auth/users/{email}/password` | Anyone allowed to edit `User` records | `{"password": "..."}` |
+| `POST /api/auth/password/forgot` | Anyone; see [Forgotten passwords](#forgotten-passwords) | `{"email": "..."}` |
+| `POST /api/auth/password/reset` | Whoever holds a reset link | `{"token": "...", "password": "..."}` |
 
-Local passwords need at least `baobab.security.password.min-length` characters (default 12, minimum 8), at most 72 bytes, and must not contain the user name. A wrong current password answers 403 and counts towards the sign-in limit. Changing a password does not end sessions already open; disable the user to do that.
+Local passwords need at least `baobab.security.password.min-length` characters (default 12, minimum 8), at most 72 bytes, and must not contain the user name. A wrong current password answers 403 and counts towards the sign-in limit. A new password ends the user's other sessions.
 
 ## Sign-in API
 
@@ -310,10 +375,29 @@ baobab:
       window-seconds: 60
 ```
 
+The session cookie cannot be read by page scripts (HttpOnly), is not sent with requests other sites start
+(SameSite=Lax), and gets a new id at every sign-in. It is marked Secure when the server sees HTTPS, so behind a proxy
+that ends HTTPS set `server.forward-headers-strategy=native` and list the proxy in `server.tomcat.remoteip.internal-proxies`, as the [configuration](/operate/configuration) and
+[Docker](/operate/docker) pages show; without it the cookie can also travel over plain HTTP. Changes from the browser
+also need the anti-forgery token, so another site cannot submit them for a signed-in person; it does not protect a
+session someone has already taken, which is what the lifetimes above limit.
+
+Desk's pages carry a Content Security Policy: images only from this server (and `data:`/`blob:`), so injected HTML cannot send data out through an image link; scripts only from Desk itself (form scripts still run, which needs
+`'unsafe-eval'`), no inline scripts, data only from this server, and no framing by other sites. A script slipped into a
+page therefore cannot load more code or send what it reads elsewhere. Form scripts that call another server need it
+added to `connect-src` through `baobab.security.desk-content-security-policy`, which replaces the whole policy (an
+empty value turns it off). Portals set their own.
+
+Wrong passwords are counted per account and address: `account-attempts` from one address blocks that address for
+that account, so someone guessing from elsewhere cannot lock the real person out. Guessing spread over many addresses
+stops at ten times that number per account. Wrong API secrets are limited the same way, per API key and address. The
+limits apply to the sign-in path however it is written (encoded letters, doubled slashes or `;` parameters).
 All servers must share the datasource and have synchronized clocks. Too many attempts return 429 with `Retry-After`. Database failures return 503. `X-Forwarded-For` is not trusted until you configure a trusted proxy boundary.
 
 To let people sign in to other applications with their Baobab account, see [Sign in with Baobab](/build/single-sign-on).
 
+
+Sign-in limits never stop newcomers: when the table of counters is full, the counter that protects least is dropped. Wrong API and connected-app secrets are counted per address, never per client id a caller types. Confirming or changing your own password, starting a verification, and signing in each have their own counters, so nobody else's attempts can stop someone changing a leaked password.
 ## Machine clients
 
 An external system authenticates as a `User` with machine-client credentials. Enable `client_auth_enabled` on the user and set `client_id` and `client_secret` (stored only as a hash). Then send either header style:
@@ -342,7 +426,9 @@ The installer asks for both passwords. `developer-secret` exists only in fresh l
 
 ## Roles and permissions
 
-`Role` documents name security groups; `RolePermission` documents grant them capabilities. A user has a `primary_role` and may have more in `role_assignments`. Their effective permissions are the **union** of every assigned role.
+`Role` documents name security groups; `RolePermission` documents grant them capabilities. A user has a `primary_role` and may have more in `role_assignments`. Their optional `reports_to` names their manager, which workflows use for approval by a superior ([Workflows](workflows.mdx#approval-by-a-superior)). Their effective permissions are the **union** of every assigned role.
+
+Creating a record only ever adds one: an `id` or `docstatus` sent with a create is ignored, a `name` that already exists answers 409, and `DocumentService.insert` refuses an id that is already stored, so imports and app code cannot overwrite either. Changing a record needs Write on it. Rows of a table field (such as a task's sub-tasks) carry the permissions of the record they belong to but not its record scope, so they are read and changed only through that record; `/api/document/<row type>` answers 403, while its layout stays readable for forms.
 
 In Desk, the **Role Permission** manager edits these grants for a role, module by module:
 
@@ -363,7 +449,7 @@ Form metadata (schema and form runtime) is available to anyone who may read, cre
 
 A role has at most one permission rule per module and per document; saving a second one for the same target is refused, so edit the existing rule instead. Any document action implies `access`. A module stays visible while any of its documents is granted, so hide a module by removing its module grant and every document grant inside it.
 
-The same checks apply to Desk, the generic document API, authoring and machine clients. Saving a `Role`, `RolePermission` or `User` applies to open sessions on their next request, without signing out. Each server caches resolved permissions for `baobab.security.permission-cache-seconds` (default 30, `0` disables the cache). Servers sharing a database tell each other about a change through a counter row they check every `baobab.security.permission-sync-seconds` (default 2, `0` turns this off), so a disabled user or removed grant stops working on every server within seconds.
+The same checks apply to Desk, the generic document API, authoring and machine clients. Saving a `Role`, `RolePermission` or `User` applies to open sessions on their next request, without signing out. Each server caches resolved permissions for `baobab.security.permission-cache-seconds` (default 30, `0` disables the cache). Servers sharing a database tell each other about a change through a counter row. Before using its cache, a server reads that row if it has not in the last `baobab.security.permission-sync-seconds` (default 5, `0` turns this off), so a disabled user or removed grant stops working on every server within seconds, and an idle server sends the database nothing for it.
 
 The **System Manager** and **Developer** roles can author any document. At startup the Developer role is granted every registered document, and a document authored in Desk is granted to it immediately. Administrators can then narrow those grants; restarts keep their edits. Give business users their own roles rather than Developer.
 
@@ -399,7 +485,7 @@ Every scope's conditions must hold. They are added to list queries and link pick
 
 ## Share one record
 
-A record share gives one record to one user or one role, to **Read** or to **Edit**, with an optional end date. It works for an app's own documents; framework documents, table rows, virtual documents and single documents cannot be shared.
+A record share gives one record to one user or one role, to **Read** or to **Edit**, with an optional end date. It works for an app's own documents, and for single uploaded files (below); other framework documents, table rows, virtual documents and single documents cannot be shared.
 
 In Desk, open the record and choose **Share**: pick a person or role, whether they can view or edit, and optionally the last day. The same panel lists who has it, changes their access and stops sharing. The button appears when your role has the **share** action. **Shared with me** in the sidebar lists what others gave you.
 
@@ -451,6 +537,8 @@ Each value is encrypted with AES-256-GCM under the site key. It is bound to its 
 
 ### What clients see and send
 
+Saving a table never erases or changes rows and cells the person saving could not see. Rows a field policy hides stay as they are, in rows sent back with their id the cells a policy hid are put back from the stored row, hidden cells cannot be set in new rows or new records, a row id from another record starts a new row, and the same row id twice is refused. Sending a table as `null` or `[]` removes only the rows the saver could see. A row the saver can see but which holds values they cannot (a cell a field policy hides or masks; `false`, `0` and empty values do not count) cannot be removed or replaced by them: leaving it out, sending rows back without their ids, or clearing the table is refused, and someone who can see the whole row has to make the change. A set Secret does not block this: everyone can see that it is set, so its row can be removed like a record holding one can be deleted. Tables inside rows follow the same rules. This holds for REST, Desk, imports and the assistant.
+
 Records, table rows, lists and link pickers show a Secret field as `{"isSet": true}`, or `null` when it is empty. Lists cannot filter or sort by it, and Version history records that it changed, without its values.
 
 | Send | Effect |
@@ -490,9 +578,46 @@ Nowhere else does the value leave the server:
 
 Baobab manages the key. On first start the server creates `.baobab/keys/site.key` in the site folder, readable by its owner only, and uses it from then on. Backups and snapshots include the key folder, and a restore puts it back, so restored data can always be read. Protect backups as you protect the database itself.
 
-Keys are never deleted. When a restore brings data written with another key, that key becomes `site.key` and the one it replaces stays in the folder, so every value written with either key still opens.
+A backup holds the database and the site keys together, so whoever has a plain backup can open every Secret value in it. Encrypt backups with a passphrase: `baobab backup --encrypt` asks for one, and when `BAOBAB_BACKUP_PASSPHRASE` is set every backup is encrypted with it, including the automatic ones made before upgrades, uninstalls and version changes. An encrypted backup ends in `.zip.enc`; `baobab restore` recognises it and asks for the passphrase (or reads the variable). It uses AES-256-GCM in 1 MiB parts, with the key derived from the passphrase (PBKDF2-HMAC-SHA256, 600,000 rounds), so a wrong passphrase, a changed byte or a cut-off file is refused before anything is restored. Keep the passphrase away from the server and the backups: without it a backup cannot be restored, and nobody can recover it.
+
+Store plain backups as you store the key: on encrypted storage that only operators can read, never next to the server's data. Restoring runs the backup's database script, so restore only backups you made. Backups, their staging files, the embedded database and the log folder are created readable by the server's account only.
+
+Keys are not deleted on their own. When a restore brings data written with another key, that key becomes `site.key` and the one it replaces stays in the folder, so every value written with either key still opens.
 
 Baobab records the id of every key that has encrypted a stored value. A server that does not have one of them refuses to start, rather than fail on the first Secret value it reads. It never creates a key for a database that already uses one: give every server of a site the same key folder, or set `BAOBAB_SECRET_KEY` (base64 of 32 bytes) to manage the key yourself. A key from `BAOBAB_SECRET_KEY` is not written to backups. `baobab.security.secret-key-dir` moves the folder.
+
+### Rotating the key
+
+A System Manager of the main workspace rotates the key from **Users → Site key** in Desk, after entering their password, or with `POST /api/system/secret-keys/rotate` (`{"password": "..."}`); `GET /api/system/secret-keys` lists the key ids and which are still used. Java code uses `Baobab.service(BaobabKeyRotation.class)`. Key material never leaves the server; only ids are shown.
+
+1. A new `site.key` is written and encrypts every new Secret value at once. The old key is kept as `<id>.key`, so stored values still open. Other servers sharing the key folder pick up the new key within 30 seconds.
+2. A background job, **Encrypt secrets with the new site key**, then opens every stored secret with the key that sealed it and seals it again with the new one: Secret fields in columns and in extra data, their table rows, and the sign-in signing keys, in every workspace, page by page. It changes a value only if nobody changed it meanwhile, and repeats until nothing uses an old key. Version history never holds secret values, so there is nothing to change there.
+3. When no stored value uses an old key, the database stops requiring it at start. **Retire unused keys** (`POST /api/system/secret-keys/retire`) then moves those key files to the key folder's `retired/` folder; servers stop loading them at their next start.
+
+Rotating, the end of the job and retiring are each recorded under Activity (security) and sent to System Managers as a notification. A rotation cannot start while the previous one is still running.
+
+With `BAOBAB_SECRET_KEY`, the deployment owns the key: put the new key in the variable, save the old one as a file in the key folder (base64, owner-only, named anything ending in `.key`), restart, then run **Encrypt with current key**. Once it reports nothing left on the old key, remove that file.
+
+Old backups were made with old keys and include them, so they still restore after a rotation. Keep retired keys with those backups, unless the key was exposed.
+
+### If the key is lost
+
+Baobab cannot recover a lost key, and nobody else can: Secret values encrypted with it are gone. Everything else (records, files, users, history) is unaffected.
+
+- **Look for a copy first.** Every backup includes the key folder (unless the key comes from `BAOBAB_SECRET_KEY`): restore the latest backup into a scratch folder, or open its `keys/` entries, and copy the key back to `.baobab/keys/`. For an encrypted backup you also need its passphrase.
+- **If there is no copy,** the server refuses to start because the database needs a key it cannot find. To start without it, delete that key's row from `baobab_secret_key` in the database, start, and re-enter each Secret value: notification channel passwords, assistant API keys and any Secret fields in apps. Values that cannot be opened show as set but cannot be used until they are replaced. People sign in again, because the sign-in signing keys are re-created.
+
+### If the key may have been stolen
+
+A stolen key only opens Secret values for whoever also has the database or a backup. Treat both as exposed if either may have been.
+
+1. **Rotate the key at once** (above), and wait for the job to report that nothing still uses the old key.
+2. **Retire the old key, then delete it** from `retired/` and from any backup you keep. Old backups still open with it, so delete or re-encrypt them, or keep them offline.
+3. **Change the secrets themselves.** Rotating the key does not change a password or API key: if the database may also have been copied, whoever has it and the old key can read the old values. Change each one at its source (mail server, assistant provider, connected systems) and enter the new value in Baobab.
+4. **Check Activity** for the rotation, and for who signed in and what was read around the time of the exposure.
+5. If the key came from `BAOBAB_SECRET_KEY`, also replace it wherever the deployment stores it (secret manager, environment files, CI).
+
+The directory lookup password is not a Secret field: it is kept in `authentication-ad.properties` in the site folder, readable by the server's account only, so change it in the directory and in **Authentication settings** after an exposure too.
 
 ### Upgrades
 
@@ -500,7 +625,44 @@ When a field becomes a Secret field, the next start encrypts its existing plain 
 
 ## Files
 
-A private file can be read by whoever may read the record it is attached to, within their record scope or because it is shared with them. A file uploaded for a record that has not been saved yet can be read only by the person who uploaded it. Other requests answer 404, so a guessed file id reveals nothing, and files are only ever looked up in the caller's tenant. Uploading needs permission to create or edit the document type the file is for; attaching to a saved record needs permission to edit that record, or to have created it, within your record scope. Public files (`isPrivate=false`) are served to anyone at their shareable link.
+Making a file public (`isPrivate=false`) needs the `publish` action on File, which no role has by default, on every route: uploading, creating a File record or editing one. Others keep files private. A person keeps at most `baobab.files.max-unsaved-uploads` (100) files on forms not yet saved and 10 imports that have not started; a daily job removes unsaved uploads after `baobab.files.draft-retention-hours` (24) and unstarted imports after `baobab.imports.unstarted-retention-days` (7). File names are up to 200 characters; folders use letters, digits, spaces, `_`, `-`, `.` and `/`.
+
+Request bodies are capped before anything reads them: `baobab.security.max-sign-in-request-bytes` (64 KB) for sign-in and other requests that need no account, `baobab.security.max-request-bytes` (10 MB) for the rest; uploads keep their own limit. Larger requests answer 413. One text value holds at most a million characters.
+
+A notification channel's or the assistant's stored password or key is sent only where it was entered for: changing the host, port, URL or security of a channel, or the assistant's provider or base URL, needs the secret entered again.
+
+Uploaded files never run on Baobab's address. Images (PNG, JPEG, GIF, WebP, BMP, AVIF, icons), PDFs, plain text, CSV, audio and video open in the browser; everything else, including HTML, SVG, XML and scripts, is always downloaded. Every file response carries `X-Content-Type-Options: nosniff` and a policy that allows no scripts (`sandbox` for all but PDFs).
+
+The File list shows a file only to its uploader, to anyone for a public file, and to people who can read the type of record it is attached to: a grant on File alone no longer lists every private file's name. A private file can be read by whoever may read the record it is attached to, within their record scope or because it is shared with them. A file uploaded for a record that has not been saved yet can be read only by the person who uploaded it. Other requests answer 404, so a guessed file id reveals nothing, and files are only ever looked up in the caller's tenant. Uploading needs permission to create or edit the document type the file is for; attaching to a saved record needs permission to edit that record, or to have created it, within your record scope. When a new record is saved, only the uploads its form made (still drafts, uploaded by the person saving) join it; naming another record's id never moves that record's files. Public files (`isPrivate=false`) are served to anyone at their shareable link.
+
+### Share one file
+
+One uploaded file can be shared to **Read** with a user or role, without its record. Anyone who reaches the file
+themselves may share it: its uploader, or someone who may read the record it is attached to. The **Share** button is on
+each row of **Files** and on the file's form in Desk; for someone who may not share the file, it says who can. The same `POST /api/shares/File/{fileId}` works from code. The person it is shared with
+reads the content at `/api/core/files/{fileId}/content`, and finds it under **Shared with me**, which opens the file. They
+cannot share it on, and the share gives nothing else: not the record, not its other files. Deleting the file ends its
+shares.
+
+### Where files are kept
+
+Files go to a store. Baobab ships `filesystem`, under `baobab.files.root-path`. To keep them elsewhere, such as an S3 or
+MinIO bucket, an app declares a `BaobabFileStorageProvider` bean (`com.baobab.core.files`) with its own `key()`,
+`store`, `load` and `delete`, and `baobab.files.storage-provider` names the store new uploads go to:
+
+```java
+@Component
+class BucketStorage implements BaobabFileStorageProvider {
+    public String key() { return "bucket"; }
+    public StoredFile store(StorageRequest request) { /* put request.content() under a path */ }
+    public Resource load(String storagePath) { /* read it back */ }
+    public void delete(String storagePath) { /* remove it */ }
+}
+```
+
+Each file remembers its store, so files uploaded before a change keep loading from where they are. Baobab still checks
+access on every read; a store only keeps bytes, and private files are never served from it directly. A deleted File
+record's content is removed from its store after the delete commits.
 
 ## Field policies
 
@@ -532,10 +694,14 @@ A form script that hides or masks a field only changes the screen: the browser s
 
 Document Activity requires source/Version access. With unknown or value-dependent policies, historical values are withheld. A static type/field-only policy may override `requiresFullRecord()` to return false and enumerate every hidden field in `hiddenFields(type)`; those fields are removed from activity diffs. Keep the default for any policy depending on record values.
 
-`Version` and `Comment` records follow the record they are about, wherever they are read. The history or comments of one record need access to that record. A list across records shows only types the user may read in full, so types limited by a record scope are left out. Values a field policy hides are removed from the changes as described above, and the changes cannot be filtered or sorted once an app registers a policy. Raw SQL applies neither scopes nor field policies.
+`Version` and `Comment` records follow the record they are about, wherever they are read. The server sets who wrote a comment; only its author changes it, and only its author, a System Manager or a Developer deletes it. The history or comments of one record need access to that record. A list across records shows only types the user may read in full, so types limited by a record scope are left out. Values a field policy hides are removed from the changes as described above, and the changes cannot be filtered or sorted once an app registers a policy. Raw SQL applies neither scopes nor field policies.
 
 ## What permissions do not cover
 
 Roles and document permissions do not express record ownership or approval eligibility. Enforce those in your app's services, or with a field policy for what a user may see and change inside a record.
 
-A tenant header selects context; it never grants access to another tenant. Review [capabilities and limitations](/reference/status) before a regulated deployment.
+A tenant header selects context; it never grants access to another tenant.
+
+The development sign-in headers (`baobab.security.development-actor-auth-enabled`) let a caller act as anyone, and the H2 console runs any SQL. The server refuses to start with either on unless it listens on this machine only (`server.address=127.0.0.1`), so one stray setting cannot open them on a real server, and development sign-in answers only requests addressed to `localhost` or `127.0.0.1`, so a page on another site cannot reach it by renaming itself.
+
+A record's document status (`docstatus`) is never taken from a client, on create or update; only server code submits or cancels. Review [capabilities and limitations](/reference/status) before a regulated deployment.

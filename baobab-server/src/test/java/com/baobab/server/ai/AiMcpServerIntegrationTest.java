@@ -30,6 +30,36 @@ class AiMcpServerIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private BaobabAiProperties site;
 
+    @org.junit.jupiter.api.BeforeEach
+    void turnOn() throws Exception {
+        workspaceSwitch(true);
+    }
+
+    // Saved as people save it, so the server's own rules for AI Settings apply.
+    private void workspaceSwitch(boolean on) throws Exception {
+        String body = "{\"enabled\":" + on + "}";
+        int found = mvc.perform(as(ADMIN, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                "/api/document/AiSettings/" + AiSettingsService.NAME))).andReturn().getResponse().getStatus();
+        if (found == 200) {
+            mvc.perform(as(ADMIN, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/document/AiSettings/" + AiSettingsService.NAME)
+                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(body))).andExpect(status().isOk());
+        } else {
+            mvc.perform(as(ADMIN, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/document/AiSettings")
+                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(body))).andExpect(status().isCreated());
+        }
+    }
+
+    @Test
+    void theWorkspaceSwitchCoversMcp() throws Exception {
+        workspaceSwitch(false);
+        try {
+            mvc.perform(as(ADMIN, call("count_records", "{\"document_type\":\"Role\"}"))).andExpect(jsonPath("$.result.isError").value(true))
+                    .andExpect(jsonPath("$.result.content[0].text").value(containsString("not turned on for this workspace")));
+        } finally {
+            workspaceSwitch(true);
+        }
+    }
+
     @Test
     void itListsTheAssistantsToolsWithoutTheFormOnes() throws Exception {
         mvc.perform(as(ADMIN, request("tools/list", "{}"))).andExpect(status().isOk())

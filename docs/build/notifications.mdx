@@ -1,11 +1,11 @@
 ---
 title: Notifications (experimental)
-description: Send Desk (system), email, SMS, WhatsApp and webhook notifications from code or REST, with retries, preferences and a delivery log.
+description: Send Desk (system), email, phone and webhook notifications from code or REST, with retries, preferences and a delivery log.
 ---
 
 <Warning>Notifications are experimental. They work end to end, but parts of the API, the rules and the Desk screens may change.</Warning>
 
-A notification is a message to people or systems. Baobab records it with the change that caused it, then delivers it once per channel and recipient: to the Desk bell, by email, SMS or WhatsApp, to a webhook, or through a channel an app adds. Every attempt is kept in the delivery log.
+A notification is a message to people or systems. Baobab records it with the change that caused it, then delivers it once per channel and recipient: to the Desk bell, by email, to a phone (as SMS, WhatsApp or whatever your provider sends), to a webhook, or through a channel an app adds. Every attempt is kept in the delivery log.
 
 Realtime messages are different: they are not stored and reach only connected clients. See [Realtime delivery](/build/realtime).
 
@@ -62,7 +62,7 @@ Inject `BaobabNotifications` instead of the static facade where you prefer const
 | `Recipient.field("approver")` | The user, email or phone in a field of the record |
 | `Recipient.email(address)` / `Recipient.phone(number)` | Someone outside the workspace |
 
-Disabled users are skipped. A recipient without an address for a channel, such as a user with no phone for SMS, gets a Skipped delivery. Apps can resolve their own recipient kinds with a `BaobabRecipientResolver` bean.
+Disabled users are skipped. A recipient without an address for a channel, such as a user with no phone number for the Phone channel, gets a Skipped delivery. Apps can resolve their own recipient kinds with a `BaobabRecipientResolver` bean.
 
 ### Placeholders
 
@@ -103,7 +103,7 @@ Code then sends only the event: `Baobab.notify("task.assigned").to(...).document
 3. an enabled **Notification Template** for the event and channel type, then for the event on every channel;
 4. the event's declared defaults.
 
-Notification Templates are under **Settings** in Desk. Each has an event, an optional channel type, a subject, a body written in a text editor, an optional plain text for SMS-like channels, and an engine. The Event list shows every declared event by its label.
+Notification Templates are under **Settings** in Desk. Each has an event, an optional channel type, a subject, a body written in a text editor, an optional plain text for phone messages, and an engine. The Event list shows every declared event by its label.
 
 ### Preferences and mandatory notifications
 
@@ -139,7 +139,7 @@ The body's text editor stores `<#if>` as text, so write tags there with square b
 
 The same values are available (`doc`, `data`, `recipient`, `event`, `link`). Values are HTML-escaped in bodies. The sandbox refuses creating Java objects and Java API access, has no includes, and caps output. A template that does not compile cannot be saved; one that fails when it runs fails only its deliveries. FreeMarker can still loop for a long time, so only give write access to Notification Templates to people you trust with it.
 
-The framework declares `baobab.job.failed` (to whoever started a background job, linking to it), `baobab.record.shared` (to the people a record is shared with), `baobab.mention` (to people mentioned in a [comment](/build/activity-audit#comments-and-mentions)), `baobab.import.finished` (to whoever started an import, linking to its progress) and `baobab.user.password_changed` (to the person whose password changed, by them or by an administrator; it cannot be muted).
+The framework declares `baobab.job.failed` (to whoever started a background job, linking to it), `baobab.record.shared` (to the people a record is shared with), `baobab.mention` (to people mentioned in a [comment](/build/activity-audit#comments-and-mentions)), `baobab.import.finished` (to whoever started an import, linking to its progress) `baobab.user.password_changed` (to the person whose password changed, by them or by an administrator; it cannot be muted), `baobab.user.password_reset` (the forgotten-password link, by email; it cannot be muted) and `baobab.site_key` (to System Managers when the [site key](/build/security#rotating-the-key) is rotated, stored secrets have moved to it, or old keys are retired; it cannot be muted).
 
 ### What ships with Baobab
 
@@ -190,7 +190,7 @@ The dispatcher picks the bean whose `type()` and `provider()` match the record a
 | Type / provider | Settings | Secret |
 | --- | --- | --- |
 | `email` / `smtp` | `host`, `port`, `security` (`starttls`, `ssl` or `none`), `username`, `from`, `from_name`, `reply_to` | SMTP password |
-| `email`, `sms`, `whatsapp` / `http` | See [HTTP gateways](#http-gateways) | API token or password |
+| `email`, `phone` / `http` | See [HTTP gateways](#http-gateways) | API token or password |
 | `webhook` / `http` | `url` | Signing key |
 
 ```json
@@ -203,11 +203,11 @@ Use **Send test** on a saved channel, or `POST /api/notifications/channels/{name
 
 A webhook channel POSTs JSON with `delivery_id`, `notification`, `event`, `subject`, `body`, `text`, `link`, `document`, `priority`, `workspace`, `data` and `sent_at`. Headers carry `X-Baobab-Delivery`, `X-Baobab-Event` and, when the channel has a secret, `X-Baobab-Signature: sha256=<HMAC-SHA256 of the body>`. Use the delivery id to ignore repeats.
 
-Webhooks and HTTP gateways to private, loopback and link-local addresses are refused, and redirects are not followed. The call goes to the exact address that was checked; behind an HTTP proxy, Baobab checks the address first and the proxy makes its own lookup. At most 1 MB of an answer is read, and a call is given up after twice `baobab.notifications.http.timeout-seconds` (10 by default) and tried again later. Set `baobab.notifications.http.allow-private-addresses=true` only for trusted internal targets.
+Webhooks, HTTP gateways and SMTP servers at private, loopback and link-local addresses are refused, and redirects are not followed. The call goes to the exact address that was checked; behind an HTTP proxy, Baobab checks the address first and the proxy makes its own lookup. At most 1 MB of an answer is read, and a call is given up after twice `baobab.notifications.http.timeout-seconds` (10 by default) and tried again later. Set `baobab.notifications.http.allow-private-addresses=true` only for trusted internal targets.
 
 ### HTTP gateways
 
-Most email, SMS and WhatsApp providers take one HTTP request per message. The `http` provider of the `email`, `sms` and `whatsapp` types describes that request in settings, so no code is needed:
+Most email, SMS and WhatsApp providers take one HTTP request per message. The `http` provider of the `email` and `phone` types describes that request in settings, so no code is needed. There is one `phone` type: whether a message goes out as SMS, WhatsApp or anything else depends on the provider you point it at, so one channel per provider. Older `sms` and `whatsapp` channels, templates, preferences and rules move to `phone` on upgrade, and app code naming `sms` or `whatsapp` still works as `phone`:
 
 | Setting | Meaning |
 | --- | --- |
@@ -241,7 +241,7 @@ Type `email`, provider `http`, the API token as Secret. For the sandbox, use `ht
 ```
 </Tab>
 <Tab title="Form-posted SMS">
-Type `sms`, provider `http`, the auth token as Secret. Many SMS APIs take a form post with basic auth:
+Type `phone`, provider `http`, the auth token as Secret. Many SMS APIs take a form post with basic auth:
 
 ```json
 {
@@ -253,7 +253,7 @@ Type `sms`, provider `http`, the auth token as Secret. Many SMS APIs take a form
 ```
 </Tab>
 <Tab title="WhatsApp">
-Type `whatsapp`, provider `http`, the access token as Secret:
+Type `phone`, provider `http`, the access token as Secret. To send both SMS and WhatsApp, make one Phone channel for each provider and pick one by name with `via(...)` or make one the default:
 
 ```json
 {
@@ -289,7 +289,7 @@ public class QueueChannel implements BaobabNotificationChannel {
 
 `address()` says what a recipient needs: a user, an email, a phone, or nothing. `label()`, `typeLabel()` and `settingsExample()` are what Desk shows; the example should list every key `send` reads. Throw `BaobabNotificationException` with `REJECTED` for a message that will never succeed and `SEND_FAILED` for one worth retrying. Other exceptions are retried.
 
-An app can also add a provider to an existing type, such as one that hands each `email` or `sms` delivery to a message queue for a service you already run. Baobab ships the interface, not a queue client: the app brings its own.
+An app can also add a provider to an existing type, such as one that hands each `email` or `phone` delivery to a message queue for a service you already run. Baobab ships the interface, not a queue client: the app brings its own.
 
 ## Email layout
 
@@ -330,7 +330,7 @@ Deliveries are sent on a bounded worker pool, never on the request thread. A fai
 
 A notification's status follows its deliveries: Sent, Partly sent or Failed once each delivery has finished.
 
-In Desk, **Operations > Notifications** and **Deliveries** list what was sent, to whom and why it failed. Both are read-only. `POST /api/notifications/deliveries/{name}/retry` sends a failed delivery again.
+In Desk, **Notifications** in the sidebar opens a home for channels, templates, rules and the email layout, with counts of failed and retrying deliveries. Its **Notifications sent** and **Deliveries** list what was sent, to whom and why it failed. Both are read-only. `POST /api/notifications/deliveries/{name}/retry` sends a failed delivery again.
 
 ```yaml
 baobab:
@@ -339,7 +339,7 @@ baobab:
     queue-capacity: 1000
     max-attempts: 5
     rate-limit-per-minute: 30
-    sweep-interval-ms: 15000
+    sweep-interval-ms: 60000
     max-recipients: 500
     site-url: ""
     http:
@@ -373,7 +373,7 @@ Add `"send_at": "2026-12-11T08:00:00Z"` to send later, `"template"` to use a Not
 
 `GET /api/notifications/recipients?q=ann` finds the people and roles someone who may send can choose. Each `id` can be sent as a recipient.
 
-`GET /api/notifications/options` lists the installed channel types with their providers, the declared events, and the document types a rule can watch.
+`GET /api/notifications/access` says only whether you may send (`can_send`) and send outside Baobab (`can_send_external`). `GET /api/notifications/options` lists the installed channel types with their providers, the declared events, and the document types a rule can watch.
 
 | Permission on Notification | Allows |
 | --- | --- |

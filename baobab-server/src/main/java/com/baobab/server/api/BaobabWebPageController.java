@@ -73,6 +73,7 @@ public class BaobabWebPageController {
         payload.put("route_path", fields.getOrDefault("route_path", ""));
         payload.put("enabled", Boolean.TRUE.equals(fields.get("enabled")));
         payload.put("is_public", isPublic);
+        payload.put("show_in", "Desk".equals(fields.get("show_in")) ? "Desk" : "Own page");
         payload.put("template", fields.getOrDefault("template", ""));
         payload.put("script", fields.getOrDefault("script", ""));
         payload.put("styles", fields.getOrDefault("styles", ""));

@@ -274,6 +274,11 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(com.baobab.core.security.BaobabRecordSharing.class);
     }
 
+    /** Approval workflows: {@code Baobab.workflow().act(loan, "Approve", Act.reason("Within limit"))}. */
+    public static com.baobab.core.workflow.BaobabWorkflows workflow() {
+        return getInstance(com.baobab.core.workflow.BaobabWorkflows.class);
+    }
+
     /** Applications people sign in to with their Baobab account: {@code Baobab.connectedApps().newSecret(name)}. */
     public static com.baobab.core.security.BaobabConnectedApps connectedApps() {
         return getInstance(com.baobab.core.security.BaobabConnectedApps.class);

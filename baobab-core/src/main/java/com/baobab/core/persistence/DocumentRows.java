@@ -107,8 +107,13 @@ final class DocumentRows {
         return row;
     }
 
-    /** H2 returns long text columns as CLOBs; read them as text so they map like PostgreSQL's strings. */
+    /**
+     * H2 returns long text columns as CLOBs; read them as text so they map like PostgreSQL's strings. A date column
+     * comes back as a calendar date ({@code 2026-12-01}), never as a midnight timestamp that a time zone shifts to the
+     * day before.
+     */
     private static Object columnValue(Object value) throws SQLException {
+        if (value instanceof java.sql.Date date) return date.toLocalDate();
         return value instanceof java.sql.Clob ? BaobabJsonUtils.columnText(value) : value;
     }
 
@@ -154,7 +159,17 @@ final class DocumentRows {
         if (field.fieldtype() == BFieldType.LINK && value instanceof String textValue) {
             return BaobabUuidUtils.toUuid(textValue);
         }
-        return value;
+        return value instanceof String textValue ? typed(field, textValue) : value;
+    }
+
+    /**
+     * Text sent for a typed column, as forms and REST send it, becomes that type before it is bound, the same way
+     * filter values do. PostgreSQL refuses a text parameter for a date, number or boolean column; H2 converts it
+     * silently, which hid this. Links are handled before this.
+     */
+    static Object typed(BFieldDefinition field, String text) {
+        if (text.isBlank() || field.fieldtype() == BFieldType.LINK) return text; // blank typed values were made null above
+        return FilterValues.fromText(field, text, null);
     }
 
     @SuppressWarnings("unchecked")

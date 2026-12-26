@@ -16,6 +16,7 @@ baobab:
     root-path: "baobab-server/target/test-files/${random.uuid}"
   security:
     development-actor-auth-enabled: true
+    heavy-requests-per-minute: 100000
     seed-demo-users: true
   runtime:
     mode: builder

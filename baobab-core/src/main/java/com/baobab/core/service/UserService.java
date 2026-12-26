@@ -30,10 +30,77 @@ public class UserService extends DocumentService<User> {
 
     private static final Set<String> ALLOWED_STATUSES = Set.of(STATUS_ACTIVE, STATUS_DISABLED, STATUS_INVITED, STATUS_LOCKED);
     private final PasswordEncoder passwordEncoder;
+    private final org.springframework.beans.factory.ObjectProvider<BaobabSecurityService> security;
 
     public UserService(BaobabDB baobabDB, BResourceRegistry resourceRegistry, PasswordEncoder passwordEncoder) {
+        this(baobabDB, resourceRegistry, passwordEncoder, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public UserService(BaobabDB baobabDB, BResourceRegistry resourceRegistry, PasswordEncoder passwordEncoder,
+                       org.springframework.beans.factory.ObjectProvider<BaobabSecurityService> security) {
         super(baobabDB, resourceRegistry, User.class);
         this.passwordEncoder = passwordEncoder;
+        this.security = security;
+    }
+
+    /**
+     * Refuses when the signed-in person may not act on this user: below System Manager you can only manage people
+     * whose roles you also hold. Used for passwords, API keys and any change to the User record.
+     */
+    public void requireCanManage(String email) {
+        var mine = actorRoles();
+        if (mine == null || email == null) return;
+        var theirs = rolesOf(email);
+        var missing = new java.util.TreeSet<>(theirs); missing.removeAll(mine);
+        if (!missing.isEmpty())
+            throw new com.baobab.core.exception.BaobabPermissionDeniedException("You cannot manage " + email
+                    + ": they hold roles you do not (" + String.join(", ", missing) + ").");
+    }
+
+    /** The signed-in person's roles, or null when they may manage anyone (system work, System Manager or Developer). */
+    private Set<String> actorRoles() {
+        if (security == null) return null;
+        var execution = com.baobab.core.security.TenantContext.current();
+        if (execution.isEmpty() || execution.get().systemMode()) return null;
+        var service = security.getIfAvailable();
+        if (service == null) return null;
+        var snapshot = service.currentSnapshot();
+        if (snapshot.systemMode() || snapshot.roles().contains(BaobabSecurityService.ROLE_SYSTEM_MANAGER)
+                || snapshot.roles().contains(BaobabSecurityService.ROLE_DEVELOPER)) return null;
+        return Set.copyOf(snapshot.roles());
+    }
+
+    private Set<String> rolesOf(String email) {
+        var service = security.getObject();
+        return Set.copyOf(service.resolveSnapshot(com.baobab.core.security.TenantContext.requireTenantId(), email, false).roles());
+    }
+
+    private Set<String> roleNames(User doc) {
+        var ids = new LinkedHashSet<UUID>();
+        if (doc.getPrimaryRole() != null) ids.add(doc.getPrimaryRole());
+        if (doc.getRoleAssignments() != null) for (GenericDocument row : doc.getRoleAssignments()) {
+            Object role = row == null ? null : row.getData().get("role");
+            if (role != null && !role.toString().isBlank()) ids.add(UUID.fromString(role.toString().trim()));
+        }
+        var names = new java.util.TreeSet<String>();
+        for (UUID id : ids) baobabDB.getDocumentById(resourceRegistry.getRequired("Role"), id).ifPresent(role -> names.add(role.getName()));
+        return names;
+    }
+
+    /** Nobody gives a role they do not hold, or changes someone who holds more than they do. */
+    private void requireWithinOwnRights(User doc) {
+        var mine = actorRoles();
+        if (mine == null) return;
+        if (doc.getId() != null) {
+            String previous = baobabDB.getDocumentById(resourceRegistry.getRequired("User"), doc.getId())
+                    .map(row -> row.getName()).orElse(null);
+            if (previous != null) requireCanManage(previous);
+        }
+        var given = new java.util.TreeSet<>(roleNames(doc)); given.removeAll(mine);
+        if (!given.isEmpty())
+            throw new com.baobab.core.exception.BaobabPermissionDeniedException(
+                    "You cannot give roles you do not hold yourself (" + String.join(", ", given) + ").");
     }
 
     @Override
@@ -61,6 +128,7 @@ public class UserService extends DocumentService<User> {
 
     @Override
     protected void beforeSave(User doc) {
+        requireWithinOwnRights(doc);
         if (!isSystemAdministrator(doc)) {
             return;
         }
@@ -76,6 +144,7 @@ public class UserService extends DocumentService<User> {
 
     @Override
     protected void beforeDelete(User doc) {
+        requireCanManage(doc.getName());
         if (isSystemAdministrator(doc)) {
             throw new BaobabValidationException("The system administrator cannot be deleted.");
         }

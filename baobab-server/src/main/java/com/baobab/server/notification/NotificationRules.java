@@ -1,5 +1,6 @@
 package com.baobab.server.notification;
 
+import com.baobab.core.utils.BaobabConditions;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.Document;
 import com.baobab.core.document.NotificationRule;
@@ -22,7 +23,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -118,42 +118,7 @@ public class NotificationRules {
     }
 
     static boolean matches(List<List<Object>> conditions, BaobabDocument document) {
-        for (List<Object> condition : conditions) {
-            if (!holds(document.fieldValue(String.valueOf(condition.get(0))), String.valueOf(condition.get(1)), condition.get(2))) return false;
-        }
-        return true;
-    }
-
-    static boolean holds(Object actual, String operator, Object expected) {
-        String value = text(actual);
-        return switch (operator) {
-            case "is" -> "not set".equalsIgnoreCase(String.valueOf(expected)) ? value == null : value != null;
-            case "=" -> value != null && compare(value, expected) == 0;
-            case "!=" -> value == null || compare(value, expected) != 0;
-            case ">" -> value != null && compare(value, expected) > 0;
-            case ">=" -> value != null && compare(value, expected) >= 0;
-            case "<" -> value != null && compare(value, expected) < 0;
-            case "<=" -> value != null && compare(value, expected) <= 0;
-            case "like" -> value != null && value.toLowerCase().contains(String.valueOf(expected).replace("%", "").toLowerCase());
-            case "in" -> value != null && (expected instanceof Collection<?> options
-                    ? options.stream().map(String::valueOf).anyMatch(value::equals)
-                    : List.of(String.valueOf(expected).split("\\s*,\\s*")).contains(value));
-            default -> false;
-        };
-    }
-
-    private static int compare(String value, Object expected) {
-        String other = text(expected);
-        if (other == null) return 1;
-        if ("true".equals(other) || "false".equals(other)) {
-            String flag = "1".equals(value) ? "true" : "0".equals(value) ? "false" : value;
-            return flag.equalsIgnoreCase(other) ? 0 : 1;
-        }
-        try {
-            return new BigDecimal(value).compareTo(new BigDecimal(other));
-        } catch (NumberFormatException notNumbers) {
-            return value.compareTo(other);
-        }
+        return BaobabConditions.matches(conditions, document);
     }
 
     private static String text(Object value) {

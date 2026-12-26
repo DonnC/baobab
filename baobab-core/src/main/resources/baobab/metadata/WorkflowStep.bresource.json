@@ -1,0 +1,186 @@
+{
+  "resource_name": "WorkflowStep",
+  "resource_label": "Workflow Step",
+  "module": "core",
+  "table_name": "tabWorkflowStep",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": false,
+  "user_cannot_create": true,
+  "virtual_document": false,
+  "fields": [
+    {
+      "field_id": "workflow-step-instance",
+      "fieldname": "instance",
+      "label": "Workflow Instance",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-step-reference-type",
+      "fieldname": "reference_type",
+      "label": "Document Type",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-step-reference-name",
+      "fieldname": "reference_name",
+      "label": "Record",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-step-state",
+      "fieldname": "state",
+      "label": "State",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-step-round",
+      "fieldname": "round",
+      "label": "Round",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-step-revision",
+      "fieldname": "revision",
+      "label": "Revision",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-step-status",
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true,
+      "options": "Open\nDone"
+    },
+    {
+      "field_id": "workflow-step-outcome",
+      "fieldname": "outcome",
+      "label": "Outcome",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-step-entered-at",
+      "fieldname": "entered_at",
+      "label": "Entered",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-step-due-at",
+      "fieldname": "due_at",
+      "label": "Due",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-step-closed-at",
+      "fieldname": "closed_at",
+      "label": "Closed",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-step-snapshot",
+      "fieldname": "snapshot",
+      "label": "Approvers at Start",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflowstep-remind-at",
+      "fieldname": "remind_at",
+      "label": "Reminder Due",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflowstep-reminded-at",
+      "fieldname": "reminded_at",
+      "label": "Reminded",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflowstep-overdue-at",
+      "fieldname": "overdue_at",
+      "label": "Overdue Handled",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflowstep-held-since",
+      "fieldname": "held_since",
+      "label": "On Hold Since",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflowstep-held-reason",
+      "fieldname": "held_reason",
+      "label": "Hold Reason",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ],
+  "authoring_editable": false,
+  "core_document": true
+}

@@ -30,6 +30,7 @@ import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -111,6 +112,13 @@ class AppHomeIntegrationTest {
                 .andExpect(status().isOk());
         put(clerk, "{\"blocks\": [{\"fieldname\": \"x\", \"type\": \"Text\"}, {\"fieldname\": \"x\", \"type\": \"Text\"}]}").andExpect(status().isBadRequest());
 
+        // A web page in place of the blocks runs code too: only a designer chooses one, and it is named by its address.
+        put(clerk, "{\"web_page\": \"/task/console\", \"blocks\": []}").andExpect(status().isForbidden());
+        put(ADMIN, "{\"web_page\": \"javascript:alert(1)\", \"blocks\": []}").andExpect(status().isBadRequest());
+        put(ADMIN, "{\"web_page\": \"/task/console\", \"blocks\": []}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.web_page").value("/task/console"));
+        put(ADMIN, "{\"web_page\": \"\", \"blocks\": []}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.web_page").doesNotExist());
         put(ADMIN, "{\"client_script\": \"frm.set_intro('New')\", \"blocks\": [" + SHIPPED_NOTE.replace("Shipped", "New") + "]}").andExpect(status().isOk());
         as(delete(HOME), ADMIN).andExpect(status().isOk());
 
@@ -127,7 +135,8 @@ class AppHomeIntegrationTest {
         String desk = "/api/system/apps/desk/home";
         String page = "{\"blocks\": [{\"fieldname\": \"apps\", \"type\": \"Apps\"}]}";
         as(get(desk), clerk).andExpect(status().isOk()).andExpect(jsonPath("$.level").value("APP"))
-                .andExpect(jsonPath("$.page.blocks[0].type").value("Apps")).andExpect(jsonPath("$.can_design").value(false));
+                .andExpect(jsonPath("$.page.blocks[0].settings.target").value("/desk/approvals"))
+                .andExpect(jsonPath("$.page.blocks[?(@.type == 'Apps')]").isEmpty()).andExpect(jsonPath("$.can_design").value(false));
         // Design rights on one app do not reach the page everyone sees.
         String role = create("Role", "{\"role_name\": \"Designer " + suffix + "\"}", "$.id");
         create("RolePermission", "{\"role\": \"" + role + "\", \"module\": \"testapp\", \"has_access\": true, \"can_design\": true}", "$.id");
@@ -142,6 +151,37 @@ class AppHomeIntegrationTest {
         as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(desk)
                 .contentType(MediaType.APPLICATION_JSON).content(page), clerk).andExpect(status().isOk()).andExpect(jsonPath("$.level").value("USER"));
         as(get(desk), ADMIN).andExpect(jsonPath("$.can_design").value(true)).andExpect(jsonPath("$.can_ship").value(false));
+    }
+
+    @Test
+    void baobabsOwnHomesShipWithItAndAreOpenToEveryone() throws Exception {
+        as(get("/api/system/apps/users/home"), clerk).andExpect(status().isOk()).andExpect(jsonPath("$.level").value("APP"))
+                .andExpect(jsonPath("$.page.blocks[0].settings.document").value("User"))
+                .andExpect(jsonPath("$.page.blocks[1].settings.open").value("new"));
+        as(get("/api/system/apps/notifications/home"), clerk).andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.blocks[0].settings.document").value("NotificationChannel"));
+        as(get("/api/system/apps/jobs/home"), clerk).andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.blocks[0].settings.document").value("BackgroundJob"));
+        as(get("/api/system/apps/build/home"), clerk).andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.blocks[0].settings.target").value("/desk/documents"));
+        as(get("/api/system/apps/logs/home"), clerk).andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.blocks[0].settings.document").value("ExceptionLog"));
+        // A record change reads as the record it changed, then its document type, who changed it and when; never an id.
+        String task = create("Task", "{\"subject\": \"Changes " + suffix + "\"}", "$.id");
+        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/document/Task/" + task)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"subject\": \"Changed " + suffix + "\"}"), ADMIN).andExpect(status().isOk());
+        as(post("/api/system/apps/home/data").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"blocks\": [" + block("changes", "List", "Version", "\"limit\": \"20\"") + "]}"), ADMIN)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.changes.value[?(@.label == 'Changed " + suffix + "')].description", hasItem(containsString("Task · "))));
+        // Two rows that read the same also say when each was last changed, so they can be told apart.
+        create("Task", "{\"subject\": \"Twin " + suffix + "\"}", "$.id");
+        create("Task", "{\"subject\": \"Twin " + suffix + "\"}", "$.id");
+        String twins = "[{\"field\": \"subject\", \"op\": \"=\", \"value\": \"Twin " + suffix + "\"}]";
+        as(post("/api/system/apps/home/data").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"blocks\": [" + block("twins", "List", "Task", "\"filters\": " + twins) + "]}"), ADMIN)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.twins.value[*].description", org.hamcrest.Matchers.everyItem(containsString("changed "))));
     }
 
     @Test
@@ -172,9 +212,11 @@ class AppHomeIntegrationTest {
                 .andExpect(jsonPath("$.next.value", hasSize(1)))
                 .andExpect(jsonPath("$.next.value[0].label").value("Late " + suffix))
                 .andExpect(jsonPath("$.next.value[0].badge").value("High"))
-                .andExpect(jsonPath("$.next.value[0].description").value(LocalDate.now().minusDays(1).toString()))
+                .andExpect(jsonPath("$.next.value[0].description").value(LocalDate.now().minusDays(1).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH))))
                 .andExpect(jsonPath("$.projects.error", containsString("access")))
+                .andExpect(jsonPath("$.projects.denied").value(true))
                 .andExpect(jsonPath("$.wrong.error").exists())
+                .andExpect(jsonPath("$.wrong.denied").doesNotExist())
                 .andExpect(jsonPath("$.unknown.error").exists())
                 .andExpect(jsonPath("$.rate").doesNotExist());
 

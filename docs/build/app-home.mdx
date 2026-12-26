@@ -3,7 +3,7 @@ title: App Home
 description: Give an app a first page in Desk with its shortcuts, numbers and lists, and let each person arrange their own.
 ---
 
-An app can open in Desk on its **App Home**: shortcuts, numbers, lists, links, text and HTML. A **Documents** button opens the app's list of documents; an app without a home opens there. Desk's own first page is a home too, and starts with the apps. Everything on a home shows only what the signed-in person may read.
+An app can open in Desk on its **App Home**: shortcuts, numbers, lists, links, text and HTML. A **Documents** button opens the app's list of documents; an app without a home opens there. Desk's own first page is a home too, the same whatever apps are installed (they are in the sidebar under Modules): shortcuts to My approvals, Shared with me, the assistant and (for builders) Build, then counts and recent lists for administrators (users, workflows, failed jobs, errors, record changes), which people who may not read them do not see. Everything on a home shows only what the signed-in person may read: a shortcut, number or list about a document they may not read is left out of their page, and the rest move up. Over REST such a block answers with `"denied": true` beside its message. A list of record changes (Version) names each changed record by its title, where the person may read it, with its document type, who changed it and when.
 
 ## Arrange it in Desk
 
@@ -66,7 +66,7 @@ The app's own home is `src/main/resources/baobab/home.page.json`. Arrange it in 
 
 ### Desk's first page
 
-It is arranged in the same way. Changing it for everyone, or adding code to it, needs design rights on **App Home**. In Java and REST its id is `desk`.
+It is arranged in the same way. Changing it for everyone, or adding code to it, needs design rights on **App Home**. In Java and REST its id is `desk`. Baobab's other homes work the same way: Users, Workflows and Notifications under Settings, Build, and Jobs and Logs under Operations, with the ids `users`, `workflows`, `notifications`, `build`, `jobs` and `logs`. A shortcut that opens an address can also name a document; it then shows only to people who may read that document.
 
 ## Scripts
 
@@ -80,6 +80,20 @@ frm.on('refresh', async () => {
 ```
 
 With `refresh_every`, the block also gets a `rate_refresh` event on each refresh.
+
+## A web page as the home
+
+When blocks are not enough, an app's home can be one of its [web pages](/build/web-pages) instead: your own HTML, styles and script, shown in the same place as the blocks, under the app's name, with Desk's sidebar and top bar around it.
+
+- **Choose it in Desk.** Open the app, choose **Customize**, and set **Shows** to the web page instead of blocks. Only people with design rights on the app see this choice, because the page runs code. Save it for yourself, for everyone, or in the app's files.
+- **Ship it with the app.** Add `"web_page": "/task/console"` to `home.page.json`. Keep the blocks in the file too: they show again whenever someone sets **Shows** back to blocks.
+- **Who sees it.** The page is fetched as the person, with the same check as opening it on its own. If it is turned off, removed or not open to them, the home says so and points to Customize.
+
+```json
+{ "name": "task-home", "title": "Task", "web_page": "/task/console", "blocks": [ ... ] }
+```
+
+The Task app ships a page like this, **Task console** at `/task/console`, while its home stays on blocks. Choose it under **Shows** to try it. Write the page as the [web pages](/build/web-pages) page explains.
 
 ## Numbers that stay current
 

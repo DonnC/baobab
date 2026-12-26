@@ -62,6 +62,7 @@ public class Mentions implements BaobabMentions {
         this.notices = notices;
         hooks.registerSystemHook(HookEvent.BEFORE_SAVE, this::checkComment);
         hooks.registerSystemHook(HookEvent.AFTER_SAVE, this::tellAboutComment);
+        hooks.registerSystemHook(HookEvent.BEFORE_DELETE, this::checkCommentDelete);
     }
 
     @Override
@@ -134,9 +135,42 @@ public class Mentions implements BaobabMentions {
 
     private void checkComment(Document saving, HookContext context) {
         if (!Resources.COMMENT.equals(context.documentType()) || !(saving instanceof BaobabDocument comment)) return;
+        String person = personSaving();
+        if (person != null) {
+            // The server says who wrote a comment; only its author changes it.
+            BaobabDocument old = context.oldDocument();
+            if (old != null) {
+                String author = text(old, CommentFields.AUTHOR);
+                if (!person.equalsIgnoreCase(author))
+                    throw new com.baobab.core.exception.BaobabPermissionDeniedException("Only the person who wrote this comment can change it.");
+                setAuthor(comment, author);
+            } else {
+                setAuthor(comment, person);
+            }
+        }
         String text = content(comment);
         String checked = check(content(context.oldDocument()), text);
         if (checked != null && !checked.equals(text)) comment.getData().put(CommentFields.CONTENT, checked);
+    }
+
+    private void checkCommentDelete(Document deleting, HookContext context) {
+        if (!Resources.COMMENT.equals(context.documentType()) || !(deleting instanceof BaobabDocument comment)) return;
+        String person = personSaving();
+        if (person == null || person.equalsIgnoreCase(text(comment, CommentFields.AUTHOR))) return;
+        var roles = security.currentSnapshot().roles();
+        if (roles.contains(BaobabSecurityService.ROLE_SYSTEM_MANAGER) || roles.contains(BaobabSecurityService.ROLE_DEVELOPER)) return;
+        throw new com.baobab.core.exception.BaobabPermissionDeniedException("Only the person who wrote this comment, or an administrator, can delete it.");
+    }
+
+    private static void setAuthor(BaobabDocument comment, String author) {
+        if (comment instanceof com.baobab.core.document.Comment typed) typed.setCommentBy(author);
+        else comment.getData().put(CommentFields.AUTHOR, author);
+    }
+
+    /** The signed-in person making a change, or null for system work. */
+    private static String personSaving() {
+        return TenantContext.current().filter(execution -> !execution.systemMode())
+                .map(TenantExecution::userId).filter(id -> id != null && !id.isBlank()).orElse(null);
     }
 
     private void tellAboutComment(Document saved, HookContext context) {

@@ -1,0 +1,75 @@
+{
+  "name" : "LeaveRequest",
+  "module" : "task",
+  "description" : "Leave Request",
+  "is_child_table" : false,
+  "autoname" : null,
+  "track_changes" : false,
+  "readonly_after_save" : true,
+  "user_cannot_create" : false,
+  "metadata" : {
+    "resource_type" : "document",
+    "tenant_scoped" : true,
+    "autoname" : null,
+    "track_changes" : false,
+    "is_child_table" : false,
+    "readonly_after_save" : true,
+    "user_cannot_create" : false
+  },
+  "sections" : [ {
+    "id" : "main-section",
+    "label" : "Main",
+    "description" : "Start adding fields for this Document.",
+    "columns_count" : 2,
+    "columns" : [ {
+      "id" : "left-column",
+      "fields" : [ ]
+    }, {
+      "id" : "right-column",
+      "fields" : [ {
+        "id" : "id_1_aoawp",
+        "fieldname" : "employee",
+        "fieldtype" : "Data",
+        "label" : "Employee",
+        "hidden" : false,
+        "read_only" : false,
+        "mandatory" : false,
+        "indexed" : false,
+        "in_list_view" : false,
+        "unique" : false,
+        "virtual" : false
+      }, {
+        "id" : "id_2_4rm83",
+        "fieldname" : "days",
+        "fieldtype" : "Int",
+        "label" : "Days",
+        "hidden" : false,
+        "read_only" : false,
+        "mandatory" : false,
+        "indexed" : false,
+        "in_list_view" : false,
+        "unique" : false,
+        "virtual" : false
+      }, {
+        "id" : "id_3_r5alj",
+        "fieldname" : "start_date",
+        "fieldtype" : "Date",
+        "label" : "Start Date",
+        "hidden" : false,
+        "read_only" : false,
+        "mandatory" : false,
+        "indexed" : false,
+        "in_list_view" : false,
+        "unique" : false,
+        "virtual" : false
+      } ]
+    } ]
+  } ],
+  "actions" : {
+    "submit" : {
+      "label" : "Save",
+      "visible" : true,
+      "type" : "primary"
+    }
+  }
+}

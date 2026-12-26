@@ -132,4 +132,12 @@ class OutboundHttpTest {
             Thread.currentThread().interrupt();
         }
     }
+
+    @Test
+    void mailServersFollowTheSameAddressRule() {
+        assertThatThrownBy(() -> new OutboundHttp(properties).requirePublicHost("127.0.0.1")).hasMessageContaining("private or local");
+        assertThatThrownBy(() -> new OutboundHttp(properties).requirePublicHost("::1")).hasMessageContaining("private or local");
+        properties.getHttp().setAllowPrivateAddresses(true);
+        new OutboundHttp(properties).requirePublicHost("127.0.0.1");
+    }
 }

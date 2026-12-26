@@ -11,7 +11,7 @@ const OPTION_LIMIT = 20;
 /** Text fields searched besides the name; each makes the search slower, so a few are enough. */
 const SEARCHED_TITLE_FIELDS = 3;
 const RECORD_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const TITLE_FIELDNAMES = ['label', 'title', 'name', 'subject'];
+const TITLE_FIELDNAMES = ['display_name', 'label', 'title', 'name', 'subject'];
 
 interface LinkOptionRecord {
   id: string;
@@ -181,7 +181,9 @@ export class BaobabLinkDataSourceService {
   private toOption(row: BaobabDocument, titleFields: string[], documentType: string): LinkOptionRecord {
     const id = String(row['id'] ?? row['name'] ?? '');
     const name = String(row['name'] ?? row['id'] ?? '');
-    const primaryFields = ['name', ...titleFields];
+    // A person's or record's own title field (Display Name, Title, ...) before its id, then any other shown field.
+    const named = TITLE_FIELDNAMES.filter(field => field !== 'name' && titleFields.includes(field));
+    const primaryFields = [...named, 'name', ...titleFields.filter(field => !named.includes(field))];
     const title = this.pickFirstValue(row, primaryFields) ?? id;
     const description = this.pickFirstValue(
       row,

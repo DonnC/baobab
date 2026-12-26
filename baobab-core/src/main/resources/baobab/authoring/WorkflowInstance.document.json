@@ -1,0 +1,170 @@
+{
+  "name": "WorkflowInstance",
+  "module": "core",
+  "description": "Where one record is in its workflow",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Workflow Instance",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabWorkflowInstance",
+    "autoname": "UUID",
+    "user_cannot_create": true
+  },
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "workflow-instance-reference-type",
+              "fieldname": "reference_type",
+              "fieldtype": "Data",
+              "label": "Document Type",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-instance-reference-id",
+              "fieldname": "reference_id",
+              "fieldtype": "Data",
+              "label": "Record ID",
+              "mandatory": true,
+              "indexed": true
+            },
+            {
+              "id": "workflow-instance-reference-name",
+              "fieldname": "reference_name",
+              "fieldtype": "Data",
+              "label": "Record",
+              "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-instance-workflow",
+              "fieldname": "workflow",
+              "fieldtype": "Data",
+              "label": "Workflow Version",
+              "mandatory": true
+            },
+            {
+              "id": "workflow-instance-workflow-name",
+              "fieldname": "workflow_name",
+              "fieldtype": "Data",
+              "label": "Workflow",
+              "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-instance-workflow-version",
+              "fieldname": "workflow_version",
+              "fieldtype": "Int",
+              "label": "Version",
+              "mandatory": true
+            },
+            {
+              "id": "workflow-instance-state",
+              "fieldname": "state",
+              "fieldtype": "Data",
+              "label": "State",
+              "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-instance-state-kind",
+              "fieldname": "state_kind",
+              "fieldtype": "Data",
+              "label": "State Kind",
+              "mandatory": true
+            },
+            {
+              "id": "workflow-instance-status",
+              "fieldname": "status",
+              "fieldtype": "Select",
+              "label": "Status",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "options": "Active\nDone"
+            }
+          ]
+        },
+        {
+          "id": "generated_right",
+          "fields": [
+            {
+              "id": "workflow-instance-outcome",
+              "fieldname": "outcome",
+              "fieldtype": "Data",
+              "label": "Outcome",
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-instance-round",
+              "fieldname": "round",
+              "fieldtype": "Int",
+              "label": "Round",
+              "mandatory": true
+            },
+            {
+              "id": "workflow-instance-revision",
+              "fieldname": "revision",
+              "fieldtype": "Int",
+              "label": "Revision",
+              "mandatory": true
+            },
+            {
+              "id": "workflow-instance-current-step",
+              "fieldname": "current_step",
+              "fieldtype": "Data",
+              "label": "Current Step"
+            },
+            {
+              "id": "workflow-instance-maker",
+              "fieldname": "maker",
+              "fieldtype": "Data",
+              "label": "Submitted By",
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-instance-return-to",
+              "fieldname": "return_to",
+              "fieldtype": "Data",
+              "label": "Return To"
+            },
+            {
+              "id": "workflow-instance-material-snapshot",
+              "fieldname": "material_snapshot",
+              "fieldtype": "Code",
+              "label": "Material Values",
+              "options": "JSON"
+            },
+            {
+              "id": "workflow-instance-started-at",
+              "fieldname": "started_at",
+              "fieldtype": "Datetime",
+              "label": "Started"
+            },
+            {
+              "id": "workflow-instance-finished-at",
+              "fieldname": "finished_at",
+              "fieldtype": "Datetime",
+              "label": "Finished"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

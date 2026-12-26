@@ -1,0 +1,69 @@
+{
+  "name" : "CriticBranchRequest",
+  "module" : "task",
+  "description" : "Disposable branch workflow walkthrough",
+  "metadata" : {
+    "resource_type" : "document",
+    "tenant_scoped" : true,
+    "autoname" : "field:request_title",
+    "track_changes" : true,
+    "table_name" : "tabCriticBranchRequest"
+  },
+  "sections" : [ {
+    "id" : "main",
+    "label" : "Request",
+    "columns_count" : 1,
+    "columns" : [ {
+      "id" : "main-column",
+      "fields" : [ {
+        "id" : "critic-request_title",
+        "fieldname" : "request_title",
+        "label" : "Request Title",
+        "fieldtype" : "Data",
+        "mandatory" : true,
+        "options" : "",
+        "in_list_view" : true
+      }, {
+        "id" : "critic-amount",
+        "fieldname" : "amount",
+        "label" : "Amount",
+        "fieldtype" : "Float",
+        "mandatory" : true,
+        "options" : "",
+        "in_list_view" : true
+      }, {
+        "id" : "critic-branch",
+        "fieldname" : "branch",
+        "label" : "Branch",
+        "fieldtype" : "Select",
+        "mandatory" : true,
+        "options" : "Branch A\nBranch B",
+        "in_list_view" : true
+      }, {
+        "id" : "critic-destination_branch",
+        "fieldname" : "destination_branch",
+        "label" : "Destination Branch",
+        "fieldtype" : "Select",
+        "mandatory" : true,
+        "options" : "Branch A\nBranch B",
+        "in_list_view" : true
+      }, {
+        "id" : "critic-exception",
+        "fieldname" : "exception",
+        "label" : "Exception",
+        "fieldtype" : "Check",
+        "mandatory" : false,
+        "options" : "",
+        "in_list_view" : true
+      }, {
+        "id" : "critic-notes",
+        "fieldname" : "notes",
+        "label" : "Notes",
+        "fieldtype" : "Text",
+        "mandatory" : false,
+        "options" : "",
+        "in_list_view" : false
+      } ]
+    } ]
+  } ]
+}

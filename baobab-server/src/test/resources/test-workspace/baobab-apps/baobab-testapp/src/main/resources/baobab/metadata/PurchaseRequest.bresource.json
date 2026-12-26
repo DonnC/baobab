@@ -1,0 +1,43 @@
+{
+  "resource_name": "PurchaseRequest",
+  "resource_label": "Purchase Request",
+  "module": "testapp",
+  "table_name": "tabPurchaseRequest",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": true,
+  "user_cannot_create": false,
+  "virtual_document": false,
+  "fields": [
+    {
+      "field_id": "purchase-request-title",
+      "fieldname": "title",
+      "label": "Title",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "purchase-request-amount",
+      "fieldname": "amount",
+      "label": "Amount",
+      "fieldtype": "float",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "purchase-request-notes",
+      "fieldname": "notes",
+      "label": "Notes",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ]
+}

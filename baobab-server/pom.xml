@@ -10,7 +10,10 @@
         <version>0.3.0</version>
     </parent>
 
+    <!-- Stated here, not only inherited: JitPack publishes only modules that state their own group and version. -->
+    <groupId>com.baobab</groupId>
     <artifactId>baobab-server</artifactId>
+    <version>0.3.0</version>
     <name>baobab-server</name>
 
     <dependencies>
@@ -207,6 +210,16 @@
                 <configuration>
                     <forceCreation>true</forceCreation>
                 </configuration>
+                <executions>
+                    <execution>
+                        <!-- The server's classes as a plain library (classifier "lib") for baobab-test; the main jar is the
+                             runnable server. -->
+                        <id>library</id>
+                        <phase>package</phase>
+                        <goals><goal>jar</goal></goals>
+                        <configuration><classifier>lib</classifier></configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

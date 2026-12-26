@@ -34,7 +34,7 @@ import com.baobab.core.service.DocumentService;
 import com.baobab.core.service.GenericDocumentService;
 import com.baobab.server.authoring.BaobabDocumentAuthoringStore;
 import com.baobab.server.authoring.InMemoryBaobabDocumentAuthoringStore;
-import com.baobab.server.files.BaobabFileStorageProvider;
+import com.baobab.core.files.BaobabFileStorageProvider;
 import com.baobab.server.files.BaobabFileStorageProviderRegistry;
 import com.baobab.server.files.FilesystemBaobabFileStorageProvider;
 import tools.jackson.databind.ObjectMapper;
@@ -251,8 +251,8 @@ public class BaobabCoreConfiguration {
 
     @Bean
     public BaobabFileStorageProviderRegistry baobabFileStorageProviderRegistry(
-            ObjectProvider<List<BaobabFileStorageProvider>> providers) {
-        return new BaobabFileStorageProviderRegistry(providers.getIfAvailable(List::of));
+            ObjectProvider<List<BaobabFileStorageProvider>> providers, BaobabFileStorageProperties properties) {
+        return new BaobabFileStorageProviderRegistry(providers.getIfAvailable(List::of), properties.getStorageProvider());
     }
 
     @Bean

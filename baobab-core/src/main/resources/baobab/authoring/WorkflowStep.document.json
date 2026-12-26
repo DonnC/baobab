@@ -1,0 +1,158 @@
+{
+  "name": "WorkflowStep",
+  "module": "core",
+  "description": "One pass of a record through one workflow state",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Workflow Step",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabWorkflowStep",
+    "autoname": "UUID",
+    "user_cannot_create": true
+  },
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "workflow-step-instance",
+              "fieldname": "instance",
+              "fieldtype": "Data",
+              "label": "Workflow Instance",
+              "mandatory": true,
+              "indexed": true
+            },
+            {
+              "id": "workflow-step-reference-type",
+              "fieldname": "reference_type",
+              "fieldtype": "Data",
+              "label": "Document Type",
+              "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-step-reference-name",
+              "fieldname": "reference_name",
+              "fieldtype": "Data",
+              "label": "Record",
+              "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-step-state",
+              "fieldname": "state",
+              "fieldtype": "Data",
+              "label": "State",
+              "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-step-round",
+              "fieldname": "round",
+              "fieldtype": "Int",
+              "label": "Round",
+              "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-step-revision",
+              "fieldname": "revision",
+              "fieldtype": "Int",
+              "label": "Revision",
+              "mandatory": true
+            }
+          ]
+        },
+        {
+          "id": "generated_right",
+          "fields": [
+            {
+              "id": "workflow-step-status",
+              "fieldname": "status",
+              "fieldtype": "Select",
+              "label": "Status",
+              "mandatory": true,
+              "in_list_view": true,
+              "options": "Open\nDone"
+            },
+            {
+              "id": "workflow-step-outcome",
+              "fieldname": "outcome",
+              "fieldtype": "Data",
+              "label": "Outcome",
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-step-entered-at",
+              "fieldname": "entered_at",
+              "fieldtype": "Datetime",
+              "label": "Entered",
+              "mandatory": true
+            },
+            {
+              "id": "workflow-step-due-at",
+              "fieldname": "due_at",
+              "fieldtype": "Datetime",
+              "label": "Due"
+            },
+            {
+              "id": "workflow-step-closed-at",
+              "fieldname": "closed_at",
+              "fieldtype": "Datetime",
+              "label": "Closed"
+            },
+            {
+              "id": "workflow-step-snapshot",
+              "fieldname": "snapshot",
+              "fieldtype": "Code",
+              "label": "Approvers at Start",
+              "options": "JSON"
+            },
+            {
+              "id": "workflowstep-remind-at",
+              "fieldname": "remind_at",
+              "fieldtype": "Datetime",
+              "label": "Reminder Due"
+            },
+            {
+              "id": "workflowstep-reminded-at",
+              "fieldname": "reminded_at",
+              "fieldtype": "Datetime",
+              "label": "Reminded"
+            },
+            {
+              "id": "workflowstep-overdue-at",
+              "fieldname": "overdue_at",
+              "fieldtype": "Datetime",
+              "label": "Overdue Handled"
+            },
+            {
+              "id": "workflowstep-held-since",
+              "fieldname": "held_since",
+              "fieldtype": "Datetime",
+              "label": "On Hold Since"
+            },
+            {
+              "id": "workflowstep-held-reason",
+              "fieldname": "held_reason",
+              "fieldtype": "Text",
+              "label": "Hold Reason"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

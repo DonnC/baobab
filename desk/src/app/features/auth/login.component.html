@@ -27,9 +27,10 @@
         </div>
 
         <div>
-          <label for="login-password" class="mb-1.5 block text-xs font-medium text-foreground">
-            Password
-          </label>
+          <div class="mb-1.5 flex items-center justify-between">
+            <label for="login-password" class="block text-xs font-medium text-foreground">Password</label>
+            <a [routerLink]="resetRoute" class="text-[11px] text-muted-foreground hover:text-foreground hover:underline">Forgot password?</a>
+          </div>
           <div class="relative">
             <input
               id="login-password"

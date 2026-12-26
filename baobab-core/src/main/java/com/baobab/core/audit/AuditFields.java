@@ -3,6 +3,11 @@ package com.baobab.core.audit;
 /** Persisted AuditEvent vocabulary; shared by framework captures and custom apps. */
 public final class AuditFields {
     public static final String AUTHENTICATION_SETTINGS_UPDATE = "security.authentication_settings.update";
+    /** Site key rotation steps. */
+    public static final String SITE_KEY_ROTATED = "security.site_key.rotated", SITE_KEY_RESEALED = "security.site_key.resealed",
+            SITE_KEY_RETIRED = "security.site_key.retired";
+    /** Saved sign-in settings put into use without a restart, after the person re-entered their password. */
+    public static final String AUTHENTICATION_SETTINGS_APPLY = "security.authentication_settings.apply";
     private AuditFields() {}
     public static final String OCCURRED_AT = "occurred_at", CATEGORY = "category", ACTION = "action", OUTCOME = "outcome",
             INSTANCE = "instance", ACTOR = "actor", ACTOR_KIND = "actor_kind", INITIATOR = "initiator", SOURCE = "source",

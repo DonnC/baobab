@@ -121,9 +121,9 @@
       "fieldname": "attachment_draft_id",
       "label": "Attachment Draft ID",
       "fieldtype": "data",
-      "storage": "jsonb",
+      "storage": "physical",
       "required": false,
-      "indexed": false,
+      "indexed": true,
       "in_list_view": false
     }
   ]

@@ -12,6 +12,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 class BaobabExtractedSchemaMapperTest {
 
     @Test
+    void aFormBuilderTableThatNamesARowTypeIsARealTable() {
+        var contract = new BaobabExtractedSchemaContract("Vault", "Vault", "app", "tabVault",
+                true, "UUID", false, true, false, null, false,
+                List.of(new BaobabExtractedFieldContract("keys", "keys", "Keys", "JSONTable",
+                                false, null, false, false, false, true, "VaultLine"),
+                        new BaobabExtractedFieldContract("inline", "inline", "Inline", "JSONTable",
+                                false, null, false, false, false, true, null)));
+        var definition = new BaobabExtractedSchemaMapper().map(contract);
+        assertThat(definition.getRequiredField("keys").fieldtype()).isEqualTo(BFieldType.TABLE);
+        assertThat(definition.getRequiredField("inline").fieldtype()).isEqualTo(BFieldType.TEXT);
+    }
+
+    @Test
     void polymorphicInspectionLinksKeepStringStorageInsteadOfUuidRelationships() {
         var contract = new BaobabExtractedSchemaContract("Evidence", "Evidence", "core", "tabEvidence",
                 true, "UUID", false, true, false, null, false,

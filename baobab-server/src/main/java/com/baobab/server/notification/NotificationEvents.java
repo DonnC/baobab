@@ -30,6 +30,18 @@ public class NotificationEvents {
                 .body("<p>The password for {{ data.email }} was changed {{ data.how }}. If this was not you, contact your administrator.</p>")
                 .text("The password for {{ data.email }} was changed {{ data.how }}. If this was not you, contact your administrator.")
                 .asMandatory());
+        register(NotificationEvent.of(SystemEvents.PASSWORD_RESET, "Password reset link").channels("email")
+                .describe("Sent by email to someone who asked to reset a forgotten password, with a link valid for 30 minutes.")
+                .subject("Reset your password")
+                .body("<p><a href=\"{{ data.link }}\">Choose a new password</a>. The link works once, for {{ data.minutes }} minutes.</p>")
+                .text("Choose a new password here: {{ data.link }} The link works once, for {{ data.minutes }} minutes.")
+                .asMandatory());
+        register(NotificationEvent.of(SystemEvents.SITE_KEY, "Site key").channels("system", "email")
+                .describe("Sent to System Managers when the site key is rotated, when stored secrets have been encrypted again, and when old keys are retired.")
+                .subject("Site key: {{ data.step }}")
+                .body("<p>{{ data.message }}</p>")
+                .text("{{ data.message }}")
+                .asMandatory());
         register(NotificationEvent.of(SystemEvents.RECORD_SHARED, "Record shared with you").channels("system", "email")
                 .describe("Sent to the people a record is shared with. Not sent when a share is changed or removed.")
                 .subject("{{ data.shared_by }} shared {{ data.record }} with you")
@@ -38,6 +50,38 @@ public class NotificationEvents {
                 .describe("Sent to the people a comment mentions, when they can open the record.")
                 .subject("{{ data.mentioned_by }} mentioned you on {{ data.record }}")
                 .body("<p>{{ data.text }}</p>"));
+        register(NotificationEvent.of(SystemEvents.WORKFLOW_WAITING, "Waiting for your approval").channels("system", "email")
+                .describe("Sent to the approvers of a workflow step, and their delegates, when a request reaches it.")
+                .subject("{{ data.record }} is waiting for your approval")
+                .body("<p>The {{ data.document_type }} {{ data.record }} is at {{ data.state }} and waiting for your decision{{ data.due_text }}.</p>"));
+        register(NotificationEvent.of(SystemEvents.WORKFLOW_RETURNED, "Request returned to you").channels("system", "email")
+                .describe("Sent to the maker when a reviewer returns their request.")
+                .subject("{{ data.record }} was returned to you")
+                .body("<p>{{ data.by }} returned the {{ data.document_type }} {{ data.record }}: {{ data.reason }}</p>"));
+        register(NotificationEvent.of(SystemEvents.WORKFLOW_APPROVED, "Request approved").channels("system", "email")
+                .describe("Sent to the maker when their request is approved.")
+                .subject("{{ data.record }} was approved")
+                .body("<p>The {{ data.document_type }} {{ data.record }} was approved.</p>"));
+        register(NotificationEvent.of(SystemEvents.WORKFLOW_REJECTED, "Request rejected").channels("system", "email")
+                .describe("Sent to the maker when their request is rejected.")
+                .subject("{{ data.record }} was rejected")
+                .body("<p>{{ data.by }} rejected the {{ data.document_type }} {{ data.record }}: {{ data.reason }}</p>"));
+        register(NotificationEvent.of(SystemEvents.WORKFLOW_REMINDER, "Approval due soon").channels("system", "email")
+                .describe("Sent to the approvers still waiting on a step, the state's remind_before ahead of its due time.")
+                .subject("{{ data.record }} is due {{ data.due_text }}")
+                .body("<p>The {{ data.document_type }} {{ data.record }} at {{ data.state }} needs your decision{{ data.due_text }}.</p>"));
+        register(NotificationEvent.of(SystemEvents.WORKFLOW_OVERDUE, "Approval overdue").channels("system", "email")
+                .describe("Sent when a step passes its due time: to the approvers still waiting and anyone the state's on_overdue names.")
+                .subject("{{ data.record }} is overdue at {{ data.state }}")
+                .body("<p>The {{ data.document_type }} {{ data.record }} has waited at {{ data.state }} since {{ data.since }} and is overdue.</p>"));
+        register(NotificationEvent.of(SystemEvents.WORKFLOW_ESCALATED, "Approval passed to you").channels("system", "email")
+                .describe("Sent to the people who may now decide a step, after it was escalated or reassigned.")
+                .subject("{{ data.record }} was passed to you")
+                .body("<p>You may now decide the {{ data.document_type }} {{ data.record }} at {{ data.state }}: {{ data.reason }}</p>"));
+        register(NotificationEvent.of(SystemEvents.WORKFLOW_HELD, "Request on hold or released").channels("system")
+                .describe("Sent to the maker and approvers when a step is put on hold or released.")
+                .subject("{{ data.record }} {{ data.what }}")
+                .body("<p>The {{ data.document_type }} {{ data.record }} at {{ data.state }} {{ data.what }}: {{ data.reason }}</p>"));
         declared.orderedStream().forEach(this::register);
     }
 

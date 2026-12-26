@@ -23,4 +23,12 @@ class SqlQueryToolTest {
             assertThatThrownBy(() -> SqlQueryTool.check(sql)).as(sql).isInstanceOf(BaobabValidationException.class);
         }
     }
+
+    @Test
+    void neverOnH2OrWithoutItsOwnConnection() {
+        assertThat(SqlQueryTool.connection("", "", "")).isNull();
+        assertThat(SqlQueryTool.connection("jdbc:h2:mem:x", "sa", "")).isNull();
+        assertThat(SqlQueryTool.connection(" JDBC:H2:file:/tmp/x", "sa", "")).isNull();
+        assertThat(SqlQueryTool.connection("jdbc:postgresql://localhost/baobab", "reader", "x")).isNotNull();
+    }
 }

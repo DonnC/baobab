@@ -89,7 +89,10 @@ class HomeData {
             criteria.addAll(access.conditions(type, criteria));
             Object value = "List".equals(kind) ? rows(definition, criteria, settings) : number(definition, criteria, settings);
             return Map.of("value", value);
-        } catch (BaobabPermissionDeniedException | BaobabValidationException refused) {
+        } catch (BaobabPermissionDeniedException denied) {
+            // Desk leaves such a block out; the message stays for other callers.
+            return Map.of("error", denied.getMessage(), "denied", true);
+        } catch (BaobabValidationException refused) {
             return Map.of("error", refused.getMessage());
         } catch (RuntimeException failure) {
             log.warn("A home block could not load; failureType={}", failure.getClass().getSimpleName());
@@ -119,11 +122,28 @@ class HomeData {
         return List.of(text(row.get("field")), op, value);
     }
 
+    /** Home numbers counted no further than this; beyond it a block reads "10,000+". */
+    static final int NUMBER_CAP = 10_000;
+    /**
+     * Each person's numbers for a minute, keyed by who asks and exactly what is counted, so a home opened again and
+     * again does not count again. Record scopes are in the criteria, so nobody sees another person's number.
+     */
+    private final com.github.benmanes.caffeine.cache.Cache<String, Object> numbers = com.github.benmanes.caffeine.cache.Caffeine
+            .newBuilder().expireAfterWrite(java.time.Duration.ofMinutes(1)).maximumSize(10_000).build();
+
     private Object number(BResourceDefinition definition, List<FilterCriterion> criteria, Map<?, ?> settings) {
+        var signedIn = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        String key = String.join("|", definition.tenantScoped() ? TenantContext.requireTenantId() : "",
+                signedIn == null ? "" : signedIn.getName(), definition.resourceName(), text(settings.get("sum")), criteria.toString());
+        return numbers.get(key, ignored -> counted(definition, criteria, settings));
+    }
+
+    private Object counted(BResourceDefinition definition, List<FilterCriterion> criteria, Map<?, ?> settings) {
         String sum = text(settings.get("sum"));
         if (sum.isBlank()) {
-            return documents.count(definition.resourceName(), criteria)
+            long count = documents.countUpTo(definition.resourceName(), criteria, NUMBER_CAP + 1)
                     .orElseThrow(() -> new BaobabValidationException(definition.resourceLabel() + " cannot be counted."));
+            return count > NUMBER_CAP ? String.format(java.util.Locale.ROOT, "%,d+", NUMBER_CAP) : count;
         }
         BFieldDefinition field = field(definition, sum);
         if (!NUMBERS.contains(field.fieldtype()) || field.storage() != FieldStorage.PHYSICAL) {
@@ -143,15 +163,32 @@ class HomeData {
                 .map(record -> formatter.format(type, documents.toDocumentMap(type, record))).toList();
         Map<String, String> descriptions = shown(definition, text(settings.get("show")), records);
         Map<String, String> badges = shown(definition, text(settings.get("badge")), records);
-        return records.stream().map(record -> {
+        Map<String, String> changed = changedRecords(type, records);
+        // Rows that would read the same (copies of one workflow, say) also say when each was last changed.
+        Map<String, Long> sameTitle = records.stream().collect(java.util.stream.Collectors.groupingBy(
+                record -> RecordTitle.of(definition, record), java.util.stream.Collectors.counting()));
+        List<Map<String, Object>> rows = records.stream().map(record -> {
             String name = text(record.get("name"));
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("name", name);
+            if (changed.containsKey(name)) {
+                // A record change has no title of its own: it reads as the record it changed, then what, who and when.
+                row.put("label", changed.get(name));
+                row.put("description", String.join(" · ", java.util.stream.Stream.of(words(text(record.get("ref_type"))),
+                        text(record.get("changed_by")), readableTime(text(record.get("created_at")))).filter(part -> !part.isBlank()).toList()));
+                return row;
+            }
             row.put("label", RecordTitle.of(definition, record));
-            if (descriptions.containsKey(name)) row.put("description", descriptions.get(name));
+            String description = descriptions.getOrDefault(name, "");
+            if (sameTitle.getOrDefault(text(row.get("label")), 0L) > 1) {
+                String when = readableTime(text(record.get("modified_at")));
+                if (!when.isBlank()) description = description.isBlank() ? "changed " + when : description + " · changed " + when;
+            }
+            if (!description.isBlank()) row.put("description", description);
             if (badges.containsKey(name)) row.put("badge", badges.get(name));
             return row;
         }).toList();
+        return rows;
     }
 
     /** A field's value for each record, by record name; a linked record shows its title when the user may read it. */
@@ -162,7 +199,7 @@ class HomeData {
         BFieldDefinition field = field(definition, fieldname);
         Map<String, String> values = new LinkedHashMap<>();
         for (Map<String, Object> record : records) {
-            String value = text(record.get(fieldname));
+            String value = readable(field, text(record.get(fieldname)));
             if (!value.isBlank()) values.put(text(record.get("name")), value);
         }
         if (field.fieldtype() != BFieldType.LINK || field.options() == null || registry.find(field.options()).isEmpty()) {
@@ -172,6 +209,56 @@ class HomeData {
         values.replaceAll((name, id) -> titles.get(id));
         values.values().removeIf(Objects::isNull);
         return values;
+    }
+
+    private static final java.time.format.DateTimeFormatter DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH);
+
+    /** A date reads as "30 Dec 2026" on a second line or badge, not as stored ("2026-12-30T00:00:00"). */
+    private static String readable(BFieldDefinition field, String value) {
+        if (value.length() < 10 || (field.fieldtype() != BFieldType.DATE && field.fieldtype() != BFieldType.DATETIME)) return value;
+        try {
+            String text = field.fieldtype() == BFieldType.DATE ? java.time.LocalDate.parse(value.substring(0, 10)).format(DAY)
+                    : java.time.LocalDateTime.parse(value.length() > 19 ? value.substring(0, 19) : value).format(DAY)
+                      + " " + value.substring(11, Math.min(16, value.length()));
+            return text;
+        } catch (java.time.format.DateTimeParseException notADate) {
+            return value;
+        }
+    }
+
+    /**
+     * For a list of record changes (Version), the title of each changed record, read in one batch per document type and
+     * only where the person may read that record; otherwise the document type, never an id.
+     */
+    private Map<String, String> changedRecords(String type, List<Map<String, Object>> records) {
+        if (!com.baobab.core.utils.BaobabConstants.Resources.VERSION.equals(type)) return Map.of();
+        Map<String, List<Map<String, Object>>> byType = records.stream()
+                .collect(Collectors.groupingBy(record -> text(record.get("ref_type")), LinkedHashMap::new, Collectors.toList()));
+        Map<String, String> labels = new LinkedHashMap<>();
+        byType.forEach((refType, group) -> {
+            Map<String, String> titles = refType.isBlank() || registry.find(refType).isEmpty() ? Map.of()
+                    : titles(refType, group.stream().map(record -> text(record.get("ref_id"))).filter(id -> BaobabUuidUtils.parseUuid(id).isPresent()).toList());
+            for (Map<String, Object> record : group) {
+                String title = titles.get(text(record.get("ref_id")));
+                labels.put(text(record.get("name")), title == null || title.isBlank() ? words(refType) + " record" : title);
+            }
+        });
+        return labels;
+    }
+
+    /** {@code SupplierPayment} reads as {@code Supplier Payment}. */
+    private static String words(String type) {
+        return type.replaceAll("(?<=[a-z0-9])(?=[A-Z])", " ");
+    }
+
+    private static String readableTime(String value) {
+        if (value.length() < 16) return value;
+        try {
+            return java.time.OffsetDateTime.parse(value).atZoneSameInstant(java.time.ZoneId.systemDefault()).format(
+                    java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", java.util.Locale.ENGLISH));
+        } catch (java.time.format.DateTimeParseException notATime) {
+            return value;
+        }
     }
 
     private Map<String, String> titles(String type, java.util.Collection<String> ids) {

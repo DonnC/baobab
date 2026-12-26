@@ -45,9 +45,12 @@ public class SecretBackfill {
     private final BaobabSecrets secrets;
     private final BaobabSqlDialect dialect;
     private final TransactionTemplate transactions;
+    private final org.springframework.beans.factory.ObjectProvider<AuthoredTableRows> authoredTables;
 
     public SecretBackfill(JdbcTemplate jdbc, BResourceRegistry registry, BaobabSecrets secrets,
-                          BaobabListQueryPlanner planner, PlatformTransactionManager transactions) {
+                          BaobabListQueryPlanner planner, PlatformTransactionManager transactions,
+                          org.springframework.beans.factory.ObjectProvider<AuthoredTableRows> authoredTables) {
+        this.authoredTables = authoredTables;
         this.jdbc = jdbc;
         this.registry = registry;
         this.secrets = secrets;
@@ -61,6 +64,9 @@ public class SecretBackfill {
     }
 
     public void run() {
+        // Rows of form-builder tables still in their parent's JSON move to the child table first, so they get sealed.
+        AuthoredTableRows tables = authoredTables.getIfAvailable();
+        if (tables != null) tables.run();
         Set<String> done = new TreeSet<>(jdbc.queryForList(
                 "SELECT document_type || '/' || fieldname FROM baobab_secret_backfill", String.class));
         Set<String> childTypes = new TreeSet<>();

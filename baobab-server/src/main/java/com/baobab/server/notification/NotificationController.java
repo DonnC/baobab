@@ -303,9 +303,16 @@ public class NotificationController {
         options.put("channel_types", types);
         options.put("events", declared);
         options.put("document_types", documentTypes);
-        options.put("can_send", security.hasDocumentPermission(BaobabConstants.Resources.NOTIFICATION, NotificationDocumentService.SEND));
-        options.put("can_send_external", security.hasDocumentPermission(BaobabConstants.Resources.NOTIFICATION, NotificationDocumentService.SEND_EXTERNAL));
+        options.putAll(access());
         return options;
+    }
+
+    /** Whether the caller may send notifications, and to outside channels: what a form needs to offer Send. */
+    @GetMapping("/access")
+    public Map<String, Object> access() {
+        return Map.of(
+                "can_send", security.hasDocumentPermission(BaobabConstants.Resources.NOTIFICATION, NotificationDocumentService.SEND),
+                "can_send_external", security.hasDocumentPermission(BaobabConstants.Resources.NOTIFICATION, NotificationDocumentService.SEND_EXTERNAL));
     }
 
     /**

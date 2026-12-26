@@ -98,6 +98,8 @@ public void onProjectSaved(BaobabDocument project, HookContext context) {
 }
 ```
 
+Read fields by their fieldname (`status`, `account_balance`), as in the form builder and JSON; it works whether the other app keeps the field in a real column or as extra data. To get a value as a type, use `context.value("balance", BigDecimal.class)` for the saved record, `context.oldValue(...)` for the value before this save, or `document.fieldValue("opened_on", LocalDate.class)` on any document. Values are converted the way request JSON is (`"1500.00"` to `BigDecimal`, `"2026-12-25"` to `LocalDate`); an empty field gives `null`, and a value that cannot be converted is refused with a message naming the field.
+
 The contract is the document name and its field names. Declare the other app in your [dependencies](/build/documents#depend-on-another-app) when your app cannot work without it.
 
 ## Hook ordering and asynchronous work

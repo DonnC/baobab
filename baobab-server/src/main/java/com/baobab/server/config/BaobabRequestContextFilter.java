@@ -85,6 +85,12 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
         } else if (current != null && current.getPrincipal() instanceof MachineClient client) {
             run(client.name(), client.tenant(), client.snapshot(), AuditActorKind.MACHINE, current, request, response, chain);
         } else if (developmentActorEnabled && !signInRequests.matches(request)) {
+            // Acting as anyone by header is for this machine only: a page on another site that renames itself to a
+            // local address (DNS rebinding) still sends its own Host, which is refused here.
+            if (!loopbackHost(request.getServerName())) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN, "Development sign-in only answers on localhost.");
+                return;
+            }
             String tenant = BaobabRequestTenant.of(request);
             String named = request.getHeader(BaobabConstants.HEADER_ACTOR);
             String actor = named == null || named.isBlank() ? BaobabConstants.DEFAULT_ACTOR : named;
@@ -168,7 +174,22 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
         BaobabProblem.write(mapper, request, response, status, detail, code);
     }
 
+    /**
+     * The path as the router sees it: percent-decoded, with ";…" parameters dropped and repeated slashes joined, so
+     * a check on "/api/auth/login" cannot be dodged by writing it as "/api/auth/%6Cogin" or "/api//auth/login;x".
+     */
     static String path(HttpServletRequest request) {
-        return request.getRequestURI().substring(request.getContextPath().length());
+        String raw = request.getRequestURI().substring(request.getContextPath().length());
+        String decoded;
+        try { decoded = org.springframework.web.util.UriUtils.decode(raw, java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException malformed) { decoded = raw; }
+        return decoded.replaceAll(";[^/]*", "").replaceAll("/{2,}", "/");
+    }
+
+    private static boolean loopbackHost(String host) {
+        if (host == null) return false;
+        String name = host.trim().toLowerCase(java.util.Locale.ROOT);
+        if (name.startsWith("[") && name.endsWith("]")) name = name.substring(1, name.length() - 1);
+        return name.equals("localhost") || name.equals("::1") || name.equals("0:0:0:0:0:0:0:1") || name.matches("127(\\.\\d{1,3}){3}");
     }
 }

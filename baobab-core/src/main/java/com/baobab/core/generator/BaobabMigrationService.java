@@ -1,5 +1,7 @@
 package com.baobab.core.generator;
 
+import org.slf4j.LoggerFactory;
+
 import com.baobab.core.exception.BaobabPersistenceException;
 import com.baobab.core.persistence.BaobabSqlDialect;
 import lombok.extern.slf4j.Slf4j;
@@ -143,24 +145,62 @@ public class BaobabMigrationService {
         return true;
     }
 
+    private volatile boolean staleLockChecked;
+    @Value("${baobab.schema.stale-lock-minutes:30}")
+    private long staleLockMinutes = 30;
+
+    /** Drops one of Baobab's own indexes by name; on PostgreSQL without blocking writes. */
+    public void dropIndex(String indexName) {
+        String quoted = "\"" + indexName.replace("\"", "") + "\"";
+        try (Connection connection = dataSource.getConnection(); var statement = connection.createStatement()) {
+            connection.setAutoCommit(true);
+            statement.execute(isPostgres() ? "DROP INDEX CONCURRENTLY IF EXISTS " + quoted : "DROP INDEX IF EXISTS " + quoted);
+            log.info("Dropped the search index {}, no longer used", indexName);
+        } catch (Exception exception) {
+            log.warn("Could not drop the index {}: {}", indexName, exception.getMessage());
+        }
+    }
+
     private void runLiquibase(String changelog, ResourceAccessor resources) throws Exception {
+        if (!staleLockChecked) {
+            // Before the first change set of this start, framework, app or document: a lock left by a killed start
+            // would otherwise block all of them.
+            staleLockChecked = true;
+            releaseStaleLock(staleLockMinutes);
+        }
         LIQUIBASE.lock();
+        boolean postgres = isPostgres();
         try (Connection connection = dataSource.getConnection()) {
-            Database database = DatabaseFactory.getInstance()
-                    .findCorrectDatabaseImplementation(new JdbcConnection(connection));
-            Liquibase liquibase = new Liquibase(changelog, resources, database);
-            LoggerUIService uiService = new LoggerUIService();
-            uiService.setStandardLogLevel(Level.FINE);
-            uiService.setErrorLogLevel(Level.WARNING);
-            // Liquibase remembers by file name that a changelog had nothing left to do; generated files keep
-            // their name when their content changes.
-            Scope.getCurrentScope().getSingleton(FastCheckService.class).clearCache();
-            Scope.child(
-                    Map.of(Scope.Attr.ui.name(), uiService),
-                    () -> liquibase.update(new Contexts(), new LabelExpression()));
+            // Liquibase stamps its lock with the database clock in the session's zone. In UTC, every server's stamp
+            // reads the same, so a stale lock is judged by its real age whatever zone each server runs in.
+            if (postgres) {
+                try (Statement zone = connection.createStatement()) { zone.execute("SET TIME ZONE 'UTC'"); }
+            }
+            try {
+                runOn(connection, changelog, resources);
+            } finally {
+                if (postgres) {
+                    try (Statement zone = connection.createStatement()) { zone.execute("RESET TIME ZONE"); }
+                }
+            }
         } finally {
             LIQUIBASE.unlock();
         }
+    }
+
+    private static void runOn(Connection connection, String changelog, ResourceAccessor resources) throws Exception {
+        Database database = DatabaseFactory.getInstance()
+                .findCorrectDatabaseImplementation(new JdbcConnection(connection));
+        Liquibase liquibase = new Liquibase(changelog, resources, database);
+        LoggerUIService uiService = new LoggerUIService();
+        uiService.setStandardLogLevel(Level.FINE);
+        uiService.setErrorLogLevel(Level.WARNING);
+        // Liquibase remembers by file name that a changelog had nothing left to do; generated files keep
+        // their name when their content changes.
+        Scope.getCurrentScope().getSingleton(FastCheckService.class).clearCache();
+        Scope.child(
+                Map.of(Scope.Attr.ui.name(), uiService),
+                () -> liquibase.update(new Contexts(), new LabelExpression()));
     }
 
     /**
@@ -306,6 +346,28 @@ public class BaobabMigrationService {
         }
     }
 
+    /** The decimal places of each numeric column of a table, keyed by lower-case column name. */
+    public Map<String, Integer> getExistingDecimalScales(String tableName) {
+        try (Connection connection = dataSource.getConnection()) {
+            DatabaseMetaData metaData = connection.getMetaData();
+            Map<String, Integer> scales = new java.util.LinkedHashMap<>();
+            for (String candidate : List.of(tableName, tableName.toUpperCase(Locale.ROOT))) {
+                try (ResultSet resultSet = metaData.getColumns(null, null, candidate, null)) {
+                    while (resultSet.next()) {
+                        String type = resultSet.getString("TYPE_NAME").toLowerCase(Locale.ROOT);
+                        if (type.startsWith("numeric") || type.startsWith("decimal")) {
+                            scales.put(resultSet.getString("COLUMN_NAME").toLowerCase(Locale.ROOT), resultSet.getInt("DECIMAL_DIGITS"));
+                        }
+                    }
+                }
+                if (!scales.isEmpty()) break;
+            }
+            return Map.copyOf(scales);
+        } catch (Exception exception) {
+            throw new BaobabPersistenceException("Failed to inspect column types for " + tableName, exception);
+        }
+    }
+
     /** The family of an SQL type, as PostgreSQL or H2 names it, or as Baobab writes it in a changelog. */
     public static String typeFamily(String typeName) {
         String type = typeName == null ? "" : typeName.trim().toLowerCase(Locale.ROOT);
@@ -368,6 +430,56 @@ public class BaobabMigrationService {
     }
 
     /**
+     * Builds a PostgreSQL index Baobab needs outside document definitions, without blocking writes, and builds it again
+     * when an earlier build was stopped part way (an invalid index is maintained on every write but never read). One
+     * server builds at a time: two concurrent builds of one index deadlock. Returns whether the index is there and valid,
+     * so the caller tries again later when not; always true on other databases.
+     */
+    public boolean ensureIndex(String indexName, String createSql) {
+        if (!isPostgres()) return true;
+        try (Connection connection = dataSource.getConnection()) {
+            connection.setAutoCommit(true);
+            try (var statement = connection.prepareStatement("SELECT pg_try_advisory_lock(hashtext(?))")) {
+                statement.setString(1, "baobab-index:" + indexName);
+                try (ResultSet rows = statement.executeQuery()) {
+                    if (!rows.next() || !rows.getBoolean(1)) return false; // another server is building it
+                }
+            }
+            try {
+                Boolean valid = indexValid(connection, indexName);
+                if (Boolean.TRUE.equals(valid)) return true;
+                try (var statement = connection.createStatement()) {
+                    if (valid != null) {
+                        statement.execute("DROP INDEX CONCURRENTLY IF EXISTS " + indexName);
+                        log.warn("Dropped the unfinished index {}; it is built again now", indexName);
+                    }
+                    statement.execute(createSql);
+                }
+                return Boolean.TRUE.equals(indexValid(connection, indexName));
+            } finally {
+                try (var statement = connection.prepareStatement("SELECT pg_advisory_unlock(hashtext(?))")) {
+                    statement.setString(1, "baobab-index:" + indexName);
+                    statement.execute();
+                }
+            }
+        } catch (Exception exception) {
+            log.warn("Could not build the index {}: {}", indexName, exception.getMessage());
+            return false;
+        }
+    }
+
+    /** Whether the index is valid, or null when there is none. */
+    private static Boolean indexValid(Connection connection, String indexName) throws java.sql.SQLException {
+        try (var statement = connection.prepareStatement(
+                "SELECT i.indisvalid FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = ?")) {
+            statement.setString(1, indexName);
+            try (ResultSet rows = statement.executeQuery()) {
+                return rows.next() ? rows.getBoolean(1) : null;
+            }
+        }
+    }
+
+    /**
      * Whether two records already share a non-empty value in {@code column}, within one tenant when
      * {@code tenantScoped}. A unique index cannot be created over such rows.
      */
@@ -384,6 +496,116 @@ public class BaobabMigrationService {
             }
         } catch (Exception exception) {
             throw new BaobabPersistenceException("Failed to check " + tableName + "." + column + " for duplicate values", exception);
+        }
+    }
+
+    private volatile Boolean postgres;
+
+    /** Whether the database is PostgreSQL; asked once. */
+    public boolean isPostgres() {
+        Boolean known = postgres;
+        if (known == null) {
+            known = "postgresql".equalsIgnoreCase(databaseShortName());
+            postgres = known;
+        }
+        return known;
+    }
+
+    private volatile Boolean trigram;
+
+    /**
+     * Whether PostgreSQL's {@code pg_trgm} extension is there for "contains" search indexes. Baobab adds it once when
+     * the database account may (it is a trusted extension from PostgreSQL 13); otherwise searches work without it.
+     */
+    public boolean trigramAvailable() {
+        Boolean known = trigram;
+        if (known != null) return known;
+        known = false;
+        if (isPostgres()) {
+            try (Connection connection = dataSource.getConnection(); var statement = connection.createStatement()) {
+                connection.setAutoCommit(true);
+                try {
+                    statement.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm");
+                } catch (java.sql.SQLException refused) {
+                    log.info(
+                            "pg_trgm cannot be added by this database account; text searches run without their indexes");
+                }
+                // Usable only when its operator class is visible on the search path, wherever the extension lives.
+                try (ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM pg_opclass WHERE opcname = 'gin_trgm_ops' AND pg_opclass_is_visible(oid)")) {
+                    known = rows.next() && rows.getInt(1) > 0;
+                }
+            } catch (Exception exception) {
+                known = false;
+            }
+        }
+        trigram = known;
+        return known;
+    }
+
+    private final Set<String> resync = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Whether a table lost an unfinished index at this start, so its schema is synced again whatever the ledger says. */
+    public boolean needsResync(String tableName) {
+        return tableName != null && resync.contains(tableName.toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Drops Baobab's indexes (bidx_, fidx_, fuq_) that a cancelled {@code CREATE INDEX CONCURRENTLY} left invalid, in
+     * one query for the whole database: PostgreSQL keeps maintaining them on every write but never reads them. A build
+     * another server is running right now is left alone. Their tables are synced again at this start.
+     */
+    public void dropInvalidIndexes() {
+        if (!isPostgres()) return;
+        try (Connection connection = dataSource.getConnection()) {
+            List<String[]> invalid = new java.util.ArrayList<>();
+            // A build in progress holds a share-update-exclusive lock on its table; pg_locks shows it to every role.
+            try (var statement = connection.createStatement(); ResultSet rows = statement.executeQuery(
+                    "SELECT c.relname, t.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_class t ON t.oid = i.indrelid"
+                            + " WHERE NOT i.indisvalid AND (c.relname LIKE 'bidx\\_%' OR c.relname LIKE 'fidx\\_%' OR c.relname LIKE 'fuq\\_%')"
+                            + " AND NOT EXISTS (SELECT 1 FROM pg_locks l WHERE l.relation = i.indrelid AND l.mode = 'ShareUpdateExclusiveLock'"
+                            + " AND l.pid <> pg_backend_pid())")) {
+                while (rows.next()) invalid.add(new String[] {rows.getString(1), rows.getString(2)});
+            }
+            connection.setAutoCommit(true);
+            if (!invalid.isEmpty()) {
+                // Forget which tables were up to date before dropping anything: if this start fails before rebuilding,
+                // the next one still checks every table and builds the index again.
+                ensureLedger();
+                try (var statement = connection.createStatement()) {
+                    statement.executeUpdate("DELETE FROM " + LEDGER + " WHERE changelog_key LIKE 'inputs/%'");
+                }
+            }
+            for (String[] index : invalid) {
+                try (var statement = connection.createStatement()) {
+                    statement.execute("DROP INDEX CONCURRENTLY IF EXISTS \"" + index[0].replace("\"", "") + "\"");
+                }
+                resync.add(index[1].toLowerCase(Locale.ROOT));
+                log.warn("Dropped the unfinished index {} on {}; it is built again now", index[0], index[1]);
+            }
+        } catch (Exception exception) {
+            log.warn("Could not check for unfinished indexes: {}", exception.getMessage());
+        }
+    }
+
+    /**
+     * Releases Liquibase's lock when a start was killed while holding it: older than {@code minutes}, it cannot belong
+     * to a sync still running (index builds of that length are not expected at start). Logged as a warning.
+     */
+    public void releaseStaleLock(long minutes) {
+        // On PostgreSQL the lock is stamped in UTC (see runLiquibase) and compared on the database's own clock, so
+        // neither a server's zone nor its clock drift matters. H2 is one local process: its stamp is local time.
+        boolean postgres = isPostgres();
+        String sql = "UPDATE databasechangeloglock SET locked = FALSE, lockgranted = NULL, lockedby = NULL WHERE locked = TRUE AND lockgranted < "
+                + (postgres ? "(now() AT TIME ZONE 'UTC') - make_interval(mins => ?)" : "?");
+        try (Connection connection = dataSource.getConnection(); var statement = connection.prepareStatement(sql)) {
+            if (postgres) {
+                statement.setInt(1, (int) Math.min(Integer.MAX_VALUE, minutes));
+            } else {
+                statement.setTimestamp(1, java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusMinutes(minutes)));
+            }
+            if (statement.executeUpdate() > 0) log.warn("Released a database migration lock older than {} minutes, left by a stopped start", minutes);
+        } catch (Exception notThere) {
+            // No lock table yet, or another database layout: nothing to release.
         }
     }
 

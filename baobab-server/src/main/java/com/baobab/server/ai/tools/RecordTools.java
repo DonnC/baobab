@@ -50,12 +50,13 @@ public class RecordTools {
             }
             public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = requireText(input, "document_type");
-                return BaobabAiApproval.read(type, "Read " + type + " records" + describeFilters(input));
+                return BaobabAiApproval.read(type, "Read " + type + " records" + describeFilters(filters, type, input)
+                        + describeOrder(input));
             }
             public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireReadable(requireText(input, "document_type"));
                 List<FilterCriterion> criteria = new ArrayList<>(filters.parse(type, filtersJson(input)));
-                rejectHiddenFilters(records, type, input);
+                rejectHidden(records, type, criteria, text(input, "order_by"));
                 criteria.addAll(writer.conditions(type, criteria));
                 ListOrder order = filters.order(type, text(input, "order_by"), text(input, "order"));
                 int limit = Math.max(1, number(input, "limit", 20, MAX_ROWS));
@@ -80,12 +81,12 @@ public class RecordTools {
             }
             public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = requireText(input, "document_type");
-                return BaobabAiApproval.read(type, "Count " + type + " records" + describeFilters(input));
+                return BaobabAiApproval.read(type, "Count " + type + " records" + describeFilters(filters, type, input));
             }
             public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireReadable(requireText(input, "document_type"));
-                rejectHiddenFilters(records, type, input);
                 List<FilterCriterion> criteria = new ArrayList<>(filters.parse(type, filtersJson(input)));
+                rejectHidden(records, type, criteria, null);
                 criteria.addAll(writer.conditions(type, criteria));
                 return Map.of("count", documents.count(type, criteria).orElse(0));
             }
@@ -126,6 +127,7 @@ public class RecordTools {
             }
             public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireWritable(requireText(input, "document_type"));
+                records.writable(type, map(input, "values")); // refused before the user is asked, not after
                 Map<String, Object> changes = new LinkedHashMap<>();
                 map(input, "values").forEach((field, value) -> changes.put(field, change(null, value)));
                 return BaobabAiApproval.write(type, "Create a " + type, changes);
@@ -148,26 +150,34 @@ public class RecordTools {
             }
             public Map<String, Object> inputSchema() {
                 return object(List.of("document_type", "name", "values"), "document_type", string("Document type name"),
-                        "name", string("Record name"), "values", anyObject("Field values to change, by fieldname"));
+                        "name", string("Record name"), "values", anyObject("Field values to change, by fieldname. A table replaces all its rows: "
+                                + "send every row to keep, each existing row with its id, and new rows without one"));
             }
             public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireWritable(requireText(input, "document_type"));
                 String name = requireText(input, "name");
-                Map<String, Object> current = Map.of();
-                try {
-                    current = writer.find(type, name).map(document -> records.view(type, document)).orElse(Map.of());
-                } catch (RuntimeException unreadable) {
-                    // The update itself will report the permission problem.
-                }
+                records.writable(type, map(input, "values")); // refused before the user is asked, not after
+                // The card is about this record as it is now: it must exist, and its version is pinned, so the change is
+                // refused if the record is changed, or deleted and made again, before the user allows it.
+                BaobabDocument found = writer.find(type, name)
+                        .orElseThrow(() -> new com.baobab.core.exception.BaobabValidationException(type + " " + name + " does not exist."));
+                Map<String, Object> current = records.view(type, found);
+                // Refuses before the card a table change that would erase rows holding values hidden from the assistant.
+                // Checked on a copy, so the card never receives the hidden values put back into rows.
+                records.keepHiddenRowValues(type, BaobabJsonUtils.toMap(BaobabJsonUtils.toJson(map(input, "values"))), found);
                 Map<String, Object> changes = new LinkedHashMap<>();
                 for (Map.Entry<String, Object> entry : map(input, "values").entrySet()) {
                     changes.put(entry.getKey(), change(current.get(entry.getKey()), entry.getValue()));
                 }
-                return BaobabAiApproval.write(type, "Update " + type + " " + name, changes);
+                return BaobabAiApproval.write(type, "Update " + type + " " + name, changes).pinning(Map.of("expected", pin(found)));
             }
             public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireWritable(requireText(input, "document_type"));
-                BaobabDocument saved = writer.write(type, requireText(input, "name"), records.writable(type, map(input, "values")), null);
+                String name = requireText(input, "name");
+                Map<String, Object> values = new LinkedHashMap<>(records.writable(type, map(input, "values")));
+                requirePinned(writer, type, name, input);
+                writer.find(type, name).ifPresent(stored -> records.keepHiddenRowValues(type, values, stored));
+                BaobabDocument saved = writer.write(type, name, values, null);
                 return Map.of("updated", saved.getName(), "record", records.view(type, saved));
             }
         };
@@ -183,12 +193,16 @@ public class RecordTools {
             }
             public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireWritable(requireText(input, "document_type"));
-                return BaobabAiApproval.write(type, "Delete " + type + " " + requireText(input, "name"), Map.of());
+                String name = requireText(input, "name");
+                BaobabDocument found = writer.find(type, name)
+                        .orElseThrow(() -> new com.baobab.core.exception.BaobabValidationException(type + " " + name + " does not exist."));
+                return BaobabAiApproval.write(type, "Delete " + type + " " + name, Map.of()).pinning(Map.of("expected", pin(found)));
             }
             public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireWritable(requireText(input, "document_type"));
                 String name = requireText(input, "name");
                 writer.require(type, "DELETE");
+                requirePinned(writer, type, name, input);
                 documents.delete(writer.requireDirect(type, name));
                 return Map.of("deleted", name);
             }
@@ -210,8 +224,12 @@ public class RecordTools {
             public BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireWritable(requireText(input, "document_type"));
                 requireAssistantMethod(documents, type, requireText(input, "method"));
-                return BaobabAiApproval.write(type, "Run " + requireText(input, "method") + " on " + type + " "
-                        + requireText(input, "name"), new LinkedHashMap<>(map(input, "args")));
+                String name = requireText(input, "name");
+                // Like update and delete: only for a record that exists, and refused if it changes before the user allows.
+                BaobabDocument found = writer.find(type, name)
+                        .orElseThrow(() -> new com.baobab.core.exception.BaobabValidationException(type + " " + name + " does not exist."));
+                return BaobabAiApproval.write(type, "Run " + requireText(input, "method") + " on " + type + " " + name,
+                        new LinkedHashMap<>(map(input, "args"))).pinning(Map.of("expected", pin(found)));
             }
             public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
                 String type = records.requireWritable(requireText(input, "document_type"));
@@ -219,6 +237,7 @@ public class RecordTools {
                 String method = requireText(input, "method");
                 writer.requireClientMutation(type);
                 requireAssistantMethod(documents, type, method);
+                requirePinned(writer, type, name, input);
                 BaobabDocument document = writer.requireDirect(type, name);
                 Baobab.requirePermission(type, documents.requiredMethodPermission(type, method));
                 Object result = documents.callWhitelistedMethod(method, document, map(input, "args"));
@@ -250,24 +269,76 @@ public class RecordTools {
         return value instanceof String text ? text : BaobabJsonUtils.toJson(value);
     }
 
-    private static void rejectHiddenFilters(AiRecords records, String type, Map<String, Object> input) {
-        Object value = input.get("filters");
-        if (!(value instanceof List<?> list)) return;
+    /**
+     * Refuses filters or a sort on fields hidden from the assistant. Works on the parsed criteria, so filters sent as
+     * text or as a list, and conditions nested in any-of groups, are all checked the same way.
+     */
+    static void rejectHidden(AiRecords records, String type, List<FilterCriterion> criteria, String orderBy) {
         Set<String> hidden = records.hidden(type);
-        for (Object triple : list) {
-            if (triple instanceof List<?> parts && !parts.isEmpty() && hidden.contains(String.valueOf(parts.get(0)))) {
-                throw new com.baobab.core.exception.BaobabValidationException("The assistant cannot filter by " + parts.get(0) + ".");
+        if (orderBy != null && hidden.contains(orderBy.trim())) {
+            throw new com.baobab.core.exception.BaobabValidationException("The assistant cannot sort by " + orderBy.trim() + ".");
+        }
+        for (String field : fieldsOf(criteria)) {
+            if (hidden.contains(field)) {
+                throw new com.baobab.core.exception.BaobabValidationException("The assistant cannot filter by " + field + ".");
             }
         }
     }
 
-    private static String describeFilters(Map<String, Object> input) {
-        Object value = input.get("filters");
-        if (!(value instanceof List<?> list) || list.isEmpty()) return "";
-        StringJoiner joiner = new StringJoiner(", ", " where ", "");
-        for (Object triple : list) {
-            if (triple instanceof List<?> parts && parts.size() == 3) joiner.add(parts.get(0) + " " + parts.get(1) + " " + parts.get(2));
+    private static List<String> fieldsOf(List<FilterCriterion> criteria) {
+        List<String> fields = new ArrayList<>();
+        for (FilterCriterion criterion : criteria) {
+            if (criterion.operator() == com.baobab.core.persistence.SqlFilterOperator.ANY_OF) {
+                criterion.groups().forEach(group -> fields.addAll(fieldsOf(group)));
+            } else {
+                fields.add(criterion.field());
+            }
         }
+        return fields;
+    }
+
+    /** The approval card's wording, from the same parsed criteria the query runs, so the card shows what is read. */
+    private static String describeFilters(BaobabListFilters filters, String type, Map<String, Object> input) {
+        List<FilterCriterion> criteria = filters.parse(type, filtersJson(input));
+        if (criteria.isEmpty()) return "";
+        StringJoiner joiner = new StringJoiner(", ", " where ", "");
+        describe(criteria, joiner);
         return joiner.toString();
+    }
+
+    private static void describe(List<FilterCriterion> criteria, StringJoiner joiner) {
+        for (FilterCriterion criterion : criteria) {
+            if (criterion.operator() == com.baobab.core.persistence.SqlFilterOperator.ANY_OF) {
+                StringJoiner any = new StringJoiner(" or ", "(", ")");
+                for (List<FilterCriterion> group : criterion.groups()) {
+                    StringJoiner inner = new StringJoiner(", ");
+                    describe(group, inner);
+                    any.add(inner.toString());
+                }
+                joiner.add(any.toString());
+            } else {
+                joiner.add(criterion.field() + " " + criterion.operator().sqlSymbol().toLowerCase(java.util.Locale.ROOT)
+                        + " " + criterion.value());
+            }
+        }
+    }
+
+    private static String describeOrder(Map<String, Object> input) {
+        String orderBy = text(input, "order_by");
+        return orderBy == null || orderBy.isBlank() ? "" : ", sorted by " + orderBy.trim();
+    }
+
+    /** What a card pins about a record: which one it is and which version the user was shown. */
+    static String pin(BaobabDocument document) {
+        return document.getId() + "@" + (document.getVersion() == null ? 0L : document.getVersion());
+    }
+
+    /** Refuses the call unless the record is still the one, at the version, its card showed. */
+    static void requirePinned(AuthorizedDocumentWriter writer, String type, String name, Map<String, Object> input) {
+        Object expected = input.get("expected");
+        if (expected == null) throw new com.baobab.core.exception.BaobabValidationException("This change has no card behind it. Ask the user again.");
+        String now = writer.find(type, name).map(RecordTools::pin).orElse("missing");
+        if (!expected.toString().equals(now))
+            throw new com.baobab.core.exception.BaobabConflictException(type + " " + name + " changed since the user was asked. Ask again.");
     }
 }

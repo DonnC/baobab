@@ -36,6 +36,7 @@
       {"title": "Change documents that hold data", "href": "/build/schema-changes"},
       {"title": "Relations", "href": "/build/relations"},
       {"title": "Lifecycle and business rules", "href": "/build/lifecycle"},
+      {"title": "Workflows and approvals", "href": "/build/workflows"},
       {"title": "Document REST API", "href": "/build/document-api"},
       {"title": "Persistence and fetch planning", "href": "/build/persistence"},
       {"title": "Realtime delivery", "href": "/build/realtime"},
@@ -55,7 +56,8 @@
       {"title": "App Home", "href": "/build/app-home"},
       {"title": "Sign in with Baobab", "href": "/build/single-sign-on"},
       {"title": "APIs and integrations", "href": "/build/integrations"},
-      {"title": "External systems and data", "href": "/build/external-data"}
+      {"title": "External systems and data", "href": "/build/external-data"},
+      {"title": "Test your app", "href": "/build/testing"}
     ]},
     {"group": "Deployment and operations", "tab": "operate", "pages": [
       {"title": "Operate Baobab", "href": "/operate"},

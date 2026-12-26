@@ -88,7 +88,7 @@ Requirements and warnings:
   creates it the first time. A second create is refused (409), and delete and rename are refused. In Java,
   `Baobab.single(MySettings.class)` (or `Baobab.single("MySettings")`) returns it, trusting the caller like
   `Baobab.service`; save it with `Baobab.service(MySettings.class).save(record)`. Desk opens the form directly,
-  without a list. A child table cannot be single. Turning `single` on keeps an existing record (renamed after the
+  without a list. A child table cannot be single, and cannot have a table of its own yet (refused on save). Turning `single` on keeps an existing record (renamed after the
   type) and is refused while a workspace holds several. Branding and AI Settings are single.
 - `table_name`: `tab` plus the document name.
 - `indexed`: adds a database index to a physical column (runtime schema sync; never written into app changelogs).
@@ -107,7 +107,7 @@ The form builder uses authoring types; metadata stores the mapped type.
 | Password | `secret` | Own column, encrypted; see `baobab-security` (Secret fields) |
 | Select | `select` | Own column |
 | Int | `int` | Own column |
-| Float | `float` | Own column |
+| Float | `float` | Own column, `decimal(16+p, p)` with `precision` p decimal places (0 to 9, default 2) |
 | Date | `date` | Own column |
 | Datetime, Time | `datetime` | Own column |
 | Check | `boolean` | Own column |
@@ -184,7 +184,7 @@ public class Task extends _Task {
 }
 ```
 
-`BaobabDocument` gives `getData()`, `fieldValue(fieldname)`, `addComment`, `attachFile`, `recordWorkflowAction`, and the convenience `save()`, `insert()` and `deleteDoc()`.
+`BaobabDocument` gives `getData()`, `fieldValue(fieldname)` and typed `fieldValue(fieldname, Type.class)` (real column first, then extra data; converted like request JSON), `addComment`, `attachFile`, `recordWorkflowAction`, and the convenience `save()`, `insert()` and `deleteDoc()`.
 
 ## Migrations
 

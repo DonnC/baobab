@@ -13,9 +13,10 @@ import {
   DEV_ROUTE,
   LOGIN_ROUTE,
   MODULE_ROUTE,
-  SHARED_ROUTE,
+  SHARED_ROUTE, APPROVALS_ROUTE, WORKFLOWS_ROUTE, USERS_ROUTE, NOTIFICATIONS_ROUTE, JOBS_ROUTE, LOGS_ROUTE, BUILD_ROUTE,
   SIGNUP_ROUTE,
-  CHANGE_PASSWORD_ROUTE
+  CHANGE_PASSWORD_ROUTE,
+  RESET_PASSWORD_ROUTE
 } from './utils/constants/routes.const';
 
 export const routes: Routes = [
@@ -27,6 +28,10 @@ export const routes: Routes = [
   {
     path: SIGNUP_ROUTE,
     loadComponent: () => import('./features/auth/signup.component').then(m => m.SignupComponent)
+  },
+  {
+    path: RESET_PASSWORD_ROUTE,
+    loadComponent: () => import('./features/auth/reset-password.component').then(m => m.ResetPasswordComponent)
   },
   {
     path: CHANGE_PASSWORD_ROUTE,
@@ -47,6 +52,9 @@ export const routes: Routes = [
       { path: 'automation', loadComponent: () => import('./features/automation/automation.component').then(m => m.AutomationComponent) },
       { path: '', pathMatch: 'full', redirectTo: DEV_ROUTE },
       { path: DEV_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.DESK_HOME_ROUTES) },
+      { path: WORKFLOWS_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.WORKFLOWS_HOME_ROUTES) },
+      { path: APPROVALS_ROUTE, loadComponent: () => import('./features/workflow/my-approvals.component').then(m => m.MyApprovalsComponent) },
+      { path: `${APPROVALS_ROUTE}/requests`, loadComponent: () => import('./features/workflow/workflow-requests.component').then(m => m.WorkflowRequestsComponent) },
       { path: SHARED_ROUTE, loadComponent: () => import('./features/sharing/shared-with-me.component').then(m => m.SharedWithMeComponent) },
       { path: CORE_DOCUMENTS_ROUTE, loadComponent: () => import('./features/core-documents/core-documents.component').then(m => m.CoreDocumentsComponent) },
       { path: `${CORE_DOCUMENTS_ROUTE}/:documentType`, data: { [DEFAULT_DOCUMENT_VIEW_DATA_KEY]: true }, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
@@ -57,6 +65,14 @@ export const routes: Routes = [
       { path: `${APP_ROUTE}/RolePermission`, loadComponent: () => import('./features/role-permission/role-permission-manager/role-permission-manager.component').then(m => m.RolePermissionManagerComponent) },
       { path: `${APP_ROUTE}/RolePermission/list`, data: { documentType: 'RolePermission' }, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
       { path: 'authentication/directory', loadComponent: () => import('./features/users/ad-settings.component').then(m => m.AdSettingsComponent) },
+      { path: 'authentication/site-key', loadComponent: () => import('./features/users/site-key.component').then(m => m.SiteKeyComponent) },
+      { path: NOTIFICATIONS_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.NOTIFICATIONS_HOME_ROUTES) },
+      { path: JOBS_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.JOBS_HOME_ROUTES) },
+      { path: BUILD_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.BUILD_HOME_ROUTES) },
+      { path: LOGS_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.LOGS_HOME_ROUTES) },
+      { path: USERS_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.USERS_HOME_ROUTES) },
+      // A new user opens the user form; the Users screen itself shows existing people.
+      { path: `${APP_ROUTE}/User/new`, redirectTo: `/${DESK_ROUTE}/${CORE_DOCUMENTS_ROUTE}/User/new` },
       { path: `${APP_ROUTE}/User`, loadComponent: () => import('./features/users/users.component').then(m => m.UsersComponent) },
       { path: `${APP_ROUTE}/User/:name`, loadComponent: () => import('./features/users/users.component').then(m => m.UsersComponent) },
       { path: `${APP_ROUTE}/AuditEvent`, loadComponent: () => import('./features/audit/audit.component').then(m => m.AuditComponent) },
@@ -69,6 +85,12 @@ export const routes: Routes = [
       { path: `${APP_ROUTE}/BackgroundJob/:name`, loadComponent: () => import('./features/background-jobs/background-jobs.component').then(m => m.BackgroundJobsComponent) },
       { path: `${APP_ROUTE}/:documentType`, data: { preload: true }, loadComponent: () => import('./features/list-view/list-view.component').then(m => m.ListViewComponent) },
       { path: `${APP_ROUTE}/:documentType/:name`, data: { preload: true }, loadChildren: () => import('./features/document-view/document.routes').then(m => m.DOCUMENT_ROUTES) },
+      // A web page set to show in Desk: /desk/page/<its route>.
+      {
+        matcher: url => url.length > 1 && url[0]?.path === 'page' ? { consumed: url } : null,
+        data: { embedded: true },
+        loadComponent: () => import('./features/web-page/web-page-runtime.component').then(m => m.WebPageRuntimeComponent)
+      },
       // A mistyped Desk address stays in Desk, signed in, rather than looking like a sign-out.
       { path: '**', redirectTo: DEV_ROUTE }
     ]

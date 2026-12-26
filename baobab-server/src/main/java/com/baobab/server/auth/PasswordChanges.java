@@ -30,10 +30,22 @@ public class PasswordChanges {
     private final ObjectProvider<BaobabCredentialManager> credentials;
     private final BaobabSignIn signIn;
     private final LoginRateLimiter limits;
+    private final ObjectProvider<BaobabIdentityUsers> identities;
 
     /** Whether passwords are Baobab's or its provider's to change, not an identity server's. */
     public boolean supported() {
         return byProvider() || (credentials.getIfAvailable() != null && Set.of("custom", "spring").contains(provider.current().source()));
+    }
+
+    /**
+     * Whether this account's password is Baobab's to change. Under a directory, accounts it has not linked keep a
+     * Baobab password (administrator, developers, service accounts), so those can still be changed and reset.
+     */
+    public boolean supportedFor(String username) {
+        if (supported()) return true;
+        var identities = this.identities.getIfAvailable();
+        return credentials.getIfAvailable() != null && provider.current() instanceof NativeAdAuthenticationProvider
+                && identities != null && !identities.isLinked(username);
     }
 
     /**
@@ -44,7 +56,7 @@ public class PasswordChanges {
     public Optional<BaobabSignIn.LoginSession> change(Authentication authentication, String current, String chosen,
             HttpServletRequest request, HttpServletResponse response) {
         BaobabAuthenticatedUser user = (BaobabAuthenticatedUser) authentication.getPrincipal();
-        LoginRateLimiter.Decision decision = limits.account(user.tenantId(), user.username());
+        LoginRateLimiter.Decision decision = limits.passwordCheck(user.tenantId(), user.username());
         if (!decision.allowed()) {
             throw new TooManyAttemptsException(decision.retryAfterSeconds());
         }

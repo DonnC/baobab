@@ -249,6 +249,9 @@ public abstract class DocumentService<T extends BaobabDocument> {
     @Transactional
     public T insert(String documentType, T doc) {
         doc.setResourceType(documentType);
+        // Inserting only ever adds: a chosen id that already exists is refused, never overwritten.
+        if (doc.getId() != null && baobabDB.getDocumentById(resourceRegistry.getRequired(documentType), doc.getId()).isPresent())
+            throw new com.baobab.core.exception.BaobabConflictException(documentType + " " + doc.getId() + " already exists; change it instead.");
         return save(documentType, doc);
     }
 
@@ -287,6 +290,15 @@ public abstract class DocumentService<T extends BaobabDocument> {
     public java.util.OptionalLong count(String documentType, List<FilterCriterion> filters) {
         BResourceDefinition definition = resourceRegistry.getRequired(documentType);
         return resolvePersistenceAdapter(definition, null).count(definition, filters);
+    }
+
+    /**
+     * How many records match, counting no further than {@code cap}. Use it to show "1,000+" rather than make the
+     * database count millions of rows; {@link #count} stays exact.
+     */
+    public java.util.OptionalLong countUpTo(String documentType, List<FilterCriterion> filters, int cap) {
+        BResourceDefinition definition = resourceRegistry.getRequired(documentType);
+        return resolvePersistenceAdapter(definition, null).countUpTo(definition, filters, cap);
     }
 
     public List<T> getList(String documentType, List<FilterCriterion> filters, int limit, int offset) {

@@ -16,6 +16,18 @@ public interface BaobabAppHomes {
 
     /** Desk's own first page, kept and changed like an app's. Changing it for everyone needs design rights on App Home. */
     String DESK = "desk";
+    /** The Workflows home under Settings: workflows, approvals and delegations. */
+    String WORKFLOWS = "workflows";
+    /** The Users home under Access: people, roles, permissions, connected apps and sign-in settings. */
+    String USERS = "users";
+    /** The Notifications home under Settings: channels, templates, rules, the email layout, and what was sent. */
+    String NOTIFICATIONS = "notifications";
+    /** The Jobs home under Operations: background jobs, scheduled jobs and app events. */
+    String JOBS = "jobs";
+    /** The Logs home under Operations: exceptions, record versions and metrics. */
+    String LOGS = "logs";
+    /** The Build home: document types, apps, workflows, client scripts, web pages and files. */
+    String BUILD = "build";
 
     /** Whose home it is. */
     enum Level { APP, SITE, USER }

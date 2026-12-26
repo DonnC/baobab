@@ -107,8 +107,9 @@ public class SsoConfiguration {
         }
 
         @Bean
-        SsoPeople ssoPeople(BaobabSecurityService security, ObjectMapper mapper) {
-            return new SsoPeople(security, mapper);
+        SsoPeople ssoPeople(BaobabSecurityService security, ObjectMapper mapper,
+                com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument> documents) {
+            return new SsoPeople(security, mapper, documents);
         }
 
         @Bean
@@ -157,7 +158,8 @@ public class SsoConfiguration {
         @Order(1)
         SecurityFilterChain ssoFilterChain(HttpSecurity http, SsoProperties settings, SigningKeys keys, SsoClaims claims,
                 ConnectedAppService apps, SsoPeople people, AppSignIns signIns, SsoPageWriter pages,
-                BaobabSessionProperties sessions, CookieCsrfTokenRepository csrfTokens) throws Exception {
+                BaobabSessionProperties sessions, CookieCsrfTokenRepository csrfTokens,
+                com.baobab.server.auth.LoginRateLimiter limits) throws Exception {
             AuthorizationServerSettings.Builder server = AuthorizationServerSettings.builder();
             if (StringUtils.hasText(settings.issuer())) {
                 server.issuer(settings.issuer());
@@ -186,7 +188,8 @@ public class SsoConfiguration {
                     .logout(logout -> logout.disable())
                     .exceptionHandling(exceptions -> exceptions.defaultAuthenticationEntryPointFor(
                             new LoginUrlAuthenticationEntryPoint("/sso/login"), new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
-                    .addFilterAfter(new SsoSessionFilter(apps, people, sessions, cache, pages), CsrfFilter.class);
+                    .addFilterAfter(new SsoSessionFilter(apps, people, sessions, cache, pages), CsrfFilter.class)
+                    .addFilterBefore(new TokenGuessLimit(limits), org.springframework.security.web.context.SecurityContextHolderFilter.class);
             return http.build();
         }
 

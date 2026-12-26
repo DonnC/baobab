@@ -35,12 +35,31 @@ class AiMcpServer {
     private static final BaobabAiToolContext NOWHERE = new BaobabAiToolContext(CONVERSATION, null, null, false);
 
     @Bean
-    List<SyncToolSpecification> assistantToolsForMcp(AiToolbox toolbox, BaobabAiProperties site, BaobabSecurityService security) {
+    List<SyncToolSpecification> assistantToolsForMcp(AiToolbox toolbox, BaobabAiProperties site, BaobabSecurityService security,
+                                                     AiSettingsService settings) {
         return toolbox.own().stream().filter(tool -> !FormTools.NAME.equals(AiToolbox.name(tool)))
-                .map(tool -> McpToolUtils.toStatelessSyncToolSpecification(new Guarded(tool, toolbox, site, security), null)).toList();
+                .map(tool -> keepingNulls(McpToolUtils.toStatelessSyncToolSpecification(new Guarded(tool, toolbox, site, security, settings), null),
+                        new Guarded(tool, toolbox, site, security, settings))).toList();
     }
 
-    private record Guarded(ToolCallback tool, AiToolbox toolbox, BaobabAiProperties site, BaobabSecurityService security)
+    /** Writes the arguments with JSON nulls kept, so `null` (clearing a field) reaches the tool. */
+    private static final tools.jackson.databind.json.JsonMapper ARGUMENTS = tools.jackson.databind.json.JsonMapper.builder().build();
+
+    /** The library's spec, with a call handler that does not drop null arguments when it turns them back into text. */
+    private static SyncToolSpecification keepingNulls(SyncToolSpecification spec, Guarded guarded) {
+        return SyncToolSpecification.builder().tool(spec.tool()).callHandler((context, request) -> {
+            try {
+                String text = guarded.call(ARGUMENTS.writeValueAsString(request.arguments() == null ? Map.of() : request.arguments()));
+                return io.modelcontextprotocol.spec.McpSchema.CallToolResult.builder().addTextContent(text).isError(false).build();
+            } catch (RuntimeException failure) {
+                return io.modelcontextprotocol.spec.McpSchema.CallToolResult.builder()
+                        .addTextContent(String.valueOf(failure.getMessage())).isError(true).build();
+            }
+        }).build();
+    }
+
+    private record Guarded(ToolCallback tool, AiToolbox toolbox, BaobabAiProperties site, BaobabSecurityService security,
+                           AiSettingsService settings)
             implements ToolCallback {
 
         @Override
@@ -49,6 +68,10 @@ class AiMcpServer {
         @Override
         public String call(String input) {
             if (!site.isEnabled()) throw new BaobabAiException(BaobabAiException.Reason.DISABLED, "The assistant is turned off on this site.");
+            // The workspace's own switch in AI Settings covers MCP too, not only the chat.
+            if (!settings.resolve(com.baobab.core.security.TenantContext.requireTenantId()).enabled())
+                throw new BaobabAiException(BaobabAiException.Reason.DISABLED,
+                        "The assistant is not turned on for this workspace. An administrator can turn it on in AI Settings.");
             if (!security.hasDocumentPermission(BaobabConstants.Resources.AI_CONVERSATION, "CREATE")) {
                 throw new BaobabPermissionDeniedException("Not permitted to use the assistant");
             }

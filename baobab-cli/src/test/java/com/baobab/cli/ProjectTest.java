@@ -79,6 +79,15 @@ class ProjectTest {
     }
 
     @Test
+    void aHandWrittenProjectGetsTheMavenWrapper() throws IOException {
+        Path dir = Files.createDirectories(temporary.resolve("project"));
+        Files.writeString(dir.resolve(Project.FILE), "{\"baobab\": \"0.3.0\"}");
+        Project.withWrapper(dir, runtime());
+        assertThat(dir.resolve("mvnw")).isExecutable();
+        assertThat(dir.resolve(".mvn/wrapper/maven-wrapper.properties")).exists();
+    }
+
+    @Test
     void anAppInAProjectBuildsAgainstThePinnedReleaseOnJitPack() throws IOException {
         Path dir = Files.createDirectories(temporary.resolve("project"));
         Path home = runtime();

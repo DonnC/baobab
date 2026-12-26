@@ -54,21 +54,31 @@ class AiToolbox {
 
     private final Map<String, ToolCallback> own = new TreeMap<>();
     private final List<ToolCallbackProvider> providers;
+    /** Tools marked as reading records, with the words their card shows. */
+    private final Map<String, String> readTools = new java.util.HashMap<>();
     private final AiGuard guard;
     private final AuditRecorder audit;
     private final ObjectProvider<ObservationRegistry> observations;
+    private final ObjectProvider<com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument>> documents;
 
     AiToolbox(ListableBeanFactory beans, List<ToolCallback> tools, ObjectProvider<ToolCallbackProvider> providers,
-              AiGuard guard, AuditRecorder audit, ObjectProvider<ObservationRegistry> observations) {
+              AiGuard guard, AuditRecorder audit, ObjectProvider<ObservationRegistry> observations,
+              ObjectProvider<com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument>> documents) {
         tools.forEach(tool -> add(own, tool));
         Collection<Object> annotated = beans.getBeansWithAnnotation(BaobabAiTools.class).values();
         for (Object bean : annotated) {
             for (ToolCallback tool : MethodToolCallbackProvider.builder().toolObjects(bean).build().getToolCallbacks()) add(own, tool);
+            for (java.lang.reflect.Method method : org.springframework.aop.support.AopUtils.getTargetClass(bean).getMethods()) {
+                com.baobab.core.ai.BaobabAiReadsRecords reads = method.getAnnotation(com.baobab.core.ai.BaobabAiReadsRecords.class);
+                org.springframework.ai.tool.annotation.Tool tool = method.getAnnotation(org.springframework.ai.tool.annotation.Tool.class);
+                if (reads != null && tool != null) readTools.put(tool.name().isBlank() ? method.getName() : tool.name(), reads.value());
+            }
         }
         this.providers = providers.orderedStream().toList();
         this.guard = guard;
         this.audit = audit;
         this.observations = observations;
+        this.documents = documents;
     }
 
     private static void add(Map<String, ToolCallback> all, ToolCallback tool) {
@@ -111,8 +121,20 @@ class AiToolbox {
             entry.put("kind", approval.kind().name());
             entry.put("summary", summary());
             if (approval.documentType() != null) entry.put("document_type", approval.documentType());
+            if (approval.documentType() != null && input.get("name") instanceof String record && !record.isBlank()) entry.put("record", record);
             entry.put("changes", approval.changes() == null ? Map.of() : approval.changes());
+            if (!approval.pinned().isEmpty()) entry.put("pinned", approval.pinned());
             return entry;
+        }
+
+        /**
+         * This call with the values its card pinned. When an allowed call runs later, the card's pins are used, never
+         * new ones worked out then: the call must do what the user was shown, not what the record has become.
+         */
+        Request pinnedBy(Map<String, Object> entry) {
+            Map<String, Object> pins = new LinkedHashMap<>();
+            if (entry != null && entry.get("pinned") instanceof Map<?, ?> stored) stored.forEach((key, value) -> pins.put(String.valueOf(key), value));
+            return new Request(id, call, tool, input, approval.pinning(pins), refusal);
         }
 
         /** The tool's own words, or plain words rather than tool names and file paths. */
@@ -140,7 +162,7 @@ class AiToolbox {
         if (tool != null) {
             try {
                 input = input(call);
-                approval = own.containsKey(call.name()) ? approval(tool, input, context) : ask(tool, input);
+                approval = own.containsKey(call.name()) ? approval(tool, input, context, readTools.get(call.name())) : ask(tool, input);
             } catch (RuntimeException invalid) {
                 refusal = invalid;
             }
@@ -157,9 +179,15 @@ class AiToolbox {
         }
     }
 
-    private static BaobabAiApproval approval(ToolCallback tool, Map<String, Object> input, BaobabAiToolContext context) {
+    private static BaobabAiApproval approval(ToolCallback tool, Map<String, Object> input, BaobabAiToolContext context, @Nullable String reads) {
         if (tool instanceof BaobabAiTool ours) {
             return Objects.requireNonNullElse(ours.approval(input, context), BaobabAiApproval.none());
+        }
+        if (reads != null) {
+            // Record data reaches the model only once the user allows it, and the read is audited like any other. These
+            // tools can span document types, so no type is named: the card cannot be widened by an argument the model
+            // adds, and "allow for this chat" never applies, so each such read asks.
+            return BaobabAiApproval.read(null, reads.isBlank() ? words(name(tool)) : reads);
         }
         return tool.getToolMetadata().requiresConfirmation() ? ask(tool, input) : BaobabAiApproval.none();
     }
@@ -218,13 +246,22 @@ class AiToolbox {
     private static final DefaultToolCallingObservationConvention SPAN = new DefaultToolCallingObservationConvention();
 
     private String observed(Request request, BaobabAiToolContext context) {
-        String input = request.call().arguments() == null || request.call().arguments().isBlank() ? "{}" : request.call().arguments();
+        String sent = request.call().arguments() == null || request.call().arguments().isBlank() ? "{}" : request.call().arguments();
+        String input = sent;
+        if (!request.approval().pinned().isEmpty()) {
+            // Edited as JSON, not re-serialised, so values the model set to null (clearing a field) stay null.
+            tools.jackson.databind.node.ObjectNode merged = BaobabJsonUtils.fromJson(sent, tools.jackson.databind.node.ObjectNode.class);
+            request.approval().pinned().forEach((key, value) -> merged.set(key,
+                    BaobabJsonUtils.fromJson(BaobabJsonUtils.toJson(value), tools.jackson.databind.JsonNode.class)));
+            input = merged.toString();
+        }
+        String arguments = input;
         ToolCallback tool = Objects.requireNonNull(request.tool());
         ToolCallingObservationContext observation = ToolCallingObservationContext.builder().toolDefinition(tool.getToolDefinition())
-                .toolMetadata(tool.getToolMetadata()).toolCallId(request.id()).toolCallArguments(input).build();
+                .toolMetadata(tool.getToolMetadata()).toolCallId(request.id()).toolCallArguments(arguments).build();
         return ToolCallingObservationDocumentation.TOOL_CALL.observation(null, SPAN, () -> observation,
                 observations.getIfAvailable(() -> ObservationRegistry.NOOP)).observe(() -> {
-            String output = Objects.toString(tool.call(input, new ToolContext(Map.of(BaobabAiToolContext.KEY, context))), "");
+            String output = Objects.toString(tool.call(arguments, new ToolContext(Map.of(BaobabAiToolContext.KEY, context))), "");
             observation.setToolCallResult(output);
             return output;
         });
@@ -250,12 +287,32 @@ class AiToolbox {
         if (entry.get("changes") instanceof Map<?, ?> changes && !changes.isEmpty()) details.put("changes", changes);
         if (failure != null) details.put("failure", failure);
         try {
+            // A call about one record points at that record, as its other audit events do, so "what did the assistant
+            // do with this record?" can be answered by reference; the conversation stays in the details.
+            String type = (String) entry.get("document_type");
+            String referenceId = conversation;
+            String referenceName = null;
+            if (type != null && entry.get("record") instanceof String record) {
+                referenceName = record;
+                referenceId = recordId(type, record);
+            }
             audit.record(AuditEventRequest.builder().action("ai." + entry.get("tool")).category(AuditCategory.APPLICATION).outcome(outcome)
-                    .referenceType((String) entry.getOrDefault("document_type", BaobabConstants.Resources.AI_CONVERSATION))
-                    .referenceId(conversation).source("assistant").operationId(Objects.toString(entry.get("call_id"), null))
+                    .referenceType(type != null ? type : BaobabConstants.Resources.AI_CONVERSATION)
+                    .referenceId(referenceId).referenceName(referenceName).source("assistant")
+                    .operationId(Objects.toString(entry.get("call_id"), null))
                     .details(details).build());
         } catch (RuntimeException failed) {
             log.warn("Assistant audit event could not be recorded: {}", failed.getMessage());
+        }
+    }
+
+    private String recordId(String type, String record) {
+        try {
+            var service = documents.getIfAvailable();
+            if (service == null) return record;
+            return service.getDocument(type, record).map(document -> document.getId().toString()).orElse(record);
+        } catch (RuntimeException unreadable) {
+            return record;
         }
     }
 

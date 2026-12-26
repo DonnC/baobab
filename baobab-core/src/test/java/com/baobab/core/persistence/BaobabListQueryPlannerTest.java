@@ -44,6 +44,15 @@ class BaobabListQueryPlannerTest {
     }
 
     @Test
+    void aCappedCountStopsReadingAtTheCap() {
+        var definition = new BResourceDefinition("Transfer", "Transfer", "stock", "tabTransfer", true, "UUID",
+                List.of(new BFieldDefinition("a", "sender", "Sender", BFieldType.DATA, FieldStorage.PHYSICAL, false, null, true, true)));
+        var plan = planner.planCountQuery(definition, List.of(new FilterCriterion("sender", SqlFilterOperator.EQ, "North")), "default", 1001);
+        assertThat(plan.sql()).startsWith("SELECT COUNT(*) FROM (SELECT 1 AS one FROM ").endsWith(" LIMIT 1001) capped");
+        assertThat(plan.parameters()).containsExactly("default", "North");
+    }
+
+    @Test
     void shouldBuildTenantScopedQueryForPhysicalAndJsonbFilters() {
         BResourceDefinition definition = new BResourceDefinition(
                 "Task",
@@ -75,7 +84,7 @@ class BaobabListQueryPlannerTest {
                 .contains("tenant_id = ?")
                 .contains("status = ?")
                 .contains("additional_data ->> 'description' LIKE ?")
-                .contains("ORDER BY created_at DESC LIMIT ? OFFSET ?");
+                .contains("ORDER BY modified_at DESC, created_at DESC LIMIT ? OFFSET ?");
         assertThat(plan.parameters()).containsExactly("tenant-a", "Open", "%follow up%", 20, 0);
     }
 
@@ -250,7 +259,7 @@ class BaobabListQueryPlannerTest {
                 .contains("LOWER(subject) LIKE ?")
                 .contains("(additional_data ->> 'notes' IS NULL OR additional_data ->> 'notes' <> ?)")
                 .contains("subject IS NOT NULL")
-                .endsWith("ORDER BY additional_data ->> 'notes' DESC, created_at DESC LIMIT ? OFFSET ?");
+                .endsWith("ORDER BY additional_data ->> 'notes' DESC, modified_at DESC, created_at DESC LIMIT ? OFFSET ?");
         assertThat(list.parameters()).containsExactly("tenant-a", "%north%", "x", 10, 20);
         assertThat(count.sql()).startsWith("SELECT COUNT(*) FROM \"tabTask\"").doesNotContain("ORDER BY");
         assertThat(count.parameters()).containsExactly("tenant-a", "%north%", "x");

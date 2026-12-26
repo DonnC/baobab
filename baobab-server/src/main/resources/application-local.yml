@@ -20,12 +20,12 @@ baobab:
     allow-core-document-authoring: true
   notifications:
     # Email links and the logo point at the Desk dev server.
-    site-url: "http://127.0.0.1:4200"
+    site-url: ${BAOBAB_SITE_URL:http://127.0.0.1:4200}
   realtime:
     # The Desk dev server proxies the socket from another port.
     allowed-origins: "http://127.0.0.1:4200,http://localhost:4200"
   datasource:
-    url: "jdbc:h2:file:./.baobab/local-db/baobab;MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE"
-    username: sa
-    password: ""
-    driver-class-name: org.h2.Driver
+    url: ${BAOBAB_DB_URL:jdbc:h2:file:./.baobab/local-db/baobab;MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE}
+    username: ${BAOBAB_DB_USER:sa}
+    password: ${BAOBAB_DB_PASSWORD:}
+    driver-class-name: ${BAOBAB_DB_DRIVER:org.h2.Driver}

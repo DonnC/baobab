@@ -1,0 +1,72 @@
+---
+title: Test your app
+description: Test an app against a real Baobab server on an in-memory database, signed in as the users you choose.
+---
+
+# Test your app
+
+An app's rules only matter if they hold when someone calls the API. `baobab-test` starts a real Baobab server inside your test, with your app's documents and Spring beans on a throwaway in-memory database, and lets you call it as any user.
+
+New apps get it from `baobab app create`, with a first test that starts the server. To add it to an existing app:
+
+```xml
+<dependency>
+    <groupId>com.github.DonnC.baobab</groupId> <!-- com.baobab in a clone -->
+    <artifactId>baobab-test</artifactId>
+    <version>v0.4.0</version>                <!-- the Baobab version your app is built for -->
+    <scope>test</scope>
+</dependency>
+```
+
+## Write a test
+
+```java
+@BaobabAppTest
+class ExpenseClaimTest {
+    @Autowired private BaobabTestClient client;
+
+    @Test
+    void aClaimOverTheLimitIsRefused() throws Exception {
+        client.asAdmin().post("/api/document/ExpenseClaim", "{\"amount\": 50000}")
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aClerkCannotApprove() throws Exception {
+        client.as("clerk@example.test").post("/api/document/ExpenseClaim/EXP-0001/approve", "{}")
+                .andExpect(status().isForbidden());
+    }
+}
+```
+
+`@BaobabAppTest` starts the server once and shares it between test classes. It:
+
+- finds your app from its `baobab-app.json` and loads its documents, hooks and services;
+- uses a new in-memory H2 database and its own folders under `target/baobab-test`, so nothing touches your local instance;
+- listens on `127.0.0.1` only.
+
+`BaobabTestClient` sends requests the way a signed-in person does:
+
+| Call | What it does |
+| --- | --- |
+| `asAdmin()` | As the built-in administrator |
+| `as("someone@example.test")` | As that user. Create the user and their roles first, as the administrator or through `Baobab` |
+| `inWorkspace("acme")` | In another workspace (tenant) |
+| `get`, `post`, `put`, `delete(path[, json])` | Returns Spring's `ResultActions`, so you check with `andExpect` |
+
+Inject `Baobab`, your own services or anything else from the server, as in any Spring test.
+
+## What to cover
+
+For each rule, test the case it refuses as well as the one it allows, and every way in: REST, a service, a job. Also check:
+
+- a user without the role gets 403;
+- a record outside someone's record scope answers 404;
+- another workspace's record is not reachable;
+- saving with an old `version` gets 409.
+
+## Limits
+
+- Tests run on H2. Queries that only PostgreSQL accepts need a test against PostgreSQL too.
+- Development sign-in (`X-Baobab-Actor`) is how the client signs in. It is switched on only in this test profile and only on `127.0.0.1`.
+- Portals are tested with their own tools: `npm test` in the portal's folder.

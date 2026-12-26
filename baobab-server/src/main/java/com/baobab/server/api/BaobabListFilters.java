@@ -106,17 +106,56 @@ public class BaobabListFilters {
      */
     public FilterCriterion search(String documentType, String text, String fieldnames) {
         Fields fields = fields(documentType);
-        List<String> names = fieldnames == null || fieldnames.isBlank()
-                ? java.util.stream.Stream.concat(java.util.stream.Stream.of("name"), fields.definition().fields().stream()
-                        .filter(field -> field.inListView() && TEXT_TYPES.contains(field.fieldtype()) && !fields.hidden().contains(field.fieldname()))
-                        .map(BFieldDefinition::fieldname)).limit(MAX_SEARCHED).toList()
-                : java.util.Arrays.stream(fieldnames.split(",")).map(String::trim).distinct().toList();
+        if (fieldnames == null || fieldnames.isBlank()) {
+            return indexedSearch(fields, text);
+        }
+        List<String> names = java.util.Arrays.stream(fieldnames.split(",")).map(String::trim).distinct().toList();
         if (names.size() > MAX_SEARCHED) {
             throw new BaobabValidationException("Search at most " + MAX_SEARCHED + " fields.");
         }
         JsonNode pattern = objectMapper.valueToTree("%" + text.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
         return new FilterCriterion("*", SqlFilterOperator.ANY_OF, names.stream()
                 .map(name -> List.of(criterion(fields, name, "like", pattern))).toList());
+    }
+
+    /**
+     * Records whose name, title or listed text contains {@code text}, as a link picker searches: the naming field,
+     * title-like text fields (Title, Subject, Full Name...), and the list's text fields, never a hidden one.
+     */
+    public FilterCriterion searchPicker(String documentType, String text) {
+        return indexedSearch(fields(documentType), text);
+    }
+
+    /**
+     * The default search: "contains" on {@link com.baobab.core.metadata.BaobabSearchFields} (the columns with search
+     * indexes) and, for list Select fields, an exact match on the options whose label or value contains the text.
+     * Fields stored as JSON are left out (except name fields, which have an index on the value), so the database
+     * never has to read every record; name them in
+     * {@code search_in} to search them anyway. Hidden fields are never searched.
+     */
+    private FilterCriterion indexedSearch(Fields fields, String text) {
+        // Several words each match on their own, in any searched field: "Ann Moyo" finds a first and a last name
+        // kept in separate columns. Each word still uses the same indexes.
+        List<String> words = java.util.Arrays.stream(text.trim().split("\\s+")).filter(word -> !word.isBlank()).distinct().limit(3).toList();
+        if (words.size() > 1) {
+            return new FilterCriterion("*", SqlFilterOperator.ANY_OF,
+                    List.of(words.stream().map(word -> indexedWord(fields, word)).toList()));
+        }
+        return indexedWord(fields, text);
+    }
+
+    private FilterCriterion indexedWord(Fields fields, String text) {
+        BResourceDefinition definition = fields.definition();
+        JsonNode pattern = objectMapper.valueToTree("%" + text.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+        List<List<FilterCriterion>> groups = new java.util.ArrayList<>();
+        com.baobab.core.metadata.BaobabSearchFields.of(definition).stream().filter(name -> !fields.hidden().contains(name))
+                .forEach(name -> groups.add(List.of(criterion(fields, name, "like", pattern))));
+        for (BFieldDefinition select : com.baobab.core.metadata.BaobabSearchFields.selects(definition)) {
+            if (fields.hidden().contains(select.fieldname())) continue;
+            List<String> matching = com.baobab.core.utils.BaobabFieldValues.optionValuesMatching(select.options(), text);
+            if (!matching.isEmpty()) groups.add(List.of(new FilterCriterion(select.fieldname(), SqlFilterOperator.IN, matching)));
+        }
+        return new FilterCriterion("*", SqlFilterOperator.ANY_OF, groups);
     }
 
     /** {@code field = value}, as sent in a plain query parameter. */

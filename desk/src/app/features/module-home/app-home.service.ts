@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { VfPageBlock, VfPageData, VfPageDataSource, VfPageDefinition } from 'vant-flow';
 
+import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { BaobabAppPages } from '../../data-access/models/baobab-api.models';
 import { API_BASE_URL } from '../../utils/constants/api-endpoints.const';
@@ -11,6 +12,18 @@ import { ListFilter, encodeFilters } from '../../utils/helpers/list-filter.helpe
 
 /** Whose copy of a home it is: the app's own, everyone's in the workspace, or the person's. */
 export type AppHomeLevel = 'APP' | 'SITE' | 'USER';
+
+/** The address of the web page a home shows in place of its blocks, or '' when it shows blocks. */
+export function homeWebPage(page: VfPageDefinition | null | undefined): string {
+  const value = (page as { web_page?: unknown } | null | undefined)?.web_page;
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/** The home with this web page in place of its blocks, or showing its blocks when the address is empty. */
+export function withWebPage(page: VfPageDefinition, address: string): VfPageDefinition {
+  const { web_page: _dropped, ...rest } = page as VfPageDefinition & { web_page?: string };
+  return (address.trim() ? { ...rest, web_page: address.trim() } : rest) as VfPageDefinition;
+}
 
 export interface AppHome {
   app_id: string;
@@ -25,12 +38,13 @@ export interface AppHome {
 /** The id of Desk's own first page, beside the apps' homes. */
 export const DESK_HOME = 'desk';
 
-type ServerAnswers = Record<string, { value?: unknown; error?: string }>;
+type ServerAnswers = Record<string, { value?: unknown; error?: string; denied?: boolean }>;
 
 @Injectable({ providedIn: 'root' })
 export class AppHomeService {
   private readonly http = inject(HttpClient);
   private readonly server = inject(BaobabHttpService);
+  private readonly cache = inject(SchemaCacheService);
 
   home(appId: string): Promise<AppHome> {
     return firstValueFrom(this.http.get<AppHome>(this.url(appId)));
@@ -55,20 +69,27 @@ export class AppHomeService {
   }
 
   /** The server counts and lists; Desk adds where each number and record opens. */
-  readonly dataSource: VfPageDataSource = async ({ blocks }) => {
+  readonly dataSource: VfPageDataSource = async ({ blocks, frm }) => {
+    // A block about a document the person may not read is left out, not shown with "You do not have access".
+    const readable = new Set(await firstValueFrom(this.cache.getSystemStatus()).then(status => status.loaded_document_types ?? []).catch(() => null) ?? []);
+    const hide = (block: VfPageBlock) => frm?.set_df_property(block.fieldname, 'hidden', true);
+    const unreadable = blocks.filter(block => block.settings?.['document'] && readable.size > 0 && !readable.has(String(block.settings['document'])));
+    unreadable.forEach(hide);
+    blocks = blocks.filter(block => !unreadable.includes(block));
     const answered: Record<string, VfPageData> = Object.fromEntries(await Promise.all(blocks.filter(opensOnly)
       .map(async block => [block.fieldname, await this.shortcut(block)] as const)));
     const asked = blocks.filter(block => block.settings?.['document'] && !opensOnly(block) && !['page', 'address'].includes(block.settings['open']));
     if (!asked.length) return answered;
     const answers = await firstValueFrom(this.http.post<ServerAnswers>(`${API_BASE_URL}/api/system/apps/home/data`,
       { blocks: asked.map(({ fieldname, type, settings }) => ({ fieldname, type, settings })) }));
-    return { ...answered, ...Object.fromEntries(asked.filter(block => answers[block.fieldname])
+    asked.filter(block => answers[block.fieldname]?.denied).forEach(hide);
+    return { ...answered, ...Object.fromEntries(asked.filter(block => answers[block.fieldname] && !answers[block.fieldname].denied)
       .map(block => [block.fieldname, withTargets(block, answers[block.fieldname])])) };
   };
 
   /** The web pages and portals of an app; none when the person may not open it. */
   pages(appId: string): Promise<BaobabAppPages> {
-    return firstValueFrom(this.server.getAppPages(appId)).catch(() => ({ web_pages: [], portals: [] }));
+    return firstValueFrom(this.cache.getAppPages(appId)).catch(() => ({ web_pages: [], portals: [] }));
   }
 
   private async shortcut(block: VfPageBlock): Promise<VfPageData> {
@@ -95,8 +116,10 @@ export const isWebPage = (page: unknown): boolean => /^\/(?!\/)/.test(String(pag
 const opensOnly = ({ type, settings }: VfPageBlock): boolean =>
   type === 'Shortcut' && (settings?.['open'] === 'page' ? !!settings['page'] : !!settings?.['document'] && (!!settings['open'] || !settings['count']));
 
+/** An address shortcut may also name a document: it then shows only to people who may read that document. */
 const shortcutTarget = (block: VfPageBlock): string =>
-  block.settings?.['open'] === 'new' ? `${documentTarget(block)}/new` : recordsTarget(block);
+  block.settings?.['open'] === 'address' ? String(block.settings['target'] ?? '')
+    : block.settings?.['open'] === 'new' ? `${documentTarget(block)}/new` : recordsTarget(block);
 
 function withTargets(block: VfPageBlock, answer: { value?: unknown; error?: string }): VfPageData {
   if (answer.error !== undefined) return { error: answer.error };

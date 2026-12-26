@@ -64,10 +64,10 @@
           <div class="mt-3 flex flex-wrap gap-2">
             <button type="button" class="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
               [disabled]="busy()" (click)="decide(item, 'allow')">Allow once</button>
-            @if (item.kind === 'READ') {
+            @if (item.kind === 'READ' && item.document_type) {
             <button type="button" class="bb-btn"
               [disabled]="busy()" (click)="decide(item, 'allow_chat')"
-              [title]="'Allow reading ' + (item.document_type || 'this document type') + ' for the rest of this chat'">Allow for this chat</button>
+              [title]="'Allow reading ' + item.document_type + ' records for the rest of this chat'">Allow {{ item.document_type }} for this chat</button>
             }
             <button type="button" class="bb-btn text-destructive"
               [disabled]="busy()" (click)="decide(item, 'deny')">Deny</button>

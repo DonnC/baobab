@@ -53,6 +53,28 @@ public class IdentityLifecycleService implements BaobabIdentityManager {
             return name;
         });
     }
+    /** The latest sync for the active source and the next scheduled one, for the settings screen. */
+    public Map<String,Object> syncStatus() {
+        writer.require("User","READ");
+        var result=new java.util.LinkedHashMap<String,Object>();
+        var provider=gateway.current();
+        result.put("supported",provider.capabilities().contains(BaobabAuthenticationProvider.Capability.SYNC));
+        String tenant=TenantContext.requireTenantId();
+        var names=jdbc.queryForList("SELECT job_name FROM baobab_identity_sync WHERE tenant_id=? AND source=?",String.class,tenant,provider.source());
+        String name=names.isEmpty()?null:names.getFirst();
+        if(name!=null) TenantContext.callAs(TenantContext.system(tenant),()->jobs.find(name)).ifPresent(job->{
+            var last=new java.util.LinkedHashMap<String,Object>();
+            last.put("status",job.getStatus()); last.put("started",String.valueOf(job.getCreatedAt())); last.put("changed",String.valueOf(job.getModifiedAt()));
+            TenantContext.callAs(TenantContext.system(tenant),()->jobs.result(name)).ifPresent(done->last.put("result",done.value()));
+            Object error=job.getData().get("error_log");
+            if(JOB_STATUS_FAILED.equals(job.getStatus()) && error!=null) last.put("error",Objects.toString(error).lines().findFirst().orElse(""));
+            result.put("last",last);
+        });
+        var next=jdbc.queryForList("SELECT next_run_at,enabled FROM tabScheduledJob WHERE job_name='identityJobs.synchronizeAll' LIMIT 1");
+        if(!next.isEmpty()) { result.put("nextRun",String.valueOf(next.getFirst().get("next_run_at"))); result.put("scheduled",next.getFirst().get("enabled")); }
+        return result;
+    }
+
     public String refetch(String name) { return refetch(name,JobOptions.builder().label("Refresh user").referenceType("User").referenceName(name).timeout(java.time.Duration.ofMinutes(2)).build()); }
     public String refetch(String name,JobOptions options) {
         requireSync(); require(BaobabAuthenticationProvider.Capability.REFETCH);
@@ -66,14 +88,42 @@ public class IdentityLifecycleService implements BaobabIdentityManager {
     public JobResult synchronize(JobContext context) {
         return asSubmitter(context,()->{
             requireSync(); requireSource(context); require(BaobabAuthenticationProvider.Capability.SYNC);
-            int[] count={0};
+            int[] count={0},skipped={0}; var seen=new java.util.HashSet<String>();
+            String source=gateway.current().source();
             gateway.current().sync(new BaobabUserQuery(context.tenant(),null,100,null),batch->{
                 if(batch.size()>500) throw new BaobabValidationException("Directory batch exceeds 500 users");
-                for(var profile:batch) { context.checkActive(); apply(profile); count[0]++; }
+                for(var profile:batch) {
+                    context.checkActive(); seen.add(profile.externalId());
+                    // One person whose email belongs to another or a protected account does not stop everyone else.
+                    try { apply(profile); count[0]++; }
+                    catch(BaobabAuthenticationException conflict) {
+                        if(conflict.getReason()!=BaobabAuthenticationException.Reason.IDENTITY_CONFLICT) throw conflict;
+                        skipped[0]++;
+                    }
+                }
             });
-            return JobResult.json(Map.of("processed",count[0],SOURCE,gateway.current().source()));
+            // Leavers: linked people the directory no longer lists are disabled, never deleted. A sync that finds far
+            // fewer people than are linked (a wrong filter, a partial answer) disables nobody and says so.
+            int linked=identities.linkedCount(source);
+            if(linked>0 && (seen.isEmpty() || (linked>3 && seen.size()<linked/2)))
+                return JobResult.json(Map.of("processed",count[0],SOURCE,source,"disabled",0,"skipped",skipped[0],
+                        "note","The directory listed "+seen.size()+" of "+linked+" linked people, so nobody was disabled. Check the search filter."));
+            int disabled=tx.execute(status->identities.disableMissing(source,seen));
+            return JobResult.json(Map.of("processed",count[0],SOURCE,source,"disabled",disabled,"skipped",skipped[0]));
         });
     }
+    /** Every other week, each workspace using a directory brings its users up to date. Skipped where nothing syncs. */
+    @BaobabJob(schedule="0 0 1 1,15 * *", description="Brings users up to date from the directory on the 1st and 15th of each month: new people, changes and leavers.")
+    public void synchronizeAll() {
+        var provider=gateway.current();
+        if(!provider.capabilities().contains(BaobabAuthenticationProvider.Capability.SYNC)) return;
+        String tenant=provider instanceof NativeAdAuthenticationProvider ad?ad.tenant():"default";
+        TenantContext.runAs(TenantContext.system(tenant),()->{
+            try { sync(); }
+            catch(BaobabConflictException running) { /* a sync is already queued or running */ }
+        });
+    }
+
     @BaobabJob(label="Refresh user",timeoutMillis=120000)
     public JobResult refresh(JobContext context) {
         return asSubmitter(context,()->{

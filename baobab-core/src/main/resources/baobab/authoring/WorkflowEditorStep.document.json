@@ -1,0 +1,253 @@
+{
+  "name": "WorkflowEditorStep",
+  "module": "core",
+  "description": "A step of a workflow made in Desk, in order.",
+  "version": "1",
+  "is_child_table": true,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Workflow Step Row",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabWorkflowEditorStep",
+    "autoname": "UUID"
+  },
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": true,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  },
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "workflow-editor-step-step-name",
+              "fieldname": "step_name",
+              "fieldtype": "Data",
+              "label": "Step name",
+              "mandatory": true,
+              "in_list_view": true,
+              "placeholder": "Credit Committee",
+              "description": "A short name people see, such as Branch Approval."
+            },
+            {
+              "id": "workflow-editor-step-kind",
+              "fieldname": "kind",
+              "fieldtype": "Select",
+              "label": "What happens here",
+              "mandatory": true,
+              "in_list_view": true,
+              "options": "Draft\nReview\nCorrections\nFinal",
+              "default": "Review",
+              "description": "Draft: the person who starts the request fills it in. Review: approvers decide. Corrections: the request is back with the person who started it, to fix. Final: the request ends; have one for approved and one for rejected."
+            },
+            {
+              "id": "workflow-editor-step-outcome",
+              "fieldname": "outcome",
+              "fieldtype": "Select",
+              "label": "Ends as",
+              "mandatory": false,
+              "in_list_view": true,
+              "options": "Approved\nRejected",
+              "description": "Whether a request that ends here was approved or rejected. The name does not decide it.",
+              "depends_on": "doc.kind === 'Final'"
+            },
+            {
+              "id": "workflow-editor-step-help",
+              "fieldname": "help",
+              "fieldtype": "Data",
+              "label": "Hint for this step",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "A short note shown to the people at this step.",
+              "placeholder": "Check the amount against the invoice."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_step_approval",
+      "label": "Approval",
+      "description": "Who approves goes in the Approvers table. Here: how their lines combine, and what they may still change.",
+      "depends_on": "doc.kind === 'Review'",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_step_approval_col",
+          "fields": [
+            {
+              "id": "workflow-editor-step-combine",
+              "fieldname": "combine",
+              "fieldtype": "Select",
+              "label": "Approvers must",
+              "mandatory": false,
+              "in_list_view": true,
+              "options": "All agree\nAny one group agree",
+              "default": "All agree",
+              "description": "Only matters when this step has more than one line in Approvers."
+            },
+            {
+              "id": "workflow-editor-step-editable-fields",
+              "fieldname": "editable_fields",
+              "fieldtype": "MultiSelect",
+              "label": "Approvers may change",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "While the step waits for a decision, every field is locked. Pick any fields the approvers may still correct, such as the amount."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_step_time",
+      "label": "Time limit (optional)",
+      "description": "Without a time limit, the step waits as long as it takes. A step that runs late is always noted in the request's history, so you can see who decides late.",
+      "depends_on": "doc.kind === 'Review'",
+      "collapsible": true,
+      "collapsed": true,
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_step_time_col",
+          "fields": [
+            {
+              "id": "workflow-editor-step-due",
+              "fieldname": "due",
+              "fieldtype": "Select",
+              "label": "Due in",
+              "mandatory": false,
+              "in_list_view": true,
+              "description": "How long the approvers have to decide.",
+              "options": "30 minutes\n1 hour\n2 hours\n4 hours\n8 hours\n1 day\n2 days\n3 days\n5 days\n1 week\n2 weeks\n30 days"
+            },
+            {
+              "id": "workflow-editor-step-remind-before",
+              "fieldname": "remind_before",
+              "fieldtype": "Select",
+              "label": "Remind before due",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "The approvers still to decide get a reminder this long before it is due.",
+              "options": "15 minutes\n30 minutes\n1 hour\n2 hours\n4 hours\n8 hours\n1 day\n2 days",
+              "depends_on": "doc.due"
+            },
+            {
+              "id": "workflow-editor-step-escalate-type",
+              "fieldname": "escalate_type",
+              "fieldtype": "Select",
+              "label": "If overdue, also ask",
+              "mandatory": false,
+              "in_list_view": false,
+              "options": "Role\nPerson\nField on the request\nManager\nApp rule",
+              "description": "Once it is late, they may also decide; one of them is enough. They can open the request and see it in My approvals. Leave empty for nobody.",
+              "depends_on": "doc.due"
+            },
+            {
+              "id": "workflow-editor-step-escalate-role",
+              "fieldname": "escalate_role",
+              "fieldtype": "Select",
+              "label": "Role",
+              "mandatory": false,
+              "in_list_view": false,
+              "depends_on": "doc.due && doc.escalate_type === 'Role'"
+            },
+            {
+              "id": "workflow-editor-step-escalate-person",
+              "fieldname": "escalate_person",
+              "fieldtype": "Link",
+              "label": "Person",
+              "mandatory": false,
+              "in_list_view": false,
+              "options": "User",
+              "link_config": {
+                "data_source": "/api/core/document/User/options",
+                "mapping": {
+                  "id": "id",
+                  "title": "title",
+                  "description": "description"
+                },
+                "method": "GET",
+                "search_param": "q",
+                "limit_param": "limit",
+                "results_path": "items",
+                "cache": true,
+                "min_query_length": 0,
+                "page_size": 20
+              },
+              "description": "One named person.",
+              "depends_on": "doc.due && doc.escalate_type === 'Person'"
+            },
+            {
+              "id": "workflow-editor-step-escalate-field",
+              "fieldname": "escalate_field",
+              "fieldtype": "Select",
+              "label": "Field on the request",
+              "mandatory": false,
+              "in_list_view": false,
+              "depends_on": "doc.due && doc.escalate_type === 'Field on the request'"
+            },
+            {
+              "id": "workflow-editor-step-escalate-manager",
+              "fieldname": "escalate_manager",
+              "fieldtype": "Select",
+              "label": "Manager of",
+              "mandatory": false,
+              "in_list_view": false,
+              "depends_on": "doc.due && doc.escalate_type === 'Manager'"
+            },
+            {
+              "id": "workflow-editor-step-escalate-rule",
+              "fieldname": "escalate_rule",
+              "fieldtype": "Select",
+              "label": "App rule",
+              "mandatory": false,
+              "in_list_view": false,
+              "depends_on": "doc.due && doc.escalate_type === 'App rule'"
+            },
+            {
+              "id": "workflow-editor-step-escalate-to",
+              "fieldname": "escalate_to",
+              "fieldtype": "Select",
+              "label": "If overdue, also ask",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "Filled from the choices above.",
+              "depends_on": "false",
+              "read_only": true
+            },
+            {
+              "id": "workflow-editor-step-overdue-action",
+              "fieldname": "overdue_action",
+              "fieldtype": "Select",
+              "label": "If overdue, press",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "Once it is late, Baobab presses this button on its own, such as Reject. It never approves.",
+              "options": "",
+              "depends_on": "doc.due"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

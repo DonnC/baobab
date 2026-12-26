@@ -1,0 +1,98 @@
+{
+  "resource_name": "WorkflowDelegation",
+  "resource_label": "Workflow Delegation",
+  "module": "core",
+  "table_name": "tabWorkflowDelegation",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": true,
+  "user_cannot_create": false,
+  "virtual_document": false,
+  "authoring_editable": false,
+  "core_document": true,
+  "fields": [
+    {
+      "field_id": "workflow-delegation-title",
+      "fieldname": "title",
+      "label": "Title",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "read_only": true
+    },
+    {
+      "field_id": "workflow-delegation-delegator",
+      "fieldname": "delegator",
+      "label": "Approvals of",
+      "fieldtype": "link",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true,
+      "options": "User"
+    },
+    {
+      "field_id": "workflow-delegation-delegate",
+      "fieldname": "delegate",
+      "label": "Handled by",
+      "fieldtype": "link",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true,
+      "options": "User"
+    },
+    {
+      "field_id": "workflow-delegation-starts-on",
+      "fieldname": "starts_on",
+      "label": "From",
+      "fieldtype": "date",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-delegation-ends-on",
+      "fieldname": "ends_on",
+      "label": "Until",
+      "fieldtype": "date",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-delegation-document-type",
+      "fieldname": "document_type",
+      "label": "Only for",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-delegation-reason",
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-delegation-enabled",
+      "fieldname": "enabled",
+      "label": "Active",
+      "fieldtype": "check",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    }
+  ]
+}

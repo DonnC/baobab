@@ -1,5 +1,6 @@
 package com.baobab.server.files;
 
+import com.baobab.core.files.BaobabFileStorageProvider;
 import com.baobab.core.Baobab;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.cache.BaobabCaches;
@@ -90,8 +91,19 @@ public class BaobabFileService {
         }
     }
 
+    /** Files one person may keep on forms not yet saved; the nightly clean-up removes them after a day. */
+    @org.springframework.beans.factory.annotation.Value("${baobab.files.max-unsaved-uploads:100}")
+    private int maxUnsavedUploads = 100;
+
     public BaobabStoredMediaResponse upload(BaobabFileUploadCommand command, MultipartFile multipartFile) {
         validateUploadCommand(command, multipartFile);
+        if (command.attachmentDraftId() != null && !command.attachmentDraftId().isBlank()) {
+            int waiting = baobabDB.getList(fileDefinition(), List.of(
+                    new FilterCriterion(BaobabConstants.FileFields.ATTACHMENT_DRAFT_ID, SqlFilterOperator.NE, null),
+                    new FilterCriterion(BaobabConstants.FIELD_OWNER, SqlFilterOperator.EQ, currentActor())), maxUnsavedUploads + 1, 0).size();
+            if (waiting >= maxUnsavedUploads)
+                throw new BaobabValidationException("You have " + maxUnsavedUploads + " files on forms that are not saved yet. Save or close those forms first.");
+        }
         String contentType = multipartFile.getContentType() == null || multipartFile.getContentType().isBlank()
                 ? MediaType.APPLICATION_OCTET_STREAM_VALUE
                 : multipartFile.getContentType();
@@ -203,8 +215,14 @@ public class BaobabFileService {
                 1000,
                 0);
         int rebound = 0;
+        String actor = currentActor();
         for (BaobabDocument attachment : attachments) {
             GenericDocument fileDocument = (GenericDocument) attachment;
+            // Only the caller's own uploads that are still drafts move; files of a saved record never do.
+            if (!attachmentDraftId.equals(String.valueOf(fileDocument.getData().get(BaobabConstants.FileFields.ATTACHMENT_DRAFT_ID)))
+                    || !actor.equals(fileDocument.getOwner())) {
+                continue;
+            }
             fileDocument.getData().put(BaobabConstants.FileFields.ATTACHED_TO_ID, documentId.toString());
             fileDocument.getData().remove(BaobabConstants.FileFields.ATTACHMENT_DRAFT_ID);
             baobabDB.save(fileDefinition(), fileDocument);
@@ -223,6 +241,20 @@ public class BaobabFileService {
         }
         if (multipartFile == null || multipartFile.isEmpty()) {
             throw new BaobabValidationException("File upload requires a non-empty file");
+        }
+        // Plain refusals for names a store cannot keep, before anything touches storage.
+        String fileName = multipartFile.getOriginalFilename();
+        if (fileName != null && (fileName.length() > 200 || fileName.chars().anyMatch(c -> c < 32 || c == 127)))
+            throw new BaobabValidationException("Use a file name of up to 200 characters, without control characters.");
+        String folder = command.folderPath();
+        if (folder != null && !folder.isBlank() && (folder.length() > 200 || folder.contains("..")
+                || !folder.matches("[A-Za-z0-9 _./-]+") || java.util.Arrays.stream(folder.split("/")).anyMatch(part -> part.length() > 64)))
+            throw new BaobabValidationException("A folder uses letters, digits, spaces, '_', '-', '.' and '/', with parts of up to 64 characters.");
+        if (command.storageProvider() != null && !command.storageProvider().isBlank()) {
+            try { storageProviderRegistry.get(command.storageProvider()); }
+            catch (com.baobab.core.exception.BaobabConfigurationException unknown) {
+                throw new BaobabValidationException("There is no file store named " + command.storageProvider() + ".");
+            }
         }
         if (BaobabConstants.Resources.FILE.equals(command.documentType())) {
             return;
@@ -399,13 +431,14 @@ public class BaobabFileService {
         }
 
         BaobabFileStorageProvider provider = storageProviderRegistry.get(command.storageProvider());
-        BaobabStoredFile storedFile = provider.store(new BaobabFileStorageRequest(
+        BaobabFileStorageProvider.StoredFile storedFile = provider.store(new BaobabFileStorageProvider.StorageRequest(
                 fileId.toString(),
                 tenantId,
                 storedFileName,
                 contentType,
                 command.privateFile(),
                 command.folderPath(),
+                contentSource.getSize(),
                 contentSource));
 
         GenericDocument document = new GenericDocument();

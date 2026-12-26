@@ -35,6 +35,8 @@ Without `--sample-data` the command asks on a terminal; `--no-sample-data` skips
 | A frontend of its own | [`portals/operations`](portals/operations/README.md) |
 | A page built in Desk | [`task-operations-overview`](src/main/resources/baobab/web-pages/task-operations-overview.webpage.json) |
 | A form script | [`Project.js`](src/main/resources/baobab/client-scripts/Project.js) |
+| An approval workflow | [`timesheet-approval.workflow.json`](src/main/resources/baobab/workflows/timesheet-approval.workflow.json) |
+| Workflow rules in Java | [`TimesheetHoursCheck`](src/main/java/com/baobab/task/workflow/TimesheetHoursCheck.java) refuses Submit without sensible hours; [`TimesheetOvertime`](src/main/java/com/baobab/task/workflow/TimesheetOvertime.java) sends days over 10 hours to Overtime Review |
 | Sample records | [`sample/task.json`](src/main/resources/baobab/data/sample/task.json) |
 | Tests | [`src/test`](src/test/java/com/baobab/task), and the portal's unit and browser tests |
 

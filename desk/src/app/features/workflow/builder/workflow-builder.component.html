@@ -1,0 +1,359 @@
+<app-workflow-canvas-theme />
+<section class="wb">
+  <header class="wb-bar">
+    <a class="bb-btn bb-btn-ghost" [routerLink]="formLink" title="Back to the Workflow form, with the tables and the JSON">
+      <bb-icon name="chevron-left" [size]="14"></bb-icon> Form
+    </a>
+    <div class="wb-title">
+      <h1>{{ record()?.['workflow_name'] || 'Workflow' }}</h1>
+      <span>{{ record()?.['document_type'] }} · {{ record()?.['status'] }}</span>
+    </div>
+    @if (readOnly() && record()) { <span class="wb-note">{{ readOnlyReason() }}</span> }
+    <span class="wb-grow"></span>
+    @if (problems().length) {
+      <span class="bb-badge bb-badge-danger" [title]="problems().join('\n')">{{ problems().length }} to fix</span>
+    }
+    @if (warnings().length) {
+      <span class="bb-badge bg-amber-50 text-amber-800" title="Allowed, but probably a mistake. These do not stop publishing.">{{ warnings().length }} to check</span>
+    }
+    @if (dirty()) { <span class="wb-note">Unsaved changes</span> }
+    @if (!readOnly()) {
+      <button type="button" class="bb-btn bb-btn-ghost" (click)="undo()" [disabled]="!canUndo()" title="Undo (Ctrl+Z)">Undo</button>
+      <button type="button" class="bb-btn bb-btn-ghost" (click)="redo()" [disabled]="!canRedo()" title="Redo (Ctrl+Shift+Z)">Redo</button>
+    }
+    <button type="button" class="bb-btn" (click)="tidy()" title="Put every step back in its worked-out place">Tidy up</button>
+    <button type="button" class="bb-btn" (click)="startTry()" [disabled]="!record()">Try it</button>
+    @if (!readOnly()) {
+      <button type="button" class="bb-btn bb-btn-primary" (click)="save()" [disabled]="!dirty() || saving()">Save</button>
+    }
+  </header>
+
+  @if (tryValues(); as values) {
+    <div class="wb-try">
+      @for (field of tryFields(); track field.name) {
+        <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>{{ field.label }}</span>
+          <input class="bb-input" [value]="values[field.name] ?? ''" (input)="setTryValue(field.name, value($event))" />
+        </label>
+      } @empty { <span class="wb-muted">No conditions to fill in.</span> }
+      <button type="button" class="bb-btn bb-btn-primary" (click)="runTry()">Show the path</button>
+      <button type="button" class="bb-btn bb-btn-ghost" (click)="tryValues.set(null)">Cancel</button>
+    </div>
+  }
+  @if (problems().length) {
+    <ul class="wb-problems">@for (problem of problems(); track problem) { <li>{{ problem }}</li> }</ul>
+  }
+  @if (warnings().length) {
+    <details class="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+      <summary class="cursor-pointer">{{ warnings().length }} {{ warnings().length === 1 ? 'thing' : 'things' }} worth checking. These do not stop publishing.</summary>
+      <ul class="mt-1 list-disc pl-5">@for (warning of warnings(); track warning.message) { <li>{{ warning.message }}</li> }</ul>
+    </details>
+  }
+
+  <div class="wb-body">
+    @if (lineHandles().length) {
+      <div class="wb-handles" aria-hidden="true">
+        @for (handle of lineHandles(); track $index) {
+          <span class="wb-handle" [class.wb-handle-corner]="handle.corner" [style.left.px]="handle.x" [style.top.px]="handle.y"></span>
+        }
+      </div>
+    }
+    <div class="absolute bottom-3 left-3 z-10 flex gap-1">
+      <button type="button" class="bb-btn bb-btn-icon" (click)="zoomIn()" title="Zoom in">+</button>
+      <button type="button" class="bb-btn bb-btn-icon" (click)="zoomOut()" title="Zoom out">−</button>
+      <button type="button" class="bb-btn bb-btn-icon" (click)="fit()" title="Fit the workflow on screen"><bb-icon name="layout-grid" [size]="14"></bb-icon></button>
+    </div>
+    <f-flow fDraggable class="wb-flow" (fFullRendered)="fit()" (fMoveNodes)="moved($event)" (fSelectionChange)="selectionChanged($event)"
+            (fCreateConnection)="connect($event)" (fDeleteSelected)="deleteKey()"
+            (fReassignConnection)="reattached($event)" (fConnectionWaypointsChanged)="bent($event)">
+      <f-canvas fZoom>
+        <f-connection-for-create [fType]="lineType" fBehavior="fixed" [fRadius]="10" class="wb-new-line"></f-connection-for-create>
+        <ng-container ngProjectAs="[fConnections]">
+          @for (edge of graph().edges; track edge.id) {
+            <f-connection [fConnectionId]="edge.id" [fSourceId]="edge.source" [fTargetId]="edge.target" [fType]="lineType" [class.wb-line-back]="edge.kind === 'back'" [class.wb-line-reject]="edge.kind === 'reject'"
+                          fBehavior="fixed" [fReassignDisabled]="readOnly()" [fReassignableStart]="!readOnly()" [fRadius]="10" [class.wb-line-picked]="selectedLine()?.id === edge.id"
+                          [class.wb-line-on-path]="path().has(edge.fromStep) && path().has(edge.toStep)">
+              <f-connection-marker-arrow type="f-connection-marker-end-all-states"></f-connection-marker-arrow>
+              <f-connection-waypoints [waypoints]="edge.waypoints" [visibility]="false"></f-connection-waypoints>
+              <div fConnectionContent [position]="edge.kind === 'back' ? 0.22 : 0.5" class="wb-line-label">
+                {{ edge.action }}@if (edge.when) { <em>{{ edge.when }}</em> }
+              </div>
+            </f-connection>
+          }
+        </ng-container>
+        <ng-container ngProjectAs="[fNodes]">
+          @for (node of graph().nodes; track node.id) {
+            <div fNode fDragHandle [fNodeId]="node.id" [fNodePosition]="{ x: node.x, y: node.y }"
+                 class="wb-card" [class.wb-final]="node.kind === 'final'" [class.wb-rejected]="node.outcome === 'rejected'"
+                 [class.wb-corrections]="node.kind === 'corrections'" [class.wb-selected]="selected() === node.name"
+                 [class.wb-on-path]="path().has(node.name)" [class.wb-off-path]="path().size > 0 && !path().has(node.name)"
+                 [class.wb-has-problem]="node.problems.length > 0" [style.width.px]="cardWidth"
+                 role="button" tabindex="0" [attr.aria-label]="node.name" (click)="select(node)" (keydown.enter)="select(node)">
+              <div fConnector [fConnectorId]="node.id + '-in'" fConnectorType="target" [fConnectorConnectableSide]="top" class="wb-port wb-port-in"></div>
+              <div fConnector [fConnectorId]="node.id + '-left'" fConnectorType="target" [fConnectorConnectableSide]="left" class="wb-side wb-l1"></div>
+              <div fConnector [fConnectorId]="node.id + '-right'" fConnectorType="target" [fConnectorConnectableSide]="right" class="wb-side wb-r1"></div>
+              @if (node.kind !== 'final') {
+                <div fConnector [fConnectorId]="node.id + '-lout'" fConnectorType="source" [fConnectorConnectableSide]="left" class="wb-side wb-l2"></div>
+                <div fConnector [fConnectorId]="node.id + '-rout'" fConnectorType="source" [fConnectorConnectableSide]="right" class="wb-side wb-r2"></div>
+              }
+              <div class="wb-card-head">
+                <strong>{{ node.name }}</strong>
+                <span class="wb-kind">{{ node.kind === 'final' ? (node.outcome === 'rejected' ? 'Rejected' : node.outcome === 'approved' ? 'Done' : 'Say how it ends') : node.kind }}</span>
+              </div>
+              @for (who of node.who; track $index) { <div class="wb-who">{{ who }}</div> }
+              @if (node.due) { <div class="wb-meta">Due within {{ node.due }}@if (node.remind) { · reminder {{ node.remind }} before }</div> }
+              @if (node.timed) { <div class="wb-meta">⏱ {{ node.timed }}</div> }
+              @for (problem of node.problems; track problem) { <div class="wb-card-problem">{{ problem }}</div> }
+              @if (node.warnings.length) {
+                <span class="wb-card-warn" role="img" [attr.aria-label]="node.warnings.join(' ')" [title]="node.warnings.join('\n')">⚠</span>
+              }
+              @if (node.kind !== 'final') {
+                <div fConnector [fConnectorId]="node.id + '-out'" fConnectorType="source" [fConnectorConnectableSide]="bottom"
+                     class="wb-port wb-port-out" [title]="readOnly() ? '' : 'Drag to another step to add a button'"></div>
+              }
+              @if (!readOnly() && (node.kind === 'draft' || node.kind === 'review')) {
+                <button type="button" fDragBlocker class="wb-add" title="Add a step or a button" [attr.aria-expanded]="menuFor() === node.name" (click)="toggleMenu(node, $event)">+</button>
+                @if (menuFor() === node.name) {
+                  <div fDragBlocker role="menu" class="absolute -right-3 top-[calc(100%+14px)] z-10 flex min-w-52 flex-col rounded-lg border border-border bg-card p-1 shadow-lg">
+                    <button type="button" role="menuitem" class="rounded px-2.5 py-1.5 text-left hover:bg-muted" (click)="addAfter(node, $event)">Add a step after this one</button>
+                    <button type="button" role="menuitem" class="rounded px-2.5 py-1.5 text-left hover:bg-muted" (click)="addButtonTo(node, $event)">Add a button to this step</button>
+                  </div>
+                }
+              }
+            </div>
+          }
+        </ng-container>
+      </f-canvas>
+      <f-minimap [fMinSize]="1200"></f-minimap>
+    </f-flow>
+
+    @if (selected() || selectedLine()) {
+      <aside bbResizablePanel="workflow-builder" aria-label="Step settings"
+        class="absolute inset-y-0 right-0 z-30 flex h-full w-[min(24rem,calc(100vw-3rem))] shrink-0 flex-col border-l border-border bg-card shadow-xl lg:relative lg:z-auto lg:w-96 lg:shadow-none">
+        <div class="flex h-11 shrink-0 items-center gap-2 border-b border-border px-4">
+          <bb-icon name="check-check" [size]="15" class="text-brand"></bb-icon>
+          <h2 class="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
+            @if (selectedLine(); as line) { {{ line.action }} } @else { {{ selected() }} }
+          </h2>
+          @if (selectedNode(); as node) { <span class="wb-kind">{{ node.kind }}</span> }
+          <button type="button" class="bb-btn bb-btn-ghost bb-btn-icon" title="Close" (click)="closePanel()"><bb-icon name="x" [size]="14"></bb-icon></button>
+        </div>
+        <div class="flex-1 overflow-y-auto px-4 pb-5 pt-3 text-sm">
+          @if (selectedLine(); as line) {
+            <p class="mb-3 rounded-lg bg-muted px-3 py-2 leading-snug text-foreground">{{ says(line.fromStep, line.action, line.toStep) || 'A button on ' + line.fromStep + ' that sends the request to ' + line.toStep + '.' }}</p>
+            @if (lineMove(); as move) {
+              <fieldset [disabled]="readOnly()">
+                <ng-container *ngTemplateOutlet="moveEditor; context: { $implicit: move }"></ng-container>
+                <div class="mt-4 border-t border-border pt-3">
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" class="bb-btn" (click)="straighten()">Straighten the line</button>
+                    <button type="button" class="bb-btn bb-btn-danger" (click)="removeLine()">Delete this button</button>
+                  </div>
+                </div>
+              </fieldset>
+            }
+          } @else if (selectedStep(); as step) {
+            <p class="mb-3 rounded-lg bg-muted px-3 py-2 leading-snug text-foreground">{{ selectedSummary() }}</p>
+            <fieldset [disabled]="readOnly()">
+              <details class="wb-section" open>
+                <summary>Step</summary>
+                <div class="grid grid-cols-2 gap-2">
+                  <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Name</span>
+                    <input class="bb-input" [value]="step.step_name" (change)="rename(step.step_name, value($event))" />
+                  </label>
+                  <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Kind</span>
+                    <select class="bb-select" (change)="setStep('kind', value($event))">
+                      @for (kind of kinds; track kind) { <option [value]="kind" [selected]="kind === step.kind">{{ kind }}</option> }
+                    </select>
+                  </label>
+                </div>
+                @if (step.kind === 'Final') {
+                  <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Ends as</span>
+                    <select class="bb-select" (change)="setStep('outcome', value($event))">
+                      <option value="" [selected]="!step.outcome">Choose…</option>
+                      @for (outcome of outcomes; track outcome) { <option [value]="outcome" [selected]="outcome === step.outcome">{{ outcome }}</option> }
+                    </select>
+                  </label>
+                }
+                @if (step.kind === 'Review') {
+                  <div class="grid grid-cols-2 gap-2">
+                    <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Due within</span>
+                      <select class="bb-select" (change)="setStep('due', value($event))">
+                        <option value="" [selected]="!step.due">No limit</option>
+                        @for (time of dueTimes; track time) { <option [value]="time" [selected]="time === step.due">{{ time }}</option> }
+                        @if (step.due && !dueTimes.includes($any(step.due))) { <option [value]="step.due" selected>{{ step.due }}</option> }
+                      </select>
+                    </label>
+                    <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Remind before due</span>
+                      <select class="bb-select" (change)="setStep('remind_before', value($event))">
+                        <option value="" [selected]="!step.remind_before">No reminder</option>
+                        @for (time of remindTimes; track time) { <option [value]="time" [selected]="time === step.remind_before">{{ time }}</option> }
+                        @if (step.remind_before && !remindTimes.includes($any(step.remind_before))) { <option [value]="step.remind_before" selected>{{ step.remind_before }}</option> }
+                      </select>
+                    </label>
+                  </div>
+                  @if (step.due) {
+                    <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>If overdue, also ask</span>
+                      <select class="bb-select" (change)="setEscalation(value($event), '')">
+                        <option value="" [selected]="!step.escalate_to && !step.escalate_person">Nobody</option>
+                        @for (choice of whoChoices(); track choice.value) {
+                          <option [value]="choice.value" [selected]="choice.value === step.escalate_to">{{ choice.label }}</option>
+                        }
+                      </select>
+                    </label>
+                    @if (!step.escalate_to) {
+                      <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Or one person, such as a deputy</span>
+                        <input class="bb-input" type="text" inputmode="email" [value]="personShown(step.escalate_person)" [placeholder]="personHint(step.escalate_person)"
+                               (change)="setEscalation('', typedPerson(step.escalate_person, value($event)))" />
+                      </label>
+                    }
+                  }
+                  <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Help for approvers</span>
+                    <input class="bb-input" [value]="step.help ?? ''" (change)="setStep('help', value($event))" />
+                  </label>
+                }
+              </details>
+
+              @if (step.kind === 'Review') {
+                <details class="wb-section" open>
+                  <summary>Who decides <span class="rounded-full bg-muted px-1.5 text-[0.68rem] normal-case">{{ stepApprovers().length }}</span></summary>
+                  @for (entry of stepApprovers(); track entry.index) {
+                    <div class="wb-row">
+                      <select class="bb-select" (change)="setApprover(entry.index, 'who', value($event))" aria-label="Who">
+                        <option value="" [selected]="!entry.row.who">Choose…</option>
+                        @for (choice of whoChoices(); track choice.value) {
+                          <option [value]="choice.value" [selected]="choice.value === entry.row.who">{{ choice.label }}</option>
+                        }
+                        @if (entry.row.who && !hasChoice(entry.row.who)) { <option [value]="entry.row.who" selected>{{ entry.row.who }}</option> }
+                      </select>
+                      @if (!entry.row.who) {
+                        <input class="bb-input" type="text" inputmode="email" aria-label="Or one person" [value]="personShown(entry.row.person)"
+                               placeholder="or one person: their email"
+                               (change)="setApprover(entry.index, 'person', typedPerson(entry.row.person, value($event)))" />
+                      }
+                      <select class="bb-select wb-small" title="How many of them must approve: all means everyone, 51% more than half"
+                              (change)="setApprover(entry.index, 'how_many', value($event))" aria-label="How many must approve">
+                        @for (count of howMany; track count) { <option [value]="count" [selected]="count === (entry.row.how_many || '1')">{{ count }}</option> }
+                      </select>
+                      @if (ruleChoices('scopes').length) {
+                        <select class="bb-select wb-small" title="Only the people responsible for this request, such as its branch"
+                                (change)="setApprover(entry.index, 'scope', value($event))" aria-label="Only those responsible">
+                          <option value="" [selected]="!entry.row['scope']">Anyone</option>
+                          @for (rule of ruleChoices('scopes'); track rule.value) { <option [value]="rule.value" [selected]="rule.value === entry.row['scope']">{{ rule.label }}</option> }
+                        </select>
+                      }
+                      <button type="button" class="bb-btn bb-btn-ghost bb-btn-icon" title="Remove" (click)="removeApprover(entry.index)"><bb-icon name="x" [size]="14"></bb-icon></button>
+                    </div>
+                  }
+                  @if (stepApprovers().length > 1) {
+                    <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>When there are several</span>
+                      <select class="bb-select" (change)="setStep('combine', value($event))">
+                        <option value="All agree" [selected]="step.combine !== 'Any one group agree'">All of them must agree</option>
+                        <option value="Any one group agree" [selected]="step.combine === 'Any one group agree'">Any one of them is enough</option>
+                      </select>
+                    </label>
+                  }
+                  <button type="button" class="bb-btn bb-btn-ghost" (click)="addApprover()">+ Add who decides</button>
+                  @if (!ruleChoices('scopes').length) {
+                    <p class="mt-1 text-[0.7rem] text-muted-foreground">To limit a role to the request's branch or department, an installed app must provide that rule; it then shows here as "Only those responsible".</p>
+                  }
+                </details>
+              }
+
+              @if (step.kind !== 'Final') {
+                <details class="wb-section" open>
+                  <summary>Buttons <span class="rounded-full bg-muted px-1.5 text-[0.68rem] normal-case">{{ stepMoves().length }}</span></summary>
+                  @for (entry of stepMoves(); track entry.index) {
+                    <div class="wb-move" [class.wb-move-open]="openMove() === entry.index">
+                      <button type="button" class="wb-move-line flex w-full flex-col items-start gap-0.5 px-2.5 py-2 text-left" (click)="openMove.set(openMove() === entry.index ? null : entry.index)">
+                        <span><b>{{ entry.row.action || 'Unnamed' }}</b> → {{ entry.row.to_step || 'choose a step' }}</span>
+                        <small class="text-xs text-muted-foreground">{{ says(selected() ?? '', entry.row.action, entry.row.to_step) || moveSummary(entry.row) }}</small>
+                      </button>
+                      @if (openMove() === entry.index) {
+                        <ng-container *ngTemplateOutlet="moveEditor; context: { $implicit: entry }"></ng-container>
+                        <button type="button" class="bb-btn bb-btn-ghost" (click)="removeMove(entry.index)">Delete this button</button>
+                      }
+                    </div>
+                  }
+                  <button type="button" class="bb-btn bb-btn-ghost" (click)="addMove()">+ Add a button</button>
+                </details>
+              }
+              <div class="mt-4 border-t border-border pt-3">
+                <button type="button" class="bb-btn bb-btn-danger" (click)="removeStep()">Delete step</button>
+              </div>
+            </fieldset>
+          } @else if (selectedNode(); as node) {
+            <p class="mb-3 rounded-lg bg-muted px-3 py-2 leading-snug text-foreground">{{ selectedSummary() }}</p>
+          }
+        </div>
+      </aside>
+    }
+  </div>
+</section>
+
+<ng-template #moveEditor let-entry>
+  <div class="grid grid-cols-2 gap-2">
+    <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Button</span>
+      <input class="bb-input" [value]="entry.row.action" placeholder="The words on the button, such as Approve" (change)="setMove(entry.index, 'action', value($event))" />
+    </label>
+    <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Goes to</span>
+      <select class="bb-select" (change)="setMove(entry.index, 'to_step', value($event))">
+        <option value="" [selected]="!entry.row.to_step">Choose…</option>
+        @for (other of stepNames(); track other) { <option [value]="other" [selected]="other === entry.row.to_step">{{ other }}</option> }
+      </select>
+    </label>
+  </div>
+  <div class="wb-row wb-checks">
+    <label><input type="checkbox" [checked]="checked(entry.row.needs_reason)" (change)="setMove(entry.index, 'needs_reason', $any($event.target).checked ? 1 : 0)" /> Ask for a reason</label>
+    <label><input type="checkbox" [checked]="checked(entry.row.only_maker)" (change)="setMove(entry.index, 'only_maker', $any($event.target).checked ? 1 : 0)" /> Only the person who started it</label>
+  </div>
+  <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Show this button</span>
+    <div class="wb-row">
+      <select class="bb-select" (change)="setMove(entry.index, 'when_field', value($event))" aria-label="Field">
+        <option value="" [selected]="!entry.row.when_field">Always</option>
+        <optgroup label="Only when">
+        @for (field of fieldChoices(); track field.value) { <option [value]="field.value" [selected]="field.value === entry.row.when_field">{{ field.label }}</option> }
+        </optgroup>
+      </select>
+      @if (entry.row.when_field) {
+        <select class="bb-select wb-small" (change)="setMove(entry.index, 'when_operator', value($event))" aria-label="Operator">
+          @for (op of operators; track op) { <option [value]="op" [selected]="op === (entry.row.when_operator || '=')">{{ op }}</option> }
+        </select>
+        <input class="bb-input wb-small" [value]="entry.row.when_value ?? ''" (change)="setMove(entry.index, 'when_value', value($event))" aria-label="Value" />
+      }
+    </div>
+  </label>
+  @if (entry.row.when_field) {
+    @for (suffix of andSuffixes; track suffix; let i = $index) {
+      @if (i === 0 || $any(entry.row)['when_field' + andSuffixes[i - 1]]) {
+        <div class="wb-row mb-2">
+          <span class="text-xs text-muted-foreground">and</span>
+          <select class="bb-select" (change)="setMove(entry.index, 'when_field' + suffix, value($event))" aria-label="And field">
+            <option value="" [selected]="!$any(entry.row)['when_field' + suffix]">—</option>
+            @for (field of fieldChoices(); track field.value) { <option [value]="field.value" [selected]="field.value === $any(entry.row)['when_field' + suffix]">{{ field.label }}</option> }
+          </select>
+          @if ($any(entry.row)['when_field' + suffix]) {
+            <select class="bb-select wb-small" (change)="setMove(entry.index, 'when_operator' + suffix, value($event))" aria-label="Operator">
+              @for (op of operators; track op) { <option [value]="op" [selected]="op === ($any(entry.row)['when_operator' + suffix] || '=')">{{ op }}</option> }
+            </select>
+            <input class="bb-input wb-small" [value]="$any(entry.row)['when_value' + suffix] ?? ''" (change)="setMove(entry.index, 'when_value' + suffix, value($event))" aria-label="Value" />
+          }
+        </div>
+      }
+    }
+  } @else if (ruleChoices('conditions').length) {
+    <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Or only when an app rule says so</span>
+      <select class="bb-select" (change)="setMove(entry.index, 'when_rule', value($event))">
+        <option value="" [selected]="!entry.row['when_rule']">No rule</option>
+        @for (rule of ruleChoices('conditions'); track rule.value) { <option [value]="rule.value" [selected]="rule.value === entry.row['when_rule']">{{ rule.label }}</option> }
+      </select>
+    </label>
+  }
+  @if (ruleChoices('checks').length) {
+    <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>Before moving, check</span>
+      <select class="bb-select" (change)="setMove(entry.index, 'check_rule', value($event))">
+        <option value="" [selected]="!entry.row['check_rule']">Nothing</option>
+        @for (rule of ruleChoices('checks'); track rule.value) { <option [value]="rule.value" [selected]="rule.value === entry.row['check_rule']">{{ rule.label }}</option> }
+      </select>
+    </label>
+  }
+</ng-template>

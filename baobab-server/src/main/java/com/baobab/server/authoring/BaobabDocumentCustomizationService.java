@@ -200,6 +200,7 @@ public class BaobabDocumentCustomizationService {
             if (!taken.add(fieldname)) {
                 throw new BaobabValidationException("Field " + fieldname + " already exists on " + documentType + ".");
             }
+            requireNoTableInTableRows(documentType, field);
             files.put(fieldname + ".json", fileOf(documentType, FIELD, field, entry.path(PLACEMENT)));
         }
 
@@ -214,6 +215,30 @@ public class BaobabDocumentCustomizationService {
                     empty.putArray("fields");
                     return empty;
                 });
+    }
+
+    /** Table rows are stored one level deep, so a customization cannot put a table inside table rows. */
+    private void requireNoTableInTableRows(String documentType, ObjectNode field) {
+        if (!com.baobab.core.schema.BaobabExtractedSchemaMapper.isTableType(field.path("fieldtype").asString(""))) return;
+        String label = field.path("label").asString(field.path("fieldname").asString(""));
+        String raw = field.path("options").asString("");
+        String named = raw.trim();
+        // A table names its row type exactly; any other spelling would leave a field every save then fails on.
+        if (!named.isEmpty() && (resourceRegistry.find(named).isEmpty() || !named.equals(raw))) {
+            throw new BaobabValidationException("The table " + label + " names " + named + " for its rows, which is not a document type here.");
+        }
+        if (resourceRegistry.isTableRows(documentType)) {
+            throw new BaobabValidationException(documentType + " is used for the rows of a table, so the table " + label
+                    + " cannot be added to it. A table inside table rows is not supported yet.");
+        }
+        String rowType = field.path("options").asString("").trim();
+        boolean rowsHaveTable = rowType.equals(documentType) || resourceRegistry.find(rowType)
+                .map(rows -> rows.fields().stream().anyMatch(column -> column.fieldtype() == com.baobab.core.metadata.BFieldType.TABLE))
+                .orElse(false);
+        if (rowsHaveTable) {
+            throw new BaobabValidationException("The table " + label + " uses " + rowType
+                    + " for its rows, which has a table of its own. A table inside table rows is not supported yet.");
+        }
     }
 
     /** Refuses documents that cannot be customized by {@code appId}. */

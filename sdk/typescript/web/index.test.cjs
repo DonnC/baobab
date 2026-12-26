@@ -138,3 +138,81 @@ test('signs in on Baobab with PKCE and keeps no credential in the browser', asyn
     assert.equal(api.user, null);
   } finally { delete global.sessionStorage; delete global.history; delete global.location; }
 });
+
+test('a portal on Desk\'s address keeps Desk\'s session cookie across reloads, with the CSRF token on changes', async () => {
+  global.document = { querySelector: () => null, cookie: 'theme=dark; XSRF-TOKEN=abc%3D1' };
+  try {
+    const user = { id: '1', username: 'clerk', tenantId: 'tenant-test', roles: [] };
+    const seen = [];
+    global.fetch = async (url, options) => {
+      seen.push({ url, method: options.method ?? 'GET', credentials: options.credentials,
+        tenant: options.headers.get('X-Baobab-Tenant'), csrf: options.headers.get('X-XSRF-TOKEN'), auth: options.headers.get('Authorization') });
+      if (url === '/api/auth/me') return new Response(JSON.stringify(user));
+      if (url === '/api/auth/login') return new Response(JSON.stringify({ expiresAt: new Date(Date.now() + 60000).toISOString(), user }));
+      return new Response('{}');
+    };
+    // A reload: the browser still has the session, in whichever workspace it was opened.
+    const reloaded = new BaobabApi('default', '', { session: 'cookie' });
+    assert.deepEqual(await reloaded.resume(), user);
+    assert.equal(reloaded.tenant, 'tenant-test');
+    await reloaded.saveDocument('Task', 'T-1', { subject: 'x' });
+    await reloaded.logout();
+    assert.deepEqual(seen.map(({ url, method, credentials, tenant, csrf, auth }) => [url, method, credentials, tenant, csrf, auth]), [
+      ['/api/auth/me', 'GET', 'same-origin', null, null, null],
+      ['/api/document/Task/T-1', 'PUT', 'same-origin', 'tenant-test', 'abc=1', null],
+      ['/api/auth/logout', 'POST', 'same-origin', 'tenant-test', 'abc=1', null],
+    ]);
+    // No token comes back to the script: the cookie is the session.
+    const signedIn = new BaobabApi('tenant-test', '', { session: 'cookie' });
+    assert.deepEqual(await signedIn.login('clerk', 'secret'), user);
+    // Without a session, resume answers null; without the option it never asks.
+    global.fetch = async () => new Response(JSON.stringify({ detail: 'unauthorized' }), { status: 401 });
+    assert.equal(await new BaobabApi('default', '', { session: 'cookie' }).resume(), null);
+    assert.equal(await new BaobabApi('default', '').resume(), null);
+  } finally { delete global.document; }
+});
+
+test('workflow helpers call the workflow API as the signed-in user', async () => {
+  const seen = [];
+  global.fetch = async (url, options) => {
+    seen.push([url, options.method ?? 'GET', options.body ?? null, options.headers.get('Idempotency-Key')]);
+    return url.endsWith('/T-2') ? new Response(null, { status: 204 }) : new Response('{"state":"Review","moved":true}');
+  };
+  const api = new BaobabApi('default', '');
+  assert.equal(await api.workflowStatus('Loan', 'T-2'), null);
+  await api.workflowAct('Loan', 'L 1', 'Approve', { expectedStep: 's1', idempotencyKey: 'k1' });
+  await api.workflowPending({ overdue: true, limit: 5 });
+  await api.workflowPreview('Loan', { amount: 10 });
+  assert.deepEqual(seen, [
+    ['/api/workflow/Loan/T-2', 'GET', null, null],
+    ['/api/workflow/Loan/L%201/actions', 'POST', '{"action":"Approve","reason":null,"expected_step":"s1","to":null,"group":null}', 'k1'],
+    ['/api/workflow/pending?overdue=true&limit=5', 'GET', null, null],
+    ['/api/workflow/Loan/preview', 'POST', '{"amount":10}', null],
+  ]);
+});
+
+test('a sign-in that needs a code says so, and the code is sent back as a factor', async () => {
+  const api = new BaobabApi('default');
+  const user = { id: '1', username: 'ann', tenantId: 'default', roles: [], metadata: {} };
+  global.fetch = async (url, options) => {
+    const body = JSON.parse(options.body);
+    if (!body.factors) {
+      return new Response(JSON.stringify({ reason: 'NEXT_STEP', challenge: 'otp', details: { label: 'Code' } }), { status: 401 });
+    }
+    assert.deepEqual(body.factors, { otp: '123456' });
+    return new Response(JSON.stringify({ accessToken: 't', expiresAt: new Date(Date.now() + 60000).toISOString(), user }));
+  };
+  const refused = await api.login('ann', 'pw').catch(error => error);
+  assert.ok(refused instanceof BaobabApiError);
+  assert.deepEqual(refused.nextStep, { challenge: 'otp', details: { label: 'Code' } });
+  assert.deepEqual(await api.login('ann', 'pw', { [refused.nextStep.challenge]: '123456' }), user);
+});
+
+test('forgotten passwords: ask for a link, then reset with its token', async () => {
+  const api = new BaobabApi('default');
+  const calls = [];
+  global.fetch = async (url, options) => { calls.push([url, JSON.parse(options.body)]); return new Response(null, { status: url.endsWith('forgot') ? 202 : 204 }); };
+  await api.forgotPassword('ann@example.org');
+  await api.resetPassword('tok', 'New-password-1!');
+  assert.deepEqual(calls, [['/api/auth/password/forgot', { email: 'ann@example.org' }], ['/api/auth/password/reset', { token: 'tok', password: 'New-password-1!' }]]);
+});

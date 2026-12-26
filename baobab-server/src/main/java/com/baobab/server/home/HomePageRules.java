@@ -16,7 +16,10 @@ import java.util.regex.Pattern;
 final class HomePageRules {
     private static final int MAX_BLOCKS = 60;
     private static final int MAX_LENGTH = 200_000;
-    private static final List<String> PAGE_KEYS = List.of("name", "title", "blocks", "client_script");
+    /** The address of a web page the home shows in place of its blocks. */
+    static final String WEB_PAGE = "web_page";
+    private static final List<String> PAGE_KEYS = List.of("name", "title", "blocks", "client_script", WEB_PAGE);
+    private static final Pattern WEB_PAGE_ADDRESS = Pattern.compile("/[A-Za-z0-9/_-]{0,199}");
     private static final List<String> BLOCK_KEYS =
             List.of("id", "fieldname", "type", "label", "description", "width", "options", "settings", "hidden", "depends_on");
     /** Blocks that only show data or plain text. Any other type may hold HTML or scripts. */
@@ -54,6 +57,14 @@ final class HomePageRules {
         }
         Map<String, Object> cleaned = pick(page, PAGE_KEYS);
         cleaned.put("blocks", kept);
+        String webPage = text(cleaned.get(WEB_PAGE)).trim();
+        if (webPage.isEmpty()) {
+            cleaned.remove(WEB_PAGE);
+        } else if (!WEB_PAGE_ADDRESS.matcher(webPage).matches()) {
+            throw new BaobabValidationException("A home's web page is named by its address, such as /task/console: \"" + webPage + "\".");
+        } else {
+            cleaned.put(WEB_PAGE, webPage);
+        }
         if (cleaned.toString().length() > MAX_LENGTH) {
             throw new BaobabValidationException("This home page is too large.");
         }
@@ -68,6 +79,10 @@ final class HomePageRules {
         String script = text(page.get("client_script"));
         if (!script.isBlank() && known.stream().noneMatch(other -> script.equals(text(other.get("client_script"))))) {
             throw refused("a script");
+        }
+        String webPage = text(page.get(WEB_PAGE));
+        if (!webPage.isBlank() && known.stream().noneMatch(other -> webPage.equals(text(other.get(WEB_PAGE))))) {
+            throw refused("a web page");
         }
         List<Map<String, Object>> existing = known.stream().flatMap(other -> blocks(other).stream()).toList();
         for (Map<String, Object> block : blocks(page)) {

@@ -1,5 +1,7 @@
+import { randomId } from '../../utils/helpers/random-id';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { RecordShareComponent } from '../sharing/record-share.component';
 import { catchError, of } from 'rxjs';
 import { finalize } from 'rxjs';
 import { BbDatetime, BbIcon, BbOverlay } from '@baobab/ui-angular';
@@ -36,7 +38,7 @@ type FileViewMode = 'list' | 'grid';
 @Component({
   selector: 'app-file-browser',
   host: { class: 'flex min-h-0 flex-1' },
-  imports: [RouterLink, BbIcon, BbDatetime],
+  imports: [RouterLink, BbIcon, BbDatetime, RecordShareComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './file-browser.component.html'
 })
@@ -64,10 +66,10 @@ export class FileBrowserComponent {
   private readonly folderSourceRows = computed(() => {
     const merged = new Map<string, BaobabDocument>();
     for (const row of this.rows()) {
-      merged.set(String(row['name'] ?? crypto.randomUUID()), row);
+      merged.set(String(row['name'] ?? randomId()), row);
     }
     for (const row of this.folderMarkerRows()) {
-      merged.set(String(row['name'] ?? crypto.randomUUID()), row);
+      merged.set(String(row['name'] ?? randomId()), row);
     }
     return [...merged.values()];
   });

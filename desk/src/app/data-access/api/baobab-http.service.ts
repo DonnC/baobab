@@ -3,7 +3,7 @@ import { NOTIFICATION_OPTIONS_PATH, NotificationSetupOptions } from '../../featu
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
-import { totalCount } from './page-resource';
+import { countedUpTo, totalCount, totalMore } from './page-resource';
 import { HANDLES_RECORD_CONFLICT, silentHttpContext } from '../../core/interceptors/http-context-tokens';
 import {
   BAOBAB_FILE_UPLOAD_FORM_ATTACHMENT_DRAFT_ID,
@@ -15,6 +15,7 @@ import {
   BAOBAB_FILE_UPLOAD_FORM_STORAGE_PROVIDER
 } from '../../utils/constants/baobab-media.const';
 import {
+  DOCUMENT_TYPE_API_PREFIX,
   API_BASE_URL,
   FILE_UPLOAD_PATH,
   SYSTEM_APPS_PATH,
@@ -34,6 +35,8 @@ import {
 } from '../../utils/constants/api-endpoints.const';
 import {
   BaobabAppSummary,
+  BaobabDocumentSummary,
+  FieldTypes,
   BaobabClientScriptDefinition,
   BaobabDocument,
   BaobabDocumentRuntimeDescriptor,
@@ -74,6 +77,8 @@ export interface BaobabListResult {
   rows: BaobabDocument[];
   /** Matching records across every page, or null when the storage cannot count them. */
   total: number | null;
+  /** Set when more records match than the server counts: at least this many (1,000). */
+  atLeast?: number | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -104,6 +109,29 @@ export class BaobabHttpService {
     return this.http.get<BaobabSystemStatus>(this.toUrl(SYSTEM_STATUS_PATH), {
       context: silentHttpContext()
     });
+  }
+
+  /** Whether the user may send notifications, and outside Baobab. */
+  getNotificationAccess(): Observable<{ can_send: boolean; can_send_external: boolean }> {
+    return this.http.get<{ can_send: boolean; can_send_external: boolean }>(this.toUrl('/api/notifications/access'), { context: silentHttpContext() });
+  }
+
+  /** How each field of a document is shown, for lists: no need for the whole form design. */
+  getFieldTypes(documentType: string): Observable<FieldTypes> {
+    return this.http.get<FieldTypes>(this.toUrl(`${DOCUMENT_TYPE_API_PREFIX}/${encodeURIComponent(documentType)}/field-types`),
+      { context: silentHttpContext() });
+  }
+
+  /** Titles of records by id, for showing links: only records the user may read come back. */
+  getTitles(documentType: string, ids: string[]): Observable<Record<string, string>> {
+    return this.http.get<Record<string, string>>(this.toUrl(`${DOCUMENT_TYPE_API_PREFIX}/${encodeURIComponent(documentType)}/titles`),
+      { params: new HttpParams().set('ids', ids.join(',')), context: silentHttpContext() });
+  }
+
+  /** Every document type the user may see, without fields. */
+  getDocumentSummaries(module?: string): Observable<BaobabDocumentSummary[]> {
+    return this.http.get<BaobabDocumentSummary[]>(this.toUrl(DOCUMENT_TYPE_API_PREFIX),
+      module ? { params: new HttpParams().set('module', module) } : undefined);
   }
 
   getApps(limit?: number, offset?: number): Observable<BaobabAppSummary[]> {
@@ -245,7 +273,11 @@ export class BaobabHttpService {
   getListResult(documentType: string, request: BaobabListRequest): Observable<BaobabListResult> {
     const { url, params, context } = this.listRequest(documentType, request);
     return this.http.get<BaobabDocument[]>(url, { params, context, observe: 'response' })
-      .pipe(map(response => ({ rows: response.body ?? [], total: totalCount(response.headers) })));
+      .pipe(map(response => ({
+        rows: response.body ?? [],
+        total: totalCount(response.headers),
+        atLeast: totalMore(response.headers) ? countedUpTo(response.headers) : null
+      })));
   }
 
   /** The request behind {@link getListResult}, for pages that load through `pageResource`. */

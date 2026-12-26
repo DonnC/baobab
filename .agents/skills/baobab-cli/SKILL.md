@@ -17,7 +17,7 @@ Commands ask on a terminal for what is missing and stop without one, naming the 
 
 | Command | What it does |
 | --- | --- |
-| `baobab up [--watch] [--desk-dev] [--timeout SECONDS]` | Build what changed (no tests) and start Baobab. Desk is served by the server at `http://127.0.0.1:8080/desk-ui/login`. `--watch` rebuilds and restarts on code, metadata and Desk changes, ignoring files the server writes itself (form builder saves); Ctrl+C stops watching and leaves Baobab running. `--desk-dev` runs Desk on Angular's dev server at 4200 instead, for working on Desk (clone only) |
+| `baobab up [--watch] [--desk-dev] [--timeout SECONDS]` | Build what changed, plus the apps that depend on a changed app (no tests) and start Baobab. Desk is served by the server at `http://127.0.0.1:8080/desk-ui/login`. `--watch` rebuilds and restarts on code, metadata and Desk changes, ignoring files the server writes itself (form builder saves); Ctrl+C stops watching and leaves Baobab running. `--desk-dev` runs Desk on Angular's dev server at 4200 instead, for working on Desk (clone only) |
 | `baobab build [--all] [--layout DIR]` | Build what changed without starting anything; `--all` builds everything; `--layout` also lays out a runnable server (server, Desk, apps, their extra libraries, `config/baobab.properties`, `bin/baobab-server[.cmd]`, relative `runtime/launch.args`) as the runtime download and Docker image do, plus the project tools: `bin/baobab[.cmd]` and `cli/`, the Maven wrapper in `maven/`, and `packages/` (`web`, built `ui-angular`, `angular-cli.version`) |
 | `baobab down` | Stop the server and the Desk dev server; data is kept |
 | `baobab status` | Each process, whether it is ready, its address and the loaded apps |
@@ -60,10 +60,10 @@ New apps load with `baobab up`.
 
 | Command | What it does |
 | --- | --- |
-| `baobab backup [-o FILE] [--no-files]` | The database, uploaded files (`.baobab/files`) and site keys (`.baobab/keys`) in one owner-only zip under `.baobab/backups`. H2 needs Baobab stopped; PostgreSQL uses `pg_dump` |
-| `baobab restore FILE [--yes]` | With Baobab stopped, replaces the database, files and keys. Everything that can fail is prepared first and the database switches last, so a failed restore changes nothing. Refuses a backup whose Secret values this site could not read |
+| `baobab backup [-o FILE] [--no-files] [--encrypt]` | The database, uploaded files (`.baobab/files`) and site keys (`.baobab/keys`) in one owner-only zip under `.baobab/backups`. H2 needs Baobab stopped; PostgreSQL uses `pg_dump`. `--encrypt` asks for a passphrase; with `BAOBAB_BACKUP_PASSPHRASE` set every backup (automatic ones too) is encrypted, as `.zip.enc` |
+| `baobab restore FILE [--yes]` | With Baobab stopped, replaces the database, files and keys. An encrypted backup asks for its passphrase (or reads `BAOBAB_BACKUP_PASSPHRASE`). Everything that can fail is prepared first and the database switches last, so a failed restore changes nothing. Refuses a backup whose Secret values this site could not read |
 
-There are no key commands: the server creates and keeps the site keys, and `BAOBAB_SECRET_KEY` replaces the current key when set.
+There are no key commands: the server creates and keeps the site keys, and `BAOBAB_SECRET_KEY` replaces the current key when set. Rotating and retiring keys is done in Desk (**Users → Site key**) or REST (`/api/system/secret-keys`).
 
 ## Talking to a running Baobab
 

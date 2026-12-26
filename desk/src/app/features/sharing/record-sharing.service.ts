@@ -55,7 +55,7 @@ export class RecordSharingService {
   }
 
   shares(documentType: string, name: string): Observable<RecordShare[]> {
-    return this.http.get<RecordShare[]>(this.record(documentType, name));
+    return this.http.get<RecordShare[]>(this.record(documentType, name), { context: silentHttpContext() });
   }
 
   recipients(documentType: string, name: string, query: string): Observable<ShareRecipient[]> {

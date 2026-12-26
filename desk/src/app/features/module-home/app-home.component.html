@@ -1,6 +1,16 @@
 @if (draft(); as page) {
 <vf-page-builder [page]="page" [dataSource]="dataSource" [metadata]="metadata()" [linkDataSource]="choices.dataSource"
   [allowCode]="home.value()!.can_design" (pageChange)="draft.set($event)">
+  @if (home.value()!.can_design && appPagesLoaded()) {
+  <select class="bb-select w-auto" aria-label="Home shows" title="Show these blocks, or one of the app's web pages in their place"
+    (change)="draftWebPage.set($any($event.target).value)">
+    <option value="" [selected]="!draftWebPage()">Shows: blocks</option>
+    @for (option of appPages(); track option.route_path) {
+    <option [value]="option.route_path" [selected]="option.route_path === draftWebPage()">Shows: {{ option.title }}</option>
+    }
+    @if (draftWebPage() && !hasAppPage(draftWebPage())) { <option [value]="draftWebPage()" selected>Shows: {{ draftWebPage() }}</option> }
+  </select>
+  }
   @if (home.value()!.can_design) {
   <select class="bb-select w-auto" aria-label="Save for" [value]="audience()" (change)="audience.set($any($event.target).value)">
     <option value="USER">For me</option>
@@ -22,7 +32,16 @@
     <button type="button" class="text-muted-foreground underline" (click)="keepMine()">Keep this one</button>
   </div>
   }
-  @if (shown.page?.blocks?.length) {
+  @if (webPage()) {
+    @if (webPageRuntime.value(); as runtime) {
+    <app-web-page-host [page]="runtime" [ownTitle]="false" />
+    } @else if (webPageRuntime.error()) {
+    <div class="rounded-lg border border-dashed border-border bg-card px-6 py-10 text-center text-sm text-muted-foreground" role="status">
+      This home shows the web page {{ webPage() }}, which cannot be opened. It may be turned off, removed, or not open to you.
+      @if (shown.can_design || shown.level === 'USER') { Choose Customize to show blocks instead. }
+    </div>
+    }
+  } @else if (shown.page?.blocks?.length) {
   <vf-page [page]="shown.page!" [showTitle]="false" [dataSource]="dataSource" [metadata]="metadata()" [href]="href" (open)="follow($event)" />
   }
 }

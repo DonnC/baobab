@@ -40,6 +40,32 @@
       }
     },
     {
+      "key": "template-password-reset",
+      "document": "NotificationTemplate",
+      "values": {
+        "template_name": "Password reset",
+        "event": "baobab.user.password_reset",
+        "engine": "simple",
+        "enabled": true,
+        "subject": "Reset your password",
+        "body": "<p>Someone asked to reset the password for {{ data.email }}.</p><p><a href=\"{{ data.link }}\">Choose a new password</a>. The link works once, for {{ data.minutes }} minutes.</p><p>If this was not you, ignore this email; your password stays the same.</p>",
+        "text_body": "Someone asked to reset the password for {{ data.email }}. Choose a new password here: {{ data.link }} The link works once, for {{ data.minutes }} minutes. If this was not you, ignore this email; your password stays the same."
+      }
+    },
+    {
+      "key": "template-site-key",
+      "document": "NotificationTemplate",
+      "values": {
+        "template_name": "Site key",
+        "event": "baobab.site_key",
+        "engine": "simple",
+        "enabled": true,
+        "subject": "Site key: {{ data.step }}",
+        "body": "<p>{{ data.message }}</p>",
+        "text_body": "{{ data.message }}"
+      }
+    },
+    {
       "key": "rule-welcome",
       "document": "NotificationRule",
       "values": {

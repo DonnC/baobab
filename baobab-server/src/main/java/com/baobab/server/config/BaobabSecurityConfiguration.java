@@ -70,7 +70,8 @@ import java.util.stream.Stream;
 public class BaobabSecurityConfiguration {
 
     private static final Set<String> SIGN_IN_PATHS = Set.of("/api/auth/login", "/api/auth/register",
-            "/api/auth/verification/start", "/api/auth/verification/complete");
+            "/api/auth/verification/start", "/api/auth/verification/complete",
+            "/api/auth/password/forgot", "/api/auth/password/reset");
     private static final RequestMatcher SIGN_IN_REQUESTS =
             request -> SIGN_IN_PATHS.contains(BaobabRequestContextFilter.path(request));
     private static final RequestMatcher H2_CONSOLE = PathPatternRequestMatcher.pathPattern("/h2-console/**");
@@ -91,6 +92,7 @@ public class BaobabSecurityConfiguration {
             HttpSecurity http,
             BaobabSecurityService security,
             ObjectProvider<BaobabTokenAuthenticator> tokenAuthenticators,
+            ObjectProvider<com.baobab.server.auth.LoginRateLimiter> limits,
             BaobabRequestContextFilter requestContext,
             LoginRateLimiter loginRateLimiter,
             PortalRegistry portals,
@@ -119,7 +121,7 @@ public class BaobabSecurityConfiguration {
                 .logout(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)
                 .addFilterBefore(new LoginRateLimitFilter(loginRateLimiter, SIGN_IN_REQUESTS), SecurityContextHolderFilter.class)
-                .addFilterBefore(apiCredentialsFilter(security, tokenAuthenticators, mapper), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(apiCredentialsFilter(security, tokenAuthenticators, mapper, limits.getIfAvailable()), UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(requestContext, AuthorizationFilter.class);
         return http.build();
     }
@@ -131,9 +133,36 @@ public class BaobabSecurityConfiguration {
     @Bean
     BaobabRequestContextFilter baobabRequestContextFilter(BaobabSecurityService security, ObjectMapper mapper,
             BaobabSessionProperties sessions, PortalRegistry portals,
-            @Value("${baobab.security.development-actor-auth-enabled:false}") boolean developmentActorEnabled) {
+            @Value("${baobab.security.development-actor-auth-enabled:false}") boolean developmentActorEnabled,
+            org.springframework.core.env.Environment environment) {
+        requireLoopbackForDevelopmentSwitches(environment, developmentActorEnabled);
         return new BaobabRequestContextFilter(security, mapper, sessions.maxLifetime(), developmentActorEnabled,
                 SIGN_IN_REQUESTS, portals, new OrRequestMatcher(HEALTH, H2_CONSOLE, SSO_PAGES));
+    }
+
+    /**
+     * The development sign-in headers let any caller act as anyone, and the H2 console runs any SQL. Both are refused
+     * unless the server listens on this machine only (or under the test profile, which has no listener), so a single
+     * stray setting on a real server cannot open them to the network.
+     */
+    static void requireLoopbackForDevelopmentSwitches(org.springframework.core.env.Environment environment, boolean actorHeaders) {
+        // The framework strategy trusts X-Forwarded-For from anyone, so a caller would choose the address that
+        // sign-in limits count. Native reads it only from server.tomcat.remoteip.internal-proxies.
+        if ("framework".equalsIgnoreCase(environment.getProperty("server.forward-headers-strategy", "").trim())) {
+            throw new IllegalStateException("server.forward-headers-strategy=framework trusts forwarded headers from any caller. "
+                    + "Use native and list your proxy in server.tomcat.remoteip.internal-proxies.");
+        }
+        boolean console = environment.getProperty("spring.h2.console.enabled", Boolean.class, false);
+        if (!actorHeaders && !console) return;
+        if (java.util.Arrays.asList(environment.getActiveProfiles()).contains("test")) return;
+        String address = environment.getProperty("server.address", "").trim();
+        boolean loopback = address.equals("127.0.0.1") || address.equals("::1") || address.equals("localhost")
+                || address.startsWith("127.");
+        if (!loopback) {
+            throw new IllegalStateException((actorHeaders ? "baobab.security.development-actor-auth-enabled" : "spring.h2.console.enabled")
+                    + " is on, but the server listens on " + (address.isEmpty() ? "every address" : address)
+                    + ". These development switches are only allowed with server.address=127.0.0.1. Turn them off for a real server.");
+        }
     }
 
     /** Pages on other sites may call the API with a token of their own, never with this site's cookie. */
@@ -149,8 +178,8 @@ public class BaobabSecurityConfiguration {
     }
 
     private static AuthenticationFilter apiCredentialsFilter(BaobabSecurityService security,
-            ObjectProvider<BaobabTokenAuthenticator> tokenAuthenticators, ObjectMapper mapper) {
-        ApiCredentials credentials = new ApiCredentials(security, () -> tokenAuthenticators.orderedStream().toList());
+            ObjectProvider<BaobabTokenAuthenticator> tokenAuthenticators, ObjectMapper mapper, LoginRateLimiter limits) {
+        ApiCredentials credentials = new ApiCredentials(security, () -> tokenAuthenticators.orderedStream().toList(), limits);
         AuthenticationFilter filter = new AuthenticationFilter(credentials, credentials);
         // A token sign-in returned names a session, which Spring Session has found by now.
         filter.setRequestMatcher(request -> BaobabSessionIdResolver.hasCredentials(request)

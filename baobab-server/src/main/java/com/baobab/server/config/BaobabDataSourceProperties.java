@@ -21,6 +21,7 @@ public class BaobabDataSourceProperties {
     private String password;
     private String driverClassName;
     private int maximumPoolSize = 10;
-    private int minimumIdle = 2;
+    /** Connections kept open while idle; 0 lets an idle server close them all (pay-per-connection databases). */
+    private int minimumIdle = 0;
     private long connectionTimeoutMs = 30000;
 }

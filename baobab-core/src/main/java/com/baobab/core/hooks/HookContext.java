@@ -185,12 +185,24 @@ public final class HookContext {
         return !Objects.equals(oldValue, newValue);
     }
 
+    /** The saved record's field as {@code targetType}, converted like {@link BaobabDocument#fieldValue(String, Class)}. */
     public <T> @Nullable T value(String fieldName, Class<T> targetType) {
-        return castValue(readFieldValue(document, fieldName), targetType);
+        return convert(readFieldValue(document, fieldName), fieldName, targetType);
     }
 
+    /** The field's value before this save, as {@code targetType}; null for a new record. */
     public <T> @Nullable T oldValue(String fieldName, Class<T> targetType) {
-        return castValue(readFieldValue(oldDocument, fieldName), targetType);
+        return convert(readFieldValue(oldDocument, fieldName), fieldName, targetType);
+    }
+
+    private static <T> @Nullable T convert(@Nullable Object value, String fieldName, Class<T> targetType) {
+        if (value == null || targetType == null) return null;
+        try {
+            return com.baobab.core.utils.BaobabJsonUtils.convert(value, targetType);
+        } catch (IllegalArgumentException wrong) {
+            throw new com.baobab.core.exception.BaobabValidationException(
+                    "The field " + fieldName + " cannot be read as a " + targetType.getSimpleName() + ".");
+        }
     }
 
     private @Nullable Object readFieldValue(@Nullable BaobabDocument source, String fieldName) {
@@ -229,16 +241,6 @@ public final class HookContext {
             }
         }
         return builder.toString();
-    }
-
-    private <T> @Nullable T castValue(@Nullable Object value, Class<T> targetType) {
-        if (value == null || targetType == null) {
-            return null;
-        }
-        if (!targetType.isInstance(value)) {
-            return null;
-        }
-        return targetType.cast(value);
     }
 
     @Override

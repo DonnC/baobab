@@ -7,7 +7,9 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.module.BaobabAppRegistry;
+import com.baobab.core.security.BaobabReadableRecords;
 import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.core.service.DocumentService;
 import com.baobab.server.authoring.BaobabClientScriptDefinition;
 import com.baobab.server.authoring.BaobabClientScriptService;
@@ -32,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.baobab.core.cache.BaobabCaches;
 
 import java.util.Comparator;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -40,6 +43,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/core/document")
 public class BaobabMetadataController {
+    private static final int MAX_TITLES = 100;
+
 
     private final BResourceRegistry resourceRegistry;
     private final BaobabAppRegistry appRegistry;
@@ -52,6 +57,27 @@ public class BaobabMetadataController {
     private final BaobabCaches caches;
     private final BaobabFieldPolicies fieldPolicies;
     private final AuthorizedDocumentWriter writer;
+    private final BaobabReadableRecords readableRecords;
+    private final BaobabListFilters listFilters;
+    private com.baobab.server.workflow.WorkflowForm workflowForm;
+
+    /** The workflow owns its Approval section: the builder shows it locked, and a save leaves it out. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setWorkflowForm(com.baobab.server.workflow.WorkflowForm workflowForm) {
+        this.workflowForm = workflowForm;
+    }
+
+    private BaobabDocumentAuthoringRequest withoutWorkflowParts(String documentType, BaobabDocumentAuthoringRequest request) {
+        if (workflowForm == null || request == null) return request;
+        return new BaobabDocumentAuthoringRequest(workflowForm.strip(documentType, request.vantSchema()),
+                workflowForm.strip(documentType, request.extractedSchema()), request.clientScript());
+    }
+
+    private BaobabDocumentAuthoringRecord withWorkflowParts(BaobabDocumentAuthoringRecord record) {
+        if (workflowForm == null || record == null) return record;
+        return new BaobabDocumentAuthoringRecord(record.documentType(), workflowForm.present(record.documentType(), record.vantSchema()),
+                record.extractedSchema(), record.clientScript());
+    }
 
     public BaobabMetadataController(
             BResourceRegistry resourceRegistry,
@@ -64,7 +90,9 @@ public class BaobabMetadataController {
             BaobabRuntimeModeGuard runtimeModeGuard,
             BaobabCaches caches,
             BaobabFieldPolicies fieldPolicies,
-            AuthorizedDocumentWriter writer) {
+            AuthorizedDocumentWriter writer,
+            BaobabReadableRecords readableRecords,
+            BaobabListFilters listFilters) {
         this.resourceRegistry = resourceRegistry;
         this.appRegistry = appRegistry;
         this.securityService = securityService;
@@ -76,6 +104,16 @@ public class BaobabMetadataController {
         this.caches = caches;
         this.fieldPolicies = fieldPolicies;
         this.writer = writer;
+        this.readableRecords = readableRecords;
+        this.listFilters = listFilters;
+    }
+
+    /** Every document type the caller may see, or one app's, as a summary without fields: for menus, home pages and pickers. */
+    @GetMapping
+    public List<BaobabDocumentSummary> summaries(@RequestParam(required = false) String module) {
+        List<BaobabDocumentSummary> all = BaobabDocumentSummary.of(resourceRegistry.listAll(), Set.copyOf(securityService.visibleDocuments()),
+                type -> workflowForm != null && workflowForm.governs(type));
+        return module == null || module.isBlank() ? all : all.stream().filter(summary -> summary.module().equals(module.trim())).toList();
     }
 
     @GetMapping("/{documentType}/schema")
@@ -93,6 +131,26 @@ public class BaobabMetadataController {
                     return ResponseEntity.ok(schema);
                 })
                 .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException("Document type", documentType));
+    }
+
+    /**
+     * The titles of up to {@value #MAX_TITLES} records by id, for showing links. Only records within the caller's reach
+     * are named, with field rules applied; others, and values that are not ids, are left out.
+     */
+    @GetMapping("/{documentType}/titles")
+    public Map<String, String> titles(@PathVariable String documentType, @RequestParam List<String> ids) {
+        if (ids.size() > MAX_TITLES) {
+            throw new com.baobab.core.exception.BaobabValidationException("Ask for at most " + MAX_TITLES + " titles at a time.");
+        }
+        BResourceDefinition definition = resourceRegistry.find(documentType)
+                .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException("Document type", documentType));
+        List<java.util.UUID> found = ids.stream().map(BaobabUuidUtils::parseUuid).flatMap(java.util.Optional::stream).distinct().toList();
+        Map<String, String> titles = new LinkedHashMap<>();
+        if (!found.isEmpty()) {
+            readableRecords.of(documentType).load(found)
+                    .forEach((id, payload) -> titles.put(id.toString(), RecordTitle.of(definition, payload)));
+        }
+        return titles;
     }
 
     @GetMapping("/{documentType}/options")
@@ -145,15 +203,21 @@ public class BaobabMetadataController {
             throw new com.baobab.core.exception.BaobabNotFoundException("Document type", normalizedType);
         }
 
-        List<BaobabOptionItemResponse> items = documentService.getList(normalizedType, writer.conditions(normalizedType), pageSize, 0).stream()
-                .map(document -> fieldPolicies.beforeResponse(normalizedType,
-                        new java.util.LinkedHashMap<>(documentService.toDocumentMap(normalizedType, document))))
+        boolean users = BaobabConstants.Resources.USER.equals(definition.resourceName());
+        // The database searches before the page limit, so a match past the first page is still offered.
+        List<com.baobab.core.persistence.FilterCriterion> criteria = new java.util.ArrayList<>();
+        if (query != null && !query.isBlank()) criteria.add(listFilters.searchPicker(normalizedType, query));
+        criteria.addAll(writer.conditions(normalizedType, criteria));
+        List<BaobabOptionItemResponse> items = documentService.getList(normalizedType, criteria, pageSize, 0).stream()
+                .map(document -> new java.util.LinkedHashMap<>(documentService.toDocumentMap(normalizedType, document)))
+                // A picker offers people who can still act; a disabled user stays readable where already named.
+                .filter(payload -> !users || !(Boolean.FALSE.equals(payload.get("enabled")) || "Disabled".equals(payload.get("status"))))
+                .map(payload -> fieldPolicies.beforeResponse(normalizedType, payload))
                 .map(payload -> new BaobabOptionItemResponse(
                         valueAsString(payload, "name"),
                         RecordTitle.of(definition, payload),
                         resolveDocumentDescription(payload)))
                 .filter(item -> item.id() != null && !item.id().isBlank())
-                .filter(item -> matchesQuery(query, item.id(), item.title(), item.description()))
                 .toList();
         return ResponseEntity.ok(new BaobabOptionsResponse(items));
     }
@@ -167,6 +231,7 @@ public class BaobabMetadataController {
             @RequestBody BaobabDocumentAuthoringRequest request) {
         runtimeModeGuard.requireAuthoringMutationAllowed();
         requireAuthoringEditable(documentType);
+        request = withoutWorkflowParts(documentType, request);
         if (check) {
             return ResponseEntity.ok(authoringService.check(documentType, request));
         }
@@ -181,24 +246,48 @@ public class BaobabMetadataController {
         caches.shared(BaobabConstants.CacheRegions.METADATA_AUTHORING).evict(documentType);
         caches.workspace(BaobabConstants.CacheRegions.METADATA_FORM_RUNTIME).clear();
 
-        return ResponseEntity.ok(record);
+        return ResponseEntity.ok(withWorkflowParts(record));
+    }
+
+    /**
+     * How each field of a form is shown (Check, Attach, Text Editor...), where the stored type alone does not say,
+     * and the target of links whose document is chosen per record. For lists, which do not need the whole design.
+     */
+    @GetMapping("/{documentType}/field-types")
+    @PreAuthorize("hasPermission(#documentType, 'SCHEMA')")
+    public Map<String, Map<String, String>> fieldTypes(@PathVariable String documentType) {
+        var design = authoring(documentType).extractedSchema();
+        Map<String, Map<String, String>> types = new LinkedHashMap<>();
+        if (design == null || design.fields() == null) {
+            return types;
+        }
+        design.fields().forEach(field -> {
+            Map<String, String> shown = new LinkedHashMap<>();
+            shown.put("fieldtype", field.fieldtype());
+            if (field.options() != null && "link".equalsIgnoreCase(field.fieldtype())) {
+                shown.put("options", field.options());
+            }
+            types.put(field.fieldname(), shown);
+        });
+        return types;
+    }
+
+    private BaobabDocumentAuthoringRecord authoring(String documentType) {
+        Cache cache = caches.shared(BaobabConstants.CacheRegions.METADATA_AUTHORING);
+        BaobabDocumentAuthoringRecord cached = cache.get(documentType, BaobabDocumentAuthoringRecord.class);
+        if (cached != null) {
+            return cached;
+        }
+        BaobabDocumentAuthoringRecord record = authoringService.find(documentType)
+                .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException("Document type", documentType));
+        cache.put(documentType, record);
+        return record;
     }
 
     @GetMapping("/{documentType}/authoring")
     @PreAuthorize("hasPermission(#documentType, 'DESIGN')")
     public ResponseEntity<BaobabDocumentAuthoringRecord> getAuthoring(@PathVariable String documentType) {
-        Cache cache = caches.shared(BaobabConstants.CacheRegions.METADATA_AUTHORING);
-        BaobabDocumentAuthoringRecord cached = cache.get(documentType, BaobabDocumentAuthoringRecord.class);
-        if (cached != null) {
-            return ResponseEntity.ok(cached);
-        }
-
-        return authoringService.find(documentType)
-                .map(record -> {
-                    cache.put(documentType, record);
-                    return ResponseEntity.ok(record);
-                })
-                .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException("Document type", documentType));
+        return ResponseEntity.ok(withWorkflowParts(authoring(documentType)));
     }
 
     @DeleteMapping("/{documentType}/authoring")

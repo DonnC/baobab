@@ -93,6 +93,23 @@ public abstract class BaobabDocument implements Document {
         return getData().get(fieldname);
     }
 
+    /**
+     * A field's value by fieldname, as {@code type}: found like {@link #fieldValue(String)} (the Java property, then the
+     * data map) and converted the way request JSON is, so {@code fieldValue("balance", BigDecimal.class)} works whether
+     * the field is a real column or extra data. Null when the field is empty.
+     *
+     * @throws com.baobab.core.exception.BaobabValidationException when the value cannot become {@code type}
+     */
+    public <T> T fieldValue(String fieldname, Class<T> type) {
+        Object value = fieldValue(fieldname);
+        try {
+            return com.baobab.core.utils.BaobabJsonUtils.convert(value, type);
+        } catch (IllegalArgumentException wrong) {
+            throw new com.baobab.core.exception.BaobabValidationException(
+                    "The field " + fieldname + " cannot be read as a " + type.getSimpleName() + ".");
+        }
+    }
+
     @SuppressWarnings("unchecked")
     protected <T> T readDataValue(String fieldname, Class<T> valueType) {
         Object value = additionalData.get(fieldname);

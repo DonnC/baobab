@@ -50,6 +50,14 @@ public final class LocalBaobabCredentials implements BaobabCredentialManager {
         database.jdbc.execute("ALTER TABLE baobab_auth_credentials ADD COLUMN IF NOT EXISTS must_change BOOLEAN DEFAULT FALSE NOT NULL");
     }
 
+    /** Whether this account has a Baobab password, without checking it. */
+    public boolean hasPassword(String tenant, String username) {
+        if (tenant == null || username == null) return false;
+        Integer count = database.jdbc.queryForObject("SELECT COUNT(*) FROM baobab_auth_credentials WHERE tenant_id = ? AND user_name = ?",
+                Integer.class, tenant, username.strip().toLowerCase(Locale.ROOT));
+        return count != null && count > 0;
+    }
+
     public BaobabAuthenticatedUser authenticate(String tenant, String username, String password) {
         if (tenant == null || tenant.isBlank() || tenant.length() > 100 || username == null || username.length() > 254
                 || password == null || password.isEmpty() || password.getBytes(StandardCharsets.UTF_8).length > 72)

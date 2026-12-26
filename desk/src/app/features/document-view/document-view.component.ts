@@ -6,7 +6,6 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { BehaviorSubject, catchError, combineLatest, firstValueFrom, forkJoin, map, of, switchMap } from 'rxjs';
 import { DocumentDefinition, VfFormContext, VfRendererButtonEvent, VfRendererChangeEvent, copyRecord, copyableValues } from 'vant-flow';
 import { BbBrokenPart, BbDatetime, BbEmptyState, BbIcon, BbMenu, BbOverlay, BbStatusBadge, MenuChoice } from '@baobab/ui-angular';
-
 import { BaobabDocumentAction, BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import {
   RECORD_CONFLICT_MESSAGE,
@@ -16,19 +15,7 @@ import {
 import { LoadFailure, loadFailure } from '../../core/errors/load-failure';
 import { renameNamingFields } from '../../utils/helpers/naming-rule.helper';
 import { NamingRuleComponent } from '../../shared/ui/naming-rule/naming-rule.component';
-function createAttachmentDraftId(): string {
-  const runtimeCrypto = globalThis.crypto as Crypto | undefined;
-  if (typeof runtimeCrypto?.randomUUID === 'function') {
-    return runtimeCrypto.randomUUID();
-  }
-
-  const timestamp = Date.now().toString(16);
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, token => {
-    const random = Math.floor(Math.random() * 16);
-    const value = token === 'x' ? random : (random & 0x3) | 0x8;
-    return value.toString(16);
-  }).replace(/^.{8}/, timestamp.padStart(8, '0').slice(-8));
-}
+import { randomId } from '../../utils/helpers/random-id';
 
 import {
   BaobabDocumentAuthoringRequest,
@@ -50,6 +37,8 @@ import { mergeRuntimeMetadataWithDocumentChoices } from '../../utils/helpers/doc
 import { BAOBAB_ATTACHMENT_DRAFT_ID_FIELD } from '../../utils/constants/baobab-media.const';
 import { DOCSTATUS_CANCELLED, DOCSTATUS_SUBMITTED } from '../../utils/constants/docstatus.const';
 import { registerUserApiFormButtons } from '../users/user-api-form-buttons';
+import { actOnWorkflow, registerWorkflowButtons, shareWorkflowStatus } from '../workflow/workflow-form';
+import { WorkflowAction, WorkflowService, WorkflowStatus } from '../workflow/workflow.service';
 import { promptNotify } from '../notifications/notification-form-options';
 import { AssistantRecordPanelComponent } from '../assistant/assistant-record-panel.component';
 import { AI_SETTINGS_DOCUMENT_TYPE, AssistantService } from '../assistant/assistant.service';
@@ -64,6 +53,7 @@ import { ClientScriptStudioComponent } from './client-script-studio.component';
 import { DocumentDraftStateService } from './document-draft-state.service';
 import { DocumentViewFacade } from './document-view.facade';
 import { SchemaNoticeComponent } from './schema-notice.component';
+import { RecordTitlePipe } from '../../shared/pipes/record-title.pipe';
 import { VantWrapperComponent } from './vant-wrapper/vant-wrapper.component';
 import { ShellStateService } from '../shell/shell-state.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
@@ -80,11 +70,12 @@ import { buildDocumentRecordFingerprint, normalizeDocumentRecordForForm } from '
 import { CLIENT_SCRIPT_DOCUMENT_TYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../utils/constants/document-fields.const';
 import { BaobabSecretsService } from './baobab-secrets.service';
 import { BRANDING_DOCUMENT_TYPE, BrandingService } from '../../core/branding/branding.service';
+import { WorkflowApprovalPanelComponent } from '../workflow/workflow-approval-panel.component';
 
 @Component({
   selector: 'app-document-view',
   host: { class: 'flex min-h-0 flex-1 overflow-hidden' },
-  imports: [
+  imports: [WorkflowApprovalPanelComponent, RecordTitlePipe,
     BbBrokenPart,
     BbMenu,
     FormField,
@@ -194,6 +185,11 @@ export class DocumentViewComponent {
   private readonly nativeForm = signal<VfFormContext | null>(null, {equal: () => false});
   protected formReady(frm: VfFormContext): void { this.nativeForm.set(frm); }
   private readonly assistant = inject(AssistantService);
+  private readonly workflows = inject(WorkflowService);
+  private workflowButtons = new Set<string>();
+  protected readonly workflowStatus = signal<WorkflowStatus | null>(null);
+  /** Opens on its own when the record waits for this person; stays as they leave it after that. */
+  protected readonly approvalOpen = linkedSignal<WorkflowStatus | null, boolean>({ source: this.workflowStatus, computation: (status, previous) => previous?.value || status?.my_part === 'approver' });
   /** The record chat panel beside the form, opened from the Assistant button next to Activity. */
   protected readonly assistantOpen = signal(false);
   /** `?assistant=<conversation>` opens the record chat on that conversation, as links from the Assistant page do. */
@@ -213,7 +209,26 @@ export class DocumentViewComponent {
   protected applyAssistantValues(values: Record<string, unknown>): void {
     const frm = this.nativeForm();
     if (!frm || this.readonly()) return;
-    frm.set_value(values);
+    frm.set_value(mergeSuggestedRows(values, field => frm.get_value(field)));
+  }
+
+  /** Status, buttons and intro for a record in a workflow; only asked for when its document has one. */
+  /** Counts status loads, so an answer for a record left behind never sets this record's buttons. */
+  private workflowLoad = 0;
+
+  private async loadWorkflow(frm: VfFormContext, type: string, name: string): Promise<void> {
+    const ticket = ++this.workflowLoad;
+    const status = await firstValueFrom(this.workflows.status(type, name)).catch(() => null);
+    const vm = this.vm();
+    if (ticket !== this.workflowLoad || vm?.documentType !== type || vm?.documentName !== name) return;
+    this.workflowStatus.set(status);
+    this.workflowButtons = registerWorkflowButtons(frm, status, this.workflowButtons,
+      action => this.runWorkflowAction(frm, type, name, action));
+    shareWorkflowStatus(frm, status);
+  }
+
+  private async runWorkflowAction(frm: VfFormContext, type: string, name: string, action: WorkflowAction): Promise<void> {
+    if (await actOnWorkflow(frm, this.workflows, this.overlay, type, name, action, this.workflowStatus()?.step ?? null, this.hasUnsavedChanges())) this.reload$.next();
   }
 
   private async runUserCredentialCommand(action: 'generate' | 'revoke'): Promise<void> {
@@ -403,6 +418,11 @@ export class DocumentViewComponent {
     const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
     return Boolean(schema?.['user_cannot_create'] ?? metadata?.['user_cannot_create']);
   });
+  /** Whether workflows may be set up for this document: its setting, else yes for app documents and no for the framework's own. */
+  protected readonly authoringAllowWorkflow = computed(() => {
+    const metadata = ((this.activeSchema() as Record<string, unknown> | null)?.['metadata'] ?? {}) as Record<string, unknown>;
+    return typeof metadata['allow_workflow'] === 'boolean' ? metadata['allow_workflow'] : this.vm()?.extractedContract.module !== 'core';
+  });
   protected readonly authoringSingle = computed(() => {
     const schema = this.activeSchema() as Record<string, unknown> | null;
     const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
@@ -475,7 +495,16 @@ export class DocumentViewComponent {
       untracked(() => registerUserApiFormButtons(frm, allowed && frm.get_value('email') === email, enabled,
         () => this.runUserCredentialCommand('generate'), () => this.runUserCredentialCommand('revoke')));
     });
-    void firstValueFrom(this.http.getNotificationOptions())
+    effect(() => {
+      const frm = this.nativeForm();
+      const current = this.vm();
+      if (!frm || !current) return;
+      const name = current.documentName;
+      const governed = !!current.metadata?.['workflow'] && !!name;
+      untracked(() => governed ? void this.loadWorkflow(frm, current.documentType, name!)
+        : (this.workflowLoad++, this.workflowStatus.set(null), this.workflowButtons = registerWorkflowButtons(frm, null, this.workflowButtons, async () => undefined)));
+    });
+    void firstValueFrom(this.schemaCache.getNotificationAccess())
       .then(options => this.notifyAccess.set({ send: !!options.can_send, external: !!options.can_send_external }))
       .catch(() => undefined);
     effect(() => {
@@ -505,7 +534,7 @@ export class DocumentViewComponent {
       if (current.record?.['id']) {
         this.attachmentDraftId.set(null);
       } else if (!this.attachmentDraftId()) {
-        this.attachmentDraftId.set(createAttachmentDraftId());
+        this.attachmentDraftId.set(randomId());
       }
       const draftContextKey = `${current.documentType}:${current.documentName ?? NEW_DOCUMENT_KEY}`;
       if (this.newRecordContextKey() !== draftContextKey) {
@@ -524,7 +553,7 @@ export class DocumentViewComponent {
       this.savedFormFingerprint.set(fingerprint);
       this.currentFormFingerprint.set(fingerprint);
       this.rescuedValues.set(null);
-      this.scriptBridge.mount(current.documentType, current.documentName, this.builderMetadata());
+      this.scriptBridge.mount(current.documentType, current.documentName, this.builderMetadata(), () => this.reload$.next());
     });
   }
 
@@ -694,11 +723,13 @@ export class DocumentViewComponent {
   }
 
   protected updateUserCannotCreate(value: boolean): void {
+    this.setDocumentFlag('user_cannot_create', value);
+  }
+
+  /** Sets one of the document's yes/no settings in the design being edited. */
+  protected setDocumentFlag(key: string, value: boolean): void {
     const schema = this.activeSchema();
-    if (!schema) {
-      return;
-    }
-    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { user_cannot_create: value }));
+    if (schema) this.draftSchema.set(updateSchemaDocumentMetadata(schema, { [key]: value }));
   }
 
   protected updateSingle(value: boolean): void {
@@ -959,4 +990,38 @@ export class DocumentViewComponent {
   private formatDiffValue(value: unknown): string {
     return formatVersionChangeValue(value);
   }
+}
+
+/**
+ * A suggested table replaces its rows, but the assistant only sends the cells it was shown. A suggested row that names
+ * an existing row's id keeps that row's other cells, such as ones hidden from the assistant, so applying a suggestion
+ * never erases them.
+ */
+export function mergeSuggestedRows(values: Record<string, unknown>, current: (field: string) => unknown): Record<string, unknown> {
+  // A suggestion can add rows and change the rows it names, by id or row name. It never removes a row or the cells a
+  // suggested row does not mention, so values hidden from the assistant are not erased; people remove rows themselves.
+  const merged: Record<string, unknown> = { ...values };
+  for (const [field, value] of Object.entries(values)) {
+    const existing = current(field);
+    if (!Array.isArray(value) || !Array.isArray(existing)) continue;
+    const key = (row: Record<string, unknown>) => row['id'] ?? row['name'];
+    const byKey = new Map<string, Record<string, unknown>>();
+    for (const row of existing) {
+      if (!row || typeof row !== 'object') continue;
+      const cells = row as Record<string, unknown>;
+      for (const k of [cells['id'], cells['name']]) if (k != null) byKey.set(String(k), cells);
+    }
+    const used = new Set<Record<string, unknown>>();
+    const rows = value.map(row => {
+      if (!row || typeof row !== 'object') return row;
+      const k = key(row as Record<string, unknown>);
+      const before = k == null ? undefined : byKey.get(String(k));
+      if (!before) return row;
+      used.add(before);
+      return { ...before, ...(row as Record<string, unknown>), id: before['id'] ?? (row as Record<string, unknown>)['id'] };
+    });
+    for (const row of existing) if (row && typeof row === 'object' && !used.has(row as Record<string, unknown>)) rows.push(row);
+    merged[field] = rows;
+  }
+  return merged;
 }

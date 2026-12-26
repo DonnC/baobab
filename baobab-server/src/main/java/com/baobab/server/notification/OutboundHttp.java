@@ -99,6 +99,24 @@ public class OutboundHttp {
         }
     }
 
+    /**
+     * Refuses a host that resolves to a private or local address, unless the site allows those. For connections that
+     * are not HTTP, such as SMTP; HTTP calls are checked by the connection itself.
+     */
+    public void requirePublicHost(String host) {
+        if (host == null || host.isBlank()) return;
+        java.net.InetAddress[] addresses;
+        try {
+            addresses = lookup.resolve(host.trim());
+        } catch (java.net.UnknownHostException unknown) {
+            return; // the connection itself reports a host that cannot be found
+        }
+        for (java.net.InetAddress address : addresses) {
+            if (!filter.matches(address))
+                throw new BaobabNotificationException(Reason.REJECTED, host + " is a private or local address, which this site does not allow.");
+        }
+    }
+
     /** An http(s) destination; its address is checked when the call is made. */
     public URI destination(String value) {
         URI url;

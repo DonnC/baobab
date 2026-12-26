@@ -82,6 +82,7 @@ class NotificationIntegrationTest {
     @Autowired private NotificationDispatcher dispatcher;
     @Autowired private NotificationChannelService channelRecords;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private PhoneChannelUpgrade phoneUpgrade;
     @Autowired private BaobabDB db;
     @Autowired private TransactionTemplate transactions;
     @Autowired private BaobabCaches cache;
@@ -253,6 +254,25 @@ class NotificationIntegrationTest {
     }
 
     @Test
+    void storedSmsAndWhatsAppSettingsMoveToThePhoneType() {
+        String name = "Old texts " + suffix();
+        system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL, channel(name, "email", "http", "{\"url\": \"https://texts.example.org/send\"}", null)));
+        String custom = "Gateway " + suffix();
+        system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL, channel(custom, "email", "http", "{\"url\": \"https://texts.example.org/send\"}", null)));
+        jdbc.update("UPDATE tabNotificationChannel SET channel_type = 'whatsapp', is_default = FALSE WHERE channel_name = ?", name);
+        jdbc.update("UPDATE tabNotificationChannel SET channel_type = 'sms-gateway', is_default = FALSE WHERE channel_name = ?", custom);
+        phoneUpgrade.move();
+        assertThat(jdbc.queryForObject("SELECT channel_type FROM tabNotificationChannel WHERE channel_name = ?", String.class, name)).isEqualTo("phone");
+        // Only whole names move; a custom type that merely contains "sms" is kept.
+        assertThat(jdbc.queryForObject("SELECT channel_type FROM tabNotificationChannel WHERE channel_name = ?", String.class, custom)).isEqualTo("sms-gateway");
+        // Startup already recorded the move, so running it again at a later start changes nothing.
+        jdbc.update("UPDATE tabNotificationChannel SET channel_type = 'sms' WHERE channel_name = ?", name);
+        phoneUpgrade.run();
+        assertThat(jdbc.queryForObject("SELECT channel_type FROM tabNotificationChannel WHERE channel_name = ?", String.class, name)).isEqualTo("sms");
+        jdbc.update("DELETE FROM tabNotificationChannel WHERE channel_name IN (?, ?)", name, custom);
+    }
+
+    @Test
     void emailGoesThroughTheDefaultSmtpChannelAndUnconfiguredChannelsFail() throws Exception {
         String suffix = suffix();
         system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL, channel("Mail-" + suffix, "email", "smtp",
@@ -269,8 +289,9 @@ class NotificationIntegrationTest {
             assertThat(delivery.address()).isEqualTo("ann@example.org");
         });
         assertThat(outcome.deliveries()).anySatisfy(delivery -> {
-            assertThat(delivery.channelType()).isEqualTo("whatsapp");
-            assertThat(delivery.status()).isEqualTo(NotificationStatus.FAILED);
+            assertThat(delivery.channelType()).isEqualTo("phone"); // "whatsapp" from app code is the Phone type now
+            // Failed when no Phone channel is set up yet; skipped when another test set one up (no number here).
+            assertThat(delivery.status()).isIn(NotificationStatus.FAILED, NotificationStatus.SKIPPED);
             assertThat(delivery.error()).isNotBlank();
         });
         assertThat(MAIL).singleElement().satisfies(mail -> {
@@ -532,5 +553,22 @@ class NotificationIntegrationTest {
 
     private ResultActions as(MockHttpServletRequestBuilder request, String actor) throws Exception {
         return mvc.perform(request.header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", actor));
+    }
+
+    @Test
+    void aStoredSecretIsNeverSentToANewDestination() {
+        String name = "Mail-" + suffix();
+        system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL,
+                channel(name, "email", "smtp", "{\"host\": \"smtp.example.org\", \"from\": \"a@example.org\"}", "mail-secret")));
+        NotificationChannel stored = system(() -> channelRecords.getDocument(BaobabConstants.Resources.NOTIFICATION_CHANNEL, name).orElseThrow());
+        stored.setSettings("{\"host\": \"127.0.0.1\", \"from\": \"a@example.org\"}");
+        assertThatThrownBy(() -> system(() -> channelRecords.save(stored))).hasMessageContaining("Enter the password or key again");
+        NotificationChannel again = system(() -> channelRecords.getDocument(BaobabConstants.Resources.NOTIFICATION_CHANNEL, name).orElseThrow());
+        again.setSettings("{\"host\": \"smtp2.example.org\", \"from\": \"a@example.org\"}");
+        again.setSecret("new-secret");
+        system(() -> channelRecords.save(again));
+        NotificationChannel renamed = system(() -> channelRecords.getDocument(BaobabConstants.Resources.NOTIFICATION_CHANNEL, name).orElseThrow());
+        renamed.setSettings("{\"host\": \"smtp2.example.org\", \"from\": \"b@example.org\"}");
+        system(() -> channelRecords.save(renamed));
     }
 }

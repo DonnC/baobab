@@ -30,6 +30,8 @@ public record BResourceDefinition(
     public BResourceDefinition {
         resourceName = requireText(resourceName, "resource_name");
         resourceLabel = requireText(resourceLabel, "resource_label");
+        // A label left as the code name reads as words: LeaveRequest is shown as "Leave Request".
+        if (resourceLabel.equals(resourceName)) resourceLabel = resourceName.replaceAll("(?<=[a-z0-9])(?=[A-Z])", " ");
         module = requireText(module, "module");
         tableName = requireText(tableName, "table_name");
         autoname = autoname == null ? null : autoname.trim();
@@ -172,5 +174,21 @@ public record BResourceDefinition(
             throw new BaobabConfigurationException(fieldName + " must not be blank");
         }
         return value;
+    }
+
+    /** This definition with change and view tracking on. */
+    public BResourceDefinition withTracking() {
+        if (trackChanges && trackViews) return this;
+        return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, true,
+                userCannotCreate, virtualDocument, persistenceAdapter, single, true, fields);
+    }
+
+    /** This definition with {@code field} added at the end, unless a field of that name is already there. */
+    public BResourceDefinition withField(BFieldDefinition field) {
+        if (fields.stream().anyMatch(existing -> existing.fieldname().equals(field.fieldname()))) return this;
+        List<BFieldDefinition> more = new java.util.ArrayList<>(fields);
+        more.add(field);
+        return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges,
+                userCannotCreate, virtualDocument, persistenceAdapter, single, trackViews, more);
     }
 }

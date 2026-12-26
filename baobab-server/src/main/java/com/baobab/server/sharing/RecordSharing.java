@@ -67,10 +67,12 @@ public class RecordSharing implements BaobabRecordSharing {
     private final BaobabFieldPolicies policies;
     private final People people;
     private final Notices notices;
+    private final com.baobab.server.files.FileReadAccess files;
 
     public RecordSharing(GenericDocumentService documents, RecordShareService shares, AuthorizedDocumentWriter writer, BaobabRecordAccess access,
             BaobabSecurityService security, BResourceRegistry registry, AuditRecorder audit, HookManager hooks,
-            BaobabFieldPolicies policies, People people, Notices notices) {
+            BaobabFieldPolicies policies, People people, Notices notices, com.baobab.server.files.FileReadAccess files) {
+        this.files = files;
         this.documents = documents;
         this.shares = shares;
         this.writer = writer;
@@ -92,6 +94,10 @@ public class RecordSharing implements BaobabRecordSharing {
 
     public Access access(String type, String key) {
         BaobabDocument record = readable(type, key);
+        if (isFile(type)) {
+            boolean direct = files.directly(record.getId());
+            return new Access(true, false, false, direct, direct);
+        }
         boolean direct = security.hasDocumentPermission(type, BaobabRecordAccess.READ)
                 && access.within(type, BaobabRecordAccess.DIRECT, record);
         boolean editable = !registry.getRequired(type).readOnly();
@@ -165,6 +171,8 @@ public class RecordSharing implements BaobabRecordSharing {
         String level = RecordShare.EDIT.equalsIgnoreCase(grant.access()) ? RecordShare.EDIT : RecordShare.READ;
         if (grant.access() != null && !grant.access().isBlank() && !level.equalsIgnoreCase(grant.access().trim()))
             throw new BaobabValidationException("Access must be Read or Edit.");
+        if (RecordShare.EDIT.equals(level) && isFile(type))
+            throw new BaobabValidationException("A file is shared to read only.");
         if (RecordShare.EDIT.equals(level) && !security.hasDocumentPermission(type, BaobabRecordAccess.WRITE))
             throw new BaobabPermissionDeniedException("You can share this to read only, because you cannot change it yourself.");
         if (grant.expiresAt() != null && !grant.expiresAt().isAfter(Instant.now()))
@@ -240,7 +248,8 @@ public class RecordSharing implements BaobabRecordSharing {
             BResourceDefinition definition = registry.find(share.getRefType()).orElse(null);
             if (definition == null) continue;
             documents.getDocument(share.getRefType(), share.getRefId())
-                    .filter(record -> access.allows(share.getRefType(), BaobabRecordAccess.READ, record))
+                    .filter(record -> isFile(share.getRefType()) ? files.readable(record.getId())
+                            : access.allows(share.getRefType(), BaobabRecordAccess.READ, record))
                     .ifPresent(record -> records.merge(share.getRefType() + ":" + share.getRefId(),
                             new SharedRecord(share.getRefType(), definition.resourceLabel(), record.getName(),
                                     titleOf(definition, record), share.getAccess(),
@@ -255,7 +264,7 @@ public class RecordSharing implements BaobabRecordSharing {
         String type = context.documentType();
         if (type == null || deleted == null || deleted.getId() == null || SHARES.equals(type)) return;
         boolean recipient = BaobabConstants.Resources.USER.equals(type) || BaobabConstants.Resources.ROLE.equals(type);
-        if (!recipient && registry.find(type).filter(BResourceDefinition::shareable).isEmpty()) return;
+        if (!recipient && !isFile(type) && registry.find(type).filter(BResourceDefinition::shareable).isEmpty()) return;
         String id = deleted.getId().toString();
         List<FilterCriterion> filters = recipient ? List.of(equal(RecordShare.RECIPIENT_ID, id))
                 : List.of(equal(RecordShare.REF_TYPE, type), equal(RecordShare.REF_ID, id));
@@ -272,12 +281,29 @@ public class RecordSharing implements BaobabRecordSharing {
     }
 
     private BaobabDocument readable(String type, String key) {
+        if (isFile(type)) {
+            BaobabDocument file = Baobab.asSystem(() -> documents.getDocument(type, key)).filter(found -> files.readable(found.getId()))
+                    .orElseThrow(() -> new BaobabNotFoundException(type, key));
+            return file;
+        }
         writer.require(type, BaobabRecordAccess.READ);
         return writer.find(type, key).orElseThrow(() -> new BaobabNotFoundException(type, key));
     }
 
+    /**
+     * Files are framework documents, which are not shared as records; one file is shared to read by anyone who reaches
+     * it themselves: its uploader, or someone who may read the record it is attached to.
+     */
+    private static boolean isFile(String type) {
+        return BaobabConstants.Resources.FILE.equals(type);
+    }
+
     private BaobabDocument shareable(String type, String key) {
         BaobabDocument record = readable(type, key);
+        if (isFile(type)) {
+            if (!files.directly(record.getId())) throw new BaobabPermissionDeniedException("You cannot share this file.");
+            return record;
+        }
         if (!mayShare(type) || !security.hasDocumentPermission(type, BaobabRecordAccess.READ)
                 || !access.within(type, BaobabRecordAccess.DIRECT, record))
             throw new BaobabPermissionDeniedException("You cannot share this " + type + ".");

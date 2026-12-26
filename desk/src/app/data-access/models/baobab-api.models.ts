@@ -6,6 +6,23 @@ export interface RequestContext {
   accessToken: string | null;
 }
 
+/** How each field is shown, by field name: `GET /api/core/document/{document}/field-types`. */
+export type FieldTypes = Record<string, { fieldtype: string; options?: string }>;
+
+/** A document type as menus and home pages show it, without its fields: `GET /api/core/document`. */
+export interface BaobabDocumentSummary {
+  resource_name: string;
+  resource_label: string;
+  module: string;
+  single: boolean;
+  user_cannot_create: boolean;
+  virtual_document: boolean;
+  /** Held by another document as table rows, so it opens inside its parent. */
+  child: boolean;
+  /** A workflow governs this type. */
+  workflow?: boolean;
+}
+
 export interface BaobabAppSummary {
   appId: string;
   appName: string;
@@ -245,6 +262,8 @@ export interface BaobabWebPageRuntime {
   route_path: string;
   enabled: boolean;
   is_public: boolean;
+  /** "Desk" shows the page inside Desk with its sidebar and top bar; otherwise it fills the window. */
+  show_in?: 'Own page' | 'Desk' | null;
   template?: string | null;
   script?: string | null;
   styles?: string | null;

@@ -32,6 +32,15 @@
       <span class="flex-1 truncate text-left">Home</span>
       }
     </a>
+    <a [routerLink]="['/', deskRoute, approvalsRoute]" routerLinkActive="bg-slate-800/60 text-white" title="My approvals"
+      class="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
+      [class.justify-center]="collapsed()">
+      <bb-icon name="check" [size]="16"></bb-icon>
+      @if (!collapsed()) {
+      <span class="flex-1 truncate text-left">My approvals</span>
+      @if (approvals(); as count) { <span class="rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground">{{ count }}</span> }
+      }
+    </a>
     <a [routerLink]="['/', deskRoute, sharedRoute]" routerLinkActive="bg-slate-800/60 text-white" title="Shared with me"
       class="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-xs text-sidebar-foreground opacity-70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:opacity-100"
       [class.justify-center]="collapsed()">

@@ -1,0 +1,149 @@
+{
+  "name": "jobs-home",
+  "title": "Jobs",
+  "blocks": [
+    {
+      "id": "background",
+      "fieldname": "background",
+      "type": "Shortcut",
+      "label": "Background jobs",
+      "width": "quarter",
+      "settings": {
+        "document": "BackgroundJob"
+      }
+    },
+    {
+      "id": "scheduled",
+      "fieldname": "scheduled",
+      "type": "Shortcut",
+      "label": "Scheduled jobs",
+      "width": "quarter",
+      "settings": {
+        "document": "ScheduledJob"
+      }
+    },
+    {
+      "id": "app_events",
+      "fieldname": "app_events",
+      "type": "Shortcut",
+      "label": "App events",
+      "width": "quarter",
+      "settings": {
+        "document": "InstalledAppEvent"
+      }
+    },
+    {
+      "id": "room",
+      "fieldname": "room",
+      "type": "Spacer",
+      "width": "full",
+      "settings": {
+        "size": "small"
+      }
+    },
+    {
+      "id": "queued",
+      "fieldname": "queued",
+      "type": "Number",
+      "label": "Queued",
+      "width": "quarter",
+      "settings": {
+        "document": "BackgroundJob",
+        "filters": [
+          {
+            "field": "status",
+            "op": "=",
+            "value": "Queued"
+          }
+        ]
+      }
+    },
+    {
+      "id": "running",
+      "fieldname": "running",
+      "type": "Number",
+      "label": "Running",
+      "width": "quarter",
+      "settings": {
+        "document": "BackgroundJob",
+        "filters": [
+          {
+            "field": "status",
+            "op": "=",
+            "value": "Running"
+          }
+        ]
+      }
+    },
+    {
+      "id": "failed",
+      "fieldname": "failed",
+      "type": "Number",
+      "label": "Failed",
+      "width": "quarter",
+      "settings": {
+        "document": "BackgroundJob",
+        "filters": [
+          {
+            "field": "status",
+            "op": "=",
+            "value": "Failed"
+          }
+        ]
+      }
+    },
+    {
+      "id": "schedules",
+      "fieldname": "schedules",
+      "type": "Number",
+      "label": "Schedules turned on",
+      "width": "quarter",
+      "settings": {
+        "document": "ScheduledJob",
+        "filters": [
+          {
+            "field": "enabled",
+            "op": "=",
+            "value": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "failed_list",
+      "fieldname": "failed_list",
+      "type": "List",
+      "label": "Failed jobs",
+      "width": "half",
+      "settings": {
+        "document": "BackgroundJob",
+        "badge": "status",
+        "limit": "5",
+        "filters": [
+          {
+            "field": "status",
+            "op": "=",
+            "value": "Failed"
+          }
+        ],
+        "empty": "No failed jobs.",
+        "show": "method_name"
+      }
+    },
+    {
+      "id": "recent",
+      "fieldname": "recent",
+      "type": "List",
+      "label": "Recent jobs",
+      "width": "half",
+      "settings": {
+        "document": "BackgroundJob",
+        "badge": "status",
+        "limit": "5",
+        "filters": [],
+        "empty": "No jobs yet.",
+        "show": "method_name"
+      }
+    }
+  ]
+}

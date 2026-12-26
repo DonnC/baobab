@@ -1,0 +1,189 @@
+{
+  "name": "WorkflowEditorApprover",
+  "module": "core",
+  "description": "Who approves a step of a workflow made in Desk.",
+  "version": "1",
+  "is_child_table": true,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Workflow Approver Row",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabWorkflowEditorApprover",
+    "autoname": "UUID"
+  },
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": true,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  },
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "workflow-editor-approver-step",
+              "fieldname": "step",
+              "fieldtype": "Select",
+              "label": "Step",
+              "mandatory": true,
+              "in_list_view": true,
+              "description": "The Review step these people decide. The list follows the Steps table."
+            },
+            {
+              "id": "workflow-editor-approver-who-type",
+              "fieldname": "who_type",
+              "fieldtype": "Select",
+              "label": "Approved by",
+              "mandatory": false,
+              "in_list_view": false,
+              "options": "Role\nPerson\nField on the request\nManager\nApp rule",
+              "default": "Role",
+              "description": "Pick what kind of approver, then pick who."
+            },
+            {
+              "id": "workflow-editor-approver-who-role",
+              "fieldname": "who_role",
+              "fieldtype": "Select",
+              "label": "Role",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "Everyone with this role may decide.",
+              "depends_on": "doc.who_type === 'Role'"
+            },
+            {
+              "id": "workflow-editor-approver-person",
+              "fieldname": "person",
+              "fieldtype": "Link",
+              "label": "Person",
+              "mandatory": false,
+              "in_list_view": false,
+              "options": "User",
+              "link_config": {
+                "data_source": "/api/core/document/User/options",
+                "mapping": {
+                  "id": "id",
+                  "title": "title",
+                  "description": "description"
+                },
+                "method": "GET",
+                "search_param": "q",
+                "limit_param": "limit",
+                "results_path": "items",
+                "cache": true,
+                "min_query_length": 0,
+                "page_size": 20
+              },
+              "description": "One named person.",
+              "depends_on": "doc.who_type === 'Person'"
+            },
+            {
+              "id": "workflow-editor-approver-who-field",
+              "fieldname": "who_field",
+              "fieldtype": "Select",
+              "label": "Field on the request",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "The person named in this field of the request decides.",
+              "depends_on": "doc.who_type === 'Field on the request'"
+            },
+            {
+              "id": "workflow-editor-approver-who-manager",
+              "fieldname": "who_manager",
+              "fieldtype": "Select",
+              "label": "Manager of",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "That person's manager, from Reports to on their user, decides.",
+              "depends_on": "doc.who_type === 'Manager'"
+            },
+            {
+              "id": "workflow-editor-approver-who-rule",
+              "fieldname": "who_rule",
+              "fieldtype": "Select",
+              "label": "App rule",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "An app's Java rule names who decides.",
+              "depends_on": "doc.who_type === 'App rule'"
+            },
+            {
+              "id": "workflow-editor-approver-who",
+              "fieldname": "who",
+              "fieldtype": "Select",
+              "label": "Approved by",
+              "mandatory": false,
+              "in_list_view": true,
+              "description": "Filled from the choices above.",
+              "read_only": true,
+              "depends_on": "false"
+            },
+            {
+              "id": "workflow-editor-approver-how-many",
+              "fieldname": "how_many",
+              "fieldtype": "Select",
+              "label": "How many must approve",
+              "mandatory": false,
+              "in_list_view": true,
+              "default": "1",
+              "description": "How many of them must approve. all means every one of them; 51% means more than half.",
+              "options": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\nall\n51%\n67%\n75%",
+              "depends_on": "doc.who_type !== 'Person'"
+            },
+            {
+              "id": "workflow-editor-approver-scope",
+              "fieldname": "scope",
+              "fieldtype": "Select",
+              "label": "Only those responsible",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "An app rule that keeps only the people responsible for this request, such as managers of its own branch. Leave empty for everyone chosen above.",
+              "depends_on": "doc.who_type === 'Role' || doc.who_type === 'App rule'",
+              "options": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_approver_rejections",
+      "label": "If someone rejects",
+      "description": "By default, one rejection ends the step.",
+      "collapsible": true,
+      "collapsed": true,
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_approver_rejections_col",
+          "fields": [
+            {
+              "id": "workflow-editor-approver-count-rejections",
+              "fieldname": "count_rejections",
+              "fieldtype": "Check",
+              "label": "Count rejections instead",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "The step fails only when enough approvals can no longer come."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

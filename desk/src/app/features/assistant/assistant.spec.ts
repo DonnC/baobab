@@ -43,7 +43,15 @@ describe('assistant markdown', () => {
     const html = renderAssistantMarkdown('<img src=x onerror=alert(1)> [click](javascript:alert(1)) [docs](https://example.com)');
     expect(html).not.toContain('<img');
     expect(html).not.toContain('href="javascript');
-    expect(html).toContain('href="https://example.com"');
+    expect(html).not.toContain('href="https://example.com"');
+    expect(html).toContain('docs (https://example.com)');
+  });
+
+  it('links only to Desk itself', () => {
+    expect(renderAssistantMarkdown('[Task](/desk/documents/Task/T-1)')).toContain('href="/desk/documents/Task/T-1"');
+    expect(renderAssistantMarkdown('[x](/\\collector.invalid/x)')).not.toContain('<a ');
+    expect(renderAssistantMarkdown('[x](//collector.invalid/x)')).not.toContain('<a ');
+    expect(renderAssistantMarkdown('[x](' + location.origin + '/desk)')).toContain('<a ');
   });
 });
 
@@ -87,7 +95,7 @@ describe('AssistantChatComponent', () => {
     const approval = element.querySelector('[data-assistant-item="approval"]')!;
     expect(approval.textContent).toContain('Count Customer records');
     const buttons = Array.from(approval.querySelectorAll('button')).map(button => button.textContent?.trim());
-    expect(buttons).toEqual(['Allow once', 'Allow for this chat', 'Deny']);
+    expect(buttons).toEqual(['Allow once', 'Allow Customer for this chat', 'Deny']);
 
     stream = new Subject<AssistantEvent>();
     (approval.querySelectorAll('button')[2] as HTMLButtonElement).click();

@@ -88,7 +88,8 @@ export class ListViewComponent {
           DEFAULT_LIST_PAGE_SIZE,
           this.filters(),
           this.order(),
-          this.search()
+          this.search(),
+          storedColumns(documentType)
         ).pipe(catchError((error: unknown) => {
           this.loadFailure.set(loadFailure(error));
           return of(null);
@@ -111,6 +112,9 @@ export class ListViewComponent {
       return '';
     }
     const module = this.shellState.moduleLabel(current.schema.module);
+    if (current.atLeast !== null) {
+      return `${module} · ${current.atLeast.toLocaleString()}+ ${this.isFiltered() ? 'matching' : 'records'}`;
+    }
     if (current.total === null) {
       return module;
     }
@@ -124,6 +128,7 @@ export class ListViewComponent {
     }
     const start = current.page * current.pageSize + 1;
     const end = current.page * current.pageSize + current.rows.length;
+    if (current.atLeast !== null) return `${start}–${end} of ${current.atLeast.toLocaleString()}+`;
     return current.total === null ? `${start}–${end}` : `${start}–${end} of ${current.total.toLocaleString()}`;
   });
   protected readonly filterFields = computed<ListFilterField[]>(() => {
@@ -206,6 +211,7 @@ export class ListViewComponent {
     const selectedSet = new Set(selected);
     return available.filter(column => selectedSet.has(column.key));
   });
+  protected readonly hasIdColumn = computed(() => this.activeColumns().some(column => column.key === 'name'));
   protected readonly exportableColumns = computed(() => this.activeColumns().filter(column => isExportableListField(column.fieldtype)));
   protected readonly visibleRows = computed(() => this.vm()?.rows ?? []);
 
@@ -430,6 +436,7 @@ export class ListViewComponent {
       globalThis.localStorage?.removeItem(`baobab:list-columns:${documentType}`);
     }
     this.selectedColumnKeys.set([]);
+    this.refresh();
     this.columnMenuOpen.set(false);
   }
 
@@ -456,8 +463,9 @@ export class ListViewComponent {
     const rows = result.rows.map(row =>
       Object.fromEntries(columns.map(column => [column.label, readCellValue(row, column.key)]))
     );
-    if (result.total !== null && result.total > EXPORT_LIMIT) {
-      this.overlay.showInfo('Export limited', `The file has the first ${EXPORT_LIMIT.toLocaleString()} of ${result.total.toLocaleString()} records. Filter the list to export the rest.`);
+    if (result.atLeast != null || (result.total ?? 0) > EXPORT_LIMIT) {
+      const of = result.atLeast != null ? `more than ${result.atLeast.toLocaleString()}` : (result.total ?? 0).toLocaleString();
+      this.overlay.showInfo('Export limited', `The file has the first ${EXPORT_LIMIT.toLocaleString()} of ${of} records. Filter the list to export the rest.`);
     }
     this.downloadBlob(
       new Blob([this.toCsv(columns.map(column => column.label), rows)], { type: 'text/csv;charset=utf-8;' }),
@@ -476,6 +484,7 @@ export class ListViewComponent {
     }
     this.selectedColumnKeys.set(keys);
     globalThis.localStorage?.setItem(`baobab:list-columns:${documentType}`, JSON.stringify(keys));
+    this.refresh();
   }
 
   private toCsv(headers: string[], rows: Array<Record<string, string>>): string {
@@ -494,5 +503,15 @@ export class ListViewComponent {
     link.download = filename;
     link.click();
     URL.revokeObjectURL(url);
+  }
+}
+
+/** The columns this person chose for a list, or null for its defaults. */
+function storedColumns(documentType: string): string[] | null {
+  try {
+    const parsed = JSON.parse(globalThis.localStorage?.getItem(`baobab:list-columns:${documentType}`) ?? 'null');
+    return Array.isArray(parsed) && parsed.length ? parsed.filter(key => typeof key === 'string') : null;
+  } catch {
+    return null;
   }
 }

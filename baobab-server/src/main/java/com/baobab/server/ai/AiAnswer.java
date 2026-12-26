@@ -197,6 +197,14 @@ final class AiAnswer implements ToolCallingManager {
             waiting.add(request.id());
         }
         if (!waiting.isEmpty()) {
+            // How each call the user is not asked about stands now. When they answer, a call runs only if it stood the
+            // same way then: one refused now (say, a record that does not exist yet) is never run later without a card.
+            Map<String, Object> prepared = new java.util.LinkedHashMap<>();
+            for (AiToolbox.Request request : requests) {
+                if (waiting.contains(request.id())) continue;
+                prepared.put(request.id(), request.refusal() != null ? "refused" : answer(request));
+            }
+            content.put(AiTranscript.PREPARED, prepared);
             chats.append(now.conversation(), ++seq, "tool", "pending", content, null);
             AiTranscript.list(content, AiTranscript.APPROVALS).forEach(now.events()::approval);
             throw new ToolCallConfirmationRequiredException(waiting);
@@ -219,10 +227,24 @@ final class AiAnswer implements ToolCallingManager {
      * @param answers the user's answer for each call that was asked about
      */
     void resume(AssistantMessage reply, AiMessage waiting, Map<String, Object> content, Map<String, String> answers) {
+        Map<?, ?> prepared = content.get(AiTranscript.PREPARED) instanceof Map<?, ?> stood ? stood : Map.of();
         for (AiToolbox.Request request : requests(reply)) {
-            String answer = answers.getOrDefault(request.id(), "not_needed");
-            ToolResultPart result = answer.equals("deny") ? AiToolbox.result(request.call().id(), request.name(), AiAssistant.DENIED, true)
-                    : run(request, answer, content);
+            Map<String, Object> asked = AiTranscript.list(content, AiTranscript.APPROVALS).stream()
+                    .filter(entry -> request.id().equals(entry.get("call_id"))).findFirst().orElse(null);
+            ToolResultPart result;
+            if (asked != null) {
+                // A call the user was asked about runs with the values its card pinned, not ones worked out now.
+                String answer = answers.getOrDefault(request.id(), "deny");
+                result = answer.equals("deny") ? AiToolbox.result(request.call().id(), request.name(), AiAssistant.DENIED, true)
+                        : run(request.pinnedBy(asked), answer, content);
+            } else {
+                // Not asked about: it runs only if it needed no card then and still needs none now.
+                String then = prepared.get(request.id()) instanceof String stood ? stood : "refused";
+                String nowAnswer = request.refusal() != null ? "refused" : answer(request);
+                result = !then.equals("refused") && then.equals(nowAnswer) ? run(request, nowAnswer, content)
+                        : AiToolbox.result(request.call().id(), request.name(),
+                                "Not run: this call could not be checked when the user was asked, so it needs asking again.", true);
+            }
             AiTranscript.list(content, AiTranscript.PARTS).add(AiTranscript.part(result));
         }
         chats.update(waiting, "done", content);
@@ -241,7 +263,9 @@ final class AiAnswer implements ToolCallingManager {
     private String answer(AiToolbox.Request request) {
         BaobabAiApproval approval = request.approval();
         if (approval.kind() == BaobabAiApproval.Kind.NONE) return "not_needed";
-        return approval.kind() == BaobabAiApproval.Kind.READ && chats.allowedReads(now.conversation()).contains(approval.documentType())
+        // A read across document types, such as My approvals, has no type to allow for the chat, so it asks each time.
+        return approval.kind() == BaobabAiApproval.Kind.READ && approval.documentType() != null
+                && chats.allowedReads(now.conversation()).contains(approval.documentType())
                 ? "allowed_for_chat" : null;
     }
 

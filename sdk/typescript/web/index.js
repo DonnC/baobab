@@ -9,6 +9,15 @@ export class BaobabApiError extends Error {
     this.status = status;
     this.details = details;
   }
+
+  /**
+   * When signing in needs one more step (a code, for example): `{ challenge, details }`, where `challenge` names the
+   * answer to send back as a factor. Otherwise null.
+   */
+  get nextStep() {
+    const d = this.details;
+    return this.status === 401 && d && d.reason === 'NEXT_STEP' ? { challenge: d.challenge, details: d.details ?? {} } : null;
+  }
 }
 
 export class BaobabApi {
@@ -16,11 +25,18 @@ export class BaobabApi {
   #expiresAt = 0;
   #identity = null;
   #single = false;
+  #cookie = false;
 
+  /**
+   * `session: 'cookie'` is for a portal Baobab serves itself, on Desk's address: it signs in with Desk's HttpOnly
+   * session cookie, so a reload or a new tab stays signed in (`resume`). Scripts still never hold the credential.
+   * Otherwise the token is kept in memory only, and a reload signs in again.
+   */
   constructor(tenant, baseUrl = typeof document === 'undefined' ? '' :
-      (document.querySelector('meta[name="baobab-base-path"]')?.getAttribute('content') ?? '')) {
+      (document.querySelector('meta[name="baobab-base-path"]')?.getAttribute('content') ?? ''), options = {}) {
     this.tenant = tenant;
     this.baseUrl = baseUrl;
+    this.#cookie = options.session === 'cookie';
   }
 
   get user() {
@@ -28,19 +44,51 @@ export class BaobabApi {
     return this.#identity;
   }
 
-  async login(username, password) {
+  /**
+   * Signs in. When the sign-in needs another step it throws a `BaobabApiError` whose `nextStep.challenge` names the
+   * answer; call again with `factors` such as `{ [nextStep.challenge]: code }`.
+   */
+  async login(username, password, factors) {
     this.clearSession();
     const result = await this.request('/api/auth/login', {
-      method: 'POST', body: JSON.stringify({ username, password }),
+      method: 'POST', body: JSON.stringify(factors ? { username, password, factors } : { username, password }),
     });
     const expiry = Date.parse(result.expiresAt);
-    if (!result.accessToken || result.user?.tenantId !== this.tenant || !Number.isFinite(expiry) || expiry <= Date.now()) {
+    if (result.user?.tenantId !== this.tenant || (!this.#cookie && (!result.accessToken || !Number.isFinite(expiry) || expiry <= Date.now()))) {
       throw new Error('Invalid Baobab authentication response');
     }
-    this.#token = result.accessToken;
-    this.#expiresAt = expiry;
+    // With the session cookie the server keeps the session alive while it is used, and answers 401 when it ends.
+    if (!this.#cookie) {
+      this.#token = result.accessToken;
+      this.#expiresAt = expiry;
+    }
     this.#identity = result.user;
     return result.user;
+  }
+
+  /** Emails a one-time link to choose a new password, when the address has a Baobab password. Says nothing either way. */
+  async forgotPassword(email) {
+    await this.request('/api/auth/password/forgot', { method: 'POST', body: JSON.stringify({ email }) });
+  }
+
+  /** Sets a new password with the `token` from that link (its `token` query parameter). */
+  async resetPassword(token, password) {
+    await this.request('/api/auth/password/reset', { method: 'POST', body: JSON.stringify({ token, password }) });
+  }
+
+  /** With `session: 'cookie'`: the user of the session the browser still has, in any workspace, otherwise null. */
+  async resume() {
+    if (!this.#cookie) return null;
+    try {
+      const user = await this.request('/api/auth/me', { tenant: false });
+      if (!user?.tenantId) return null;
+      this.tenant = user.tenantId;
+      this.#identity = user;
+      return user;
+    } catch (error) {
+      if (error instanceof BaobabApiError && (error.status === 401 || error.status === 403)) return null;
+      throw error;
+    }
   }
 
   /**
@@ -82,7 +130,7 @@ export class BaobabApi {
 
   /** Forgets this portal's sign-in. After `signInWithBaobab` the person stays signed in to Baobab itself. */
   async logout() {
-    try { if (this.#token && !this.#single) await this.request('/api/auth/logout', { method: 'POST' }); }
+    try { if ((this.#token || this.#cookie) && !this.#single) await this.request('/api/auth/logout', { method: 'POST' }); }
     finally { this.clearSession(); }
   }
 
@@ -100,13 +148,22 @@ export class BaobabApi {
       throw new Error('Use a local /api/ endpoint');
     }
     if (this.#expiresAt && this.#expiresAt <= Date.now()) this.clearSession();
+    const { tenant = true, ...init } = options;
+    options = init;
     const headers = new Headers(options.headers);
-    headers.set('X-Baobab-Tenant', this.tenant);
+    if (tenant) headers.set('X-Baobab-Tenant', this.tenant);
     // JSON is the default for string payloads. Preserve explicit content types and
     // let the browser set multipart boundaries for an app's FormData uploads.
     if (typeof options.body === 'string' && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
     if (this.#token) headers.set('Authorization', `Bearer ${this.#token}`);
-    const response = await fetch(this.baseUrl.replace(/\/$/, '') + path, { ...options, headers, credentials: 'omit' });
+    // The session cookie needs Spring's CSRF token on changes, as Desk sends it.
+    const method = (options.method ?? 'GET').toUpperCase();
+    if (this.#cookie && !this.#token && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+      const csrf = typeof document === 'undefined' ? '' : document.cookie.split('; ').find(item => item.startsWith('XSRF-TOKEN='));
+      if (csrf) headers.set('X-XSRF-TOKEN', decodeURIComponent(csrf.slice('XSRF-TOKEN='.length)));
+    }
+    const response = await fetch(this.baseUrl.replace(/\/$/, '') + path,
+      { ...options, headers, credentials: this.#cookie ? 'same-origin' : 'omit' });
     if (!response.ok) {
       if (response.status === 401) this.clearSession();
       let details;
@@ -126,6 +183,42 @@ export class BaobabApi {
     return this.request(`/api/document/${encodeURIComponent(document)}/${encodeURIComponent(name)}`, {
       method: 'PUT', body: JSON.stringify(data),
     });
+  }
+
+  /** Where a record is in its workflow and what the signed-in user may do; null when its document has no workflow. */
+  async workflowStatus(document, name) {
+    return (await this.request(`/api/workflow/${encodeURIComponent(document)}/${encodeURIComponent(name)}`)) ?? null;
+  }
+
+  /**
+   * Takes a workflow action as the signed-in user, through the same checks as Desk's buttons. Pass the step the user
+   * saw (`expectedStep`, from the status) so an action on a step someone else already moved is refused, not repeated.
+   */
+  workflowAct(document, name, action, { reason, expectedStep, to, group, idempotencyKey } = {}) {
+    return this.request(`/api/workflow/${encodeURIComponent(document)}/${encodeURIComponent(name)}/actions`, {
+      method: 'POST', body: JSON.stringify({ action, reason: reason ?? null, expected_step: expectedStep ?? null, to: to ?? null, group: group ?? null }),
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
+  }
+
+  /** Who decided what on a record, newest first, a page at a time. */
+  workflowJourney(document, name, page = 0) {
+    return this.request(`/api/workflow/${encodeURIComponent(document)}/${encodeURIComponent(name)}/journey` + query({ page }));
+  }
+
+  /** The path a record with these values would take; touches no record. */
+  workflowPreview(document, values = {}) {
+    return this.request(`/api/workflow/${encodeURIComponent(document)}/preview`, { method: 'POST', body: JSON.stringify(values) });
+  }
+
+  /** Requests waiting for the signed-in user's decision, overdue first. */
+  workflowPending({ document, overdue, limit, offset } = {}) {
+    return this.request('/api/workflow/pending' + query({ document, overdue, limit, offset }));
+  }
+
+  /** The signed-in user's own decisions, newest first. */
+  workflowDecided({ limit, offset } = {}) {
+    return this.request('/api/workflow/decided' + query({ limit, offset }));
   }
 
   /** The signed-in user's in-app notifications, newest first, with the unread count. Experimental. */

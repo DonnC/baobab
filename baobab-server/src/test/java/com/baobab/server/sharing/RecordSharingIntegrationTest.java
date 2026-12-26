@@ -47,6 +47,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -64,6 +65,7 @@ class RecordSharingIntegrationTest {
     @Autowired protected MockMvc mvc;
     @Autowired protected JdbcTemplate jdbc;
     @Autowired protected BaobabDB db;
+    @Autowired com.baobab.server.files.UploadCleanup cleanup;
 
     private String suffix;
 
@@ -271,6 +273,30 @@ class RecordSharingIntegrationTest {
     }
 
     @Test
+    void oneFileIsSharedToReadWithoutItsRecord() throws Exception {
+        String guest = user("filer", role("Filer", "Task", "\"has_read\": false"));
+        Task secret = task("Secret");
+        String file = file("Task", secret.id);
+        as(get("/api/core/files/" + file + "/content"), guest).andExpect(status().isNotFound());
+        as(post("/api/shares/File/" + file).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recipientType\": \"User\", \"recipient\": \"" + guest + "\"}"), guest).andExpect(status().isNotFound());
+
+        // Someone who reads the file's record shares that one file, to read only.
+        as(get("/api/shares/File/" + file + "/access"), ADMIN).andExpect(jsonPath("$.share").value(true)).andExpect(jsonPath("$.write").value(false));
+        as(post("/api/shares/File/" + file).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recipientType\": \"User\", \"recipient\": \"" + guest + "\", \"access\": \"Edit\"}"), ADMIN)
+                .andExpect(status().isBadRequest());
+        as(post("/api/shares/File/" + file).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recipientType\": \"User\", \"recipient\": \"" + guest + "\"}"), ADMIN).andExpect(status().isOk());
+
+        as(get("/api/core/files/" + file + "/content"), guest).andExpect(status().isOk());
+        as(get("/api/document/Task/" + secret.name), guest).andExpect(status().isForbidden());
+        as(get("/api/shares"), guest).andExpect(jsonPath("$[*].name", hasItem(file)));
+        // The person it was shared with cannot pass it on.
+        as(get("/api/shares/File/" + file + "/access"), guest).andExpect(jsonPath("$.share").value(false));
+    }
+
+    @Test
     void appCodeSeesTheSameRecordsAndSharesGoWithTheirRecordOrRecipient() throws Exception {
         String guest = user("guest", role("Guest")), leaver = user("leaver", role("Leaver"));
         Task shared = task("Shared"), other = task("Other");
@@ -320,6 +346,126 @@ class RecordSharingIntegrationTest {
             return null;
         });
         as(get("/api/document/Task/" + task.name), guest).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void creatingNeverOverwritesFilesNeverMoveAndCommentsKeepTheirAuthor() throws Exception {
+        String maker = user("maker", role("Maker", "Task", "\"has_read\": true, \"has_create\": true"));
+        grant(roleOf(maker), "Comment", "\"has_read\": true, \"has_create\": true, \"has_write\": true, \"has_delete\": true");
+        Task victim = task("Victim");
+        // Create with someone else's id or name adds nothing and changes nothing.
+        as(post("/api/document/Task").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"id\": \"" + victim.id + "\", \"subject\": \"Taken\"}"), maker).andExpect(status().isCreated());
+        as(post("/api/document/Task").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"" + victim.name + "\", \"subject\": \"Taken\"}"), maker).andExpect(status().isConflict());
+        as(get("/api/document/Task/" + victim.name), ADMIN).andExpect(jsonPath("$.subject").value("Victim " + suffix))
+                .andExpect(jsonPath("$.owner").value(ADMIN));
+
+        // Naming another record's id as an upload draft moves none of its files.
+        String editor = user("editor", role("Editor"));
+        Task shared = task("Open"), secret = task("Secret");
+        String file = file("Task", secret.id);
+        share(shared, "User", editor, "Edit", null, ADMIN).andExpect(status().isOk());
+        as(put("/api/document/Task/" + shared.name).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"__baobab_attachment_draft_id\": \"" + secret.id + "\"}"), editor).andExpect(status().isOk());
+        as(get("/api/core/files/" + file + "/content"), editor).andExpect(status().isNotFound());
+
+        // Comments carry the writer's own name; only they change or delete them.
+        String mine = JsonPath.read(as(post("/api/document/Comment").contentType(MediaType.APPLICATION_JSON).content("{\"comment_type\": \"Comment\", \"reference_type\": \"Task\","
+                + " \"reference_id\": \"" + victim.id + "\", \"comment_by\": \"" + ADMIN + "\", \"content\": \"Forged\"}"), maker)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.name");
+        as(get("/api/document/Comment/" + mine), ADMIN).andExpect(jsonPath("$.comment_by").value(maker));
+        String theirs = JsonPath.read(comment(victim, ADMIN).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.name");
+        as(put("/api/document/Comment/" + theirs).contentType(MediaType.APPLICATION_JSON).content("{\"content\": \"APPROVED by me\"}"), maker)
+                .andExpect(status().isForbidden());
+        as(delete("/api/document/Comment/" + theirs), maker).andExpect(status().isForbidden());
+
+        // Table rows are reached only through their record.
+        as(get("/api/document/SubTaskItem"), maker).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void uploadedFilesThatABrowserCouldRunAreDownloadedNeverShown() throws Exception {
+        Task task = task("Files");
+        for (String[] kind : new String[][] {{"page.html", "text/html"}, {"x.svg", "image/svg+xml"}, {"x.js", "text/javascript"}, {"x.xml", "application/xml"}}) {
+            String id = JsonPath.read(as(multipart("/api/core/files/upload").file(new org.springframework.mock.web.MockMultipartFile("file", kind[0], kind[1],
+                    "<script>alert(1)</script>".getBytes())).param("documentType", "Task").param("documentId", task.id), ADMIN)
+                    .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.fileId");
+            as(get("/api/core/files/" + id + "/content"), ADMIN).andExpect(status().isOk())
+                    .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("attachment")))
+                    .andExpect(header().string("Content-Security-Policy", org.hamcrest.Matchers.containsString("sandbox")))
+                    .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+        }
+        String image = JsonPath.read(as(multipart("/api/core/files/upload").file(new org.springframework.mock.web.MockMultipartFile("file", "x.png", "image/png",
+                new byte[] {(byte) 0x89, 'P', 'N', 'G'})).param("documentType", "Task").param("documentId", task.id), ADMIN)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.fileId");
+        as(get("/api/core/files/" + image + "/content"), ADMIN)
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("inline")));
+    }
+
+    @Test
+    void whatPeopleSendInIsBounded() throws Exception {
+        String worker = user("worker", role("Worker", "Task", "\"has_read\": true, \"has_create\": true, \"has_write\": true"));
+        Task task = task("Bounded");
+        // Signing in accepts only a small body.
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("{\"username\": \"" + "x".repeat(70_000) + "\"}"))
+                .andExpect(status().is(413));
+        // So does any request without credentials, such as an app's guest form.
+        mvc.perform(post("/api/anything/guest").contentType(MediaType.APPLICATION_JSON).content("{\"note\": \"" + "x".repeat(70_000) + "\"}"))
+                .andExpect(status().is(413));
+        // No single text value over a million characters.
+        as(put("/api/document/Task/" + task.name).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"description\": \"" + "y".repeat(1_000_001) + "\"}"), ADMIN).andExpect(status().isBadRequest());
+        // Publishing a file needs its own right.
+        String own = JsonPath.read(as(post("/api/document/Task").contentType(MediaType.APPLICATION_JSON).content("{\"subject\": \"Mine " + suffix + "\"}"), worker)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        as(multipart("/api/core/files/upload").file("file", "x".getBytes()).param("documentType", "Task").param("documentId", own)
+                .param("isPrivate", "false"), worker).andExpect(status().isForbidden());
+        // Bad folders and stores are plain refusals.
+        as(multipart("/api/core/files/upload").file("file", "x".getBytes()).param("documentType", "Task").param("documentId", own)
+                .param("folderPath", "../../etc"), worker).andExpect(status().isBadRequest());
+        as(multipart("/api/core/files/upload").file("file", "x".getBytes()).param("documentType", "Task").param("documentId", own)
+                .param("storageProvider", "nowhere"), worker).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void uploadsOfFormsNeverSavedAreRemoved() throws Exception {
+        String draft = UUID.randomUUID().toString();
+        String file = JsonPath.read(as(multipart("/api/core/files/upload").file("file", "x".getBytes()).param("documentType", "Task")
+                .param("attachmentDraftId", draft), ADMIN).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.fileId");
+        assertThat(cleanup.removeDraftFiles(java.time.LocalDateTime.now().plusMinutes(1))).isGreaterThanOrEqualTo(1);
+        as(get("/api/core/files/" + file + "/content"), ADMIN).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aGrantOnFileAloneListsOnlyFilesOfRecordsThatCanBeRead() throws Exception {
+        Task task = task("Salaries");
+        String file = file("Task", task.id);
+        String viewer = user("filesonly", role("FilesOnly", "File", "\"has_read\": true"));
+        as(get("/api/document/File?limit=200"), viewer).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(file))));
+        String reader = user("taskreader", role("TaskReader", "Task", "\"has_read\": true"));
+        grant(roleOf(reader), "File", "\"has_read\": true");
+        as(get("/api/document/File?limit=200"), reader).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(file)));
+    }
+
+    @Test
+    void editingAFileCannotPublishItWithoutThePublishRight() throws Exception {
+        Task task = task("Publish");
+        String file = file("Task", task.id);
+        String editor = user("fileeditor", role("FileEditor", "File", "\"has_read\": true, \"has_write\": true, \"has_create\": true"));
+        grant(roleOf(editor), "Task", "\"has_read\": true, \"has_write\": true");
+        as(put("/api/document/File/" + file).contentType(MediaType.APPLICATION_JSON).content("{\"is_private\": false}"), editor)
+                .andExpect(status().isForbidden());
+        as(post("/api/document/File").contentType(MediaType.APPLICATION_JSON).content("{\"file_name\": \"x.txt\", \"file_url\": \"/x\","
+                + " \"attached_to_type\": \"Task\", \"attached_to_id\": \"" + task.id + "\", \"is_private\": false}"), editor)
+                .andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("SELECT is_private FROM " + db.table("File") + " WHERE id = ?", Boolean.class, UUID.fromString(file))).isTrue();
+    }
+
+    private String roleOf(String email) {
+        return jdbc.queryForObject("SELECT primary_role FROM " + db.table("User") + " WHERE email = ?", String.class, email);
     }
 
     private ResultActions upload(String actor, String target, String id) throws Exception {

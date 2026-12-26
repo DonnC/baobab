@@ -20,13 +20,34 @@ public record BFieldDefinition(
         // "link_field.fieldname": filled from the linked record; see FetchFrom.
         @JsonProperty("fetch_from") String fetchFrom,
         // Left out when a record is copied; see DocumentCopy.
-        @JsonProperty("no_copy") boolean noCopy) {
+        @JsonProperty("no_copy") boolean noCopy,
+        // Float and Currency: decimal places kept, 0 to 9; null keeps 2. Sizes the column, see BaobabGeneratorService.
+        @JsonProperty("precision") Integer precision) {
+    /** Decimal places kept when none are set. */
+    public static final int DEFAULT_PRECISION = 2;
+    public static final int MAX_PRECISION = 9;
+
     public BFieldDefinition {
         fieldId = requireText(fieldId, "field_id");
         fieldname = requireText(fieldname, "fieldname");
         label = requireText(label, "label");
         Objects.requireNonNull(fieldtype, "fieldtype must not be null");
         Objects.requireNonNull(storage, "storage must not be null");
+        if (precision != null && (precision < 0 || precision > MAX_PRECISION)) {
+            throw new IllegalArgumentException("Decimals of " + fieldname + " must be from 0 to " + MAX_PRECISION + ".");
+        }
+    }
+
+    public BFieldDefinition(String fieldId, String fieldname, String label, BFieldType fieldtype, FieldStorage storage,
+                            boolean required, Object defaultValue, boolean indexed, boolean inListView, String options,
+                            boolean unique, String fetchFrom, boolean noCopy) {
+        this(fieldId, fieldname, label, fieldtype, storage, required, defaultValue, indexed, inListView, options, unique,
+                fetchFrom, noCopy, null);
+    }
+
+    /** Decimal places a Float or Currency value keeps. */
+    public int decimals() {
+        return precision == null ? DEFAULT_PRECISION : precision;
     }
 
     public BFieldDefinition(

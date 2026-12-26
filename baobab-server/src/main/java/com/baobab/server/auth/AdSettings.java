@@ -11,17 +11,17 @@ import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.*;
 
-/** Deployment-local settings, applied on restart; secrets never leave the server. */
+/** Deployment-local settings, applied on restart or by Apply now; secrets never leave the server. */
 @Service
 public class AdSettings {
     public static final String PREFIX="baobab.security.authentication.ad.";
     public static final String FILE="authentication-ad.properties";
-    public static final List<String> KEYS=List.of("enabled","url","base","search-base","bind-user","tenant","source","user-filter","domain-scope","provision-on-login");
+    public static final List<String> KEYS=List.of("enabled","url","base","search-base","bind-user","tenant","source","user-filter","domain-scope","certificate-name");
     private static final String PASSWORD="bind-password";
     private final Path path;
     private final Environment environment;
     private final ConfigurableEnvironment active;
-    private final Properties initial;
+    private Properties initial;
     @org.springframework.beans.factory.annotation.Autowired
     public AdSettings(ConfigurableEnvironment environment, BaobabWorkspaceLocator locator) {
         this(environment,locator.workspaceRoot().resolve(".baobab").resolve(FILE));
@@ -36,6 +36,22 @@ public class AdSettings {
         active.getPropertySources().addLast(new PropertiesPropertySource("private-ad-settings",initial));
     }
     public Environment environment() { return active; }
+    /** A setting as running now, for the directory connection check. */
+    public String running(String key) { return active.getProperty(PREFIX+key,fallback(key)); }
+    /** The bind password as saved or running, kept on the server. */
+    public String bindPassword() {
+        String saved=read().getProperty(PREFIX+PASSWORD,"");
+        return saved.isBlank()?active.getProperty(PREFIX+PASSWORD,""):saved;
+    }
+    /** A setting as saved (or running when not saved). */
+    public String saved(String key) { return read().getProperty(PREFIX+key,running(key)); }
+
+    /** Reads the saved file into the running settings; the provider is then rebuilt from them. */
+    public synchronized void reload() {
+        Properties saved=read();
+        active.getPropertySources().replace("private-ad-settings",new PropertiesPropertySource("private-ad-settings",saved));
+        initial=saved;
+    }
     public boolean manageable() {
         return active.getProperty(PREFIX+"settings-enabled",Boolean.class,false);
     }
@@ -48,7 +64,7 @@ public class AdSettings {
     }
     private String fallback(String key) {
         return switch(key) {
-            case "enabled","provision-on-login" -> "false";
+            case "enabled" -> "false";
             case "domain-scope" -> "true";
             case "tenant" -> "default";
             case "source" -> "ad";
@@ -79,6 +95,8 @@ public class AdSettings {
             String value=input.get(key);
             if(value!=null) settings.setProperty(PREFIX+key,value.trim());
         }
+        // Old files may still carry the removed enrol switch; first sign-in always enrols now.
+        settings.remove(PREFIX+"provision-on-login");
         String password=input.get(PASSWORD);
         if(password!=null && password.length()>8192) throw new BaobabValidationException("Lookup password exceeds configuration limit");
         if(password!=null && !password.isEmpty()) settings.setProperty(PREFIX+PASSWORD,password);
@@ -103,14 +121,14 @@ public class AdSettings {
         for(String key:KEYS) {
             String value=settings.getProperty(PREFIX+key,"");
             if(value.length()>4096 || value.indexOf('\0')>=0) throw new BaobabValidationException("Invalid AD setting: "+key);
-            if(Set.of("enabled","domain-scope","provision-on-login").contains(key) && !Set.of("true","false").contains(value))
+            if(Set.of("enabled","domain-scope").contains(key) && !Set.of("true","false").contains(value))
                 throw new BaobabValidationException("AD setting must be true or false: "+key);
         }
         if(!Boolean.parseBoolean(settings.getProperty(PREFIX+"enabled"))) return;
         try {
             var uri=URI.create(settings.getProperty(PREFIX+"url",""));
             if(!"ldaps".equals(uri.getScheme()) || uri.getHost()==null || uri.getRawUserInfo()!=null || uri.getRawQuery()!=null || uri.getRawFragment()!=null || (uri.getRawPath()!=null && !uri.getRawPath().isEmpty()))
-                throw new BaobabValidationException("Use an ldaps:// certificate DNS endpoint without credentials or a path");
+                throw new BaobabValidationException("Use an ldaps:// address, such as ldaps://192.168.0.10:636, without a user name or path");
             new javax.naming.ldap.LdapName(settings.getProperty(PREFIX+"base",""));
             new javax.naming.ldap.LdapName(settings.getProperty(PREFIX+"search-base",""));
         } catch(IllegalArgumentException | javax.naming.InvalidNameException error) { throw new BaobabValidationException("Invalid directory endpoint or base DN",error); }

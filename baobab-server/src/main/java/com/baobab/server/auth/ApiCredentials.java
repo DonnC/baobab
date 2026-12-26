@@ -33,9 +33,15 @@ public class ApiCredentials implements AuthenticationConverter, AuthenticationMa
     /** Asked on every request: installed apps add theirs after startup. */
     private final Supplier<List<BaobabTokenAuthenticator>> tokenAuthenticators;
 
+    private final LoginRateLimiter limits;
+
     public ApiCredentials(BaobabSecurityService security, Supplier<List<BaobabTokenAuthenticator>> tokenAuthenticators) {
+        this(security, tokenAuthenticators, null);
+    }
+    public ApiCredentials(BaobabSecurityService security, Supplier<List<BaobabTokenAuthenticator>> tokenAuthenticators, LoginRateLimiter limits) {
         this.security = security;
         this.tokenAuthenticators = tokenAuthenticators;
+        this.limits = limits;
     }
 
     @Override
@@ -86,10 +92,23 @@ public class ApiCredentials implements AuthenticationConverter, AuthenticationMa
     }
 
     private Authentication machineClient(String clientId, String secret, String tenant) {
-        return security.resolveMachineClientSnapshotCached(tenant, clientId, secret)
-                .map(snapshot -> UsernamePasswordAuthenticationToken.authenticated(
-                        new MachineClient(snapshot.currentUser().email(), tenant, snapshot), null, List.of()))
-                .orElseThrow(() -> new BadCredentialsException("Machine-client credentials are invalid."));
+        String address = clientAddress();
+        // Guessing a secret stops after a few wrong tries from one address; the right secret is not counted.
+        if (limits != null && limits.clientBlocked(tenant, address))
+            throw new BadCredentialsException("Too many wrong API secrets. Wait a minute and try again.");
+        var found = security.resolveMachineClientSnapshotCached(tenant, clientId, secret);
+        if (found.isEmpty()) {
+            if (limits != null) limits.clientFailure(tenant, address);
+            throw new BadCredentialsException("Machine-client credentials are invalid.");
+        }
+        var snapshot = found.get();
+        return UsernamePasswordAuthenticationToken.authenticated(new MachineClient(snapshot.currentUser().email(), tenant, snapshot), null, List.of());
+    }
+
+    private static String clientAddress() {
+        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        return attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servlet
+                ? servlet.getRequest().getRemoteAddr() : "unknown";
     }
 
     private static boolean hasText(String value) {

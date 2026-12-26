@@ -1,0 +1,266 @@
+{
+  "name": "Workflow",
+  "module": "core",
+  "description": "Approval workflows. Shipped by apps or made here; one is published per document at a time.",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Workflow",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabWorkflow",
+    "autoname": "UUID",
+    "user_cannot_create": false
+  },
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "workflow-workflow-name",
+              "fieldname": "workflow_name",
+              "fieldtype": "Data",
+              "label": "Name",
+              "mandatory": false,
+              "indexed": true,
+              "in_list_view": true,
+              "description": "Copies keep this name so a published copy becomes its next version."
+            },
+            {
+              "id": "workflow-document-type",
+              "fieldname": "document_type",
+              "fieldtype": "Select",
+              "label": "Document",
+              "mandatory": false,
+              "indexed": true,
+              "in_list_view": true,
+              "description": "The document it routes. Only documents you may set up workflows for are listed."
+            },
+            {
+              "id": "workflow-description",
+              "fieldname": "description",
+              "fieldtype": "Data",
+              "label": "Description"
+            }
+          ]
+        },
+        {
+          "id": "generated_right",
+          "fields": [
+            {
+              "id": "workflow-status",
+              "fieldname": "status",
+              "fieldtype": "Select",
+              "label": "Status",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "options": "Draft\nPublished\nDisabled\nRetired",
+              "default": "Draft"
+            },
+            {
+              "id": "workflow-editor",
+              "fieldname": "editor",
+              "fieldtype": "Select",
+              "label": "Editor",
+              "options": "Guided\nJSON",
+              "in_list_view": false,
+              "description": "Guided: fill in the tables below. JSON: write the definition, for what the tables cannot express. New workflows start Guided."
+            },
+            {
+              "id": "workflow-app",
+              "fieldname": "app",
+              "fieldtype": "Data",
+              "label": "App",
+              "in_list_view": true,
+              "read_only": true
+            },
+            {
+              "id": "workflow-workflow-version",
+              "fieldname": "workflow_version",
+              "fieldtype": "Int",
+              "label": "Version",
+              "mandatory": false,
+              "in_list_view": true,
+              "read_only": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_steps",
+      "label": "Steps",
+      "description": "The stages a request goes through, in order. It starts at the Draft step and ends at a Final step. Open a line to see every setting.",
+      "depends_on": "doc.editor !== 'JSON'",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_steps_col",
+          "fields": [
+            {
+              "id": "workflow-steps",
+              "fieldname": "steps",
+              "fieldtype": "ChildTable",
+              "label": "Steps",
+              "options": "WorkflowEditorStep"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_approvers",
+      "label": "Approvers",
+      "description": "Who decides each Review step, and how many of them must approve. One line each for a role, one person, a person named in a field of the request, someone's manager, or an installed app's rule. Routing by branch or department needs an app that provides such a rule. Two lines on one step combine as that step's \"Approvers must\" says. The person who started a request never approves it, and nobody approves two steps of the same request.",
+      "depends_on": "doc.editor !== 'JSON'",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_approvers_col",
+          "fields": [
+            {
+              "id": "workflow-approvers",
+              "fieldname": "approvers",
+              "fieldtype": "ChildTable",
+              "label": "Approvers",
+              "options": "WorkflowEditorApprover"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_moves",
+      "label": "Moves",
+      "description": "The buttons people press. Each line is one button: the step where it shows, and the step it moves the request to.",
+      "depends_on": "doc.editor !== 'JSON'",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_moves_col",
+          "fields": [
+            {
+              "id": "workflow-moves",
+              "fieldname": "moves",
+              "fieldtype": "ChildTable",
+              "label": "Moves",
+              "options": "WorkflowEditorMove"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_route",
+      "label": "Route",
+      "description": "What this workflow does, in sentences. Written again on every save.",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_route_col",
+          "fields": [
+            {
+              "id": "workflow-route-view",
+              "fieldname": "route_view",
+              "fieldtype": "Html",
+              "label": "",
+              "options": "<p>Save to see the route.</p>"
+            },
+            {
+              "id": "workflow-route",
+              "fieldname": "route",
+              "fieldtype": "Text",
+              "label": "Route",
+              "read_only": true,
+              "depends_on": "false"
+            },
+            {
+              "id": "workflow-layout",
+              "fieldname": "layout",
+              "fieldtype": "Text",
+              "label": "Layout",
+              "description": "Where the visual builder shows each step. Drawing only: the workflow never reads it.",
+              "depends_on": "false"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_json",
+      "label": "As JSON",
+      "description": "What is published and versioned.",
+      "depends_on": "doc.editor === 'JSON'",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_json_col",
+          "fields": [
+            {
+              "id": "workflow-definition",
+              "fieldname": "definition",
+              "fieldtype": "Code",
+              "label": "Definition",
+              "mandatory": false,
+              "options": "JSON",
+              "description": "The workflow as JSON, in the same format as an app's workflow file. Its \"workflow\" and \"document\" set the name and document. Checked when you publish."
+            },
+            {
+              "id": "workflow-checksum",
+              "fieldname": "checksum",
+              "fieldtype": "Data",
+              "label": "Checksum",
+              "mandatory": false,
+              "read_only": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_help",
+      "label": "Help",
+      "description": "",
+      "collapsible": true,
+      "collapsed": true,
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_help_0",
+          "fields": [
+            {
+              "id": "workflow-help",
+              "fieldname": "help",
+              "fieldtype": "Html",
+              "label": "",
+              "options": "<h4>How a workflow works</h4>\n<p>A request of the <b>Document</b> starts at the Draft step. It moves when someone presses a button from <b>Moves</b>. A <b>Review</b> step waits for the people in <b>Approvers</b>; once enough of them approve, the request takes that step's Approve button. One rejection ends a step, unless that approver line counts rejections instead.</p>\n<h4>Steps</h4>\n<p><b>Draft</b>: the person who starts the request fills it in. <b>Review</b>: approvers decide, and the request's fields are locked except those under <b>Approvers may change</b>. <b>Corrections</b>: the request is back with the person who started it, to fix. <b>Final</b>: the request ends; have one for approved and one for rejected. A Review step can have a <b>time limit</b>: a reminder before it is due, someone else who may also decide once it is late, or a button Baobab presses on its own. Late steps are always noted in the request's history.</p>\n<h4>Approvers</h4>\n<p>One line per role, field holding a person, manager, app rule or named person, with how many must approve: <code>1</code>, <code>2</code>, <code>all</code> or <code>51%</code>. Two lines on one step, such as 2 of Credit Committee and 1 Risk Officer, combine as the step's <b>Approvers must</b> says. The person who started a request never approves it, and one person never approves two steps of it.</p>\n<h4>Moves</h4>\n<p>Each line is a button: <b>Request is at</b> is the step where it shows, <b>Request moves to</b> is where it sends the request. At one step, the first line that fits wins: put \"Approve, only when Amount is more than 1,000,000, moves to Board\" above the plain \"Approve moves to Approved\". A return can come straight back to whoever returned it, or start approval again.</p>\n<h4>Publishing</h4>\n<p><b>Try it</b> shows the path a request with sample values would take. <b>Publish</b> checks everything and makes it the document's workflow; a document has one published workflow at a time. Published versions never change: duplicate one to change it. Need more than the tables show, such as nested groups or app checks? Set <b>Editor</b> to JSON.</p>"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  }
+}

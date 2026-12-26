@@ -1,0 +1,164 @@
+{
+  "name": "WorkflowDelegation",
+  "module": "core",
+  "description": "Lets another person decide someone's workflow approvals while they are away.",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Workflow Delegation",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "table_name": "tabWorkflowDelegation",
+    "autoname": "UUID",
+    "user_cannot_create": false
+  },
+  "sections": [
+    {
+      "id": "delegation_main",
+      "label": "Delegation",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "delegation_left",
+          "fields": [
+            {
+              "id": "workflow-delegation-delegator",
+              "fieldname": "delegator",
+              "fieldtype": "Link",
+              "label": "Approvals of",
+              "mandatory": true,
+              "in_list_view": true,
+              "options": "User",
+              "link_config": {
+                "data_source": "/api/core/document/User/options",
+                "mapping": {
+                  "id": "id",
+                  "title": "title",
+                  "description": "description"
+                },
+                "method": "GET",
+                "search_param": "q",
+                "limit_param": "limit",
+                "results_path": "items",
+                "cache": true,
+                "min_query_length": 0,
+                "page_size": 20
+              },
+              "description": "The person who is away. Leave as yourself unless you manage workflows."
+            },
+            {
+              "id": "workflow-delegation-delegate",
+              "fieldname": "delegate",
+              "fieldtype": "Link",
+              "label": "Handled by",
+              "mandatory": true,
+              "in_list_view": true,
+              "options": "User",
+              "link_config": {
+                "data_source": "/api/core/document/User/options",
+                "mapping": {
+                  "id": "id",
+                  "title": "title",
+                  "description": "description"
+                },
+                "method": "GET",
+                "search_param": "q",
+                "limit_param": "limit",
+                "results_path": "items",
+                "cache": true,
+                "min_query_length": 0,
+                "page_size": 20
+              },
+              "description": "Decides for them while this is active, recorded as \"for them, by you\"."
+            },
+            {
+              "id": "workflow-delegation-reason",
+              "fieldname": "reason",
+              "fieldtype": "Data",
+              "label": "Reason",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "Shown with each decision made for them."
+            },
+            {
+              "id": "workflow-delegation-title",
+              "fieldname": "title",
+              "fieldtype": "Data",
+              "label": "Title",
+              "read_only": true,
+              "hidden": true,
+              "description": "Who decides for whom, set on save."
+            }
+          ]
+        },
+        {
+          "id": "delegation_right",
+          "fields": [
+            {
+              "id": "workflow-delegation-starts-on",
+              "fieldname": "starts_on",
+              "fieldtype": "Date",
+              "label": "From",
+              "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-delegation-ends-on",
+              "fieldname": "ends_on",
+              "fieldtype": "Date",
+              "label": "Until",
+              "mandatory": true,
+              "in_list_view": true,
+              "description": "Included. Access given for this ends after this day."
+            },
+            {
+              "id": "workflow-delegation-document-type",
+              "fieldname": "document_type",
+              "fieldtype": "Select",
+              "label": "Only for",
+              "mandatory": false,
+              "in_list_view": true,
+              "description": "Leave empty to cover every document with a workflow."
+            },
+            {
+              "id": "workflow-delegation-enabled",
+              "fieldname": "enabled",
+              "fieldtype": "Check",
+              "label": "Active",
+              "mandatory": false,
+              "in_list_view": true,
+              "default": "1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "delegation_help",
+      "label": "Help",
+      "description": "",
+      "collapsible": true,
+      "collapsed": true,
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "delegation_help_col",
+          "fields": [
+            {
+              "id": "workflow-delegation-help",
+              "fieldname": "help",
+              "fieldtype": "Html",
+              "label": "Help",
+              "options": "<p>While someone is away, another person can decide their workflow approvals.</p><ul><li><b>Approvals of</b>: the person who is away. Anyone may delegate their own approvals; people who manage workflows may set it up for others.</li><li><b>Handled by</b>: decides for them from <b>From</b> to <b>Until</b>. Each decision is recorded as made for them, by this person, and counts once.</li><li>Neither person may approve a request they submitted, and nobody decides twice on one step.</li><li>The delegate can open the requests waiting for them until the delegation ends. Untick <b>Active</b> to stop it early.</li></ul>"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

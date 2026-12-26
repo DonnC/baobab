@@ -57,7 +57,8 @@ public class BaobabExtractedSchemaMapper {
                 field.options(),
                 field.unique(),
                 field.fetchFrom(),
-                field.noCopy());
+                field.noCopy(),
+                mappedType == BFieldType.FLOAT || mappedType == BFieldType.CURRENCY ? field.precision() : null);
     }
 
     /** Check fields keep their default as "0" or "1"; the runtime field is a boolean. */
@@ -72,11 +73,23 @@ public class BaobabExtractedSchemaMapper {
         return text.equals("1") || text.equals("true") || text.equals("yes");
     }
 
+    /** Whether a form builder field type means a table, in any of the spellings the mapper accepts. */
+    public static boolean isTableType(String fieldtype) {
+        return switch (normalizedKey(fieldtype)) {
+            case "table", "json table", "jsontable", "childtable" -> true;
+            default -> false;
+        };
+    }
+
     private BFieldType mapFieldType(BaobabExtractedFieldContract field) {
         return switch (normalizedKey(field.fieldtype())) {
             case "data", "attach", "signature", "url", "color" -> BFieldType.DATA;
             case "password", "secret" -> BFieldType.SECRET;
-            case "text", "html", "text editor", "texteditor", "json table", "jsontable", "code" -> BFieldType.TEXT;
+            // A table that names a row type is a real table, however the form builder labels it, so its rows get
+            // Secret sealing, hidden fields and row access like any shipped table. Inline rows with no row type stay text.
+            case "table", "json table", "jsontable" -> field.options() != null && !field.options().isBlank()
+                    ? BFieldType.TABLE : BFieldType.TEXT;
+            case "text", "html", "text editor", "texteditor", "code" -> BFieldType.TEXT;
             case "select" -> BFieldType.SELECT;
             case "multiselect", "multi select" -> BFieldType.MULTISELECT;
             case "int" -> BFieldType.INT;

@@ -159,6 +159,11 @@ A code is short enough to read out. The first digit is the area: 1 signing in, 2
 | `BB-60` | 409 | The assistant is off or not set up. |
 | `BB-61` | 502 | The assistant could not answer. |
 | `BB-62` | 429 | The assistant's limit is used up. |
+| `BB-70` | 403 | You may not take this workflow action now, such as approving your own request. |
+| `BB-71` | 409 | The request moved on since you opened it. Reload it. |
+| `BB-72` | 422 | The workflow refused the action: a reason is missing, the action is unknown here, or a check failed. |
+| `BB-73` | 422 | The field is locked while the request is in review. Return it for corrections to change it. |
+| `BB-74` | 409 | The workflow is set up wrongly, such as approvers that can never be met or nobody in a role. The message names the problem. |
 | `BB-90` | 500 | Something went wrong on the server. |
 | `BB-91` | 500 | The database refused or did not answer. |
 | `BB-92` | 500 | The server is not set up for this. |
@@ -195,7 +200,7 @@ A code is two to six capital letters, a dash and two digits. The server does not
 
 ## Lists: filters, sort and total
 
-`limit` defaults to 20 and is capped at 1000 rows per request; page with `offset`. The `X-Total-Count` header carries the number of matching records across every page, counted with the same filters and record scopes as the page itself.
+`limit` defaults to 20 and is capped at 1000 rows per request; page with `offset`. The `X-Total-Count` header carries the number of matching records across every page, counted with the same filters and record scopes as the page itself. Counting stops at 1,000: when more match, `X-Total-Count` reads `1000` and `X-Total-Count-More: true` is added, so keep paging while pages come back full. Send `count=false` to skip the count, for example when only the page changes. To read every record, page until a page comes back shorter than `limit`; do not loop while `offset < X-Total-Count`, which stops at 1,000. Date fields come back as `yyyy-MM-dd`. In Java, `DocumentService.count` stays exact and `countUpTo(type, filters, cap)` stops at a cap.
 
 ```text
 GET /api/document/Project?limit=20&offset=0&status=Planning
@@ -206,10 +211,10 @@ GET /api/document/Task?filters=[["due_date","<","2026-12-31"],["priority","in",[
 | --- | --- |
 | `filters` | JSON list of `[field, operator, value]`, all of which must match |
 | any other field name | Equality filter on that field |
-| `search` | Text to find, ignoring case, in the record's name and the text fields its list shows |
+| `search` | Text to find, ignoring case. Looks in the record's name, the field it is named after (edited later, it no longer matches the name), name fields kept as JSON (a Data field labelled Display Name, Full Name, Name or Title) and title-like or listed Data and Text fields, four in all, and matches listed dropdowns by their option wording. Several words each match on their own, in any of those fields. Other fields stored as JSON are not searched unless named in `search_in`. On PostgreSQL each searched column has a trigram index, so these searches stay fast on large tables |
 | `search_in` | The fields to search instead, comma-separated, up to 8 |
 | `count` | `false` leaves out the total. On a large table, counting takes as long as the search |
-| `order_by`, `order` | Sort by one field, `asc` (default) or `desc`; ties and the default are newest first |
+| `order_by`, `order` | Sort by one field, `asc` (default) or `desc`; ties and the default are the most recently changed first |
 
 | Operator | Value |
 | --- | --- |
@@ -228,7 +233,15 @@ A field that a [field policy](/build/security) hides from the caller cannot be f
 
 `/api/core/document/{document}` exposes `schema`, `options`, `authoring`, `client-script` and `form-runtime` subroutes with their respective checks.
 
-Desk loads a runtime descriptor containing `vant_schema`, `document_schema`, `client_script`, `script_editor` and `runtime_metadata`; then it fetches the record separately. A schema describes a document, not one customer's record.
+Two narrow reads serve menus and lists without loading full definitions or records:
+
+| Route | Returns |
+| --- | --- |
+| `GET /api/core/document[?module=app]` | Every document type you may see, or one app's, without fields: `resource_name`, `resource_label`, `module`, `single`, `user_cannot_create`, `virtual_document`, and `child` when another document holds it as table rows |
+| `GET /api/core/document/{document}/titles?ids=a,b` | Titles of up to 100 records by id, for showing links. Records outside your reach, and values that are not ids, are left out |
+| `GET /api/core/document/{document}/field-types` | How each field is shown (`Check`, `Attach`, `Text Editor`...) and the target of per-record links, by field name: what a list needs from the form design, for anyone who may read the document |
+
+Desk loads a runtime descriptor containing `vant_schema`, `document_schema`, `client_script`, `script_editor` and `runtime_metadata` (`currentUser`, `tenant`, `document_type`, `module`); then it fetches the record separately. Permissions are not repeated per form: they come once from `GET /api/system/status`, and Desk adds them to `frm.metadata` for scripts. A schema describes a document, not one customer's record.
 
 Use [app command APIs](/build/integrations) for ownership-aware operations, approvals and restricted submissions. Keep bearer tokens private; a frontend must not embed machine-client secrets.
 

@@ -1,0 +1,200 @@
+{
+  "resource_name": "WorkflowEditorMove",
+  "resource_label": "Workflow Move Row",
+  "module": "core",
+  "table_name": "tabWorkflowEditorMove",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": false,
+  "virtual_document": false,
+  "fields": [
+    {
+      "field_id": "workflow-editor-move-from-steps",
+      "fieldname": "from_steps",
+      "label": "Request is at",
+      "fieldtype": "multiselect",
+      "storage": "jsonb",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-editor-move-to-step",
+      "fieldname": "to_step",
+      "label": "Request moves to",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-editor-move-action",
+      "fieldname": "action",
+      "label": "Button",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-editor-move-needs-reason",
+      "fieldname": "needs_reason",
+      "label": "Ask for a reason",
+      "fieldtype": "check",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-editor-move-only-maker",
+      "fieldname": "only_maker",
+      "label": "Only the person who started the request",
+      "fieldtype": "check",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-editor-move-when-field",
+      "fieldname": "when_field",
+      "label": "Field",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-editor-move-when-operator",
+      "fieldname": "when_operator",
+      "label": "Is",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "= | is\n!= | is not\n> | is more than\n>= | is at least\n< | is less than\n<= | is at most\nlike | contains\nin | is one of\nis | is set or empty"
+    },
+    {
+      "field_id": "workflow-editor-move-when-value",
+      "fieldname": "when_value",
+      "label": "Value",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-editor-move-after",
+      "fieldname": "after",
+      "label": "Then",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "Back to whoever returned it\nStart approval again"
+    },
+    {
+      "field_id": "workflow-editor-move-help",
+      "fieldname": "help",
+      "label": "Hint on the button",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-editor-move-when-field-2",
+      "fieldname": "when_field_2",
+      "label": "And field",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-editor-move-when-operator-2",
+      "fieldname": "when_operator_2",
+      "label": "Is",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "= | is\n!= | is not\n> | is more than\n>= | is at least\n< | is less than\n<= | is at most\nlike | contains\nin | is one of\nis | is set or empty"
+    },
+    {
+      "field_id": "workflow-editor-move-when-value-2",
+      "fieldname": "when_value_2",
+      "label": "Value",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-editor-move-when-field-3",
+      "fieldname": "when_field_3",
+      "label": "And field",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-editor-move-when-operator-3",
+      "fieldname": "when_operator_3",
+      "label": "Is",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "= | is\n!= | is not\n> | is more than\n>= | is at least\n< | is less than\n<= | is at most\nlike | contains\nin | is one of\nis | is set or empty"
+    },
+    {
+      "field_id": "workflow-editor-move-when-value-3",
+      "fieldname": "when_value_3",
+      "label": "Value",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-editor-move-when-rule",
+      "fieldname": "when_rule",
+      "label": "Or an app rule",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": ""
+    },
+    {
+      "field_id": "workflow-editor-move-check",
+      "fieldname": "check_rule",
+      "label": "Before moving, check",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": ""
+    }
+  ],
+  "authoring_editable": false,
+  "core_document": true
+}

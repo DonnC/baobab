@@ -32,7 +32,7 @@ When a document is saved from its form, the server decides each field's storage:
 | Data, Url, Color, Select, Link to a non-Baobab target | `varchar(255)` |
 | Link to a Baobab document | `uuid` |
 | Int | `integer` |
-| Float, Currency | `decimal(18,2)` |
+| Float, Currency | `decimal(16+p, p)`, where p is the field's `precision` (decimal places, 0 to 9, default 2) |
 | Date | `date` |
 | Datetime, Time | `timestamp with time zone` |
 | Check | `boolean` |

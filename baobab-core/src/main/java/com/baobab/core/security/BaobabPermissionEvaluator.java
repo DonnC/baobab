@@ -23,9 +23,18 @@ public class BaobabPermissionEvaluator implements PermissionEvaluator {
     private final BaobabSecurityService securityService;
     private final BaobabRecordAccess recordAccess;
 
-    public BaobabPermissionEvaluator(BaobabSecurityService securityService, BaobabRecordAccess recordAccess) {
+    private final com.baobab.core.metadata.BResourceRegistry registry;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public BaobabPermissionEvaluator(BaobabSecurityService securityService, BaobabRecordAccess recordAccess,
+            com.baobab.core.metadata.BResourceRegistry registry) {
         this.recordAccess = recordAccess;
         this.securityService = securityService;
+        this.registry = registry;
+    }
+
+    public BaobabPermissionEvaluator(BaobabSecurityService securityService, BaobabRecordAccess recordAccess) {
+        this(securityService, recordAccess, null);
     }
 
     @Override
@@ -51,6 +60,12 @@ public class BaobabPermissionEvaluator implements PermissionEvaluator {
         }
 
         BaobabLocal.Context ctx = BaobabLocal.get();
+        String upper = action.trim().toUpperCase(Locale.ROOT);
+        // Table rows carry their record's permissions but not its record limits: their records are reached only through it.
+        if (registry != null && !ACTION_SCHEMA.equals(upper) && !"DESIGN".equals(upper) && registry.isTableRows(documentType)) {
+            log.warn("Access Denied: DocumentType={} is kept as table rows, Action={}, User={}", documentType, action, ctx.getUserEmail());
+            return false;
+        }
         boolean allowed = switch (action.trim().toUpperCase(Locale.ROOT)) {
             // Form metadata, not records: anyone who works with the document or designs it.
             case ACTION_SCHEMA -> securityService.hasDocumentPermission(documentType, "READ")

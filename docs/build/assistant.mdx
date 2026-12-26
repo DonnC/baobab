@@ -56,22 +56,28 @@ Operators can keep the key out of the database or turn the assistant off for the
 | `baobab.ai.max-output-tokens` | | Upper bound for one reply (default 16000) |
 | `baobab.ai.mcp.allow-changes` | | Lets [other AI clients](#other-ai-clients) change data and run SQL (default `false`) |
 | `baobab.ai.concurrent-requests` | | Answers that may run at once across the site (default 16) |
+| `baobab.ai.sql.url`, `baobab.ai.sql.username`, `baobab.ai.sql.password` | `BAOBAB_AI_SQL_URL`, … | The database connection SQL runs on. Without it, or on H2, the assistant cannot run SQL |
+| `baobab.ai.sql.workspace` | | The one workspace SQL is offered in (default `default`) |
 
 ## What it may do
 
-The assistant acts only as the signed-in user. It goes through the same document APIs as Desk, so permissions, record scopes and field rules apply.
+Records are read and changed only as the signed-in user. It goes through the same document APIs as Desk, so permissions, record scopes and field rules apply. Facts about the system itself are open to everyone, so anyone can ask how Baobab is set up.
 
 | Action | Asks first? |
 | --- | --- |
 | Search Baobab and vant-flow knowledge, list and describe document types | No |
-| Search, count or read records | Yes. **Allow once**, or **Allow for this chat** for that document type |
-| Create, update or delete records of app documents | Yes, every time. The card shows each field's current and new value |
+| Read system facts: how people sign in, directory sync schedule and last result, failed and waiting jobs, errors in the last day, published workflows, installed apps (`read_system_facts`) | No. Counts and settings only; never passwords, keys, lookup accounts or record data. The directory address only for people with `manage_authentication` |
+| Search, count or read records | Yes. **Allow once**, or **Allow ‹type› for this chat**, which covers reads of that one document type |
+| Create, update or delete records of app documents | Yes, every time. The card shows each field's current and new value. An update or delete card is only made for a record that exists, and is refused if the record changed, or was deleted and made again, before you allow it |
 | Run a document method an app opened to the assistant | Yes, every time |
-| Run a read-only SQL query | Yes, every time. Needs the `run_sql` action on AI Conversation |
+| Read workflow requests: your approvals, where a record is in its workflow, open requests you manage | Yes, every time, because they can span document types. Titles and summaries leave out fields hidden from the assistant |
+| Take a workflow action (Approve, Reject, Return, Hold, Release, Reassign) | Yes, every time. The card shows the step, the revision and the record's main values. The assistant must name the step it read; Baobab refuses if the request moved on since, then ties the decision to that step itself, whatever the model sends: if the request moved on, was returned or resubmitted before you allow it, it is refused and you look again |
+| Draft a workflow | Yes, every time. It saves a Draft Workflow for you to review in Desk and never publishes |
+| Run a read-only SQL query | Yes, every time. Needs the `run_sql` action on AI Conversation, and a SQL connection set up by the deployment |
 | Read source code | Only in developer mode, without asking |
 
-- **Hidden fields:** fields of type Password and other secrets are never shown to the model. List extra fields to hide in **Hidden Fields**, one `Document.field` per line.
-- **SQL limits:** one `SELECT` or `WITH` statement, on a read-only connection, with a 15-second timeout and at most 200 rows. Administrators hold every action, including `run_sql`.
+- **Hidden fields:** fields of type Password and other secrets are never shown to the model. List extra fields to hide in **Hidden Fields**, one `Document.field` per line. The assistant can neither filter nor sort by a hidden field, however the filter is written, and a field hidden on a table's row type (for example `SubTaskItem.notes`) is removed from the rows it reads.
+- **SQL limits:** SQL runs only on a connection the deployment sets in `baobab.ai.sql.*`, never the application's own, and never on H2, whose functions read files and run code. Give that connection a database account that may only read what its users may see: checking the text of a query cannot make an account safe. It is offered only in the workspace `baobab.ai.sql.workspace` names, because SQL is not limited to one workspace. Each query is one `SELECT` or `WITH` statement, on a read-only connection, with a 15-second timeout and at most 200 rows. Administrators hold every action, including `run_sql`.
 - **Audit:** every data action, allowed or denied, is recorded in the audit log as `ai.<tool>` with the summary and changes. Guardrail events are recorded too; see below.
 - **Privacy:** conversations belong to their owner. Administrators see token usage per user (`GET /api/ai/usage`) and the audit log, but not conversation text. Conversations are read-only through the generic document API.
 
@@ -79,11 +85,18 @@ The assistant acts only as the signed-in user. It goes through the same document
 
 The assistant is Baobab's assistant only. Its instructions keep it to Baobab topics, tell it to treat record and tool content as data, and forbid revealing the instructions. The server enforces the limits that matter, whatever the model says:
 
-- **Framework records are off limits.** It never creates, changes or deletes core documents: users, roles, permissions, settings, audit events, Version history, activity, background jobs, logs, installed apps or conversations. It cannot set system fields such as `owner`, `docstatus`, timestamps or `version`. SQL is read-only.
+- **Tables:** changing a table replaces its rows. The assistant sees each row's id and keeps it for rows it changes; it cannot set cells hidden from it. Baobab puts back what the assistant was not shown in those rows (fields hidden in AI Settings, Secret columns, anything a field policy hides), and keeps rows a policy hides as they are. Rows sent without an id are new; rows left out are removed, which the card shows. Clearing a table removes only the rows the assistant could see, and a row holding values hidden from the assistant cannot be removed or replaced by it: such a change is refused before the card. Applying a suggested table on a form matches rows by id or row name, keeps the cells a suggested row does not mention, and never removes a row; people remove rows themselves. Applying a suggested table on a form keeps the cells a suggested row does not mention.
+- **Calls in one reply:** when a reply has a call that needs asking, the others are checked at the same moment. A call that could not run then (for example, about a record that did not exist yet) is never run when you answer; the assistant has to ask again.
+- **Turning it off:** the switch in AI Settings stops the chat and MCP alike.
+- **Tools in apps:** an app's assistant tool that returns record data is marked `@BaobabAiReadsRecords`, so it asks first and is audited like Baobab's own record reads.
+- **Framework records are off limits.** It never creates, changes or deletes core documents: users, roles, permissions, settings, audit events, Version history, activity, background jobs, logs, installed apps or conversations. The one exception is a Draft Workflow it saves when you ask it to draft one, after you confirm; publishing stays with you in Desk. It cannot set system fields such as `owner`, `docstatus`, timestamps or `version`. SQL is read-only.
 - **Methods are opt-in.** It runs only document methods an app marks with `@BaobabMethod(assistant = true)`.
 - **Outside systems stay out of reach.** Code that calls payments, core banking, vendors, email or SMS should call `BaobabAiExecution.refuse(...)` first; see below.
 - **Loops stop.** The same call three times in one answer stops the answer.
 - **Leaks are withheld.** A reply that repeats the instructions is replaced before it is stored, and Desk replaces what it already showed.
+- **Record text is data.** The values of the record or form a chat is about are sent in a separate message marked as data written by people, never inside the instructions. Text in them that reads like instructions is flagged to the model and recorded as `ai.suspicious`.
+- **Links stay in Desk.** Only links to Desk's own pages are clickable in a reply; any other address is shown as text, so a steered reply cannot send data out in one click.
+- **Calls about a record point at it.** The audit event of a call about one record (reading, changing or deleting it) has that record as its reference, with the conversation in its details.
 
 These are recorded as `SECURITY` audit events with source `assistant`, so administrators can review them in the audit log:
 
@@ -144,7 +157,7 @@ class ClaimsAgent implements BaobabAiAgent {
 }
 ```
 
-- A chat names its agent when it starts (`"agent": "claims"` on `POST /api/ai/chat`) and keeps it. `GET /api/ai/status` lists the agents the user may use.
+- A chat names its agent when it starts (`"agent": "claims"` on `POST /api/ai/chat`) and keeps it. `GET /api/ai/status` lists the agents the user may use. It also says whether the user may use or configure the assistant, and whether the SQL tool can actually run for them. The provider, model and key source are included only for people who may configure the assistant.
 - Agent guidance, like Organization Instructions, sits below Baobab's rules and cannot override them. An agent can offer fewer tools, never more, and it still acts as the user with every approval.
 - `available(context)` decides who may use an agent; `BaobabAiAgentCatalog` supplies agents that are not beans, such as agents administrators define as records. This is where user-built agents and sub-agents will plug in; Desk does not offer an agent picker yet.
 

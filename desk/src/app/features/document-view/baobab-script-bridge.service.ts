@@ -37,7 +37,7 @@ export class BaobabScriptBridgeService {
 
   private activeContext: ScriptBridgeContext | null = null;
 
-  mount(documentType: string, name: string | null, metadata: Record<string, unknown>): void {
+  mount(documentType: string, name: string | null, metadata: Record<string, unknown>, reload: () => void = () => undefined): void {
     this.activeContext = { documentType, name, metadata };
     this.windowRef()[BAOBAB_SCRIPT_WINDOW_KEY] = {
       get_context: () => this.context.context(),
@@ -59,6 +59,10 @@ export class BaobabScriptBridgeService {
       set_route: (documentTypeValue: string, documentName: string | null = null) =>
         this.navigateToDocument(documentTypeValue, documentName),
       new_doc: (documentTypeValue: string, builder = false) => this.navigateToNewDocument(documentTypeValue, builder),
+      // Opens another Desk page by its address; only Desk's own pages.
+      go_to: (path: string) => path.startsWith(`/${DESK_ROUTE}/`) && !path.includes('..') ? this.router.navigateByUrl(path) : Promise.resolve(false),
+      // Loads the record again as saved, for a script whose button changed it on the server.
+      reload: () => reload(),
       today: () => formatDate(new Date(), 'yyyy-MM-dd', DEFAULT_SCRIPT_DATE_LOCALE),
       now: () => new Date().toISOString(),
       format_date: (value: string | Date, pattern = 'mediumDate') =>

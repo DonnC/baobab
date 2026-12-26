@@ -73,7 +73,56 @@ public class JobWorker {
     }
     @EventListener(ContextRefreshedEvent.class) public void ready() { ready = true; }
 
-    @Scheduled(fixedDelayString="${baobab.jobs.poll-interval:1000}", initialDelayString="${baobab.jobs.initial-delay:5000}")
+    /** One waiting wake-up at a time: jobs added together are dispatched together. */
+    private final java.util.concurrent.atomic.AtomicBoolean waking = new java.util.concurrent.atomic.AtomicBoolean();
+    private final java.util.concurrent.ExecutorService wakes = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "baobab-job-wake"); thread.setDaemon(true); return thread;
+    });
+
+    /**
+     * A job added on this server starts once its transaction commits, without waiting for the next check, so the
+     * regular check can be rare and an idle server barely touches the database.
+     */
+    @org.springframework.transaction.event.TransactionalEventListener(fallbackExecution = true)
+    public void onQueued(JobQueuedEvent queued) {
+        // Not before the first regular check: baobab.jobs.initial-delay still holds the worker back after start.
+        idleUntil = 0;
+        idleFor = 0;
+        if (!started || !waking.compareAndSet(false, true)) return;
+        try {
+            wakes.execute(() -> { waking.set(false); executeQueuedJobs(); });
+        } catch (java.util.concurrent.RejectedExecutionException closed) {
+            waking.set(false);
+        }
+    }
+
+    private volatile boolean started;
+    /** While nothing waits, the regular check backs off: 10, 20, 40, then every {@code idle-poll-max} milliseconds. */
+    private volatile long idleUntil;
+    private volatile long idleFor;
+    @org.springframework.beans.factory.annotation.Value("${baobab.jobs.poll-interval:10000}") private long pollInterval = 10000;
+    @org.springframework.beans.factory.annotation.Value("${baobab.jobs.idle-poll-max:60000}") private long idlePollMax = 60000;
+
+    /**
+     * The regular check, a fallback for jobs added on other servers and jobs that become due. It first asks once
+     * whether anything waits at all; while nothing does it checks less often, and a job added here resets that.
+     */
+    @Scheduled(fixedDelayString="${baobab.jobs.poll-interval:10000}", initialDelayString="${baobab.jobs.initial-delay:5000}")
+    public void check() {
+        started = true;
+        if (!ready || !schedulingEnabled) return;
+        long now = System.currentTimeMillis();
+        if (now < idleUntil) return;
+        if (!queue.anyWaiting()) {
+            idleFor = Math.min(Math.max(idlePollMax, pollInterval), idleFor == 0 ? pollInterval : idleFor * 2);
+            idleUntil = now + idleFor - pollInterval / 2;
+            return;
+        }
+        idleUntil = 0;
+        idleFor = 0;
+        executeQueuedJobs();
+    }
+
     public void executeQueuedJobs() {
         if (!ready || !schedulingEnabled || BaobabUpgradeMaintenance.isActive(Path.of(workspaceRoot))) return;
         // Start with another queue each time, so none is last whenever the queues share fewer slots than they have.
@@ -205,6 +254,7 @@ public class JobWorker {
     @PreDestroy public void close() {
         ready = false;
         timeouts.shutdownNow();
+        wakes.shutdownNow();
         executor.shutdown();
         try { if (!executor.awaitTermination(5, TimeUnit.SECONDS)) executor.shutdownNow(); }
         catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); executor.shutdownNow(); }

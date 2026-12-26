@@ -83,7 +83,8 @@ await api.logout();
 
 | Member | Purpose |
 | --- | --- |
-| `new BaobabApi(tenant, baseUrl?)` | `baseUrl` defaults from `baobab-base-path` |
+| `new BaobabApi(tenant, baseUrl?, { session: 'cookie' }?)` | `baseUrl` defaults from `baobab-base-path`. `session: 'cookie'` for a portal Baobab serves on Desk's address |
+| `api.resume()` | With `session: 'cookie'`: the user of the session the browser still has (any workspace; `api.tenant` follows it), else null. Call when the portal opens |
 | `user` | The signed-in `BaobabUser`, or null |
 | `login(username, password)`, `logout()`, `clearSession()` | Session |
 | `request<T>(path, options?)` | Any API path; multipart supported |
@@ -94,7 +95,8 @@ Errors throw `BaobabApiError` with `status` and `details`; show `details.detail`
 
 Important behaviour:
 
-- The token lives in memory only and requests send no cookies. **A page reload signs the user out** unless the portal handles it. Portal and Desk sign-ins are separate.
+- With `session: 'cookie'` (portals Baobab serves): Desk's HttpOnly session cookie, `credentials: 'same-origin'`, the `XSRF-TOKEN` cookie sent as `X-XSRF-TOKEN` on changes; a reload resumes with `api.resume()`; portal and Desk share the sign-in and sign-out. The Task portal does this in `core/session.ts`.
+- Without it (portals on another site): the token lives in memory only and requests send no cookies, so **a page reload signs the user out**; use Sign in with Baobab.
 - Create, list and delete go through `request`.
 - The SDK does not bypass permissions, and has no offline storage.
 - A deployed bundle holds a compiled snapshot of the SDK. Rebuild portals after updating it.
@@ -137,6 +139,8 @@ SecurityFilterChain guestEnquiries(HttpSecurity http) throws Exception {
 
 The request runs as `anonymous`, with no permissions, in the tenant named by `X-Baobab-Tenant` or `default`. Everything else stays protected.
 
+Recipe (full example in docs `/build/portals#guest-submissions`): a record type of its own (`Enquiry`), a request record with `@Valid` and a `@Size` on every field, `Baobab.asSystem(() -> Baobab.create(...))` with fixed status and owner values, 202 with nothing from the database, a per-address limit at the proxy (Baobab caps bodies without credentials at 64 KB but does not count guest requests), and a `@BaobabAppTest` that posts as nobody. Public read-only sites use the same kind of narrow route and proxy caching.
+
 - **Set the tenant on the server.** A guest controls that header. Pass a fixed tenant to `TenantContext.callAs(TenantContext.system(tenant), ...)`.
 - Validate every field and accept only named fields, never a whole document.
 - Add abuse controls: rate limits, size limits, a challenge.
@@ -154,6 +158,7 @@ A `WebPage` document with a route, HTML, styles and script. Edit in Desk, or shi
   "route_path": "/task/operations-overview",
   "enabled": true,
   "is_public": false,
+  "show_in": "Desk",
   "template": "<section>...</section>",
   "styles": ".x { color: #0f172a }",
   "script": "const tasks = await baobab.list('Task', { limit: 20 });"
@@ -162,12 +167,15 @@ A `WebPage` document with a route, HTML, styles and script. Edit in Desk, or shi
 
 Resolved through `/api/web-pages/resolve?path=...` and, for `is_public` pages, `/api/web-pages/public/resolve?path=...`. Private pages check module access or WebPage read. A public page publishes the shell, not anonymous document access.
 
-The script runs with `baobab`, `host`, `page` and `metadata`, inside an async function.
+`show_in`: `Own page` (default, full window) or `Desk` (inside Desk at `/desk/page/<route>`). A page can be an app's home: `"web_page": "/route"` in `home.page.json`, or **Customize › Shows** in Desk (design rights only).
+
+The script runs with `baobab`, `host`, `page` and `metadata`, inside an async function. It is named `baobab-pages/<route>.js` in the browser's developer tools, so breakpoints and `debugger;` work.
 
 | `baobab` | |
 | --- | --- |
 | `get_doc(type, name)` | Read |
-| `list(type, options)` | `{ limit, offset, filters }`, or `list(type, limit, offset, filters)` |
+| `list(type, options)` | `{ limit, offset, filters }`, or `list(type, limit, offset, filters)`. Narrow: `{ fields, where: [[field, op, value]], order_by, order, limit }` (at most 500) |
+| `count(type, filters, where)` | How many match, without fetching them |
 | `create_doc`, `update_doc`, `delete_doc` | Write |
 | `call_method(type, name, method, args)` | Call a `@BaobabMethod` |
 | `navigate(path)`, `msgprint`, `notify`, `today`, `now`, `context` | Utilities |

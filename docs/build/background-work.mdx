@@ -195,7 +195,7 @@ Baobab ships these scheduled jobs:
 
 Every minute each server copies its [metrics](/operate/configuration#metrics) into **System Metric** records: one per metric and tag set, with count, average and maximum milliseconds. **Instance** names the server, and values count from that server's start, shown as **Counting Since**. Set `baobab.metrics.publish-enabled=false` to stop publishing.
 
-1. Open **Metrics** from Desk's Operations navigation.
+1. Open **Logs** under Operations in Desk's sidebar, then **Metrics**.
 2. Filter metric names, an exact server instance or tags; sort by publication time, count or timings.
 3. Open a series for its count, average/maximum milliseconds, tags and counting start.
 4. Use **Refresh metrics** to fetch the latest published snapshot. Refresh is manual.
@@ -217,7 +217,8 @@ manual Desk refresh and can be disabled with the existing property above.
 
 | Property | Default | Effect |
 | --- | --- | --- |
-| `baobab.jobs.poll-interval` | `1000` | Milliseconds between queue polls; free slots also dispatch after a chunk finishes |
+| `baobab.jobs.poll-interval` | `10000` | Milliseconds between queue checks. A job added on this server starts as soon as its transaction commits, so this check only finds jobs added on other servers or that became due; free slots also dispatch after a chunk finishes. Each check first asks once whether any job waits; while none does, checks back off (10, 20, 40 seconds, then `baobab.jobs.idle-poll-max`) |
+| `baobab.jobs.idle-poll-max` | `60000` | Longest wait between checks on an idle server, so a job added on another server starts within this time |
 | `baobab.jobs.queues` | `short:1,normal:2,long:1` | Named queue worker allocations; 0–16 per queue, at most 64 total, fitted to the connection pool |
 | `baobab.jobs.workers` | `2` | Normal allocation when queues are not explicitly configured |
 | `baobab.jobs.recovery-delay-seconds` | `30` | Stale execution recovery threshold, minimum 5 seconds |
@@ -226,7 +227,7 @@ manual Desk refresh and can be disabled with the existing property above.
 | `baobab.scheduling.enabled` | `true` | `false` stops the job worker and scheduler on this instance |
 | `baobab.jobs.completed-retention-days` | `7` | Age at which completed jobs are deleted |
 | `baobab.jobs.failed-retention-days` | `30` | Age at which failed jobs are deleted |
-| `baobab.metrics.publish-interval` | `60000` | Milliseconds between System Metric updates |
+| `baobab.metrics.publish-interval` | `300000` | Milliseconds between System Metric updates |
 | `baobab.async.core-pool-size` | `5` | Threads kept for async hooks and log writes |
 | `baobab.async.max-pool-size` | `20` | Upper thread limit |
 | `baobab.async.queue-capacity` | `500` | Waiting tasks before the pool grows |

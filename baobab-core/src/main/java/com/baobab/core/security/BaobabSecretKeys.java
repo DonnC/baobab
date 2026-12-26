@@ -25,6 +25,33 @@ public interface BaobabSecretKeys {
         return current();
     }
 
+    /**
+     * Makes a new current key; the previous one stays, so values it encrypted still open until they are encrypted
+     * again. Sources whose keys the deployment supplies cannot, and say so.
+     */
+    default Key rotate() {
+        throw new com.baobab.core.exception.BaobabConfigurationException("The site key comes from " + describe()
+                + ", which the deployment manages: supply a new key there, keep the old one available, then re-encrypt.");
+    }
+
+    /** Whether {@link #rotate} can make a new key here. */
+    default boolean rotatable() {
+        return false;
+    }
+
+    /** The ids of every key this source holds, the current one included. */
+    default java.util.Set<String> ids() {
+        return current().map(key -> java.util.Set.of(key.id())).orElse(java.util.Set.of());
+    }
+
+    /**
+     * Takes keys out of use: no longer loaded at the next start. Never the current key. Returns the ids taken out;
+     * sources that cannot retire keys return none.
+     */
+    default java.util.List<String> retire(java.util.Collection<String> ids) {
+        return java.util.List.of();
+    }
+
     /** Where the keys come from, for messages. Never the key itself. */
     default String describe() {
         return getClass().getSimpleName();

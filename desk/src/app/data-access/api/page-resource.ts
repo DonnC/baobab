@@ -4,6 +4,8 @@ import { Signal, computed, linkedSignal } from '@angular/core';
 import { BaobabDocument } from '../models/baobab-api.models';
 
 const TOTAL_HEADER = 'X-Total-Count';
+/** Sent when more records match than the server counts (it stops at 1,000); the total then reads that cap. */
+const MORE_HEADER = 'X-Total-Count-More';
 
 /** What a page shows about something it reads from the server. */
 export interface PageResource<T> {
@@ -27,8 +29,21 @@ export interface PageResourceOptions {
 
 interface Answer<T> { body: T; at: Date; total: number | null }
 
-/** The total a list response carries, or null when the storage cannot count. */
+/**
+ * The total a list response carries, or null when the storage cannot count or more match than the server counts,
+ * so paging then goes on while pages come back full.
+ */
 export function totalCount(headers: { get(name: string): string | null } | undefined): number | null {
+  return totalMore(headers) ? null : countedUpTo(headers);
+}
+
+/** Whether more records match than the server counted. */
+export function totalMore(headers: { get(name: string): string | null } | undefined): boolean {
+  return headers?.get(MORE_HEADER) === 'true';
+}
+
+/** The number in the total header, which is the cap when {@link totalMore} is true. */
+export function countedUpTo(headers: { get(name: string): string | null } | undefined): number | null {
   const header = headers?.get(TOTAL_HEADER) ?? null;
   return header === null || !Number.isFinite(Number(header)) ? null : Number(header);
 }

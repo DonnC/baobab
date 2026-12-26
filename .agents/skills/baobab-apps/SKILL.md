@@ -115,7 +115,7 @@ Do not commit an app into the framework repository, and run git commands for an 
 
 ## Build without a clone
 
-The framework's Java packages are on JitPack from each release tag (group `com.github.DonnC.baobab`, version = the tag): `baobab-parent`, `baobab-core`, `baobab-rpa-sdk`. An app outside a clone sets `<parent>` to `com.github.DonnC.baobab:baobab-parent:TAG` with an empty `<relativePath/>`, adds the `https://jitpack.io` repository, its own `groupId` and `version`, and depends on `com.github.DonnC.baobab:baobab-core:TAG` as `provided`. `jitpack.yml` builds only those three; a framework module JitPack should publish must state its own group and version. docs/build/documents.mdx has the full POM. In a project (`baobab-cli` skill), `baobab app create` writes this POM for the pinned version, and `up` moves it when `baobab.json` changes.
+The framework's Java packages are on JitPack from each release tag (group `com.github.DonnC.baobab`, version = the tag): `baobab-parent`, `baobab-core`, `baobab-rpa-sdk`, and the test kit `baobab-test` (with `baobab-ai` and `baobab-server`'s `lib` jar, which it needs). An app outside a clone sets `<parent>` to `com.github.DonnC.baobab:baobab-parent:TAG` with an empty `<relativePath/>`, adds the `https://jitpack.io` repository, its own `groupId` and `version`, and depends on `com.github.DonnC.baobab:baobab-core:TAG` as `provided`. `jitpack.yml` builds only those; a framework module JitPack should publish must state its own group and version. docs/build/documents.mdx has the full POM. In a project (`baobab-cli` skill), `baobab app create` writes this POM for the pinned version, and `up` moves it when `baobab.json` changes.
 
 ## Depend on another app
 
@@ -168,7 +168,7 @@ Apps share a JVM, database connections and host resources. Many apps are fine at
 
 ## App Home
 
-`baobab/home.page.json` is the page an app opens on in Desk: `{ "name", "title", "blocks": [...], "client_script" }`. Blocks: `Shortcut`, `Number`, `List`, `Links`, `Text`, `Spacer`, `Html`, `Apps`. Arrange it in Desk with **Customize** and save it **In the app's files**, or write it. Full settings: docs/build/app-home.mdx.
+`baobab/home.page.json` is the page an app opens on in Desk: `{ "name", "title", "blocks": [...], "client_script", "web_page" }`. `web_page` (a web page route) shows that page in place of the blocks, inside Desk; the blocks come back when it is cleared. Blocks: `Shortcut`, `Number`, `List`, `Links`, `Text`, `Spacer`, `Html`, `Apps`. Arrange it in Desk with **Customize** and save it **In the app's files**, or write it. Full settings: docs/build/app-home.mdx.
 
 ```json
 { "fieldname": "late", "type": "Number", "label": "Overdue", "width": "quarter",

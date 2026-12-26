@@ -287,7 +287,6 @@ export class NewDocumentComponent {
         {
           id: 'main-section',
           label: 'Main',
-          description: 'Start adding fields for this Document.',
           columns_count: 2,
           columns: [
             { id: 'left-column', fields: this.fieldsForNames(autoname) },
