@@ -1,5 +1,7 @@
 package com.baobab.core.generator;
 
+import com.baobab.core.metadata.BTreeSettings;
+
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
@@ -202,6 +204,10 @@ public class BaobabGeneratorService {
             relationAwareFields.add(relationSystemField("parentfield", "varchar(140)"));
             relationAwareFields.add(relationSystemField("idx", "integer"));
         }
+        if (definition.isTree()) {
+            relationAwareFields.add(relationSystemField(BTreeSettings.PATH_COLUMN, "varchar(" + BTreeSettings.PATH_LENGTH + ")"));
+            relationAwareFields.add(relationSystemField(BTreeSettings.DEPTH_COLUMN, "integer"));
+        }
         if (existingColumns == null || existingColumns.isEmpty()) {
             return relationAwareFields;
         }
@@ -261,7 +267,7 @@ public class BaobabGeneratorService {
         // System columns to ignore
         List<String> systemColumns = List.of("id", "name", "tenant_id", "owner", "created_at", "modified_at",
                 "created_by", "modified_by", "docstatus", "version", "additional_data",
-                "parent_id", "parenttype", "parentfield", "idx");
+                "parent_id", "parenttype", "parentfield", "idx", BTreeSettings.PATH_COLUMN, BTreeSettings.DEPTH_COLUMN);
 
         return existingColumns.stream()
                 .filter(col -> !currentFieldNames.contains(col))
@@ -341,7 +347,7 @@ public class BaobabGeneratorService {
     static final String BASE_INDEX_PREFIX = "bidx_";
 
     /** The version of the rules in {@link #planBaseIndexes}; part of the sync inputs, so a change reaches every table. */
-    static final int INDEX_RULES = 6;
+    static final int INDEX_RULES = 7;
 
     /**
      * The indexes every list and table-row read needs: {@code (parent_id, parentfield, idx)} on table rows, so a
@@ -362,6 +368,16 @@ public class BaobabGeneratorService {
                 .columns(definition.tenantScoped() ? List.of("tenant_id", "modified_at", "created_at")
                         : List.of("modified_at", "created_at"))
                 .build());
+        if (definition.isTree()) {
+            // Children of a record, and everything under it: the path index serves "starts with" on PostgreSQL too.
+            String parent = definition.tree().parentField().toLowerCase(Locale.ROOT);
+            wanted.add(IndexModel.builder().indexName(baseIndexName(definition.resourceName(), "tparent")).column(parent)
+                    .columns(definition.tenantScoped() ? List.of("tenant_id", parent) : List.of(parent)).build());
+            wanted.add(IndexModel.builder().indexName(baseIndexName(definition.resourceName(), "tpath"))
+                    .column(BTreeSettings.PATH_COLUMN).pgOpclass("varchar_pattern_ops")
+                    .columns(definition.tenantScoped() ? List.of("tenant_id", BTreeSettings.PATH_COLUMN) : List.of(BTreeSettings.PATH_COLUMN))
+                    .build());
+        }
         boolean searched = com.baobab.core.metadata.BaobabSearchFields.searched(definition, childRelation != null);
         // Existing search indexes are kept even when pg_trgm cannot be used now (off the search path, or the check
         // failed): they still serve searches. Whether it can be used only decides what is built.
@@ -392,7 +408,8 @@ public class BaobabGeneratorService {
         Set<String> keep = wanted.stream().map(IndexModel::getIndexName).collect(java.util.stream.Collectors.toSet());
         keep.addAll(keepSearch);
         String own = BASE_INDEX_PREFIX + definition.resourceName().toLowerCase(Locale.ROOT) + "_";
-        existing.stream().filter(name -> (name.startsWith(own + "search_") || name.startsWith(own + "searchx_") || name.startsWith(own + "sel_"))
+        existing.stream().filter(name -> (name.startsWith(own + "search_") || name.startsWith(own + "searchx_") || name.startsWith(own + "sel_")
+                        || name.equals(baseIndexName(definition.resourceName(), "tparent")) || name.equals(baseIndexName(definition.resourceName(), "tpath")))
                         && !keep.contains(name))
                 .forEach(stale::add);
         return wanted.stream().filter(index -> !existing.contains(index.getIndexName())).toList();
@@ -797,6 +814,8 @@ public class BaobabGeneratorService {
         private boolean trigram;
         /** For a trigram index on a value kept in extra data: the expression in place of the column. */
         private String expression;
+        /** On PostgreSQL, the operator class for {@code column}, such as {@code varchar_pattern_ops} for "starts with". */
+        private String pgOpclass;
     }
 
     @Data

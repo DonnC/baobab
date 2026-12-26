@@ -208,6 +208,14 @@ public class BaobabListFilters {
                 }
                 return new FilterCriterion(name, SqlFilterOperator.ILIKE, scalar(field, value));
             }
+            case "descendant of", "descendant of or self" -> {
+                if (!fields.definition().isTree() || !name.equals(fields.definition().tree().parentField())
+                        && !BaobabConstants.FIELD_NAME.equals(name)) {
+                    throw new BaobabValidationException("Use descendant of with the name or the parent field of a tree.");
+                }
+                return new FilterCriterion(name, operator.trim().toLowerCase(Locale.ROOT).endsWith("self")
+                        ? SqlFilterOperator.DESCENDANT_OF_OR_SELF : SqlFilterOperator.DESCENDANT_OF, scalarText(value, field));
+            }
             case "in" -> {
                 if (!value.isArray()) {
                     throw new BaobabValidationException("Use a list of values with in.");
@@ -236,8 +244,15 @@ public class BaobabListFilters {
             case "<" -> SqlFilterOperator.LT;
             case "<=" -> SqlFilterOperator.LTE;
             default -> throw new BaobabValidationException("Unknown filter operator: " + operator
-                    + ". Use =, !=, >, >=, <, <=, like, in or is.");
+                    + ". Use =, !=, >, >=, <, <=, like, in, is or descendant of.");
         };
+    }
+
+    private static String scalarText(JsonNode value, BFieldDefinition field) {
+        if (value == null || !value.isValueNode() || value.isNull() || value.asString("").isBlank()) {
+            throw new BaobabValidationException("Give the record to look under for " + field.label() + ".");
+        }
+        return value.asString("").trim();
     }
 
     private String scalar(BFieldDefinition field, JsonNode value) {

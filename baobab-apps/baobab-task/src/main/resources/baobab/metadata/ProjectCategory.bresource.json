@@ -1,0 +1,84 @@
+{
+  "resource_name": "ProjectCategory",
+  "resource_label": "Project Category",
+  "module": "task",
+  "table_name": "tabProjectCategory",
+  "tenant_scoped": true,
+  "autoname": "field:category_name",
+  "track_changes": true,
+  "user_cannot_create": false,
+  "virtual_document": false,
+  "fields": [
+    {
+      "field_id": "project-category-name",
+      "fieldname": "category_name",
+      "label": "Category Name",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "project-category-parent",
+      "fieldname": "parent_category",
+      "label": "Parent Category",
+      "fieldtype": "link",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true,
+      "options": "ProjectCategory"
+    },
+    {
+      "field_id": "project-category-group",
+      "fieldname": "is_group",
+      "label": "Is Group",
+      "fieldtype": "boolean",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "default_value": "0"
+    },
+    {
+      "field_id": "project-category-code",
+      "fieldname": "code",
+      "label": "Code",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "project-category-order",
+      "fieldname": "sort_order",
+      "label": "Sort Order",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "project-category-budget",
+      "fieldname": "budget",
+      "label": "Annual Budget",
+      "fieldtype": "currency",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    }
+  ],
+  "tree": {
+    "parent_field": "parent_category",
+    "group_field": "is_group",
+    "order_field": "sort_order",
+    "code_field": "code",
+    "value_fields": [
+      "budget"
+    ]
+  }
+}

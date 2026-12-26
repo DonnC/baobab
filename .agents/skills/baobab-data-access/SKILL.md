@@ -58,7 +58,7 @@ curl $AUTH -X DELETE $BASE/api/document/Task/TSK-2026-00001
 
 - `limit` defaults to 20 and is capped at 1000; page with `offset`.
 - The `X-Total-Count` response header gives the number of matching records across every page, within the caller's record scopes. It stops at 1,000; when more match it reads `1000` and `X-Total-Count-More: true` is sent. `count=false` skips it. Java: `DocumentService.countUpTo(type, filters, cap)`; `count` stays exact. Virtual documents whose storage cannot count leave it out.
-- `filters` is a JSON list of `[field, operator, value]`. Operators: `=`, `!=`, `>`, `>=`, `<`, `<=`, `like` (ignores case; `%` matches anything), `in` (a list), and `is` with `"set"` or `"not set"`. `!=` also matches records where the field is empty.
+- `filters` is a JSON list of `[field, operator, value]`. Operators: `=`, `!=`, `>`, `>=`, `<`, `<=`, `like` (ignores case; `%` matches anything), `in` (a list), and `is` with `"set"` or `"not set"`. `!=` also matches records where the field is empty. On a tree type, `descendant of` and `descendant of or self` take a record's name or id and match everything under it (`SqlFilterOperator.DESCENDANT_OF`, usable in record scopes too).
 - Filter values can be `@me` (the caller, in links to User and in `owner`, `created_by`, `modified_by`), `@today`, `@today+7` and `@today-30`.
 - Any other query parameter is an equality filter on that field.
 - `search=text` finds records whose name, naming field (its value can change after the name is set), JSON-stored name fields (Data labelled Display Name, Full Name, Name or Title) or title-like or listed Data/Text fields contain it, four in all (the indexed columns, `BaobabSearchFields.of(definition)`), plus listed dropdowns whose option wording contains it; other JSON-stored fields only via `search_in`; `search_in=name,subject` picks the fields. Add `count=false` when the total is not shown: counting costs as much as the search.
@@ -129,6 +129,7 @@ Baobab.realtime();              // RealtimeService
 Baobab.cache(); Baobab.hooks(); Baobab.metrics(); Baobab.registry();
 
 Baobab.asSystem(() -> projectService.save(project));        // Trusted work in this tenant
+Baobab.tree("Account").children("Assets", 50, 0);           // Tree types, as the user: roots, descendants, ancestors, move
 ```
 
 Prefer constructor injection in services; use these where injection does not fit.

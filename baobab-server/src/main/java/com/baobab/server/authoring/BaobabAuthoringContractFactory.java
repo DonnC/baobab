@@ -63,7 +63,27 @@ public class BaobabAuthoringContractFactory {
                 resolveIsChildTable(vantSchema, requestedContract),
                 resolveSingle(metadata, requestedContract),
                 resolveTrackViews(metadata, requestedContract),
-                fields);
+                fields,
+                resolveTree(metadata, requestedContract));
+    }
+
+    /** The tree settings sent with the contract, or kept in the form's metadata as {@code tree}; none when absent. */
+    private com.baobab.core.metadata.BTreeSettings resolveTree(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {
+        if (requestedContract != null && requestedContract.tree() != null) {
+            return requestedContract.tree();
+        }
+        JsonNode tree = metadata == null ? null : metadata.get("tree");
+        if (tree == null || !tree.isObject() || !tree.path("parent_field").isString()
+                || tree.path("parent_field").asString("").isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.treeToValue(tree, com.baobab.core.metadata.BTreeSettings.class);
+        } catch (RuntimeException invalid) {
+            Throwable cause = invalid;
+            while (cause.getCause() != null && !(cause instanceof com.baobab.core.exception.BaobabConfigurationException)) cause = cause.getCause();
+            throw new com.baobab.core.exception.BaobabValidationException(cause.getMessage());
+        }
     }
 
     public JsonNode stripDetachedClientScript(JsonNode schema) {

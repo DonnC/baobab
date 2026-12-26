@@ -22,7 +22,8 @@ public record BResourceDefinition(
         @JsonProperty("persistence_adapter") String persistenceAdapter,
         @JsonProperty("single") boolean single,
         @JsonProperty("track_views") boolean trackViews,
-        @JsonProperty("fields") List<BFieldDefinition> fields) {
+        @JsonProperty("fields") List<BFieldDefinition> fields,
+        @JsonProperty("tree") BTreeSettings tree) {
     /**
      * A single document type has one record per workspace, named after the type: settings, for example. Reading it
      * returns the saved record or a new one with default values; it cannot be created twice, renamed or deleted.
@@ -45,6 +46,38 @@ public record BResourceDefinition(
                 throw new BaobabConfigurationException("Duplicate fieldname detected: " + name);
             }
         });
+        if (tree != null) {
+            tree.check(resourceName, resourceLabel, fields);
+        }
+    }
+
+    public BResourceDefinition(
+            String resourceName,
+            String resourceLabel,
+            String module,
+            String tableName,
+            boolean tenantScoped,
+            String autoname,
+            boolean trackChanges,
+            boolean userCannotCreate,
+            boolean virtualDocument,
+            String persistenceAdapter,
+            boolean single,
+            boolean trackViews,
+            List<BFieldDefinition> fields) {
+        this(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges, userCannotCreate,
+                virtualDocument, persistenceAdapter, single, trackViews, fields, null);
+    }
+
+    /** Whether records of this type form a tree; see {@link BTreeSettings}. */
+    public boolean isTree() {
+        return tree != null;
+    }
+
+    /** The same definition, as a tree with these settings, or not a tree when {@code settings} is null. */
+    public BResourceDefinition withTree(BTreeSettings settings) {
+        return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname,
+                trackChanges, userCannotCreate, virtualDocument, persistenceAdapter, single, trackViews, fields, settings);
     }
 
     public BResourceDefinition(
@@ -83,7 +116,7 @@ public record BResourceDefinition(
     /** The same definition, single or not. */
     public BResourceDefinition withSingle(boolean value) {
         return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname,
-                trackChanges, userCannotCreate, virtualDocument, persistenceAdapter, value, trackViews, fields);
+                trackChanges, userCannotCreate, virtualDocument, persistenceAdapter, value, trackViews, fields, tree);
     }
 
     public BResourceDefinition(

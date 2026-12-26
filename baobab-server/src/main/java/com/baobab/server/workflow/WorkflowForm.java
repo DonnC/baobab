@@ -71,7 +71,7 @@ public class WorkflowForm {
         return new BaobabExtractedSchemaContract(contract.documentType(), contract.resourceLabel(), contract.module(), contract.tableName(),
                 contract.tenantScoped(), contract.autoname(), contract.trackChanges(), contract.userCannotCreate(), contract.virtualDocument(),
                 contract.persistenceAdapter(), contract.isChildTable(), contract.single(), contract.trackViews(),
-                contract.fields().stream().filter(field -> !stateField.get().equals(field.fieldname())).toList());
+                contract.fields().stream().filter(field -> !stateField.get().equals(field.fieldname())).toList(), contract.tree());
     }
 
     private static ObjectNode section(ObjectNode form, String stateField) {

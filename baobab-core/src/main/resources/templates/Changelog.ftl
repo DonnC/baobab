@@ -131,7 +131,7 @@
     </changeSet>
     <#else>
     <changeSet id="${changeSetPrefix}-${index.indexName}-pg-${retypeStamp}" author="baobab-engine" dbms="postgresql" runInTransaction="false" failOnError="true">
-        <sql>CREATE INDEX CONCURRENTLY IF NOT EXISTS ${index.indexName} ON "${tableName}" (<#list index.columns as column>${column}<#sep>, </#sep></#list>)</sql>
+        <sql>CREATE INDEX CONCURRENTLY IF NOT EXISTS ${index.indexName} ON "${tableName}" (<#list index.columns as column>${column}<#if index.pgOpclass?? && column == index.column> ${index.pgOpclass}</#if><#sep>, </#sep></#list>)</sql>
     </changeSet>
     <changeSet id="${changeSetPrefix}-${index.indexName}-${retypeStamp}" author="baobab-engine" dbms="!postgresql" failOnError="true">
         <createIndex indexName="${index.indexName}" tableName="${tableName}">

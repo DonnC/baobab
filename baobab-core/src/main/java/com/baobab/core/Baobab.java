@@ -320,6 +320,14 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(com.baobab.core.mention.BaobabMentions.class);
     }
 
+    /**
+     * Records of a tree document type as the current user may read them:
+     * {@code Baobab.tree("Account").children("Assets", 50, 0)}, {@code ancestors}, {@code descendants}, {@code move}.
+     */
+    public static com.baobab.core.tree.BaobabTrees.Tree tree(String documentType) {
+        return getInstance(com.baobab.core.tree.BaobabTrees.class).of(documentType);
+    }
+
     /** Where the database differs from the document definitions: {@code Baobab.schema().differences("Task")}. */
     public static com.baobab.core.generator.BaobabSchema schema() {
         return getInstance(com.baobab.core.generator.BaobabSchema.class);

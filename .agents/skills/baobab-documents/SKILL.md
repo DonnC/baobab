@@ -90,6 +90,12 @@ Requirements and warnings:
   `Baobab.service`; save it with `Baobab.service(MySettings.class).save(record)`. Desk opens the form directly,
   without a list. A child table cannot be single, and cannot have a table of its own yet (refused on save). Turning `single` on keeps an existing record (renamed after the
   type) and is refused while a workspace holds several. Branding and AI Settings are single.
+- `tree`: records sit under records of the same type. `{"parent_field": "parent_unit"}` (a Link to the same type) is
+  required; optional `group_field` (Check: only groups get children), `order_field` (number), `code_field`,
+  `badge_field`, `value_fields` (up to 3, shown on the right in Desk) and `max_depth` (1–32). Baobab keeps hidden
+  `tree_path`/`tree_depth` columns, refuses loops, non-group parents, too many levels and deleting a record with
+  children, and moves a branch when the parent field is saved. Filter with `descendant of`; Java `Baobab.tree(type)`.
+  Not for child tables or single types. Level names, unit types and totals belong to apps. See `docs/build/trees.mdx`.
 - `table_name`: `tab` plus the document name.
 - `indexed`: adds a database index to a physical column (runtime schema sync; never written into app changelogs).
 - `unique`: saves refuse a second record of the tenant with the same non-empty value (`BaobabValidationException` naming the field); blank values are stored as NULL. Physical fields also get a `(tenant_id, column)` unique index named `fuq_<document>_<column>`; existing duplicates hold the index back (logged) until they are fixed. Checked after `beforeSave`, so hooks that set the value are covered. Child-table rows saved with their parent rely on the index only.

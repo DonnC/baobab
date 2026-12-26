@@ -47,7 +47,8 @@ import {
   BaobabSystemStatus,
   BaobabWebPageRuntime,
   BaobabAppPages,
-  BaobabCustomizationView
+  BaobabCustomizationView,
+  BaobabTreeNodeRef
 } from '../models/baobab-api.models';
 import type { VfFormCustomization } from 'vant-flow';
 
@@ -126,6 +127,30 @@ export class BaobabHttpService {
   getTitles(documentType: string, ids: string[]): Observable<Record<string, string>> {
     return this.http.get<Record<string, string>>(this.toUrl(`${DOCUMENT_TYPE_API_PREFIX}/${encodeURIComponent(documentType)}/titles`),
       { params: new HttpParams().set('ids', ids.join(',')), context: silentHttpContext() });
+  }
+
+  /** The readable records above one record of a tree type, top first. */
+  getTreeAncestors(documentType: string, name: string): Observable<BaobabTreeNodeRef[]> {
+    return this.http.get<BaobabTreeNodeRef[]>(this.treeUrl(documentType, 'ancestors'), { params: new HttpParams().set('name', name) });
+  }
+
+  /** Where each of up to 50 records sits: its readable ancestors, top first. */
+  getTreePaths(documentType: string, names: string[]): Observable<Record<string, BaobabTreeNodeRef[]>> {
+    return this.http.post<Record<string, BaobabTreeNodeRef[]>>(this.treeUrl(documentType, 'paths'), names, { context: silentHttpContext() });
+  }
+
+  /** How many readable records sit directly under each id (up to 200); ids with none are left out. */
+  getTreeChildCounts(documentType: string, ids: string[]): Observable<Record<string, number>> {
+    return this.http.get<Record<string, number>>(this.treeUrl(documentType, 'child-counts'), { params: new HttpParams().set('ids', ids.join(',')) });
+  }
+
+  /** Ids of readable records whose parent the user cannot read, shown as top records. */
+  getTreeUnderHidden(documentType: string, limit = 50): Observable<string[]> {
+    return this.http.get<string[]>(this.treeUrl(documentType, 'under-hidden'), { params: new HttpParams().set('limit', limit), context: silentHttpContext() });
+  }
+
+  private treeUrl(documentType: string, read: string): string {
+    return this.toUrl(`${DOCUMENT_TYPE_API_PREFIX}/${encodeURIComponent(documentType)}/tree/${read}`);
   }
 
   /** Every document type the user may see, without fields. */

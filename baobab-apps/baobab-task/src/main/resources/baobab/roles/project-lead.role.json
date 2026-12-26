@@ -4,6 +4,7 @@
   "permissions": [
     { "module": "task" },
     { "document": "Project", "read": true, "create": true, "write": true, "actions": ["activate"] },
+    { "document": "ProjectCategory", "read": true, "create": true, "write": true, "delete": true },
     { "document": "Task", "read": true, "create": true, "write": true },
     { "document": "Timesheet", "read": true }
   ]

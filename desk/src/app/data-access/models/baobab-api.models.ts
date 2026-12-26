@@ -94,7 +94,28 @@ export interface BaobabFieldDefinition {
   no_copy?: boolean;
 }
 
+/** A document type whose records form a tree; see the framework's tree settings. */
+export interface BaobabTreeSettings {
+  parent_field: string;
+  group_field?: string | null;
+  order_field?: string | null;
+  code_field?: string | null;
+  badge_field?: string | null;
+  /** Up to 3 fields shown on the right of the tree. */
+  value_fields?: string[];
+  max_depth?: number | null;
+}
+
+/** A record named in a tree answer: its id, name and title. */
+export interface BaobabTreeNodeRef {
+  id: string;
+  name: string;
+  title: string;
+}
+
 export interface BaobabResourceDefinition {
+  /** Set when records of this type form a tree. */
+  tree?: BaobabTreeSettings | null;
   read_only?: boolean;
   resource_name: string;
   resource_label: string;

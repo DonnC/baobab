@@ -42,6 +42,24 @@ public class BaobabListQueryPlanner {
         return sqlDialect;
     }
 
+    /** Finds a record's place in its tree, for the "descendant of" filter. */
+    public interface TreeLocator<N extends TreeLocator.Place> {
+        /** A record's id and the path every record under it starts with. */
+        interface Place {
+            java.util.UUID id();
+            String below();
+        }
+
+        Optional<N> locate(BResourceDefinition definition, String tenantId, String nameOrId);
+    }
+
+    private volatile TreeLocator<?> treeLocator;
+
+    /** Set once by the framework's tree service. */
+    public void treeLocator(TreeLocator<?> locator) {
+        this.treeLocator = locator;
+    }
+
     public ListQueryPlan planListQuery(
             BResourceDefinition definition,
             List<FilterCriterion> filters,
@@ -226,6 +244,10 @@ public class BaobabListQueryPlanner {
             appendRecordSelection(sql, parameters, definition, filter, tenantId);
             return;
         }
+        if (filter.operator() == SqlFilterOperator.DESCENDANT_OF || filter.operator() == SqlFilterOperator.DESCENDANT_OF_OR_SELF) {
+            appendTreeFilter(sql, parameters, definition, filter, tenantId);
+            return;
+        }
         if (filter.field().contains(".")) {
             appendRelationFilter(sql, parameters, definition, filter, tenantId);
             return;
@@ -237,6 +259,41 @@ public class BaobabListQueryPlanner {
                 : field.fieldname();
         sql.append(" AND ").append(filter.operator().predicate(expression,
                 FilterValues.toBind(field, filter, resourceRegistry), parameters));
+    }
+
+    /** Records under one record, by the indexed path every one of them starts with; none when that record is not found. */
+    private void appendTreeFilter(StringBuilder sql, List<Object> parameters, BResourceDefinition definition,
+            FilterCriterion filter, String tenantId) {
+        if (!definition.isTree()) {
+            throw new IllegalArgumentException(definition.resourceLabel() + " is not a tree, so it has no \"descendant of\".");
+        }
+        if (treeLocator == null) {
+            throw new IllegalStateException("Tree filters need the framework's tree service");
+        }
+        Optional<? extends TreeLocator.Place> place = treeLocator.locate(definition, tenantId, String.valueOf(filter.value()));
+        if (place.isEmpty()) {
+            sql.append(" AND 1 = 0");
+            return;
+        }
+        // Written into the SQL rather than bound, so PostgreSQL uses the path index for every plan, generic ones too.
+        // A path holds only ids and slashes, which the check below guarantees.
+        sql.append(" AND (").append(com.baobab.core.metadata.BTreeSettings.PATH_COLUMN).append(" LIKE '")
+                .append(pathLiteral(place.get().below())).append("%'");
+        if (filter.operator() == SqlFilterOperator.DESCENDANT_OF_OR_SELF) {
+            sql.append(" OR id = ?");
+            parameters.add(place.get().id());
+        }
+        sql.append(")");
+    }
+
+    private static final java.util.regex.Pattern PATH = java.util.regex.Pattern.compile("[0-9a-fA-F/-]+");
+
+    /** A tree path, safe to write into SQL: ids and slashes only. */
+    public static String pathLiteral(String path) {
+        if (path == null || !PATH.matcher(path).matches()) {
+            throw new IllegalArgumentException("Not a tree path");
+        }
+        return path;
     }
 
     private void appendRecordSelection(StringBuilder sql, List<Object> parameters, BResourceDefinition definition,

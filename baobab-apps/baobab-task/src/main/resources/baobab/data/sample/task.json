@@ -1,6 +1,95 @@
 {
   "records": [
     {
+      "key": "cat-ops",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Operations",
+        "is_group": true,
+        "code": "OPS",
+        "sort_order": 1
+      }
+    },
+    {
+      "key": "cat-it",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Technology",
+        "is_group": true,
+        "code": "TEC",
+        "sort_order": 2
+      }
+    },
+    {
+      "key": "cat-branch",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Branch services",
+        "is_group": true,
+        "code": "OPS-BR",
+        "sort_order": 1,
+        "parent_category": {
+          "$ref": "cat-ops"
+        }
+      }
+    },
+    {
+      "key": "cat-cards",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Card operations",
+        "is_group": false,
+        "code": "OPS-BR-CRD",
+        "sort_order": 1,
+        "parent_category": {
+          "$ref": "cat-branch"
+        },
+        "budget": 120000
+      }
+    },
+    {
+      "key": "cat-onboard",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Customer onboarding",
+        "is_group": false,
+        "code": "OPS-BR-ONB",
+        "sort_order": 2,
+        "parent_category": {
+          "$ref": "cat-branch"
+        },
+        "budget": 85000
+      }
+    },
+    {
+      "key": "cat-infra",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Infrastructure",
+        "is_group": false,
+        "code": "TEC-INF",
+        "sort_order": 1,
+        "parent_category": {
+          "$ref": "cat-it"
+        },
+        "budget": 240000
+      }
+    },
+    {
+      "key": "cat-apps",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Business applications",
+        "is_group": false,
+        "code": "TEC-APP",
+        "sort_order": 2,
+        "parent_category": {
+          "$ref": "cat-it"
+        },
+        "budget": 310000
+      }
+    },
+    {
       "key": "customer",
       "document": "Project",
       "values": {

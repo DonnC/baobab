@@ -18,7 +18,17 @@ public record BaobabExtractedSchemaContract(
         @JsonProperty("is_child_table") boolean isChildTable,
         @JsonProperty("single") boolean single,
         @JsonProperty("track_views") boolean trackViews,
-        @JsonProperty("fields") List<BaobabExtractedFieldContract> fields) {
+        @JsonProperty("fields") List<BaobabExtractedFieldContract> fields,
+        @JsonProperty("tree") com.baobab.core.metadata.BTreeSettings tree) {
+
+    public BaobabExtractedSchemaContract(String documentType, String resourceLabel, String module, String tableName,
+                                         boolean tenantScoped, String autoname, boolean trackChanges,
+                                         boolean userCannotCreate, boolean virtualDocument, String persistenceAdapter,
+                                         boolean isChildTable, boolean single, boolean trackViews,
+                                         List<BaobabExtractedFieldContract> fields) {
+        this(documentType, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges, userCannotCreate,
+                virtualDocument, persistenceAdapter, isChildTable, single, trackViews, fields, null);
+    }
 
     public BaobabExtractedSchemaContract(String documentType, String resourceLabel, String module, String tableName,
                                          boolean tenantScoped, String autoname, boolean trackChanges,

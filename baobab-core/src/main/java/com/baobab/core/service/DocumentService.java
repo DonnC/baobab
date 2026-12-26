@@ -94,6 +94,8 @@ public abstract class DocumentService<T extends BaobabDocument> {
 
     @Autowired(required = false)
     private org.springframework.beans.factory.ObjectProvider<com.baobab.core.realtime.RealtimeService> realtime;
+    @Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<com.baobab.core.tree.TreePaths> treePaths;
 
     protected DocumentService(BaobabDB baobabDB, BResourceRegistry resourceRegistry, Class<T> docClass) {
         this.baobabDB = baobabDB;
@@ -224,8 +226,11 @@ public abstract class DocumentService<T extends BaobabDocument> {
         values.requireFilled(definition, doc, stored);
         values.requireOfferedChoices(definition, doc, stored);
         values.sealSecrets(definition, documentType, doc);
+        com.baobab.core.tree.TreePaths trees = trees(definition, doc);
+        if (trees != null) trees.beforeSave(definition, doc);
         T saved = resolvePersistenceAdapter(definition, doc).save(definition, docClass, doc);
         saved.setResourceType(documentType);
+        if (trees != null) trees.afterSave(definition, saved);
         boolean markSaved = saved != doc && isNew(doc);
         if (markSaved) {
             CREATING.get().put(saved, Boolean.TRUE);
@@ -275,6 +280,8 @@ public abstract class DocumentService<T extends BaobabDocument> {
         beforeDelete(doc);
         fireHook(documentType, HookEvent.BEFORE_DELETE, doc, lifecycleContext);
 
+        com.baobab.core.tree.TreePaths trees = trees(definition, doc);
+        if (trees != null) trees.beforeDelete(definition, oldDoc != null ? oldDoc : doc);
         resolvePersistenceAdapter(definition, doc).delete(definition, docClass, doc.getName());
         evictCachedDocument(definition, documentType, doc);
 
@@ -567,6 +574,15 @@ public abstract class DocumentService<T extends BaobabDocument> {
             }
         }
         throw new BaobabNotFoundException("Whitelisted method", methodName);
+    }
+
+    /** The tree service when this type is a tree kept in the framework's own tables; otherwise null. */
+    private com.baobab.core.tree.TreePaths trees(BResourceDefinition definition, T doc) {
+        if (!definition.isTree() || treePaths == null || definition.virtualDocument() || definition.persistenceAdapter() != null
+                || doc != null && doc.persistenceAdapterKey() != null && !doc.persistenceAdapterKey().isBlank()) {
+            return null;
+        }
+        return treePaths.getIfAvailable();
     }
 
     private void announceChange(BResourceDefinition definition) {

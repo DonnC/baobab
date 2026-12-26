@@ -35,6 +35,7 @@
       {"title": "Creation and migration", "href": "/build/generation"},
       {"title": "Change documents that hold data", "href": "/build/schema-changes"},
       {"title": "Relations", "href": "/build/relations"},
+      {"title": "Trees and levels", "href": "/build/trees"},
       {"title": "Lifecycle and business rules", "href": "/build/lifecycle"},
       {"title": "Workflows and approvals", "href": "/build/workflows"},
       {"title": "Document REST API", "href": "/build/document-api"},

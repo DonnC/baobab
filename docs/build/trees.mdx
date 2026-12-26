@@ -1,0 +1,148 @@
+---
+title: Trees and levels
+description: Records that sit under other records of the same type, such as accounts, units or categories.
+---
+
+# Trees and levels
+
+Some records sit under other records of the same type: regions over branches, groups of accounts over accounts,
+categories over subcategories. Any document type can be marked as a **tree**. Baobab then keeps each record's place,
+checks the tree rules on every save, and gives you one filter for "everything under this record".
+
+Baobab owns no unit types, level names or totals. An organization app, a chart of accounts or a product catalogue
+builds those on top: it adds its own fields (a Unit Type link, say) and shows them in the tree.
+
+## Turn it on
+
+A tree needs a **Link field to the same document type**, the parent. Add one in the form builder, then open the
+**Document** panel and tick **Show as a tree**:
+
+| Setting | What it does |
+| --- | --- |
+| Sits under | The parent Link field. A record with it empty is a top record. |
+| Group field | A Check field. When set, only ticked records can have records under them, as accounts post only to leaves. |
+| Order within a level | A number field that orders records sharing a parent. By title when not set. |
+| Code shown after the title | Such as an account number. |
+| Tag shown after the title | Such as an app's own Unit Type. |
+| Values on the right | Up to 3 fields shown in columns on the right, whatever suits the tree: a budget, a head of unit, a status. Leave none for a plain tree. |
+
+In a definition file the same settings are a `tree` block:
+
+```json
+{
+  "resource_name": "ProjectCategory",
+  "autoname": "field:category_name",
+  "tree": {
+    "parent_field": "parent_category",
+    "group_field": "is_group",
+    "order_field": "sort_order",
+    "code_field": "code",
+    "value_fields": ["budget"]
+  },
+  "fields": [ ... ]
+}
+```
+
+`max_depth` limits the levels below a top record (1 to 32, 32 by default). A child table or single document type cannot
+be a tree. The Task app's **Project Category** is a small example, with sample records.
+
+## How records are kept
+
+The parent Link holds the parent's id. Baobab also keeps two hidden columns on the table: the ids of the record's
+ancestors (`tree_path`, top first) and its level (`tree_depth`, 0 for a top record). They are never in a form, a list
+or an API response, and nobody writes them but Baobab.
+
+- **Children** of a record are a filter on the parent field, with an index.
+- **Everything under** a record is one indexed "starts with" on the path, at any depth, on H2 and PostgreSQL.
+- **Moving** a record is an ordinary save of its parent field. Baobab rewrites the path of the moved branch in the same
+  transaction. A branch of more than 50,000 records is refused. On PostgreSQL moves within one type take turns, so two
+  people moving records at once cannot make a loop.
+- **Turning a tree on** for a type that already has records places them at the next start, or on the first read that
+  needs a path. Records that point at each other in a loop are left out and logged, until their parent is changed.
+
+## The rules on every save
+
+Checked for every save, from Desk, REST, imports, Java and the assistant:
+
+- a record cannot sit under itself, or under a record that is under it;
+- the parent must exist in the same workspace;
+- with a group field, the parent must be a group, and a group with records under it stays a group;
+- the levels stay within `max_depth`;
+- a record with records under it cannot be deleted. Move or delete those first.
+
+Because a move is a normal save, permissions, hooks, version history and workflows work as for any other change.
+
+## Lists and filters
+
+The ordinary list API reads a tree:
+
+```text
+GET /api/document/ProjectCategory?filters=[["parent_category","is","not set"]]          top records
+GET /api/document/ProjectCategory?filters=[["parent_category","=","<id>"]]              children of one record
+GET /api/document/ProjectCategory?filters=[["name","descendant of","Operations"]]       everything under it
+GET /api/document/ProjectCategory?filters=[["name","descendant of or self","Operations"]]
+```
+
+`descendant of` takes a record's name or id. It works wherever filters do: lists, `DocumentService.getList` with
+`SqlFilterOperator.DESCENDANT_OF`, and **record scopes**, so "my branch and everything below it" is one condition:
+
+```java
+@Component
+class BranchScope implements BaobabRecordScope {
+    public List<FilterCriterion> conditions(String documentType) {
+        if (!"Loan".equals(documentType)) return List.of();
+        String branch = myBranch();   // from the user's own record
+        return List.of(new FilterCriterion("branch", SqlFilterOperator.IN, new RecordSelection("Unit", "id",
+                List.of(new FilterCriterion("name", SqlFilterOperator.DESCENDANT_OF_OR_SELF, branch)))));
+    }
+}
+```
+
+Tree reads that the list API does not cover, each limited to what the caller may read:
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/core/document/<Type>/tree/ancestors?name=X` | The readable records above X, top first: `id`, `name`, `title` |
+| `POST /api/core/document/<Type>/tree/paths` with up to 50 names | The same for each name, for showing where records sit |
+| `GET /api/core/document/<Type>/tree/child-counts?ids=a,b` | How many readable records sit directly under each id (up to 200) |
+| `GET /api/core/document/<Type>/tree/under-hidden` | Ids of readable records whose parent the caller cannot read |
+
+## Java
+
+```java
+var categories = Baobab.tree("ProjectCategory");
+categories.roots(50, 0);                       // top records, and records whose parent you cannot read
+categories.children("Operations", 50, 0);      // directly under it, in the tree's order
+categories.descendants("Operations", 200, 0);  // everything under it
+categories.ancestors("Card operations");       // [Operations, Branch services]
+categories.childCounts(ids);                   // id -> count
+categories.isUnder("Card operations", "Operations");
+categories.move("Card operations", "Technology"); // a save of the parent field, as the current user
+```
+
+Every method works as the current user: the same permissions, record scopes and shares as a list. Pages hold at most
+200 records.
+
+## Permissions
+
+A person sees only the records they may read. A readable record whose parent is hidden from them shows as a top
+record; the hidden parent's name, id and title are never sent, and child counts count only readable records.
+
+## In Desk
+
+A tree type's list has a **List | Tree** switch, remembered for each person. The tree:
+
+- opens one branch at a time, 50 records a page, with **Load more**;
+- shows folders for groups and records with records under them, the code and tag after the title, and the chosen
+  values on the right (hidden on narrow screens);
+- has **Add under**, **Move** and **Delete** on each row, for people allowed to do them;
+- applies the list's filters to every branch;
+- has **Expand all**, which stops at 3 levels or 500 rows and says so;
+- works from the keyboard: Up and Down move, Right opens, Left closes or goes to the parent, Enter opens the record.
+
+A search shows the matching records as a list.
+
+## Limits
+
+32 levels at most, 3 value fields, 50 records a branch page in Desk (200 through the API), moves of up to 50,000
+records, paths for 50 records and child counts for 200 per request.

@@ -27,14 +27,17 @@ import { DEFAULT_LIST_PAGE_SIZE } from '../../utils/constants/ui-shell.const';
 import { AppHomeService } from '../module-home/app-home.service';
 import { ShellStateService } from '../shell/shell-state.service';
 import { FileBrowserComponent } from './file-browser.component';
+import { TreeViewComponent } from './tree-view.component';
 import { ListViewFacade } from './list-view.facade';
 
 /** Most records one export downloads; the list API serves at most this many per request. */
 const EXPORT_LIMIT = 1000;
+/** Where the List or Tree choice for a tree type is kept, per document type. */
+const TREE_CHOICE_KEY = 'baobab.treeView.';
 
 @Component({
   selector: 'app-list-view',
-  imports: [RouterLink, BbStatusBadge, BbIcon, FileBrowserComponent, BbDatetime, ListFilterPanelComponent, BbEmptyState],
+  imports: [RouterLink, BbStatusBadge, BbIcon, FileBrowserComponent, TreeViewComponent, BbDatetime, ListFilterPanelComponent, BbEmptyState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './list-view.component.html',
   host: {
@@ -181,6 +184,30 @@ export class ListViewComponent {
     return permission.create || permission.write;
   });
   protected readonly isFileView = computed(() => !this.defaultDocumentView && this.vm()?.documentType === 'File');
+  /** Tree types open as a tree unless the person chose the list; a search always shows matching records as a list. */
+  private readonly treeChoice = signal<Record<string, boolean>>({});
+  protected readonly isTreeType = computed(() => Boolean(this.vm()?.schema.tree));
+  protected readonly treeMode = computed(() => {
+    const current = this.vm();
+    if (!current?.schema.tree || this.search()) return false;
+    return this.treeChoice()[current.documentType] ?? localStorage.getItem(TREE_CHOICE_KEY + current.documentType) !== 'list';
+  });
+  protected readonly treeFilters = computed(() => toServerFilters(this.filters()), { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+  protected readonly canWriteCurrentDocument = computed(() => {
+    const current = this.vm();
+    return current ? resolveDocumentPermission(this.status(), current.documentType).write && !current.schema.read_only : false;
+  });
+  protected readonly canDeleteCurrentDocument = computed(() => {
+    const current = this.vm();
+    return current ? resolveDocumentPermission(this.status(), current.documentType).delete && !current.schema.read_only : false;
+  });
+
+  protected showTree(tree: boolean): void {
+    const documentType = this.vm()?.documentType;
+    if (!documentType) return;
+    localStorage.setItem(TREE_CHOICE_KEY + documentType, tree ? 'tree' : 'list');
+    this.treeChoice.update(choices => ({ ...choices, [documentType]: tree }));
+  }
   protected readonly availableColumns = computed<ListViewColumn[]>(() => {
     const current = this.vm();
     if (!current) {

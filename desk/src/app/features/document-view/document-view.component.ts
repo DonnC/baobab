@@ -21,7 +21,8 @@ import {
   BaobabDocumentAuthoringRequest,
   BaobabExtractedSchemaContract,
   BaobabDocument,
-  BaobabSecuritySummary
+  BaobabSecuritySummary,
+  BaobabTreeSettings
 } from '../../data-access/models/baobab-api.models';
 import {
   APP_ROUTE,
@@ -58,6 +59,7 @@ import { VantWrapperComponent } from './vant-wrapper/vant-wrapper.component';
 import { ShellStateService } from '../shell/shell-state.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.models';
+import { TreeSettingsComponent } from './tree-settings.component';
 import { updateSchemaDocumentMetadata } from '../../utils/helpers/vant-schema-runtime.helper';
 import { WebPageStudioComponent } from './web-page-studio.component';
 import {
@@ -75,7 +77,7 @@ import { WorkflowApprovalPanelComponent } from '../workflow/workflow-approval-pa
 @Component({
   selector: 'app-document-view',
   host: { class: 'flex min-h-0 flex-1 overflow-hidden' },
-  imports: [WorkflowApprovalPanelComponent, RecordTitlePipe,
+  imports: [WorkflowApprovalPanelComponent, TreeSettingsComponent, RecordTitlePipe,
     BbBrokenPart,
     BbMenu,
     FormField,
@@ -727,6 +729,18 @@ export class DocumentViewComponent {
   }
 
   /** Sets one of the document's yes/no settings in the design being edited. */
+  /** The tree settings kept in the form's metadata, or null when records do not form a tree. */
+  protected readonly authoringTree = computed<BaobabTreeSettings | null>(() => {
+    const metadata = ((this.activeSchema() as Record<string, unknown> | null)?.['metadata'] ?? {}) as Record<string, unknown>;
+    const tree = metadata['tree'] as BaobabTreeSettings | null | undefined;
+    return tree?.parent_field ? tree : null;
+  });
+
+  protected updateTree(tree: BaobabTreeSettings | null): void {
+    const schema = this.activeSchema();
+    if (schema) this.draftSchema.set(updateSchemaDocumentMetadata(schema, { tree }));
+  }
+
   protected setDocumentFlag(key: string, value: boolean): void {
     const schema = this.activeSchema();
     if (schema) this.draftSchema.set(updateSchemaDocumentMetadata(schema, { [key]: value }));
