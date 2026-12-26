@@ -341,7 +341,7 @@ public class BaobabGeneratorService {
     static final String BASE_INDEX_PREFIX = "bidx_";
 
     /** The version of the rules in {@link #planBaseIndexes}; part of the sync inputs, so a change reaches every table. */
-    static final int INDEX_RULES = 4;
+    static final int INDEX_RULES = 5;
 
     /**
      * The indexes every list and table-row read needs: {@code (parent_id, parentfield, idx)} on table rows, so a

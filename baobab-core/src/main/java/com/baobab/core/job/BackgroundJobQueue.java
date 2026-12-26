@@ -54,6 +54,10 @@ public class BackgroundJobQueue {
                 "com/baobab/core/job/job-workloads-changelog.xml", getClass().getClassLoader());
         new BaobabMigrationService(jdbc.getDataSource()).executeClasspathMigrationIfChanged("framework:job-labels",
                 "com/baobab/core/job/job-labels-changelog.xml", getClass().getClassLoader());
+        // An idle server asks "is anything waiting?" often; this index holds only waiting and running jobs, so the
+        // answer reads a page or two however long the job history grows.
+        new BaobabMigrationService(jdbc.getDataSource()).ensureIndex("idx_job_waiting", "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_job_waiting ON "
+                + table() + " (queue_name) WHERE status IN ('" + JOB_STATUS_QUEUED + "','" + JOB_STATUS_RUNNING + "')");
         workloadSchemaReady = true;
     }
     public Claim next() { return next(JobWorkload.NORMAL); }
@@ -63,6 +67,11 @@ public class BackgroundJobQueue {
      * looking queue by queue. A table not created yet counts as nothing waiting.
      */
     public boolean anyWaiting() {
+        try {
+            ensureWorkloadSchema();
+        } catch (RuntimeException notYet) {
+            // Tried again on the next check; the question below is answered either way.
+        }
         try {
             return !jdbc.queryForList("SELECT 1 FROM " + table() + " WHERE status IN ('" + JOB_STATUS_QUEUED + "','" + JOB_STATUS_RUNNING
                     + "') FETCH FIRST 1 ROWS ONLY").isEmpty();

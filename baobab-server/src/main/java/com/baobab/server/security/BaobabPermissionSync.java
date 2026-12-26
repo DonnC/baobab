@@ -1,6 +1,10 @@
 package com.baobab.server.security;
 
+import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.security.BaobabPermissionCache;
+import com.baobab.core.utils.BaobabConstants;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,15 +31,22 @@ public class BaobabPermissionSync {
 
     private final JdbcTemplate jdbc;
     private final BaobabPermissionCache cache;
+    private final BaobabCaches caches;
     private final long intervalNanos;
     private final AtomicLong seen = new AtomicLong(-1);
     private volatile long checkedAt;
     private volatile boolean ready;
 
-    public BaobabPermissionSync(JdbcTemplate jdbc, BaobabPermissionCache cache,
+    @Autowired
+    public BaobabPermissionSync(JdbcTemplate jdbc, BaobabPermissionCache cache, ObjectProvider<BaobabCaches> caches,
                                 @Value("${baobab.security.permission-sync-seconds:5}") double intervalSeconds) {
+        this(jdbc, cache, caches.getIfAvailable(), intervalSeconds);
+    }
+
+    BaobabPermissionSync(JdbcTemplate jdbc, BaobabPermissionCache cache, BaobabCaches caches, double intervalSeconds) {
         this.jdbc = jdbc;
         this.cache = cache;
+        this.caches = caches;
         this.intervalNanos = Math.round(Math.max(0, intervalSeconds) * 1_000_000_000L);
     }
 
@@ -81,8 +92,23 @@ public class BaobabPermissionSync {
         long current = jdbc.queryForObject("SELECT generation FROM baobab_permission_generation WHERE id = 1", Long.class);
         long previous = seen.getAndSet(current);
         if (previous >= 0 && previous != current) {
-            cache.clearLocal();
+            clearLocal();
         }
+    }
+
+    /**
+     * Permissions are loaded from User, Role and RolePermission records, which this server also caches: those copies may
+     * predate the other server's change (a user disabled there), so they are cleared with the permissions.
+     */
+    private void clearLocal() {
+        if (caches != null) {
+            try {
+                caches.shared(BaobabConstants.CacheRegions.DOCUMENTS).clear();
+            } catch (RuntimeException noSuchCache) {
+                // Records are not cached here, so there is nothing to refresh.
+            }
+        }
+        cache.clearLocal();
     }
 
     void prepare() {
@@ -101,7 +127,7 @@ public class BaobabPermissionSync {
             checkedAt = System.nanoTime();
         } catch (RuntimeException failure) {
             // Not marked as checked, so the next read tries again; a failed read clears the cache to stay safe.
-            cache.clearLocal();
+            clearLocal();
             log.warn("Could not check for permission changes from other servers: {}", failure.getMessage());
         }
     }
