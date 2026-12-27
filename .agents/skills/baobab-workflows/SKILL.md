@@ -15,7 +15,7 @@ Draft, Published, Disabled; Retired is set by the server). Publishing checks the
 another workflow is published for the document (disable it first; shipped ones too), unless it is published with
 `POST /api/workflow/editor/{name}/status` `{"status":"Published","replace":true}`, which disables the other in the
 same transaction (Desk's Publish offers this). A published workflow's guided tables cannot change in place (the
-save is refused when they compile to something else); Desk's Duplicate opens a draft. A counted need ("all", "51%")
+save is refused when they compile to something else); Desk's Duplicate, or **Edit a copy** (form and builder, for published, disabled or shipped workflows; POSTs a Draft with the same name, tables and layout), opens a draft. A counted need ("all", "51%")
 of an empty role needs one person, so such a step counts as "nobody can decide". People remembered when a step opened stop counting once disabled (`WorkflowPeople.activeOf`); a disabled actor gets no actions ("Your account is disabled, so you cannot decide."); Reassign to someone not active is refused (NOT_ELIGIBLE), and `needed[].who` names reassigned people with their group. Status `why` says when nobody can decide. A record saved while its document had no published workflow joins one on its next status read or action (maker = its owner). A status-only change (Disable, Enable, Publish) compares the old tables with the new, so versions saved by an older editor still disable. `/api/core/document/User/options` leaves out disabled users. Problems shown to people use the editor's words (step, button,
 condition); `catalog.validate` keeps the file's words. Published versions never change
 and only drafts can be deleted: duplicate to change. A person needs the `workflow` action on the document (Role
@@ -33,7 +33,7 @@ covers nested groups, more than three conditions, numeric `reject_at`, `on_overd
 `by`; switching to Guided fills the empty tables from the definition at once (`POST /api/workflow/editor/tables`) or names what does not fit and stays on JSON. A button from a draft or corrections state may not lead to a final `approved` state: the parser refuses it and the engine refuses it on older versions, since the maker would approve their own request. A
 definition sent alone over REST keeps JSON mode. Max 100 rows per table. The form's dropdowns come from
 `GET /api/workflow/editor/options?document=` (document types you may set up, role names capped at 500, fields, app
-rules, and `rule_help`: each rule's `label()` and `description()`, defaults on the four rule interfaces); **Try it** is `POST /api/workflow/editor/try` (the `/compile` body plus `values`, unsaved tables) or
+rules, and `rule_help`: each rule's `label()` and `description()`, defaults on the four rule interfaces); **Test route** is `POST /api/workflow/editor/try` (the `/compile` body plus `values`, unsaved tables) or
 `/editor/{name}/try` (saved); neither saves. Assistant tools:
 `workflowSetupOptions` (the same choices) and `workflowDraft` (creates or updates a Guided Draft from rows after the
 person confirms; returns the route and problems; never publishes).

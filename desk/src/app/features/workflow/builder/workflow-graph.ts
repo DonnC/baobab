@@ -105,20 +105,53 @@ export function layout(definition: WorkflowJson | null, lines: Line[], problems:
 
   const id = (name: string) => `s${states.findIndex(state => state.name === name)}`;
   const at = (name: string) => saved[name] ?? position.get(name) ?? { x: 0, y: 0 };
+  const box = (name: string) => ({ name, ...at(name), w: CARD_WIDTH, h: cardHeight(byName.get(name)!) });
+  const boxes = states.map(state => box(state.name));
+  const lanes = new Lanes(boxes);
+  const drawn = lines.filter(line => byName.has(line.from) && byName.has(line.to));
+  // Shorter lines take the lanes nearest the cards, so lines into the same place nest rather than cross.
+  const order = drawn.map((line, i) => i).sort((a, b) => Math.abs(at(drawn[a].to).y - at(drawn[a].from).y) - Math.abs(at(drawn[b].to).y - at(drawn[b].from).y));
+  const arriving = new Map<string, number>();
+  const routes = new Map<number, { source: string; target: string; waypoints: { x: number; y: number }[] }>();
+  for (const i of order) {
+    const line = drawn[i];
+    if (bends[lineKey(line.from, line.action, line.to)]) continue;
+    const from = box(line.from), to = box(line.to);
+    // A step beside it in the same row is joined side to side, as before.
+    if (Math.abs(to.y - from.y) < 20) continue;
+    const goingUp = to.y < from.y;
+    if (!goingUp && !lanes.blocked(from, to)) continue;
+    // Round the side nearer the step it goes to, in its own lane clear of every card it passes.
+    const leftward = to.x + to.w / 2 < from.x + from.w / 2 - 40;
+    const lane = lanes.take(leftward ? 'left' : 'right', Math.min(from.y, to.y), Math.max(from.y + from.h, to.y + to.h));
+    const fromId = id(line.from), toId = id(line.to);
+    const leave = { x: lane, y: from.y + from.h * 0.62 };
+    if (goingUp) {
+      routes.set(i, { source: `${fromId}-${leftward ? 'lout' : 'rout'}`, target: `${toId}-${leftward ? 'left' : 'right'}`,
+        waypoints: [leave, { x: lane, y: to.y + to.h * 0.38 }] });
+    } else {
+      // Lines into the same card turn in at different heights, so their last stretches don't overlap.
+      const into = arriving.get(line.to) ?? 0;
+      arriving.set(line.to, into + 1);
+      const above = to.y - 22 - into * 12;
+      routes.set(i, { source: `${fromId}-${leftward ? 'lout' : 'rout'}`, target: `${toId}-in`,
+        waypoints: [leave, { x: lane, y: above }, { x: to.x + to.w / 2, y: above }] });
+    }
+  }
   // Every button is a line, so the diagram alone shows where each one leads.
-  const edges: GraphEdge[] = lines.filter(line => byName.has(line.from) && byName.has(line.to)).map((line, i) => {
+  const edges: GraphEdge[] = drawn.map((line, i) => {
     const rejects = line.decision === 'reject' || byName.get(line.to)?.outcome === 'rejected';
     const down = forward(line, kind) && (depth.get(line.to) ?? -1) > (depth.get(line.from) ?? 0) && kind(line.to) !== 'corrections';
     const edgeKind: EdgeKind = rejects ? 'reject' : down ? 'forward' : 'back';
     const from = id(line.from), to = id(line.to);
-    // Lines that go back leave and arrive by the side facing the other step; straight up loops round the right.
-    const dx = at(line.to).x - at(line.from).x;
-    const [source, target] = edgeKind !== 'back' ? [`${from}-out`, `${to}-in`]
-      : dx < -40 ? [`${from}-lout`, `${to}-right`] : dx > 40 ? [`${from}-rout`, `${to}-left`] : [`${from}-rout`, `${to}-right`];
     const bend = bends[lineKey(line.from, line.action, line.to)];
+    const route = routes.get(i);
+    const dx = at(line.to).x - at(line.from).x;
+    const [source, target] = route ? [route.source, route.target] : edgeKind !== 'back' ? [`${from}-out`, `${to}-in`]
+      : dx < -40 ? [`${from}-lout`, `${to}-right`] : dx > 40 ? [`${from}-rout`, `${to}-left`] : [`${from}-rout`, `${to}-right`];
     return { id: `e${i}`, from, to, action: line.action, when: whenText(line.when), kind: edgeKind,
       source: bend?.source ? `${from}-${bend.source}` : source, target: bend?.target ? `${to}-${bend.target}` : target,
-      fromStep: line.from, toStep: line.to, waypoints: bend?.points ?? [] };
+      fromStep: line.from, toStep: line.to, waypoints: bend?.points ?? route?.waypoints ?? [] };
   });
 
   const nodes = states.map(state => {
@@ -136,9 +169,53 @@ export function layout(definition: WorkflowJson | null, lines: Line[], problems:
       warnings: warnings.filter(warning => warning.step === state.name).map(warning => warning.message)
     };
   });
-  const width = Math.max(...nodes.map(node => node.x)) + CARD_WIDTH;
+  const width = Math.max(lanes.rightmost(), ...nodes.map(node => node.x + CARD_WIDTH));
   const height = Math.max(...nodes.map(node => node.y)) + ROW;
   return { nodes, edges, width, height };
+}
+
+/** About how tall a card draws: its title, one line per approver group, and its due and timer lines. */
+export function cardHeight(state: StateJson): number {
+  const who = state.approvers ? describeGate(state.approvers).length : 0;
+  return 78 + who * 36 + (state.due ? 30 : 0) + (state.remind_before ? 24 : 0) + (state.on_overdue?.action ? 24 : 0);
+}
+
+interface Box { name: string; x: number; y: number; w: number; h: number; }
+
+/**
+ * Vertical lanes beside the cards for lines that would otherwise run through or behind one. Each lane sits clear of
+ * every card in the rows it spans, and lines never share a lane where their spans overlap.
+ */
+export class Lanes {
+  private static readonly GAP = 36;
+  private static readonly STEP = 22;
+  private readonly used: { side: 'left' | 'right'; x: number; top: number; bottom: number }[] = [];
+  constructor(private readonly boxes: Box[]) {}
+
+  /** Whether the straight run from one card's bottom to another's top would cross a third card. */
+  blocked(from: Box, to: Box): boolean {
+    const a = from.x + from.w / 2, b = to.x + to.w / 2;
+    const left = Math.min(a, b) - 14, right = Math.max(a, b) + 14;
+    const top = from.y + from.h, bottom = to.y;
+    return this.boxes.some(other => other.name !== from.name && other.name !== to.name
+      && other.x < right && other.x + other.w > left && other.y < bottom && other.y + other.h > top);
+  }
+
+  /** The x of a free lane on one side for the rows between top and bottom. */
+  take(side: 'left' | 'right', top: number, bottom: number): number {
+    const beside = this.boxes.filter(other => other.y < bottom && other.y + other.h > top);
+    let x = side === 'right' ? Math.max(...beside.map(other => other.x + other.w)) + Lanes.GAP
+      : Math.min(...beside.map(other => other.x)) - Lanes.GAP;
+    const clashes = (at: number) => this.used.some(lane => lane.side === side && Math.abs(lane.x - at) < Lanes.STEP - 1
+      && lane.top < bottom && lane.bottom > top);
+    while (clashes(x)) x += side === 'right' ? Lanes.STEP : -Lanes.STEP;
+    this.used.push({ side, x, top, bottom });
+    return x;
+  }
+
+  rightmost(): number {
+    return Math.max(0, ...this.used.filter(lane => lane.side === 'right').map(lane => lane.x + Lanes.GAP));
+  }
 }
 
 /** Approvals and plain moves go forward; returns and rejects never do. */

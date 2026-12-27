@@ -21,8 +21,13 @@
       <button type="button" class="bb-btn bb-btn-ghost" (click)="undo()" [disabled]="!canUndo()" title="Undo (Ctrl+Z)">Undo</button>
       <button type="button" class="bb-btn bb-btn-ghost" (click)="redo()" [disabled]="!canRedo()" title="Redo (Ctrl+Shift+Z)">Redo</button>
     }
-    <button type="button" class="bb-btn" (click)="tidy()" title="Put every step back in its worked-out place">Tidy up</button>
-    <button type="button" class="bb-btn" (click)="startTry()" [disabled]="!record()">Try it</button>
+    <button type="button" class="bb-btn" (click)="tidy()" title="Lay the steps out again, with lines routed around the cards">Tidy up</button>
+    <button type="button" class="bb-btn" (click)="startTry()" [disabled]="!record()"
+      title="Enter example values and see which steps a request would go through. Saves nothing.">Test route</button>
+    @if (canCopy()) {
+      <button type="button" class="bb-btn bb-btn-primary" (click)="editCopy()" [disabled]="copying()"
+        title="Make a draft copy to change. It replaces the live version when you publish it; requests already running finish on the old one.">Edit a copy</button>
+    }
     @if (!readOnly()) {
       <button type="button" class="bb-btn bb-btn-primary" (click)="save()" [disabled]="!dirty() || saving()">Save</button>
     }

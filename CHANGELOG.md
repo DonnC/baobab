@@ -11,6 +11,10 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   (`WorkflowTeams`, direct reports by default); `notify.on_finish` (default everyone) tells everyone who decided when a
   request is approved or rejected. The people who were waiting hear about a Reassign, and the extra "shared with you"
   notice on each step is gone. Workflow Step lists show Due, Late Since and Closed.
+- Workflow builder: Tidy up routes lines that would pass behind a card round the side, each in its own lane, so cards
+  never hide a line. Published, disabled and shipped workflows have **Edit a copy** on the form and in the builder,
+  which opens a draft of the next version with the same name, steps and layout. **Try it** is now **Test route**. A
+  workflow whose document type is gone says so instead of drawing nothing.
 - Everyone may comment on records they can open, and keep their own approval delegations, without a role saying so.
   Role permissions offer **share** beside a document's own actions.
 - Imports find linked records by title as well as id or name, and a row may link to a record an earlier row of the

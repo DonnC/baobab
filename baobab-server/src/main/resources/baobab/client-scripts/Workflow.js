@@ -1,6 +1,6 @@
 // Ships with Baobab; only contributor mode can change it.
 // The guided editor: dropdowns from one narrow read (/api/workflow/editor/options), step names from the Steps table,
-// the route drawn from the saved definition, Try it on the saved draft, and Publish, Disable and Enable.
+// the route drawn from the saved definition, Test route on the saved draft, Edit a copy of a live one, and Publish, Disable and Enable.
 
 const lines = items => items.map(item => item.value === item.label ? item.value : `${item.value} | ${item.label}`).join('\n');
 const escape = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -183,6 +183,24 @@ async function startInBuilder(frm) {
   }, 'Start a workflow in the builder');
 }
 
+/** A draft of the next version with the same name, steps and layout, opened on its form. */
+async function editCopy(frm) {
+  const json = frm.get_value('editor') === 'JSON';
+  const strip = rows => (rows ?? []).map(row => Object.fromEntries(Object.entries(row).filter(([key]) => !['id', 'name', 'idx', 'parent', 'parent_id', 'version'].includes(key))));
+  const response = await frm.call({ method: '/api/document/Workflow', type: 'POST', args: {
+    workflow_name: frm.get_value('workflow_name'), document_type: frm.get_value('document_type'), description: frm.get_value('description'),
+    status: 'Draft', editor: frm.get_value('editor') ?? 'Guided', layout: frm.get_value('layout'),
+    ...(json ? { definition: frm.get_value('definition') }
+      : { steps: strip(frm.get_value('steps')), approvers: strip(frm.get_value('approvers')), moves: strip(frm.get_value('moves')) })
+  } });
+  if (!response.success) {
+    frm.msgprint(response.details?.detail ?? response.error ?? 'Could not copy it.', 'error');
+    return;
+  }
+  const copy = response.message ?? {};
+  window.baobab?.go_to(`/desk/app/Workflow/${encodeURIComponent(copy.name ?? copy.id)}`);
+}
+
 async function tryIt(frm) {
   const names = [...new Set((frm.get_value('moves') ?? []).flatMap(row => CONDITIONS.map(suffix => row[`when_field${suffix}`])).filter(Boolean))];
   const fields = names.map(name => {
@@ -200,16 +218,16 @@ async function tryIt(frm) {
       values: values ?? {}
     } });
     if (!response.success) {
-      frm.msgprint(response.details?.detail ?? response.error ?? 'Try it failed.', 'error');
+      frm.msgprint(response.details?.detail ?? response.error ?? 'Testing the route failed.', 'error');
       return;
     }
     const steps = response.message.steps.map(step => `<li><b>${escape(step.state)}</b>${step.approvers ? ' · ' + escape(step.approvers) : ''}${step.due ? ' · ' + escape(step.due) : ''}${step.note ? ` <i>${escape(step.note)}</i>` : ''}</li>`).join('');
     const given = Object.entries(values ?? {}).filter(([, value]) => value !== '' && value != null).map(([key, value]) => `${escape(key)} = ${escape(value)}`).join(', ');
-    showRoute(frm, `<p><b>Try it${given ? ` (${given})` : ''}:</b> a record goes</p><ol>${steps}</ol><hr>`);
+    showRoute(frm, `<p><b>Test route${given ? ` (${given})` : ''}:</b> a record goes</p><ol>${steps}</ol><hr>`);
     frm.msgprint('The path is shown under Route.', 'info');
   };
   if (!fields.length) return run({});
-  frm.prompt(fields, run, 'Try it with these values');
+  frm.prompt(fields, run, 'Test the route with these values');
 }
 
 frm.on('refresh', async (_value, frm) => {
@@ -218,6 +236,9 @@ frm.on('refresh', async (_value, frm) => {
   // The visual builder draws the same workflow; it edits the tables of a guided draft and reads the rest.
   if (!frm.is_new() && frm.metadata.document_name)
     frm.add_custom_button('Builder', () => { window.baobab?.go_to(`/desk/workflows/builder/${encodeURIComponent(frm.metadata.document_name)}`); return false; }, 'secondary', false);
+  // Published, disabled and shipped workflows change through a draft copy, which replaces the live version when published.
+  if (!frm.is_new() && (String(frm.get_value('status') ?? 'Draft') !== 'Draft' || frm.get_value('app')))
+    frm.add_custom_button('Edit a copy', () => { editCopy(frm); return false; }, 'primary', false);
   else if (frm.is_new() && !frm.metadata.read_only)
     frm.add_custom_button('Start in builder', () => { startInBuilder(frm); return false; }, 'secondary', false);
   if (frm.metadata.read_only) return;
@@ -237,7 +258,7 @@ frm.on('refresh', async (_value, frm) => {
   frm.set_df_property('workflow_name', 'description', frm.get_value('editor') === 'JSON'
     ? 'In the JSON editor the name comes from the definition.' : 'Copies keep this name so a published copy becomes its next version.');
   if (!frm.is_new()) {
-    if (frm.get_value('definition')) frm.add_custom_button('Try it', () => { tryIt(frm); return false; }, 'secondary', false);
+    if (frm.get_value('definition')) frm.add_custom_button('Test route', () => { tryIt(frm); return false; }, 'secondary', false);
     if (status === 'Draft') {
       frm.add_custom_button('Publish', () => { publish(frm); return false; }, 'primary', false);
     } else if (status === 'Published') {

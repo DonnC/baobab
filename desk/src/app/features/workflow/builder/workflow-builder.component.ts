@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, ElementRef, ViewEncapsulation, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { EFConnectableSide, EFConnectionType, FCanvasComponent, FCreateConnectionEvent, FFlowModule, FMoveNodesEvent, FSelectionChangeEvent, FZoomDirective,
   FConnectionWaypointsChangedEvent, FReassignConnectionEvent } from '@foblex/flow';
 import { BbIcon, BbOverlay } from '@baobab/ui-angular';
@@ -45,6 +45,7 @@ export class WorkflowBuilderComponent {
   private readonly http = inject(HttpClient);
   private readonly api = inject(BaobabHttpService);
   private readonly overlay = inject(BbOverlay);
+  private readonly router = inject(Router);
   private readonly canvas = viewChild(FCanvasComponent);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly zoom = viewChild(FZoomDirective);
@@ -100,11 +101,45 @@ export class WorkflowBuilderComponent {
   protected readonly readOnlyReason = computed(() => {
     const record = this.record();
     if (!record) return '';
-    if (record['app']) return 'Shipped by an app: open to read only.';
-    if (record['status'] !== 'Draft') return `${record['status']}: duplicate it to change it.`;
+    if (record['app']) return 'Shipped by an app: use Edit a copy to change it.';
+    if (record['status'] !== 'Draft') return `${record['status']}: use Edit a copy to change it.`;
     if (record['editor'] === 'JSON') return 'Edited as JSON: switch the form to Guided to build it here.';
     return '';
   });
+  /** Published, disabled and shipped workflows change through a draft copy. */
+  protected readonly canCopy = computed(() => {
+    const record = this.record();
+    return !!record && (record['status'] !== 'Draft' || !!record['app']);
+  });
+  protected readonly copying = signal(false);
+
+  /** Makes this person's draft of the next version, with the same name, steps and layout, and opens it here. */
+  protected async editCopy(): Promise<void> {
+    const record = this.record();
+    if (!record || this.copying()) return;
+    this.copying.set(true);
+    const json = record['editor'] === 'JSON';
+    const payload: Record<string, unknown> = {
+      workflow_name: record['workflow_name'], document_type: record['document_type'], description: record['description'] ?? null,
+      status: 'Draft', editor: record['editor'] ?? 'Guided', layout: record['layout'] ?? null,
+      ...(json ? { definition: record['definition'] } : {
+        steps: cleanRows<StepRow>(record['steps'], STEP_KEYS), approvers: cleanRows<ApproverRow>(record['approvers'], APPROVER_KEYS),
+        moves: cleanRows<MoveRow>(record['moves'], MOVE_KEYS)
+      })
+    };
+    try {
+      const copy = await firstValueFrom(this.api.createDocument('Workflow', payload)) as unknown as Record<string, unknown>;
+      const target = ['/', DESK_ROUTE, 'workflows', 'builder', String(copy['name'] ?? copy['id'])];
+      // The builder reads its workflow once, so open the copy as a fresh page.
+      await this.router.navigateByUrl('/', { skipLocationChange: true });
+      await this.router.navigate(target);
+    } catch (failure) {
+      this.overlay.showError('Could not copy', (failure as { error?: { detail?: string } })?.error?.detail ?? 'Try again.');
+    } finally {
+      this.copying.set(false);
+    }
+  }
+
   protected readonly problems = computed(() => this.compiled()?.problems ?? []);
   /** Allowed but probably mistakes: shown apart from problems, and never blocking. */
   protected readonly warnings = computed(() => this.compiled()?.warnings ?? this.lastGood()?.warnings ?? []);
@@ -230,7 +265,9 @@ export class WorkflowBuilderComponent {
     return this.http.post<Compiled>('/api/workflow/editor/compile', {
       workflow_name: record['workflow_name'], document_type: record['document_type'], description: record['description'],
       ...(given ? { definition: given } : tables)
-    }).pipe(catchError(() => of(null)));
+    }).pipe(catchError((failure: { error?: { detail?: string } }) =>
+      // Say why nothing can be drawn (such as a document type that was removed) rather than show an empty canvas.
+      of({ definition: null, lines: [], problems: [failure?.error?.detail ?? 'The workflow could not be read. Open its form to check it.'] } as Compiled)));
   }
 
   /** Fits the workflow on screen once its cards exist. */

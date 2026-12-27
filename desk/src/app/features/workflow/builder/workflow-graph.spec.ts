@@ -108,3 +108,28 @@ describe('workflow graph', () => {
     expect(deleteStep(split, 'Finance').moves).toEqual([]);
   });
 });
+
+describe('workflow graph lanes', () => {
+  it('routes a line that would pass behind a card round the side, clear of every card', () => {
+    const json: WorkflowJson = { states: [
+      { name: 'Draft', kind: 'draft' },
+      { name: 'Own', kind: 'review', approvers: { role: 'A' } },
+      { name: 'Receiving', kind: 'review', approvers: { role: 'B' } },
+      { name: 'Approved', kind: 'final' },
+      { name: 'Rejected', kind: 'final', outcome: 'rejected' }
+    ] };
+    const graph = layout(json, [
+      line('Draft', 'Submit', 'Own', 'move'), line('Own', 'Approve', 'Receiving', 'approve'),
+      line('Own', 'Reject', 'Rejected', 'reject'), line('Receiving', 'Approve', 'Approved', 'approve'),
+      line('Receiving', 'Reject', 'Rejected', 'reject')
+    ], []);
+    const node = (name: string) => graph.nodes.find(entry => entry.name === name)!;
+    const skip = graph.edges.find(edge => edge.fromStep === 'Own' && edge.action === 'Reject')!;
+    expect(skip.waypoints.length).toBeGreaterThan(0);
+    const lane = skip.waypoints[0].x;
+    // The lane is beside the card it passes, not through it.
+    expect(lane >= node('Receiving').x + 260 || lane <= node('Receiving').x).toBe(true);
+    // A line to the next row with nothing in between stays a straight drop.
+    expect(graph.edges.find(edge => edge.fromStep === 'Own' && edge.action === 'Approve')!.waypoints).toEqual([]);
+  });
+});
