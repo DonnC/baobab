@@ -1,0 +1,56 @@
+<#-- The printed page: paper, a header on the first page, the body, and a footer on every page with its page number.
+     The layout's own header, body, footer and styles arrive already rendered; empty ones fall back to the form's. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>${document.label} ${document.name}</title>
+<style>
+@page {
+  size: ${page.paper} ${page.orientation};
+  margin: ${page.margin}mm ${page.margin}mm ${page.margin + 8}mm ${page.margin}mm;
+  @bottom-left { content: element(footer); }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 8pt; color: #6b7280; }
+}
+#print-footer { position: running(footer); font-size: 8pt; color: #6b7280; }
+body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #111827; line-height: 1.35; margin: 0; }
+.print-header { display: table; width: 100%; border-bottom: 2px solid ${branding.color}; padding-bottom: 8px; margin-bottom: 14px; }
+.print-header .brand, .print-header .what { display: table-cell; vertical-align: bottom; }
+.print-header .what { text-align: right; }
+.print-header img { max-height: 40px; max-width: 160px; }
+.print-header .product { font-size: 13pt; font-weight: bold; }
+.print-header .kind { font-size: 9pt; color: #6b7280; text-transform: uppercase; letter-spacing: 0.04em; }
+.print-header .title { font-size: 14pt; font-weight: bold; }
+h2 { font-size: 11pt; margin: 14px 0 6px; padding-bottom: 3px; border-bottom: 1px solid #e5e7eb; page-break-after: avoid; }
+.columns { display: table; width: 100%; table-layout: fixed; }
+.column { display: table-cell; vertical-align: top; padding-right: 14px; }
+.field { margin: 0 0 7px; page-break-inside: avoid; }
+.label { font-size: 8pt; color: #6b7280; text-transform: uppercase; letter-spacing: 0.03em; }
+.value { white-space: pre-wrap; word-wrap: break-word; }
+.value img { max-width: 100%; max-height: 220px; }
+.swatch { display: inline-block; width: 10px; height: 10px; border: 1px solid #d1d5db; margin-right: 4px; }
+pre { white-space: pre-wrap; word-wrap: break-word; font-family: Courier, monospace; font-size: 8.5pt; background: #f9fafb; padding: 6px; margin: 0; }
+table.rows { width: 100%; border-collapse: collapse; margin: 4px 0 10px; -fs-table-paginate: paginate; }
+table.rows th { text-align: left; font-size: 8pt; color: #374151; background: #f3f4f6; border-bottom: 1px solid #d1d5db; padding: 4px 6px; }
+table.rows td { border-bottom: 1px solid #e5e7eb; padding: 4px 6px; vertical-align: top; }
+table.rows thead { display: table-header-group; }
+table.rows tr { page-break-inside: avoid; }
+.empty { color: #9ca3af; }
+@media screen {
+  body { max-width: 820px; margin: 24px auto; padding: 0 24px; display: flex; flex-direction: column; }
+  #print-footer { order: 2; margin-top: 24px; border-top: 1px solid #e5e7eb; padding-top: 6px; }
+}
+</style>
+<#if styles?has_content><style>${styles?no_esc}</style></#if>
+</head>
+<body>
+<div id="print-footer"><#if footer?has_content>${footer?no_esc}<#else>${document.label} ${document.name} · Printed ${printed.at} by ${printed.by}</#if></div>
+<#if header?has_content>${header?no_esc}<#else>
+<div class="print-header">
+  <div class="brand"><#if branding.logo?has_content><img src="${branding.logo}" alt=""/><#else><span class="product">${branding.name}</span></#if></div>
+  <div class="what"><div class="kind">${document.label}</div><div class="title">${document.title}</div></div>
+</div>
+</#if>
+<main><#if body?has_content>${body?no_esc}<#else><#include "form.ftlh"></#if></main>
+</body>
+</html>

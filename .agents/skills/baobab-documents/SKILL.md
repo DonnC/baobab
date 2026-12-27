@@ -245,3 +245,28 @@ To add fields to `User`, another core document or another app's document, custom
 - Custom fields are real columns, apply in app install order, and are read and written by the generic and typed document APIs. Records Baobab writes itself (Background Job, Exception Log, Version, Audit Event and similar) cannot be customized.
 - A document's own fields may not start with `custom_`.
 - Removing a custom field retires its column (data kept). Uninstalling the app (`baobab app uninstall`) drops its custom columns, including retired ones, and removes its keys from records' JSON data.
+
+## Printing
+
+See `docs/build/printing.mdx`. Every saved record prints from its form with no setup: Desk's **Print** button shows
+the page, a layout picker, Print and Download PDF. Hidden, password, button and `print_hide` fields are left out, and
+the saved record prints, as the person may read it.
+
+- **Print Layout** records (Build › Print layouts) change one document type's printout: paper (A4, A5, Letter,
+  Legal), orientation, margin 5–40 mm, header (first page), body, footer (every page, with Page X of Y), styles, and
+  one default per type. Parts are sandboxed FreeMarker HTML with `doc` (formatted), `raw`, `document`, `tables`,
+  `sections`, `branding`, `printed`; write `${doc.field!}` for values that may be empty. Templates that call Java
+  (`?new`, `?api`) are refused on save.
+- Apps ship layouts as `src/main/resources/baobab/print-layouts/*.printlayout.json` with a stable `layout_key`;
+  edited copies are kept on update, and enabled/default are never changed by an update.
+- Java: `Baobab.print().layouts(type)`, `.html(type, name, layoutTitle)`, `.pdf(type, name, layoutTitle)` and
+  `.pdf(..., OutputStream)`, checked as the current user. REST: `GET /api/print/{type}/layouts`,
+  `GET /api/print/{type}/{name}?layout=&format=html|pdf&download=`, `POST /api/print/preview`.
+- PDFs for anything else: `Baobab.pdf().render(html)` or `render(html, new BaobabPdfOptions(accessible, maxPages),
+  out)`. For engine features not wrapped (SVG, barcodes, bookmarks, PDF/A), depend on `extensions/baobab-pdf` and
+  start from `BaobabPdf.builder()`, which already blocks network and file access and sets limits. Without the
+  module, `Baobab.pdf()` throws `BaobabPrintException` (NOT_INSTALLED).
+- Fonts beyond Latin: `.ttf` files in the folder `baobab.pdf.fonts` (`BAOBAB_PDF_FONTS`); file name = font-family.
+- Limits: 1,000 child rows, 2,000 pages, images 2 MB each and 12 MB a page (no SVG), three PDFs at once per server
+  (a fourth waits 20 s, then "busy"), 50 layouts per type, 200,000 characters per part.
+- `frm.print()` in a form script opens the same Print dialog in Desk (vant-flow `VF_PRINT_HANDLER`).

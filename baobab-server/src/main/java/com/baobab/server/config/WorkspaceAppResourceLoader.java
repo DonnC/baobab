@@ -28,6 +28,8 @@ public class WorkspaceAppResourceLoader {
     private static final String DEPLOYED_AUTHORING_DIRECTORY = "baobab/authoring";
     private static final String WEB_PAGE_DIRECTORY = "src/main/resources/baobab/web-pages";
     private static final String DEPLOYED_WEB_PAGE_DIRECTORY = "baobab/web-pages";
+    private static final String PRINT_LAYOUT_DIRECTORY = "src/main/resources/baobab/print-layouts";
+    private static final String DEPLOYED_PRINT_LAYOUT_DIRECTORY = "baobab/print-layouts";
     private static final String CLIENT_SCRIPT_DIRECTORY = "src/main/resources/baobab/client-scripts";
     private static final String DEPLOYED_CLIENT_SCRIPT_DIRECTORY = "baobab/client-scripts";
     private static final String DATA_DIRECTORY = "src/main/resources/baobab/data";
@@ -95,6 +97,16 @@ public class WorkspaceAppResourceLoader {
                 .flatMap(module -> resourceFiles(webPageDirectory(module.moduleDir()), ".webpage.json").stream())
                 .map(this::readJson)
                 .sorted(Comparator.comparing(schema -> schema.path("route_path").asString("")))
+                .toList();
+    }
+
+    /** Print layouts installed apps ship as {@code baobab/print-layouts/*.printlayout.json}. */
+    public List<JsonNode> loadInstalledAppPrintLayouts() {
+        return installedAppModules().stream()
+                .flatMap(module -> resourceFiles(firstExistingDirectory(module.moduleDir().resolve(PRINT_LAYOUT_DIRECTORY),
+                        module.moduleDir().resolve(DEPLOYED_PRINT_LAYOUT_DIRECTORY)), ".printlayout.json").stream())
+                .map(this::readJson)
+                .sorted(Comparator.comparing(layout -> layout.path("layout_key").asString("")))
                 .toList();
     }
 

@@ -4,6 +4,14 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Printing: every saved record prints from its form with no setup. Desk's **Print** button shows the page, a layout
+  picker, Print and Download PDF; hidden and password fields are left out and the saved record prints, as the person
+  may read it. **Print Layouts** (Build › Print layouts) change a document type's paper, header, body, footer and
+  styles with sandboxed templates, with a preview and one default per type; apps ship them as
+  `baobab/print-layouts/*.printlayout.json`. Apps print with `Baobab.print()` or `/api/print`, and make PDFs of any
+  HTML with `Baobab.pdf()`, from the new optional `baobab-pdf` module (OpenHTMLtoPDF 1.5.5), whose builder they can
+  use for more. Pages load nothing from outside; tables, pages, images and parallel PDFs are capped. The Task app
+  ships a Timesheet slip. `frm.print()` opens the Print dialog in Desk.
 - A document type can declare indexes over several fields (`"indexes": [{"fields": [...]}]`, 2–4 fields, up to 5 per type), so lists that filter on one field and narrow by others read only the matching rows. The Organization app's Assignment indexes unit, To and From together: listing a unit's current people no longer reads every past assignment. Under a tree record, a list with few matching rows now sorts just those rows, with a chosen sort too, instead of walking the sort field's index through the table; subtrees of up to 20,000 records are sent to the database as one list of ids. Copying a definition with tracking switched on (as workflows do) no longer drops its tree settings.
 - Organization app: "who may approve this amount" and committees search one unit at a time, nearest first, so older
   holders higher up no longer hide a nearer one; amounts are bounded (18 whole digits, 6 decimals, not negative); an Own

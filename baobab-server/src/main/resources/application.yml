@@ -103,6 +103,9 @@ baobab:
   files:
     root-path: ${BAOBAB_FILES_PATH:.baobab/files}
     public-base-url: ${BAOBAB_PUBLIC_URL:}
+  pdf:
+    # A folder of .ttf fonts for PDFs; each file's name is its CSS font-family. Empty: built-in Latin fonts only.
+    fonts: ${BAOBAB_PDF_FONTS:}
   exceptions:
     retention-days: ${BAOBAB_EXCEPTION_RETENTION_DAYS:14}
   datasource:

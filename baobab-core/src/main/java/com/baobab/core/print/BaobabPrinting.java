@@ -1,0 +1,42 @@
+package com.baobab.core.print;
+
+import java.io.OutputStream;
+import java.util.List;
+
+/**
+ * Printing a saved record, for any app: as print HTML, which a browser prints, or as a PDF made on the server. Every
+ * read is the caller's own: their record limits and field rules apply, and fields they may not see never print. A
+ * record prints from its form, section by section, unless a Print Layout for its type says otherwise.
+ *
+ * <pre>{@code
+ * byte[] pdf = Baobab.print().pdf("Invoice", "INV-0042", null);       // the type's default layout
+ * String html = Baobab.print().html("Invoice", "INV-0042", "Standard Invoice");
+ * }</pre>
+ */
+public interface BaobabPrinting {
+
+    /** A layout the caller may choose for a document type; {@code name} is null for the layout made from the form. */
+    record Layout(String name, String title, boolean isDefault, String paper, String orientation) {}
+
+    /** The layouts offered for {@code documentType}: the form's own first, then enabled Print Layouts for it. */
+    List<Layout> layouts(String documentType);
+
+    /** The record as complete print HTML, with {@code layout} (a Print Layout's name), or the default when null. */
+    String html(String documentType, String name, String layout);
+
+    /** Writes the record's PDF to {@code out}. Needs a {@link BaobabPdfRenderer}. */
+    void pdf(String documentType, String name, String layout, OutputStream out);
+
+    /** The record's PDF in memory, for small documents; use {@link #pdf(String, String, String, OutputStream)} for large. */
+    default byte[] pdf(String documentType, String name, String layout) {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        pdf(documentType, name, layout, out);
+        return out.toByteArray();
+    }
+
+    /** A suggested file name, such as {@code Invoice-INV-0042.pdf}. */
+    default String fileName(String documentType, String name) {
+        String safe = (documentType + "-" + name).replaceAll("[^A-Za-z0-9._-]+", "-");
+        return (safe.length() > 120 ? safe.substring(0, 120) : safe) + ".pdf";
+    }
+}

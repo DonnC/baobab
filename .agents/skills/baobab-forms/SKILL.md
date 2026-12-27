@@ -91,7 +91,7 @@ Handlers may be async, but do not depend on every dispatch awaiting them.
 | `frm.throw(text)` | Stop with a message |
 | `frm.prompt(fields, callback, title, readOnly)` | Ask for values in a dialog |
 | `frm.freeze(text)`, `frm.unfreeze()` | Block the form during work |
-| `frm.print()` | Print |
+| `frm.print()` | Opens the record's Print dialog in Desk (layouts, PDF); the browser prints the page elsewhere |
 | `frm.reset()` | Reset the form |
 | `frm.validate()`, `frm.validate_step()` | Run validation |
 | `frm.set_filter(link, filters)`, `frm.refresh_link(link)` | Narrow a link's records |

@@ -1,0 +1,144 @@
+---
+title: Printing and PDFs
+description: Print any record from its form or a Print Layout, as a page or a PDF, and make PDFs from your own code.
+---
+
+# Printing and PDFs
+
+Every saved record can be printed. Open it in Desk and choose **Print**: you see the page, choose a layout, then
+print it or download a PDF. Nothing has to be set up first. Without a layout, the record prints **from its form**:
+its sections, fields and child tables, as the form describes them.
+
+What prints is the **saved** record, as the person printing may read it. Hidden fields, password and button fields,
+and fields marked *Hide when printing* are left out. If the form has unsaved changes, Desk says so: save first to
+include them.
+
+## Print Layouts
+
+A **Print Layout** is a record (Build › Print layouts) that changes how one document type prints. It has:
+
+| Part | What it is |
+|---|---|
+| Document | The document type it prints |
+| Paper, Orientation, Margin | A4, A5, Letter or Legal; portrait or landscape; 5–40 mm |
+| Header | Shown at the top of the first page. Empty: the logo or product name, the document and the record's title |
+| Body | The page itself. Empty: the record as its form shows it |
+| Footer | Shown at the bottom of every page, with "Page X of Y" beside it |
+| Styles | CSS for the layout |
+| Default | Use this layout unless the person chooses another. One default per document type |
+
+Header, body and footer are HTML with [FreeMarker](https://freemarker.apache.org/) values:
+
+| Value | What it holds |
+|---|---|
+| `doc.<field>` | Each field as people read it: dates formatted, Link titles, Check as Yes/No |
+| `raw.<field>` | Each field as stored |
+| `document` | `type`, `label`, `name` and `title` of the record |
+| `tables.<field>` | Child table rows, each with the same formatted values |
+| `sections` | The form's sections, columns and fields, as used by the form layout |
+| `branding` | `name`, `color`, `logo` (an image you can put in an `<img src>`) |
+| `printed` | `at` (date and time) and `by` (the person printing) |
+
+```html
+<h1>Invoice ${document.name}</h1>
+<p>Customer: ${doc.customer!}</p>
+<table>
+  <#list tables.items as row>
+  <tr><td>${row.item!}</td><td>${row.qty!}</td><td>${row.amount!}</td></tr>
+  </#list>
+</table>
+```
+
+Write `!` after a value that may be empty (`${doc.notes!}`). Values are escaped as HTML, except Text Editor fields,
+which are cleaned to safe tags first.
+
+**Preview** on the Print Layout form shows the layout with the newest record of its document type before you save.
+A layout must compile to be saved, and it can't call Java: `?new`, `?api` and class loading are refused.
+
+Anyone who may read a record may print it with any enabled layout of its type. Changing layouts needs the
+Print Layout permissions, which you give to roles as usual.
+
+### Layouts apps ship
+
+An app ships layouts as `src/main/resources/baobab/print-layouts/*.printlayout.json`, one record each, with a
+stable `layout_key`:
+
+```json
+{
+  "layout_key": "task.timesheet-slip",
+  "title": "Timesheet slip",
+  "document_type": "Timesheet",
+  "paper": "A5",
+  "orientation": "Landscape",
+  "body": "<h1>Timesheet ${document.name}</h1> …",
+  "styles": ".slip { width: 100% }"
+}
+```
+
+They are added at start. A shipped layout someone has changed in Desk is kept as they left it; an unchanged one is
+updated when the app ships a new version. Whether it is enabled or the default is never changed by an update.
+
+## From code
+
+Printing is open to apps through `Baobab.print()`:
+
+```java
+List<BaobabPrinting.Layout> layouts = Baobab.print().layouts("Invoice");
+String html = Baobab.print().html("Invoice", "INV-0001", null);          // the default layout
+byte[] pdf = Baobab.print().pdf("Invoice", "INV-0001", "Delivery note"); // a layout by title
+Baobab.print().pdf("Invoice", "INV-0001", null, outputStream);
+```
+
+These check that the current user may read the record, like Desk does.
+
+### REST
+
+| Request | Answer |
+|---|---|
+| `GET /api/print/{type}/layouts` | The layouts offered, "From the form" first, the default marked |
+| `GET /api/print/{type}/{name}` | The page as HTML. Add `layout=<title>`, `format=pdf`, `download=true` |
+| `POST /api/print/preview` | A layout as typed, printed with one record (needs Print Layout write) |
+
+The HTML is served so that it runs no script, loads nothing from outside, and isn't cached.
+
+## PDFs for your own pages
+
+The PDF engine is the optional `baobab-pdf` module, built on
+[OpenHTMLtoPDF](https://github.com/openhtmltopdf/openhtmltopdf) and PDFBox. It turns any HTML and CSS into a PDF,
+so apps and portals can use it for things that aren't record printouts: certificates, statements, letters.
+
+```java
+// The same safe settings Baobab uses: no outside requests, size and page limits.
+byte[] pdf = Baobab.pdf().render("<html><body><h1>Certificate</h1></body></html>");
+Baobab.pdf().render(html, new BaobabPdfOptions(true, 50), outputStream); // tagged for screen readers, at most 50 pages
+```
+
+For engine features Baobab doesn't wrap (SVG, barcodes, bookmarks, encryption, PDF/A), depend on `baobab-pdf` and
+start from its builder, which already carries the safe settings:
+
+```java
+@Autowired BaobabPdf pdfs;
+
+PdfRendererBuilder builder = pdfs.builder();
+builder.withW3cDocument(pdfs.parse(html), null);
+builder.toStream(out);
+builder.run();
+```
+
+PDFBox is on the classpath too, for reading, merging or stamping PDFs.
+
+Without `baobab-pdf`, Desk still prints through the browser, and `Baobab.pdf()` throws a print exception
+(*not installed*).
+
+### Fonts
+
+The built-in PDF fonts cover Latin letters only. For other scripts, put `.ttf` files in a folder and set
+`baobab.pdf.fonts` (env `BAOBAB_PDF_FONTS`) to it. Each file's name is its CSS `font-family`.
+
+### Safety and limits
+
+- Pages can't load anything from the network or disk: only `data:` images. Logos and Attach or Signature images are
+  embedded by Baobab (2 MB each, 12 MB a page). SVG files are not embedded.
+- A child table prints at most 1,000 rows; a larger one is refused with a message. A PDF has at most 2,000 pages.
+- Three PDFs are made at once per server; a fourth waits up to 20 seconds, then gets "busy, try again".
+- A layout part can be 200,000 characters, and a document type can have 50 layouts.

@@ -157,6 +157,30 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
+     * Printing saved records as HTML or PDF, with the caller's own access: {@code Baobab.print().pdf("Invoice", name, null)}.
+     * See {@link com.baobab.core.print.BaobabPrinting}.
+     */
+    public static com.baobab.core.print.BaobabPrinting print() {
+        return getInstance(com.baobab.core.print.BaobabPrinting.class);
+    }
+
+    /**
+     * Turns any HTML an app builds into a PDF, safely: {@code Baobab.pdf().render(html, out)}. Needs the baobab-pdf
+     * module or another {@link com.baobab.core.print.BaobabPdfRenderer}; throws {@code BaobabPrintException} without one.
+     */
+    public static com.baobab.core.print.BaobabPdfRenderer pdf() {
+        if (context == null) {
+            throw new IllegalStateException("Baobab framework not initialized. Ensure Spring application is running.");
+        }
+        com.baobab.core.print.BaobabPdfRenderer found = context.getBeanProvider(com.baobab.core.print.BaobabPdfRenderer.class).getIfAvailable();
+        if (found == null) {
+            throw new com.baobab.core.exception.BaobabPrintException(com.baobab.core.exception.BaobabPrintException.Reason.NOT_INSTALLED,
+                    "This server makes no PDF files: the baobab-pdf module is not installed.");
+        }
+        return found;
+    }
+
+    /**
      * A notification about a named event, sent to people on one or more channels:
      * {@code Baobab.notify("task.assigned").document(task).to(Recipient.user(email)).send()}.
      * It is recorded with the caller's transaction and sent after commit.

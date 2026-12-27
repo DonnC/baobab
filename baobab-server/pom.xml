@@ -37,6 +37,18 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
+            <!-- Optional for apps: makes PDF files from print HTML. Without it, printing still works from the browser. -->
+            <groupId>com.baobab</groupId>
+            <artifactId>baobab-pdf</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <!-- Cleans rich text before it prints. -->
+            <groupId>org.jsoup</groupId>
+            <artifactId>jsoup</artifactId>
+            <version>1.24.1</version>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>

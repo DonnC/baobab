@@ -1,0 +1,163 @@
+package com.baobab.server.print;
+
+import com.baobab.core.generator.BaobabGeneratorService;
+import com.baobab.core.persistence.BaobabSqlDialect;
+import com.baobab.server.BaobabServerApplication;
+import com.baobab.server.authoring.WorkspaceBaobabDocumentBlueprintWriter;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import java.nio.charset.StandardCharsets;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doNothing;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** A record prints from its form or a Print Layout, as HTML or PDF, without hidden fields, scripts or template escapes. */
+@SpringBootTest(classes = BaobabServerApplication.class)
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class PrintIntegrationTest {
+
+    private static final String ACTOR = "developer@baobab.local";
+    private static final String TENANT = "tenant-alpha";
+    private static final String TABLE = "tabPrintNote";
+
+    @MockitoBean private WorkspaceBaobabDocumentBlueprintWriter blueprintWriter;
+    @MockitoSpyBean private BaobabGeneratorService generatorService;
+    @Autowired private MockMvc mvc;
+    @Autowired private JdbcTemplate jdbc;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        doNothing().when(generatorService).generate(any(), anyString(), anyString());
+        design();
+        jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName(TABLE));
+        jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName("tabPrintLayout") + " WHERE document_type = 'PrintNote'");
+    }
+
+    @Test
+    void aRecordPrintsFromItsFormWithoutHiddenFieldsOrScripts() throws Exception {
+        create("Fuel claim", "1234.5", "internal only", "<p>Paid <b>now</b></p><script>alert(1)</script>");
+
+        String html = as(get("/api/print/PrintNote/Fuel claim"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Security-Policy", org.hamcrest.Matchers.containsString("default-src 'none'")))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(html).contains("Fuel claim", "Amount", "<b>now</b>").doesNotContain("internal only", "<script", "alert(1)");
+
+        as(get("/api/print/PrintNote/layouts"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].title").value("From the form"))
+                .andExpect(jsonPath("$[0].isDefault").value(true));
+    }
+
+    @Test
+    void aRecordPrintsAsAPdf() throws Exception {
+        create("Taxi claim", "20", "x", "<p>ok</p>");
+        byte[] pdf = as(get("/api/print/PrintNote/Taxi claim").param("format", "pdf").param("download", "true"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "application/pdf"))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("attachment")))
+                .andReturn().getResponse().getContentAsByteArray();
+        assertThat(new String(pdf, 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
+    }
+
+    @Test
+    void aDefaultPrintLayoutIsUsedAndUnsafeTemplatesAreRefused() throws Exception {
+        create("Hotel claim", "99", "x", "<p>ok</p>");
+        layout("Claim slip", "<h1>Slip for ${doc.title}</h1><p>[${raw.pin!}]</p>", true).andExpect(status().isCreated());
+
+        String html = as(get("/api/print/PrintNote/Hotel claim")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(html).contains("<h1>Slip for Hotel claim</h1>", "[]").doesNotContain("4321-top");
+        String fromForm = as(get("/api/print/PrintNote/Hotel claim").param("layout", "")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(fromForm).contains("Slip for Hotel claim");
+
+        // A second default for the same document is refused, not swapped in.
+        layout("Other slip", "<p>${doc.title}</p>", true).andExpect(status().isBadRequest());
+        // Templates cannot reach Java classes.
+        layout("Escape", "<#assign x = \"freemarker.template.utility.Execute\"?new()>${x(\"id\")}", false)
+                .andExpect(status().isBadRequest());
+        as(get("/api/print/PrintNote/Hotel claim").param("layout", "No such layout")).andExpect(status().isNotFound());
+    }
+
+    private void create(String title, String amount, String secret, String body) throws Exception {
+        String json = """
+                {"title": %s, "amount": %s, "secret_note": %s, "body": %s, "pin": "4321-top"}
+                """.formatted(quote(title), amount, quote(secret), quote(body));
+        as(post("/api/document/PrintNote").contentType(MediaType.APPLICATION_JSON).content(json)).andExpect(status().isCreated());
+    }
+
+    private ResultActions layout(String title, String body, boolean isDefault) throws Exception {
+        String json = """
+                {"title": %s, "document_type": "PrintNote", "enabled": 1, "is_default": %d, "paper": "A4",
+                 "orientation": "Portrait", "margin_mm": 15, "body": %s}
+                """.formatted(quote(title), isDefault ? 1 : 0, quote(body));
+        return as(post("/api/document/PrintLayout").contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    private static String quote(String value) {
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
+    private ResultActions as(MockHttpServletRequestBuilder request) throws Exception {
+        return mvc.perform(request.header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR));
+    }
+
+    private void design() throws Exception {
+        as(put("/api/core/document/PrintNote/authoring").contentType(MediaType.APPLICATION_JSON).content("""
+                {
+                  "vant_schema": {
+                    "name": "PrintNote", "module": "testapp", "description": "Print Note",
+                    "metadata": { "autoname": "field:title" },
+                    "sections": [{ "id": "main", "columns_count": 1, "columns": [{ "id": "main_column", "fields": [
+                      { "id": "title", "fieldname": "title", "label": "Title", "fieldtype": "Data" },
+                      { "id": "amount", "fieldname": "amount", "label": "Amount", "fieldtype": "Float" },
+                      { "id": "secret_note", "fieldname": "secret_note", "label": "Secret Note", "fieldtype": "Data", "hidden": true },
+                      { "id": "body", "fieldname": "body", "label": "Body", "fieldtype": "Text Editor" },
+                      { "id": "pin", "fieldname": "pin", "label": "Pin", "fieldtype": "Password" }
+                    ] }] }]
+                  },
+                  "extracted_schema": {
+                    "document_type": "PrintNote", "resource_label": "Print Note", "module": "testapp",
+                    "table_name": "%s", "tenant_scoped": true, "track_changes": false, "is_child_table": false,
+                    "autoname": "field:title",
+                    "fields": [
+                      { "field_id": "title", "fieldname": "title", "label": "Title", "fieldtype": "Data",
+                        "required": true, "indexed": false, "in_list_view": true, "unique": false, "virtual": false },
+                      { "field_id": "amount", "fieldname": "amount", "label": "Amount", "fieldtype": "Float",
+                        "required": false, "indexed": false, "in_list_view": false, "unique": false, "virtual": false },
+                      { "field_id": "secret_note", "fieldname": "secret_note", "label": "Secret Note", "fieldtype": "Data",
+                        "required": false, "indexed": false, "in_list_view": false, "unique": false, "virtual": false },
+                      { "field_id": "body", "fieldname": "body", "label": "Body", "fieldtype": "Text Editor",
+                        "required": false, "indexed": false, "in_list_view": false, "unique": false, "virtual": false },
+                      { "field_id": "pin", "fieldname": "pin", "label": "Pin", "fieldtype": "Password",
+                        "required": false, "indexed": false, "in_list_view": false, "unique": false, "virtual": false }
+                    ]
+                  }
+                }
+                """.formatted(TABLE)))
+                .andExpect(status().isOk());
+    }
+}

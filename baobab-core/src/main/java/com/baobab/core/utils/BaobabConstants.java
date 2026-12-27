@@ -88,6 +88,7 @@ public final class BaobabConstants {
         public static final String ROLE_PERMISSION = "RolePermission";
         public static final String USER_ROLE_ASSIGNMENT = "UserRoleAssignment";
         public static final String WEB_PAGE = "WebPage";
+        public static final String PRINT_LAYOUT = "PrintLayout";
         public static final String BRANDING = "Branding";
         public static final String AI_SETTINGS = "AiSettings";
         public static final String AI_CONVERSATION = "AiConversation";

@@ -1,7 +1,8 @@
 import { EnvironmentProviders, Provider, effect, inject, provideEnvironmentInitializer } from '@angular/core';
 import { Routes } from '@angular/router';
 import { provideMonacoEditor } from 'ngx-monaco-editor-v2';
-import { VF_LINK_CREATE_HREF, VfFlowConfig, clearVfLinkCaches, provideVfFlow } from 'vant-flow';
+import { VF_LINK_CREATE_HREF, VF_PRINT_HANDLER, VfFlowConfig, clearVfLinkCaches, provideVfFlow } from 'vant-flow';
+import { PrintRequestsService } from '../print/print-requests.service';
 import { ShellStateService } from '../shell/shell-state.service';
 import { resolveDocumentPermission } from '../../utils/helpers/workspace-catalog.helper';
 import { baobabLinkHref } from 'vant-flow/baobab';
@@ -35,6 +36,8 @@ export const deskForms = (options: VfFlowConfig = {}): Array<Provider | Environm
         ? `${DESK_DOCUMENT_BASE}/${encodeURIComponent(documentType)}/new` : null;
     }
   },
+  // frm.print() opens the record's Print dialog (layouts, preview, PDF) rather than printing the screen.
+  { provide: VF_PRINT_HANDLER, useFactory: () => { const requests = inject(PrintRequestsService); return () => requests.request(); } },
   // One person's Link search results are never shown to the next.
   provideEnvironmentInitializer(() => {
     const auth = inject(BrowserAuth);

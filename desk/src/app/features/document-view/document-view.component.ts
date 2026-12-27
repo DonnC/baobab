@@ -44,6 +44,7 @@ import { promptNotify } from '../notifications/notification-form-options';
 import { AssistantRecordPanelComponent } from '../assistant/assistant-record-panel.component';
 import { AI_SETTINGS_DOCUMENT_TYPE, AssistantService } from '../assistant/assistant.service';
 import { RecordShareComponent } from '../sharing/record-share.component';
+import { RecordPrintComponent } from '../print/record-print.component';
 import { UserApiCredentialsComponent } from '../users/user-api-credentials.component';
 import { ActivityPanelComponent } from './activity-panel/activity-panel.component';
 import { BaobabLinkDataSourceService } from './baobab-link-data-source.service';
@@ -94,6 +95,7 @@ import { WorkflowApprovalPanelComponent } from '../workflow/workflow-approval-pa
     AssistantRecordPanelComponent,
     UserApiCredentialsComponent,
     RecordShareComponent,
+    RecordPrintComponent,
     BbDatetime,
     BbEmptyState
   ],

@@ -1,0 +1,125 @@
+{
+  "resource_name": "PrintLayout",
+  "resource_label": "Print Layout",
+  "module": "core",
+  "table_name": "tabPrintLayout",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": true,
+  "user_cannot_create": false,
+  "virtual_document": false,
+  "authoring_editable": false,
+  "core_document": true,
+  "fields": [
+    {
+      "fieldname": "title",
+      "fieldtype": "data",
+      "storage": "physical",
+      "indexed": true,
+      "required": true,
+      "in_list_view": true,
+      "field_id": "print-layout-title",
+      "label": "Title"
+    },
+    {
+      "fieldname": "document_type",
+      "fieldtype": "data",
+      "storage": "physical",
+      "indexed": true,
+      "required": true,
+      "in_list_view": true,
+      "field_id": "print-layout-document-type",
+      "label": "Document Type"
+    },
+    {
+      "fieldname": "enabled",
+      "fieldtype": "boolean",
+      "storage": "physical",
+      "in_list_view": true,
+      "field_id": "print-layout-enabled",
+      "label": "Enabled"
+    },
+    {
+      "fieldname": "is_default",
+      "fieldtype": "boolean",
+      "storage": "physical",
+      "in_list_view": true,
+      "field_id": "print-layout-default",
+      "label": "Is Default"
+    },
+    {
+      "fieldname": "module",
+      "fieldtype": "data",
+      "storage": "physical",
+      "indexed": true,
+      "in_list_view": false,
+      "field_id": "print-layout-module",
+      "label": "Module"
+    },
+    {
+      "fieldname": "paper",
+      "fieldtype": "select",
+      "storage": "physical",
+      "options": "A4\nA5\nLetter\nLegal",
+      "field_id": "print-layout-paper",
+      "label": "Paper"
+    },
+    {
+      "fieldname": "orientation",
+      "fieldtype": "select",
+      "storage": "physical",
+      "options": "Portrait\nLandscape",
+      "field_id": "print-layout-orientation",
+      "label": "Orientation"
+    },
+    {
+      "fieldname": "margin_mm",
+      "fieldtype": "int",
+      "storage": "physical",
+      "field_id": "print-layout-margin",
+      "label": "Margin Mm"
+    },
+    {
+      "fieldname": "header",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "field_id": "print-layout-header",
+      "label": "Header"
+    },
+    {
+      "fieldname": "body",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "field_id": "print-layout-body",
+      "label": "Body"
+    },
+    {
+      "fieldname": "footer",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "field_id": "print-layout-footer",
+      "label": "Footer"
+    },
+    {
+      "fieldname": "styles",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "field_id": "print-layout-styles",
+      "label": "Styles"
+    },
+    {
+      "fieldname": "layout_key",
+      "fieldtype": "data",
+      "storage": "jsonb",
+      "field_id": "layout_key",
+      "label": "Layout Key"
+    },
+    {
+      "fieldname": "shipped_fingerprint",
+      "fieldtype": "data",
+      "storage": "jsonb",
+      "field_id": "shipped_fingerprint",
+      "label": "Shipped Fingerprint"
+    }
+  ]
+}

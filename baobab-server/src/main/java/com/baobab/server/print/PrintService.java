@@ -1,0 +1,240 @@
+package com.baobab.server.print;
+
+import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabNotFoundException;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.exception.BaobabPrintException;
+import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.print.BaobabPdfRenderer;
+import com.baobab.core.print.BaobabPrinting;
+import com.baobab.core.context.BaobabLocal;
+import com.baobab.core.security.BaobabRecordAccess;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.service.DocumentService;
+import com.baobab.server.api.AuthorizedDocumentWriter;
+import com.baobab.server.api.BaobabDocumentResponseFormatter;
+import com.baobab.server.branding.BrandingService;
+import com.baobab.server.branding.BrandingView;
+import com.baobab.server.template.SandboxedTemplates;
+import freemarker.cache.ClassTemplateLoader;
+import freemarker.core.HTMLOutputFormat;
+import freemarker.template.Configuration;
+import freemarker.template.Template;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Service;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.StringReader;
+import java.io.StringWriter;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Prints saved records for Desk, REST and apps ({@code Baobab.print()}). The record is read as the caller may read it;
+ * its layout's templates run in the template sandbox with only plain values, and their output is capped. PDFs are made
+ * a few at a time, so a burst of printing cannot take the server's memory.
+ */
+@Service
+public class PrintService implements BaobabPrinting {
+
+    /** Print HTML larger than this is refused. */
+    static final int MAX_HTML = 6 * 1024 * 1024;
+    /** PDFs made at the same time on one server; others wait up to {@link #WAIT_SECONDS}. */
+    static final int AT_ONCE = 3;
+    static final int WAIT_SECONDS = 20;
+    static final Set<String> PAPERS = Set.of("A4", "A5", "Letter", "Legal");
+
+    private static final DateTimeFormatter PRINTED = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", Locale.ENGLISH);
+
+    private final AuthorizedDocumentWriter writer;
+    private final DocumentService<BaobabDocument> documents;
+    private final BaobabDocumentResponseFormatter formatter;
+    private final BaobabRecordAccess recordAccess;
+    private final BResourceRegistry registry;
+    private final PrintModel models;
+    private final PrintLayouts layouts;
+    private final BrandingService branding;
+    private final ObjectProvider<BaobabPdfRenderer> renderer;
+    private final Configuration page = pageConfiguration();
+    private final Configuration sandbox = SandboxedTemplates.configuration(true);
+    private final Semaphore rendering = new Semaphore(AT_ONCE);
+
+    public PrintService(AuthorizedDocumentWriter writer, DocumentService<BaobabDocument> documents,
+            BaobabDocumentResponseFormatter formatter, BaobabRecordAccess recordAccess, BResourceRegistry registry,
+            PrintModel models, PrintLayouts layouts, BrandingService branding, ObjectProvider<BaobabPdfRenderer> renderer) {
+        this.writer = writer;
+        this.documents = documents;
+        this.formatter = formatter;
+        this.recordAccess = recordAccess;
+        this.registry = registry;
+        this.models = models;
+        this.layouts = layouts;
+        this.branding = branding;
+        this.renderer = renderer;
+    }
+
+    @Override
+    public List<Layout> layouts(String documentType) {
+        requireReadable(documentType);
+        List<PrintLayouts.Saved> saved = layouts.forType(documentType);
+        boolean anyDefault = saved.stream().anyMatch(PrintLayouts.Saved::isDefault);
+        List<Layout> offered = new ArrayList<>();
+        offered.add(new Layout(null, "From the form", !anyDefault, "A4", "portrait"));
+        for (PrintLayouts.Saved layout : saved) {
+            offered.add(new Layout(layout.title(), layout.title(), layout.isDefault(), layout.paper(), layout.orientation()));
+        }
+        return offered;
+    }
+
+    @Override
+    public String html(String documentType, String name, String layout) {
+        requireReadable(documentType);
+        return render(documentType, name, layouts.choose(documentType, layout).orElse(PrintLayouts.Saved.FORM));
+    }
+
+    /** A layout as typed, not saved, printed with one record the caller may read: for the Print Layout form's Preview. */
+    String preview(String documentType, String name, PrintLayouts.Saved draft) {
+        requireReadable(documentType);
+        check(draft.header(), draft.body(), draft.footer());
+        return render(documentType, name, draft);
+    }
+
+    private String render(String documentType, String name, PrintLayouts.Saved settings) {
+        BaobabDocument record = writer.find(documentType, name)
+                .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
+        Map<String, Object> payload = formatter.format(documentType, documents.toDocumentMap(documentType, record));
+        Map<String, Object> model = models.build(documentType, payload);
+        model.put("branding", brand());
+        model.put("printed", Map.of("at", ZonedDateTime.now().format(PRINTED), "by", userName()));
+        Map<String, Object> pageModel = new LinkedHashMap<>(model);
+        pageModel.put("page", Map.of("paper", settings.paper(), "orientation", settings.orientation(), "margin", settings.margin()));
+        Object safe = SandboxedTemplates.model(model);
+        pageModel.put("header", run(settings.header(), safe, "header"));
+        pageModel.put("body", run(settings.body(), safe, "body"));
+        pageModel.put("footer", run(settings.footer(), safe, "footer"));
+        pageModel.put("styles", settings.styles() == null ? "" : settings.styles().replace("</", "<\\/"));
+        try {
+            Template template = page.getTemplate("page.ftlh");
+            Capped out = new Capped();
+            template.process(SandboxedTemplates.model(pageModel), out);
+            return out.toString();
+        } catch (BaobabPrintException known) {
+            throw known;
+        } catch (Exception failed) {
+            throw new BaobabPrintException(BaobabPrintException.Reason.FAILED,
+                    "The page could not be put together: " + SandboxedTemplates.firstLine(failed.getMessage()), failed);
+        }
+    }
+
+    @Override
+    public void pdf(String documentType, String name, String layout, OutputStream out) {
+        BaobabPdfRenderer pdf = renderer.getIfAvailable();
+        if (pdf == null) {
+            throw new BaobabPrintException(BaobabPrintException.Reason.NOT_INSTALLED,
+                    "This server makes no PDF files: the baobab-pdf module is not installed. Print from the browser instead.");
+        }
+        String html = html(documentType, name, layout);
+        boolean got = false;
+        try {
+            got = rendering.tryAcquire(WAIT_SECONDS, TimeUnit.SECONDS);
+            if (!got) {
+                throw new BaobabPrintException(BaobabPrintException.Reason.BUSY, "Many documents are being printed right now. Try again in a moment.");
+            }
+            pdf.render(html, out);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new BaobabPrintException(BaobabPrintException.Reason.BUSY, "Printing was stopped. Try again.");
+        } finally {
+            if (got) rendering.release();
+        }
+    }
+
+    /** Checks a layout's templates against a model without data, for saving: syntax and unknown directives. */
+    void check(String header, String body, String footer) {
+        for (String[] part : new String[][] {{header, "header"}, {body, "body"}, {footer, "footer"}}) {
+            if (part[0] == null || part[0].isBlank()) continue;
+            try {
+                Template template = new Template(part[1], new StringReader(part[0]), sandbox);
+                // A dry run with no record: missing values are expected, anything else (such as ?new) is refused now.
+                freemarker.core.Environment run = template.createProcessingEnvironment(Map.of(), java.io.Writer.nullWriter());
+                run.setTemplateExceptionHandler((failure, environment, out) -> {
+                    if (!(failure instanceof freemarker.core.InvalidReferenceException)) throw failure;
+                });
+                run.process();
+            } catch (IOException | freemarker.template.TemplateException invalid) {
+                throw new BaobabPrintException(BaobabPrintException.Reason.INVALID_LAYOUT,
+                        "The " + part[1] + " template has an error: " + SandboxedTemplates.firstLine(invalid.getMessage()), invalid);
+            }
+        }
+    }
+
+    private String run(String source, Object model, String part) {
+        if (source == null || source.isBlank()) return "";
+        try {
+            Template template = new Template(part, new StringReader(source), sandbox);
+            Capped out = new Capped();
+            template.process(model, out);
+            return out.toString();
+        } catch (BaobabPrintException known) {
+            throw known;
+        } catch (Exception invalid) {
+            throw new BaobabPrintException(BaobabPrintException.Reason.INVALID_LAYOUT,
+                    "The layout's " + part + " could not be printed: " + SandboxedTemplates.firstLine(invalid.getMessage()), invalid);
+        }
+    }
+
+    private void requireReadable(String documentType) {
+        registry.find(documentType).orElseThrow(() -> new BaobabNotFoundException("Document type", documentType));
+        if (registry.isTableRows(documentType) || !recordAccess.canReach(documentType, BaobabRecordAccess.READ)) {
+            throw new BaobabPermissionDeniedException("You may not print " + documentType + " records.");
+        }
+    }
+
+    private Map<String, Object> brand() {
+        String workspace = TenantContext.requireTenantId();
+        BrandingView view = branding.resolve(workspace);
+        Map<String, Object> brand = new LinkedHashMap<>();
+        brand.put("name", view.productName() == null ? "Baobab" : view.productName());
+        String color = view.brandColor();
+        brand.put("color", color != null && color.matches("#[0-9A-Fa-f]{3,8}") ? color : "#111827");
+        brand.put("logo", branding.logoDataUri(workspace).orElse(""));
+        return brand;
+    }
+
+    private static String userName() {
+        BaobabLocal.Context context = BaobabLocal.get();
+        String email = context == null ? null : context.getUserEmail();
+        return email == null ? "" : email;
+    }
+
+    private static Configuration pageConfiguration() {
+        Configuration configuration = SandboxedTemplates.configuration(true);
+        configuration.setTemplateLoader(new ClassTemplateLoader(PrintService.class, "/baobab/print"));
+        configuration.setOutputFormat(HTMLOutputFormat.INSTANCE);
+        return configuration;
+    }
+
+    /** Refuses output past {@link #MAX_HTML} characters. */
+    private static final class Capped extends StringWriter {
+        @Override public void write(String text, int offset, int length) { check(length); super.write(text, offset, length); }
+        @Override public void write(char[] chars, int offset, int length) { check(length); super.write(chars, offset, length); }
+        @Override public void write(int c) { check(1); super.write(c); }
+
+        private void check(int more) {
+            if (getBuffer().length() + more > MAX_HTML) {
+                throw new BaobabPrintException(BaobabPrintException.Reason.TOO_LARGE,
+                        "The printout is larger than " + (MAX_HTML / 1024 / 1024) + " MB. Print fewer rows, or a report of them.");
+            }
+        }
+    }
+}

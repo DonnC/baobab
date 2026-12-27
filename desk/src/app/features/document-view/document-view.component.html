@@ -92,6 +92,10 @@
       <app-record-share [documentType]="viewModel.documentType" [name]="viewModel.documentName" [canEdit]="viewModel.access!.write"></app-record-share>
       }
 
+      @if (viewModel.documentName && !viewModel.builderMode) {
+      <app-record-print [documentType]="viewModel.documentType" [name]="viewModel.documentName" [dirty]="hasUnsavedChanges()"></app-record-print>
+      }
+
       @if (canSetPassword()) {
       <div class="relative">
         <button type="button" (click)="togglePasswordForm()" title="Set password" aria-label="Set password"

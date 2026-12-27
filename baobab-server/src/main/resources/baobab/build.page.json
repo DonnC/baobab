@@ -69,6 +69,16 @@
       }
     },
     {
+      "id": "print_layouts",
+      "fieldname": "print_layouts",
+      "type": "Shortcut",
+      "label": "Print layouts",
+      "width": "quarter",
+      "settings": {
+        "document": "PrintLayout"
+      }
+    },
+    {
       "id": "files",
       "fieldname": "files",
       "type": "Shortcut",

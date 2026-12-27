@@ -108,7 +108,7 @@ public class AppClientScriptBootstrapper implements ApplicationRunner {
         return fingerprint(script).equals(lastShipped) || fingerprint(script + "\n").equals(lastShipped);
     }
 
-    static String fingerprint(String script) {
+    public static String fingerprint(String script) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(
                     (script == null ? "" : script.replace("\r\n", "\n")).getBytes(StandardCharsets.UTF_8));
