@@ -138,7 +138,12 @@ public class BaobabFileService {
      * record. The content is read from {@code content} as it is stored, never held in memory whole.
      */
     public BaobabStoredMediaResponse storeGeneratedPrivate(String fileName, String contentType, java.nio.file.Path content) {
-        BaobabStoredMediaResponse stored = storeFile(BaobabConstants.Resources.FILE, null, null, true, null, null,
+        return storeGeneratedPrivate(fileName, contentType, content, null);
+    }
+
+    /** {@link #storeGeneratedPrivate(String, String, java.nio.file.Path)} in a folder, such as "exports", which retention jobs can clear. */
+    public BaobabStoredMediaResponse storeGeneratedPrivate(String fileName, String contentType, java.nio.file.Path content, String folder) {
+        BaobabStoredMediaResponse stored = storeFile(BaobabConstants.Resources.FILE, null, null, true, folder, null,
                 fileName, fileName, contentType, new PathContentSource(content, fileName, contentType));
         BaobabFileDescriptor descriptor = requireDescriptor(UUID.fromString(stored.fileId()));
         GenericDocument document = descriptor.document();

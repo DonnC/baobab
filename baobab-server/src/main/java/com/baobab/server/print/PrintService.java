@@ -301,30 +301,65 @@ public class PrintService implements BaobabPrinting {
         }
     }
 
+    private static String cell(Object value, String style) {
+        boolean number = value instanceof Number;
+        String text = value == null ? "" : number ? formatNumber((Number) value) : value.toString();
+        return "<td style=\"" + style + "border-bottom:1px solid #e5e7eb;padding:3px 4px" + (number ? ";text-align:right" : "") + "\">"
+                + escape(text) + "</td>";
+    }
+
+    private static String formatNumber(Number value) {
+        java.math.BigDecimal decimal = value instanceof java.math.BigDecimal big ? big : new java.math.BigDecimal(value.toString());
+        java.text.DecimalFormat format = new java.text.DecimalFormat(decimal.scale() > 0 && decimal.stripTrailingZeros().scale() > 0 ? "#,##0.00" : "#,##0",
+                java.text.DecimalFormatSymbols.getInstance(java.util.Locale.ROOT));
+        // Very small values (rates) keep their digits instead of reading 0.00.
+        if (decimal.signum() != 0 && decimal.abs().compareTo(new java.math.BigDecimal("0.01")) < 0) return decimal.stripTrailingZeros().toPlainString();
+        return format.format(decimal);
+    }
+
     /**
      * A table of rows as a PDF on A4 with the default letterhead, for report exports: a heading, the column names and
      * the rows, every value escaped. Wide tables (more than 6 columns) print landscape. The caller bounds the rows.
      */
     public void tablePdf(String title, List<String> columns, List<Map<String, Object>> rows, String note, OutputStream out) {
+        tablePdf(title, null, columns, Map.of(), rows, null, note, out);
+    }
+
+    /**
+     * {@link #tablePdf(String, List, List, String, OutputStream)} with what a reader of a report needs: a line under the
+     * heading (such as the filters used), a heading per column, and a last line of totals over every row. Numbers
+     * show with thousands separators and at most two decimals.
+     */
+    public void tablePdf(String title, String subtitle, List<String> columns, Map<String, String> labels, List<Map<String, Object>> rows,
+            Map<String, Object> totals, String note, OutputStream out) {
         BaobabPdfRenderer pdf = renderer.getIfAvailable();
         if (pdf == null) {
             throw new BaobabPrintException(BaobabPrintException.Reason.NOT_INSTALLED,
                     "This server makes no PDF files: the baobab-pdf module is not installed. Export CSV or Excel instead.");
         }
-        StringBuilder body = new StringBuilder("<h2 style=\"margin:0 0 8px\">").append(escape(title)).append("</h2>");
+        StringBuilder body = new StringBuilder("<h2 style=\"margin:0 0 4px\">").append(escape(title)).append("</h2>");
+        if (subtitle != null && !subtitle.isBlank()) {
+            body.append("<p style=\"margin:0 0 8px;color:#4b5563;font-size:8.5pt\">").append(escape(subtitle)).append("</p>");
+        }
         body.append("<table style=\"width:100%;border-collapse:collapse;font-size:9pt\"><thead><tr>");
         for (String column : columns) {
-            body.append("<th style=\"text-align:left;border-bottom:1px solid #9ca3af;padding:3px 4px\">").append(escape(column)).append("</th>");
+            String heading = labels == null ? column : labels.getOrDefault(column, column);
+            body.append("<th style=\"text-align:left;border-bottom:1px solid #9ca3af;padding:3px 4px\">").append(escape(heading)).append("</th>");
         }
         body.append("</tr></thead><tbody>");
         for (Map<String, Object> row : rows) {
             body.append("<tr>");
+            for (String column : columns) body.append(cell(row.get(column), ""));
+            body.append("</tr>");
+        }
+        if (totals != null && !totals.isEmpty()) {
+            body.append("<tr>");
+            boolean first = true;
             for (String column : columns) {
-                Object value = row.get(column);
-                boolean number = value instanceof Number;
-                body.append("<td style=\"border-bottom:1px solid #e5e7eb;padding:3px 4px").append(number ? ";text-align:right" : "")
-                        .append("\">").append(value == null ? "" : escape(number ? ((value instanceof java.math.BigDecimal decimal)
-                                ? decimal.toPlainString() : value.toString()) : value.toString())).append("</td>");
+                Object value = totals.get(column);
+                body.append(value == null && first ? "<td style=\"border-top:2px solid #9ca3af;padding:3px 4px;font-weight:600\">Total, all rows</td>"
+                        : cell(value, "border-top:2px solid #9ca3af;font-weight:600;"));
+                first = false;
             }
             body.append("</tr>");
         }

@@ -336,6 +336,10 @@ public class BaobabMetadataController {
             if (definition.shareable() && !custom.contains(com.baobab.core.security.BaobabRecordAccess.SHARE)) {
                 custom.add(com.baobab.core.security.BaobabRecordAccess.SHARE);
             }
+            // Exporting rows to a file is granted per type too, apart from reading: a list on screen is not a file to keep.
+            if (!custom.contains(com.baobab.core.security.BaobabRecordAccess.EXPORT)) {
+                custom.add(com.baobab.core.security.BaobabRecordAccess.EXPORT);
+            }
             if (!custom.isEmpty()) {
                 byDocument.put(definition.resourceName(), List.copyOf(custom));
             }

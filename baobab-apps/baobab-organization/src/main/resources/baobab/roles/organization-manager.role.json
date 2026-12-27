@@ -5,8 +5,8 @@
     { "module": "organization" },
     { "document": "UnitType", "read": true, "create": true, "write": true, "delete": true },
     { "document": "Responsibility", "read": true, "create": true, "write": true, "delete": true },
-    { "document": "OrganizationUnit", "read": true, "create": true, "write": true, "delete": true },
-    { "document": "Assignment", "read": true, "create": true, "write": true, "delete": true },
+    { "document": "OrganizationUnit", "read": true, "create": true, "write": true, "delete": true, "actions": ["export"] },
+    { "document": "Assignment", "read": true, "create": true, "write": true, "delete": true, "actions": ["export"] },
     { "document": "OrganizationSettings", "read": true, "write": true }
   ]
 }

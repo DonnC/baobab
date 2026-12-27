@@ -90,6 +90,8 @@ public class BaobabQueries {
     }
 
     long count(Spec spec) {
+        // Totals without groups make one row, however many records they add up.
+        if (spec.groupBy().isEmpty() && spec.columns().stream().anyMatch(column -> column.aggregate() != null)) return 1;
         Planned planned = new Planner(spec).build();
         String sql = "SELECT COUNT(*) FROM (" + planned.selectFrom(true, false) + ") counted";
         long[] count = {0};
@@ -108,15 +110,28 @@ public class BaobabQueries {
         return totals;
     }
 
+    /** Plans the query and has the database check it without running it, as reports do when they are saved. */
+    void check(Spec spec) {
+        Plan plan = plan(spec);
+        db.explain(plan.query().sql(), plan.query().parameters(), PAGE_TIMEOUT_SECONDS);
+    }
+
     long stream(Spec spec, Consumer<Map<String, Object>> consumer) {
         Planned planned = new Planner(spec).build();
-        String sql = planned.selectFrom(false, true) + " LIMIT " + MAX_STREAMED_ROWS;
+        // One row past the cap is read only to know the export would be incomplete; it is never written.
+        String sql = planned.selectFrom(false, true) + " LIMIT " + (MAX_STREAMED_ROWS + 1);
         long[] count = {0};
         db.readOnlyQuery(sql, planned.parameters(true), STREAM_TIMEOUT_SECONDS, 500, rs -> {
+            if (++count[0] > MAX_STREAMED_ROWS) throw tooMany();
             consumer.accept(row(rs, planned.names));
-            count[0]++;
         });
         return count[0];
+    }
+
+    /** The error an export gets when more rows match than one file may hold. */
+    public static BaobabValidationException tooMany() {
+        return new BaobabValidationException("More than " + String.format(java.util.Locale.ROOT, "%,d", MAX_STREAMED_ROWS)
+                + " rows match, more than one export holds. Narrow the filters, for example to a date range, and export each part.");
     }
 
     Plan plan(Spec spec) {
@@ -223,7 +238,11 @@ public class BaobabQueries {
             if (!groups.isEmpty()) {
                 groups.stream().filter(group -> order.stream().noneMatch(o -> o.startsWith(group + " "))).forEach(group -> order.add(group + " ASC"));
             } else if (!totalled) {
-                if (order.isEmpty()) order.add("t.created_at DESC");
+                // The list's own order, which its tenant/modified index serves: newest change first.
+                if (order.isEmpty()) {
+                    order.add("t.modified_at DESC");
+                    order.add("t.created_at DESC");
+                }
                 order.add("t.id ASC");
             }
             planned.orderBy = order.isEmpty() ? "" : " ORDER BY " + String.join(", ", order);

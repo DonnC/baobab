@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import com.baobab.core.utils.BaobabConstants;
 
 /**
  * A Print Layout's design: blocks in a header, body and footer, placed side by side by width. Blocks name fields; they
@@ -91,6 +92,7 @@ class PrintDesign {
             throw invalid(where + ": width is full, three_quarters, two_thirds, half, third or quarter.");
         }
         if (text(block, "text").length() > MAX_TEXT) throw invalid(where + ": text is longer than " + MAX_TEXT + " characters.");
+        placeholders(text(block, "text"), known, label, where);
         switch (type) {
             case "field" -> field(block, "field", known, label, where, false);
             case "table" -> {
@@ -125,6 +127,30 @@ class PrintDesign {
             @SuppressWarnings("unchecked") Map<String, Object> printIf = (Map<String, Object>) rule;
             field(printIf, "field", known, label, where + " (Print only if)", false);
             if (!OPERATORS.contains(text(printIf, "op"))) throw invalid(where + ": Print only if needs one of " + String.join(", ", OPERATORS) + ".");
+        }
+    }
+
+    /**
+     * Each {@code {{ ... }}} in a block's text must name something that prints: a field, {@code document.} or
+     * {@code printed.} values, or a field of a linked record through a Link field. A mistyped name is refused here
+     * rather than printing nothing.
+     */
+    private static void placeholders(String text, Map<String, BFieldDefinition> known, String label, String where) {
+        if (text.isEmpty()) return;
+        Matcher matcher = PLACEHOLDER.matcher(text);
+        while (matcher.find()) {
+            String key = matcher.group(1);
+            String first = key.contains(".") ? key.substring(0, key.indexOf('.')) : key;
+            if (key.startsWith("document.") || key.startsWith("printed.") || key.startsWith("linked.")) continue;
+            BFieldDefinition field = known.get(first);
+            if (field == null && !BaobabConstants.FIELD_NAME.equals(first)) {
+                throw invalid(where + ": {{ " + key + " }} names no field of " + label
+                        + ". Use a field name, document.title, printed.at, or a linked record's field such as project.client.");
+            }
+            if (field != null && field.fieldtype() == BFieldType.SECRET) throw invalid(where + ": " + first + " is a password and never prints.");
+            if (key.contains(".") && field != null && field.fieldtype() != BFieldType.LINK) {
+                throw invalid(where + ": {{ " + key + " }}: " + first + " is not a Link field, so it has no fields of its own.");
+            }
         }
     }
 

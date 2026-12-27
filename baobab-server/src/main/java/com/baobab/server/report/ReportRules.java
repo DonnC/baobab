@@ -62,18 +62,26 @@ class ReportRules {
                     if (filter.field() != null && filter.field().contains(".")) query.where(filter.field(), op(filter.operator()), "x");
                 });
                 query.sql(); // plans it: unknown, hidden or secret fields and bad formulas are refused here
+                try {
+                    // The database checks names, types and functions without running it: upper(due_date) fails now.
+                    reports.checkQuery(definition);
+                } catch (BaobabValidationException refused) {
+                    throw refused;
+                } catch (RuntimeException failed) {
+                    throw new BaobabValidationException("Columns: the database can't run this: " + firstLine(failed));
+                }
             }
             case ReportDefinition.SQL -> {
                 if (!security.hasDocumentPermission(BaobabConstants.Resources.REPORT, ReportService.WRITE_SQL)) {
                     throw new BaobabPermissionDeniedException("SQL reports read the whole workspace, so writing one needs Report's Write SQL reports right.");
                 }
                 if (definition.sql().isEmpty()) throw new BaobabValidationException("SQL: write the report's SELECT.");
-                Set<String> known = definition.filters().stream().map(filter -> filter.fieldname()).collect(Collectors.toSet());
-                ReportSql.Bound bound = ReportSql.bind(definition.sql(), new HashMap<>(), known);
                 try {
-                    db.tenantQuery(bound.sql(), bound.parameters(), 0, 1, ReportService.PAGE_TIMEOUT_SECONDS, 0, rs -> { });
+                    reports.checkSql(definition);
                 } catch (BaobabValidationException refused) {
                     throw new BaobabValidationException("SQL: " + refused.getMessage());
+                } catch (com.baobab.core.exception.BaobabConfigurationException unavailable) {
+                    throw new BaobabValidationException("SQL: " + unavailable.getMessage());
                 } catch (RuntimeException failed) {
                     throw new BaobabValidationException("SQL: the database refused it: " + firstLine(failed));
                 }

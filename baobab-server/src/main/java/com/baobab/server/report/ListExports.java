@@ -47,9 +47,18 @@ public class ListExports {
     private final BaobabListFilters listFilters;
     private final BaobabRecordAccess access;
     private final JobManager jobs;
+    private final LinkTitles titles;
+    private final com.baobab.core.security.BaobabSecurityService security;
+    private final com.baobab.core.job.JobQueues queues;
+    @org.springframework.beans.factory.annotation.Autowired @Lazy
+    private ReportService reports;
 
     public ListExports(BResourceRegistry registry, BaobabQueries queries, BaobabListFilters listFilters, BaobabRecordAccess access,
-            @Lazy JobManager jobs) {
+            @Lazy JobManager jobs, LinkTitles titles, @Lazy com.baobab.core.security.BaobabSecurityService security,
+            com.baobab.core.job.JobQueues queues) {
+        this.titles = titles;
+        this.security = security;
+        this.queues = queues;
         this.registry = registry;
         this.queries = queries;
         this.listFilters = listFilters;
@@ -60,6 +69,10 @@ public class ListExports {
     /** Checks the export can run, then starts it; returns the background job's name. */
     public String start(String documentType, List<Column> columns, String filters, String orderBy, boolean descending, Format format) {
         BResourceDefinition definition = definition(documentType);
+        if (!security.hasDocumentPermission(documentType, com.baobab.core.security.BaobabRecordAccess.EXPORT)) {
+            throw new BaobabPermissionDeniedException("Exporting " + definition.resourceLabel()
+                    + " to a file needs its Export right. Ask an administrator to add it to one of your roles.");
+        }
         // Planned now, so a column or filter the person may not read is refused here rather than in the job.
         query(definition, columns, filters, orderBy, descending).sql();
         Map<String, Object> args = new LinkedHashMap<>();
@@ -69,8 +82,8 @@ public class ListExports {
         if (orderBy != null && !orderBy.isBlank()) args.put("order_by", orderBy);
         args.put("descending", descending);
         args.put("format", format.name());
-        return jobs.enqueue(ReportExports.BEAN, "exportList", args,
-                new JobOptions(definition.resourceLabel() + " list (" + format.name() + ")", JobWorkload.LONG, null, null, null, null));
+        return reports.once("list|" + args, () -> jobs.enqueue(ReportExports.BEAN, "exportList", args,
+                new JobOptions(definition.resourceLabel() + " list (" + format.name() + ")", JobWorkload.LONG, queues.reports(), null, null, null)));
     }
 
     @SuppressWarnings("unchecked")
@@ -111,8 +124,8 @@ public class ListExports {
             if (column.key() == null || !column.key().matches("[a-z_][a-z0-9_]{0,63}")) {
                 throw new BaobabValidationException("\"" + column.key() + "\" is not a field.");
             }
-            String title = linkTitle(definition, column.key());
-            if (title != null) query.formula(column.key(), "coalesce(" + column.key() + "." + title + ", " + column.key() + ")");
+            String titled = titles.expression(definition, column.key());
+            if (titled != null) query.formula(column.key(), titled);
             else query.select(column.key());
         }
         listFilters.parse(definition.resourceName(), filters == null || filters.isBlank() ? "[]" : filters).forEach(query::where);
@@ -121,24 +134,6 @@ public class ListExports {
             query.orderBy(orderBy, descending);
         }
         return query;
-    }
-
-    /** The field naming a Link column's records, when the person may read it; otherwise the column keeps the id. */
-    private String linkTitle(BResourceDefinition definition, String key) {
-        BFieldDefinition field = definition.fields().stream().filter(candidate -> key.equals(candidate.fieldname())).findFirst().orElse(null);
-        if (field == null || field.fieldtype() != BFieldType.LINK || field.options() == null || field.options().isBlank()) return null;
-        BResourceDefinition target = registry.find(field.options().trim()).orElse(null);
-        if (target == null) return null;
-        for (String title : RecordTitle.titleFields(target)) {
-            try {
-                queries.query(new BaobabQuery.Spec(definition.resourceName(), List.of(new BaobabQuery.Column("t", key + "." + title, null)),
-                        List.of(), List.of(), List.of(), 1, 0)).sql();
-                return title;
-            } catch (RuntimeException unreadable) {
-                // Not readable for this person: try the next title field, or keep the id.
-            }
-        }
-        return null;
     }
 
     private static String heading(Column column) {

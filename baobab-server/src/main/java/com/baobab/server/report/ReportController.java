@@ -62,6 +62,12 @@ public class ReportController {
         return reports.sources();
     }
 
+    /** What the report screen shows before running: title, description, source and filters, nothing else of the definition. */
+    @GetMapping("/{name}")
+    public ReportService.Summary summary(@PathVariable String name) {
+        return reports.summary(name);
+    }
+
     @GetMapping("/{name}/filters")
     public List<ReportFilter> filters(@PathVariable String name) {
         return reports.filters(name);
@@ -70,8 +76,9 @@ public class ReportController {
     @PostMapping("/{name}/rows")
     public ReportPage rows(@PathVariable String name, @RequestBody(required = false) RowsRequest request) {
         RowsRequest body = request == null ? new RowsRequest(null, null, null) : request;
-        return reports.page(name, body.filters() == null ? Map.of() : body.filters(),
-                body.offset() == null ? 0 : body.offset(), body.limit() == null ? 50 : body.limit());
+        int offset = body.offset() == null ? 0 : body.offset();
+        // Totals and the row count are worked out for the first page only; later pages say only whether more follow.
+        return reports.page(name, body.filters() == null ? Map.of() : body.filters(), offset, body.limit() == null ? 50 : body.limit(), offset == 0);
     }
 
     @PostMapping("/{name}/export")

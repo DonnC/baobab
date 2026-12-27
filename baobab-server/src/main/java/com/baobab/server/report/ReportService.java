@@ -65,6 +65,16 @@ public class ReportService implements BaobabReporting {
     private final JobManager jobs;
     private final ObjectProvider<BaobabReportSource> sources;
     private final ObjectMapper json;
+    private ReportSqlDatabase sqlDatabase;
+    private LinkTitles titles;
+    private com.baobab.core.job.JobQueues queues;
+    private com.baobab.core.metadata.BResourceRegistry registry;
+    /** Report pages loading at once on this server; more wait briefly, then are told to try again. */
+    private final java.util.concurrent.Semaphore running = new java.util.concurrent.Semaphore(
+            Integer.getInteger("baobab.reports.concurrent-pages", 6), true);
+    /** Report pages one person may have loading at once. */
+    private final Map<String, java.util.concurrent.atomic.AtomicInteger> perPerson = new java.util.concurrent.ConcurrentHashMap<>();
+    static final int PAGES_PER_PERSON = 2;
 
     public ReportService(@Lazy DocumentService<BaobabDocument> documents, BaobabReadableRecords readable, BaobabRecordAccess access,
             @Lazy BaobabSecurityService security, BaobabQueries queries, BaobabListFilters listFilters, BaobabDB db,
@@ -81,6 +91,24 @@ public class ReportService implements BaobabReporting {
         this.json = json;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    void use(ReportSqlDatabase sqlDatabase, LinkTitles titles, com.baobab.core.metadata.BResourceRegistry registry,
+            com.baobab.core.job.JobQueues queues) {
+        this.queues = queues;
+        this.sqlDatabase = sqlDatabase;
+        this.titles = titles;
+        this.registry = registry;
+    }
+
+    /** A report as its screen needs it before running. */
+    public record Summary(String name, String title, String description, String source, List<ReportFilter> filters) {
+    }
+
+    public Summary summary(String report) {
+        ReportDefinition definition = load(report);
+        return new Summary(definition.name(), definition.title(), definition.description(), definition.source(), filters(report));
+    }
+
     @Override
     public List<ReportFilter> filters(String report) {
         ReportDefinition definition = load(report);
@@ -88,34 +116,152 @@ public class ReportService implements BaobabReporting {
     }
 
     @Override
-    public ReportPage page(String report, Map<String, Object> values, int offset, int limit) {
+    public ReportPage page(String report, Map<String, Object> values, int offset, int limit, boolean counted) {
         if (limit < 1 || limit > BaobabQuery.MAX_PAGE) throw new BaobabValidationException("A page has 1 to " + BaobabQuery.MAX_PAGE + " rows.");
         ReportDefinition definition = load(report);
         Map<String, Object> checked = checked(definition, values);
-        return switch (definition.source()) {
-            case ReportDefinition.SQL -> sqlPage(definition, checked, Math.max(0, offset), limit);
-            case ReportDefinition.APP -> source(definition).page(checked, Math.max(0, offset), limit);
-            default -> {
-                BaobabQuery query = query(definition, checked).offset(Math.max(0, offset)).limit(limit);
-                BaobabQuery.Spec spec = query.spec();
-                boolean totalled = spec.columns().stream().anyMatch(column -> column.aggregate() != null);
-                yield new ReportPage(names(spec), query.rows(), query.total(),
-                        totalled && !spec.groupBy().isEmpty() ? query.totals() : null);
+        int from = Math.max(0, offset);
+        long started = System.nanoTime();
+        ReportPage page = admitted(() -> switch (definition.source()) {
+            case ReportDefinition.SQL -> sqlPage(definition, checked, from, limit, counted);
+            case ReportDefinition.APP -> {
+                ReportPage app = source(definition).page(checked, from, limit);
+                yield app.labels() == null ? app.withLabels(headings(app.columns())) : app;
             }
-        };
+            default -> queryPage(definition, checked, from, limit, counted);
+        });
+        if (from == 0) viewed(definition, checked, page, (System.nanoTime() - started) / 1_000_000L);
+        return page;
+    }
+
+    private ReportPage queryPage(ReportDefinition definition, Map<String, Object> checked, int offset, int limit, boolean counted) {
+        // One row more than shown says whether another page follows, without counting.
+        BaobabQuery query = query(definition, checked).offset(offset).limit(Math.min(BaobabQuery.MAX_PAGE, limit + 1));
+        BaobabQuery.Spec spec = query.spec();
+        List<Map<String, Object>> rows = query.rows();
+        boolean more = rows.size() > limit;
+        if (more) rows = rows.subList(0, limit);
+        boolean totalled = spec.columns().stream().anyMatch(column -> column.aggregate() != null) && !spec.groupBy().isEmpty();
+        Long total = counted ? (Long) query.total() : null;
+        Map<String, Object> totals = counted && totalled ? query.totals() : null;
+        return new ReportPage(names(spec), rows, total, totals, more, labels(definition, spec));
+    }
+
+    /** Runs a page if this server and this person have room; reports can be heavy, so a few run at once. */
+    private <T> T admitted(java.util.function.Supplier<T> work) {
+        String person = TenantContext.current().map(execution -> execution.tenantId() + "/" + execution.userId()).orElse("system");
+        java.util.concurrent.atomic.AtomicInteger mine = perPerson.computeIfAbsent(person, key -> new java.util.concurrent.atomic.AtomicInteger());
+        if (mine.incrementAndGet() > PAGES_PER_PERSON) {
+            mine.decrementAndGet();
+            throw new com.baobab.core.exception.BaobabConflictException("Your other reports are still loading. Try again when they finish.");
+        }
+        boolean entered = false;
+        try {
+            entered = running.tryAcquire(5, java.util.concurrent.TimeUnit.SECONDS);
+            if (!entered) throw new com.baobab.core.exception.BaobabConflictException("Many reports are running. Try again in a moment.");
+            return work.get();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new com.baobab.core.exception.BaobabConflictException("The report was stopped.");
+        } finally {
+            if (entered) running.release();
+            if (mine.decrementAndGet() <= 0) perPerson.remove(person, mine);
+        }
+    }
+
+    /** A report opened is recorded with its filters, rows and time, as exports are, for anyone auditing who saw what. */
+    private void viewed(ReportDefinition definition, Map<String, Object> filters, ReportPage page, long millis) {
+        try {
+            com.baobab.core.Baobab.activity().event("report.viewed").about(document(definition.name()))
+                    .detail("filters", filters).detail("rows", page.total() != null ? page.total() : page.rows().size())
+                    .detail("milliseconds", millis).record();
+        } catch (RuntimeException unrecorded) {
+            org.slf4j.LoggerFactory.getLogger(ReportService.class).debug("Report view not recorded: {}", unrecorded.getMessage());
+        }
+    }
+
+    /** Headings people read: a field's label for a plain field or link path, otherwise the column's name as words. */
+    private Map<String, String> labels(ReportDefinition definition, BaobabQuery.Spec spec) {
+        Map<String, String> labels = new LinkedHashMap<>();
+        var root = registry == null ? null : registry.find(definition.documentType()).orElse(null);
+        List<String> names = names(spec);
+        for (int i = 0; i < spec.columns().size() && i < names.size(); i++) {
+            BaobabQuery.Column column = spec.columns().get(i);
+            String name = names.get(i);
+            boolean named = column.as() != null && !column.as().isBlank() && !column.as().equals(column.expression());
+            var field = root == null || column.aggregate() != null || titles == null ? null : titles.resolve(root, plain(column.expression()));
+            labels.put(name, !named && field != null && field.label() != null ? field.label() : ReportPage.heading(name, null));
+        }
+        return labels;
+    }
+
+    private static String plain(String expression) {
+        if (expression == null) return null;
+        java.util.regex.Matcher titled = java.util.regex.Pattern.compile("coalesce\\(([a-z0-9_.]+)\\.[a-z0-9_]+, \\1\\)").matcher(expression);
+        return titled.matches() ? titled.group(1) : expression;
+    }
+
+    private static Map<String, String> headings(List<String> columns) {
+        Map<String, String> labels = new LinkedHashMap<>();
+        columns.forEach(column -> labels.put(column, ReportPage.heading(column, null)));
+        return labels;
+    }
+
+    /** The headings and totals an export writes, worked out once. */
+    Map<String, String> exportLabels(ReportDefinition definition, Map<String, Object> values, List<String> columns) {
+        if (ReportDefinition.QUERY.equals(definition.source()) || definition.source().isEmpty()) {
+            return labels(definition, query(definition, values).spec());
+        }
+        return headings(columns);
+    }
+
+    /** Totals over every row for an export's last line, for a Query report with groups and totals; otherwise null. */
+    Map<String, Object> exportTotals(ReportDefinition definition, Map<String, Object> values) {
+        if (!(ReportDefinition.QUERY.equals(definition.source()) || definition.source().isEmpty())) return null;
+        BaobabQuery query = query(definition, values);
+        BaobabQuery.Spec spec = query.spec();
+        boolean totalled = spec.columns().stream().anyMatch(column -> column.aggregate() != null) && !spec.groupBy().isEmpty();
+        return totalled ? query.totals() : null;
     }
 
     @Override
     public String export(String report, Map<String, Object> values, Format format) {
         ReportDefinition definition = load(report);
+        boolean query = ReportDefinition.QUERY.equals(definition.source()) || definition.source().isEmpty();
+        String exportedType = query ? definition.documentType() : BaobabConstants.Resources.REPORT;
+        if (!security.hasDocumentPermission(exportedType, com.baobab.core.security.BaobabRecordAccess.EXPORT)) {
+            throw new BaobabPermissionDeniedException(query
+                    ? "Exporting this report needs the Export right on " + exportedType + ". Ask an administrator to add it to one of your roles."
+                    : "Exporting an SQL or app report needs the Export right on Report. Ask an administrator to add it to one of your roles.");
+        }
         Map<String, Object> checked = checked(definition, values);
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("report", definition.name());
-        args.put("filters", checked);
+        // Every filter goes to the job, cleared ones as "", so the job doesn't put a cleared default back.
+        Map<String, Object> asRun = new LinkedHashMap<>();
+        filtersOf(definition).forEach(filter -> asRun.put(filter.fieldname(), checked.getOrDefault(filter.fieldname(), "")));
+        args.put("filters", asRun);
         args.put("format", format.name());
         String label = "Report " + (definition.title().isEmpty() ? definition.name() : definition.title()) + " (" + format.name() + ")";
-        return jobs.enqueue(ReportExports.BEAN, "export", args,
-                new JobOptions(label, JobWorkload.LONG, null, null, BaobabConstants.Resources.REPORT, definition.name()));
+        return once(definition.name() + "|" + format + "|" + checked, () -> jobs.enqueue(ReportExports.BEAN, "export", args,
+                new JobOptions(label, JobWorkload.LONG, queues.reports(), null, BaobabConstants.Resources.REPORT, definition.name())));
+    }
+
+    /** Recent exports by person and request, so a second click starts nothing new. */
+    private final Map<String, Object[]> recentExports = java.util.Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Object[]> eldest) { return size() > 5_000; }
+    });
+
+    /** The same person asking for the same export within a minute gets the job already started, not a second one. */
+    String once(String request, java.util.function.Supplier<String> start) {
+        String person = TenantContext.current().map(execution -> execution.tenantId() + "/" + execution.userId()).orElse("system");
+        String key = person + "|" + request;
+        long now = System.currentTimeMillis();
+        Object[] seen = recentExports.get(key);
+        if (seen != null && now - (Long) seen[1] < 60_000L) return (String) seen[0];
+        String job = start.get();
+        recentExports.put(key, new Object[]{job, now});
+        return job;
     }
 
     @Override
@@ -152,8 +298,9 @@ public class ReportService implements BaobabReporting {
     Map<String, Object> checked(ReportDefinition definition, Map<String, Object> values) {
         Map<String, Object> checked = new LinkedHashMap<>();
         for (ReportFilter filter : filtersOf(definition)) {
-            Object value = values == null ? null : values.get(filter.fieldname());
-            if (empty(value)) value = resolveDefault(filter.defaultValue());
+            // A filter left out takes its default; one sent empty means "any", so a person can clear a default.
+            boolean sent = values != null && values.containsKey(filter.fieldname());
+            Object value = sent ? values.get(filter.fieldname()) : resolveDefault(filter.defaultValue());
             if (empty(value)) {
                 if (filter.required()) throw new BaobabValidationException((filter.label() == null ? filter.fieldname() : filter.label()) + " is required.");
                 continue;
@@ -173,13 +320,13 @@ public class ReportService implements BaobabReporting {
                 ReportSql.Bound bound = bind(definition, values);
                 long[] count = {0};
                 List<String> columns = new ArrayList<>();
-                db.tenantQuery(bound.sql(), bound.parameters(), 0, MAX_EXPORT_ROWS, EXPORT_TIMEOUT_SECONDS, 500, rs -> {
+                sqlDatabase.query(bound.sql(), bound.parameters(), 0, MAX_EXPORT_ROWS + 1, EXPORT_TIMEOUT_SECONDS, 500, rs -> {
                     if (columns.isEmpty()) {
                         columns.addAll(columns(rs.getMetaData()));
                         header.accept(columns);
                     }
+                    if (++count[0] > MAX_EXPORT_ROWS) throw BaobabQueries.tooMany();
                     row.accept(sqlRow(rs, columns));
-                    count[0]++;
                 });
                 return count[0];
             }
@@ -191,7 +338,7 @@ public class ReportService implements BaobabReporting {
                         header.accept(List.copyOf(next.keySet()));
                         started[0] = true;
                     }
-                    if (++count[0] > MAX_EXPORT_ROWS) throw new BaobabValidationException("An export has at most " + MAX_EXPORT_ROWS + " rows.");
+                    if (++count[0] > MAX_EXPORT_ROWS) throw BaobabQueries.tooMany();
                     row.accept(next);
                 });
                 return count[0];
@@ -208,8 +355,8 @@ public class ReportService implements BaobabReporting {
         if (definition.documentType().isEmpty()) throw new BaobabValidationException("Choose the report's Document.");
         ReportDefinition.QueryPart part = definition.query();
         List<FilterCriterion> where = new ArrayList<>(definition.fixed(listFilters::parse));
-        BaobabQuery query = queries.query(new BaobabQuery.Spec(definition.documentType(), part.columns(), where, part.groupBy(),
-                part.orderBy(), BaobabQuery.DEFAULT_PAGE, 0));
+        BaobabQuery query = queries.query(new BaobabQuery.Spec(definition.documentType(), titled(definition, part.columns()), where,
+                part.groupBy(), part.orderBy(), BaobabQuery.DEFAULT_PAGE, 0));
         for (ReportFilter filter : definition.filters()) {
             Object value = values.get(filter.fieldname());
             if (empty(value)) continue;
@@ -226,28 +373,65 @@ public class ReportService implements BaobabReporting {
         return query;
     }
 
-    private ReportPage sqlPage(ReportDefinition definition, Map<String, Object> values, int offset, int limit) {
+    /** Plain Link columns show the linked record's title rather than its id, named as before. */
+    private List<BaobabQuery.Column> titled(ReportDefinition definition, List<BaobabQuery.Column> columns) {
+        var root = registry == null ? null : registry.find(definition.documentType()).orElse(null);
+        if (root == null || titles == null) return columns;
+        List<BaobabQuery.Column> out = new ArrayList<>(columns.size());
+        for (BaobabQuery.Column column : columns) {
+            String titledExpression = column.aggregate() == null ? titles.expression(root, column.expression()) : null;
+            if (titledExpression == null) {
+                out.add(column);
+            } else {
+                String name = column.as() == null || column.as().isBlank() ? column.expression() : column.as();
+                out.add(new BaobabQuery.Column(name, titledExpression, null));
+            }
+        }
+        return out;
+    }
+
+    private ReportPage sqlPage(ReportDefinition definition, Map<String, Object> values, int offset, int limit, boolean counted) {
         ReportSql.Bound bound = bind(definition, values);
         List<String> columns = new ArrayList<>();
         List<Map<String, Object>> rows = new ArrayList<>();
-        db.tenantQuery(bound.sql(), bound.parameters(), offset, limit, PAGE_TIMEOUT_SECONDS, 0, rs -> {
+        sqlDatabase.query(bound.sql(), bound.parameters(), offset, limit + 1, PAGE_TIMEOUT_SECONDS, 0, rs -> {
             if (columns.isEmpty()) columns.addAll(columns(rs.getMetaData()));
             rows.add(sqlRow(rs, columns));
         });
-        return new ReportPage(columns, rows, db.tenantQueryCount(bound.sql(), bound.parameters(), PAGE_TIMEOUT_SECONDS), null);
+        boolean more = rows.size() > limit;
+        List<Map<String, Object>> shown = more ? rows.subList(0, limit) : rows;
+        Long total = counted ? (Long) sqlDatabase.count(bound.sql(), bound.parameters(), PAGE_TIMEOUT_SECONDS) : null;
+        return new ReportPage(columns, shown, total, null, more, headings(columns));
+    }
+
+    /** Has the database check a Query report as it is saved, with its columns as they will run. */
+    void checkQuery(ReportDefinition definition) {
+        query(definition, Map.of()).check();
+    }
+
+    /** Has the database check an SQL report as it is saved, through the same login and isolation it runs with. */
+    void checkSql(ReportDefinition definition) {
+        ReportSql.Bound bound = bind(definition, Map.of());
+        sqlDatabase.explain(bound.sql(), bound.parameters(), PAGE_TIMEOUT_SECONDS);
     }
 
     private ReportSql.Bound bind(ReportDefinition definition, Map<String, Object> values) {
         if (definition.sql().isEmpty()) throw new BaobabValidationException("Write the report's SQL.");
-        Set<String> known = definition.filters().stream().map(ReportFilter::fieldname).collect(Collectors.toSet());
-        return ReportSql.bind(definition.sql(), values, known);
+        Map<String, String> types = new LinkedHashMap<>();
+        definition.filters().forEach(filter -> types.put(filter.fieldname(), filter.fieldtype()));
+        return ReportSql.bind(definition.sql(), values, types);
     }
 
     private static List<String> columns(ResultSetMetaData metadata) throws java.sql.SQLException {
         List<String> columns = new ArrayList<>();
         for (int i = 1; i <= metadata.getColumnCount(); i++) {
             String label = metadata.getColumnLabel(i);
-            if (!"tenant_id".equalsIgnoreCase(label)) columns.add(label.toLowerCase(java.util.Locale.ROOT).equals(label) ? label : label.toLowerCase(java.util.Locale.ROOT));
+            if ("tenant_id".equalsIgnoreCase(label)) continue;
+            String name = label.toLowerCase(java.util.Locale.ROOT);
+            if (columns.contains(name)) {
+                throw new BaobabValidationException("Two columns are called \"" + name + "\". Name each one differently with AS.");
+            }
+            columns.add(name);
         }
         return columns;
     }

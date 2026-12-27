@@ -67,9 +67,12 @@ public class BaobabListFilters {
     private final ObjectMapper objectMapper;
     private final ObjectProvider<DocumentService<BaobabDocument>> documents;
 
+    private final ObjectProvider<com.baobab.core.security.BaobabRecordAccess> access;
+
     public BaobabListFilters(BResourceRegistry registry, BaobabFieldPolicies fieldPolicies, ObjectMapper objectMapper,
-            ObjectProvider<DocumentService<BaobabDocument>> documents) {
+            ObjectProvider<DocumentService<BaobabDocument>> documents, ObjectProvider<com.baobab.core.security.BaobabRecordAccess> access) {
         this.documents = documents;
+        this.access = access;
         this.registry = registry;
         this.fieldPolicies = fieldPolicies;
         this.objectMapper = objectMapper;
@@ -95,9 +98,45 @@ public class BaobabListFilters {
             if (!triple.isArray() || triple.size() != 3 || !triple.get(0).isString() || !triple.get(1).isString()) {
                 throw new BaobabValidationException("Each filter must be [field, operator, value].");
             }
-            criteria.add(criterion(fields, triple.get(0).asString(""), triple.get(1).asString(""), triple.get(2)));
+            String fieldname = triple.get(0).asString("");
+            criteria.add(fieldname.contains(".") ? linked(fields, fieldname, triple.get(1).asString(""), triple.get(2))
+                    : criterion(fields, fieldname, triple.get(1).asString(""), triple.get(2)));
         }
         return criteria;
+    }
+
+    /**
+     * A filter on a field of a linked record, such as {@code ["project.status", "=", "Active"]}: one link, checked and
+     * converted as that record's own field. The person must be able to read the linked type and the field.
+     */
+    @SuppressWarnings("unchecked")
+    private FilterCriterion linked(Fields fields, String path, String operator, JsonNode value) {
+        String[] parts = path.split("\\.");
+        if (parts.length != 2) throw new BaobabValidationException("Filter \"" + path + "\" follows more than one link; filter on a field of the linked record itself.");
+        BFieldDefinition link = fields.require(parts[0]);
+        if (link.fieldtype() != BFieldType.LINK || link.options() == null || link.options().isBlank()) {
+            throw new BaobabValidationException(link.label() + " is not a Link, so \"" + path + "\" can't be filtered.");
+        }
+        String type = link.options().trim();
+        var records = access.getIfAvailable();
+        // Only where the person sees every record of the linked type; otherwise the filter would tell them about
+        // linked records they cannot open.
+        if (records != null && (!records.canReach(type, com.baobab.core.security.BaobabRecordAccess.READ)
+                || !records.conditions(type, com.baobab.core.security.BaobabRecordAccess.READ).isEmpty())) {
+            throw new BaobabValidationException("You can't filter by \"" + path + "\": you may not read every " + type + ".");
+        }
+        FilterCriterion target = criterion(fields(type), parts[1], operator, value);
+        return prefixed(target, parts[0] + ".");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static FilterCriterion prefixed(FilterCriterion criterion, String prefix) {
+        if (criterion.operator() == SqlFilterOperator.ANY_OF) {
+            List<List<FilterCriterion>> groups = ((List<List<FilterCriterion>>) criterion.value()).stream()
+                    .map(group -> group.stream().map(inner -> prefixed(inner, prefix)).toList()).toList();
+            return new FilterCriterion("*", SqlFilterOperator.ANY_OF, groups);
+        }
+        return new FilterCriterion(prefix + criterion.field(), criterion.operator(), criterion.value());
     }
 
     /**
@@ -193,7 +232,9 @@ public class BaobabListFilters {
             throw new BaobabValidationException("A list cannot be filtered by the secret " + field.label() + ".");
         }
         String name = field.fieldname();
-        switch (operator.trim().toLowerCase(Locale.ROOT)) {
+        // "under" is how queries and reports write it; lists say "descendant of". Both mean the same.
+        String spelled = operator.trim().toLowerCase(Locale.ROOT).replaceFirst("^under( or self)?$", "descendant of$1");
+        switch (spelled) {
             case "is" -> {
                 String state = value.isString() ? value.asString("").trim().toLowerCase(Locale.ROOT) : "";
                 return switch (state) {
@@ -216,13 +257,13 @@ public class BaobabListFilters {
                 if (!ownTree && !linkToTree) {
                     throw new BaobabValidationException("Use descendant of with a tree's name or parent field, or a Link to a tree.");
                 }
-                return new FilterCriterion(name, operator.trim().toLowerCase(Locale.ROOT).endsWith("self")
+                return new FilterCriterion(name, spelled.endsWith("self")
                         ? SqlFilterOperator.DESCENDANT_OF_OR_SELF : SqlFilterOperator.DESCENDANT_OF, scalarText(value, field));
             }
             case "empty or >", "empty or >=" -> {
                 // Open-ended values, such as an end date that is empty or still ahead: "still current".
                 if (value.isNull()) throw new BaobabValidationException("Give a value to compare " + field.label() + " with.");
-                SqlFilterOperator after = operator.trim().endsWith(">=") ? SqlFilterOperator.GTE : SqlFilterOperator.GT;
+                SqlFilterOperator after = spelled.endsWith(">=") ? SqlFilterOperator.GTE : SqlFilterOperator.GT;
                 return FilterCriterion.anyOf(List.of(new FilterCriterion(name, SqlFilterOperator.EQ, null)),
                         List.of(new FilterCriterion(name, after, FilterValues.fromText(field, scalar(field, value), registry))));
             }
@@ -254,7 +295,7 @@ public class BaobabListFilters {
             case "<" -> SqlFilterOperator.LT;
             case "<=" -> SqlFilterOperator.LTE;
             default -> throw new BaobabValidationException("Unknown filter operator: " + operator
-                    + ". Use =, !=, >, >=, <, <=, like, in, is, empty or >, empty or >= or descendant of.");
+                    + ". Use =, !=, >, >=, <, <=, like, in, is (set or not set), empty or >, empty or >=, under (descendant of) or under or self.");
         };
     }
 

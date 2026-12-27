@@ -127,10 +127,25 @@ public final class BaobabQuery {
     /**
      * Keeps records where {@code field} (or a link path such as {@code "customer.region"}) compares to {@code value}:
      * {@code = != > >= < <=}, {@code like} (ignores case, {@code %} matches anything), {@code in} (a list),
-     * {@code under} and {@code under or self} (below a record of a tree).
+     * {@code under} and {@code under or self} (below a record of a tree; also spelled {@code descendant of}),
+     * {@code is} with {@code "set"} or {@code "not set"}, and {@code empty or >} / {@code empty or >=} for open-ended
+     * values such as an end date that is empty or still ahead.
      */
     public BaobabQuery where(String field, String operator, Object value) {
-        SqlFilterOperator op = OPERATORS.get(operator == null ? "" : operator.trim().toLowerCase(java.util.Locale.ROOT));
+        String spelled = operator == null ? "" : operator.trim().toLowerCase(java.util.Locale.ROOT);
+        if (spelled.equals("is")) {
+            String state = value == null ? "" : value.toString().trim().toLowerCase(java.util.Locale.ROOT);
+            if (!state.equals("set") && !state.equals("not set")) throw new BaobabValidationException("Use \"set\" or \"not set\" with is.");
+            where.add(new FilterCriterion(field, state.equals("set") ? SqlFilterOperator.NE : SqlFilterOperator.EQ, null));
+            return this;
+        }
+        if (spelled.equals("empty or >") || spelled.equals("empty or >=")) {
+            // Open-ended values, such as an end date that is empty or still ahead: "still current".
+            where.add(FilterCriterion.anyOf(List.of(new FilterCriterion(field, SqlFilterOperator.EQ, null)),
+                    List.of(new FilterCriterion(field, spelled.endsWith(">=") ? SqlFilterOperator.GTE : SqlFilterOperator.GT, value))));
+            return this;
+        }
+        SqlFilterOperator op = OPERATORS.get(spelled);
         if (op == null) {
             throw new BaobabValidationException("Unknown operator \"" + operator + "\". Use one of: " + String.join(" ", OPERATORS.keySet()));
         }
@@ -150,6 +165,8 @@ public final class BaobabQuery {
         OPERATORS.put("in", SqlFilterOperator.IN);
         OPERATORS.put("under", SqlFilterOperator.DESCENDANT_OF);
         OPERATORS.put("under or self", SqlFilterOperator.DESCENDANT_OF_OR_SELF);
+        OPERATORS.put("descendant of", SqlFilterOperator.DESCENDANT_OF);
+        OPERATORS.put("descendant of or self", SqlFilterOperator.DESCENDANT_OF_OR_SELF);
     }
 
     public BaobabQuery where(FilterCriterion criterion) {
@@ -248,6 +265,14 @@ public final class BaobabQuery {
     }
 
     /** How many rows the query has across every page: records, or groups when grouped. */
+    /**
+     * Checks the query against the database without running it, so a formula such as {@code upper(due_date)} or a
+     * sum of text fails now with the database's reason instead of when someone opens the report.
+     */
+    public void check() {
+        queries.check(spec());
+    }
+
     public long total() {
         return queries.count(spec());
     }

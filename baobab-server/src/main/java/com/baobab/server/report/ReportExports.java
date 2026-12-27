@@ -9,6 +9,7 @@ import com.baobab.core.notification.BaobabNotifications;
 import com.baobab.core.notification.Recipient;
 import com.baobab.core.notification.SystemEvents;
 import com.baobab.core.report.BaobabReporting.Format;
+import com.baobab.core.report.ReportPage;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.files.BaobabFileService;
@@ -33,22 +34,36 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
- * Exports a report as CSV, Excel or PDF in a background job, as the person who asked: the file is stored privately for
- * them, the run is recorded on the report's activity, and they are told in their Baobab inbox (and any other channel set
- * up) with a link to the file. Rows are written as they arrive, so a large export never sits in memory.
+ * Exports a report or a Desk list as CSV, Excel or PDF in a background job, as the person who asked: the file is stored
+ * privately for them, the run is recorded in the activity log, and they are told in their Baobab inbox (and any other
+ * channel set up) with a link to the file. Rows are written as they arrive, so a large export never sits in memory.
+ * <ul>
+ *   <li>CSV is the data itself: column headings, then every row at full precision, no total line.</li>
+ *   <li>Excel adds the total line, shows decimals to two places (each cell keeps every digit) and says when text was
+ *   longer than a cell holds.</li>
+ *   <li>PDF prints the filters used, at most {@value #MAX_PDF_ROWS} rows and the total line, and stops reading rows
+ *   once it has them.</li>
+ * </ul>
  */
 @Component(ReportExports.BEAN)
 public class ReportExports {
     static final String BEAN = "baobabReportExports";
     /** Most rows a PDF prints; a longer report says so at its end. Use CSV or Excel for everything. */
     static final int MAX_PDF_ROWS = 5_000;
+    /** The most characters an Excel cell holds; longer text is cut and says so. */
+    static final int MAX_EXCEL_TEXT = 32_000;
+    /** Folder export files are stored in; {@link ReportFileRetention} deletes them after baobab.reports.keep-files-days. */
+    static final String EXPORT_FOLDER = "exports";
     private static final Logger LOG = LoggerFactory.getLogger(ReportExports.class);
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm");
 
@@ -90,17 +105,33 @@ public class ReportExports {
     private JobResult runList(JobContext context, String owner) {
         ListExports.Export export = lists.export(context.arguments());
         String title = export.title();
-        return write(context, owner, title, export.format(), export.rows(), (format, rows, fileId, seconds) -> {
-            Baobab.activity().event("list.exported").label(title + " exported as " + label(format))
-                    .detail("document_type", export.documentType()).detail("format", format.name()).detail("rows", rows)
-                    .detail("seconds", seconds).detail("filters", export.filters()).detail("file", fileId.toString()).record();
-            notifyReady(owner, null, title, format, rows, fileId);
+        String filters = export.filters() == null || export.filters().isEmpty() || "[]".equals(String.valueOf(export.filters()))
+                ? "No filters: every row." : "Filters: " + export.filters();
+        // A list's columns already carry the headings Desk showed.
+        Shape shape = new Shape(title, columns -> {
+            Map<String, String> same = new LinkedHashMap<>();
+            columns.forEach(column -> same.put(column, column));
+            return same;
+        }, null, filters);
+        return write(context, export.format(), export.rows(), shape, written -> {
+            Baobab.activity().event("list.exported").label(title + " exported as " + label(written.format()))
+                    .detail("document_type", export.documentType()).detail("format", written.format().name()).detail("rows", written.rows())
+                    .detail("seconds", written.seconds()).detail("filters", export.filters()).detail("file", written.file().toString()).record();
+            notifyReady(owner, null, title, written);
         });
+    }
+
+    /** What an export writes besides the rows: headings for column names, the total line, the filters used. */
+    private record Shape(String title, Function<List<String>, Map<String, String>> labels, Map<String, Object> totals, String filters) {
+    }
+
+    /** What was written, for the activity record and the notification. */
+    private record Written(Format format, long rows, UUID file, long seconds, String note) {
     }
 
     @FunctionalInterface
     private interface Finished {
-        void done(Format format, long rows, UUID file, long seconds);
+        void done(Written written);
     }
 
     @SuppressWarnings("unchecked")
@@ -112,27 +143,42 @@ public class ReportExports {
         ReportDefinition definition = reports.load(report);
         Map<String, Object> values = reports.checked(definition, filters);
         String title = definition.title().isEmpty() ? "Report" : definition.title();
-        return write(context, owner, title, format, (header, row) -> reports.stream(definition, values, header, row), (done, rows, id, seconds) -> {
+        Map<String, Object> totals = format == Format.CSV ? null : reports.exportTotals(definition, values);
+        Shape shape = new Shape(title, columns -> reports.exportLabels(definition, values, columns), totals, describe(definition, values));
+        return write(context, format, (header, row) -> reports.stream(definition, values, header, row), shape, written -> {
             Baobab.activity().event("report.exported").about(reports.document(report))
-                    .detail("format", done.name()).detail("rows", rows).detail("seconds", seconds)
-                    .detail("filters", values).detail("file", id.toString()).record();
-            notifyReady(owner, definition, title, done, rows, id);
+                    .detail("format", written.format().name()).detail("rows", written.rows()).detail("seconds", written.seconds())
+                    .detail("filters", values).detail("file", written.file().toString()).record();
+            notifyReady(owner, definition, title, written);
         });
     }
 
-    private JobResult write(JobContext context, String owner, String title, Format format, Rows source, Finished finished) {
+    /** "Filters: Status = Open, From = 2026-11-27", or that none were used, for the top of a PDF. */
+    private static String describe(ReportDefinition definition, Map<String, Object> values) {
+        if (values.isEmpty()) return "No filters: every row.";
+        Map<String, String> labels = new LinkedHashMap<>();
+        definition.filters().forEach(filter -> labels.put(filter.fieldname(),
+                filter.label() == null || filter.label().isBlank() ? ReportPage.heading(filter.fieldname(), null) : filter.label()));
+        return "Filters: " + values.entrySet().stream()
+                .map(entry -> labels.getOrDefault(entry.getKey(), ReportPage.heading(entry.getKey(), null)) + " = " + entry.getValue())
+                .collect(Collectors.joining(", "));
+    }
+
+    private JobResult write(JobContext context, Format format, Rows source, Shape shape, Finished finished) {
+        String title = shape.title();
         long started = System.nanoTime();
         Path file = null;
         try {
             file = Files.createTempFile("baobab-report-", "." + extension(format));
+            String[] note = {null};
             long rows = switch (format) {
-                case CSV -> csv(source, file, context);
-                case XLSX -> excel(source, file, title, context);
-                case PDF -> pdf(source, file, title, context);
+                case CSV -> csv(source, shape, file, context);
+                case XLSX -> excel(source, shape, file, context, note);
+                case PDF -> pdf(source, shape, file, context, note);
             };
             String fileName = safe(title) + "-" + LocalDateTime.now().format(STAMP) + "." + extension(format);
-            UUID id = UUID.fromString(files.storeGeneratedPrivate(fileName, contentType(format), file).fileId());
-            finished.done(format, rows, id, (System.nanoTime() - started) / 1_000_000_000L);
+            UUID id = UUID.fromString(files.storeGeneratedPrivate(fileName, contentType(format), file, EXPORT_FOLDER).fileId());
+            finished.done(new Written(format, rows, id, (System.nanoTime() - started) / 1_000_000_000L, note[0]));
             return JobResult.file(id);
         } catch (IOException failed) {
             throw new UncheckedIOException("The export could not be written: " + failed.getMessage(), failed);
@@ -147,14 +193,19 @@ public class ReportExports {
         }
     }
 
-    private long csv(Rows source, Path file, JobContext context) throws IOException {
+    private static List<String> headings(List<String> columns, Shape shape) {
+        Map<String, String> labels = shape.labels().apply(columns);
+        return columns.stream().map(column -> ReportPage.heading(column, labels)).toList();
+    }
+
+    private long csv(Rows source, Shape shape, Path file, JobContext context) throws IOException {
         try (Writer out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
             out.write('\uFEFF'); // so Excel reads the file as UTF-8
             List<String> columns = new ArrayList<>();
             long[] count = {0};
             source.stream(header -> {
                 columns.addAll(header);
-                line(out, header);
+                line(out, headings(header, shape));
             }, row -> {
                 List<String> cells = new ArrayList<>(columns.size());
                 for (String column : columns) cells.add(cell(row.get(column)));
@@ -165,21 +216,25 @@ public class ReportExports {
         }
     }
 
-    private long excel(Rows source, Path file, String title, JobContext context) throws IOException {
+    private long excel(Rows source, Shape shape, Path file, JobContext context, String[] note) throws IOException {
         try (OutputStream out = Files.newOutputStream(file); Workbook workbook = new Workbook(out, "Baobab", "1.0")) {
-            Worksheet sheet = workbook.newWorksheet(sheetName(title));
+            Worksheet sheet = workbook.newWorksheet(sheetName(shape.title()));
             List<String> columns = new ArrayList<>();
             long[] count = {0};
+            long[] cut = {0};
             source.stream(header -> {
                 columns.addAll(header);
-                for (int c = 0; c < header.size(); c++) sheet.value(0, c, header.get(c));
+                List<String> headings = headings(header, shape);
+                for (int c = 0; c < headings.size(); c++) sheet.value(0, c, headings.get(c));
                 if (!header.isEmpty()) {
                     sheet.range(0, 0, 0, header.size() - 1).style().bold().fillColor("F3F4F6").set();
                     sheet.freezePane(0, 1);
                 }
             }, row -> {
                 int r = (int) ++count[0];
-                for (int c = 0; c < columns.size(); c++) excelCell(sheet, r, c, row.get(columns.get(c)));
+                for (int c = 0; c < columns.size(); c++) {
+                    if (excelCell(sheet, r, c, row.get(columns.get(c)))) cut[0]++;
+                }
                 if (r % 1_000 == 0) {
                     try {
                         sheet.flush();
@@ -189,38 +244,81 @@ public class ReportExports {
                     context.checkActive();
                 }
             });
+            int last = (int) count[0] + 1;
+            if (shape.totals() != null && !shape.totals().isEmpty() && !columns.isEmpty()) {
+                for (int c = 0; c < columns.size(); c++) {
+                    Object value = shape.totals().get(columns.get(c));
+                    if (value == null && c == 0) sheet.value(last, 0, "Total, all rows");
+                    else excelCell(sheet, last, c, value);
+                }
+                sheet.range(last, 0, last, columns.size() - 1).style().bold().set();
+                last++;
+            }
+            if (cut[0] > 0) {
+                note[0] = cut[0] + " cells had more than " + String.format(Locale.ROOT, "%,d", MAX_EXCEL_TEXT)
+                        + " characters, the most an Excel cell holds, and were cut. CSV keeps all of it.";
+                sheet.value(last + 1, 0, note[0]);
+            }
             workbook.finish();
             return count[0];
         }
     }
 
-    private long pdf(Rows source, Path file, String title, JobContext context) throws IOException {
+    /** Thrown to stop reading rows once a PDF has all it will print. */
+    private static final class Enough extends RuntimeException {
+        Enough() {
+            super(null, null, false, false);
+        }
+    }
+
+    private long pdf(Rows source, Shape shape, Path file, JobContext context, String[] note) throws IOException {
         PrintService print = printing.getIfAvailable();
         if (print == null) throw new BaobabValidationException("This server makes no PDF files. Export CSV or Excel instead.");
         List<String> columns = new ArrayList<>();
         List<Map<String, Object>> rows = new ArrayList<>();
-        long[] count = {0};
-        source.stream(columns::addAll, row -> {
-            if (++count[0] <= MAX_PDF_ROWS) rows.add(row);
-        });
-        context.checkActive();
-        String note = count[0] > MAX_PDF_ROWS
-                ? (count[0] - MAX_PDF_ROWS) + " more rows were not printed: a PDF prints at most " + MAX_PDF_ROWS + ". Export CSV or Excel for every row."
-                : null;
-        try (OutputStream out = Files.newOutputStream(file)) {
-            print.tablePdf(title, columns, rows, note, out);
+        boolean[] more = {false};
+        try {
+            source.stream(columns::addAll, row -> {
+                if (rows.size() >= MAX_PDF_ROWS) {
+                    more[0] = true;
+                    throw new Enough();
+                }
+                rows.add(row);
+            });
+        } catch (RuntimeException stopped) {
+            if (!stoppedEarly(stopped)) throw stopped;
         }
-        return count[0];
+        context.checkActive();
+        if (more[0]) {
+            note[0] = "The PDF shows the first " + String.format(Locale.ROOT, "%,d", MAX_PDF_ROWS)
+                    + " rows; more match. Export CSV or Excel for every row.";
+        }
+        Map<String, String> headings = new LinkedHashMap<>();
+        List<String> names = headings(columns, shape);
+        for (int i = 0; i < columns.size(); i++) headings.put(columns.get(i), names.get(i));
+        try (OutputStream out = Files.newOutputStream(file)) {
+            print.tablePdf(shape.title(), shape.filters(), columns, headings, rows, shape.totals(), note[0], out);
+        }
+        return rows.size();
     }
 
-    private void notifyReady(String owner, ReportDefinition definition, String title, Format format, long rows, UUID file) {
+    private static boolean stoppedEarly(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof Enough) return true;
+        }
+        return false;
+    }
+
+    private void notifyReady(String owner, ReportDefinition definition, String title, Written written) {
+        UUID file = written.file();
         BaobabNotifications sender = notifications.getIfAvailable();
         if (sender == null || owner == null || !owner.contains("@")) return;
         try {
             var message = sender.notify(SystemEvents.REPORT_READY).to(Recipient.user(owner));
             if (definition != null) message.document(BaobabConstants.Resources.REPORT, definition.name());
             message.link("/api/core/files/" + file + "/download")
-                    .data("report", title).data("format", label(format)).data("rows", rows)
+                    .data("report", title).data("format", label(written.format())).data("rows", written.rows())
+                    .data("note", written.note() == null ? "" : written.note())
                     .source("system").key("report-ready:" + file)
                     .send();
         } catch (RuntimeException notifying) {
@@ -256,10 +354,12 @@ public class ReportExports {
         return !text.isEmpty() && "=+-@\t\r".indexOf(text.charAt(0)) >= 0 ? "'" + text : text;
     }
 
-    private static void excelCell(Worksheet sheet, int row, int column, Object value) {
-        if (value == null) return;
+    /** Writes one cell; true when its text was cut to fit. */
+    private static boolean excelCell(Worksheet sheet, int row, int column, Object value) {
+        if (value == null) return false;
         if (value instanceof Number number) {
             sheet.value(row, column, number);
+            if (fractional(number)) sheet.style(row, column).format("#,##0.00").set();
         } else if (value instanceof Boolean flag) {
             sheet.value(row, column, flag);
         } else if (value instanceof LocalDate date) {
@@ -270,8 +370,19 @@ public class ReportExports {
             sheet.style(row, column).format("yyyy-mm-dd hh:mm").set();
         } else {
             String text = value.toString();
-            sheet.value(row, column, text.length() > 32_000 ? text.substring(0, 32_000) : text);
+            if (text.length() > MAX_EXCEL_TEXT) {
+                sheet.value(row, column, text.substring(0, MAX_EXCEL_TEXT - 50) + " … [cut: an Excel cell holds 32,000 characters]");
+                return true;
+            }
+            sheet.value(row, column, text);
         }
+        return false;
+    }
+
+    private static boolean fractional(Number number) {
+        if (number instanceof BigDecimal decimal) return decimal.stripTrailingZeros().scale() > 0
+                && decimal.abs().compareTo(new BigDecimal("0.01")) >= 0;
+        return (number instanceof Double || number instanceof Float) && Math.abs(number.doubleValue()) >= 0.01;
     }
 
     private static String label(Format format) {

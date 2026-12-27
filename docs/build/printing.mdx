@@ -127,7 +127,8 @@ the Link, as Fill From does:
 
 - In a template: `${linked.customer.tin}`, `${linked.project.client}`. `${linked.project.client.city}` follows one
   more Link, up to 3.
-- In a design's text and headings: `{{ customer.tin }}`.
+- In a design's text and headings: `{{ customer.tin }}`. A name that matches no field, or a dotted name after a field
+  that isn't a Link, is refused when the layout is saved, so a typo never prints as a blank.
 
 Only the paths the layout names are read, once per printout, as the person printing may read them: their permissions,
 record scopes, shares and field policies apply, so a field hidden from them prints empty. Secrets and tables cannot be

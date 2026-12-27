@@ -243,7 +243,7 @@ class RecordSharingIntegrationTest {
                 .content("{\"recipientType\": \"User\", \"recipient\": \"" + guest + "\", \"access\": \"Read\"}"), ADMIN).andExpect(status().is4xxClientError());
         // Shares are written by the commands only.
         as(post("/api/document/RecordShare").contentType(MediaType.APPLICATION_JSON).content("{\"ref_type\": \"Task\"}"), ADMIN).andExpect(status().isForbidden());
-        as(get("/api/core/document/actions"), ADMIN).andExpect(jsonPath("$.Task", hasItem("share"))).andExpect(jsonPath("$.Role").doesNotExist());
+        as(get("/api/core/document/actions"), ADMIN).andExpect(jsonPath("$.Task", hasItem("share"))).andExpect(jsonPath("$.Role", not(hasItem("share")))).andExpect(jsonPath("$.Role", hasItem("export")));
     }
 
     @Test

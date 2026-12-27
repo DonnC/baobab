@@ -48,6 +48,11 @@ public class BaobabDB {
     private final BResourceRegistry resourceRegistry;
     private final BaobabMetrics metrics;
     private final BaobabSqlDialect sqlDialect;
+
+    /** The database the workspace runs on, for code that must differ (PostgreSQL roles, H2 in development). */
+    public BaobabSqlDialect sqlDialect() {
+        return sqlDialect;
+    }
     private final DocumentRows rows;
     private final ChildRows childRows;
 
@@ -909,7 +914,7 @@ public class BaobabDB {
         }
         List<Object> all = new ArrayList<>(parameters);
         all.add(TenantContext.requireTenantId());
-        String query = "SELECT * FROM (" + stripTrailingSemicolon(sql) + ") baobab_raw WHERE tenant_id = ?"
+        String query = "SELECT * FROM (" + stripTrailingSemicolon(sql) + "\n) baobab_raw WHERE tenant_id = ?"
                 + (limit > 0 ? " LIMIT " + limit + " OFFSET " + Math.max(0, offset) : "");
         readOnlyQuery(query, all, timeoutSeconds, fetchSize, rows);
     }
@@ -923,9 +928,30 @@ public class BaobabDB {
         List<Object> all = new ArrayList<>(parameters);
         all.add(TenantContext.requireTenantId());
         long[] count = {0};
-        readOnlyQuery("SELECT COUNT(*) FROM (" + stripTrailingSemicolon(sql) + ") baobab_raw WHERE tenant_id = ?", all,
+        readOnlyQuery("SELECT COUNT(*) FROM (" + stripTrailingSemicolon(sql) + "\n) baobab_raw WHERE tenant_id = ?", all,
                 timeoutSeconds, 0, rs -> count[0] = rs.getLong(1));
         return count[0];
+    }
+
+    /**
+     * Checks a planned or user-written read the way the database would run it, without running it: names, types and
+     * functions are resolved, so a mistake shows when it is saved rather than when someone opens it.
+     */
+    public void explain(String sql, List<?> parameters, int timeoutSeconds) {
+        Objects.requireNonNull(sql, "sql must not be null");
+        ReadOnlySql.requireReadOnly(sql);
+        readOnlyQuery("EXPLAIN " + stripTrailingSemicolon(sql), parameters, timeoutSeconds, 0, rs -> { });
+    }
+
+    /** {@link #explain} for a {@link #tenantQuery}. */
+    public void tenantExplain(String sql, List<?> parameters, int timeoutSeconds) {
+        if (!sql.toLowerCase(java.util.Locale.ROOT).contains("tenant_id")) {
+            throw new BaobabValidationException("The SQL must select tenant_id, so only this workspace's rows are read.");
+        }
+        ReadOnlySql.requireReadOnly(sql);
+        List<Object> all = new ArrayList<>(parameters);
+        all.add(TenantContext.requireTenantId());
+        explain("SELECT * FROM (" + stripTrailingSemicolon(sql) + "\n) baobab_raw WHERE tenant_id = ?", all, timeoutSeconds);
     }
 
     private static String stripTrailingSemicolon(String sql) {

@@ -42,6 +42,8 @@ public class BaobabRecordAccess {
 
     /** The action a role needs to share a document type's records. */
     public static final String SHARE = "share";
+    /** The right to export a document type's rows to a file (CSV, Excel or PDF), granted like a document's own action. */
+    public static final String EXPORT = "export";
 
     private record Source(String typeField, String idField) {}
 

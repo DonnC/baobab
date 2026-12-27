@@ -3,9 +3,9 @@
   "description": "Runs projects and their tasks, and activates projects",
   "permissions": [
     { "module": "task" },
-    { "document": "Project", "read": true, "create": true, "write": true, "actions": ["activate"] },
+    { "document": "Project", "read": true, "create": true, "write": true, "actions": ["export", "activate"] },
     { "document": "ProjectCategory", "read": true, "create": true, "write": true, "delete": true },
-    { "document": "Task", "read": true, "create": true, "write": true },
-    { "document": "Timesheet", "read": true }
+    { "document": "Task", "read": true, "create": true, "write": true, "actions": ["export"] },
+    { "document": "Timesheet", "read": true, "actions": ["export"] }
   ]
 }

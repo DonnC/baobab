@@ -159,7 +159,7 @@ The runner commits a claim token, then holds a database row lock as an execution
 
 Recovery defaults to 30 seconds (`baobab.jobs.recovery-delay-seconds`, minimum 5). Only `resumable = true` methods may continue after interruption. Ordinary interrupted jobs become Failed and need reconciliation before an operator queues them again. A failed method is not automatically retried. Idempotent work or transactional per-item checkpoints remain the app's responsibility; external effects are not exactly-once.
 
-Each execution fence holds one database connection while the job runs; independently committed item work needs additional connections. Each running job therefore counts as two connections. At startup Baobab fits the workers into the pool (`baobab.datasource.maximum-pool-size`, default 10), keeping a fifth of it and at least two connections for requests. The default four workers fit the default pool. If you configure more than fit, the largest queue gives way first, every queue keeps one worker, and a warning names both settings. Raise the pool by two for each extra worker. A job that opens a separate transaction inside another one needs a third connection while it does.
+Each execution fence holds one database connection while the job runs; independently committed item work needs additional connections. Each running job therefore counts as two connections. At startup Baobab fits the workers into the pool (`baobab.datasource.maximum-pool-size`, default 14), keeping a fifth of it and at least two connections for requests. The default six workers fit the default pool. If you configure more than fit, the largest queue gives way first, every queue keeps one worker, and a warning names both settings. Raise the pool by two for each extra worker. A job that opens a separate transaction inside another one needs a third connection while it does.
 
 `baobab.scheduling.enabled=false` and upgrade maintenance prevent new dispatch. The poll interval defaults to 1 second; a completed chunk immediately offers the next fair queue turn without waiting for that poll.
 
@@ -219,7 +219,7 @@ manual Desk refresh and can be disabled with the existing property above.
 | --- | --- | --- |
 | `baobab.jobs.poll-interval` | `10000` | Milliseconds between queue checks. A job added on this server starts as soon as its transaction commits, so this check only finds jobs added on other servers or that became due; free slots also dispatch after a chunk finishes. Each check first asks once whether any job waits; while none does, checks back off (10, 20, 40 seconds, then `baobab.jobs.idle-poll-max`) |
 | `baobab.jobs.idle-poll-max` | `60000` | Longest wait between checks on an idle server, so a job added on another server starts within this time |
-| `baobab.jobs.queues` | `short:1,normal:2,long:1` | Named queue worker allocations; 0–16 per queue, at most 64 total, fitted to the connection pool |
+| `baobab.jobs.queues` | `short:1,normal:2,long:1,reports:2` | Named queue worker allocations (`reports` runs report and list exports); 0–16 per queue, at most 64 total, fitted to the connection pool |
 | `baobab.jobs.workers` | `2` | Normal allocation when queues are not explicitly configured |
 | `baobab.jobs.recovery-delay-seconds` | `30` | Stale execution recovery threshold, minimum 5 seconds |
 | `baobab.jobs.initial-delay` | `5000` | Milliseconds before the first poll |

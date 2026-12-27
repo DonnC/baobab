@@ -20,8 +20,17 @@ export interface ReportFilterField {
 interface ReportPage {
   columns: string[];
   rows: Array<Record<string, unknown>>;
-  total?: number;
-  totals?: Record<string, unknown>;
+  /** Counted for the first page only. */
+  total?: number | null;
+  totals?: Record<string, unknown> | null;
+  more?: boolean;
+  labels?: Record<string, string> | null;
+}
+
+interface ReportSummary {
+  title?: string;
+  description?: string;
+  filters?: ReportFilterField[];
 }
 
 const PAGE = 50;
@@ -46,7 +55,7 @@ const PAGE = 50;
       <span class="ml-auto flex items-center gap-2">
         <span class="text-xs text-muted-foreground">Export</span>
         @for (format of formats; track format.value) {
-          <button type="button" class="bb-btn" [disabled]="busy()" (click)="export(format.value)" [title]="'Export every row as ' + format.label">{{ format.label }}</button>
+          <button type="button" class="bb-btn" [disabled]="busy() || exporting()" (click)="export(format.value)" [title]="format.hint">{{ format.label }}</button>
         }
       </span>
     </header>
@@ -57,7 +66,9 @@ const PAGE = 50;
             <span class="text-muted-foreground">{{ filter.label || filter.fieldname }}@if (filter.required) {<span class="text-destructive"> *</span>}</span>
             @switch (filter.fieldtype) {
               @case ('Check') {
-                <input type="checkbox" class="h-4 w-4" [checked]="!!values()[filter.fieldname]" (change)="set(filter.fieldname, $any($event.target).checked ? 1 : '')">
+                <select class="bb-select h-8 w-28" [value]="text(filter.fieldname)" (change)="set(filter.fieldname, $any($event.target).value)">
+                  <option value="">Any</option><option value="1">Yes</option><option value="0">No</option>
+                </select>
               }
               @case ('Select') {
                 <select class="bb-select h-8 w-44" [value]="text(filter.fieldname)" (change)="set(filter.fieldname, $any($event.target).value)">
@@ -66,12 +77,21 @@ const PAGE = 50;
                 </select>
               }
               @case ('Link') {
-                <input class="bb-input h-8 w-52" [attr.list]="'report-link-' + filter.fieldname" [value]="linkTitle(filter.fieldname)"
-                  [placeholder]="'Search ' + (filter.options || '')" (input)="searchLink(filter, $any($event.target).value)"
-                  (change)="pickLink(filter, $any($event.target).value)">
-                <datalist [id]="'report-link-' + filter.fieldname">
-                  @for (option of linkOptions()[filter.fieldname] ?? []; track option.id) { <option [value]="option.title"></option> }
-                </datalist>
+                <span class="relative">
+                  <input class="bb-input h-8 w-52" [value]="linkTitle(filter.fieldname)" autocomplete="off"
+                    [placeholder]="'Search ' + (filter.options || '')" (input)="searchLink(filter, $any($event.target).value)"
+                    (focus)="searchLink(filter, linkTitle(filter.fieldname))" (blur)="closeLink(filter)">
+                  @if (openLink() === filter.fieldname && (linkOptions()[filter.fieldname] ?? []).length) {
+                    <ul class="absolute z-20 mt-1 max-h-60 w-64 overflow-auto rounded-md border border-border bg-background py-1 shadow-md" role="listbox">
+                      @for (option of linkOptions()[filter.fieldname]; track option.id) {
+                        <li role="option" class="cursor-pointer px-3 py-1.5 hover:bg-accent" (mousedown)="$event.preventDefault(); pickLink(filter, option)">
+                          <span class="block truncate">{{ option.title }}</span>
+                          @if (option.title !== option.id) { <span class="block truncate text-[11px] text-muted-foreground">{{ option.id }}</span> }
+                        </li>
+                      }
+                    </ul>
+                  }
+                </span>
               }
               @default {
                 <input class="bb-input h-8 w-44" [type]="inputType(filter.fieldtype)" [value]="text(filter.fieldname)"
@@ -80,10 +100,15 @@ const PAGE = 50;
             }
           </label>
         }
-        <button type="submit" class="bb-btn bb-btn-primary" [disabled]="busy()">Run</button>
+        <button type="submit" class="bb-btn bb-btn-primary" [disabled]="busy()">{{ stale() ? 'Run again' : 'Run' }}</button>
+        @if (stale()) { <span class="self-center text-xs text-amber-700">Filters changed: the rows below are for the last run.</span> }
       </form>
     }
-    @if (message()) { <p class="border-b border-border px-4 py-2 text-sm" [class.text-destructive]="failed()" role="status">{{ message() }}</p> }
+    @if (message()) {
+      <p class="border-b border-border px-4 py-2 text-sm" [class.text-destructive]="failed()" role="status">{{ message() }}
+        @if (exportJob()) { <a class="ml-2 underline" [routerLink]="['/desk/app/BackgroundJob', exportJob()]">View the job</a> }
+      </p>
+    }
     <div class="min-h-0 flex-1 overflow-auto">
       @if (page(); as result) {
         @if (result.rows.length) {
@@ -104,12 +129,12 @@ const PAGE = 50;
                 </tr>
               }
             </tbody>
-            @if (result.totals) {
+            @if (totals(); as sums) {
               <tfoot>
                 <tr class="font-medium">
                   @for (column of result.columns; track column; let first = $first) {
-                    <td class="border-t-2 border-border px-3 py-2" [class.text-right]="isNumber(result.totals[column])">
-                      {{ result.totals[column] !== undefined ? show(result.totals[column]) : (first ? 'Total, all rows' : '') }}</td>
+                    <td class="border-t-2 border-border px-3 py-2" [class.text-right]="isNumber(sums[column])">
+                      {{ sums[column] !== undefined && sums[column] !== null ? show(sums[column]) : (first ? 'Total, all rows' : '') }}</td>
                   }
                 </tr>
               </tfoot>
@@ -122,12 +147,12 @@ const PAGE = 50;
         <p class="px-4 py-8 text-center text-sm text-muted-foreground">Running…</p>
       }
     </div>
-    @if (page()?.total !== undefined && page()!.total! > 0) {
+    @if (page()?.rows?.length) {
       <footer class="flex items-center gap-3 border-t border-border px-4 py-2 text-xs text-muted-foreground">
-        <span>{{ offset() + 1 }}–{{ offset() + (page()?.rows?.length ?? 0) }} of {{ page()!.total }}</span>
+        <span>{{ offset() + 1 }}–{{ offset() + (page()?.rows?.length ?? 0) }}@if (total() !== null) { of {{ total()!.toLocaleString() }} }</span>
         <span class="ml-auto flex gap-2">
-          <button type="button" class="bb-btn" [disabled]="busy() || offset() === 0" (click)="run(offset() - pageSize)">Previous</button>
-          <button type="button" class="bb-btn" [disabled]="busy() || offset() + pageSize >= page()!.total!" (click)="run(offset() + pageSize)">Next</button>
+          <button type="button" class="bb-btn" [disabled]="busy() || offset() === 0" (click)="page$(offset() - pageSize)">Previous</button>
+          <button type="button" class="bb-btn" [disabled]="busy() || !page()?.more" (click)="page$(offset() + pageSize)">Next</button>
         </span>
       </footer>
     }
@@ -139,7 +164,11 @@ export class ReportViewComponent {
   private readonly name = inject(ActivatedRoute).snapshot.paramMap.get('name') ?? '';
 
   readonly pageSize = PAGE;
-  readonly formats = [{ value: 'csv', label: 'CSV' }, { value: 'xlsx', label: 'Excel' }, { value: 'pdf', label: 'PDF' }];
+  readonly formats = [
+    { value: 'csv', label: 'CSV', hint: 'Every row, as plain data' },
+    { value: 'xlsx', label: 'Excel', hint: 'Every row, with headings and the total line' },
+    { value: 'pdf', label: 'PDF', hint: 'Up to 5,000 rows to print, with the filters used and the total line' }
+  ];
   readonly title = signal('');
   readonly description = signal('');
   readonly filters = signal<ReportFilterField[]>([]);
@@ -147,6 +176,17 @@ export class ReportViewComponent {
   readonly linkOptions = signal<Record<string, Array<{ id: string; title: string }>>>({});
   private readonly linkTitles = signal<Record<string, string>>({});
   readonly page = signal<ReportPage | null>(null);
+  /** Kept from the first page: later pages don't recount. */
+  readonly total = signal<number | null>(null);
+  readonly totals = signal<Record<string, unknown> | null>(null);
+  private readonly labels = signal<Record<string, string>>({});
+  /** The filters the rows on screen came from; exports and paging use these, not what is typed since. */
+  private readonly lastRun = signal<Record<string, unknown> | null>(null);
+  readonly stale = computed(() => this.lastRun() !== null && JSON.stringify(this.sent()) !== JSON.stringify(this.lastRun()));
+  readonly exporting = signal(false);
+  readonly exportJob = signal('');
+  readonly openLink = signal('');
+  private linkTimer: ReturnType<typeof setTimeout> | undefined;
   readonly offset = signal(0);
   readonly busy = signal(false);
   readonly message = signal('');
@@ -163,40 +203,57 @@ export class ReportViewComponent {
 
   private async load(): Promise<void> {
     try {
-      const [about, filters] = await Promise.all([
-        firstValueFrom(this.http.get<unknown>('/api/document/Report', {
-          params: { filters: JSON.stringify([['name', '=', this.name]]), fields: 'title,description', limit: 1 }
-        })),
-        firstValueFrom(this.http.get<ReportFilterField[]>(`/api/reports/${encodeURIComponent(this.name)}/filters`))
-      ]);
-      const record = rowsOf(about)[0] ?? {};
-      this.title.set(String(record['title'] ?? ''));
-      this.description.set(String(record['description'] ?? ''));
-      this.filters.set(filters ?? []);
+      const about = await firstValueFrom(this.http.get<ReportSummary>(`/api/reports/${encodeURIComponent(this.name)}`));
+      const filters = about?.filters ?? [];
+      this.title.set(String(about?.title ?? ''));
+      this.description.set(String(about?.description ?? ''));
+      this.filters.set(filters);
       const initial: Record<string, unknown> = {};
-      for (const filter of filters ?? []) if (filter.default !== undefined && filter.default !== null) initial[filter.fieldname] = filter.default;
+      for (const filter of filters) if (filter.default !== undefined && filter.default !== null) initial[filter.fieldname] = filter.default;
       this.values.set(initial);
-      if (!(filters ?? []).some(filter => filter.required && initial[filter.fieldname] === undefined)) await this.run(0);
+      if (!filters.some(filter => filter.required && initial[filter.fieldname] === undefined)) await this.run(0);
     } catch (error) {
       this.fail(error);
     }
   }
 
-  async run(offset: number): Promise<void> {
+  /** Runs the report with the filters as typed now, from the first page. */
+  async run(_offset = 0): Promise<void> {
     const missing = this.filters().find(filter => filter.required && empty(this.values()[filter.fieldname]));
     if (missing) {
       this.failed.set(true);
       this.message.set(`${missing.label || missing.fieldname} is required.`);
       return;
     }
+    await this.fetch(this.sent(), 0);
+  }
+
+  /** Another page of the last run, with the same filters. */
+  async page$(offset: number): Promise<void> {
+    await this.fetch(this.lastRun() ?? this.sent(), Math.max(0, offset));
+  }
+
+  private async fetch(filters: Record<string, unknown>, offset: number): Promise<void> {
     this.busy.set(true);
     this.message.set('');
+    this.exportJob.set('');
     try {
       const result = await firstValueFrom(this.http.post<ReportPage>(`/api/reports/${encodeURIComponent(this.name)}/rows`,
-        { filters: this.filled(), offset: Math.max(0, offset), limit: PAGE }));
-      this.offset.set(Math.max(0, offset));
+        { filters, offset, limit: PAGE }));
+      this.offset.set(offset);
       this.page.set(result);
+      if (offset === 0) {
+        this.total.set(typeof result.total === 'number' ? result.total : null);
+        this.totals.set(result.totals ?? null);
+        this.labels.set(result.labels ?? {});
+        this.lastRun.set(filters);
+      }
     } catch (error) {
+      // Rows from an earlier run would look like this run's answer.
+      this.page.set(null);
+      this.total.set(null);
+      this.totals.set(null);
+      this.lastRun.set(null);
       this.fail(error);
     } finally {
       this.busy.set(false);
@@ -204,15 +261,20 @@ export class ReportViewComponent {
   }
 
   async export(format: string): Promise<void> {
-    this.busy.set(true);
+    if (this.exporting()) return;
+    this.exporting.set(true);
     try {
-      await firstValueFrom(this.http.post(`/api/reports/${encodeURIComponent(this.name)}/export`, { filters: this.filled(), format }));
+      const filters = this.lastRun() ?? this.sent();
+      const started = await firstValueFrom(this.http.post<{ job?: string }>(`/api/reports/${encodeURIComponent(this.name)}/export`, { filters, format }));
       this.failed.set(false);
-      this.message.set('Export started. You will get a notification with the file when it is ready.');
+      this.exportJob.set(started?.job ?? '');
+      this.message.set(this.stale()
+        ? 'Export started with the filters of the last run. You will get a notification with the file when it is ready.'
+        : 'Export started. You will get a notification with the file when it is ready.');
     } catch (error) {
       this.fail(error);
     } finally {
-      this.busy.set(false);
+      this.exporting.set(false);
     }
   }
 
@@ -240,23 +302,32 @@ export class ReportViewComponent {
 
   searchLink(filter: ReportFilterField, text: string): void {
     if (!filter.options) return;
-    if (!text) {
-      this.set(filter.fieldname, '');
-      this.linkTitles.update(titles => ({ ...titles, [filter.fieldname]: '' }));
-    }
-    this.api.getLookupOptions(`${DOCUMENT_TYPE_API_PREFIX}/${encodeURIComponent(filter.options)}/options`, text, 20).subscribe({
-      next: response => this.linkOptions.update(options => ({
-        ...options,
-        [filter.fieldname]: (response.items ?? []).map(item => ({ id: String(item['id'] ?? ''), title: String(item['title'] ?? item['id'] ?? '') }))
-          .filter(option => option.id)
-      }))
-    });
+    this.openLink.set(filter.fieldname);
+    this.linkTitles.update(titles => ({ ...titles, [filter.fieldname]: text }));
+    // Typing changes the choice: the filter holds an id only once one is picked from the list.
+    this.set(filter.fieldname, '');
+    clearTimeout(this.linkTimer);
+    this.linkTimer = setTimeout(() => {
+      this.api.getLookupOptions(`${DOCUMENT_TYPE_API_PREFIX}/${encodeURIComponent(filter.options!)}/options`, text, 20).subscribe({
+        next: response => this.linkOptions.update(options => ({
+          ...options,
+          [filter.fieldname]: (response.items ?? []).map(item => ({ id: String(item['id'] ?? ''), title: String(item['title'] ?? item['id'] ?? '') }))
+            .filter(option => option.id)
+        }))
+      });
+    }, 200);
   }
 
-  pickLink(filter: ReportFilterField, title: string): void {
-    const option = (this.linkOptions()[filter.fieldname] ?? []).find(candidate => candidate.title === title);
-    this.set(filter.fieldname, option ? option.id : '');
-    this.linkTitles.update(titles => ({ ...titles, [filter.fieldname]: option ? option.title : '' }));
+  pickLink(filter: ReportFilterField, option: { id: string; title: string }): void {
+    this.set(filter.fieldname, option.id);
+    this.linkTitles.update(titles => ({ ...titles, [filter.fieldname]: option.title }));
+    this.openLink.set('');
+  }
+
+  closeLink(filter: ReportFilterField): void {
+    if (this.openLink() === filter.fieldname) this.openLink.set('');
+    // Text that matches no picked record means no filter, shown as empty rather than silently ignored.
+    if (empty(this.values()[filter.fieldname])) this.linkTitles.update(titles => ({ ...titles, [filter.fieldname]: '' }));
   }
 
   numeric(column: string): boolean {
@@ -268,18 +339,24 @@ export class ReportViewComponent {
   }
 
   heading(column: string): string {
-    return column.replace(/[._]+/g, ' ').replace(/^./, first => first.toUpperCase());
+    return this.labels()[column] ?? column.replace(/[._]+/g, ' ').replace(/^./, first => first.toUpperCase());
   }
 
   show(value: unknown): string {
     if (value === null || value === undefined) return '';
-    if (typeof value === 'number') return Number.isInteger(value) ? value.toLocaleString() : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+    if (typeof value === 'number') {
+      if (Number.isInteger(value)) return value.toLocaleString();
+      // Small values such as rates keep their digits instead of reading 0.
+      return Math.abs(value) < 0.01 ? String(Number(value.toPrecision(6))) : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+    }
     if (typeof value === 'boolean') return value ? 'Yes' : 'No';
     return String(value);
   }
 
-  private filled(): Record<string, unknown> {
-    return Object.fromEntries(Object.entries(this.values()).filter(([, value]) => !empty(value)));
+  /** Every filter, empty ones as '': the server applies a default only to a filter left out, so a cleared default stays cleared. */
+  private sent(): Record<string, unknown> {
+    const values = this.values();
+    return Object.fromEntries(this.filters().map(filter => [filter.fieldname, empty(values[filter.fieldname]) ? '' : values[filter.fieldname]]));
   }
 
   private fail(error: unknown): void {
@@ -291,10 +368,4 @@ export class ReportViewComponent {
 
 function empty(value: unknown): boolean {
   return value === undefined || value === null || value === '';
-}
-
-function rowsOf(response: unknown): Array<Record<string, unknown>> {
-  if (Array.isArray(response)) return response as Array<Record<string, unknown>>;
-  const body = response as { items?: unknown; data?: unknown } | null;
-  return (Array.isArray(body?.items) ? body?.items : Array.isArray(body?.data) ? body?.data : []) as Array<Record<string, unknown>>;
 }

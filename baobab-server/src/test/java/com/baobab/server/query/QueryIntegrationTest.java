@@ -160,10 +160,22 @@ class QueryIntegrationTest {
                 .andExpect(jsonPath("$.rows[0].invoiced").value(150.5))
                 .andExpect(jsonPath("$.total").value(2))
                 .andExpect(jsonPath("$.totals.invoiced").value(180.5))
-                .andExpect(jsonPath("$.totals.invoices").value(3));
+                .andExpect(jsonPath("$.totals.invoices").value(3))
+                .andExpect(jsonPath("$.more").value(false))
+                .andExpect(jsonPath("$.labels.invoiced").value("Invoiced"));
+        // One row a page: the first page counts and says more follow; the next only says whether more follow.
+        as(post("/api/reports/" + report + "/rows").contentType(MediaType.APPLICATION_JSON).content("{\"filters\": {\"status\": \"Paid\"}, \"limit\": 1}"))
+                .andExpect(jsonPath("$.more").value(true)).andExpect(jsonPath("$.total").value(2));
+        as(post("/api/reports/" + report + "/rows").contentType(MediaType.APPLICATION_JSON).content("{\"filters\": {\"status\": \"Paid\"}, \"offset\": 1, \"limit\": 1}"))
+                .andExpect(jsonPath("$.more").value(false)).andExpect(jsonPath("$.total").doesNotExist())
+                .andExpect(jsonPath("$.rows[0]['customer.region']").value("South"));
+        // The screen's narrow read: no columns, SQL or anything else of the definition.
+        as(get("/api/reports/" + report)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Invoiced by region")).andExpect(jsonPath("$.filters.length()").value(2))
+                .andExpect(jsonPath("$.query").doesNotExist());
 
         String csv = new String(exported(report, "csv", "{\"status\": \"Paid\"}"), java.nio.charset.StandardCharsets.UTF_8);
-        org.assertj.core.api.Assertions.assertThat(csv).startsWith("\uFEFFcustomer.region,invoiced,invoices\r\nNorth,150.5,2\r\nSouth,30,1");
+        org.assertj.core.api.Assertions.assertThat(csv).endsWith(",Invoiced,Invoices\r\nNorth,150.5,2\r\nSouth,30,1\r\n");
         byte[] excel = exported(report, "xlsx", "{}");
         org.assertj.core.api.Assertions.assertThat(new String(excel, 0, 2, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("PK");
         byte[] pdf = exported(report, "pdf", "{}");
@@ -196,6 +208,23 @@ class QueryIntegrationTest {
     }
 
     @Test
+    void anSqlReportFilterLeftEmptyMeansAnyAndAClearedDefaultStaysCleared() throws Exception {
+        String report = report("""
+                {"title": "Optional status", "source": "SQL", "enabled": 1, "sql": %s,
+                 "filters": "[{\\"fieldname\\": \\"status\\", \\"fieldtype\\": \\"Data\\", \\"default\\": \\"Paid\\"}]"}
+                """.formatted(quote("SELECT tenant_id, title FROM tabQueryInvoice WHERE (:status IS NULL OR status = :status) ORDER BY title")));
+        // Left out: the default applies. Sent empty: no filter, every invoice.
+        as(post("/api/reports/" + report + "/rows").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(3));
+        as(post("/api/reports/" + report + "/rows").contentType(MediaType.APPLICATION_JSON).content("{\"filters\": {\"status\": \"\"}}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(4));
+        // Two columns with one name: H2 refuses it as it is saved; PostgreSQL accepts the SELECT, and running it is refused.
+        as(post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"title\": \"Twice\", \"source\": \"SQL\", \"sql\": \"SELECT tenant_id, title, status AS title FROM tabQueryInvoice\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("TITLE")));
+    }
+
+    @Test
     void anAppReportPagesThroughItsOwnCode() throws Exception {
         as(get("/api/reports/sources")).andExpect(status().isOk()).andExpect(jsonPath("$['test.squares']").value("Squares"));
         String report = report("{\"title\": \"Squares\", \"source\": \"App\", \"app_report\": \"test.squares\", \"enabled\": 1}");
@@ -205,7 +234,7 @@ class QueryIntegrationTest {
                 .andExpect(jsonPath("$.rows[0].number").value(3)).andExpect(jsonPath("$.rows[0].square").value(9))
                 .andExpect(jsonPath("$.rows.length()").value(2)).andExpect(jsonPath("$.total").value(5));
         String csv = new String(exported(report, "csv", "{\"up_to\": 3}"), java.nio.charset.StandardCharsets.UTF_8);
-        org.assertj.core.api.Assertions.assertThat(csv).isEqualTo("\uFEFFnumber,square\r\n1,1\r\n2,4\r\n3,9\r\n");
+        org.assertj.core.api.Assertions.assertThat(csv).isEqualTo("\uFEFFNumber,Square\r\n1,1\r\n2,4\r\n3,9\r\n");
         as(post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content(
                 "{\"title\": \"Missing\", \"source\": \"App\", \"app_report\": \"test.nothing\"}")).andExpect(status().isBadRequest());
     }
@@ -241,6 +270,11 @@ class QueryIntegrationTest {
         org.assertj.core.api.Assertions.assertThat(csv).isEqualTo("\uFEFFInvoice,Customer,Total\r\nINV-1,Acme,100\r\nINV-2,Acme,50.5\r\nINV-4,Bolt,30\r\n");
         byte[] excel = finished("/api/reports/list/QueryInvoice/export", "{\"format\": \"xlsx\", \"columns\": [{\"key\": \"title\", \"label\": \"Invoice\"}]}");
         org.assertj.core.api.Assertions.assertThat(new String(excel, 0, 2, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("PK");
+        // A filter on a linked record's field, as Desk's list sends it.
+        String north = new String(finished("/api/reports/list/QueryInvoice/export", """
+                {"format": "csv", "columns": [{"key": "title", "label": "Invoice"}], "filters": [["customer.region", "=", "South"]]}
+                """), java.nio.charset.StandardCharsets.UTF_8);
+        org.assertj.core.api.Assertions.assertThat(north).isEqualTo("\uFEFFInvoice\r\nINV-4\r\nINV-3\r\n");
         as(post("/api/reports/list/QueryInvoice/export").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"format\": \"csv\", \"columns\": [{\"key\": \"totl\", \"label\": \"Total\"}]}"))
                 .andExpect(status().isBadRequest());
@@ -250,8 +284,9 @@ class QueryIntegrationTest {
     }
 
     private String report(String json) throws Exception {
-        String created = as(post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content(json))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        var response = as(post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content(json)).andReturn().getResponse();
+        org.assertj.core.api.Assertions.assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(201);
+        String created = response.getContentAsString();
         return com.jayway.jsonpath.JsonPath.read(created, "$.name");
     }
 

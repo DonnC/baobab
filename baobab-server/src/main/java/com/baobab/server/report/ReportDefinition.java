@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
 
 /** A Report record read into what running it needs: its source and, for each source, what it asks for. */
 record ReportDefinition(String name, String title, String source, String documentType, String appReport,
-        QueryPart query, String sql, List<ReportFilter> filters, boolean enabled) {
+        QueryPart query, String sql, List<ReportFilter> filters, boolean enabled, String description) {
 
     static final String QUERY = "Query";
     static final String SQL = "SQL";
@@ -51,7 +51,8 @@ record ReportDefinition(String name, String title, String source, String documen
         List<ReportFilter> filters = APP.equals(source) ? List.of() : filters(text(report.fieldValue("filters")), json);
         return new ReportDefinition(report.getName(), text(report.fieldValue("title")), source, text(report.fieldValue("document_type")),
                 text(report.fieldValue("app_report")), query, text(report.fieldValue("sql")), filters,
-                !"false".equals(text(report.fieldValue("enabled"))) && !"0".equals(text(report.fieldValue("enabled"))));
+                !"false".equals(text(report.fieldValue("enabled"))) && !"0".equals(text(report.fieldValue("enabled"))),
+                text(report.fieldValue("description")));
     }
 
     static List<ReportFilter> filters(String written, ObjectMapper json) {

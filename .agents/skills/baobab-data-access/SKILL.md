@@ -211,10 +211,17 @@ List<Map<String, Object>> rows = Baobab.sql(
   viewer), SQL (one read-only SELECT with `tenant_id` and `:name` filters; reads the whole workspace, so writing needs
   `write_sql_reports` and running `run_sql_reports`) or App (a `BaobabReportSource` bean). Desk `/desk/reports/{name}`
   pages it; CSV, Excel (fastexcel, streamed) and PDF exports are background jobs that notify `baobab.report.ready` with a
-  private file. Java `Baobab.reports().page/export/filters/sources`; REST `/api/reports/sources`, `/{name}/filters`,
-  `/{name}/rows`, `/{name}/export`.
+  private file (folder `exports`, deleted after `baobab.reports.keep-files-days`, 30). Java
+  `Baobab.reports().page/export/filters/sources`; REST `/api/reports/sources`, `/{name}` (title, description, source,
+  filters), `/{name}/filters`, `/{name}/rows` (`{columns, rows, total, totals, more, labels}`, counted on the first page
+  only), `/{name}/export`. Exporting needs the `export` action (`BaobabRecordAccess.EXPORT`) on the report's type, or on
+  Report for SQL/App; exports run on the `reports` queue. On PostgreSQL SQL reports run as a per-workspace read-only role
+  with row-level security (`ReportSqlDatabase`; needs CREATEROLE), typed `:name` binding, `(:x IS NULL OR col = :x)` for
+  optional filters. A filter not sent takes its default; one sent empty is "any". Pages are limited per server and person.
 - Desk list exports are server jobs: `POST /api/reports/list/{type}/export {columns:[{key,label}], filters, order_by,
   descending, format}`, read through `Baobab.query` (caller-scoped; Link columns as titles), same writers and notification.
+  List filters accept linked fields (`customer.status`) when the linked type is readable without record limits, and
+  `under` / `under or self` as aliases of `descendant of`.
   Apps ship reports as `baobab/reports/*.report.json` keyed by `report_key` (`ShippedRecords`, like print layouts).
 - For SQL that answers a user, start from `Baobab.readable("Task")`: put `ids()` in `t.id IN (...)` for every joined type, leave `hiddenFields()` out of filters, search, sorting and totals, and return rows from `load(ids)`.
 

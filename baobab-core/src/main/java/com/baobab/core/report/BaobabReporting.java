@@ -16,8 +16,16 @@ public interface BaobabReporting {
     /** The fields to fill in before the report runs, with their defaults worked out ({@code @today}, {@code @me}). */
     List<ReportFilter> filters(String report);
 
-    /** One page of rows for these filter values; {@code limit} is at most 1,000. */
-    ReportPage page(String report, Map<String, Object> filters, int offset, int limit);
+    /**
+     * One page of rows for these filter values; {@code limit} is at most 1,000. The count and totals over every row
+     * come with the first page ({@code offset == 0}); later pages say only whether more rows follow.
+     */
+    default ReportPage page(String report, Map<String, Object> filters, int offset, int limit) {
+        return page(report, filters, offset, limit, offset == 0);
+    }
+
+    /** One page, counting every row and working out totals only when {@code counted} is true. */
+    ReportPage page(String report, Map<String, Object> filters, int offset, int limit, boolean counted);
 
     /** Starts an export as a background job and returns the job's name; the person is notified when it's ready. */
     String export(String report, Map<String, Object> filters, Format format);

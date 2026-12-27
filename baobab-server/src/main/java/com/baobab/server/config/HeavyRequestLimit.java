@@ -35,7 +35,8 @@ class HeavyRequestLimit implements HandlerInterceptor, WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(this).addPathPatterns("/api/ai/chat", "/api/ai/check", "/api/ai/conversations/*/approvals", "/mcp", "/mcp/**",
-                "/api/imports", "/api/imports/*/check", "/api/imports/*/start", "/api/imports/*/resume");
+                "/api/imports", "/api/imports/*/check", "/api/imports/*/start", "/api/imports/*/resume",
+                "/api/reports/*/rows", "/api/reports/*/export", "/api/reports/list/*/export", "/api/query/*");
     }
 
     @Override

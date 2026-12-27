@@ -71,7 +71,7 @@ const PREVIEW_DELAY = 600;
         <div class="flex items-center gap-2 border-b border-border px-3 py-2">
           <span class="text-xs font-medium text-muted-foreground">Preview with</span>
           <select class="bb-select h-8 w-auto text-xs" aria-label="Record to preview" [value]="record()" (change)="record.set($any($event.target).value)">
-            @for (name of records(); track name) { <option [value]="name">{{ name }}</option> }
+            @for (option of records(); track option.id) { <option [value]="option.id">{{ option.title }}</option> }
           </select>
           @if (previewing()) { <span class="text-xs text-muted-foreground">Printing…</span> }
         </div>
@@ -109,7 +109,8 @@ export class PrintBuilderComponent {
   protected readonly error = signal('');
   protected readonly dirty = signal(false);
   protected readonly pages = signal<Record<PrintZone, VfPageDefinition>>({ header: toPage('header'), body: toPage('body'), footer: toPage('footer') });
-  protected readonly records = signal<string[]>([]);
+  /** The newest records, by title, to preview with. */
+  protected readonly records = signal<Array<{ id: string; title: string }>>([]);
   protected readonly record = signal('');
   protected readonly html = signal('');
   protected readonly previewing = signal(false);
@@ -185,11 +186,11 @@ export class PrintBuilderComponent {
       const saved = this.parse(this.layout['design']);
       this.fromTemplate.set(!!String(this.layout['body'] ?? '').trim() && !(saved.body ?? []).length);
       this.pages.set({ header: toPage('header', saved.header), body: toPage('body', saved.body), footer: toPage('footer', saved.footer) });
-      const newest = await firstValueFrom(this.http.get<any>(`${API_BASE_URL}/api/document/${encodeURIComponent(this.documentType())}`,
-        { params: { limit: 10, fields: 'name' } }));
-      const rows: Array<{ name: string }> = Array.isArray(newest) ? newest : newest?.data ?? newest?.items ?? [];
-      this.records.set(rows.map(row => row.name));
-      this.record.set(this.records()[0] ?? '');
+      const newest = await firstValueFrom(this.http.get<{ items?: Array<Record<string, unknown>> }>(
+        `${API_BASE_URL}/api/core/document/${encodeURIComponent(this.documentType())}/options`, { params: { q: '', limit: 20 } }));
+      this.records.set((newest?.items ?? []).map(item => ({ id: String(item['id'] ?? ''), title: String(item['title'] ?? item['id'] ?? '') }))
+        .filter(option => option.id));
+      this.record.set(this.records()[0]?.id ?? '');
       this.ready.set(true);
     });
   }

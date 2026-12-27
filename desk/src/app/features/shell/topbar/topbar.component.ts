@@ -152,7 +152,10 @@ export class TopbarComponent {
     const link = item.link?.trim();
     if (!link) return;
     this.trayOpen.set(false);
-    if (link.startsWith('/') && !link.startsWith('//')) {
+    if (link.startsWith('/api/')) {
+      // A server address such as an export's file: the browser downloads it with the session, Desk stays open.
+      window.location.assign(link);
+    } else if (link.startsWith('/') && !link.startsWith('//')) {
       void this.router.navigateByUrl(link);
     } else if (/^https?:\/\//i.test(link)) {
       window.open(link, '_blank', 'noopener');
