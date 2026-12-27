@@ -12,7 +12,7 @@ import { SchemaCacheService } from '../../data-access/cache/schema-cache.service
 import { ResizablePanelDirective } from '../../shared/ui/resizable/resizable-panel.directive';
 import { API_BASE_URL } from '../../utils/constants/api-endpoints.const';
 import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
-import { PRINT_ZONES, PrintDesignJson, PrintZone, fromPage, printBlockTypes, printableFields, toPage } from './print-design';
+import { PRINT_ZONES, PrintDesignJson, PrintFieldLabels, PrintZone, fromPage, printBlockTypes, printableFields, toPage } from './print-design';
 
 /** The print blocks for this layout's document, read by each zone's page builder when it opens. */
 @Injectable()
@@ -29,7 +29,7 @@ const PREVIEW_DELAY = 600;
 @Component({
   selector: 'bb-print-builder',
   imports: [BbIcon, RouterLink, ResizablePanelDirective, VfPageBuilder],
-  providers: [PrintBlocks, { provide: VF_PAGE_BLOCK_TYPES, useFactory: () => inject(PrintBlocks).types }],
+  providers: [PrintBlocks, PrintFieldLabels, { provide: VF_PAGE_BLOCK_TYPES, useFactory: () => inject(PrintBlocks).types }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex h-full min-h-0 flex-col', '(window:beforeunload)': 'beforeUnload($event)' },
   template: `
@@ -89,6 +89,7 @@ export class PrintBuilderComponent {
   private readonly schemas = inject(SchemaCacheService);
   private readonly overlay = inject(BbOverlay);
   private readonly blocks = inject(PrintBlocks);
+  private readonly fieldLabels = inject(PrintFieldLabels);
   private readonly sanitizer = inject(DomSanitizer);
 
   protected readonly name = inject(ActivatedRoute).snapshot.paramMap.get('name') ?? '';
@@ -169,7 +170,9 @@ export class PrintBuilderComponent {
       this.documentType.set(this.layout['document_type'] ?? '');
       if (!this.documentType()) throw new Error('Choose the layout\'s Document on its form first.');
       const runtime = await firstValueFrom(this.schemas.getFormRuntime(this.documentType()));
-      this.blocks.types = printBlockTypes(printableFields(runtime.vant_schema));
+      const printable = printableFields(runtime.vant_schema);
+      this.blocks.types = printBlockTypes(printable);
+      this.fieldLabels.labels.set(new Map(printable.map(field => [field.fieldname, field.label])));
       this.offered = this.blocks.types.map(type => type.type);
       const saved = this.parse(this.layout['design']);
       this.pages.set({ header: toPage('header', saved.header), body: toPage('body', saved.body), footer: toPage('footer', saved.footer) });

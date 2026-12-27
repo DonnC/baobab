@@ -112,7 +112,7 @@ class WorkflowSteps {
                     // A button that would approve without a reviewer is never offered; the engine refuses it too.
                     .filter(action -> definition.moves(state.name(), action).stream().noneMatch(move -> definition.approvesWithoutReview(move, state.name())))
                     .toList() : List.of();
-            String why = actions.isEmpty() ? "Waiting for " + (instance.getMaker() == null ? "the maker" : instance.getMaker()) + " to "
+            String why = actions.isEmpty() ? "Waiting for " + (instance.getMaker() == null ? "the maker" : names.userName(instance.getMaker())) + " to "
                     + (state.kind() == WorkflowDefinition.Kind.CORRECTIONS ? "make the changes and resubmit." : "submit it.") : null;
             return new Situation(state, step, decisions, List.of(), Set.of(), null, maker ? "maker" : "viewer", actions, why);
         }

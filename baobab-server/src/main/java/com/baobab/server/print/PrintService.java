@@ -338,8 +338,10 @@ public class PrintService implements BaobabPrinting {
 
     private static String userName() {
         BaobabLocal.Context context = BaobabLocal.get();
-        String email = context == null ? null : context.getUserEmail();
-        return email == null ? "" : email;
+        if (context == null) return "";
+        String name = context.getUserName();
+        if (name != null && !name.isBlank() && !name.equals(context.getUserEmail())) return name;
+        return context.getUserEmail() == null ? "" : context.getUserEmail();
     }
 
     private static Configuration pageConfiguration() {

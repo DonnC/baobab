@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injectable, computed, inject, signal } from '@angular/core';
 import { VF_PAGE_BLOCK } from 'vant-flow';
 import type { DocumentDefinition, DocumentField, VfBlockWidth, VfPageBlock, VfPageBlockType, VfPageDefinition } from 'vant-flow';
 
@@ -134,6 +134,13 @@ export function fromPage(page: VfPageDefinition): PrintBlock[] {
   });
 }
 
+/** The form's field labels, so block cards show "Project Name" rather than `project_name`. Provided by the builder. */
+@Injectable()
+export class PrintFieldLabels {
+  readonly labels = signal(new Map<string, string>());
+}
+
+
 /** What a block looks like on the canvas: what it prints, in a word or two. The real page is in the preview. */
 @Component({
   selector: 'bb-print-block-card',
@@ -147,6 +154,10 @@ export function fromPage(page: VfPageDefinition): PrintBlock[] {
 })
 export class PrintBlockCard {
   private readonly host = inject(VF_PAGE_BLOCK);
+  private readonly labels = inject(PrintFieldLabels, { optional: true });
+  private label(fieldname: string): string {
+    return this.labels?.labels().get(fieldname) ?? fieldname;
+  }
   private readonly settings = computed(() => (this.host.block().settings ?? {}) as Record<string, any>);
   protected readonly align = computed(() => this.settings()['align'] || 'left');
   protected readonly kind = computed(() => ({
@@ -156,19 +167,19 @@ export class PrintBlockCard {
   protected readonly summary = computed(() => {
     const s = this.settings();
     switch (this.host.block().type) {
-      case 'fields': return (s['fields'] ?? []).join(', ') || 'Choose fields';
+      case 'fields': return (s['fields'] ?? []).map((field: string) => this.label(field)).join(', ') || 'Choose fields';
       case 'heading': case 'text': return s['text'] || 'Write the text';
-      case 'image': return s['field'] || 'The logo';
+      case 'image': return s['field'] ? this.label(s['field']) : 'The logo';
       case 'spacer': return `${s['height'] ?? 6} mm`;
       case 'divider': return '―――';
       case 'page_break': return 'Starts a new page';
       case 'approvals': return s['history'] ? 'Every decision, all rounds' : 'Who decided, and when';
       case 'signoff': return String(s['lines'] || 'Signed').split('\n').filter(Boolean).join(' · ');
-      default: return s['field'] || 'Choose a field';
+      default: return s['field'] ? this.label(s['field']) : 'Choose a field';
     }
   });
   protected readonly condition = computed(() => {
     const s = this.settings();
-    return s['if_field'] ? `${s['if_field']} ${s['if_op'] ?? '='} ${['is set', 'is not set'].includes(s['if_op']) ? '' : s['if_value'] ?? ''}`.trim() : '';
+    return s['if_field'] ? `${this.label(s['if_field'])} ${s['if_op'] ?? '='} ${['is set', 'is not set'].includes(s['if_op']) ? '' : s['if_value'] ?? ''}`.trim() : '';
   });
 }

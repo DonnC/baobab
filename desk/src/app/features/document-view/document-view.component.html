@@ -93,7 +93,8 @@
       }
 
       @if (viewModel.documentName && !viewModel.builderMode) {
-      <app-record-print [documentType]="viewModel.documentType" [name]="viewModel.documentName" [dirty]="hasUnsavedChanges()"></app-record-print>
+      <app-record-print [documentType]="viewModel.documentType" [name]="viewModel.documentName"
+        [title]="($any(viewModel.record) | recordTitle: viewModel.extractedContract) ?? viewModel.documentName" [dirty]="hasUnsavedChanges()"></app-record-print>
       }
 
       @if (canSetPassword()) {

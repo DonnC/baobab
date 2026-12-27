@@ -32,7 +32,7 @@ export interface PrintLayoutOption { name: string | null; title: string; isDefau
   <section role="dialog" aria-label="Print this record"
     class="fixed inset-x-4 top-12 bottom-6 z-50 mx-auto flex max-w-5xl flex-col rounded-lg border border-border bg-background shadow-xl">
     <header class="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
-      <h2 class="mr-auto text-sm font-semibold">Print {{ name() }}</h2>
+      <h2 class="mr-auto truncate text-sm font-semibold">Print {{ title() || name() }}</h2>
       <label class="flex items-center gap-2 text-xs text-muted-foreground">Layout
         <select class="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground" [value]="chosen() ?? ''"
           (change)="choose($any($event.target).value)" [disabled]="busy()" aria-label="Layout">
@@ -96,6 +96,8 @@ export interface PrintLayoutOption { name: string | null; title: string; isDefau
 export class RecordPrintComponent {
   readonly documentType = input.required<string>();
   readonly name = input.required<string>();
+  /** What people call the record (its naming field), shown instead of its id. */
+  readonly title = input<string | null>(null);
   /** The form has unsaved changes, which the printout won't include. */
   readonly dirty = input(false);
 
