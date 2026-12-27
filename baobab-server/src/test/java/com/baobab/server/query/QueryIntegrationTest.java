@@ -1,0 +1,213 @@
+package com.baobab.server.query;
+
+import com.baobab.core.generator.BaobabGeneratorService;
+import com.baobab.core.persistence.BaobabSqlDialect;
+import com.baobab.server.BaobabServerApplication;
+import com.baobab.server.authoring.WorkspaceBaobabDocumentBlueprintWriter;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doNothing;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** Queries read link paths, formulas, groups and totals in one statement, and refuse what the caller may not read. */
+@SpringBootTest(classes = BaobabServerApplication.class)
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class QueryIntegrationTest {
+
+    private static final String ACTOR = "developer@baobab.local";
+    private static final String TENANT = "tenant-alpha";
+
+    @MockitoBean private WorkspaceBaobabDocumentBlueprintWriter blueprintWriter;
+    @MockitoSpyBean private BaobabGeneratorService generatorService;
+    @Autowired private MockMvc mvc;
+    @Autowired private JdbcTemplate jdbc;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        doNothing().when(generatorService).generate(any(), anyString(), anyString());
+        design();
+        jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName("tabQueryInvoice"));
+        jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName("tabQueryCustomer"));
+        customer("Acme", "North");
+        customer("Bolt", "South");
+        invoice("INV-1", "Acme", "100", "10", "Paid", "USD");
+        invoice("INV-2", "Acme", "50.5", "0", "Paid", "USD");
+        invoice("INV-3", "Bolt", "200", "20", "Draft", "ZWG");
+        invoice("INV-4", "Bolt", "30", "", "Paid", "USD");
+    }
+
+    @Test
+    void rowsReadLinkPathsAndFormulasPageByPage() throws Exception {
+        query("""
+                {"columns": [{"expression": "title"}, {"expression": "customer.region"}, {"as": "net", "expression": "total - coalesce(discount, 0)"},
+                             {"as": "label", "expression": "concat(customer.customer_name, ' / ', currency)"},
+                             {"as": "third", "expression": "round(total / 3, 2)"}],
+                 "filters": [["status", "=", "Paid"]], "order_by": [{"column": "net", "descending": true}], "limit": 2, "total": true}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rows.length()").value(2))
+                .andExpect(jsonPath("$.rows[0].title").value("INV-1"))
+                .andExpect(jsonPath("$.rows[0]['customer.region']").value("North"))
+                .andExpect(jsonPath("$.rows[0].net").value(90))
+                .andExpect(jsonPath("$.rows[0].label").value("Acme / USD"))
+                .andExpect(jsonPath("$.rows[0].third").value(33.33))
+                .andExpect(jsonPath("$.rows[1].title").value("INV-2"))
+                .andExpect(jsonPath("$.total").value(3));
+        query("""
+                {"columns": [{"expression": "title"}], "filters": [["status", "=", "Paid"]],
+                 "order_by": [{"column": "title"}], "limit": 2, "offset": 2}
+                """)
+                .andExpect(jsonPath("$.rows.length()").value(1))
+                .andExpect(jsonPath("$.rows[0].title").value("INV-4"));
+    }
+
+    @Test
+    void groupsAndTotalsAreCountedInTheDatabase() throws Exception {
+        query("""
+                {"columns": [{"expression": "customer.region"}, {"expression": "currency"},
+                             {"as": "invoiced", "expression": "total", "aggregate": "sum"}, {"as": "invoices", "aggregate": "count"},
+                             {"as": "paid", "expression": "if(status = 'Paid', total, 0)", "aggregate": "sum"}],
+                 "group_by": ["customer.region", "currency"], "order_by": [{"column": "invoiced", "descending": true}],
+                 "total": true, "totals": true}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rows.length()").value(3))
+                .andExpect(jsonPath("$.rows[0]['customer.region']").value("South"))
+                .andExpect(jsonPath("$.rows[0].currency").value("ZWG"))
+                .andExpect(jsonPath("$.rows[0].invoiced").value(200))
+                .andExpect(jsonPath("$.rows[0].paid").value(0))
+                .andExpect(jsonPath("$.rows[1].invoiced").value(150.5))
+                .andExpect(jsonPath("$.rows[1].invoices").value(2))
+                .andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.totals.invoiced").value(380.5))
+                .andExpect(jsonPath("$.totals.invoices").value(4))
+                .andExpect(jsonPath("$.totals.paid").value(180.5));
+        query("""
+                {"columns": [{"as": "month", "expression": "month(posting_date)"}, {"as": "n", "aggregate": "count"}],
+                 "group_by": ["month"]}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rows[0].month").value(12))
+                .andExpect(jsonPath("$.rows[0].n").value(4));
+    }
+
+    @Test
+    void whatCannotBeReadOrMeantIsRefusedPlainly() throws Exception {
+        query("{\"columns\": [{\"expression\": \"pin\"}]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("secret")));
+        query("{\"columns\": [{\"expression\": \"nothing\"}]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("no field \"nothing\"")));
+        query("{\"columns\": [{\"expression\": \"status\", \"aggregate\": \"sum\"}]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("needs numbers")));
+        query("{\"columns\": [{\"expression\": \"title\"}, {\"as\": \"n\", \"aggregate\": \"count\"}]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("must be grouped or totalled")));
+        query("{\"columns\": [{\"expression\": \"title.customer_name\"}]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("not a Link field")));
+        query("{\"columns\": [{\"as\": \"x\", \"expression\": \"run(total)\"}]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("Unknown function run()")));
+        query("{\"columns\": [{\"as\": \"x\", \"expression\": \"total; DROP TABLE x\"}]}")
+                .andExpect(status().isBadRequest());
+        query("{\"columns\": [{\"expression\": \"title\"}], \"limit\": 5000}")
+                .andExpect(status().isBadRequest());
+    }
+
+    private ResultActions query(String body) throws Exception {
+        return as(post("/api/query/QueryInvoice").contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private void customer(String name, String region) throws Exception {
+        as(post("/api/document/QueryCustomer").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"customer_name\": \"" + name + "\", \"region\": \"" + region + "\"}"))
+                .andExpect(status().isCreated());
+    }
+
+    private void invoice(String title, String customer, String total, String discount, String status, String currency) throws Exception {
+        String id = jdbc.queryForObject("SELECT CAST(id AS VARCHAR) FROM " + BaobabSqlDialect.H2.tableName("tabQueryCustomer")
+                + " WHERE customer_name = ?", String.class, customer);
+        as(post("/api/document/QueryInvoice").contentType(MediaType.APPLICATION_JSON).content("""
+                {"title": "%s", "customer": "%s", "total": %s, %s "status": "%s", "currency": "%s", "posting_date": "2026-12-05"}
+                """.formatted(title, id, total, discount.isEmpty() ? "" : "\"discount\": " + discount + ",", status, currency)))
+                .andExpect(status().isCreated());
+    }
+
+    private ResultActions as(MockHttpServletRequestBuilder request) throws Exception {
+        return mvc.perform(request.header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR));
+    }
+
+    private void design() throws Exception {
+        type("QueryCustomer", "customer_name", """
+                { "field_id": "customer_name", "fieldname": "customer_name", "label": "Customer Name", "fieldtype": "Data",
+                  "required": true, "indexed": false, "in_list_view": true, "unique": false, "virtual": false },
+                { "field_id": "region", "fieldname": "region", "label": "Region", "fieldtype": "Data",
+                  "required": false, "indexed": false, "in_list_view": false, "unique": false, "virtual": true }
+                """, """
+                { "id": "customer_name", "fieldname": "customer_name", "label": "Customer Name", "fieldtype": "Data" },
+                { "id": "region", "fieldname": "region", "label": "Region", "fieldtype": "Data", "virtual": true }
+                """);
+        type("QueryInvoice", "title", """
+                { "field_id": "title", "fieldname": "title", "label": "Title", "fieldtype": "Data",
+                  "required": true, "indexed": false, "in_list_view": true, "unique": false, "virtual": false },
+                { "field_id": "customer", "fieldname": "customer", "label": "Customer", "fieldtype": "Link", "options": "QueryCustomer",
+                  "required": false, "indexed": true, "in_list_view": false, "unique": false, "virtual": false },
+                { "field_id": "total", "fieldname": "total", "label": "Total", "fieldtype": "Float",
+                  "required": false, "indexed": false, "in_list_view": false, "unique": false, "virtual": false },
+                { "field_id": "discount", "fieldname": "discount", "label": "Discount", "fieldtype": "Float",
+                  "required": false, "indexed": false, "in_list_view": false, "unique": false, "virtual": true },
+                { "field_id": "status", "fieldname": "status", "label": "Status", "fieldtype": "Data",
+                  "required": false, "indexed": false, "in_list_view": false, "unique": false, "virtual": false },
+                { "field_id": "currency", "fieldname": "currency", "label": "Currency", "fieldtype": "Data",
+                  "required": false, "indexed": false, "in_list_view": false, "unique": false, "virtual": true },
+                { "field_id": "posting_date", "fieldname": "posting_date", "label": "Posting Date", "fieldtype": "Date",
+                  "required": false, "indexed": false, "in_list_view": false, "unique": false, "virtual": false },
+                { "field_id": "pin", "fieldname": "pin", "label": "Pin", "fieldtype": "Password",
+                  "required": false, "indexed": false, "in_list_view": false, "unique": false, "virtual": false }
+                """, """
+                { "id": "title", "fieldname": "title", "label": "Title", "fieldtype": "Data" },
+                { "id": "customer", "fieldname": "customer", "label": "Customer", "fieldtype": "Link", "options": "QueryCustomer" },
+                { "id": "total", "fieldname": "total", "label": "Total", "fieldtype": "Float" },
+                { "id": "discount", "fieldname": "discount", "label": "Discount", "fieldtype": "Float", "virtual": true },
+                { "id": "status", "fieldname": "status", "label": "Status", "fieldtype": "Data" },
+                { "id": "currency", "fieldname": "currency", "label": "Currency", "fieldtype": "Data", "virtual": true },
+                { "id": "posting_date", "fieldname": "posting_date", "label": "Posting Date", "fieldtype": "Date" },
+                { "id": "pin", "fieldname": "pin", "label": "Pin", "fieldtype": "Password" }
+                """);
+    }
+
+    private void type(String name, String autonameField, String fields, String formFields) throws Exception {
+        as(put("/api/core/document/" + name + "/authoring").contentType(MediaType.APPLICATION_JSON).content("""
+                {
+                  "vant_schema": {
+                    "name": "%1$s", "module": "testapp", "description": "%1$s",
+                    "metadata": { "autoname": "field:%2$s" },
+                    "sections": [{ "id": "main", "columns_count": 1, "columns": [{ "id": "main_column", "fields": [ %4$s ] }] }]
+                  },
+                  "extracted_schema": {
+                    "document_type": "%1$s", "resource_label": "%1$s", "module": "testapp",
+                    "table_name": "tab%1$s", "tenant_scoped": true, "track_changes": false, "is_child_table": false,
+                    "autoname": "field:%2$s",
+                    "fields": [ %3$s ]
+                  }
+                }
+                """.formatted(name, autonameField, fields, formFields)))
+                .andExpect(status().isOk());
+    }
+}

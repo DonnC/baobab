@@ -200,6 +200,13 @@ List<Map<String, Object>> rows = Baobab.sql(
 - For a few fields of linked records, use `Baobab.linked("Task", task, "project.client", "project.client.city")`
   (REST: `GET /api/document/{type}/{name}/linked?paths=...`): up to 50 paths of up to 3 Links, the user's access
   applies, secrets and tables are refused, and records load batched per type. Do not load whole records for this.
+- For columns, linked fields, formulas, groups and totals for a user, use `Baobab.query("Invoice")`
+  (`.select("name", "customer.region").formula("net", "total - discount").where("status", "=", "Paid")
+  .groupBy("customer.region").sum("total", "invoiced").count("invoices").rows()`, plus `total()`, `totals()`,
+  `stream(row -> ...)`, `sql()`, `spec()`; REST `POST /api/query/{type}`). One SQL statement with the user's
+  permissions, record limits, shares and hidden fields; link paths up to 3 deep, no child table rows; pages of at most
+  1,000. Formulas: `+ - * /`, comparisons, `and or not`, `if coalesce round abs concat lower upper year month day`.
+  See `docs/build/queries.mdx`.
 - For SQL that answers a user, start from `Baobab.readable("Task")`: put `ids()` in `t.id IN (...)` for every joined type, leave `hiddenFields()` out of filters, search, sorting and totals, and return rows from `load(ids)`.
 
 | | Document API | Raw SQL |

@@ -518,6 +518,11 @@ public class BaobabListQueryPlanner {
             "modified_at", BFieldType.DATETIME,
             "docstatus", BFieldType.INT);
 
+    /** A column every document table has (name, owner, created_at and so on), as a field; empty for any other name. */
+    public static Optional<BFieldDefinition> systemFieldOf(String fieldname) {
+        return systemField(fieldname);
+    }
+
     /** Columns every document table has, so filters can use them without metadata fields. */
     static Optional<BFieldDefinition> systemField(String fieldname) {
         BFieldType type = SYSTEM_COLUMNS.get(fieldname);

@@ -108,7 +108,7 @@ Document services (`Baobab.service(...)`) apply hooks, validation and history bu
 
 ### Your own SQL for the current user
 
-Raw SQL knows nothing about permissions. When a report or portal answers a user, `Baobab.readable` gives your query the same limits as REST and Desk:
+For columns, totals and groups, [`Baobab.query`](/build/queries) does this for you in one statement. Raw SQL knows nothing about permissions. When a report or portal answers a user, `Baobab.readable` gives your query the same limits as REST and Desk:
 
 ```java
 var tasks = Baobab.readable("Task");          // 403 if they read no tasks

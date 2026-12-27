@@ -261,6 +261,24 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
+     * A query of one document type as the current user may read it: columns, link paths ({@code "customer.region"}),
+     * formulas, filters, groups and totals, run as one SQL statement with their permissions, record limits and hidden
+     * fields applied. See {@link com.baobab.core.query.BaobabQuery}.
+     *
+     * <pre>{@code
+     * Baobab.query("SalesInvoice").groupBy("customer.region").sum("total", "invoiced").count("invoices").rows();
+     * }</pre>
+     */
+    public static com.baobab.core.query.BaobabQuery query(String documentType) {
+        return getInstance(com.baobab.core.query.BaobabQueries.class).query(documentType);
+    }
+
+    /** A query from its plain-data form, as a saved report or REST holds it. */
+    public static com.baobab.core.query.BaobabQuery query(com.baobab.core.query.BaobabQuery.Spec spec) {
+        return getInstance(com.baobab.core.query.BaobabQueries.class).query(spec);
+    }
+
+    /**
      * What the current user may read of a document type, for SQL of your own: the ids within their permissions, record
      * scopes and shares, the fields hidden from them, and the records themselves with field policies applied.
      */

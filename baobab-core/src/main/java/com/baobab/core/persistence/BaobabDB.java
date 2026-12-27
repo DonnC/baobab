@@ -896,6 +896,27 @@ public class BaobabDB {
     }
 
     /**
+     * Runs a read-only statement and hands each row to {@code rows} as it arrives, within {@code timeoutSeconds}.
+     * A {@code fetchSize} above 0 reads that many rows at a time, so a large result is never held in memory. Nothing
+     * the statement does can last, as with {@link #sql}. For planned queries such as {@code Baobab.query(...)}: the
+     * SQL must come from a planner, never from a request.
+     */
+    public void readOnlyQuery(String sql, List<?> parameters, int timeoutSeconds, int fetchSize,
+            org.springframework.jdbc.core.RowCallbackHandler rows) {
+        requireJdbcTemplate();
+        readOnly(() -> {
+            jdbcTemplate.query(connection -> {
+                var statement = connection.prepareStatement(sql);
+                statement.setQueryTimeout(Math.max(1, timeoutSeconds));
+                if (fetchSize > 0) statement.setFetchSize(fetchSize);
+                for (int i = 0; i < parameters.size(); i++) statement.setObject(i + 1, sqlDialect.jdbcValue(parameters.get(i)));
+                return statement;
+            }, rows);
+            return null;
+        });
+    }
+
+    /**
      * Runs a raw read so that nothing it does can last: in its own transaction, or a savepoint
      * inside the caller's, which is always rolled back. PostgreSQL also refuses writes outright.
      */

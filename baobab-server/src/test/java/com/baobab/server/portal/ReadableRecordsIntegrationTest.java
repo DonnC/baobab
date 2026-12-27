@@ -144,6 +144,31 @@ class ReadableRecordsIntegrationTest {
         assertThat(loaded).containsOnlyKeys(UUID.fromString(mine.id));
     }
 
+    @Test
+    void queriesKeepToTheUsersRecordsLinksAndFields() {
+        TenantExecution asClerk = new TenantExecution("default", clerk, Set.of(), false);
+        List<Map<String, Object>> rows = TenantContext.callAs(asClerk, () -> Baobab.query("Task")
+                .select("subject", "project.project_name").where("subject", "like", "%" + suffix).orderBy("subject").rows());
+        // Only the clerk's own tasks, and a project they may not read shows as empty rather than its name.
+        assertThat(rows).extracting(row -> row.get("subject")).containsExactly("Mine in closed " + suffix, "Mine in open " + suffix);
+        assertThat(rows.get(0).get("project.project_name")).isNull();
+        assertThat(rows.get(1).get("project.project_name")).isEqualTo("Mine " + suffix);
+        long counted = TenantContext.callAs(asClerk, () -> Baobab.query("Task").where("subject", "like", "%" + suffix).total());
+        assertThat(counted).isEqualTo(2);
+        Map<String, Object> grouped = TenantContext.callAs(asClerk, () -> Baobab.query("Task").where("subject", "like", "%" + suffix)
+                .count("tasks").totals());
+        assertThat(grouped.get("tasks")).isEqualTo(2L);
+
+        // A hidden field can't be shown, filtered or grouped by, and a type the user may not read can't be followed.
+        TenantExecution asMask = new TenantExecution("default", mask, Set.of(), false);
+        assertThatThrownBy(() -> TenantContext.callAs(asMask, () -> Baobab.query("Task").groupBy("status").count().rows()))
+                .isInstanceOf(BaobabPermissionDeniedException.class).hasMessageContaining("hidden");
+        assertThatThrownBy(() -> TenantContext.callAs(asMask, () -> Baobab.query("Task").select("subject").where("status", "=", "Done").rows()))
+                .isInstanceOf(BaobabPermissionDeniedException.class);
+        assertThatThrownBy(() -> TenantContext.callAs(asClerk, () -> Baobab.query("Role").rows()))
+                .isInstanceOf(BaobabPermissionDeniedException.class);
+    }
+
     /** What the list in REST and Desk counts for the same user. */
     private long total(String type) throws Exception {
         return Long.parseLong(as(get("/api/document/" + type + "?limit=1"), clerk).andReturn().getResponse().getHeader("X-Total-Count"));
