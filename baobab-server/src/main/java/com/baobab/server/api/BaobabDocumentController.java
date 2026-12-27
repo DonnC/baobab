@@ -138,6 +138,7 @@ public class BaobabDocumentController {
     @PreAuthorize("hasPermission(#documentType, 'CREATE')")
     public ResponseEntity<?> insert(@PathVariable String documentType, @RequestBody Map<String, Object> data) {
         return withTenant(documentType, "create", () -> {
+            refusePassword(documentType, data);
             String attachmentDraftId = readAttachmentDraftId(data);
             BaobabDocument saved = writer.write(documentType, null, data, attachmentDraftId);
             rebindAttachments(documentType, attachmentDraftId, saved);
@@ -150,11 +151,20 @@ public class BaobabDocumentController {
     public ResponseEntity<?> save(@PathVariable String documentType, @PathVariable String name,
             @RequestBody Map<String, Object> data) {
         return withTenant(documentType, "write", () -> {
+            refusePassword(documentType, data);
             String attachmentDraftId = readAttachmentDraftId(data);
             BaobabDocument saved = writer.write(documentType, name, data, attachmentDraftId);
             rebindAttachments(documentType, attachmentDraftId, saved);
             return ResponseEntity.ok(toResponsePayload(documentType, saved));
         });
+    }
+
+    /** A User record holds no password, so one sent with it would be dropped and sign-in would then fail without saying why. */
+    private static void refusePassword(String documentType, Map<String, Object> data) {
+        if (BaobabConstants.Resources.USER.equals(documentType) && data != null && (data.containsKey("password") || data.containsKey("new_password"))) {
+            throw new com.baobab.core.exception.BaobabValidationException("A User record doesn't hold a password. Save the user, then set it with "
+                    + "PUT /api/auth/users/{email}/password ({\"password\": \"...\"}), or with the key button (Set password) on the user's form in Desk.");
+        }
     }
 
     @DeleteMapping("/{documentType}/{name}")

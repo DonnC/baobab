@@ -24,14 +24,19 @@ A report is a **Report** record: Desk › Build › Reports, or `/desk/app/Repor
 
 ### How SQL reports are kept to their workspace
 
-On PostgreSQL, SQL reports don't use the server's own database login. Each workspace gets its own login, made by Baobab the first time an SQL report runs:
+On PostgreSQL, SQL reports don't use the server's own database login. Each workspace gets its own login, made by Baobab the first time an SQL report is saved or run:
 
-- it can only read, and only the document tables;
+- it can only read, and only the document tables, never Baobab's own tables (sign-in, sessions, files);
+- it can't read secret columns: Secret fields, columns whose names say password, secret, token, key or hash, and the extra data of a type keeping a secret there (a person's extra data holds connected apps' secret hashes);
 - the database itself shows it the rows of its own workspace only (row-level security), so no SQL can reach another workspace's rows, whatever it selects;
-- it can't read files on the database server, other logins or settings, and each statement stops after 30 seconds;
-- a few connections per workspace at most (`baobab.reports.sql.connections-per-workspace`, default 3).
+- it can't read files on the database server or settings, and each statement stops after 30 seconds;
+- a few connections per workspace (`baobab.reports.sql.connections-per-workspace`, default 3), and at most `baobab.reports.sql.max-connections` (default 20) for all SQL reports on a server.
 
-Making these logins needs the server's database login to be allowed to create roles (`CREATEROLE`, or a superuser in development). Without that, SQL reports say so and don't run; Query and app reports work as usual. On H2, which is for development only, SQL reports run on the main connection and keep to the workspace by filtering `tenant_id`.
+Every document table has one shared row policy, `baobab_report`, and a small table, `baobab_report_login`, says which workspace each login belongs to. Login names are a hash of the database and workspace, so they don't reveal workspace names, and two databases on one PostgreSQL server never share one. Passwords come from the site key and are sent to PostgreSQL as a SCRAM verifier, so database logs never hold them.
+
+Setting up never runs inside someone's save or page: it uses its own connection, waits at most two seconds for a table, and on each table turns row security on and adds the policy before granting anything, in one transaction. A new workspace is one new login. A table or column added later is set up the first time a report asks for it, and after each start.
+
+Making logins needs the server's database login to be allowed to create roles (`CREATEROLE`, or a superuser in development). Without that, SQL reports say so and don't run; Query and app reports work as usual. On H2, which is for development only, SQL reports run on the main connection and keep to the workspace by filtering `tenant_id`.
 - **App** reports decide for themselves. An app's source should read through `Baobab.query(...)` or `Baobab.list(...)` so the viewer's permissions apply.
 
 A disabled report can't be opened or exported.
@@ -86,7 +91,8 @@ ORDER BY invoiced DESC
 - `:name` is replaced by the filter of that name, always as a bound value, never pasted into the SQL. An unknown name is refused when you save. The value is passed as the filter's type: a Date filter as a date, Int as a whole number, Float and Currency as a decimal, Check as true or false.
 - A filter left empty is passed as no value (`NULL`), so `status = :status` then matches nothing. To make a filter optional, write `(:status IS NULL OR status = :status)`.
 - `tenant_id` is required in the columns; it isn't shown.
-- Write table names without quotes (`tabTask`, not `"tabTask"`): tables are created unquoted, so the quoted name isn't found.
+- Write a table as `tabTask` or `"tabTask"`: Baobab writes it the way the database needs (quoted on PostgreSQL), so one report runs on PostgreSQL and H2 alike.
+- A Link filter is the picked record's id; something that isn't a record is refused.
 - Name every column differently: two columns called `title` are refused. Write `status AS state`.
 - The database checks the SQL when you save it, without running it.
 - A page is limited to 30 seconds, an export to 10 minutes.

@@ -216,8 +216,12 @@ List<Map<String, Object>> rows = Baobab.sql(
   filters), `/fields/{type}` (fields the caller may report on, for the builder), `POST /preview` (first rows of an unsaved Query report), `/{name}/filters`, `/{name}/rows` (`{columns, rows, total, totals, more, labels}`, counted on the first page
   only), `/{name}/export`. Exporting needs the `export` action (`BaobabRecordAccess.EXPORT`) on the report's type, or on
   Report for SQL/App; exports run on the `reports` queue. On PostgreSQL SQL reports run as a per-workspace read-only role
-  with row-level security (`ReportSqlDatabase`; needs CREATEROLE), typed `:name` binding, `(:x IS NULL OR col = :x)` for
-  optional filters. A filter not sent takes its default; one sent empty is "any". Pages are limited per server and person.
+  with row-level security (`ReportSqlDatabase`; needs CREATEROLE): one shared `baobab_report` policy per table reading
+  `baobab_report_login`, setup on its own connection (2 s lock wait, policy before grant), secret columns never granted,
+  hashed login names, SCRAM verifiers, a server-wide connection cap. Typed `:name` binding (Link as UUID),
+  `(:x IS NULL OR col = :x)` for optional filters, `tabTask` or `"tabTask"` both work. A filter not sent takes its
+  default; one sent empty is "any". Pages, `/api/query` and previews share a limit per server and person. People who
+  can't change Report see only reports they may run (`ReportRunScope`).
 - Desk list exports are server jobs: `POST /api/reports/list/{type}/export {columns:[{key,label}], filters, order_by,
   descending, format}`, read through `Baobab.query` (caller-scoped; Link columns as titles), same writers and notification.
   List filters accept linked fields (`customer.status`) when the linked type is readable without record limits, and

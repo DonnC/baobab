@@ -22,12 +22,22 @@ import java.util.Objects;
         value = com.baobab.core.notification.ChannelAttachment.SEND_FULL_PRINTOUTS)
 class NotificationRuleChecks {
 
+    private static final java.util.regex.Pattern PLACEHOLDER =
+            java.util.regex.Pattern.compile("\\{\\{\\s*([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)*)\\s*}}");
+    /** Values every record has besides its fields. */
+    private static final java.util.Set<String> RECORD_VALUES =
+            java.util.Set.of("name", "id", "owner", "created_at", "modified_at", "created_by", "modified_by");
+    private static final java.util.Set<String> RECIPIENT_VALUES = java.util.Set.of("user", "email", "phone", "full_name");
+
     private final DocumentService<BaobabDocument> documents;
     private final com.baobab.core.security.BaobabSecurityService security;
+    private final com.baobab.core.metadata.BResourceRegistry registry;
 
-    NotificationRuleChecks(@Lazy DocumentService<BaobabDocument> documents, @Lazy com.baobab.core.security.BaobabSecurityService security) {
+    NotificationRuleChecks(@Lazy DocumentService<BaobabDocument> documents, @Lazy com.baobab.core.security.BaobabSecurityService security,
+            @Lazy com.baobab.core.metadata.BResourceRegistry registry) {
         this.documents = documents;
         this.security = security;
+        this.registry = registry;
     }
 
     @BaobabHook(resource = BaobabConstants.Resources.NOTIFICATION_RULE, event = HookEvent.BEFORE_SAVE)
@@ -40,13 +50,42 @@ class NotificationRuleChecks {
             throw new com.baobab.core.exception.BaobabPermissionDeniedException(
                     "Printed as: you may not send full printouts. Choose Each recipient, or ask for Notification Rule's Send full printouts right.");
         }
+        String type = text(rule.fieldValue("document_type"));
+        placeholders("Subject", text(rule.fieldValue("subject")), type);
+        placeholders("Message", text(rule.fieldValue("body")), type);
         String layout = text(rule.fieldValue("printout_layout"));
         if (layout.isEmpty()) return;
-        String type = text(rule.fieldValue("document_type"));
         BaobabDocument found = TenantContext.callAs(TenantContext.system(context.tenantId()),
                 () -> documents.getDocument(BaobabConstants.Resources.PRINT_LAYOUT, layout).orElse(null));
         if (found == null || !Objects.equals(text(found.fieldValue("document_type")), type)) {
             throw new BaobabValidationException("Printout layout: choose a Print Layout of " + (type.isEmpty() ? "the rule's document" : type) + ".");
+        }
+    }
+
+    /**
+     * A rule's subject and message may only use what a rule fills in: the record's fields ({{ doc.field }}), its name
+     * and dates, the recipient ({{ recipient.full_name }}), {{ link }} and {{ event }}. Anything else would send blank.
+     */
+    private void placeholders(String where, String source, String type) {
+        if (source.isEmpty() || !source.contains("{{")) return;
+        com.baobab.core.metadata.BResourceDefinition definition = type.isEmpty() ? null : registry.find(type).orElse(null);
+        java.util.regex.Matcher found = PLACEHOLDER.matcher(source);
+        while (found.find()) {
+            String path = found.group(1);
+            String[] parts = path.split("\\.");
+            boolean known = switch (parts[0]) {
+                case "link", "event" -> parts.length == 1;
+                case "recipient" -> parts.length == 2 && RECIPIENT_VALUES.contains(parts[1]);
+                case "doc" -> parts.length == 2 && (RECORD_VALUES.contains(parts[1]) || definition == null
+                        || definition.fields().stream().anyMatch(field -> field.fieldname().equals(parts[1])
+                                && field.fieldtype() != com.baobab.core.metadata.BFieldType.SECRET));
+                default -> false;
+            };
+            if (!known) {
+                throw new BaobabValidationException(where + ": {{ " + path + " }} is not something a rule fills in. Use {{ doc.<field> }} "
+                        + "with a field of " + (type.isEmpty() ? "the rule's document" : type)
+                        + ", {{ doc.name }}, {{ recipient.full_name }}, {{ recipient.email }}, {{ link }} or {{ event }}.");
+            }
         }
     }
 

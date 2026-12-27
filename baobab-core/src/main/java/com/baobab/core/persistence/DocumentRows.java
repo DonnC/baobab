@@ -159,6 +159,8 @@ final class DocumentRows {
         if (field.fieldtype() == BFieldType.LINK && value instanceof String textValue) {
             return BaobabUuidUtils.toUuid(textValue);
         }
+        // A Yes/No column is boolean: forms and REST often send 1 or 0, which PostgreSQL refuses for it (H2 converts).
+        if (field.fieldtype() == BFieldType.BOOLEAN && value instanceof Number number) return number.doubleValue() != 0;
         return value instanceof String textValue ? typed(field, textValue) : value;
     }
 

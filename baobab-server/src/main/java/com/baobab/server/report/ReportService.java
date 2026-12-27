@@ -70,8 +70,12 @@ public class ReportService implements BaobabReporting {
     private com.baobab.core.job.JobQueues queues;
     private com.baobab.core.metadata.BResourceRegistry registry;
     /** Report pages loading at once on this server; more wait briefly, then are told to try again. */
-    private final java.util.concurrent.Semaphore running = new java.util.concurrent.Semaphore(
-            Integer.getInteger("baobab.reports.concurrent-pages", 6), true);
+    private volatile java.util.concurrent.Semaphore running = new java.util.concurrent.Semaphore(6, true);
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void concurrentPages(@org.springframework.beans.factory.annotation.Value("${baobab.reports.concurrent-pages:6}") int pages) {
+        running = new java.util.concurrent.Semaphore(Math.max(1, pages), true);
+    }
     /** Report pages one person may have loading at once. */
     private final Map<String, java.util.concurrent.atomic.AtomicInteger> perPerson = new java.util.concurrent.ConcurrentHashMap<>();
     static final int PAGES_PER_PERSON = 2;
@@ -185,7 +189,7 @@ public class ReportService implements BaobabReporting {
             }
             default -> queryPage(definition, checked, from, limit, counted);
         });
-        if (from == 0) viewed(definition, checked, page, (System.nanoTime() - started) / 1_000_000L);
+        viewed(definition, checked, from, page, (System.nanoTime() - started) / 1_000_000L);
         return page;
     }
 
@@ -214,8 +218,11 @@ public class ReportService implements BaobabReporting {
         return copied;
     }
 
-    /** Runs a page if this server and this person have room; reports can be heavy, so a few run at once. */
-    private <T> T admitted(java.util.function.Supplier<T> work) {
+    /**
+     * Runs a heavy read (a report page, a query, a preview) if this server and this person have room, so a few run at
+     * once and they can't take every database connection ordinary pages need.
+     */
+    public <T> T admitted(java.util.function.Supplier<T> work) {
         String person = TenantContext.current().map(execution -> execution.tenantId() + "/" + execution.userId()).orElse("system");
         java.util.concurrent.atomic.AtomicInteger mine = perPerson.computeIfAbsent(person, key -> new java.util.concurrent.atomic.AtomicInteger());
         if (mine.incrementAndGet() > PAGES_PER_PERSON) {
@@ -237,10 +244,11 @@ public class ReportService implements BaobabReporting {
     }
 
     /** A report opened is recorded with its filters, rows and time, as exports are, for anyone auditing who saw what. */
-    private void viewed(ReportDefinition definition, Map<String, Object> filters, ReportPage page, long millis) {
+    private void viewed(ReportDefinition definition, Map<String, Object> filters, int offset, ReportPage page, long millis) {
         try {
             com.baobab.core.Baobab.activity().event("report.viewed").about(document(definition.name()))
-                    .detail("filters", filters).detail("rows", page.total() != null ? page.total() : page.rows().size())
+                    .detail("filters", filters).detail("offset", offset).detail("shown", page.rows().size())
+                    .detail("rows", page.total() != null ? page.total() : page.rows().size())
                     .detail("milliseconds", millis).record();
         } catch (RuntimeException unrecorded) {
             org.slf4j.LoggerFactory.getLogger(ReportService.class).debug("Report view not recorded: {}", unrecorded.getMessage());
@@ -488,6 +496,9 @@ public class ReportService implements BaobabReporting {
 
     /** Has the database check a Query report as it is saved, with its columns as they will run. */
     void checkQuery(ReportDefinition definition) {
+        if (definition.query() == null || definition.query().columns() == null || definition.query().columns().isEmpty()) {
+            throw new BaobabValidationException("Columns: choose at least one column, such as {\"columns\": [{\"expression\": \"name\"}]}.");
+        }
         query(definition, Map.of()).check();
     }
 
@@ -501,7 +512,7 @@ public class ReportService implements BaobabReporting {
         if (definition.sql().isEmpty()) throw new BaobabValidationException("Write the report's SQL.");
         Map<String, String> types = new LinkedHashMap<>();
         definition.filters().forEach(filter -> types.put(filter.fieldname(), filter.fieldtype()));
-        return ReportSql.bind(definition.sql(), values, types);
+        return ReportSql.bind(definition.sql(), values, types, sqlDatabase::table);
     }
 
     private static List<String> columns(ResultSetMetaData metadata) throws java.sql.SQLException {

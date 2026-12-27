@@ -37,8 +37,11 @@ public class BaobabQueryController {
     private final BaobabQueries queries;
     private final BaobabListFilters listFilters;
     private final ObjectMapper objectMapper;
+    private final com.baobab.server.report.ReportService reports;
 
-    public BaobabQueryController(BaobabQueries queries, BaobabListFilters listFilters, ObjectMapper objectMapper) {
+    public BaobabQueryController(BaobabQueries queries, BaobabListFilters listFilters, ObjectMapper objectMapper,
+            com.baobab.server.report.ReportService reports) {
+        this.reports = reports;
         this.queries = queries;
         this.listFilters = listFilters;
         this.objectMapper = objectMapper;
@@ -58,11 +61,14 @@ public class BaobabQueryController {
         String filters = request.filters() == null || request.filters().isNull() ? null : objectMapper.writeValueAsString(request.filters());
         BaobabQuery.Spec spec = new BaobabQuery.Spec(documentType, request.columns(), listFilters.parse(documentType, filters),
                 request.groupBy(), request.orderBy(), limit, request.offset() == null ? 0 : request.offset());
-        BaobabQuery query = queries.query(spec);
-        Map<String, Object> answer = new LinkedHashMap<>();
-        answer.put("rows", query.rows());
-        if (Boolean.TRUE.equals(request.total())) answer.put("total", query.total());
-        if (Boolean.TRUE.equals(request.totals())) answer.put("totals", query.totals());
-        return answer;
+        // Queries share the reports' limit: a few at once per server and per person.
+        return reports.admitted(() -> {
+            BaobabQuery query = queries.query(spec);
+            Map<String, Object> answer = new LinkedHashMap<>();
+            answer.put("rows", query.rows());
+            if (Boolean.TRUE.equals(request.total())) answer.put("total", query.total());
+            if (Boolean.TRUE.equals(request.totals())) answer.put("totals", query.totals());
+            return answer;
+        });
     }
 }

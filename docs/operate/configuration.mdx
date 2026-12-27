@@ -30,6 +30,10 @@ The settings an operator usually changes have short environment variables, with 
 | `BAOBAB_MAX_UPLOAD_REQUEST_SIZE` | `22MB` | `spring.servlet.multipart.max-request-size` |
 | `BAOBAB_HEAVY_REQUESTS_PER_MINUTE` | `30` | `baobab.security.heavy-requests-per-minute` |
 | `BAOBAB_EXCEPTION_RETENTION_DAYS` | `14` | `baobab.exceptions.retention-days` |
+| `BAOBAB_REPORTS_CONCURRENT_PAGES` | `6` | `baobab.reports.concurrent-pages` (report pages, queries and previews at once on a server) |
+| `BAOBAB_REPORTS_KEEP_FILES_DAYS` | `30` | `baobab.reports.keep-files-days` |
+| `BAOBAB_REPORTS_SQL_CONNECTIONS_PER_WORKSPACE` | `3` | `baobab.reports.sql.connections-per-workspace` |
+| `BAOBAB_REPORTS_SQL_MAX_CONNECTIONS` | `20` | `baobab.reports.sql.max-connections` |
 | `BAOBAB_SITE_URL` | `http://127.0.0.1:4200` (local profile only) | `baobab.notifications.site-url` |
 
 Every other setting is still an environment variable by Spring's rule below.

@@ -98,7 +98,7 @@ Disabled users are skipped. A recipient without an address for a channel, such a
 
 ### Placeholders
 
-`{{ path }}` placeholders read `doc.*`, `data.*`, `recipient.*` (`email`, `full_name`, `phone`, `user`), `event` and `link`, the Desk path the notification opens. A missing value renders as nothing. Values are HTML-escaped in bodies. There are no conditions or loops; use a FreeMarker template for those.
+`{{ path }}` placeholders read `doc.*`, `data.*`, `recipient.*` (`email`, `full_name`, `phone`, `user`), `event` and `link`, the Desk path the notification opens. A missing value renders as nothing. A Notification Rule's subject and message are checked when it is saved: only `doc.` with a field of the rule's document (or `name`, `owner` and the dates), `recipient.*`, `link` and `event` are accepted, so a misspelt field is refused instead of sending blank. Values are HTML-escaped in bodies. There are no conditions or loops; use a FreeMarker template for those.
 
 When a notification is sent through REST, `{{ doc.* }}` contains only the fields the sender may read. Secret fields are never available.
 

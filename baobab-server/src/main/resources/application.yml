@@ -108,6 +108,13 @@ baobab:
     fonts: ${BAOBAB_PDF_FONTS:}
   exceptions:
     retention-days: ${BAOBAB_EXCEPTION_RETENTION_DAYS:14}
+  reports:
+    concurrent-pages: ${BAOBAB_REPORTS_CONCURRENT_PAGES:6}
+    keep-files-days: ${BAOBAB_REPORTS_KEEP_FILES_DAYS:30}
+    sql:
+      # Connections for one workspace's SQL reports, and for all SQL reports on this server.
+      connections-per-workspace: ${BAOBAB_REPORTS_SQL_CONNECTIONS_PER_WORKSPACE:3}
+      max-connections: ${BAOBAB_REPORTS_SQL_MAX_CONNECTIONS:20}
   datasource:
     url: ${BAOBAB_DB_URL:jdbc:h2:file:./baobabDb;MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE}
     driverClassName: ${BAOBAB_DB_DRIVER:org.h2.Driver}

@@ -225,7 +225,10 @@ final class QueryFormula {
     }
 
     private String date(Node node) {
-        return node.kind == Kind.DATE ? node.sql : "CAST(" + node.sql + " AS DATE)";
+        if (node.kind == Kind.DATE) return node.sql;
+        // A date written in quotes is cast; a text or number field would only fail when a row can't be read as a date.
+        if (node.kind == Kind.TEXT && "CAST(? AS VARCHAR(4000))".equals(node.sql)) return "CAST(" + node.sql + " AS DATE)";
+        throw fail("year(), month(), day() and date sums need a date field or a date in quotes such as '2026-12-31'");
     }
 
     private String bool(Node node) {

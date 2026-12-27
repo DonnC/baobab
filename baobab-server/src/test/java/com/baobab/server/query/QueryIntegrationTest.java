@@ -25,6 +25,7 @@ import static org.mockito.Mockito.doNothing;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -136,6 +137,10 @@ class QueryIntegrationTest {
                 .andExpect(status().isBadRequest());
         query("{\"columns\": [{\"expression\": \"title\"}], \"limit\": 5000}")
                 .andExpect(status().isBadRequest());
+        // A date function on text would only fail on a row that isn't a date: refused while writing it.
+        query("{\"columns\": [{\"as\": \"y\", \"expression\": \"year(title)\"}]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("need a date field")));
+        query("{\"columns\": [{\"as\": \"y\", \"expression\": \"year('2026-12-31')\"}]}").andExpect(status().isOk());
     }
 
     @Test
@@ -202,6 +207,15 @@ class QueryIntegrationTest {
         as(post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content(
                 "{\"title\": \"Wide\", \"source\": \"SQL\", \"sql\": \"SELECT title FROM tabQueryInvoice\"}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("tenant_id")));
+        // A table may be written with or without quotes: it is written as each database needs it.
+        String quoted = report("""
+                {"title": "Quoted", "source": "SQL", "enabled": 1, "sql": %s}
+                """.formatted(quote("SELECT tenant_id, title FROM \"tabQueryInvoice\" ORDER BY title")));
+        as(post("/api/reports/" + quoted + "/rows").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rows[0].title").value("INV-1"));
+        as(post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"title\": \"Empty\", \"source\": \"Query\", \"document_type\": \"QueryInvoice\", \"query\": \"{}\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("choose at least one column")));
         as(post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content(
                 "{\"title\": \"Typo\", \"source\": \"Query\", \"document_type\": \"QueryInvoice\", \"query\": \"{\\\"columns\\\": [{\\\"expression\\\": \\\"totl\\\"}]}\"}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("no field \"totl\"")));
@@ -222,6 +236,39 @@ class QueryIntegrationTest {
         as(post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content(
                 "{\"title\": \"Twice\", \"source\": \"SQL\", \"sql\": \"SELECT tenant_id, title, status AS title FROM tabQueryInvoice\"}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("TITLE")));
+    }
+
+    @Test
+    void peopleWhoOnlyRunReportsSeeTheReportsTheyMayRun() throws Exception {
+        String runnable = report("""
+                {"title": "Invoices", "source": "Query", "enabled": 1, "document_type": "QueryInvoice", "query": %s}
+                """.formatted(quote("{\"columns\": [{\"expression\": \"title\"}]}")));
+        report("""
+                {"title": "Customers", "source": "Query", "enabled": 1, "document_type": "QueryCustomer", "query": %s}
+                """.formatted(quote("{\"columns\": [{\"expression\": \"customer_name\"}]}")));
+        report("""
+                {"title": "Raw", "source": "SQL", "enabled": 1, "sql": %s}
+                """.formatted(quote("SELECT tenant_id, title FROM tabQueryInvoice")));
+        String suffix = java.util.UUID.randomUUID().toString().substring(0, 8);
+        String role = new tools.jackson.databind.ObjectMapper().readTree(as(post("/api/document/Role").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"role_name\": \"Report reader " + suffix + "\"}")).andReturn().getResponse().getContentAsString()).path("id").asString();
+        for (String type : new String[] {"Report", "QueryInvoice"}) {
+            as(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"role\": \"" + role + "\", \"document_type\": \"" + type + "\", \"has_read\": true}")).andExpect(status().isCreated());
+        }
+        String reader = "reader-" + suffix + "@example.org";
+        // A password is set on its own endpoint; sent with the record it would be dropped, so it is refused.
+        as(post("/api/document/User").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\": \"" + reader + "\", \"first_name\": \"Reader\", \"primary_role\": \"" + role + "\", \"password\": \"x\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("/password")));
+        as(post("/api/document/User").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\": \"" + reader + "\", \"first_name\": \"Reader\", \"primary_role\": \"" + role + "\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(get("/api/document/Report").header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", reader))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(runnable)))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("Customers"))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("\"Raw\""))));
     }
 
     @Test
