@@ -193,7 +193,7 @@ time, as the user may see it) and finds or counts everything under a record with
 
 To open a list of everything under a record, filter a Link field to a tree type with `descendant of or self`, such as
 `[["unit", "descendant of or self", "<unit id>"]]`; Desk shows that filter as "Unit is Head Office or below". On
-PostgreSQL a subtree of up to 2,000 records is sent as their ids, and when few rows match the list sorts them rather than
+PostgreSQL a subtree of up to 20,000 records is sent as one list of ids, and when few rows match the list (with any sort) sorts them rather than
 reading the table in date order.
 
 For open-ended values, such as an end date that is empty or still ahead, use `empty or >` (or `empty or >=`):

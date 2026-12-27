@@ -141,7 +141,7 @@ The Organization app's Assignment uses this one. A unit can collect years of pas
 - Each index takes 2 to 4 fields with their own column (physical storage). A tenant-scoped type indexes the workspace first.
 - A type can declare up to 5 such indexes: each one adds work to every save.
 - Indexes are named `cidx_<document>_<columns>`, built at runtime schema sync, and on PostgreSQL built and dropped without blocking reads or writes. Removing a declaration removes its index.
-- Don't also set `indexed` on the index's first field: the multi-field index serves filters on that field alone.
+- A field's own `indexed` setting still matters for sorting by that field across all records, and for newest-first lists filtered on it. Assignment keeps its date indexes for those.
 - In the form builder's JSON the same list sits under `metadata.indexes`.
 
 `required: true` (the builder's **Mandatory / Required** switch) refuses a save without a value, from forms, REST, imports and code alike, after hooks have run, so a hook may fill it. Columns of child tables count too. A record whose field was already empty can still be saved. The server leaves the check to the form when the field, its section or its step is hidden or has a condition, or when the form script hides the field or makes it optional; check those in a [hook](/build/lifecycle).

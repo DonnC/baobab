@@ -267,4 +267,42 @@ class BaobabListQueryPlannerTest {
                 planner.planListQuery(definition, List.of(), ListOrder.ascending("items"), 10, 0, "tenant-a"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void underATreeRecordFewSortedRowsAreSortedAloneAndUnitsBindAsOneArray() {
+        InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
+        BResourceDefinition unit = new BResourceDefinition("Unit", "Unit", "org", "tabUnit", true, "UUID",
+                List.of(new BFieldDefinition("u-parent", "parent", "Parent", BFieldType.LINK, FieldStorage.PHYSICAL, false, null, true, true, "Unit")))
+                .withTree(new com.baobab.core.metadata.BTreeSettings("parent", null, null, null, null, null, null));
+        registry.register(unit);
+        BResourceDefinition stint = new BResourceDefinition("Stint", "Stint", "org", "tabStint", true, "UUID",
+                List.of(new BFieldDefinition("s-unit", "unit", "Unit", BFieldType.LINK, FieldStorage.PHYSICAL, false, null, true, true, "Unit"),
+                        new BFieldDefinition("s-from", "from_date", "From", BFieldType.DATE, FieldStorage.PHYSICAL, false, null, true, true)));
+        java.util.UUID top = java.util.UUID.randomUUID();
+        java.util.UUID below = java.util.UUID.randomUUID();
+        record Spot(java.util.UUID id, String below) implements BaobabListQueryPlanner.TreeLocator.Place {}
+        java.util.concurrent.atomic.AtomicBoolean few = new java.util.concurrent.atomic.AtomicBoolean(true);
+        BaobabListQueryPlanner planner = new BaobabListQueryPlanner(registry, BaobabSqlDialect.POSTGRESQL);
+        planner.treeLocator(new BaobabListQueryPlanner.TreeLocator<Spot>() {
+            public java.util.Optional<Spot> locate(BResourceDefinition definition, String tenantId, String nameOrId) {
+                return java.util.Optional.of(new Spot(top, "/" + top + "/"));
+            }
+            public java.util.Optional<List<java.util.UUID>> idsUnder(BResourceDefinition definition, String tenantId, Place place, int max) {
+                return java.util.Optional.of(List.of(below));
+            }
+            public boolean fewRows(String select, List<Object> parameters, int max) {
+                return few.get();
+            }
+        });
+        List<FilterCriterion> filters = List.of(new FilterCriterion("unit", SqlFilterOperator.DESCENDANT_OF_OR_SELF, top.toString()));
+
+        ListQueryPlan sorted = planner.planListQuery(stint, filters, ListOrder.ascending("from_date"), 20, 0, "t");
+        assertThat(sorted.sql()).startsWith("SELECT * FROM (SELECT * FROM").contains("unit = ANY (CAST(? AS uuid[]))")
+                .contains(" OFFSET 0) few ORDER BY from_date ASC");
+        assertThat(sorted.parameters()).contains("{" + below + "," + top + "}");
+
+        few.set(false);
+        assertThat(planner.planListQuery(stint, filters, ListOrder.ascending("from_date"), 20, 0, "t").sql())
+                .doesNotContain("OFFSET 0) few");
+    }
 }

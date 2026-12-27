@@ -56,7 +56,7 @@ class OrganizationTest {
         java.util.List<String> names = jdbc.queryForList(
                 "SELECT LOWER(index_name) FROM information_schema.indexes WHERE LOWER(table_name) = 'tabassignment'", String.class);
         org.assertj.core.api.Assertions.assertThat(names).contains("cidx_assignment_unit_to_date_from_date")
-                .doesNotContain("fidx_assignment_from_date", "fidx_assignment_to_date");
+                .contains("fidx_assignment_from_date", "fidx_assignment_to_date");
     }
 
     @Test

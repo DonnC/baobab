@@ -143,7 +143,8 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
         if (kept != null && now - kept.at() < 2_000) return kept.ids();
         if (recentIds.size() > 1_000) recentIds.clear();
         Optional<List<UUID>> ids = readIdsUnder(definition, tenantId, place, max);
-        recentIds.put(key, new KeptIds(now, ids));
+        // Large subtrees are read again rather than kept, so a thousand kept answers stay small in memory.
+        if (ids.map(found -> found.size() <= 2_000).orElse(true)) recentIds.put(key, new KeptIds(now, ids));
         return ids;
     }
 

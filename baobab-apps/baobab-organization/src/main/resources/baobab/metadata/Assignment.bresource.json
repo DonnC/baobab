@@ -94,7 +94,7 @@
     "storage" : "physical",
     "required" : true,
     "default_value" : "Today",
-    "indexed" : false,
+    "indexed" : true,
     "in_list_view" : true,
     "unique" : false,
     "no_copy" : false
@@ -105,7 +105,7 @@
     "fieldtype" : "date",
     "storage" : "physical",
     "required" : false,
-    "indexed" : false,
+    "indexed" : true,
     "in_list_view" : true,
     "unique" : false,
     "no_copy" : false

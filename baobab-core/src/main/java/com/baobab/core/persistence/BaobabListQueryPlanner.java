@@ -63,8 +63,8 @@ public class BaobabListQueryPlanner {
         }
     }
 
-    /** Units (or other tree records) bound as ids rather than a sub-select, up to this many. */
-    public static final int MAX_BOUND_TREE_IDS = 2_000;
+    /** Units (or other tree records) bound as one array of ids rather than a sub-select, up to this many. */
+    public static final int MAX_BOUND_TREE_IDS = 20_000;
     /** At or below this many matching rows, sorting them beats walking the newest-first index. */
     private static final int FEW_ROWS = 1_000;
     /** Set while one list is planned when it has a tree filter on a Link; read and cleared by the planner. */
@@ -151,7 +151,7 @@ public class BaobabListQueryPlanner {
         }
         // Under a unit (or any tree record), count up to 1,001 rows with every condition of this list, the person's own
         // limits and dates included: with few, sorting them beats walking the newest-first index through the table.
-        boolean few = treeLink && order == null && !oldestFirst && sqlDialect == BaobabSqlDialect.POSTGRESQL && treeLocator != null
+        boolean few = treeLink && !oldestFirst && sqlDialect == BaobabSqlDialect.POSTGRESQL && treeLocator != null
                 && treeLocator.fewRows("SELECT 1" + sql.substring("SELECT *".length()),
                         parameters.stream().map(sqlDialect::jdbcValue).toList(), FEW_ROWS);
         if (few && order != null) {
@@ -376,9 +376,9 @@ public class BaobabListQueryPlanner {
                     sql.append(" AND 1 = 0");
                     return;
                 }
-                sql.append(" AND ").append(link.fieldname()).append(" IN (")
-                        .append(String.join(", ", java.util.Collections.nCopies(ids.size(), "?"))).append(")");
-                parameters.addAll(ids);
+                // One parameter however many units: a stable statement, and the planner still sees the ids.
+                sql.append(" AND ").append(link.fieldname()).append(" = ANY (CAST(? AS uuid[]))");
+                parameters.add(ids.stream().map(java.util.UUID::toString).collect(java.util.stream.Collectors.joining(",", "{", "}")));
                 TREE_LINK.set(true);
                 return;
             }

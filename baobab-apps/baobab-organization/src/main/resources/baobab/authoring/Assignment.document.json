@@ -169,7 +169,7 @@
         "label" : "From",
         "mandatory" : true,
         "default" : "Today",
-        "indexed" : false,
+        "indexed" : true,
         "in_list_view" : true
       } ]
     }, {
@@ -179,7 +179,7 @@
         "fieldname" : "to_date",
         "fieldtype" : "Date",
         "label" : "To",
-        "indexed" : false,
+        "indexed" : true,
         "in_list_view" : true,
         "description" : "Leave empty while it lasts. The assignment ends the day before this date."
       }, {
