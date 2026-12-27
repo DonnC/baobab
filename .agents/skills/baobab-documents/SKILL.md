@@ -255,8 +255,9 @@ the saved record prints, as the person may read it. A form in steps prints every
 total row for amount-like number columns or ones with `print_total`. Branding's `print_header` (up to 6 lines) and
 `print_footer` print on every printout unless a layout sets its own.
 - A Print Layout's `design` (JSON) holds blocks in `header`, `body` and `footer` zones: `field`, `fields`, `table`,
-  `text` and `heading` (with `{field}` placeholders), `image`, `divider`, `spacer`, `page_break`; each with `width`
-  (full, three_quarters, two_thirds, half, third, quarter), `align`, `label`, `hide_empty` and a server-checked
+  `text` and `heading` (with `{field}` placeholders), `image`, `approvals` (workflow decisions), `signoff` (signature
+  lines), `divider`, `spacer`, `page_break`; each with `width` (full, three_quarters, two_thirds, half, third,
+  quarter), `align`, `label`, `hide_empty`, `boxed` and a server-checked
   `print_if` {field, op, value}. A zone with blocks replaces its template. Passwords and unknown fields are refused
   on save. `Baobab.print().designFromForm(type)` / `GET /api/print/{type}/design-from-form` gives a starter design. In Desk,
   the Print Layout form's **Open builder** (`/desk/build/print-builder/<layout>`) edits the design in vant-flow's page

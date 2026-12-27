@@ -28,6 +28,11 @@ table.design-fields td { vertical-align: top; padding: 0 8px 0 0; }
 .design-text p { margin: 0 0 6px; }
 hr.design-divider { border: none; border-top: 1px solid #d1d5db; margin: 6px 0; }
 .page-break { page-break-after: always; }
+.box { border: 1px solid #d1d5db; border-radius: 4px; padding: 6px 8px; }
+table.signoff { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: 8px; }
+table.signoff td { vertical-align: top; padding: 0 16px 0 0; font-size: 9pt; color: #374151; }
+.sign-line { border-bottom: 1px solid #6b7280; height: 28px; margin-bottom: 3px; }
+.sign-date { margin-top: 10px; border-top: 1px solid #d1d5db; padding-top: 2px; width: 60%; }
 h1.step { font-size: 12.5pt; margin: 18px 0 4px; color: ${branding.color}; page-break-after: avoid; }
 h1.step:first-child { margin-top: 0; }
 .print-header .lines { font-size: 8pt; color: #6b7280; margin-top: 3px; line-height: 1.3; }

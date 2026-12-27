@@ -23,7 +23,7 @@ export interface PrintableField {
 const NEVER = new Set(['Password', 'Button', 'Html']);
 const TABLES = new Set(['Table', 'JSONTable', 'ChildTable']);
 const IMAGES = new Set(['Attach', 'Signature']);
-const WIDTHS: VfBlockWidth[] = ['quarter', 'third', 'half', 'full'];
+const WIDTHS: VfBlockWidth[] = ['quarter', 'third', 'half', 'two_thirds', 'three_quarters', 'full'];
 /** Kept on the server's block; everything else of the page block lives in its settings. */
 const OPERATORS = '= | is\n!= | is not\n> | more than\n>= | at least\n< | less than\n<= | at most\nis set | has a value\nis not set | is empty';
 
@@ -58,6 +58,7 @@ export function printBlockTypes(fields: PrintableField[]): VfPageBlockType[] {
   const align = setting('align', 'Select', 'Align', { options: 'left | Left\ncenter | Centre\nright | Right', placeholder: 'Left' });
   const showLabel = setting('show_label', 'Check', 'Print the label', { default: 1 });
   const hideEmpty = setting('hide_empty', 'Check', 'Leave out when empty');
+  const boxed = setting('boxed', 'Check', 'In a box');
   const condition = [
     setting('if_field', 'Select', 'Print only if', { options: options(values), placeholder: 'Always' }),
     setting('if_op', 'Select', 'Is', { options: OPERATORS, default: '=', depends_on: 'doc.if_field' }),
@@ -66,10 +67,10 @@ export function printBlockTypes(fields: PrintableField[]): VfPageBlockType[] {
   const card = { component: PrintBlockCard, untitled: true };
   return [
     { ...card, type: 'field', label: 'Field', width: 'half', settings: [
-      setting('field', 'Select', 'Field', { options: options(values), mandatory: true }), showLabel, hideEmpty, align, ...condition] },
+      setting('field', 'Select', 'Field', { options: options(values), mandatory: true }), showLabel, hideEmpty, boxed, align, ...condition] },
     { ...card, type: 'fields', label: 'Fields', width: 'full', settings: [
       setting('fields', 'MultiSelect', 'Fields', { options: options(values), mandatory: true }),
-      setting('columns', 'Select', 'Columns', { options: '1\n2\n3', default: '2' }), showLabel, hideEmpty, ...condition] },
+      setting('columns', 'Select', 'Columns', { options: '1\n2\n3', default: '2' }), showLabel, hideEmpty, boxed, ...condition] },
     ...(tables.length ? [{ ...card, type: 'table', label: 'Table', width: 'full' as VfBlockWidth, settings: [
       setting('field', 'Select', 'Table', { options: options(tables), mandatory: true }),
       setting('columns', 'MultiSelect', 'Columns', { options: columns.join('\n'), description: 'Leave empty to print the table\'s own columns.' }),
@@ -80,10 +81,16 @@ export function printBlockTypes(fields: PrintableField[]): VfPageBlockType[] {
       setting('level', 'Select', 'Size', { options: '1 | Large\n2 | Medium\n3 | Small', default: '2' }), align, ...condition] },
     { ...card, type: 'text', label: 'Text', width: 'full', settings: [
       setting('text', 'Text', 'Text', { mandatory: true, description: 'Put a field in braces, such as {customer}. Also {document.title}, {document.name}, {printed.at} and {printed.by}.' }),
-      align, ...condition] },
+      boxed, align, ...condition] },
     { ...card, type: 'image', label: 'Image', width: 'quarter', settings: [
       setting('field', 'Select', 'Image', { options: options(images), placeholder: 'The logo' }),
       setting('height', 'Int', 'Height (mm)', { default: 20 }), align, ...condition] },
+    { ...card, type: 'approvals', label: 'Approvals', width: 'full', settings: [
+      setting('history', 'Check', 'Earlier rounds too', { description: 'Off: only the decisions since it was last sent back.' }),
+      setting('show_label', 'Check', 'Print the heading', { default: 1 }), hideEmpty, boxed, ...condition] },
+    { ...card, type: 'signoff', label: 'Sign-off lines', width: 'full', settings: [
+      setting('lines', 'Text', 'Lines', { placeholder: 'Prepared by\nApproved by', description: 'One per line, up to 6, printed side by side.' }),
+      setting('date', 'Check', 'A date under each', { default: 1 }), ...condition] },
     { ...card, type: 'divider', label: 'Line', width: 'full', settings: [...condition] },
     { ...card, type: 'spacer', label: 'Space', width: 'full', settings: [setting('height', 'Int', 'Height (mm)', { default: 6 })] },
     { ...card, type: 'page_break', label: 'New page', width: 'full', settings: [] },
@@ -109,7 +116,7 @@ export function toPage(zone: PrintZone, blocks: PrintBlock[] = []): VfPageDefini
 /** The page back as the server's blocks: empty settings left out, numbers as numbers. */
 export function fromPage(page: VfPageDefinition): PrintBlock[] {
   return page.blocks.map(block => {
-    const { show_label, hide_empty, if_field, if_op, if_value, totals, ...rest } = (block.settings ?? {}) as Record<string, any>;
+    const { show_label, hide_empty, boxed, history, date, if_field, if_op, if_value, totals, ...rest } = (block.settings ?? {}) as Record<string, any>;
     const printed: PrintBlock = { type: block.type };
     if (block.width) printed['width'] = block.width;
     for (const [key, value] of Object.entries(rest)) {
@@ -118,6 +125,9 @@ export function fromPage(page: VfPageDefinition): PrintBlock[] {
     }
     if (show_label === 0 || show_label === false) printed['label'] = false;
     if (hide_empty) printed['hide_empty'] = true;
+    if (boxed) printed['boxed'] = true;
+    if (history) printed['history'] = true;
+    if (block.type === 'signoff' && (date === 0 || date === false)) printed['date'] = false;
     if (block.type === 'table' && (totals === 0 || totals === false)) printed['totals'] = false;
     if (if_field) printed['print_if'] = { field: if_field, op: if_op || '=', value: if_value ?? '' };
     return printed;
@@ -141,7 +151,7 @@ export class PrintBlockCard {
   protected readonly align = computed(() => this.settings()['align'] || 'left');
   protected readonly kind = computed(() => ({
     field: 'Field', fields: 'Fields', table: 'Table', heading: 'Heading', text: 'Text', image: 'Image',
-    divider: 'Line', spacer: 'Space', page_break: 'New page'
+    divider: 'Line', spacer: 'Space', page_break: 'New page', approvals: 'Approvals', signoff: 'Sign-off lines'
   } as Record<string, string>)[this.host.block().type] ?? this.host.block().type);
   protected readonly summary = computed(() => {
     const s = this.settings();
@@ -152,6 +162,8 @@ export class PrintBlockCard {
       case 'spacer': return `${s['height'] ?? 6} mm`;
       case 'divider': return '―――';
       case 'page_break': return 'Starts a new page';
+      case 'approvals': return s['history'] ? 'Every decision, all rounds' : 'Who decided, and when';
+      case 'signoff': return String(s['lines'] || 'Signed').split('\n').filter(Boolean).join(' · ');
       default: return s['field'] || 'Choose a field';
     }
   });

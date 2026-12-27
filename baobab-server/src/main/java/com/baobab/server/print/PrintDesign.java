@@ -41,7 +41,8 @@ import java.util.regex.Pattern;
 class PrintDesign {
 
     static final List<String> ZONES = List.of("header", "body", "footer");
-    static final Set<String> TYPES = Set.of("field", "fields", "table", "text", "image", "heading", "divider", "spacer", "page_break");
+    static final Set<String> TYPES = Set.of("field", "fields", "table", "text", "image", "heading", "divider", "spacer", "page_break",
+            "approvals", "signoff");
     static final Set<String> OPERATORS = Set.of("=", "!=", ">", ">=", "<", "<=", "is set", "is not set");
     private static final Map<String, Double> WIDTHS = Map.of("full", 1.0, "three_quarters", 0.75, "two_thirds", 2.0 / 3,
             "half", 0.5, "third", 1.0 / 3, "quarter", 0.25);
@@ -105,6 +106,9 @@ class PrintDesign {
             case "image" -> {
                 if (!text(block, "field").isEmpty()) field(block, "field", known, label, where, false);
             }
+            case "signoff" -> {
+                if (text(block, "lines").lines().count() > 6) throw invalid(where + ": sign-off has at most 6 lines.");
+            }
             default -> { }
         }
         Object condition = block.get("print_if");
@@ -165,6 +169,7 @@ class PrintDesign {
         view.put("align", Set.of("center", "right").contains(text(block, "align")) ? text(block, "align") : "left");
         view.put("label", !Boolean.FALSE.equals(block.get("label")));
         boolean hideEmpty = Boolean.TRUE.equals(block.get("hide_empty"));
+        view.put("boxed", Boolean.TRUE.equals(block.get("boxed")));
         switch (type) {
             case "field" -> {
                 Map<String, Object> field = (Map<String, Object>) fields.get(text(block, "field"));
@@ -214,6 +219,21 @@ class PrintDesign {
                 if (source.isBlank()) return null;
                 view.put("image", source);
                 view.put("height", Math.max(5, Math.min(120, block.get("height") instanceof Number n ? n.intValue() : 20)));
+            }
+            case "approvals" -> {
+                List<Map<String, Object>> decisions = (List<Map<String, Object>>) model.getOrDefault("approvals", List.of());
+                if (!Boolean.TRUE.equals(block.get("history"))) {
+                    int latest = decisions.stream().mapToInt(row -> (Integer) row.get("revision")).max().orElse(0);
+                    decisions = decisions.stream().filter(row -> (Integer) row.get("revision") == latest).toList();
+                }
+                if (decisions.isEmpty() && hideEmpty) return null;
+                view.put("decisions", decisions);
+                view.put("reasons", decisions.stream().anyMatch(row -> !String.valueOf(row.get("reason")).isBlank()));
+            }
+            case "signoff" -> {
+                List<String> lines = text(block, "lines").lines().map(String::trim).filter(line -> !line.isEmpty()).limit(6).toList();
+                view.put("lines", lines.isEmpty() ? List.of("Signed") : lines);
+                view.put("date", !Boolean.FALSE.equals(block.get("date")));
             }
             case "spacer" -> view.put("height", Math.max(1, Math.min(100, block.get("height") instanceof Number n ? n.intValue() : 6)));
             default -> { }

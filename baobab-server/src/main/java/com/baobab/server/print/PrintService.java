@@ -64,6 +64,7 @@ public class PrintService implements BaobabPrinting {
     private final PrintModel models;
     private final PrintLayouts layouts;
     private final PrintDesign designs;
+    private final ObjectProvider<com.baobab.core.workflow.BaobabWorkflows> workflows;
     private final BrandingService branding;
     private final ObjectProvider<BaobabPdfRenderer> renderer;
     private final Configuration page = pageConfiguration();
@@ -73,8 +74,9 @@ public class PrintService implements BaobabPrinting {
     public PrintService(AuthorizedDocumentWriter writer, DocumentService<BaobabDocument> documents,
             BaobabDocumentResponseFormatter formatter, BaobabRecordAccess recordAccess, BResourceRegistry registry,
             PrintModel models, PrintLayouts layouts, BrandingService branding, ObjectProvider<BaobabPdfRenderer> renderer,
-            PrintDesign designs) {
+            PrintDesign designs, ObjectProvider<com.baobab.core.workflow.BaobabWorkflows> workflows) {
         this.designs = designs;
+        this.workflows = workflows;
         this.writer = writer;
         this.documents = documents;
         this.formatter = formatter;
@@ -126,6 +128,10 @@ public class PrintService implements BaobabPrinting {
         Map<String, Object> model = models.build(documentType, payload);
         model.put("branding", brand());
         model.put("printed", Map.of("at", ZonedDateTime.now().format(PRINTED), "by", userName()));
+        // Who decided what, read only when the layout prints it: the journey checks the person may read the record.
+        if (String.join("", settings.design(), settings.header(), settings.body(), settings.footer()).contains("approvals")) {
+            model.put("approvals", approvals(documentType, name));
+        }
         Map<String, Object> pageModel = new LinkedHashMap<>(model);
         pageModel.put("page", Map.of("paper", settings.paper(), "orientation", settings.orientation(), "margin", settings.margin()));
         Object safe = SandboxedTemplates.model(model);
@@ -169,6 +175,28 @@ public class PrintService implements BaobabPrinting {
         } finally {
             if (got) rendering.release();
         }
+    }
+
+    /** The record's workflow decisions, oldest first, as printable rows; none when it has no workflow. */
+    private List<Map<String, Object>> approvals(String documentType, String name) {
+        com.baobab.core.workflow.BaobabWorkflows engine = workflows.getIfAvailable();
+        if (engine == null) return List.of();
+        List<Map<String, Object>> rows = new ArrayList<>();
+        List<com.baobab.core.workflow.BaobabWorkflows.Step> steps = new ArrayList<>(engine.journey(documentType, name, 0).steps());
+        steps.sort(java.util.Comparator.comparing(com.baobab.core.workflow.BaobabWorkflows.Step::entered));
+        for (com.baobab.core.workflow.BaobabWorkflows.Step step : steps) {
+            for (com.baobab.core.workflow.BaobabWorkflows.Decision decision : step.decisions()) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("step", step.state());
+                row.put("by", decision.name() == null || decision.name().isBlank() ? decision.by() : decision.name());
+                row.put("action", decision.action() == null || decision.action().isBlank() ? decision.decision() : decision.action());
+                row.put("reason", decision.reason() == null ? "" : decision.reason());
+                row.put("at", decision.at() == null ? "" : decision.at().atZone(java.time.ZoneId.systemDefault()).format(PRINTED));
+                row.put("revision", step.revision());
+                rows.add(row);
+            }
+        }
+        return rows;
     }
 
     private String zone(PrintLayouts.Saved settings, String zone, Map<String, Object> model, Object safe) {

@@ -170,7 +170,9 @@ class PrintIntegrationTest {
                   {"type": "field", "field": "secret_note"},
                   {"type": "text", "text": "Over the limit: {amount}", "print_if": {"field": "amount", "op": ">", "value": "1000"}},
                   {"type": "text", "text": "Under the limit", "print_if": {"field": "amount", "op": "<=", "value": "1000"}},
-                  {"type": "divider"}
+                  {"type": "divider"},
+                  {"type": "approvals", "boxed": true},
+                  {"type": "signoff", "lines": "Prepared by\\nApproved by", "width": "two_thirds"}
                 ]}
                 """;
         designLayout("Designed", design).andExpect(status().isCreated());
@@ -178,7 +180,8 @@ class PrintIntegrationTest {
         String html = as(get("/api/print/PrintNote/Fuel claim").param("layout", "Designed")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(html).contains("<h2>Claim for Fuel claim</h2>", "width:50%", "text-align:right", "Over the limit: 1,234.5",
-                "design-divider").doesNotContain("Under the limit", "internal only", "4321-top");
+                "design-divider", "class=\"box\"", "No decisions yet", "sign-line", "Prepared by", "Approved by", "width:66.66%")
+                .doesNotContain("Under the limit", "internal only", "4321-top");
     }
 
     @Test

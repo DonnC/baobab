@@ -5,6 +5,7 @@
 <table class="design-row"><tr>
 <#list row as block>
 <td style="width:${block.width}%; text-align:${block.align}">
+<#if block.boxed><div class="box"></#if>
 <#switch block.type>
   <#case "field"><div class="field"><#if block.label><div class="label">${block.field.label}</div></#if><@value block.field/></div><#break>
   <#case "fields">
@@ -15,7 +16,16 @@
   <#case "image"><img src="${block.image}" alt="" style="max-height:${block.height}mm; max-width:100%"/><#break>
   <#case "divider"><hr class="design-divider"/><#break>
   <#case "spacer"><div style="height:${block.height}mm"></div><#break>
+  <#case "approvals">
+    <#if block.label><div class="label">Approvals</div></#if>
+    <#if block.decisions?has_content>
+    <table class="rows"><thead><tr><th>Step</th><th>By</th><th>Decision</th><#if block.reasons><th>Reason</th></#if><th>When</th></tr></thead>
+    <tbody><#list block.decisions as d><tr><td>${d.step}</td><td>${d.by}</td><td>${d.action}</td><#if block.reasons><td>${d.reason}</td></#if><td>${d.at}</td></tr></#list></tbody></table>
+    <#else><div class="value empty">No decisions yet</div></#if><#break>
+  <#case "signoff">
+    <table class="signoff"><tr><#list block.lines as line><td><div class="sign-line"></div>${line}<#if block.date><div class="sign-date">Date</div></#if></td></#list></tr></table><#break>
 </#switch>
+<#if block.boxed></div></#if>
 </td>
 </#list>
 </tr></table>

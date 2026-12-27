@@ -106,21 +106,26 @@ The JSON below is what the builder saves, for apps and integrations that write d
 | `text` | Text, with simple formatting such as bold and lists (links are removed) | `text`, with `{field}`, `{document.title}`, `{document.name}`, `{printed.at}`, `{printed.by}` |
 | `heading` | A heading | `text` (same placeholders), `level` 1 to 3 |
 | `image` | The branding logo, or an Attach or Signature field | `field` (logo when left out), `height` in mm |
+| `approvals` | The record's workflow decisions: step, who, decision, reason and when | `history` (all rounds; off: since it was last sent back) |
+| `signoff` | Lines to sign on, side by side, each with its label | `lines` (one label per line, up to 6), `date` (default on) |
 | `divider`, `spacer`, `page_break` | A line, a gap (`height` in mm), a new page | |
 
 Every block can also have:
 
-- `width`: `full` (the default), `three_quarters`, `two_thirds`, `half`, `third` or `quarter`. Blocks sit side by
+- `width`: `full` (the default), `three_quarters`, `two_thirds`, `half`, `third` or `quarter`. A letterhead is often
+  an image at `third` beside the address at `two_thirds`. Blocks sit side by
   side until a row is full; a `page_break` always starts a new page.
 - `align`: `left`, `center` or `right`.
 - `label`: `false` to print a field's value without its label.
 - `hide_empty`: `true` to leave the block out when its field is empty.
+- `boxed`: `true` to draw a box round it, as for an address or a totals summary.
 - `print_if`: `{ "field", "op", "value" }` with `=`, `!=`, `>`, `>=`, `<`, `<=`, `is set` or `is not set`. Numbers
   compare as numbers. It is checked on the server, against the stored value.
 
 A design prints fields with the same values and formatting as the form printout. Passwords never print, and are
 refused when the layout is saved. So are unknown fields and unknown block types. A field the person printing may not
-see, or a field hidden on the form, is left out. A design has at most 300 blocks.
+see, or a field hidden on the form, is left out. A design has at most 300 blocks. The Approvals block reads the
+workflow journey as the person printing, so it shows only what they may see on the record's Approvals tab.
 
 **Start from the form:** `Baobab.print().designFromForm(type)`, or `GET /api/print/{type}/design-from-form`, returns
 a design with the form's sections as headings, its fields in its columns and its tables, ready to save and change.
