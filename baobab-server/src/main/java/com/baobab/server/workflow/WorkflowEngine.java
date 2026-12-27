@@ -403,6 +403,22 @@ public class WorkflowEngine implements BaobabWorkflows {
         return step.getHeldSince() != null ? List.of(RELEASE) : List.of(HOLD, REASSIGN);
     }
 
+    static final int REASSIGN_CHOICES = 20;
+
+    @Override
+    public List<Person> reassignChoices(String documentType, String name, String query) {
+        BaobabDocument record = steps.readable(documentType, name);
+        WorkflowInstance instance = joined(documentType, record).orElse(null);
+        if (instance == null) return List.of();
+        WorkflowSteps.Situation now = steps.situation(instance, catalog.version(instance.getWorkflow()), record);
+        if (!manage(instance, now).contains(REASSIGN)) return List.of();
+        Set<String> excluded = new java.util.HashSet<>(now.excluded());
+        if (instance.getMaker() != null) excluded.add(WorkflowPeople.normal(instance.getMaker()));
+        boolean manager = steps.me().isEmpty() || security.hasDocumentPermission(instance.getReferenceType(), WorkflowSetup.ACTION);
+        List<String> team = manager ? null : people.team(steps.me().get().email());
+        return people.choices(query, team, excluded, REASSIGN_CHOICES);
+    }
+
     /** Whether the current user is the superior of someone still to decide, at a state that lets superiors reassign. */
     private boolean supervises(WorkflowSteps.Situation now) {
         if (now.state().reassignBy() != WorkflowDefinition.ReassignBy.SUPERIORS || steps.me().isEmpty()) return false;
@@ -537,7 +553,7 @@ public class WorkflowEngine implements BaobabWorkflows {
             if (rules != null && rules.escalateTo() != null) {
                 List<String> added = steps.addAlternative(step, rules.escalateTo(), record, "Escalated after the due time", instance.getMaker());
                 for (String key : added) share(record, key, !state.editable().isEmpty());
-                steps.note(instance, record, "Escalate", "escalate", "Passed to " + names.describe(rules.escalateTo()));
+                steps.note(instance, record, "Escalate", "escalate", "Passed to " + names.describe(rules.escalateTo(), instance.getReferenceType()));
                 notices.send(SystemEvents.WORKFLOW_ESCALATED, instance.getReferenceType(), record, added, List.of(), state.name(),
                         Map.of("reason", "it was not decided by " + WorkflowNotices.when(step.getDueAt())));
             }

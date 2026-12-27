@@ -196,6 +196,14 @@ class WorkflowDeadlinesIntegrationTest {
                 .andExpect(jsonPath("$.detail", containsString("not in your team")));
         String helper = "helper-" + suffix + "@example.org";
         userId("helper-" + suffix, role("Helper " + suffix), bossId);
+        // The Reassign list offers only the boss's team, without needing to read Users; the approver gets nobody.
+        String choices = "/api/workflow/" + TYPE + "/" + name + "/reassign-to";
+        as(get(choices), boss).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].id", hasItem(helper)))
+                .andExpect(jsonPath("$.items[*].id", org.hamcrest.Matchers.not(hasItem("outsider-" + suffix + "@example.org"))));
+        as(get(choices).param("q", "nobody-matches-" + suffix), boss).andExpect(jsonPath("$.items").isEmpty());
+        as(get(choices), manager).andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+        as(get(choices).param("q", "outsider-" + suffix), ADMIN).andExpect(jsonPath("$.items[*].id", hasItem("outsider-" + suffix + "@example.org")));
         reassign(name, helper, "Away today", boss).andExpect(status().isOk());
         as(get("/api/workflow/pending"), helper).andExpect(jsonPath("$[*].name", hasItem(name)));
         journey(name).andExpect(jsonPath("$.steps[0].decisions[*].decision", hasItem("reassign")));
@@ -230,7 +238,7 @@ class WorkflowDeadlinesIntegrationTest {
                 .andExpect(jsonPath("$.detail", containsString("not an active user")));
         reassign(name, standIn, "The manager is away").andExpect(status().isOk());
         // The form says who the step now waits for, the reassigned person included.
-        stateOf(name, ADMIN).andExpect(jsonPath("$.needed[0].who", containsString(standIn)));
+        stateOf(name, ADMIN).andExpect(jsonPath("$.needed[0].who", containsString("stand-in-" + suffix + " also counts")));
         as(get("/api/workflow/pending"), standIn).andExpect(jsonPath("$[*].name", hasItem(name)));
         act(name, "Approve", null, standIn).andExpect(jsonPath("$.state").value("Approved"));
         journey(name).andExpect(jsonPath("$.steps[0].decisions[*].decision", contains("hold", "release", "reassign", "approve")));

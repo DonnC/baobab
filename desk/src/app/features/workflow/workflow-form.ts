@@ -74,7 +74,7 @@ const MANAGE: Record<string, WorkflowAction> = {
  * The person and reason for a Reassign. On a step with several groups of approvers, also which group the person takes
  * a place in: they count as one of that group, and the others still decide.
  */
-async function askReassign(frm: VfFormContext): Promise<{ to: string; reason: string; group: number | null } | undefined> {
+async function askReassign(frm: VfFormContext, type: string, name: string): Promise<{ to: string; reason: string; group: number | null } | undefined> {
   const status = frm.metadata?.workflow_status as WorkflowStatus | null | undefined;
   const groups = status?.needed ?? [];
   const toward = groups.length > 1
@@ -84,7 +84,9 @@ async function askReassign(frm: VfFormContext): Promise<{ to: string; reason: st
     : [];
   const values = await frm.prompt([
     { id: 'to', fieldname: 'to', label: 'Give it to', fieldtype: 'Link', options: 'User', mandatory: true,
-      link_config: { data_source: '/api/core/document/User/options', mapping: { id: 'id', title: 'title', description: 'description' },
+      // Only the people this user may give it to: their team for a superior, anyone active for a workflow manager.
+      link_config: { data_source: `/api/workflow/${encodeURIComponent(type)}/${encodeURIComponent(name)}/reassign-to`,
+        mapping: { id: 'id', title: 'title', description: 'description' },
         method: 'GET', search_param: 'q', limit_param: 'limit', results_path: 'items', cache: true, min_query_length: 0, page_size: 20 } } as unknown as DocumentField,
     ...toward,
     { id: 'reason', fieldname: 'reason', label: 'Reason', fieldtype: 'Text', mandatory: true } as DocumentField
@@ -119,7 +121,7 @@ export async function actOnWorkflow(frm: VfFormContext, workflows: WorkflowServi
   let group: number | null = null;
   let reason: string | null | undefined;
   if (action.action === 'Reassign' && action.manage) {
-    const answer = await askReassign(frm);
+    const answer = await askReassign(frm, type, name);
     if (!answer) return false;
     ({ to, reason, group } = answer);
   } else {

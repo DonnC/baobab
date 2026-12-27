@@ -4,6 +4,15 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- A superior's **Reassign** lists their team in its people picker, from a new narrow read
+  (`GET /api/workflow/{type}/{name}/reassign-to`, `BaobabWorkflows.reassignChoices`), instead of failing for lack of
+  User access. `WorkflowTeams.members(superior, limit)` lets an app list a team; the Organization app does.
+- Fixed: in the form builder, picking a Link field's target (or adding a Link field) as the last change before Save was
+  lost, because Desk put back the saved design when it loaded the new target's fields.
+- Link fields show a record by its naming field (a text field labelled Name, Title and the like), as the server does,
+  instead of its code. Workflow banners, route text and the guided editor name approver rules by their labels, fields
+  by their labels, and reassigned people by name. Empty dates show blank instead of "Unknown date". A copied
+  workflow's approver whose field was removed shows as "Missing … (choose again)".
 - Printouts can be emailed: **Send** in the Print dialog, `Baobab.print().send` and `POST /api/print/{type}/{name}/send`
   email the PDF to up to 20 people, roles or outside addresses. Each person's PDF is made at send time as they may
   read the record; outside addresses need permission to share it.

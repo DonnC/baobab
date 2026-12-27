@@ -85,7 +85,9 @@ person confirms; returns the route and problems; never publishes).
   `notify: {on_finish: "everyone"|"maker"}` (default everyone: maker plus everyone who decided since the run started
   hears approved/rejected). Review state `reassign_by: "managers"|"superiors"`: with superiors, the superior of a
   waiting named approver gets Reassign (not Hold), only to someone `WorkflowTeams.inTeam(superior, person)` allows
-  (default: their direct reports; Organization adds people in their covered units); nobody is removed. Every Reassign
+  (default: their direct reports; Organization adds people in their covered units); nobody is removed. The picker uses
+  `GET /api/workflow/{type}/{name}/reassign-to?q=` / `Baobab.workflows().reassignChoices(...)` (team for a superior,
+  anyone active for a manager, max 20), filled by `WorkflowTeams.members(superior, limit)`. Every Reassign
   sends `baobab.workflow.reassigned` to the people who were waiting. Escalation lets that pool decide the whole step alone as well; `action` may return or reject, never
   approve, and is recorded as `system`. `WorkflowTimers` sweeps every 5 minutes (`baobab.workflow.timer-cron`), 200
   steps per kind per workspace. It claims each step with a conditional update in its own transaction, then does the

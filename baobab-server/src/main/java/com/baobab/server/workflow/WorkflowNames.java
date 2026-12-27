@@ -28,11 +28,34 @@ class WorkflowNames {
     }
 
     String describe(Gate.Leaf leaf) {
-        return leaf.describe(this::userName, this::ruleLabel);
+        return describe(leaf, null);
+    }
+
+    /**
+     * As {@link #describe(Gate.Leaf)} for one document type: rules name their choices for it ("Manager of the Receiving
+     * Branch") and fields read by their labels.
+     */
+    String describe(Gate.Leaf leaf, String documentType) {
+        String text = leaf.describe(this::userName, value -> ruleLabel(value, documentType));
+        if (documentType == null || (leaf.pool() != Gate.Pool.FIELD && leaf.pool() != Gate.Pool.MANAGER) || "maker".equals(leaf.value())) return text;
+        String label = fieldLabel(documentType, leaf.value());
+        return label == null ? text : text.replace("the " + leaf.value().replace('_', ' '), "the " + label);
+    }
+
+    /** A field's label on a document type, or null when it has none or isn't known. */
+    private static String fieldLabel(String documentType, String fieldname) {
+        return com.baobab.core.Baobab.meta().find(documentType).flatMap(definition -> definition.fields().stream()
+                .filter(field -> fieldname.equals(field.fieldname()) && field.label() != null && !field.label().isBlank())
+                .map(field -> field.label().trim()).findFirst()).orElse(null);
     }
 
     /** An approver rule as a person reads it: the variant's label when it offers one, else the rule's label and the value. */
     String ruleLabel(String value) {
+        return ruleLabel(value, null);
+    }
+
+    /** As {@link #ruleLabel(String)}, asking the rule for its choices on this document type. */
+    String ruleLabel(String value, String documentType) {
         Optional<WorkflowApprovers> rule = catalog.approvers(value);
         if (rule.isEmpty()) return value;
         int colon = value.indexOf(':');
@@ -40,7 +63,7 @@ class WorkflowNames {
         String variant = value.substring(colon + 1);
         List<WorkflowApprovers.Variant> variants;
         try {
-            variants = rule.get().variants(null);
+            variants = rule.get().variants(documentType);
         } catch (RuntimeException unavailable) {
             variants = List.of();
         }

@@ -72,7 +72,7 @@ public class NotificationEvents {
                 .body("<p>{{ data.by }} rejected the {{ data.document_type }} {{ data.record }}: {{ data.reason }}</p>"));
         register(NotificationEvent.of(SystemEvents.WORKFLOW_REMINDER, "Approval due soon").channels("system", "email")
                 .describe("Sent to the approvers still waiting on a step, the state's remind_before ahead of its due time.")
-                .subject("{{ data.record }} is due {{ data.due_text }}")
+                .subject("{{ data.record }} is due{{ data.due_text }}")
                 .body("<p>The {{ data.document_type }} {{ data.record }} at {{ data.state }} needs your decision{{ data.due_text }}.</p>"));
         register(NotificationEvent.of(SystemEvents.WORKFLOW_OVERDUE, "Approval overdue").channels("system", "email")
                 .describe("Sent when a step passes its due time: to the approvers still waiting and anyone the state's on_overdue names.")

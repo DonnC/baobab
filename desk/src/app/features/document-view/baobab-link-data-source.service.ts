@@ -12,6 +12,8 @@ const OPTION_LIMIT = 20;
 const SEARCHED_TITLE_FIELDS = 3;
 const RECORD_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const TITLE_FIELDNAMES = ['display_name', 'label', 'title', 'name', 'subject'];
+/** Labels that make a text field the record's title, as on the server (RecordTitle). */
+const TITLE_LABELS = ['title', 'name', 'display name', 'full name', 'subject', 'label', 'description'];
 
 interface LinkOptionRecord {
   id: string;
@@ -30,6 +32,8 @@ export class BaobabLinkDataSourceService {
   private readonly schemaCache = inject(SchemaCacheService);
 
   readonly dataSource: VfLinkDataSource = request => this.load(request);
+  /** Per document type, the fields that name its records (set when its options load). */
+  private readonly namingFields = new Map<string, string[]>();
 
   /** Records whose name or title contains `query`, with the title people know them by when it is not the name. */
   async findRecords(documentType: string, query: string, limit: number): Promise<Array<{ id: string; name: string; title: string }>> {
@@ -68,6 +72,7 @@ export class BaobabLinkDataSourceService {
       .map(([field, value]): [string, string, string] => [field, '=', String(value)]);
     const rows = query ? await this.search(documentType, schema, query, narrowing) : await this.page(documentType, narrowing);
     const titleFields = this.titleFields(schema);
+    this.namingFields.set(documentType, schema.fields.filter(field => this.namesRecord(schema, field)).map(field => field.fieldname));
 
     const options = rows
       .map(row => this.toOption(row, titleFields, documentType))
@@ -90,8 +95,15 @@ export class BaobabLinkDataSourceService {
   /** The fields an option shows as its title: list-view fields and the usual title names, in form order. */
   private titleFields(schema: BaobabResourceDefinition): string[] {
     return schema.fields
-      .filter(field => field.in_list_view || TITLE_FIELDNAMES.includes(field.fieldname))
+      .filter(field => field.in_list_view || TITLE_FIELDNAMES.includes(field.fieldname) || this.namesRecord(schema, field))
       .map(field => field.fieldname);
+  }
+
+  /** The server's rule for what names a record: the naming field, or a text field labelled Name, Title and the like. */
+  private namesRecord(schema: BaobabResourceDefinition, field: { fieldname: string; label?: string | null; fieldtype?: string | null }): boolean {
+    const autoname = String((schema as { autoname?: string | null }).autoname ?? '').trim();
+    if (autoname.startsWith('field:') && autoname.slice(6).trim() === field.fieldname) return true;
+    return fieldKind(field.fieldtype ?? '') === 'text' && TITLE_LABELS.includes(String(field.label ?? '').trim().toLowerCase());
   }
 
   /**
@@ -194,7 +206,8 @@ export class BaobabLinkDataSourceService {
     const id = String(row['id'] ?? row['name'] ?? '');
     const name = String(row['name'] ?? row['id'] ?? '');
     // A person's or record's own title field (Display Name, Title, ...) before its id, then any other shown field.
-    const named = TITLE_FIELDNAMES.filter(field => field !== 'name' && titleFields.includes(field));
+    const named = [...TITLE_FIELDNAMES.filter(field => field !== 'name' && titleFields.includes(field)),
+      ...(this.namingFields.get(documentType) ?? []).filter(field => titleFields.includes(field))];
     const primaryFields = [...named, 'name', ...titleFields.filter(field => !named.includes(field))];
     const title = this.pickFirstValue(row, primaryFields) ?? id;
     const description = this.pickFirstValue(

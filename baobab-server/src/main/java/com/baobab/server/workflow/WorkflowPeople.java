@@ -20,6 +20,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import com.baobab.core.workflow.BaobabWorkflows;
 
 /**
  * Who belongs to an approver pool. When a step opens, each pool is remembered as the people in it then (minus the
@@ -293,6 +294,50 @@ class WorkflowPeople {
         } catch (RuntimeException failure) {
             throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, WorkflowEngine.failed(failure, "Checking " + person + "'s team failed."), List.of(), failure);
         }
+    }
+
+    /** Who a superior may give work to, for listing: the app's team, else the people who report to them; at most 500. */
+    List<String> team(String superior) {
+        List<String> listed;
+        try {
+            listed = teams.members(normal(superior), TEAM_LISTED);
+        } catch (RuntimeException failure) {
+            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, WorkflowEngine.failed(failure, "Listing " + superior + "'s team failed."), List.of(), failure);
+        }
+        if (listed != null && !listed.isEmpty()) return listed.stream().limit(TEAM_LISTED).map(WorkflowPeople::normal).toList();
+        String table = db.table(BaobabConstants.Resources.USER);
+        return jdbc.queryForList("SELECT LOWER(u.email) FROM " + table + " u JOIN " + table + " m ON m.id = u.reports_to AND m.tenant_id = u.tenant_id"
+                + " WHERE u.tenant_id = ? AND LOWER(m.email) = ? ORDER BY u.email LIMIT " + TEAM_LISTED, String.class, tenant(), normal(superior));
+    }
+
+    private static final int TEAM_LISTED = 500;
+
+    /**
+     * Active users matching the search by name or email, alphabetical, at most {@code limit}: only those in {@code only}
+     * when given, never those in {@code excluded}.
+     */
+    List<BaobabWorkflows.Person> choices(String query, List<String> only, Set<String> excluded, int limit) {
+        if (only != null && only.isEmpty()) return List.of();
+        String term = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        if (term.length() > 100) term = term.substring(0, 100);
+        String like = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        List<Object> args = new ArrayList<>(List.of(tenant(), like, like));
+        StringBuilder sql = new StringBuilder("SELECT email, first_name, last_name FROM " + db.table(BaobabConstants.Resources.USER)
+                + " WHERE tenant_id = ? AND (enabled IS NULL OR enabled = TRUE) AND (status IS NULL OR status <> 'Disabled')"
+                + " AND (LOWER(email) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) LIKE ? ESCAPE '\\')");
+        if (only != null) {
+            sql.append(" AND LOWER(email) IN (").append(String.join(",", java.util.Collections.nCopies(only.size(), "?"))).append(")");
+            args.addAll(only);
+        }
+        sql.append(" ORDER BY first_name, last_name, email LIMIT ").append(limit + Math.min(excluded.size(), 50));
+        List<BaobabWorkflows.Person> found = new ArrayList<>();
+        for (Map<String, Object> row : jdbc.queryForList(sql.toString(), args.toArray())) {
+            String email = normal(String.valueOf(row.get("email")));
+            if (excluded.contains(email) || found.size() >= limit) continue;
+            String full = (java.util.Objects.toString(row.get("first_name"), "") + " " + java.util.Objects.toString(row.get("last_name"), "")).trim();
+            found.add(new BaobabWorkflows.Person(email, full.isEmpty() ? email : full));
+        }
+        return found;
     }
 
     /** Baobab's own: the user's Reports To. */

@@ -520,6 +520,10 @@ export class DocumentViewComponent {
       this.documentDraftState.pasted();
       untracked(() => this.fillFromPaste());
     });
+    effect(() => {
+      const metadata = this.builderMetadata();
+      untracked(() => this.scriptBridge.updateMetadata(metadata));
+    });
     // On its own, so other form state changing cannot bring back the version from before a save.
     effect(() => { this.loadedVersion = this.vm()?.record?.['version']; });
     effect(() => {
@@ -527,7 +531,13 @@ export class DocumentViewComponent {
       if (!current) {
         return;
       }
+      // Only a newly loaded record or definition runs this. Other signals it reads (the builder's metadata, which
+      // changes when a Link's target is picked) must not put back the saved design over unsaved builder edits.
+      untracked(() => this.loadView(current));
+    });
+  }
 
+  private loadView(current: NonNullable<ReturnType<typeof this.vm>>): void {
       this.draftSchema.set(current.schemaDocument);
       this.fieldIds.clear();
       const contextKey = `${current.documentType}:${current.documentName ?? 'new'}`;
@@ -558,7 +568,6 @@ export class DocumentViewComponent {
       this.currentFormFingerprint.set(fingerprint);
       this.rescuedValues.set(null);
       this.scriptBridge.mount(current.documentType, current.documentName, this.builderMetadata(), () => this.reload$.next());
-    });
   }
 
   protected toggleActivityCollapsed(): void {

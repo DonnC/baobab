@@ -28,6 +28,16 @@ public interface BaobabWorkflows {
     /** History by round, newest first, 50 steps a page; only for people who may read the record. */
     Journey journey(String documentType, String name, int page);
 
+    /**
+     * Up to 20 people the current user may give the record's waiting step to with Reassign, matching {@code query}
+     * (name or email; empty for the first ones): anyone active for someone who manages the workflow, their team for a
+     * superior. Empty when the user can't reassign it.
+     */
+    List<Person> reassignChoices(String documentType, String name, @Nullable String query);
+
+    /** A person offered for a step: email and full name. */
+    record Person(String email, String name) {}
+
     /** The path a record with these values would take, and who would approve each level. Changes nothing. */
     Route preview(String documentType, Map<String, Object> values);
 

@@ -34,4 +34,18 @@ public class OrganizationTeams implements WorkflowTeams {
         theirs.retainAll(covered);
         return !theirs.isEmpty();
     }
+
+    /** People in the superior's units and the units below, for the Reassign list; Baobab adds direct reports when this is empty. */
+    @Override
+    public List<String> members(String superior, int limit) {
+        java.util.Set<String> found = new java.util.LinkedHashSet<>();
+        for (UUID unit : people.unitsOf(superior)) {
+            if (found.size() >= limit) break;
+            directory.people(unit.toString(), true, limit, 0).forEach(member -> {
+                if (member.email() != null && found.size() < limit) found.add(member.email());
+            });
+        }
+        found.remove(superior);
+        return List.copyOf(found);
+    }
 }

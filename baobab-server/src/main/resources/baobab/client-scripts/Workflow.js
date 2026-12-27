@@ -74,6 +74,9 @@ async function loadOptions(frm) {
   frm.set_df_property('moves', 'options', named('conditions'), 'when_rule');
   frm.set_df_property('moves', 'options', named('checks'), 'check_rule');
   frm.set_df_property('approvers', 'options', named('scopes'), 'scope');
+  // Rules by what they say ("Review Committee of Head Office"), alphabetically; the name stays the stored value.
+  const approverRules = (options.rules.approvers ?? []).map(rule => ({ value: rule, label: options.rule_help?.[rule]?.label || rule }))
+    .sort((a, b) => a.label.localeCompare(b.label));
   const people = options.fields.filter(field => field.fieldtype === 'link' && field.options === 'User')
     .map(field => ({ value: `field:${field.fieldname}`, label: `Field · ${field.label}` }));
   const who = [
@@ -81,8 +84,13 @@ async function loadOptions(frm) {
     ...options.roles.map(role => ({ value: `role:${role}`, label: `Role · ${role}` })),
     ...people,
     ...people.map(person => ({ value: `manager:${person.value.slice(6)}`, label: `Manager · of ${person.label.slice(8)}` })),
-    ...(options.rules.approvers ?? []).map(rule => ({ value: `rule:${rule}`, label: `App rule · ${rule}` }))
+    ...approverRules.map(rule => ({ value: `rule:${rule.value}`, label: `App rule · ${rule.label}` }))
   ];
+  // A value no longer offered (a copied workflow whose field was removed) still shows, marked, so it can be changed.
+  const offered = new Set(who.map(option => option.value));
+  const missing = [...(frm.doc.approvers ?? []).map(row => row.who), ...(frm.doc.steps ?? []).map(row => row.escalate_to)]
+    .filter(value => value && !offered.has(value));
+  for (const value of new Set(missing)) who.push({ value, label: `Missing · ${value} (choose again)` });
   frm.set_df_property('approvers', 'options', lines(who), 'who');
   frm.set_df_property('steps', 'options', lines(who), 'escalate_to');
   // The pickers behind "Approved by" and "If overdue, also ask": one list per kind, shown by the type chosen.
@@ -90,7 +98,7 @@ async function loadOptions(frm) {
   const fieldsWithPeople = lines(people.map(person => ({ value: person.value.slice(6), label: person.label.slice(8) })));
   const managers = lines([{ value: 'maker', label: 'The person who started the request' },
     ...people.map(person => ({ value: person.value.slice(6), label: `The person in ${person.label.slice(8)}` }))]);
-  const rules = lines((options.rules.approvers ?? []).map(rule => ({ value: rule, label: rule })));
+  const rules = lines(approverRules);
   for (const [table, prefix] of [['approvers', 'who'], ['steps', 'escalate']]) {
     frm.set_df_property(table, 'options', roles, `${prefix}_role`);
     frm.set_df_property(table, 'options', fieldsWithPeople, `${prefix}_field`);

@@ -154,7 +154,7 @@ class WorkflowSteps {
         }
         String why = maker ? "You submitted this request, so someone else approves it."
                 : snapshot.excluded().contains(email) ? "You decided an earlier step of this request, so someone else decides this one."
-                : "Waiting for " + waitingFor(evaluation) + ".";
+                : "Waiting for " + waitingFor(evaluation, instance.getReferenceType()) + ".";
         return new Situation(state, step, decisions, snapshot.leaves(), snapshot.excluded(), evaluation, maker ? "maker" : "viewer", List.of(), why);
     }
 
@@ -173,8 +173,9 @@ class WorkflowSteps {
             List<Gate.Leaf> groups = now.state().approvers() == null ? List.of() : now.state().approvers().leaves();
             for (GateEvaluator.LeafStatus leaf : now.evaluation().leaves()) {
                 Set<String> extra = seated.getOrDefault(groups.indexOf(leaf.leaf()), Set.of());
-                String who = extra.isEmpty() ? names.describe(leaf.leaf())
-                        : names.describe(leaf.leaf()) + " (" + String.join(", ", extra) + (extra.size() == 1 ? " also counts)" : " also count)");
+                String group = names.describe(leaf.leaf(), instance.getReferenceType());
+                String who = extra.isEmpty() ? group
+                        : group + " (" + String.join(", ", extra.stream().map(names::userName).toList()) + (extra.size() == 1 ? " also counts)" : " also count)");
                 needed.add(new BaobabWorkflows.Needed(who, leaf.need(), leaf.approved()));
             }
         }
@@ -236,7 +237,7 @@ class WorkflowSteps {
                     people.view(state.approvers(), record, remembered, excluded), List.of(), List.of());
             if (possible.outcome() == GateEvaluator.Outcome.FAILED)
                 throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, "Nobody can approve at " + state.name() + ": "
-                        + waitingFor(possible) + " has nobody who may act. Ask an administrator to assign the role.");
+                        + waitingFor(possible, instance.getReferenceType()) + " has nobody who may act. Ask an administrator to assign the role.");
             step.setSnapshot(write(new Snapshot(remembered, excluded, List.copyOf(keys), List.of())));
         } else if (state.kind() == WorkflowDefinition.Kind.CORRECTIONS && instance.getMaker() != null) {
             keys.add("user:" + instance.getMaker());
@@ -453,10 +454,10 @@ class WorkflowSteps {
         return excluded;
     }
 
-    private String waitingFor(GateEvaluator.Result evaluation) {
+    private String waitingFor(GateEvaluator.Result evaluation, String documentType) {
         List<String> parts = new ArrayList<>();
         for (GateEvaluator.LeafStatus leaf : evaluation.leaves())
-            if (leaf.approved() < leaf.need() && !leaf.failed()) parts.add(names.describe(leaf.leaf()));
+            if (leaf.approved() < leaf.need() && !leaf.failed()) parts.add(names.describe(leaf.leaf(), documentType));
         return parts.isEmpty() ? "the approvers" : String.join(" and ", parts);
     }
 

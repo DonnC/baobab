@@ -70,6 +70,11 @@ export class BaobabScriptBridgeService {
     };
   }
 
+  /** Keeps the mounted form's metadata current (lists the builder loads later) without mounting again. */
+  updateMetadata(metadata: Record<string, unknown>): void {
+    if (this.activeContext) this.activeContext = { ...this.activeContext, metadata };
+  }
+
   unmount(): void {
     this.activeContext = null;
     delete this.windowRef()[BAOBAB_SCRIPT_WINDOW_KEY];

@@ -339,8 +339,8 @@ class WorkflowQueries {
                         && steps.nobodyCanDecide(state, step, record, decisions.getOrDefault(step.getName(), List.of()));
                 if (problem == BaobabWorkflows.Problem.NO_APPROVER && !nobody) continue;
                 String waiting = switch (state.kind()) {
-                    case REVIEW -> describe(state.approvers());
-                    case DRAFT, CORRECTIONS -> instance.getMaker() == null ? "the person who started it" : instance.getMaker();
+                    case REVIEW -> describe(state.approvers(), step.getReferenceType());
+                    case DRAFT, CORRECTIONS -> instance.getMaker() == null ? "the person who started it" : names.userName(instance.getMaker());
                     case FINAL -> "";
                 };
                 String title = RecordTitle.of(registry.getRequired(step.getReferenceType()), policies.beforeResponse(step.getReferenceType(), documents.toDocumentMap(step.getReferenceType(), record)));
@@ -387,7 +387,7 @@ class WorkflowQueries {
                     }
                 }
             }
-            route.add(new BaobabWorkflows.RouteStep(state.name(), WorkflowEngine.kind(state), describe(state.approvers()), due(state.due()), note));
+            route.add(new BaobabWorkflows.RouteStep(state.name(), WorkflowEngine.kind(state), describe(state.approvers(), documentType), due(state.due()), note));
             if (next == null) break;
             state = next;
         }
@@ -404,11 +404,16 @@ class WorkflowQueries {
     }
 
     String describe(Gate gate) {
+        return describe(gate, null);
+    }
+
+    /** As {@link #describe(Gate)}, naming rule choices and fields as they read on this document type. */
+    String describe(Gate gate, String documentType) {
         if (gate == null) return "";
         return switch (gate) {
-            case Gate.Leaf leaf -> names.describe(leaf) + (leaf.scope() == null ? "" : " (" + catalog.scopeLabel(leaf.scope()) + ")");
-            case Gate.AllOf all -> all.gates().stream().map(this::describe).collect(Collectors.joining(" and "));
-            case Gate.AnyOf any -> "either " + any.gates().stream().map(this::describe).collect(Collectors.joining(" or "));
+            case Gate.Leaf leaf -> names.describe(leaf, documentType) + (leaf.scope() == null ? "" : " (" + catalog.scopeLabel(leaf.scope()) + ")");
+            case Gate.AllOf all -> all.gates().stream().map(part -> describe(part, documentType)).collect(Collectors.joining(" and "));
+            case Gate.AnyOf any -> "either " + any.gates().stream().map(part -> describe(part, documentType)).collect(Collectors.joining(" or "));
         };
     }
 

@@ -48,6 +48,13 @@ class WorkflowController {
         return workflows.act(documentType, name, request.action(), new BaobabWorkflows.Act(request.reason(), request.expected_step(), key, request.to(), request.group()));
     }
 
+    /** People the caller may give the waiting step to, for Desk's Reassign picker; {@code q} searches name or email. */
+    @GetMapping("/{documentType}/{name}/reassign-to")
+    Map<String, Object> reassignTo(@PathVariable String documentType, @PathVariable String name, @RequestParam(defaultValue = "") String q) {
+        return Map.of("items", workflows.reassignChoices(documentType, name, q).stream()
+                .map(person -> Map.of("id", person.email(), "title", person.name(), "description", person.email())).toList());
+    }
+
     @GetMapping("/{documentType}/{name}/journey")
     BaobabWorkflows.Journey journey(@PathVariable String documentType, @PathVariable String name, @RequestParam(defaultValue = "0") int page) {
         return workflows.journey(documentType, name, page);
