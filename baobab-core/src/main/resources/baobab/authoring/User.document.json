@@ -186,7 +186,7 @@
       "id": "user-identity",
       "label": "Directory link",
       "description": "Filled in by the directory when this person signs in or is synced. Read only.",
-      "depends_on": "eval:doc.external_id",
+      "depends_on": "doc.external_id",
       "columns_count": 2,
       "columns": [
         {

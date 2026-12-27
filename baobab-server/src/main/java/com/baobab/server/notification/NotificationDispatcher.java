@@ -167,6 +167,7 @@ public class NotificationDispatcher {
         int attempt = lease.attempt();
         Notification notification = notifications.findById(delivery.getNotification()).orElse(null);
         String error = null;
+        String leftOut = null;
         boolean retry = false;
         DeliveryResult result = null;
         Observation observation = Observation.createNotStarted(BaobabConstants.Metrics.NOTIFICATION_OBSERVATION, observations)
@@ -193,8 +194,15 @@ public class NotificationDispatcher {
             if (channel.html()) message = withBody(message, emailLayout.wrap(message));
             // The record's printout, made for this recipient at sending time, on channels that carry files.
             if (channel.attachments() && printouts != null) {
-                List<com.baobab.core.notification.ChannelAttachment> files = printouts.attachments(notification, message.recipient(), message.data());
-                if (!files.isEmpty()) message = withAttachments(message, files);
+                NotificationPrintouts.Printout printout = printouts.printout(notification, message.recipient(), message.data());
+                if (!printout.files().isEmpty()) message = withAttachments(message, printout.files());
+                if (printout.leftOut() != null) {
+                    // The recipient and whoever checks the delivery both learn the PDF is missing, and why.
+                    leftOut = "Sent without the printout: " + printout.leftOut() + ".";
+                    message = withBody(message, message.body() + (channel.html()
+                            ? "<p style=\"color:#6b7280;font-size:12px\">The PDF printout could not be attached. Open the record to see it.</p>"
+                            : "\n\nThe PDF printout could not be attached. Open the record to see it."));
+                }
             }
             result = channel.send(message, settings);
         } catch (BaobabNotificationException refused) {
@@ -211,7 +219,7 @@ public class NotificationDispatcher {
 
         String status = error == null ? NotificationStatus.SENT
                 : retry && attempt < properties.getMaxAttempts() ? NotificationStatus.RETRYING : NotificationStatus.FAILED;
-        if (!save(delivery, lease, status, result, error)) {
+        if (!save(delivery, lease, status, result, error == null ? leftOut : error)) {
             log.warn("Notification delivery {} was taken over while attempt {} was sending ({}); that attempt's result is not saved and the message may arrive twice",
                     name, attempt, error == null ? "sent" : error);
             return;

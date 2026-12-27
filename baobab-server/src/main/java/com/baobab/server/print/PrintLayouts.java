@@ -25,8 +25,8 @@ class PrintLayouts {
 
     /** One saved layout; {@link #FORM} is the record's own form, printed on A4 with 15 mm margins. */
     record Saved(String title, boolean isDefault, String paper, String orientation, int margin,
-                 String header, String body, String footer, String styles, String design, String letterhead) {
-        static final Saved FORM = new Saved(null, false, "A4", "portrait", 15, "", "", "", "", "", "");
+                 String header, String body, String footer, String styles, String design, String letterhead, String id) {
+        static final Saved FORM = new Saved(null, false, "A4", "portrait", 15, "", "", "", "", "", "", null);
     }
 
     private final DocumentService<BaobabDocument> documents;
@@ -48,12 +48,18 @@ class PrintLayouts {
                 .toList();
     }
 
-    /** The layout named {@code title}, the type's default when blank, or none (the form's own) when there is no default. */
+    /** The layout with this title or record id, the type's default when blank, or none (the form's own) for "form" or no default. */
     Optional<Saved> choose(String documentType, String title) {
         List<Saved> offered = forType(documentType);
         if (title == null || title.isBlank()) return offered.stream().filter(Saved::isDefault).findFirst();
-        return Optional.of(offered.stream().filter(layout -> layout.title().equalsIgnoreCase(title.trim())).findFirst()
+        if (isForm(title)) return Optional.empty();
+        return Optional.of(offered.stream().filter(layout -> layout.title().equalsIgnoreCase(title.trim()) || title.trim().equals(layout.id())).findFirst()
                 .orElseThrow(() -> new BaobabNotFoundException("Print layout", title)));
+    }
+
+    /** "form" or "From the form": the record's own form, whatever the default. */
+    static boolean isForm(String title) {
+        return title != null && (title.trim().equalsIgnoreCase(com.baobab.core.print.BaobabPrinting.FORM) || title.trim().equalsIgnoreCase("From the form"));
     }
 
     private static Saved saved(BaobabDocument record) {
@@ -66,7 +72,7 @@ class PrintLayouts {
                 orientation.equals("landscape") ? "landscape" : "portrait",
                 Math.max(5, Math.min(40, millimetres)),
                 text(record, "header"), text(record, "body"), text(record, "footer"), text(record, "styles"), text(record, "design"),
-                text(record, "letterhead"));
+                text(record, "letterhead"), record.getName());
     }
 
     private static String text(BaobabDocument record, String field) {

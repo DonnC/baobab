@@ -97,8 +97,8 @@ export function printBlockTypes(fields: PrintableField[]): VfPageBlockType[] {
       setting('field', 'Select', 'Holds the field', { options: options(fields.filter(field => field.kind === 'value')), placeholder: 'Or write the text below' }),
       setting('text', 'Data', 'Or holds this text', { placeholder: 'https://example.com/verify/{{ name }}', description: 'Used when no field is chosen. Put a field in double braces, such as {{ name }}.' }),
       setting('size', 'Int', 'Width (mm)', { default: 30 }),
-      setting('height', 'Int', 'Bar height (mm)', { default: 15, depends_on: "eval:!['qr','data_matrix'].includes(doc.format)" }),
-      setting('show_value', 'Check', 'Print the text under the bars', { depends_on: "eval:!['qr','data_matrix'].includes(doc.format)" }),
+      setting('height', 'Int', 'Bar height (mm)', { default: 15, depends_on: "!['qr','data_matrix'].includes(doc.format)" }),
+      setting('show_value', 'Check', 'Print the text under the bars', { depends_on: "!['qr','data_matrix'].includes(doc.format)" }),
       align, ...condition] },
     { ...card, type: 'approvals', label: 'Approvals', width: 'full', settings: [
       setting('history', 'Check', 'Earlier rounds too', { description: 'Off: only the decisions since it was last sent back.' }),

@@ -55,7 +55,7 @@ Inject `BaobabNotifications` instead of the static facade where you prefer const
 
 ### Printouts as attachments
 
-`attachPrintout()` sends the record from `document(...)` as a PDF with each email, using its default Print Layout, or `attachPrintout("Invoice")` for a named one. A Notification Rule does the same with **Attach the printout** and **Printout layout**.
+`attachPrintout()` sends the record from `document(...)` as a PDF with each email, using its default Print Layout, or `attachPrintout("Invoice")` for a named one. `attachPrintout("form")` sends the printout made from the form, even when the document has a default layout. A Notification Rule does the same with **Attach the printout** and **Printout layout**, which offers only the rule's document's layouts. The printout belongs on the rule, not the template, because one template can serve rules for different documents.
 
 Each file is made when the email is sent, as the recipient may see the record: a person in Baobab gets only the fields and rows they may read, and nobody gets a printout of a record they can't open. An outside address gets the file only when the person who sent it may share the record; a notification sent by the system or a rule sends outside addresses the email without the file. A file over 10 MB is left out, and channels that can't carry files (the inbox, Phone, webhooks) send the link as usual. The server needs the PDF module (`baobab-pdf`); without it the email goes without the file.
 

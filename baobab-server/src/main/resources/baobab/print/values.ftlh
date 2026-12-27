@@ -3,7 +3,7 @@
   <#if table.rows?has_content>
   <table class="rows<#if (columns?size > 7)> wide</#if>"><thead><tr><#list columns as c><th>${c.label}</th></#list></tr></thead>
   <tbody><#list table.rows as row><tr><#list columns as c><td>${row[c.fieldname]!""}</td></#list></tr></#list></tbody>
-  <#if (table.more!0) gt 0><tbody><tr><td class="more" colspan="${columns?size}">… and ${table.more} more rows not printed</td></tr></tbody></#if>
+  <#if (table.more!0) gt 0><tbody><tr><td class="more" colspan="${columns?size}">… and ${table.more} more rows not printed; totals below count every row</td></tr></tbody></#if>
   <#if totals && table.totals?has_content><tfoot><tr><#list columns as c><td><#if table.totals[c.fieldname]??>${table.totals[c.fieldname]}<#elseif c?index == 0>Total</#if></td></#list></tr></tfoot></#if></table>
   <#else><div class="value empty">None</div></#if>
 </#macro>

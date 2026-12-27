@@ -194,6 +194,11 @@ class NotificationRulesIntegrationTest {
         as(post("/api/document/NotificationRule").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(Map.of(
                 "rule_name", "Bad " + suffix(), "document_type", "Task", "recipients", "carrier pigeon:me", "subject", "x"))))
                 .andExpect(status().is4xxClientError());
+        // A printout layout must be one of the rule's own document's Print Layouts.
+        as(post("/api/document/NotificationRule").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(Map.of(
+                "rule_name", "Bad " + suffix(), "document_type", "Task", "recipients", "owner", "subject", "x",
+                "attach_printout", 1, "printout_layout", "00000000-0000-0000-0000-000000000000"))))
+                .andExpect(status().is4xxClientError());
         as(get("/api/notifications/options")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.channel_types[0].type").value("system"))
                 .andExpect(jsonPath("$.channel_types[?(@.type == 'email')].providers[*].provider").value(org.hamcrest.Matchers.contains("smtp", "http")))

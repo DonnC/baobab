@@ -110,7 +110,7 @@ public class PrintService implements BaobabPrinting {
         List<PrintLayouts.Saved> saved = layouts.forType(documentType);
         boolean anyDefault = saved.stream().anyMatch(PrintLayouts.Saved::isDefault);
         List<Layout> offered = new ArrayList<>();
-        offered.add(new Layout(null, "From the form", !anyDefault, "A4", "portrait"));
+        offered.add(new Layout(FORM, "From the form", !anyDefault, "A4", "portrait"));
         for (PrintLayouts.Saved layout : saved) {
             offered.add(new Layout(layout.title(), layout.title(), layout.isDefault(), layout.paper(), layout.orientation()));
         }
@@ -124,6 +124,21 @@ public class PrintService implements BaobabPrinting {
     }
 
     /** A layout as typed, not saved, printed with one record the caller may read: for the Print Layout form's Preview. */
+    @Override
+    public String preview(String documentType, String name, Draft typed) {
+        String paper = typed.paper() != null && PAPERS.contains(typed.paper()) ? typed.paper() : "A4";
+        PrintLayouts.Saved draft = new PrintLayouts.Saved(typed.title() == null ? "" : typed.title(), false, paper,
+                "landscape".equalsIgnoreCase(typed.orientation()) ? "landscape" : "portrait",
+                Math.max(5, Math.min(40, typed.marginMm() <= 0 ? 15 : typed.marginMm())),
+                blank(typed.header()), blank(typed.body()), blank(typed.footer()), blank(typed.styles()).replace("</", ""),
+                blank(typed.design()), blank(typed.letterhead()), null);
+        return preview(documentType, name, draft);
+    }
+
+    private static String blank(String value) {
+        return value == null ? "" : value;
+    }
+
     String preview(String documentType, String name, PrintLayouts.Saved draft) {
         requireReadable(documentType);
         check(draft.header(), draft.body(), draft.footer());

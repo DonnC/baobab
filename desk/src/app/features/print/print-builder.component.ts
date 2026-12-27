@@ -54,6 +54,12 @@ const PREVIEW_DELAY = 600;
     @if (ready()) {
     <div class="flex min-h-0 flex-1">
       <section class="min-w-0 flex-1 overflow-y-auto p-4" aria-label="Printout">
+        @if (fromTemplate() && !count('body')) {
+          <div class="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100" role="note">
+            This layout prints from its HTML template, which the preview shows. Blocks you add here replace the template's body.
+            <a [routerLink]="formLink()" class="underline">Open the template</a> or start from the form.
+          </div>
+        }
         @if (count('header') || count('footer')) {
           <p class="mb-3 text-xs text-muted-foreground">This layout also prints its own header or footer, set in its Design on the form, in place of the letterhead's.</p>
         }
@@ -97,6 +103,8 @@ export class PrintBuilderComponent {
   protected readonly title = signal('');
   protected readonly documentType = signal('');
   protected readonly ready = signal(false);
+  /** True when the saved layout prints its body from HTML rather than blocks. */
+  protected readonly fromTemplate = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly dirty = signal(false);
@@ -175,6 +183,7 @@ export class PrintBuilderComponent {
       this.offered = this.blocks.types.map(type => type.type);
       this.presets.set(fieldPresets(printable));
       const saved = this.parse(this.layout['design']);
+      this.fromTemplate.set(!!String(this.layout['body'] ?? '').trim() && !(saved.body ?? []).length);
       this.pages.set({ header: toPage('header', saved.header), body: toPage('body', saved.body), footer: toPage('footer', saved.footer) });
       const newest = await firstValueFrom(this.http.get<any>(`${API_BASE_URL}/api/document/${encodeURIComponent(this.documentType())}`,
         { params: { limit: 10, fields: 'name' } }));

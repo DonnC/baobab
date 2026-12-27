@@ -320,6 +320,22 @@ class PrintIntegrationTest {
         as(get("/api/barcode").param("text", "ABC").param("format", "ean_13")).andExpect(status().isBadRequest());
     }
 
+    @Test
+    void theFormPrintsWhenChosenEvenOverADefaultAndTemplatesSeeRichTextAndSingleQuotedCodes() throws Exception {
+        create("Chosen claim", "7", "x", "<p><b>Rich</b> words</p>");
+        layout("House style", "<div>HOUSE ${doc.body?no_esc}</div><img data-barcode='qr' data-value='Q-1'>", true)
+                .andExpect(status().isCreated());
+        String byDefault = as(get("/api/print/PrintNote/Chosen claim")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(byDefault).contains("HOUSE <p><b>Rich</b> words</p>", "src=\"data:image/png;base64,").doesNotContain("data-barcode");
+        as(get("/api/print/PrintNote/Chosen claim").param("layout", "form")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("HOUSE"))))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Chosen claim")));
+        as(get("/api/print/PrintNote/layouts")).andExpect(status().isOk()).andExpect(jsonPath("$[0].name").value("form"));
+        layout("From the form", "<p>x</p>", false).andExpect(status().isBadRequest())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("kept for printing from the form")));
+    }
+
     private void create(String title, String amount, String secret, String body) throws Exception {
         String json = """
                 {"title": %s, "amount": %s, "secret_note": %s, "body": %s, "pin": "4321-top"}

@@ -34,14 +34,24 @@ class NotificationPrintouts {
         this.security = security;
     }
 
+    /** The files to attach, or why the printout asked for was left out ({@code leftOut} is null when nothing was asked). */
+    record Printout(List<ChannelAttachment> files, String leftOut) {
+        static final Printout NONE = new Printout(List.of(), null);
+        static Printout without(String reason) { return new Printout(List.of(), reason); }
+    }
+
     List<ChannelAttachment> attachments(Notification notification, ResolvedRecipient person, Map<String, Object> data) {
+        return printout(notification, person, data).files();
+    }
+
+    Printout printout(Notification notification, ResolvedRecipient person, Map<String, Object> data) {
         if (!data.containsKey(ChannelAttachment.PRINTOUT) || notification.getReferenceType() == null || notification.getReferenceName() == null) {
-            return List.of();
+            return Printout.NONE;
         }
         BaobabPrinting printer = printing.getIfAvailable();
-        if (printer == null) return List.of();
+        if (printer == null) return Printout.without("printing is not installed on this server");
         String as = person.user() != null && person.email() != null ? person.email() : text(data.get(ChannelAttachment.PRINTOUT_BY));
-        if (as == null) return List.of();
+        if (as == null) return Printout.without("nobody who may read the record sent it");
         String tenant = TenantContext.requireTenantId();
         String layout = text(data.get(ChannelAttachment.PRINTOUT));
         String type = notification.getReferenceType();
@@ -51,19 +61,19 @@ class NotificationPrintouts {
             byte[] pdf = TenantContext.callAs(new TenantExecution(tenant, as, roles, false), () -> printer.pdf(type, name, layout));
             if (pdf.length > ChannelAttachment.MAX_BYTES) {
                 log.info("Printout of {} {} for {} is {} bytes, over the attachment limit; sent without it", type, name, as, pdf.length);
-                return List.of();
+                return Printout.without("the PDF is " + (pdf.length / (1024 * 1024)) + " MB, over the " + (ChannelAttachment.MAX_BYTES / (1024 * 1024)) + " MB attachment limit");
             }
-            return List.of(new ChannelAttachment(printer.fileName(type, name), "application/pdf", pdf));
+            return new Printout(List.of(new ChannelAttachment(printer.fileName(type, name), "application/pdf", pdf)), null);
         } catch (BaobabPrintException failed) {
             if (failed.getReason() == BaobabPrintException.Reason.BUSY) {
                 throw new BaobabNotificationException(BaobabNotificationException.Reason.SEND_FAILED, "The printout is busy; trying again.", failed);
             }
             log.info("Printout of {} {} for {} left out: {}", type, name, as, failed.getMessage());
-            return List.of();
+            return Printout.without("it could not be printed (" + failed.getMessage() + ")");
         } catch (RuntimeException notReadable) {
             // Not found, not allowed or no such layout: the message still goes, with its link.
             log.info("Printout of {} {} for {} left out: {}", type, name, as, notReadable.getMessage());
-            return List.of();
+            return Printout.without("this person may not see the record, or its layout is missing");
         }
     }
 

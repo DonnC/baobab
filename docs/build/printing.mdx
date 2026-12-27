@@ -21,14 +21,17 @@ How the form prints:
   under a condition prints when it has values.
 - **Tables:** a table prints across the full width, below its section's other fields, with the columns its form lists. When there are more than 12, only the columns marked *In list
   view* print. With 8 or more columns the text gets smaller to fit the page.
-- **Totals:** when a table has 2 or more rows, number columns named like an amount, total, cost, value, hours or
-  quantity get a total row. Tick *Total When Printing* (`print_total`) in the form builder on any other number column to add it.
-- **Letterhead:** every page prints a letterhead at the top and bottom. See [Letterheads](#letterheads).
+- **Totals:** when a table has 2 or more rows, number columns named like an amount, total, subtotal, cost, tax, VAT,
+  hours or quantity get a total row. Columns named like a unit, rate, price, percentage or "per" never do, since their
+  sum means nothing, so *Unit Cost* is not totalled. Tick *Total When Printing* (`print_total`) in the form builder to
+  total any number column, or untick it to stop one.
+- **Letterhead:** a letterhead's header tops the first page and its footer ends every page. See [Letterheads](#letterheads).
 
 ## Letterheads
 
-A **Letterhead** (**Build › Letterheads**) is the top and bottom of every printed page: a header and a footer, written
-in HTML so they can have their own layout, colours, fonts, tables and the logo.
+A **Letterhead** (**Build › Letterheads**) is a header and a footer, written in HTML so they can have their own layout,
+colours, fonts, tables and the logo. As on a business letter, the header prints at the top of the first page and the
+footer at the bottom of every page, beside the page number.
 
 - **The default:** the letterhead ticked *Default* prints on every Print Layout that chooses none, and on printouts of
   the form itself. Only one letterhead can be the default. To change it each season, make a new one, untick *Default*
@@ -79,7 +82,7 @@ Header, body and footer are HTML with [FreeMarker](https://freemarker.apache.org
 | `doc.<field>` | Each field as people read it: dates formatted, Link titles, Check as Yes/No |
 | `raw.<field>` | Each field as stored |
 | `document` | `type`, `label`, `name` and `title` of the record |
-| `tables.<field>` | A child table: `rows` (each with the same formatted values), `totals`, `columns` and `count` |
+| `tables.<field>` | A child table: `rows` (each with the same formatted values), `totals`, `columns` (the 12 the form prints), `available` (up to 24 a design or template may pick) and `count` |
 | `linked.<link>.<field>` | A field of the record a Link points to, such as `linked.customer.tin`. See [Linked records](#linked-records) |
 | `sections` | The form's sections, columns and fields, as used by the form layout |
 | `branding` | `name`, `color`, `logo` (an image you can put in an `<img src>`) |
@@ -95,9 +98,27 @@ Header, body and footer are HTML with [FreeMarker](https://freemarker.apache.org
 </table>
 ```
 
-Write `!` after a value that may be empty (`${doc.notes!}`). Values are escaped as HTML, except Text Editor fields,
-which are cleaned to safe tags first. A Float field with decimal places set (*Precision* in the form builder) prints
+Write `!` after a value that may be empty (`${doc.notes!}`). Values are escaped as HTML. A Text Editor field's value is
+cleaned to safe tags, so print it as HTML with `${doc.description?no_esc}`; a Code field prints as text. A Float field with decimal places set (*Precision* in the form builder) prints
 all of them, so 2 places print 4.80, not 4.8. When a template fails, the message names the value it could not find.
+
+### Formatting dates, numbers and text
+
+FreeMarker's own built-ins format values. Use `raw.<field>` for the stored value, since `doc.<field>` is already
+formatted for reading:
+
+| To print | Write |
+|---|---|
+| A date your way | `${raw.due_date?date.iso?string("dd MMM yyyy")}` gives 27 Dec 2026 |
+| A date and time | `${raw.created_at?datetime.iso?string("d/M/yy HH:mm")}` |
+| Today, or this year | `${.now?string("dd MMM yyyy")}`, `${.now?string("yyyy")}` |
+| A number with separators | `${raw.total?string["#,##0.00"]}` gives 1,234.50 |
+| A sum or product | `${(raw.qty * raw.price)?string["0.00"]}` |
+| A whole number without separators | `${raw.receipt_counter?c}` |
+| Capitals, or the start only | `${doc.title?upper_case}`, `${doc.title?cap_first}` |
+| Shortened text | `${doc.notes?truncate(80)}` |
+| A fallback when empty | `${doc.reference!"None"}` |
+| Something only when set | `<#if doc.discount?has_content>Discount ${doc.discount}</#if>` |
 
 ### Linked records
 
@@ -140,7 +161,7 @@ Any layout, letterhead or design can print a QR code or barcode. In HTML, write 
 
 Baobab draws the code when the page is put together, so it shows the same in the preview, the HTML page and the PDF.
 A value a format can't hold, such as letters in an EAN-13, prints a short reason in its place, and the rest of the
-printout still prints. A printout draws at most 100 codes. In a design, use the **QR code or barcode** block.
+printout still prints. Attributes may use double or single quotes. A printout draws at most 500 codes; past that, a line says how many were not drawn. In a design, use the **QR code or barcode** block.
 
 **Preview** on the Print Layout form shows the layout with the newest record of its document type before you save.
 A layout must compile to be saved, and it can't call Java: `?new`, `?api` and class loading are refused.
@@ -155,7 +176,7 @@ A layout can be built from **blocks** instead of HTML. Its **Design** field hold
 part's template; an empty zone keeps its template, or the form's own when that is empty too.
 
 **The print builder:** on a saved Print Layout, **Open builder** opens Desk's page builder for the printout's body.
-The top and bottom of each page come from the layout's [letterhead](#letterheads).
+The first page's top and every page's bottom come from the layout's [letterhead](#letterheads).
 - **On the left:** the document's fields, then the blocks below. Drag one onto the page where it should go, or press it
   to add it at the end. A field is added ready to print: a value half width with its label, a table across the page.
 - **On the page:** press a block to set it up, drag it to move it, and pick its width.
@@ -244,7 +265,10 @@ List<BaobabPrinting.Layout> layouts = Baobab.print().layouts("Invoice");
 String html = Baobab.print().html("Invoice", "INV-0001", null);          // the default layout
 byte[] pdf = Baobab.print().pdf("Invoice", "INV-0001", "Delivery note"); // a layout by title
 Baobab.print().pdf("Invoice", "INV-0001", null, outputStream);
+String form = Baobab.print().html("Invoice", "INV-0001", BaobabPrinting.FORM); // the form's own, whatever the default
 String design = Baobab.print().designFromForm("Invoice");                 // a starter design to save on a layout
+String draft = Baobab.print().preview("Invoice", "INV-0001", new BaobabPrinting.Draft(
+        "Draft", "A4", "portrait", 15, "", "<h1>${document.name}</h1>", "", "", "", ""));   // an unsaved layout, as HTML
 Baobab.print().send("Invoice", "INV-0001", new BaobabPrinting.Sending(
         List.of("ann@example.com", "role:Accounts"), null, "For your file", "Delivery note"));
 ```
@@ -294,7 +318,7 @@ Notification Rules and app notifications can attach printouts too: see [Printout
 | Request | Answer |
 |---|---|
 | `GET /api/print/{type}/layouts` | The layouts offered, "From the form" first, the default marked |
-| `GET /api/print/{type}/{name}` | The page as HTML. Add `layout=<title>`, `format=pdf`, `download=true` |
+| `GET /api/print/{type}/{name}` | The page as HTML. Add `layout=<title>` (or `layout=form` for the form's own, whatever the default), `format=pdf`, `download=true` |
 | `GET /api/print/{type}/design-from-form` | A starter design from the form (needs Print Layout write) |
 | `POST /api/print/preview` | A layout as typed, with its `design`, printed with one record (needs Print Layout write) |
 | `POST /api/print/letterhead-preview` | A letterhead's `header` and `footer` as typed, on a sample page (needs Letterhead write) |

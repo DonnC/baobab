@@ -203,7 +203,8 @@ class PrintDesign {
                 if (field == null || !(field.get("table") instanceof Map<?, ?> table)) return null;
                 List<Object> chosen = list(block, "columns");
                 List<Object> columns = new ArrayList<>();
-                for (Object column : (List<Object>) table.get("columns")) {
+                List<Object> source = (List<Object>) (chosen.isEmpty() ? table.get("columns") : (table.get("available") != null ? table.get("available") : table.get("columns")));
+                for (Object column : source) {
                     if (chosen.isEmpty() || chosen.contains(((Map<String, Object>) column).get("fieldname"))) columns.add(column);
                 }
                 if (columns.isEmpty()) return null;

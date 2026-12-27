@@ -33,7 +33,7 @@
     {
       "id": "letterhead-main",
       "label": "Letterhead",
-      "description": "Prints at the top and bottom of every page. Layouts that choose none use the Default one.",
+      "description": "The header prints at the top of the first page, the footer at the bottom of every page. Layouts that choose none use the Default one.",
       "columns_count": 2,
       "columns": [
         {

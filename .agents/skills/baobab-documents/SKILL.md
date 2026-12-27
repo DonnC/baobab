@@ -254,7 +254,7 @@ the saved record prints, as the person may read it. A form in steps prints every
 `print_hide` sections are left out; tables print their listed columns (only `in_list_view` ones past 12), with a
 total row for amount-like number columns or ones with `print_total`. A **Letterhead** document
 (`header`, `footer` as cleaned HTML; `{{ branding.logo }}`, `{{ branding.name }}`, `{{ branding.color }}`; one
-`is_default`) prints on every page; a Print Layout's `letterhead` link picks another, and its own header or footer
+`is_default`) prints its header on the first page and its footer on every page; a Print Layout's `letterhead` link picks another, and its own header or footer
 replaces it. Baobab ships two (`letterhead_key` baobab-simple, the default, and baobab-company), updated like shipped
 print layouts. Design text and headings use `{{ field }}` and `{{ document.title }}`. Fields of linked records print by
 path: `${linked.customer.tin}` in templates, `{{ customer.tin }}` in designs (only named paths are read, with the
@@ -279,7 +279,7 @@ receipt. Table rows in templates are `tables.<field>.rows`. A Float with `precis
   edited copies are kept on update, and enabled/default are never changed by an update.
 - Java: `Baobab.print().layouts(type)`, `.html(type, name, layoutTitle)`, `.pdf(type, name, layoutTitle)` and
   `.pdf(..., OutputStream)`, checked as the current user. REST: `GET /api/print/{type}/layouts`,
-  `GET /api/print/{type}/{name}?layout=&format=html|pdf&download=`, `POST /api/print/preview`.
+  `GET /api/print/{type}/{name}?layout=&format=html|pdf&download=` (`layout=form` forces the form's own; Java `BaobabPrinting.FORM`), `POST /api/print/preview` (Java `Baobab.print().preview(type, name, new BaobabPrinting.Draft(...))`). Templates format with FreeMarker built-ins on `raw.<field>` (`?date.iso?string("dd MMM yyyy")`, `?string["#,##0.00"]`); Text Editor values print with `?no_esc`; `tables.<field>.available` lists up to 24 columns.
 - Sending: Print dialog **Send**, `Baobab.print().send(type, name, new BaobabPrinting.Sending(to, subject, message,
   layout))`, `POST /api/print/{type}/{name}/send`. Up to 20 of email, `role:Name` or outside address; each person
   gets a PDF made at send time as they may read the record; outside addresses need share permission. Event

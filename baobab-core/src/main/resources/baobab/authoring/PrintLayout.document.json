@@ -98,7 +98,7 @@
               "fieldtype": "Link",
               "options": "Letterhead",
               "label": "Letterhead",
-              "description": "The top and bottom of each page. Empty uses the Default letterhead. A header or footer this layout sets itself replaces it."
+              "description": "Its header tops the first page and its footer ends every page. Empty uses the Default letterhead. A header or footer this layout sets itself replaces it."
             },
             {
               "id": "print-layout-module",

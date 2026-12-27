@@ -16,7 +16,23 @@ import java.util.List;
 public interface BaobabPrinting {
 
     /** A layout the caller may choose for a document type; {@code name} is null for the layout made from the form. */
+    /** The layout name that always means the record's own form, even when the type has a default Print Layout. */
+    String FORM = "form";
+
     record Layout(String name, String title, boolean isDefault, String paper, String orientation) {}
+
+    /**
+     * An unsaved Print Layout, for editors that show a preview while someone types: the same parts as a Print Layout.
+     * {@code design} is the blocks as JSON; {@code letterhead} a Letterhead's id, or empty for the default.
+     */
+    record Draft(String title, String paper, String orientation, int marginMm, String header, String body, String footer,
+                 String styles, String design, String letterhead) {}
+
+    /**
+     * Prints record {@code name} with an unsaved layout, as HTML, checked as a saved layout would be. The caller needs
+     * read access to the record; deciding who may design layouts is the caller's own check.
+     */
+    String preview(String documentType, String name, Draft draft);
 
     /** The layouts offered for {@code documentType}: the form's own first, then enabled Print Layouts for it. */
     List<Layout> layouts(String documentType);

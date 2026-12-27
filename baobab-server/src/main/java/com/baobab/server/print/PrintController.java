@@ -71,15 +71,13 @@ public class PrintController {
             throw new com.baobab.core.exception.BaobabValidationException("Choose the document, and save a record of it, to preview a layout.");
         }
         Object margin = draft.get("margin_mm");
-        PrintLayouts.Saved layout = new PrintLayouts.Saved(text(draft, "title"), false,
-                PrintService.PAPERS.contains(text(draft, "paper")) ? text(draft, "paper") : "A4",
-                "landscape".equalsIgnoreCase(text(draft, "orientation")) ? "landscape" : "portrait",
-                margin instanceof Number number ? Math.max(5, Math.min(40, number.intValue())) : 15,
-                text(draft, "header"), text(draft, "body"), text(draft, "footer"), text(draft, "styles").replace("</", ""),
+        BaobabPrinting.Draft layout = new BaobabPrinting.Draft(text(draft, "title"), text(draft, "paper"), text(draft, "orientation"),
+                margin instanceof Number number ? number.intValue() : 15,
+                text(draft, "header"), text(draft, "body"), text(draft, "footer"), text(draft, "styles"),
                 draft.get("design") instanceof String design ? design
                         : draft.get("design") == null ? "" : com.baobab.core.utils.BaobabJsonUtils.toJson(draft.get("design")),
                 text(draft, "letterhead"));
-        return java.util.Map.of("html", ((PrintService) printing).preview(documentType, record, layout));
+        return java.util.Map.of("html", printing.preview(documentType, record, layout));
     }
 
     /** A Letterhead's header and footer as typed, on a sample page, as HTML in JSON for a sandboxed frame. */

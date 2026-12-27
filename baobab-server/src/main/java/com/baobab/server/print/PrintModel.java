@@ -50,6 +50,8 @@ class PrintModel {
     static final int LONG_TABLE = 1_000;
     /** Columns that fit across a page; a wider table prints its list columns, or its first ones. */
     static final int MAX_COLUMNS = 12;
+    /** Columns a table carries for designs and templates to choose from; the form's printout shows {@link #MAX_COLUMNS}. */
+    static final int MAX_AVAILABLE_COLUMNS = 24;
     /** An image larger than this prints as its file name. */
     static final int MAX_IMAGE_BYTES = 2 * 1024 * 1024;
     /** Images one printout may embed, in bytes. */
@@ -106,7 +108,7 @@ class PrintModel {
                     Map<String, Object> printed = field(field, record, titles, images, tables);
                     if (printed == null) continue;
                     all.put((String) printed.get("fieldname"), printed);
-                    doc.put((String) printed.get("fieldname"), printed.getOrDefault("value", ""));
+                    doc.put((String) printed.get("fieldname"), printed.getOrDefault("value", printed.getOrDefault("html", printed.getOrDefault("code", ""))));
                     boolean conditional = conditionalSection || !text(field, "depends_on").isBlank();
                     if (leftOut || field.path("print_hide").asBoolean(false)
                             || (conditional && empty(record.get(printed.get("fieldname"))))) continue;
@@ -206,6 +208,7 @@ class PrintModel {
         }
         // Columns marked for the list print when the table has more than fit across a page.
         List<JsonNode> listed = columns.stream().filter(cell -> cell.path("in_list_view").asBoolean(false)).toList();
+        List<JsonNode> available = new ArrayList<>(columns.subList(0, Math.min(columns.size(), MAX_AVAILABLE_COLUMNS)));
         if (columns.size() > MAX_COLUMNS && !listed.isEmpty()) columns = new ArrayList<>(listed);
         List<Map<String, Object>> rowMaps = new ArrayList<>();
         for (Object row : rows) if (row instanceof Map<?, ?> map) {
@@ -220,15 +223,18 @@ class PrintModel {
                 columns.add(tools.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("fieldname", key).put("label", key));
             }
         }
+        if (available.isEmpty()) available = new ArrayList<>(columns.subList(0, Math.min(columns.size(), MAX_AVAILABLE_COLUMNS)));
         if (columns.size() > MAX_COLUMNS) columns = columns.subList(0, MAX_COLUMNS);
+        for (JsonNode column : columns) if (!available.contains(column)) available.add(column);
         Map<String, Map<String, String>> titles = linkTitles(childSchema, rowMaps);
         List<Object> headers = new ArrayList<>();
-        for (JsonNode column : columns) headers.add(Map.of("fieldname", text(column, "fieldname"),
-                "label", text(column, "label").isBlank() ? text(column, "fieldname") : text(column, "label")));
+        for (JsonNode column : columns) headers.add(header(column));
+        List<Object> availableHeaders = new ArrayList<>();
+        for (JsonNode column : available) availableHeaders.add(header(column));
         List<Object> printedRows = new ArrayList<>();
         for (Map<String, Object> row : rowMaps.subList(0, Math.min(rowMaps.size(), MAX_ROWS))) {
             Map<String, Object> printed = new LinkedHashMap<>();
-            for (JsonNode column : columns) {
+            for (JsonNode column : available) {
                 String name = text(column, "fieldname");
                 String type = text(column, "fieldtype").toLowerCase(Locale.ROOT);
                 Object cell = row.get(name);
@@ -240,17 +246,26 @@ class PrintModel {
         }
         Map<String, Object> table = new LinkedHashMap<>();
         table.put("columns", headers);
+        table.put("available", availableHeaders);
         table.put("rows", printedRows);
-        table.put("totals", totals(columns, rowMaps));
+        table.put("totals", totals(available, rowMaps));
         table.put("count", rowMaps.size());
         table.put("more", Math.max(0, rowMaps.size() - MAX_ROWS));
         if (rowMaps.size() > LONG_TABLE) table.put("note", "Too many records in " + (text(field, "label").isBlank() ? "a table" : text(field, "label")) + ".");
         return table;
     }
 
-    /** Number columns that total by default: amounts, costs, hours and quantities, never rates or prices per unit. */
+    private static Map<String, Object> header(JsonNode column) {
+        return Map.of("fieldname", text(column, "fieldname"),
+                "label", text(column, "label").isBlank() ? text(column, "fieldname") : text(column, "label"));
+    }
+
+    /** Number columns that total by default: amounts, totals, costs, tax, hours and quantities. */
     private static final java.util.regex.Pattern TOTALLED = java.util.regex.Pattern.compile(
-            "(?i)\\b(amount|total|cost|value|hours|quantity|qty|subtotal)\\b");
+            "(?i)\\b(amount|total|subtotal|cost|tax|vat|hours|quantity|qty)\\b");
+    /** Never totalled by default, whatever else the label says: a sum of rates, prices or per-unit costs means nothing. */
+    private static final java.util.regex.Pattern PER_UNIT = java.util.regex.Pattern.compile(
+            "(?i)\\b(unit|rate|price|per|each|percent|percentage|discount %|%)|%");
 
     /** Sums of the number columns marked to total ({@code print_total}), or that total by default; empty when none. */
     private static Map<String, String> totals(List<JsonNode> columns, List<Map<String, Object>> rows) {
@@ -259,7 +274,7 @@ class PrintModel {
         for (JsonNode column : columns) {
             String type = text(column, "fieldtype").toLowerCase(Locale.ROOT);
             boolean wanted = column.has("print_total") ? column.path("print_total").asBoolean(false)
-                    : TOTALLED.matcher(text(column, "label")).find();
+                    : TOTALLED.matcher(text(column, "label")).find() && !PER_UNIT.matcher(text(column, "label")).find();
             if (!wanted || !Set.of("int", "float", "currency").contains(type)) continue;
             BigDecimal sum = BigDecimal.ZERO;
             for (Map<String, Object> row : rows) {

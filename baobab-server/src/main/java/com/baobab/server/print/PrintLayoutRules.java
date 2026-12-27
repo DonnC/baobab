@@ -63,6 +63,7 @@ class PrintLayoutRules {
             }
         }
         if (text(layout, "styles").contains("</")) throw new BaobabValidationException("Styles: write CSS only, without HTML tags.");
+        if (PrintLayouts.isForm(title)) throw new BaobabValidationException("Title: \"" + title + "\" is kept for printing from the form; choose another title.");
         printing.check(text(layout, "header"), text(layout, "body"), text(layout, "footer"));
         if (text(layout, "design").length() > MAX_PART) throw new BaobabValidationException("Design is longer than " + MAX_PART + " characters.");
         try {

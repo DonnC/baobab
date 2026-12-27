@@ -1,6 +1,6 @@
 // Ships with Baobab; only contributor mode can change it.
 // Document Type and Channels list what this server has; Field lists the chosen document's fields, and only its date
-// fields for the Days before and Days after triggers.
+// fields for the Days before and Days after triggers; Printout layout lists the document's layouts.
 
 const lines = items => items.map(item => item.value === item.label ? item.value : `${item.value} | ${item.label}`).join('\n');
 const DATE_TRIGGERS = ['Days before', 'Days after'];
@@ -13,6 +13,12 @@ async function showFields(frm) {
   const meta = await baobab.get_meta(documentType).catch(() => null);
   const fields = (meta?.fields ?? []).filter(field => !dated || DATE_TYPES.includes(String(field.fieldtype).toLowerCase()));
   frm.set_df_property('field', 'options', lines(fields.map(field => ({ value: field.fieldname, label: field.label || field.fieldname }))));
+  showLayouts(frm, documentType);
+}
+
+// Printout layout offers only the chosen document's enabled Print Layouts.
+function showLayouts(frm, documentType) {
+  frm.set_filter('printout_layout', { document_type: documentType, enabled: 1 });
 }
 
 frm.on('refresh', async (_value, frm) => {

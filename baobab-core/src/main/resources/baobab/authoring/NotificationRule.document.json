@@ -194,12 +194,12 @@
             {
               "id": "notification-rule-printout-layout",
               "fieldname": "printout_layout",
-              "fieldtype": "Data",
+              "fieldtype": "Link",
               "label": "Printout layout",
-              "virtual": true,
+              "options": "PrintLayout",
               "depends_on": "doc.attach_printout",
               "placeholder": "The document's default",
-              "description": "A Print Layout's title for this document."
+              "description": "Only this document's layouts are offered. Leave empty for its default layout."
             }
           ]
         }

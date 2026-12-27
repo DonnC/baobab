@@ -148,11 +148,12 @@
       "field_id": "notification-rule-printout-layout",
       "fieldname": "printout_layout",
       "label": "Printout layout",
-      "fieldtype": "data",
-      "storage": "jsonb",
+      "fieldtype": "link",
+      "storage": "physical",
       "required": false,
       "indexed": false,
-      "in_list_view": false
+      "in_list_view": false,
+      "options": "PrintLayout"
     },
     {
       "field_id": "notification-rule-enabled",
