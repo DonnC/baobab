@@ -82,6 +82,8 @@ class PrintModel {
         Map<String, Object> doc = new LinkedHashMap<>();
         Map<String, Object> tables = new LinkedHashMap<>();
         List<Object> sections = new ArrayList<>();
+        // Every field the person may see, for designs and templates; the form printout below keeps its print rules.
+        Map<String, Object> all = new LinkedHashMap<>();
         // A form in steps prints every step in order, each step's title above its sections.
         List<Map.Entry<String, JsonNode>> parts = new ArrayList<>();
         for (JsonNode step : iterable(schema == null ? null : schema.path("steps")))
@@ -91,17 +93,21 @@ class PrintModel {
         String lastStep = null;
         for (Map.Entry<String, JsonNode> part : parts) {
             JsonNode section = part.getValue();
-            if (section.path("hidden").asBoolean(false) || section.path("print_hide").asBoolean(false)) continue;
+            boolean leftOut = section.path("hidden").asBoolean(false) || section.path("print_hide").asBoolean(false);
             // A section shown on a condition prints only the fields that have a value, like a conditional field.
             boolean conditionalSection = !text(section, "depends_on").isBlank();
             List<Object> columns = new ArrayList<>();
             for (JsonNode column : iterable(section.path("columns"))) {
                 List<Object> fields = new ArrayList<>();
                 for (JsonNode field : iterable(column.path("fields"))) {
-                    Map<String, Object> printed = field(field, record, titles, images, tables, conditionalSection);
+                    Map<String, Object> printed = field(field, record, titles, images, tables);
                     if (printed == null) continue;
-                    fields.add(printed);
+                    all.put((String) printed.get("fieldname"), printed);
                     doc.put((String) printed.get("fieldname"), printed.getOrDefault("value", ""));
+                    boolean conditional = conditionalSection || !text(field, "depends_on").isBlank();
+                    if (leftOut || field.path("print_hide").asBoolean(false)
+                            || (conditional && empty(record.get(printed.get("fieldname"))))) continue;
+                    fields.add(printed);
                 }
                 if (!fields.isEmpty()) columns.add(fields);
             }
@@ -129,6 +135,7 @@ class PrintModel {
         Map<String, Object> model = new LinkedHashMap<>();
         model.put("document", document);
         model.put("sections", sections);
+        model.put("fields", all);
         model.put("doc", doc);
         model.put("raw", raw);
         model.put("tables", tables);
@@ -136,16 +143,13 @@ class PrintModel {
     }
 
     private Map<String, Object> field(JsonNode field, Map<String, Object> record, Map<String, Map<String, String>> titles,
-            Images images, Map<String, Object> tables, boolean conditionalSection) {
+            Images images, Map<String, Object> tables) {
         String name = text(field, "fieldname");
         String type = text(field, "fieldtype").toLowerCase(Locale.ROOT);
-        if (name.isBlank() || SKIPPED.contains(type) || field.path("hidden").asBoolean(false)
-                || field.path("print_hide").asBoolean(false) || !record.containsKey(name)) {
+        if (name.isBlank() || SKIPPED.contains(type) || field.path("hidden").asBoolean(false) || !record.containsKey(name)) {
             return null;
         }
         Object value = record.get(name);
-        boolean conditional = conditionalSection || !text(field, "depends_on").isBlank();
-        if (conditional && empty(value)) return null;
         Map<String, Object> printed = new LinkedHashMap<>();
         printed.put("fieldname", name);
         printed.put("label", text(field, "label").isBlank() ? name : text(field, "label"));
@@ -336,7 +340,7 @@ class PrintModel {
         }
     }
 
-    private static String clean(Object value) {
+    static String clean(Object value) {
         return value == null ? "" : Jsoup.clean(String.valueOf(value), RICH_TEXT);
     }
 

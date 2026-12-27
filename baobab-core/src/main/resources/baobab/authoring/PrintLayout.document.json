@@ -114,6 +114,15 @@
           "id": "print-layout-parts-col",
           "fields": [
             {
+              "id": "print-layout-design",
+              "fieldname": "design",
+              "fieldtype": "Code",
+              "label": "Design",
+              "virtual": true,
+              "options": "json",
+              "description": "Blocks for the header, body and footer. A zone with blocks replaces its template below."
+            },
+            {
               "id": "print-layout-header",
               "fieldname": "header",
               "fieldtype": "Code",
@@ -167,7 +176,7 @@
               "fieldname": "help",
               "fieldtype": "Html",
               "label": "",
-              "options": "<h4>How printing works</h4><p>Every record prints from its own form without any layout: its sections, labels and values, its tables in full, with your branding's logo in the header and page numbers in the footer. A layout changes that for one <b>Document</b>.</p><h4>Parts</h4><p><b>Header</b> appears once, at the top of the first page. <b>Body</b> replaces the form's sections; leave it empty to keep them. <b>Footer</b> repeats on every page, beside the page number. <b>Styles</b> is CSS for all three.</p><h4>Writing a part</h4><p>Parts are HTML with FreeMarker: <code>${doc.customer}</code> prints a field as shown on the form, <code>${raw.amount}</code> its stored value, <code>${document.title}</code> the record's title. A table: <code>&lt;#list tables.items.rows as row&gt;${row.item}&lt;/#list&gt;</code>. Also <code>branding.name</code>, <code>branding.logo</code> (an image address), <code>printed.at</code> and <code>printed.by</code>. Only fields the person printing may see are filled in.</p><h4>Default</h4><p><b>Default</b> makes this layout the one Print uses first for its document; people can still choose another. One layout per document can be the default. A layout an app ships is updated with the app until someone edits it here.</p>"
+              "options": "<h4>How printing works</h4><p>Every record prints from its own form without any layout: its sections, labels and values, its tables in full, with your branding's logo in the header and page numbers in the footer. A layout changes that for one <b>Document</b>.</p><h4>Design</h4><p><b>Design</b> builds the printout from blocks (fields, tables, text, headings, images) placed side by side, with no HTML. A zone (header, body or footer) with blocks replaces its template below. See the Printing page of the docs for the blocks.</p><h4>Parts</h4><p><b>Header</b> appears once, at the top of the first page. <b>Body</b> replaces the form's sections; leave it empty to keep them. <b>Footer</b> repeats on every page, beside the page number. <b>Styles</b> is CSS for all three.</p><h4>Writing a part</h4><p>Parts are HTML with FreeMarker: <code>${doc.customer}</code> prints a field as shown on the form, <code>${raw.amount}</code> its stored value, <code>${document.title}</code> the record's title. A table: <code>&lt;#list tables.items.rows as row&gt;${row.item}&lt;/#list&gt;</code>. Also <code>branding.name</code>, <code>branding.logo</code> (an image address), <code>printed.at</code> and <code>printed.by</code>. Only fields the person printing may see are filled in.</p><h4>Default</h4><p><b>Default</b> makes this layout the one Print uses first for its document; people can still choose another. One layout per document can be the default. A layout an app ships is updated with the app until someone edits it here.</p>"
             }
           ]
         }

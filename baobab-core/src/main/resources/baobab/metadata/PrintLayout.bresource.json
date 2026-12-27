@@ -108,6 +108,13 @@
       "label": "Styles"
     },
     {
+      "fieldname": "design",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "field_id": "print-layout-design",
+      "label": "Design"
+    },
+    {
       "fieldname": "layout_key",
       "fieldtype": "data",
       "storage": "jsonb",

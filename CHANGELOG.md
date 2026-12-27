@@ -4,6 +4,11 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Print Layouts can be built from blocks: a `design` with header, body and footer zones of fields, field groups,
+  tables, text and headings with field placeholders, images, dividers, spacers and page breaks, placed side by side by
+  width, each with an optional server-checked *Print only if*. Passwords and unknown fields are refused on save.
+  `Baobab.print().designFromForm(type)` and `GET /api/print/{type}/design-from-form` give a starter design from the
+  form.
 - Printing: forms in steps print every step under its title; hidden and *Hide when printing* sections are left out;
   tables print their own columns (only list-view ones past 12) with a total row for amounts; Branding has *Printout
   header lines* and a *Printout footer line* that every printout uses unless its layout sets its own.

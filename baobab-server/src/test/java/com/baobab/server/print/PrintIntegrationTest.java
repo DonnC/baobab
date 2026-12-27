@@ -31,6 +31,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 
 /** A record prints from its form or a Print Layout, as HTML or PDF, without hidden fields, scripts or template escapes. */
 @SpringBootTest(classes = BaobabServerApplication.class)
@@ -158,6 +159,58 @@ class PrintIntegrationTest {
                 """)).andExpect(status().isOk());
     }
 
+    @Test
+    void aDesignPrintsItsBlocksSideBySideWithConditionsAndNeverAHiddenField() throws Exception {
+        create("Fuel claim", "1234.5", "internal only", "<p>Paid now</p>");
+        String design = """
+                {"body": [
+                  {"type": "heading", "text": "Claim for {title}"},
+                  {"type": "field", "field": "title", "width": "half"},
+                  {"type": "field", "field": "amount", "width": "half", "align": "right"},
+                  {"type": "field", "field": "secret_note"},
+                  {"type": "text", "text": "Over the limit: {amount}", "print_if": {"field": "amount", "op": ">", "value": "1000"}},
+                  {"type": "text", "text": "Under the limit", "print_if": {"field": "amount", "op": "<=", "value": "1000"}},
+                  {"type": "divider"}
+                ]}
+                """;
+        designLayout("Designed", design).andExpect(status().isCreated());
+
+        String html = as(get("/api/print/PrintNote/Fuel claim").param("layout", "Designed")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(html).contains("<h2>Claim for Fuel claim</h2>", "width:50%", "text-align:right", "Over the limit: 1,234.5",
+                "design-divider").doesNotContain("Under the limit", "internal only", "4321-top");
+    }
+
+    @Test
+    void aDesignWithAPasswordOrAnUnknownFieldIsRefused() throws Exception {
+        designLayout("Pin", "{\"body\": [{\"type\": \"field\", \"field\": \"pin\"}]}").andExpect(status().isBadRequest())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("is a password and never prints")));
+        designLayout("Nope", "{\"body\": [{\"type\": \"field\", \"field\": \"nothing\"}]}").andExpect(status().isBadRequest())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("nothing is not a field of")));
+        designLayout("Odd", "{\"body\": [{\"type\": \"chart\"}]}").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aStarterDesignComesFromTheForm() throws Exception {
+        String design = as(get("/api/print/PrintNote/design-from-form")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(design).contains("\"type\":\"fields\"", "\"title\"", "\"amount\"", "\"body\"")
+                .doesNotContain("\"pin\"", "\"secret_note\"");
+        // It saves and prints as it is.
+        designLayout("From form", design).andExpect(status().isCreated());
+        create("Bus claim", "5", "x", "<p>ok</p>");
+        as(get("/api/print/PrintNote/Bus claim").param("layout", "From form")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Bus claim")));
+    }
+
+    private ResultActions designLayout(String title, String design) throws Exception {
+        String json = """
+                {"title": %s, "document_type": "PrintNote", "enabled": 1, "is_default": 0, "paper": "A4",
+                 "orientation": "Portrait", "margin_mm": 15, "design": %s}
+                """.formatted(quote(title), quote(design));
+        return as(post("/api/document/PrintLayout").contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
     private void create(String title, String amount, String secret, String body) throws Exception {
         String json = """
                 {"title": %s, "amount": %s, "secret_note": %s, "body": %s, "pin": "4321-top"}
@@ -174,7 +227,7 @@ class PrintIntegrationTest {
     }
 
     private static String quote(String value) {
-        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"";
     }
 
     private ResultActions as(MockHttpServletRequestBuilder request) throws Exception {

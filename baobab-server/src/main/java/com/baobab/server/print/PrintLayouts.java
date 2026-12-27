@@ -25,8 +25,8 @@ class PrintLayouts {
 
     /** One saved layout; {@link #FORM} is the record's own form, printed on A4 with 15 mm margins. */
     record Saved(String title, boolean isDefault, String paper, String orientation, int margin,
-                 String header, String body, String footer, String styles) {
-        static final Saved FORM = new Saved(null, false, "A4", "portrait", 15, "", "", "", "");
+                 String header, String body, String footer, String styles, String design) {
+        static final Saved FORM = new Saved(null, false, "A4", "portrait", 15, "", "", "", "", "");
     }
 
     private final DocumentService<BaobabDocument> documents;
@@ -65,7 +65,7 @@ class PrintLayouts {
                 PrintService.PAPERS.contains(paper) ? paper : "A4",
                 orientation.equals("landscape") ? "landscape" : "portrait",
                 Math.max(5, Math.min(40, millimetres)),
-                text(record, "header"), text(record, "body"), text(record, "footer"), text(record, "styles"));
+                text(record, "header"), text(record, "body"), text(record, "footer"), text(record, "styles"), text(record, "design"));
     }
 
     private static String text(BaobabDocument record, String field) {

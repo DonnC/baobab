@@ -72,6 +72,54 @@ A layout must compile to be saved, and it can't call Java: `?new`, `?api` and cl
 Anyone who may read a record may print it with any enabled layout of its type. Changing layouts needs the
 Print Layout permissions, which you give to roles as usual.
 
+### Designs: blocks instead of HTML
+
+A layout can be built from **blocks** instead of HTML. Its **Design** field holds them as JSON, in three zones:
+`header` (once, at the top of the first page), `body`, and `footer` (every page). A zone with blocks replaces that
+part's template; an empty zone keeps its template, or the form's own when that is empty too. The visual print builder
+in Desk edits this same field.
+
+```json
+{
+  "header": [{ "type": "image" }, { "type": "heading", "text": "Invoice {document.name}", "width": "half", "align": "right" }],
+  "body": [
+    { "type": "fields", "fields": ["customer", "due_date", "currency"], "columns": 3 },
+    { "type": "table", "field": "items", "columns": ["item", "qty", "amount"] },
+    { "type": "text", "text": "Please pay {customer} within 30 days.",
+      "print_if": { "field": "status", "op": "!=", "value": "Paid" } }
+  ],
+  "footer": [{ "type": "text", "text": "Thank you for your business." }]
+}
+```
+
+| Block | Prints | Settings |
+|---|---|---|
+| `field` | One field, label and value | `field` |
+| `fields` | Several fields in 1 to 3 columns | `fields` (up to 40), `columns` |
+| `table` | A table field | `field`, `columns` (fieldnames; all when left out), `totals` (default on) |
+| `text` | Text, with simple formatting such as bold and lists (links are removed) | `text`, with `{field}`, `{document.title}`, `{document.name}`, `{printed.at}`, `{printed.by}` |
+| `heading` | A heading | `text` (same placeholders), `level` 1 to 3 |
+| `image` | The branding logo, or an Attach or Signature field | `field` (logo when left out), `height` in mm |
+| `divider`, `spacer`, `page_break` | A line, a gap (`height` in mm), a new page | |
+
+Every block can also have:
+
+- `width`: `full` (the default), `three_quarters`, `two_thirds`, `half`, `third` or `quarter`. Blocks sit side by
+  side until a row is full; a `page_break` always starts a new page.
+- `align`: `left`, `center` or `right`.
+- `label`: `false` to print a field's value without its label.
+- `hide_empty`: `true` to leave the block out when its field is empty.
+- `print_if`: `{ "field", "op", "value" }` with `=`, `!=`, `>`, `>=`, `<`, `<=`, `is set` or `is not set`. Numbers
+  compare as numbers. It is checked on the server, against the stored value.
+
+A design prints fields with the same values and formatting as the form printout. Passwords never print, and are
+refused when the layout is saved. So are unknown fields and unknown block types. A field the person printing may not
+see, or a field hidden on the form, is left out. A design has at most 300 blocks.
+
+**Start from the form:** `Baobab.print().designFromForm(type)`, or `GET /api/print/{type}/design-from-form`, returns
+a design with the form's sections as headings, its fields in its columns and its tables, ready to save and change.
+An app can ship a design in its `*.printlayout.json` as JSON under `design`.
+
 ### Layouts apps ship
 
 An app ships layouts as `src/main/resources/baobab/print-layouts/*.printlayout.json`, one record each, with a
@@ -101,6 +149,7 @@ List<BaobabPrinting.Layout> layouts = Baobab.print().layouts("Invoice");
 String html = Baobab.print().html("Invoice", "INV-0001", null);          // the default layout
 byte[] pdf = Baobab.print().pdf("Invoice", "INV-0001", "Delivery note"); // a layout by title
 Baobab.print().pdf("Invoice", "INV-0001", null, outputStream);
+String design = Baobab.print().designFromForm("Invoice");                 // a starter design to save on a layout
 ```
 
 These check that the current user may read the record, like Desk does.
@@ -111,7 +160,8 @@ These check that the current user may read the record, like Desk does.
 |---|---|
 | `GET /api/print/{type}/layouts` | The layouts offered, "From the form" first, the default marked |
 | `GET /api/print/{type}/{name}` | The page as HTML. Add `layout=<title>`, `format=pdf`, `download=true` |
-| `POST /api/print/preview` | A layout as typed, printed with one record (needs Print Layout write) |
+| `GET /api/print/{type}/design-from-form` | A starter design from the form (needs Print Layout write) |
+| `POST /api/print/preview` | A layout as typed, with its `design`, printed with one record (needs Print Layout write) |
 
 The HTML is served so that it runs no script, loads nothing from outside, and isn't cached.
 

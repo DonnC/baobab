@@ -31,8 +31,11 @@ class PrintLayoutRules {
     private final BResourceRegistry registry;
     private final DocumentService<BaobabDocument> documents;
     private final PrintService printing;
+    private final PrintDesign design;
 
-    PrintLayoutRules(BResourceRegistry registry, @Lazy DocumentService<BaobabDocument> documents, @Lazy PrintService printing) {
+    PrintLayoutRules(BResourceRegistry registry, @Lazy DocumentService<BaobabDocument> documents, @Lazy PrintService printing,
+            @Lazy PrintDesign design) {
+        this.design = design;
         this.registry = registry;
         this.documents = documents;
         this.printing = printing;
@@ -61,6 +64,12 @@ class PrintLayoutRules {
         }
         if (text(layout, "styles").contains("</")) throw new BaobabValidationException("Styles: write CSS only, without HTML tags.");
         printing.check(text(layout, "header"), text(layout, "body"), text(layout, "footer"));
+        if (text(layout, "design").length() > MAX_PART) throw new BaobabValidationException("Design is longer than " + MAX_PART + " characters.");
+        try {
+            design.check(type, text(layout, "design"));
+        } catch (com.baobab.core.exception.BaobabPrintException wrong) {
+            throw new BaobabValidationException("Design: " + wrong.getMessage());
+        }
         boolean asDefault = BaobabFieldValues.isTruthy(layout.fieldValue("is_default")) && enabled(layout);
         List<BaobabDocument> sameType = TenantContext.callAs(TenantContext.system(context.tenantId()), () -> documents.getList(
                 BaobabConstants.Resources.PRINT_LAYOUT, List.of(new FilterCriterion("document_type", SqlFilterOperator.EQ, type)),

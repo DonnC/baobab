@@ -36,7 +36,7 @@ public class PrintLayoutBootstrapper implements ApplicationRunner {
 
     private static final String PATTERN = "classpath*:/baobab/print-layouts/*.printlayout.json";
     private static final List<String> SHIPPED_FIELDS = List.of("title", "document_type", "paper", "orientation", "margin_mm",
-            "header", "body", "footer", "styles");
+            "header", "body", "footer", "styles", "design");
     private static final String FINGERPRINT = "shipped_fingerprint";
 
     private final DocumentService<BaobabDocument> documents;
@@ -75,6 +75,10 @@ public class PrintLayoutBootstrapper implements ApplicationRunner {
         String key = seed.path("layout_key").asString("");
         try {
             Map<String, Object> payload = new LinkedHashMap<>(objectMapper.convertValue(seed, Map.class));
+            // A shipped design may be written as JSON in the file; the record keeps it as text.
+            if (payload.get("design") instanceof Map<?, ?> || payload.get("design") instanceof List<?>) {
+                payload.put("design", com.baobab.core.utils.BaobabJsonUtils.toJson(payload.get("design")));
+            }
             String fingerprint = fingerprint(payload);
             payload.put(FINGERPRINT, fingerprint);
             payload.putIfAbsent("enabled", true);

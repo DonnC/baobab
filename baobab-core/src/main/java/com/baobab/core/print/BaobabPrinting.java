@@ -24,6 +24,12 @@ public interface BaobabPrinting {
     /** The record as complete print HTML, with {@code layout} (a Print Layout's name), or the default when null. */
     String html(String documentType, String name, String layout);
 
+    /**
+     * A starter design for {@code documentType}, as Print Layout {@code design} JSON: each section's heading, its fields
+     * in its columns, and its tables. Save it on a layout and change it from there.
+     */
+    String designFromForm(String documentType);
+
     /** Writes the record's PDF to {@code out}. Needs a {@link BaobabPdfRenderer}. */
     void pdf(String documentType, String name, String layout, OutputStream out);
 

@@ -63,6 +63,7 @@ public class PrintService implements BaobabPrinting {
     private final BResourceRegistry registry;
     private final PrintModel models;
     private final PrintLayouts layouts;
+    private final PrintDesign designs;
     private final BrandingService branding;
     private final ObjectProvider<BaobabPdfRenderer> renderer;
     private final Configuration page = pageConfiguration();
@@ -71,7 +72,9 @@ public class PrintService implements BaobabPrinting {
 
     public PrintService(AuthorizedDocumentWriter writer, DocumentService<BaobabDocument> documents,
             BaobabDocumentResponseFormatter formatter, BaobabRecordAccess recordAccess, BResourceRegistry registry,
-            PrintModel models, PrintLayouts layouts, BrandingService branding, ObjectProvider<BaobabPdfRenderer> renderer) {
+            PrintModel models, PrintLayouts layouts, BrandingService branding, ObjectProvider<BaobabPdfRenderer> renderer,
+            PrintDesign designs) {
+        this.designs = designs;
         this.writer = writer;
         this.documents = documents;
         this.formatter = formatter;
@@ -106,7 +109,14 @@ public class PrintService implements BaobabPrinting {
     String preview(String documentType, String name, PrintLayouts.Saved draft) {
         requireReadable(documentType);
         check(draft.header(), draft.body(), draft.footer());
+        designs.check(documentType, draft.design());
         return render(documentType, name, draft);
+    }
+
+    @Override
+    public String designFromForm(String documentType) {
+        requireReadable(documentType);
+        return designs.fromForm(documentType);
     }
 
     private String render(String documentType, String name, PrintLayouts.Saved settings) {
@@ -119,9 +129,11 @@ public class PrintService implements BaobabPrinting {
         Map<String, Object> pageModel = new LinkedHashMap<>(model);
         pageModel.put("page", Map.of("paper", settings.paper(), "orientation", settings.orientation(), "margin", settings.margin()));
         Object safe = SandboxedTemplates.model(model);
-        pageModel.put("header", run(settings.header(), safe, "header"));
-        pageModel.put("body", run(settings.body(), safe, "body"));
-        pageModel.put("footer", run(settings.footer(), safe, "footer"));
+        // A design's zones replace the layout's templates; an empty zone falls back to its template, then to the form's.
+        boolean designed = PrintDesign.present(settings.design());
+        pageModel.put("header", designed ? zone(settings, "header", model, safe) : run(settings.header(), safe, "header"));
+        pageModel.put("body", designed ? zone(settings, "body", model, safe) : run(settings.body(), safe, "body"));
+        pageModel.put("footer", designed ? zone(settings, "footer", model, safe) : run(settings.footer(), safe, "footer"));
         pageModel.put("styles", settings.styles() == null ? "" : settings.styles().replace("</", "<\\/"));
         try {
             Template template = page.getTemplate("page.ftlh");
@@ -156,6 +168,26 @@ public class PrintService implements BaobabPrinting {
             throw new BaobabPrintException(BaobabPrintException.Reason.BUSY, "Printing was stopped. Try again.");
         } finally {
             if (got) rendering.release();
+        }
+    }
+
+    private String zone(PrintLayouts.Saved settings, String zone, Map<String, Object> model, Object safe) {
+        List<List<Map<String, Object>>> rows = designs.rows(settings.design(), zone, model);
+        if (rows.isEmpty()) {
+            String template = switch (zone) { case "header" -> settings.header(); case "footer" -> settings.footer(); default -> settings.body(); };
+            return run(template, safe, zone);
+        }
+        Map<String, Object> zoneModel = new LinkedHashMap<>(model);
+        zoneModel.put("rows", rows);
+        Capped out = new Capped();
+        try {
+            page.getTemplate("design.ftlh").process(SandboxedTemplates.model(zoneModel), out);
+            return out.toString();
+        } catch (BaobabPrintException known) {
+            throw known;
+        } catch (Exception invalid) {
+            throw new BaobabPrintException(BaobabPrintException.Reason.INVALID_LAYOUT,
+                    "The layout's " + zone + " design could not be printed: " + SandboxedTemplates.firstLine(invalid.getMessage()), invalid);
         }
     }
 

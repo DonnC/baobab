@@ -21,6 +21,13 @@ body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #11182
 .print-header .product { font-size: 13pt; font-weight: bold; }
 .print-header .kind { font-size: 9pt; color: #6b7280; text-transform: uppercase; letter-spacing: 0.04em; }
 .print-header .title { font-size: 14pt; font-weight: bold; }
+table.design-row { width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 6px; }
+table.design-row > tbody > tr > td, table.design-row > tr > td { vertical-align: top; padding: 0 8px 0 0; }
+table.design-fields { width: 100%; border-collapse: collapse; table-layout: fixed; }
+table.design-fields td { vertical-align: top; padding: 0 8px 0 0; }
+.design-text p { margin: 0 0 6px; }
+hr.design-divider { border: none; border-top: 1px solid #d1d5db; margin: 6px 0; }
+.page-break { page-break-after: always; }
 h1.step { font-size: 12.5pt; margin: 18px 0 4px; color: ${branding.color}; page-break-after: avoid; }
 h1.step:first-child { margin-top: 0; }
 .print-header .lines { font-size: 8pt; color: #6b7280; margin-top: 3px; line-height: 1.3; }

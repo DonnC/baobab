@@ -38,6 +38,13 @@ public class PrintController {
         return printing.layouts(documentType);
     }
 
+    /** A starter design for the document from its form, as Print Layout {@code design} JSON, for a new layout. */
+    @GetMapping(value = "/{documentType}/design-from-form", produces = "application/json")
+    @PreAuthorize("hasPermission('PrintLayout', 'WRITE') and hasPermission(#documentType, 'READ_RECORDS')")
+    public String designFromForm(@PathVariable String documentType) {
+        return printing.designFromForm(documentType);
+    }
+
     /**
      * A Print Layout as typed in its form, printed with one record the caller may read, as HTML in JSON for a sandboxed
      * frame. For people who may change Print Layouts.
@@ -55,7 +62,9 @@ public class PrintController {
                 PrintService.PAPERS.contains(text(draft, "paper")) ? text(draft, "paper") : "A4",
                 "landscape".equalsIgnoreCase(text(draft, "orientation")) ? "landscape" : "portrait",
                 margin instanceof Number number ? Math.max(5, Math.min(40, number.intValue())) : 15,
-                text(draft, "header"), text(draft, "body"), text(draft, "footer"), text(draft, "styles").replace("</", ""));
+                text(draft, "header"), text(draft, "body"), text(draft, "footer"), text(draft, "styles").replace("</", ""),
+                draft.get("design") instanceof String design ? design
+                        : draft.get("design") == null ? "" : com.baobab.core.utils.BaobabJsonUtils.toJson(draft.get("design")));
         return java.util.Map.of("html", ((PrintService) printing).preview(documentType, record, layout));
     }
 
