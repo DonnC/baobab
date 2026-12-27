@@ -71,7 +71,7 @@
       "fieldname": "paper",
       "fieldtype": "select",
       "storage": "physical",
-      "options": "A4\nA5\nLetter\nLegal",
+      "options": "A4\nA5\nLetter\nLegal\nReceipt 80mm\nReceipt 58mm",
       "field_id": "print-layout-paper",
       "label": "Paper"
     },

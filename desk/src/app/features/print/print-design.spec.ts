@@ -19,7 +19,7 @@ describe('print design', () => {
     expect(fields.map(field => [field.fieldname, field.kind])).toEqual([['customer', 'value'], ['logo', 'image'], ['items', 'table']]);
     expect(fields[2].columns.map(column => column.fieldname)).toEqual(['item', 'amount']);
     const types = printBlockTypes(fields).map(type => type.type);
-    expect(types).toEqual(['field', 'fields', 'table', 'heading', 'text', 'image', 'approvals', 'signoff', 'divider', 'spacer', 'page_break']);
+    expect(types).toEqual(['field', 'fields', 'table', 'heading', 'text', 'image', 'barcode', 'approvals', 'signoff', 'divider', 'spacer', 'page_break']);
   });
 
   it('keeps a design the same through the page builder', () => {

@@ -4,6 +4,21 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- **QR codes and barcodes:** QR, Data Matrix, PDF417, Code 128, Code 39, EAN-13, EAN-8, UPC-A and ITF. Any layout, letterhead or design prints one with `<img data-barcode="qr" data-value="...">` or the new QR code or barcode block, in the preview, HTML and PDF. `Baobab.qr(text)` and `Baobab.barcode(format, text)` make one as PNG, SVG or a data address, and `GET /api/barcode` draws one for portals and scripts.
+- **Linked records:** `Baobab.linked("Task", task, "project.client")` and
+  `GET /api/document/{type}/{name}/linked?paths=...` read fields of the records a record links to, by Fill From's dotted
+  paths (up to 3 Links, 50 paths), with the caller's permissions, scopes, shares and field policies; secrets and tables
+  are refused, and records load batched per type. Print layouts use them as `${linked.customer.tin}` and designs as
+  `{{ customer.tin }}`; only the paths a layout names are read.
+- **Receipts:** Print Layout papers *Receipt 80mm* and *Receipt 58mm* print one narrow column without page numbers,
+  and the PDF is one page exactly as long as the receipt. `BaobabPdfOptions.withRoll(widthMm)` does the same for an
+  app's own PDFs.
+- Floats with decimal places set print all of them (4.80, not 4.8). A template error names the value it could not
+  find. The printing docs' table example now uses `tables.<field>.rows`.
+- Fixed: Print Layout previews, on the form and in the builder, ignored the layout's chosen letterhead.
+- Fixed: Desk marked a form unsaved after switching tabs, because tick boxes were compared as true/false against 1/0.
+- Forms' tabs share the step API: `frm.go_to_step`, `frm.set_step_hidden` and the step events work for tabs, as the
+  scripts docs, forms skill and assistant now say.
 - **Letterheads:** a new Letterhead document holds the header and footer HTML printed on every page, with
   `{{ branding.logo }}`, `{{ branding.name }}` and `{{ branding.color }}`. One is the default; a Print Layout's
   *Letterhead* field picks another. Baobab ships two, *Baobab (simple)* as the default and *Baobab (company)*, kept up

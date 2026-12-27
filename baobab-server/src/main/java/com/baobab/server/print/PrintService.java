@@ -5,6 +5,7 @@ import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabPrintException;
 import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.print.BaobabPdfOptions;
 import com.baobab.core.print.BaobabPdfRenderer;
 import com.baobab.core.print.BaobabPrinting;
 import com.baobab.core.context.BaobabLocal;
@@ -52,13 +53,24 @@ public class PrintService implements BaobabPrinting {
     /** PDFs made at the same time on one server; others wait up to {@link #WAIT_SECONDS}. */
     static final int AT_ONCE = 3;
     static final int WAIT_SECONDS = 20;
-    static final Set<String> PAPERS = Set.of("A4", "A5", "Letter", "Legal");
+    private static final java.util.regex.Pattern ROLL = java.util.regex.Pattern.compile("<meta name=\"baobab-roll-width\" content=\"(\\d{2,3})\">");
+    static final Set<String> PAPERS = Set.of("A4", "A5", "Letter", "Legal", "Receipt 80mm", "Receipt 58mm");
+
+    /** The width of a receipt roll in mm, or 0 for sheets: a receipt prints as one page as long as its content. */
+    static int rollWidth(String paper) {
+        return switch (paper) {
+            case "Receipt 80mm" -> 80;
+            case "Receipt 58mm" -> 58;
+            default -> 0;
+        };
+    }
 
     private static final DateTimeFormatter PRINTED = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", Locale.ENGLISH);
 
     private final AuthorizedDocumentWriter writer;
     private final DocumentService<BaobabDocument> documents;
     private final BaobabDocumentResponseFormatter formatter;
+    private final PrintLinked linked;
     private final BaobabRecordAccess recordAccess;
     private final BResourceRegistry registry;
     private final PrintModel models;
@@ -75,7 +87,9 @@ public class PrintService implements BaobabPrinting {
     public PrintService(AuthorizedDocumentWriter writer, DocumentService<BaobabDocument> documents,
             BaobabDocumentResponseFormatter formatter, BaobabRecordAccess recordAccess, BResourceRegistry registry,
             PrintModel models, PrintLayouts layouts, BrandingService branding, ObjectProvider<BaobabPdfRenderer> renderer,
-            PrintDesign designs, ObjectProvider<com.baobab.core.workflow.BaobabWorkflows> workflows, Letterheads letterheads) {
+            PrintDesign designs, ObjectProvider<com.baobab.core.workflow.BaobabWorkflows> workflows, Letterheads letterheads,
+            PrintLinked linked) {
+        this.linked = linked;
         this.letterheads = letterheads;
         this.designs = designs;
         this.workflows = workflows;
@@ -188,8 +202,13 @@ public class PrintService implements BaobabPrinting {
     private String render(String documentType, String name, PrintLayouts.Saved settings) {
         BaobabDocument record = writer.find(documentType, name)
                 .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
-        Map<String, Object> payload = formatter.format(documentType, documents.toDocumentMap(documentType, record));
+        Map<String, Object> raw = documents.toDocumentMap(documentType, record);
+        Map<String, Object> payload = formatter.format(documentType, new java.util.LinkedHashMap<>(raw));
         Map<String, Object> model = models.build(documentType, payload);
+        // Fields of linked records, read only for the paths the layout names: ${linked.project.client}, {{ project.client }}.
+        Map<String, Object> linkedValues = linked.read(documentType, raw,
+                String.join("\n", settings.design(), settings.header(), settings.body(), settings.footer()));
+        if (!linkedValues.isEmpty()) model.put("linked", linkedValues);
         model.put("branding", brand(letterheads.resolve(settings.letterhead())));
         model.put("printed", Map.of("at", ZonedDateTime.now().format(PRINTED), "by", userName()));
         // Who decided what, read only when the layout prints it: the journey checks the person may read the record.
@@ -197,7 +216,10 @@ public class PrintService implements BaobabPrinting {
             model.put("approvals", approvals(documentType, name));
         }
         Map<String, Object> pageModel = new LinkedHashMap<>(model);
-        pageModel.put("page", Map.of("paper", settings.paper(), "orientation", settings.orientation(), "margin", settings.margin()));
+        int roll = rollWidth(settings.paper());
+        pageModel.put("page", roll > 0
+                ? Map.of("paper", roll + "mm 297mm", "orientation", "", "margin", 3, "roll", true, "width", roll)
+                : Map.of("paper", settings.paper(), "orientation", settings.orientation(), "margin", settings.margin()));
         Object safe = SandboxedTemplates.model(model);
         // A design's zones replace the layout's templates; an empty zone falls back to its template, then to the form's.
         boolean designed = PrintDesign.present(settings.design());
@@ -230,7 +252,7 @@ public class PrintService implements BaobabPrinting {
             Template template = page.getTemplate("page.ftlh");
             Capped out = new Capped();
             template.process(SandboxedTemplates.model(pageModel), out);
-            return out.toString();
+            return PrintBarcodes.fill(out.toString());
         } catch (BaobabPrintException known) {
             throw known;
         } catch (Exception failed) {
@@ -253,7 +275,9 @@ public class PrintService implements BaobabPrinting {
             if (!got) {
                 throw new BaobabPrintException(BaobabPrintException.Reason.BUSY, "Many documents are being printed right now. Try again in a moment.");
             }
-            pdf.render(html, out);
+            // A receipt layout says its roll width in the page; the PDF is then one page as long as the receipt.
+            java.util.regex.Matcher roll = ROLL.matcher(html);
+            pdf.render(html, roll.find() ? BaobabPdfOptions.DEFAULT.withRoll(Integer.parseInt(roll.group(1))) : BaobabPdfOptions.DEFAULT, out);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new BaobabPrintException(BaobabPrintException.Reason.BUSY, "Printing was stopped. Try again.");

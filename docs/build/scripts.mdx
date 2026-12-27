@@ -62,7 +62,7 @@ frm.on('status', (value, frm) => {
 | `frm.confirm(text, onConfirm, onCancel)`, `frm.throw(text)` | Confirm an action, or stop with a message. |
 | `frm.add_row(table, row)`, `frm.remove_row(table, index)` | Change a child table's rows. |
 | `frm.set_section_property(id, property, value)` | Change a section. |
-| `frm.next_step()`, `frm.prev_step()`, `frm.go_to_step(id)`, `frm.set_step_hidden(id, hidden)` | Move through a stepper form. |
+| `frm.next_step()`, `frm.prev_step()`, `frm.go_to_step(id)`, `frm.set_step_hidden(id, hidden)` | Move through a stepper form, or open and hide tabs in a tabbed form (its tabs are steps). Opening a tab fires `before_step_change` and `after_step_change`. |
 
 Scripts also get a global `baobab` helper: `get_doc`, `get_list`, `get_count`, `get_meta`, `get_context`, `call_method`, `msgprint`, `notify`, `confirm`, `set_route`, `new_doc`, `go_to` (another Desk page by address, such as `/desk/workflows`), `reload` (load the record again as saved, after a button changed it on the server), `today`, `now` and `format_date`.
 
@@ -101,6 +101,17 @@ frm.on('refresh', (_value, frm) => {
 const options = await frm.call({ method: '/api/notifications/options', type: 'GET' });
 if (options.success) frm.set_df_property('channel_type', 'options', options.message.channel_types.map(t => t.type).join('\n'));
 ```
+
+To read fields of a record a Link points to, such as the chosen customer's tax number, ask for them by path. The
+reply holds only those fields, as the person may read them:
+
+```js
+const linked = await frm.call({ method: `/api/document/Invoice/${encodeURIComponent(frm.get_value('name'))}/linked`,
+  type: 'GET', args: { paths: 'customer.tin,customer.vat_number' } });
+if (linked.success) frm.set_value('customer_tin', linked.message['customer.tin'] ?? '');
+```
+
+For a value copied when the Link changes, *Fill From* (`fetch_from: customer.tin`) needs no script.
 
 `frm.metadata` describes who is using the form, so scripts never hardcode it:
 

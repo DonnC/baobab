@@ -59,7 +59,13 @@ public final class SandboxedTemplates {
     /** The first line of a template error, at most 300 characters, for messages people read. */
     public static String firstLine(String message) {
         if (message == null) return "unknown error";
-        String line = message.strip().split("\\R", 2)[0];
+        String[] lines = message.strip().split("\\R");
+        String line = lines[0];
+        // FreeMarker names the missing value on the next line ("==> raw.items  [in template ...]"): keep it.
+        if (line.endsWith(":") && lines.length > 1) {
+            String next = java.util.Arrays.stream(lines).skip(1).map(String::strip).filter(text -> !text.isEmpty()).findFirst().orElse("");
+            line = line + " " + next.replaceFirst("^==>\\s*", "").replaceFirst("\\s*\\[in template.*$", "");
+        }
         return line.length() > 300 ? line.substring(0, 299) + "…" : line;
     }
 }

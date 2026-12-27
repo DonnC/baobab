@@ -32,13 +32,15 @@ public class BaobabDocumentController {
     private final AuthorizedDocumentWriter writer;
     private final DocumentListProjection projection;
     private final com.baobab.server.audit.DocumentViews views;
+    private final com.baobab.core.security.BaobabLinkedValues linkedValues;
 
     public BaobabDocumentController(
             DocumentService<BaobabDocument> documentService,
             BaobabFileService fileService,
             BaobabDocumentResponseFormatter responseFormatter,
             BaobabListFilters listFilters, AuthorizedDocumentWriter writer, DocumentListProjection projection,
-            com.baobab.server.audit.DocumentViews views) {
+            com.baobab.server.audit.DocumentViews views, com.baobab.core.security.BaobabLinkedValues linkedValues) {
+        this.linkedValues = linkedValues;
         this.views = views;
         this.projection = projection;
         this.writer = writer;
@@ -114,6 +116,21 @@ public class BaobabDocumentController {
             return found
                     .map(document -> ResponseEntity.ok(toResponsePayload(documentType, document)))
                     .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException(documentType, name));
+        });
+    }
+
+    /**
+     * Fields of the records this record links to, named as Fill From names them: {@code ?paths=project.client,project.owner}.
+     * Up to 50 paths, each following up to 3 Links. Values come as the caller may read them; a path that reaches nothing is left out.
+     */
+    @GetMapping("/{documentType}/{name}/linked")
+    @PreAuthorize("hasPermission(#documentType, 'READ_RECORDS')")
+    public ResponseEntity<?> linked(@PathVariable String documentType, @PathVariable String name, @RequestParam String paths) {
+        return withTenant(documentType, "read", () -> {
+            List<String> wanted = java.util.Arrays.stream(paths.split(",")).map(String::strip).filter(path -> !path.isEmpty()).toList();
+            BaobabDocument record = findInScope(documentType, name)
+                    .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException(documentType, name));
+            return ResponseEntity.ok(linkedValues.values(documentType, record, wanted));
         });
     }
 

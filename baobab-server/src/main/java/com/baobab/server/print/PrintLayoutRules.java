@@ -52,7 +52,7 @@ class PrintLayoutRules {
             throw new BaobabValidationException("Document: " + (type.isEmpty() ? "choose the document this layout prints." : type + " is not a document that prints."));
         }
         String paper = text(layout, "paper");
-        if (!paper.isEmpty() && !PrintService.PAPERS.contains(paper)) throw new BaobabValidationException("Paper: choose A4, A5, Letter or Legal.");
+        if (!paper.isEmpty() && !PrintService.PAPERS.contains(paper)) throw new BaobabValidationException("Paper: choose A4, A5, Letter, Legal, Receipt 80mm or Receipt 58mm.");
         Object margin = layout.fieldValue("margin_mm");
         if (margin instanceof Number number && (number.intValue() < 5 || number.intValue() > 40)) {
             throw new BaobabValidationException("Margin (mm): use 5 to 40.");

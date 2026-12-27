@@ -30,6 +30,7 @@
     </modules>
 
     <properties>
+        <zxing.version>3.6.0</zxing.version>
         <!-- Everything compiles for Java 25 except the standalone RPA SDK, which sets its own release. -->
         <java.version>25</java.version>
         <!-- Newer than Spring Boot 4.2 manages (3.1 and 2.21). Jackson 2 is here only for libraries that still use it. -->

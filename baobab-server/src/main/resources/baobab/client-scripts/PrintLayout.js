@@ -30,7 +30,8 @@ function addPreview(frm) {
         document_type: documentType, record: rows[0].name, title: frm.get_value('title') ?? '',
         paper: frm.get_value('paper') ?? 'A4', orientation: frm.get_value('orientation') ?? 'Portrait',
         margin_mm: frm.get_value('margin_mm') ?? 15, header: frm.get_value('header') ?? '', body: frm.get_value('body') ?? '',
-        footer: frm.get_value('footer') ?? '', styles: frm.get_value('styles') ?? '', design: frm.get_value('design') ?? ''
+        footer: frm.get_value('footer') ?? '', styles: frm.get_value('styles') ?? '', design: frm.get_value('design') ?? '',
+        letterhead: frm.get_value('letterhead') ?? ''
       }
     });
     if (!response.success) return false; // frm.call has shown the template error.

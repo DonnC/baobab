@@ -60,7 +60,8 @@ class PrintModel {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", Locale.ENGLISH);
     private static final Safelist RICH_TEXT = Safelist.relaxed().removeProtocols("img", "src", "http", "https")
-            .addProtocols("img", "src", "data").removeTags("a").addTags("span", "s", "u", "hr");
+            .addProtocols("img", "src", "data").removeTags("a").addTags("span", "s", "u", "hr")
+            .addAttributes("img", "data-barcode", "data-value", "data-size", "data-height", "data-color", "data-label");
 
     private final BaobabDocumentAuthoringService authoring;
     private final BResourceRegistry registry;
@@ -178,7 +179,7 @@ class PrintModel {
                 if (color.matches("#[0-9A-Fa-f]{3,8}")) printed.put("color", color);
                 printed.put("value", color);
             }
-            default -> printed.put("value", format(type, value, titles.getOrDefault(name, Map.of())));
+            default -> printed.put("value", decimals(field, type, value).orElseGet(() -> format(type, value, titles.getOrDefault(name, Map.of()))));
         }
         return printed;
     }
@@ -233,7 +234,7 @@ class PrintModel {
                 Object cell = row.get(name);
                 printed.put(name, type.equals("attach") || type.equals("signature") ? fileName(cell)
                         : type.equals("text editor") ? Jsoup.parse(cell == null ? "" : String.valueOf(cell)).text()
-                        : format(type, cell, titles.getOrDefault(name, Map.of())));
+                        : decimals(column, type, cell).orElseGet(() -> format(type, cell, titles.getOrDefault(name, Map.of()))));
             }
             printedRows.add(printed);
         }
@@ -317,6 +318,21 @@ class PrintModel {
             case "multiselect" -> value instanceof Collection<?> items ? String.join(", ", items.stream().map(String::valueOf).toList()) : String.valueOf(value);
             default -> value instanceof Collection<?> || value instanceof Map<?, ?> ? "" : String.valueOf(value);
         };
+    }
+
+    /** A Float or Currency with its decimal places set ({@code precision}) prints all of them: 4.80, not 4.8. */
+    private static Optional<String> decimals(JsonNode field, String type, Object value) {
+        if (value == null || !Set.of("float", "currency", "percent").contains(type) || !field.path("precision").canConvertToInt()) {
+            return Optional.empty();
+        }
+        int places = Math.max(0, Math.min(9, field.path("precision").asInt()));
+        try {
+            DecimalFormat format = new DecimalFormat(places == 0 ? "#,##0" : "#,##0." + "0".repeat(places), DecimalFormatSymbols.getInstance(Locale.ENGLISH));
+            format.setRoundingMode(java.math.RoundingMode.HALF_UP);
+            return Optional.of(format.format(new BigDecimal(String.valueOf(value).trim())));
+        } catch (NumberFormatException notANumber) {
+            return Optional.empty();
+        }
     }
 
     private static String number(Object value, boolean decimals) {

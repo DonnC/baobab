@@ -21,6 +21,7 @@ Desk renders forms with Vant. The runtime combines the document's metadata, its 
   "version": "1",
   "is_child_table": false,
   "is_stepper": false,
+  "is_tabbed": false,
   "show_section_navigator": false,
   "intro_color": "blue",
   "metadata": { "resource_type": "document", "tenant_scoped": true, "track_changes": true,
@@ -101,7 +102,7 @@ Handlers may be async, but do not depend on every dispatch awaiting them.
 | `frm.set_button_label(id, label)` | Rename a form button such as `submit` |
 | `frm.set_button_property(id, prop, value)` | Change `label`, `visible`, `type`, `disable_on_readonly` |
 | `frm.set_button_action(id, action)` | Change what it does; return `true` to continue |
-| `frm.next_step()`, `frm.prev_step()`, `frm.go_to_step(id)`, `frm.set_step_hidden(id, hidden)` | Stepper forms (`is_stepper`) |
+| `frm.next_step()`, `frm.prev_step()`, `frm.go_to_step(id)`, `frm.set_step_hidden(id, hidden)` | Stepper forms (`is_stepper`), and tabbed forms (`is_stepper` with `is_tabbed`), whose tabs are steps; opening a tab fires `before_step_change` and `after_step_change` |
 
 `frm.call({ method: '/api/...', type: 'GET', args })` calls any Baobab endpoint by path through Desk's HTTP setup and resolves `{ success, message, error }` without throwing. A bare method name posts to `/api/method/<method>`, which Baobab provides only if your app maps it; for document methods use `baobab.call_method` below.
 

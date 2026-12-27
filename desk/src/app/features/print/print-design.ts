@@ -92,6 +92,14 @@ export function printBlockTypes(fields: PrintableField[]): VfPageBlockType[] {
     { ...card, type: 'image', label: 'Image', width: 'quarter', settings: [
       setting('field', 'Select', 'Image', { options: options(images), placeholder: 'The logo' }),
       setting('height', 'Int', 'Height (mm)', { default: 20 }), align, ...condition] },
+    { ...card, type: 'barcode', label: 'QR code or barcode', width: 'quarter', settings: [
+      setting('format', 'Select', 'Kind', { default: 'qr', options: 'qr | QR code\ncode_128 | Barcode (Code 128)\ncode_39 | Barcode (Code 39)\nean_13 | EAN-13 (13 digits)\nean_8 | EAN-8 (8 digits)\nupc_a | UPC-A (12 digits)\nitf | ITF (even digits)\ndata_matrix | Data Matrix\npdf_417 | PDF417' }),
+      setting('field', 'Select', 'Holds the field', { options: options(fields.filter(field => field.kind === 'value')), placeholder: 'Or write the text below' }),
+      setting('text', 'Data', 'Or holds this text', { placeholder: 'https://example.com/verify/{{ name }}', description: 'Used when no field is chosen. Put a field in double braces, such as {{ name }}.' }),
+      setting('size', 'Int', 'Width (mm)', { default: 30 }),
+      setting('height', 'Int', 'Bar height (mm)', { default: 15, depends_on: "eval:!['qr','data_matrix'].includes(doc.format)" }),
+      setting('show_value', 'Check', 'Print the text under the bars', { depends_on: "eval:!['qr','data_matrix'].includes(doc.format)" }),
+      align, ...condition] },
     { ...card, type: 'approvals', label: 'Approvals', width: 'full', settings: [
       setting('history', 'Check', 'Earlier rounds too', { description: 'Off: only the decisions since it was last sent back.' }),
       setting('show_label', 'Check', 'Print the heading', { default: 1 }), hideEmpty, boxed, ...condition] },
@@ -123,17 +131,18 @@ export function toPage(zone: PrintZone, blocks: PrintBlock[] = []): VfPageDefini
 /** The page back as the server's blocks: empty settings left out, numbers as numbers. */
 export function fromPage(page: VfPageDefinition): PrintBlock[] {
   return page.blocks.map(block => {
-    const { show_label, hide_empty, boxed, history, date, if_field, if_op, if_value, totals, ...rest } = (block.settings ?? {}) as Record<string, any>;
+    const { show_label, hide_empty, boxed, history, date, if_field, if_op, if_value, totals, show_value, ...rest } = (block.settings ?? {}) as Record<string, any>;
     const printed: PrintBlock = { type: block.type };
     if (block.width) printed['width'] = block.width;
     for (const [key, value] of Object.entries(rest)) {
       if (value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length)) continue;
-      printed[key] = ['level', 'height'].includes(key) || (key === 'columns' && block.type === 'fields') ? Number(value) : value;
+      printed[key] = ['level', 'height', 'size'].includes(key) || (key === 'columns' && block.type === 'fields') ? Number(value) : value;
     }
     if (show_label === 0 || show_label === false) printed['label'] = false;
     if (hide_empty) printed['hide_empty'] = true;
     if (boxed) printed['boxed'] = true;
     if (history) printed['history'] = true;
+    if (show_value) printed['show_value'] = true;
     if (block.type === 'signoff' && (date === 0 || date === false)) printed['date'] = false;
     if (block.type === 'table' && (totals === 0 || totals === false)) printed['totals'] = false;
     if (if_field) printed['print_if'] = { field: if_field, op: if_op || '=', value: if_value ?? '' };
@@ -169,7 +178,8 @@ export class PrintBlockCard {
   protected readonly align = computed(() => this.settings()['align'] || 'left');
   protected readonly kind = computed(() => ({
     field: 'Field', fields: 'Fields', table: 'Table', heading: 'Heading', text: 'Text', image: 'Image',
-    divider: 'Line', spacer: 'Space', page_break: 'New page', approvals: 'Approvals', signoff: 'Sign-off lines'
+    divider: 'Line', spacer: 'Space', page_break: 'New page', approvals: 'Approvals', signoff: 'Sign-off lines',
+    barcode: 'QR code or barcode'
   } as Record<string, string>)[this.host.block().type] ?? this.host.block().type);
   protected readonly summary = computed(() => {
     const s = this.settings();
@@ -177,6 +187,7 @@ export class PrintBlockCard {
       case 'fields': return (s['fields'] ?? []).map((field: string) => this.label(field)).join(', ') || 'Choose fields';
       case 'heading': case 'text': return s['text'] || 'Write the text';
       case 'image': return s['field'] ? this.label(s['field']) : 'The logo';
+      case 'barcode': return `${String(s['format'] || 'qr').replace('_', '-').toUpperCase()} · ${s['field'] ? this.label(s['field']) : s['text'] || 'Choose what it holds'}`;
       case 'spacer': return `${s['height'] ?? 6} mm`;
       case 'divider': return '―――';
       case 'page_break': return 'Starts a new page';

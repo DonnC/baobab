@@ -22,6 +22,7 @@
     <table class="rows"><thead><tr><th>Step</th><th>By</th><th>Decision</th><#if block.reasons><th>Reason</th></#if><th>When</th></tr></thead>
     <tbody><#list block.decisions as d><tr><td>${d.step}</td><td>${d.by}</td><td>${d.action}</td><#if block.reasons><td>${d.reason}</td></#if><td>${d.at}</td></tr></#list></tbody></table>
     <#else><div class="value empty">No decisions yet</div></#if><#break>
+  <#case "barcode"><img data-barcode="${block.format}" data-value="${block.value}" data-size="${block.size}" data-height="${block.height}" data-label="${block.show_value?c}"/><#break>
   <#case "signoff">
     <table class="signoff"><tr><#list block.lines as line><td><div class="sign-line"></div>${line}<#if block.date><div class="sign-date">Date</div></#if></td></#list></tr></table><#break>
 </#switch>

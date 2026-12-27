@@ -250,6 +250,76 @@ class PrintIntegrationTest {
         return as(post("/api/document/PrintLayout").contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
+    @Test
+    void aLayoutPrintsFieldsOfALinkedRecordAsThePersonMayReadThem() throws Exception {
+        String letterhead = jdbc.queryForObject("SELECT CAST(id AS VARCHAR) FROM " + BaobabSqlDialect.H2.tableName("tabLetterhead")
+                + " WHERE tenant_id = ? AND letterhead_key = 'baobab-company'", String.class, TENANT);
+        as(post("/api/document/PrintNote").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\": \"Linked claim\", \"amount\": 5, \"letterhead\": \"" + letterhead + "\"}"))
+                .andExpect(status().isCreated());
+
+        // The same paths in REST, for any client: a path that reaches nothing is left out.
+        as(get("/api/document/PrintNote/Linked claim/linked").param("paths", "letterhead.title,amount.x,letterhead.nothing"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$['letterhead.title']").value("Baobab (company)"))
+                .andExpect(jsonPath("$['amount.x']").doesNotExist())
+                .andExpect(jsonPath("$['letterhead.nothing']").doesNotExist());
+
+        layout("Linked slip", "<p>From ${linked.letterhead.title}</p>", false).andExpect(status().isCreated());
+        String html = as(get("/api/print/PrintNote/Linked claim").param("layout", "Linked slip")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(html).contains("<p>From Baobab (company)</p>");
+    }
+
+    @Test
+    void aReceiptLayoutPrintsOnOneRollPageAsLongAsTheReceipt() throws Exception {
+        create("Till slip", "12.5", "x", "<p>ok</p>");
+        as(post("/api/document/PrintLayout").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"title\": \"Till 80\", \"document_type\": \"PrintNote\", \"enabled\": 1, \"is_default\": 0, \"paper\": \"Receipt 80mm\","
+                        + " \"orientation\": \"Portrait\", \"margin_mm\": 5, \"body\": \"<p>Total ${doc.amount}</p>\"}"))
+                .andExpect(status().isCreated());
+        String html = as(get("/api/print/PrintNote/Till slip").param("layout", "Till 80")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(html).contains("<meta name=\"baobab-roll-width\" content=\"80\">").doesNotContain("counter(pages)");
+
+        byte[] pdf = as(get("/api/print/PrintNote/Till slip").param("layout", "Till 80").param("format", "pdf"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try (org.apache.pdfbox.pdmodel.PDDocument document = org.apache.pdfbox.Loader.loadPDF(pdf)) {
+            assertThat(document.getNumberOfPages()).isEqualTo(1);
+            org.apache.pdfbox.pdmodel.common.PDRectangle size = document.getPage(0).getMediaBox();
+            double mm = 25.4 / 72;
+            assertThat(size.getWidth() * mm).isBetween(79.0, 81.0);
+            assertThat(size.getHeight() * mm).isBetween(20.0, 150.0); // as long as the receipt, not a sheet
+        }
+    }
+
+    @Test
+    void qrCodesAndBarcodesPrintFromTemplatesAndDesignsAndDrawOverRest() throws Exception {
+        create("Coded claim", "42", "x", "<p>ok</p>");
+        layout("Coded", "<img data-barcode=\"qr\" data-value=\"https://example.com/v/${document.name}&amp;x=1\" data-size=\"25\">"
+                + "<img data-barcode=\"ean_13\" data-value=\"ABC\">", false).andExpect(status().isCreated());
+        as(get("/api/print/PrintNote/Coded claim").param("layout", "Coded")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("src=\"data:image/png;base64,")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("width:25.0mm")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("12 or 13 digits")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("data-barcode"))));
+
+        designLayout("Coded design", "{\"body\": [{\"type\": \"barcode\", \"format\": \"code_128\", \"field\": \"title\","
+                + " \"size\": 50, \"show_value\": true}, {\"type\": \"barcode\", \"text\": \"ref {{ title }}\"}]}")
+                .andExpect(status().isCreated());
+        as(get("/api/print/PrintNote/Coded claim").param("layout", "Coded design")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("width:50.0mm")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("letter-spacing:1px\">Coded claim</span>")));
+        designLayout("Bad code", "{\"body\": [{\"type\": \"barcode\", \"format\": \"aztec\", \"text\": \"x\"}]}")
+                .andExpect(status().isBadRequest());
+
+        as(get("/api/barcode").param("text", "INV-1").param("size", "120")).andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_PNG));
+        as(get("/api/barcode").param("text", "INV-1").param("format", "code_128").param("type", "svg")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.startsWith("<svg")));
+        as(get("/api/barcode").param("text", "ABC").param("format", "ean_13")).andExpect(status().isBadRequest());
+    }
+
     private void create(String title, String amount, String secret, String body) throws Exception {
         String json = """
                 {"title": %s, "amount": %s, "secret_note": %s, "body": %s, "pin": "4321-top"}
@@ -284,7 +354,8 @@ class PrintIntegrationTest {
                       { "id": "amount", "fieldname": "amount", "label": "Amount", "fieldtype": "Float" },
                       { "id": "secret_note", "fieldname": "secret_note", "label": "Secret Note", "fieldtype": "Data", "hidden": true },
                       { "id": "body", "fieldname": "body", "label": "Body", "fieldtype": "Text Editor" },
-                      { "id": "pin", "fieldname": "pin", "label": "Pin", "fieldtype": "Password" }
+                      { "id": "pin", "fieldname": "pin", "label": "Pin", "fieldtype": "Password" },
+                      { "id": "letterhead", "fieldname": "letterhead", "label": "Letterhead", "fieldtype": "Link", "options": "Letterhead" }
                     ] }] }]
                   },
                   "extracted_schema": {
@@ -301,6 +372,8 @@ class PrintIntegrationTest {
                       { "field_id": "body", "fieldname": "body", "label": "Body", "fieldtype": "Text Editor",
                         "required": false, "indexed": false, "in_list_view": false, "unique": false, "virtual": false },
                       { "field_id": "pin", "fieldname": "pin", "label": "Pin", "fieldtype": "Password",
+                        "required": false, "indexed": false, "in_list_view": false, "unique": false, "virtual": false },
+                      { "field_id": "letterhead", "fieldname": "letterhead", "label": "Letterhead", "fieldtype": "Link", "options": "Letterhead",
                         "required": false, "indexed": false, "in_list_view": false, "unique": false, "virtual": false }
                     ]
                   }

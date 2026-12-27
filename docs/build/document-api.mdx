@@ -13,6 +13,7 @@ The canonical root is `/api/document`. `/api/resource` is a compatibility alias.
 | --- | --- | --- |
 | `GET /api/document/{document}` | READ | List, default limit 20 and offset 0 |
 | `GET /api/document/{document}/{name}` | READ | Formatted document or 404 |
+| `GET /api/document/{document}/{name}/linked?paths=project.client` | READ | Fields of linked records, by path, as the caller may read them (up to 50 paths, 3 Links each) |
 | `POST /api/document/{document}` | CREATE | Lifecycle insert, 201 |
 | `PUT /api/document/{document}/{name}` | WRITE | Hydrate existing document and lifecycle save |
 | `DELETE /api/document/{document}/{name}` | DELETE | Lifecycle delete, 204 |

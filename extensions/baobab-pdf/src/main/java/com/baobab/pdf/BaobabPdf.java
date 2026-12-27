@@ -35,6 +35,9 @@ public class BaobabPdf implements BaobabPdfRenderer {
 
     private static final Logger log = LoggerFactory.getLogger(BaobabPdf.class);
     public static final int MAX_PAGES = 2_000;
+    private static final int ROLL_MARGIN_MM = 3;
+    /** The longest receipt: 5 m of roll. */
+    private static final int ROLL_MEASURE_MM = 5_000;
 
     private final List<File> fonts;
 
@@ -82,7 +85,7 @@ public class BaobabPdf implements BaobabPdfRenderer {
                         .withMaxResourceSize(16L * 1024 * 1024).withMaxImagePixels(50_000_000L));
             }
             if (chosen.accessible()) builder.usePdfUaAccessibility(true);
-            builder.withW3cDocument(parse(html), null);
+            builder.withW3cDocument(parse(chosen.rollWidthMm() > 0 ? rolled(html, chosen.rollWidthMm()) : html), null);
             builder.toStream(out);
             builder.run();
         } catch (BaobabPrintException known) {
@@ -91,6 +94,28 @@ public class BaobabPdf implements BaobabPdfRenderer {
             throw new BaobabPrintException(BaobabPrintException.Reason.FAILED,
                     "The PDF could not be made: " + firstLine(failed.getMessage()), failed);
         }
+    }
+
+    /** Roll paper: lays the page out once on a very long page to measure it, then sizes the page to the content. */
+    private String rolled(String html, int widthMm) throws java.io.IOException {
+        PdfRendererBuilder measuring = builder();
+        measuring.withW3cDocument(parse(withPage(html, widthMm, ROLL_MEASURE_MM)), null);
+        double contentMm;
+        com.openhtmltopdf.pdfboxout.PdfBoxRenderer renderer = measuring.buildPdfRenderer();
+        try {
+            renderer.layout();
+            // Layout lengths are in dots, a set number per CSS pixel; 96 pixels make an inch.
+            contentMm = renderer.getRootBox().getHeight() / (double) renderer.getSharedContext().getDotsPerPixel() * 25.4 / 96;
+        } finally {
+            renderer.close();
+        }
+        return withPage(html, widthMm, (int) Math.min(ROLL_MEASURE_MM, Math.ceil(contentMm + 2 * ROLL_MARGIN_MM + 2)));
+    }
+
+    private static String withPage(String html, int widthMm, int heightMm) {
+        String rule = "<style>@page { size: " + widthMm + "mm " + heightMm + "mm; margin: " + ROLL_MARGIN_MM + "mm; }</style>";
+        int head = html.toLowerCase(java.util.Locale.ROOT).lastIndexOf("</head>");
+        return head < 0 ? rule + html : html.substring(0, head) + rule + html.substring(head);
     }
 
     private static boolean isData(String uri) {

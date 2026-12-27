@@ -256,7 +256,10 @@ total row for amount-like number columns or ones with `print_total`. A **Letterh
 (`header`, `footer` as cleaned HTML; `{{ branding.logo }}`, `{{ branding.name }}`, `{{ branding.color }}`; one
 `is_default`) prints on every page; a Print Layout's `letterhead` link picks another, and its own header or footer
 replaces it. Baobab ships two (`letterhead_key` baobab-simple, the default, and baobab-company), updated like shipped
-print layouts. Design text and headings use `{{ field }}` and `{{ document.title }}`. `Baobab.print().previewLetterhead(header, footer)` /
+print layouts. Design text and headings use `{{ field }}` and `{{ document.title }}`. Fields of linked records print by
+path: `${linked.customer.tin}` in templates, `{{ customer.tin }}` in designs (only named paths are read, with the
+printing user's access; up to 3 Links). Papers `Receipt 80mm` and `Receipt 58mm` print one roll page as long as the
+receipt. Table rows in templates are `tables.<field>.rows`. A Float with `precision` prints all its decimals. `Baobab.print().previewLetterhead(header, footer)` /
 `POST /api/print/letterhead-preview` show one on a sample page.
 - A Print Layout's `design` (JSON) holds blocks in `header`, `body` and `footer` zones: `field`, `fields`, `table`,
   `text` and `heading` (with `{field}` placeholders), `image`, `approvals` (workflow decisions), `signoff` (signature
@@ -285,7 +288,7 @@ print layouts. Design text and headings use `{{ field }}` and `{{ document.title
   read `ChannelMessage.attachments()` (`ChannelAttachment`, 10 MB cap); outside addresses get the file only when the
   sender may share.
 - PDFs for anything else: `Baobab.pdf().render(html)` or `render(html, new BaobabPdfOptions(accessible, maxPages),
-  out)`. For engine features not wrapped (SVG, barcodes, bookmarks, PDF/A), depend on `extensions/baobab-pdf` and
+  out)` (`.withRoll(80)` on the options for a receipt roll). QR codes and barcodes: `<img data-barcode="qr" data-value="..." data-size="25">` in any layout or letterhead, the `barcode` design block, `Baobab.qr(text)` / `Baobab.barcode(format, text)` (`.size()`, `.color()`, `.png()`, `.svg()`, `.dataUri()`) and `GET /api/barcode?text=`. For engine features not wrapped (SVG, bookmarks, PDF/A), depend on `extensions/baobab-pdf` and
   start from `BaobabPdf.builder()`, which already blocks network and file access and sets limits. Without the
   module, `Baobab.pdf()` throws `BaobabPrintException` (NOT_INSTALLED).
 - Fonts beyond Latin: `.ttf` files in the folder `baobab.pdf.fonts` (`BAOBAB_PDF_FONTS`); file name = font-family.

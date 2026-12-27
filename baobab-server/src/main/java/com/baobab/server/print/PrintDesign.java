@@ -42,7 +42,7 @@ class PrintDesign {
 
     static final List<String> ZONES = List.of("header", "body", "footer");
     static final Set<String> TYPES = Set.of("field", "fields", "table", "text", "image", "heading", "divider", "spacer", "page_break",
-            "approvals", "signoff");
+            "approvals", "signoff", "barcode");
     static final Set<String> OPERATORS = Set.of("=", "!=", ">", ">=", "<", "<=", "is set", "is not set");
     private static final Map<String, Double> WIDTHS = Map.of("full", 1.0, "three_quarters", 0.75, "two_thirds", 2.0 / 3,
             "half", 0.5, "third", 1.0 / 3, "quarter", 0.25);
@@ -50,7 +50,7 @@ class PrintDesign {
     private static final int MAX_FIELDS = 40;
     private static final int MAX_COLUMNS = 20;
     private static final int MAX_TEXT = 20_000;
-    private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{\\s*([a-z_][a-z0-9_]*(?:\\.[a-z_]+)?)\\s*}}");
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{\\s*([a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*){0,3})\\s*}}");
 
     private final BResourceRegistry registry;
     private final BaobabDocumentAuthoringService authoring;
@@ -108,6 +108,15 @@ class PrintDesign {
             }
             case "signoff" -> {
                 if (text(block, "lines").lines().count() > 6) throw invalid(where + ": sign-off has at most 6 lines.");
+            }
+            case "barcode" -> {
+                try {
+                    com.baobab.core.barcode.BaobabBarcode.Format.parse(text(block, "format").isEmpty() ? "qr" : text(block, "format"));
+                } catch (com.baobab.core.exception.BaobabValidationException unknown) {
+                    throw invalid(where + ": " + unknown.getMessage());
+                }
+                if (!text(block, "field").isEmpty()) field(block, "field", known, label, where, false);
+                else if (text(block, "text").isBlank()) throw invalid(where + ": choose the field or write the text the code holds.");
             }
             default -> { }
         }
@@ -230,6 +239,21 @@ class PrintDesign {
                 view.put("decisions", decisions);
                 view.put("reasons", decisions.stream().anyMatch(row -> !String.valueOf(row.get("reason")).isBlank()));
             }
+            case "barcode" -> {
+                String value;
+                if (text(block, "field").isEmpty()) {
+                    value = plain(fill(text(block, "text"), model));
+                } else {
+                    Object raw = ((Map<String, Object>) model.getOrDefault("raw", Map.of())).get(text(block, "field"));
+                    value = raw == null ? "" : String.valueOf(raw);
+                }
+                if (value.isBlank()) return null;
+                view.put("format", text(block, "format").isEmpty() ? "qr" : text(block, "format"));
+                view.put("value", value);
+                view.put("size", Math.max(5, Math.min(160, block.get("size") instanceof Number n ? n.intValue() : 30)));
+                view.put("height", Math.max(5, Math.min(80, block.get("height") instanceof Number n ? n.intValue() : 15)));
+                view.put("show_value", Boolean.TRUE.equals(block.get("show_value")) || Integer.valueOf(1).equals(block.get("show_value")));
+            }
             case "signoff" -> {
                 List<String> lines = text(block, "lines").lines().map(String::trim).filter(line -> !line.isEmpty()).limit(6).toList();
                 view.put("lines", lines.isEmpty() ? List.of("Signed") : lines);
@@ -310,7 +334,10 @@ class PrintDesign {
         };
     }
 
-    /** Replaces {@code {{ field }}}, {@code {{ document.title }}} and {@code {{ printed.at }}} with the values, HTML-escaped. */
+    /**
+     * Replaces {@code {{ field }}}, {@code {{ document.title }}}, {@code {{ printed.at }}} and a linked record's field,
+     * {@code {{ project.client }}}, with the values, HTML-escaped.
+     */
     @SuppressWarnings("unchecked")
     private static String fill(String text, Map<String, Object> model) {
         Map<String, Object> doc = (Map<String, Object>) model.getOrDefault("doc", Map.of());
@@ -322,6 +349,8 @@ class PrintDesign {
             int dot = key.indexOf('.');
             if (dot > 0 && model.get(key.substring(0, dot)) instanceof Map<?, ?> group && Set.of("document", "printed").contains(key.substring(0, dot))) {
                 value = group.get(key.substring(dot + 1));
+            } else if (dot > 0) {
+                value = walk(model.get("linked"), key.startsWith("linked.") ? key.substring(7) : key);
             } else {
                 value = doc.containsKey(key) ? doc.get(key) : matcher.group();
             }
@@ -329,6 +358,14 @@ class PrintDesign {
         }
         matcher.appendTail(out);
         return out.toString().replace("\n", "<br>");
+    }
+
+    /** The value at {@code path} in nested maps; empty when there is none. */
+    private static Object walk(Object at, String path) {
+        for (String part : path.split("\\.")) {
+            at = at instanceof Map<?, ?> map ? map.get(part) : null;
+        }
+        return at instanceof Map<?, ?> ? "" : at == null ? "" : at;
     }
 
     private static String plain(String html) {

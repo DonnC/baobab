@@ -45,6 +45,7 @@ class Letterheads implements ApplicationRunner {
     private static final Safelist ALLOWED = Safelist.relaxed()
             .removeTags("a").addTags("span", "s", "u", "hr", "font", "center", "small", "big")
             .addAttributes(":all", "style", "align", "valign", "width", "height", "colspan", "rowspan", "cellpadding", "cellspacing", "border")
+            .addAttributes("img", "data-barcode", "data-value", "data-size", "data-height", "data-color", "data-label")
             .removeProtocols("img", "src", "http").preserveRelativeLinks(false);
     private static final String IMAGE_MARK = "https://image.invalid/";
     private static final java.util.regex.Pattern EMBEDDED = java.util.regex.Pattern.compile("data:image/(?:png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=\\s]+");

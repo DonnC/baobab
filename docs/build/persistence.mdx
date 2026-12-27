@@ -124,6 +124,9 @@ Long blocked = jdbc.queryForObject("SELECT COUNT(*) FROM " + baobabDB.table("Tas
 
 `TaskPortalReadModel` in the Task app is a complete example, with totals, search and a joined project name.
 
+For a few fields of linked records, such as a task's project client, `Baobab.linked("Task", task, "project.client")`
+reads them by path with the same limits, without SQL. See [Printing](printing#linked-records-from-code).
+
 ### Choosing between the document API and raw SQL
 
 | | Document API (`Baobab.get`, services) | Raw SQL (`Baobab.sql`) |

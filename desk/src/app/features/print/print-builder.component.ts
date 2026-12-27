@@ -205,7 +205,8 @@ export class PrintBuilderComponent {
       const answer = await firstValueFrom(this.http.post<{ html: string }>(`${API_BASE_URL}/api/print/preview`, {
         document_type: this.documentType(), record: this.record(), title: layout['title'] ?? '', paper: layout['paper'] ?? 'A4',
         orientation: layout['orientation'] ?? 'Portrait', margin_mm: layout['margin_mm'] ?? 15, header: layout['header'] ?? '',
-        body: layout['body'] ?? '', footer: layout['footer'] ?? '', styles: layout['styles'] ?? '', design: this.design()
+        body: layout['body'] ?? '', footer: layout['footer'] ?? '', styles: layout['styles'] ?? '', design: this.design(),
+        letterhead: layout['letterhead'] ?? ''
       }));
       this.html.set(answer.html);
       this.error.set('');

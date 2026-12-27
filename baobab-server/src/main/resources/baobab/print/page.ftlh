@@ -6,13 +6,18 @@
 <meta charset="utf-8"/>
 <title>${document.label} ${document.name}</title>
 <style>
+<#if page.roll!false>
+@page { size: ${page.paper}; margin: 3mm; }
+#print-footer { font-size: 7pt; color: #374151; margin-top: 8px; text-align: center; }
+<#else>
 @page {
   size: ${page.paper} ${page.orientation};
   margin: ${page.margin}mm ${page.margin}mm ${page.margin + 8}mm ${page.margin}mm;
   @bottom-left { content: element(footer); }
-  @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 8pt; color: #6b7280; }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font-family: Helvetica, Arial, sans-serif; font-size: 8pt; color: #6b7280; }
 }
 #print-footer { position: running(footer); font-size: 8pt; color: #6b7280; }
+</#if>
 #print-footer .letterfoot { margin-bottom: 2px; }
 .letterhead { margin-bottom: 12px; }
 .print-header.under-letterhead { border-bottom: none; padding-bottom: 0; margin-bottom: 16px; }
@@ -61,12 +66,29 @@ table.rows tr { page-break-inside: avoid; }
   body { max-width: 820px; margin: 24px auto; padding: 0 24px; display: flex; flex-direction: column; }
   #print-footer { order: 2; margin-top: 24px; border-top: 1px solid #e5e7eb; padding-top: 6px; }
 }
+<#if page.roll!false>
+/* A receipt roll: one narrow column, small type, no page numbers. */
+body { font-size: 8pt; line-height: 1.3; }
+.columns, .column { display: block; padding-right: 0; }
+.print-header { display: block; text-align: center; border-bottom-width: 1px; padding-bottom: 4px; margin-bottom: 6px; }
+.print-header .brand, .print-header .what { display: block; text-align: center; }
+.print-header img { max-height: 28px; }
+.print-header .title { font-size: 10pt; }
+.letterhead { margin-bottom: 6px; }
+h2 { font-size: 8.5pt; margin: 6px 0 3px; }
+table.rows { margin: 2px 0 6px; }
+table.rows th, table.rows td { padding: 2px 1px; font-size: 7.5pt; }
+@media screen { body { max-width: ${page.width}mm; margin: 16px auto; padding: 3mm; background: #fff; display: block; } #print-footer { border-top: none; } }
+</#if>
 </style>
+<#if page.roll!false><meta name="baobab-roll-width" content="${page.width}"></#if>
 <#if styles?has_content><style>${styles?no_esc}</style></#if>
 <#list notes![] as note><meta name="baobab-print-note" content="${note}"></#list>
 </head>
 <body>
-<div id="print-footer"><#if footer?has_content>${footer?no_esc}<#else><#if branding.footer_html?has_content><div class="letterfoot">${branding.footer_html?no_esc}</div></#if>${document.label} ${document.name} · Printed ${printed.at} by ${printed.by}</#if></div>
+<#macro pageFooter><div id="print-footer"><#if footer?has_content>${footer?no_esc}<#else><#if branding.footer_html?has_content><div class="letterfoot">${branding.footer_html?no_esc}</div></#if>${document.label} ${document.name} · Printed ${printed.at} by ${printed.by}</#if></div></#macro>
+<#-- On sheets the footer repeats at the bottom of every page; on a receipt roll it ends the receipt. -->
+<#if !(page.roll!false)><@pageFooter/></#if>
 <#if header?has_content>${header?no_esc}<#else>
 <#if branding.letterhead!false><div class="letterhead">${branding.header_html?no_esc}</div></#if>
 <div class="print-header<#if branding.letterhead!false> under-letterhead</#if>">
@@ -78,5 +100,6 @@ table.rows tr { page-break-inside: avoid; }
 </div>
 </#if>
 <main><#if body?has_content>${body?no_esc}<#else><#include "form.ftlh"></#if></main>
+<#if page.roll!false><@pageFooter/></#if>
 </body>
 </html>

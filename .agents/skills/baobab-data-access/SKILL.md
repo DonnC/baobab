@@ -197,6 +197,9 @@ List<Map<String, Object>> rows = Baobab.sql(
 - `Baobab.sqlAcrossTenants` is the explicit cross-tenant read. Require a reason and a permission check.
 - `baobabDB.sql(definition, query, params, RawSqlMode.TENANT_SCOPED)` is the longer form; `PRIVILEGED` is for framework-internal reads.
 - Raw SQL skips the document cache, record scopes, shares and field policies. Never expose an unrestricted SQL endpoint.
+- For a few fields of linked records, use `Baobab.linked("Task", task, "project.client", "project.client.city")`
+  (REST: `GET /api/document/{type}/{name}/linked?paths=...`): up to 50 paths of up to 3 Links, the user's access
+  applies, secrets and tables are refused, and records load batched per type. Do not load whole records for this.
 - For SQL that answers a user, start from `Baobab.readable("Task")`: put `ids()` in `t.id IN (...)` for every joined type, leave `hiddenFields()` out of filters, search, sorting and totals, and return rows from `load(ids)`.
 
 | | Document API | Raw SQL |

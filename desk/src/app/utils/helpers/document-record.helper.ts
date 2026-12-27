@@ -74,7 +74,7 @@ export const normalizeDocumentRecordForForm = (
 /**
  * Identifies what a person can edit: the form's own fields, since a changed form reports only those and not the
  * record's id, version or dates. HTML fields show what client scripts fill in, so they are left out, and an empty
- * value is the same as none.
+ * value is the same as none. A tick is the same whether stored as true/false (the record) or 1/0 (the form).
  */
 export const buildDocumentRecordFingerprint = (
   record: Record<string, unknown> | null | undefined,
@@ -83,8 +83,13 @@ export const buildDocumentRecordFingerprint = (
   const values = normalizeDocumentRecordForForm(record) ?? {};
   const edited = fields
     .filter(field => field.fieldtype.toLowerCase() !== 'html')
-    .map(field => [field.fieldname, values[field.fieldname]] as const)
+    .map(field => [field.fieldname, field.fieldtype === 'Check' ? tickedOrNone(values[field.fieldname]) : values[field.fieldname]] as const)
     .filter(([, value]) => value !== undefined && value !== null && value !== '');
   return JSON.stringify(normalizeForFingerprint(Object.fromEntries(edited)));
 };
 
+
+/** A Check value as 1 when ticked, or none, so true/1/'1' match and an unticked box matches a missing one. */
+function tickedOrNone(value: unknown): 1 | undefined {
+  return value === true || value === 1 || value === '1' || value === 'true' ? 1 : undefined;
+}

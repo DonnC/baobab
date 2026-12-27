@@ -157,9 +157,39 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
+     * Fields of the records a record links to, as the current user may read them, named as Fill From names them:
+     * {@code Baobab.linked("Task", "TASK-001", "project.client", "project.owner")}. {@code project.client.city} follows
+     * one more Link (up to 3). Empty when the record is out of reach; a path the user may not read gives null.
+     * See {@link com.baobab.core.security.BaobabLinkedValues}.
+     */
+    public static Map<String, @Nullable Object> linked(String documentType, String name, String... paths) {
+        return get(documentType, name)
+                .map(record -> linked(documentType, record, paths))
+                .orElse(Map.of());
+    }
+
+    /**
+     * Fields of the records {@code record} links to, as the current user may read them:
+     * {@code Baobab.linked("Task", task, "project.client")}. For a record your code already holds, such as in a hook.
+     */
+    public static Map<String, @Nullable Object> linked(String documentType, BaobabDocument record, String... paths) {
+        return getInstance(com.baobab.core.security.BaobabLinkedValues.class).values(documentType, record, List.of(paths));
+    }
+
+    /**
      * Printing saved records as HTML or PDF, with the caller's own access: {@code Baobab.print().pdf("Invoice", name, null)}.
      * See {@link com.baobab.core.print.BaobabPrinting}.
      */
+    /** A QR code to make as PNG, SVG or a data address: {@code Baobab.qr(link).size(240).png()}. */
+    public static com.baobab.core.barcode.BaobabBarcode qr(String text) {
+        return com.baobab.core.barcode.BaobabBarcode.qr(text);
+    }
+
+    /** A barcode of the given format: {@code Baobab.barcode(Format.CODE_128, "INV-1").svg()}. */
+    public static com.baobab.core.barcode.BaobabBarcode barcode(com.baobab.core.barcode.BaobabBarcode.Format format, String text) {
+        return com.baobab.core.barcode.BaobabBarcode.of(format, text);
+    }
+
     public static com.baobab.core.print.BaobabPrinting print() {
         return getInstance(com.baobab.core.print.BaobabPrinting.class);
     }
