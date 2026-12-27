@@ -62,6 +62,23 @@ public class ReportController {
         return reports.sources();
     }
 
+    /** The fields of a document type the current user may report on, for the report builder. */
+    @GetMapping("/fields/{documentType}")
+    public List<ReportService.Field> fields(@PathVariable String documentType) {
+        return reports.fields(documentType);
+    }
+
+    public record PreviewRequest(@JsonProperty("document_type") String documentType, @JsonProperty("query") Object query,
+            @JsonProperty("limit") Integer limit) {
+    }
+
+    /** The builder's preview: the first rows of a Query report not saved yet, read as the saved report would be. */
+    @PostMapping("/preview")
+    public ReportPage preview(@RequestBody PreviewRequest request) {
+        String query = request.query() == null ? null : request.query() instanceof String text ? text : json.writeValueAsString(request.query());
+        return reports.preview(request.documentType(), query, request.limit() == null ? 20 : request.limit());
+    }
+
     /** What the report screen shows before running: title, description, source and filters, nothing else of the definition. */
     @GetMapping("/{name}")
     public ReportService.Summary summary(@PathVariable String name) {

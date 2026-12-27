@@ -1,5 +1,6 @@
 // Ships with Baobab; only contributor mode can change it.
-// Document lists the documents you may read; App report lists the app reports on this server. Open report shows its rows.
+// Document lists the documents you may read; App report lists the app reports on this server. Open report shows its rows;
+// Open builder edits a Query report by choosing fields instead of writing JSON.
 
 async function loadDocuments(frm) {
   const response = await frm.call({ method: '/api/core/document', type: 'GET' });
@@ -22,6 +23,13 @@ async function loadAppReports(frm) {
 
 frm.on('refresh', async (_value, frm) => {
   await Promise.all([loadDocuments(frm), loadAppReports(frm)]);
+  if ((frm.get_value('source') || 'Query') === 'Query') {
+    frm.add_custom_button('Open builder', () => {
+      const name = frm.is_new() ? 'new' : frm.metadata.document_name;
+      window.baobab?.go_to(`/desk/reports/${encodeURIComponent(name || 'new')}/builder`);
+      return false;
+    }, 'secondary', false);
+  }
   frm.add_custom_button('Open report', () => {
     const name = frm.metadata.document_name;
     if (!name || frm.is_new()) { frm.msgprint('Save the report first, then open it.'); return false; }

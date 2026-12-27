@@ -141,7 +141,14 @@ class PrintDesign {
         while (matcher.find()) {
             String key = matcher.group(1);
             String first = key.contains(".") ? key.substring(0, key.indexOf('.')) : key;
-            if (key.startsWith("document.") || key.startsWith("printed.") || key.startsWith("linked.")) continue;
+            if (key.startsWith("document.") || key.startsWith("printed.")) {
+                if (!Set.of("document.type", "document.label", "document.name", "document.title", "printed.at", "printed.by").contains(key)) {
+                    throw invalid(where + ": {{ " + key + " }} prints nothing. Use document.title, document.name, document.label, printed.at or printed.by,"
+                            + " or a field of the record such as {{ " + key.substring(key.indexOf('.') + 1) + " }}.");
+                }
+                continue;
+            }
+            if (key.startsWith("linked.")) continue;
             BFieldDefinition field = known.get(first);
             if (field == null && !BaobabConstants.FIELD_NAME.equals(first)) {
                 throw invalid(where + ": {{ " + key + " }} names no field of " + label

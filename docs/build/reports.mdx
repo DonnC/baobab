@@ -36,6 +36,22 @@ Making these logins needs the server's database login to be allowed to create ro
 
 A disabled report can't be opened or exported.
 
+## The report screen
+
+A report opens like a Desk list: its title and row count at the top, icon buttons for **Filters**, **Run again**, **Export**, the **builder** and the report's settings, the filters in use as chips you can remove, the rows, the total line, and the pager.
+
+## The report builder
+
+**Open builder** on a Query report (or the pencil icon on the report screen) builds it by choosing instead of writing JSON:
+
+1. **Report on:** the document.
+2. **Columns:** click a field on the left to add it. A Link field opens to its record's fields, such as the project's client. Rename a heading, move columns up and down, and give a number a total (Sum, Average, Lowest, Highest) or add **Number of records**. Once a column has a total, the report shows one row for each different value of the other columns, and says so.
+3. **Order:** a column and a direction, or newest first.
+4. **Only rows where:** conditions every row meets, which people opening the report can't change.
+5. **Filters people fill in:** the filter icon next to a field asks for it when the report opens, with a label, how it compares, a default such as `@today-30` or `@me`, and whether it is required.
+
+A preview beside it shows the first 20 rows as you go, and can be hidden. Saving writes the same Report record the form shows, so the form, the builder and the assistant edit one definition. SQL and app reports are changed on the form.
+
 ## Query reports
 
 Choose the **Document**, then describe the columns in **Columns, groups and order** (JSON, the same shape as `POST /api/query/{type}`):
@@ -61,7 +77,7 @@ When a report has groups and sums, the table ends with a **Total, all rows** lin
 
 ```sql
 SELECT tenant_id, customer, SUM(total) AS invoiced
-FROM "tabInvoice"
+FROM tabInvoice
 WHERE status = :status AND posting_date >= :from_date
 GROUP BY tenant_id, customer
 ORDER BY invoiced DESC
@@ -70,6 +86,7 @@ ORDER BY invoiced DESC
 - `:name` is replaced by the filter of that name, always as a bound value, never pasted into the SQL. An unknown name is refused when you save. The value is passed as the filter's type: a Date filter as a date, Int as a whole number, Float and Currency as a decimal, Check as true or false.
 - A filter left empty is passed as no value (`NULL`), so `status = :status` then matches nothing. To make a filter optional, write `(:status IS NULL OR status = :status)`.
 - `tenant_id` is required in the columns; it isn't shown.
+- Write table names without quotes (`tabTask`, not `"tabTask"`): tables are created unquoted, so the quoted name isn't found.
 - Name every column differently: two columns called `title` are refused. Write `status AS state`.
 - The database checks the SQL when you save it, without running it.
 - A page is limited to 30 seconds, an export to 10 minutes.
@@ -216,6 +233,8 @@ String job = Baobab.reports().export(reportName, Map.of(), BaobabReporting.Forma
 |---|---|
 | `GET /api/reports/sources` | App reports on this server: `{"key": "title"}` |
 | `GET /api/reports/{name}` | Title, description, source and filters: what the report screen needs before running |
+| `GET /api/reports/fields/{type}` | The fields of a type the caller may report on: name, label, type, and a Link's type or a Select's choices. Passwords, tables and hidden fields are left out |
+| `POST /api/reports/preview` | The first rows of a Query report not saved yet, `{document_type, query, limit}` (up to 100), read exactly as the saved report would be: the caller's permissions, headings, and a summary's Link columns by title. The builder's preview uses it. |
 | `GET /api/reports/{name}/filters` | The filters, with defaults filled in |
 | `POST /api/reports/{name}/rows` `{"filters": {...}, "offset": 0, "limit": 50}` | `{columns, rows, total, totals, more, labels}`; `total` and `totals` on the first page only; at most 1,000 rows a page |
 | `POST /api/reports/{name}/export` `{"filters": {...}, "format": "csv"}` | `{"job": "..."}`; `csv`, `xlsx` or `pdf` |
@@ -224,4 +243,4 @@ Reports themselves are ordinary records: `/api/document/Report`.
 
 ## Not yet
 
-Schedules, recipients other than the person exporting, a visual report builder and charts are planned.
+Schedules, recipients other than the person exporting, and charts are planned.

@@ -41,7 +41,10 @@ const resolveCode = (error: HttpErrorResponse): string | undefined =>
   typeof error.error?.code === 'string' ? error.error.code : undefined;
 
 /** Says what did not happen, so people know whether their change was kept. */
-const resolveTitle = (method: string): string => {
+const resolveTitle = (method: string, path = ''): string => {
+  // Reads sent as POST (report rows, queries, previews) load something; nothing was being saved.
+  if (/\/api\/(query\/|reports\/[^/]+\/rows$|print\/[^/]+\/preview)/.test(path)) return 'Could not load';
+  if (/\/export$/.test(path)) return 'Not started';
   switch (method.toUpperCase()) {
     case 'GET':
       return 'Could not load';
@@ -67,7 +70,7 @@ export const httpErrorInterceptor: HttpInterceptorFn = (request, next) => {
       }
       const handledByCaller = request.context.get(HANDLES_RECORD_CONFLICT) && isRecordConflict(error);
       if (!request.context.get(SILENT_HTTP_ERROR) && !handledByCaller) {
-        overlay.showError(resolveTitle(request.method), resolveMessage(error), resolveReference(error), resolveCode(error));
+        overlay.showError(resolveTitle(request.method, apiPath(url.pathname)), resolveMessage(error), resolveReference(error), resolveCode(error));
       }
 
       return throwError(() => error);

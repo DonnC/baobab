@@ -10,6 +10,7 @@ import com.baobab.server.api.RecordTitle;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Shows a Link column as the linked record's title (a project's name, a person's full name) instead of its id, when
@@ -19,10 +20,52 @@ import java.util.List;
 public class LinkTitles {
     private final BResourceRegistry registry;
     private final BaobabQueries queries;
+    private final org.springframework.beans.factory.ObjectProvider<com.baobab.core.security.BaobabReadableRecords> readable;
 
-    public LinkTitles(BResourceRegistry registry, BaobabQueries queries) {
+    public LinkTitles(BResourceRegistry registry, BaobabQueries queries,
+            org.springframework.beans.factory.ObjectProvider<com.baobab.core.security.BaobabReadableRecords> readable) {
         this.registry = registry;
         this.queries = queries;
+        this.readable = readable;
+    }
+
+    /**
+     * For a summary, which groups by a Link's id (titles can repeat): replaces the ids in these rows with the records'
+     * titles afterwards, one read per linked type, as the person may read them. An unreadable record keeps its id.
+     */
+    public void fill(BResourceDefinition root, List<String> expressions, List<String> names, List<Map<String, Object>> rows) {
+        if (rows.isEmpty()) return;
+        for (int i = 0; i < expressions.size() && i < names.size(); i++) {
+            String expression = expressions.get(i);
+            if (expression == null || !expression.matches("[a-z_][a-z0-9_]*(\\.[a-z_][a-z0-9_]*){0,1}")) continue;
+            BFieldDefinition link = resolve(root, expression);
+            if (link == null || link.fieldtype() != BFieldType.LINK || link.options() == null || link.options().isBlank()) continue;
+            BResourceDefinition target = registry.find(link.options().trim()).orElse(null);
+            if (target == null) continue;
+            String name = names.get(i);
+            java.util.Set<java.util.UUID> ids = new java.util.LinkedHashSet<>();
+            for (Map<String, Object> row : rows) {
+                Object value = row.get(name);
+                if (value == null) continue;
+                try {
+                    ids.add(java.util.UUID.fromString(value.toString()));
+                } catch (IllegalArgumentException notAnId) {
+                    // already a name
+                }
+            }
+            if (ids.isEmpty()) continue;
+            Map<String, String> titles = new java.util.HashMap<>();
+            try {
+                readable.getObject().of(target.resourceName()).load(ids)
+                        .forEach((id, payload) -> titles.put(id.toString(), com.baobab.server.api.RecordTitle.of(target, payload)));
+            } catch (com.baobab.core.exception.BaobabPermissionDeniedException unreadable) {
+                continue;
+            }
+            for (Map<String, Object> row : rows) {
+                Object value = row.get(name);
+                if (value != null && titles.get(value.toString()) != null && !titles.get(value.toString()).isBlank()) row.put(name, titles.get(value.toString()));
+            }
+        }
     }
 
     /** The field the column's linked record is called by, or null to keep it as it is. */

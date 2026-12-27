@@ -225,6 +225,24 @@ class QueryIntegrationTest {
     }
 
     @Test
+    void theBuilderReadsTheFieldsAPersonMayReportOn() throws Exception {
+        as(get("/api/reports/fields/QueryInvoice")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].fieldname").value("name"))
+                .andExpect(jsonPath("$[?(@.fieldname == 'customer')].fieldtype").value(org.hamcrest.Matchers.hasItem("Link")))
+                .andExpect(jsonPath("$[?(@.fieldname == 'customer')].options").value(org.hamcrest.Matchers.hasItem("QueryCustomer")))
+                .andExpect(jsonPath("$[?(@.fieldname == 'total')].fieldtype").value(org.hamcrest.Matchers.hasItem("Float")));
+        as(get("/api/reports/fields/NoSuchType")).andExpect(status().isForbidden());
+        // The preview reads an unsaved report as the saved one would: a summary groups by the customer and shows its name.
+        as(post("/api/reports/preview").contentType(MediaType.APPLICATION_JSON).content("""
+                {"document_type": "QueryInvoice", "query": {"columns": [{"expression": "customer"},
+                 {"as": "invoiced", "expression": "total", "aggregate": "sum"}], "group_by": ["customer"],
+                 "order_by": [{"column": "invoiced", "descending": true}]}}
+                """)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.rows[0].customer").value("Bolt")).andExpect(jsonPath("$.rows[0].invoiced").value(230.0))
+                .andExpect(jsonPath("$.labels.invoiced").value("Invoiced"));
+    }
+
+    @Test
     void anAppReportPagesThroughItsOwnCode() throws Exception {
         as(get("/api/reports/sources")).andExpect(status().isOk()).andExpect(jsonPath("$['test.squares']").value("Squares"));
         String report = report("{\"title\": \"Squares\", \"source\": \"App\", \"app_report\": \"test.squares\", \"enabled\": 1}");

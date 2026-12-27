@@ -213,7 +213,7 @@ List<Map<String, Object>> rows = Baobab.sql(
   pages it; CSV, Excel (fastexcel, streamed) and PDF exports are background jobs that notify `baobab.report.ready` with a
   private file (folder `exports`, deleted after `baobab.reports.keep-files-days`, 30). Java
   `Baobab.reports().page/export/filters/sources`; REST `/api/reports/sources`, `/{name}` (title, description, source,
-  filters), `/{name}/filters`, `/{name}/rows` (`{columns, rows, total, totals, more, labels}`, counted on the first page
+  filters), `/fields/{type}` (fields the caller may report on, for the builder), `POST /preview` (first rows of an unsaved Query report), `/{name}/filters`, `/{name}/rows` (`{columns, rows, total, totals, more, labels}`, counted on the first page
   only), `/{name}/export`. Exporting needs the `export` action (`BaobabRecordAccess.EXPORT`) on the report's type, or on
   Report for SQL/App; exports run on the `reports` queue. On PostgreSQL SQL reports run as a per-workspace read-only role
   with row-level security (`ReportSqlDatabase`; needs CREATEROLE), typed `:name` binding, `(:x IS NULL OR col = :x)` for

@@ -33,6 +33,13 @@ public final class ReadOnlySql {
         if (trimmed.contains(";")) {
             throw new BaobabValidationException("Raw SQL must be a single statement");
         }
+        // Checked on the text as written too, inside quotes and comments: quoting rules differ between databases
+        // (E'\'' escapes on PostgreSQL), so a ; that looks quoted here could end a statement there.
+        String raw = sql.strip();
+        if (raw.endsWith(";")) raw = raw.substring(0, raw.length() - 1);
+        if (raw.indexOf(';') >= 0) {
+            throw new BaobabValidationException("Raw SQL must be a single statement: remove every ; (also inside quotes and comments).");
+        }
         Matcher matcher = CHANGES_DATA.matcher(trimmed);
         if (matcher.find()) {
             throw new BaobabValidationException("Raw SQL is read-only; '" + matcher.group().toUpperCase(Locale.ROOT)

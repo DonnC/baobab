@@ -100,6 +100,61 @@ public class ReportService implements BaobabReporting {
         this.registry = registry;
     }
 
+    /** One field a report may show, filter or group by, for the report builder. */
+    public record Field(String fieldname, String label, String fieldtype, String options) {
+    }
+
+    /**
+     * The fields of a document type the current user may report on: their names, labels, types and, for Links, the
+     * linked type, so the builder can offer that record's fields too. Passwords, tables and fields hidden from them are
+     * left out; the record's name and dates are included.
+     */
+    public List<Field> fields(String documentType) {
+        var definition = registry.find(documentType).orElseThrow(() -> new BaobabPermissionDeniedException("Not permitted to read " + documentType + "."));
+        Set<String> hidden = readable.of(documentType).hiddenFields(); // refuses a type they read no records of
+        List<Field> fields = new ArrayList<>();
+        fields.add(new Field(BaobabConstants.FIELD_NAME, "ID", "Data", null));
+        definition.fields().stream()
+                .filter(field -> field.fieldtype() != com.baobab.core.metadata.BFieldType.SECRET
+                        && field.fieldtype() != com.baobab.core.metadata.BFieldType.TABLE && !hidden.contains(field.fieldname()))
+                .limit(500)
+                .forEach(field -> fields.add(new Field(field.fieldname(), field.label() == null ? ReportPage.heading(field.fieldname(), null) : field.label(),
+                        typeName(field.fieldtype()), field.fieldtype() == com.baobab.core.metadata.BFieldType.LINK
+                                || field.fieldtype() == com.baobab.core.metadata.BFieldType.SELECT ? field.options() : null)));
+        fields.add(new Field(BaobabConstants.FIELD_CREATED_AT, "Created", "Datetime", null));
+        fields.add(new Field(BaobabConstants.FIELD_MODIFIED_AT, "Updated", "Datetime", null));
+        return fields;
+    }
+
+    private static String typeName(com.baobab.core.metadata.BFieldType type) {
+        return switch (type) {
+            case LINK -> "Link";
+            case INT -> "Int";
+            case FLOAT -> "Float";
+            case CURRENCY -> "Currency";
+            case DATE -> "Date";
+            case DATETIME -> "Datetime";
+            case CHECK, BOOLEAN -> "Check";
+            case SELECT -> "Select";
+            default -> "Data";
+        };
+    }
+
+    /**
+     * A Query report not saved yet, as the builder shows it: its first rows, read exactly as the saved report would be
+     * (the viewer's permissions, Link titles, headings). The Columns JSON is the report's own.
+     */
+    public ReportPage preview(String documentType, String queryJson, int limit) {
+        ReportDefinition.QueryPart part;
+        try {
+            part = json.readValue(queryJson == null || queryJson.isBlank() ? "{}" : queryJson, ReportDefinition.QueryPart.class);
+        } catch (RuntimeException wrong) {
+            throw new BaobabValidationException("Columns, groups and order: " + wrong.getMessage());
+        }
+        ReportDefinition draft = new ReportDefinition("", "", ReportDefinition.QUERY, documentType, "", part, "", List.of(), true, "");
+        return admitted(() -> queryPage(draft, Map.of(), 0, Math.max(1, Math.min(limit, 100)), false));
+    }
+
     /** A report as its screen needs it before running. */
     public record Summary(String name, String title, String description, String source, List<ReportFilter> filters) {
     }
@@ -144,7 +199,19 @@ public class ReportService implements BaobabReporting {
         boolean totalled = spec.columns().stream().anyMatch(column -> column.aggregate() != null) && !spec.groupBy().isEmpty();
         Long total = counted ? (Long) query.total() : null;
         Map<String, Object> totals = counted && totalled ? query.totals() : null;
+        rows = titledGroups(definition, spec, rows);
         return new ReportPage(names(spec), rows, total, totals, more, labels(definition, spec));
+    }
+
+    /** A summary's Link columns, grouped by id, shown by title. Rows are copied, since query rows may be read-only. */
+    private List<Map<String, Object>> titledGroups(ReportDefinition definition, BaobabQuery.Spec spec, List<Map<String, Object>> rows) {
+        if (titles == null || registry == null || spec.columns().stream().noneMatch(column -> column.aggregate() != null)) return rows;
+        var root = registry.find(definition.documentType()).orElse(null);
+        if (root == null) return rows;
+        List<Map<String, Object>> copied = new ArrayList<>(rows.size());
+        rows.forEach(row -> copied.add(new LinkedHashMap<>(row)));
+        titles.fill(root, spec.columns().stream().map(column -> column.aggregate() == null ? column.expression() : null).toList(), names(spec), copied);
+        return copied;
     }
 
     /** Runs a page if this server and this person have room; reports can be heavy, so a few run at once. */
@@ -345,8 +412,20 @@ public class ReportService implements BaobabReporting {
             }
             default -> {
                 BaobabQuery query = query(definition, values);
-                header.accept(names(query.spec()));
-                return query.stream(row);
+                BaobabQuery.Spec spec = query.spec();
+                header.accept(names(spec));
+                if (spec.columns().stream().noneMatch(column -> column.aggregate() != null)) return query.stream(row);
+                // A summary: titles for its Link columns, read 500 rows at a time.
+                List<Map<String, Object>> batch = new ArrayList<>();
+                long streamed = query.stream(next -> {
+                    batch.add(next);
+                    if (batch.size() >= 500) {
+                        titledGroups(definition, spec, batch).forEach(row);
+                        batch.clear();
+                    }
+                });
+                titledGroups(definition, spec, batch).forEach(row);
+                return streamed;
             }
         }
     }
@@ -377,6 +456,9 @@ public class ReportService implements BaobabReporting {
     private List<BaobabQuery.Column> titled(ReportDefinition definition, List<BaobabQuery.Column> columns) {
         var root = registry == null ? null : registry.find(definition.documentType()).orElse(null);
         if (root == null || titles == null) return columns;
+        // A summary groups by the Link's id: titles can repeat (two projects called "Support"), and grouping by them
+        // would add those records together.
+        if (columns.stream().anyMatch(column -> column.aggregate() != null)) return columns;
         List<BaobabQuery.Column> out = new ArrayList<>(columns.size());
         for (BaobabQuery.Column column : columns) {
             String titledExpression = column.aggregate() == null ? titles.expression(root, column.expression()) : null;
