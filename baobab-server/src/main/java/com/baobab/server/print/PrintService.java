@@ -66,6 +66,7 @@ public class PrintService implements BaobabPrinting {
     private final PrintDesign designs;
     private final ObjectProvider<com.baobab.core.workflow.BaobabWorkflows> workflows;
     private final BrandingService branding;
+    private final Letterheads letterheads;
     private final ObjectProvider<BaobabPdfRenderer> renderer;
     private final Configuration page = pageConfiguration();
     private final Configuration sandbox = SandboxedTemplates.configuration(true);
@@ -74,7 +75,8 @@ public class PrintService implements BaobabPrinting {
     public PrintService(AuthorizedDocumentWriter writer, DocumentService<BaobabDocument> documents,
             BaobabDocumentResponseFormatter formatter, BaobabRecordAccess recordAccess, BResourceRegistry registry,
             PrintModel models, PrintLayouts layouts, BrandingService branding, ObjectProvider<BaobabPdfRenderer> renderer,
-            PrintDesign designs, ObjectProvider<com.baobab.core.workflow.BaobabWorkflows> workflows) {
+            PrintDesign designs, ObjectProvider<com.baobab.core.workflow.BaobabWorkflows> workflows, Letterheads letterheads) {
+        this.letterheads = letterheads;
         this.designs = designs;
         this.workflows = workflows;
         this.writer = writer;
@@ -188,7 +190,7 @@ public class PrintService implements BaobabPrinting {
                 .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
         Map<String, Object> payload = formatter.format(documentType, documents.toDocumentMap(documentType, record));
         Map<String, Object> model = models.build(documentType, payload);
-        model.put("branding", brand());
+        model.put("branding", brand(letterheads.resolve(settings.letterhead())));
         model.put("printed", Map.of("at", ZonedDateTime.now().format(PRINTED), "by", userName()));
         // Who decided what, read only when the layout prints it: the journey checks the person may read the record.
         if (String.join("", settings.design(), settings.header(), settings.body(), settings.footer()).contains("approvals")) {
@@ -203,6 +205,27 @@ public class PrintService implements BaobabPrinting {
         pageModel.put("body", designed ? zone(settings, "body", model, safe) : run(settings.body(), safe, "body"));
         pageModel.put("footer", designed ? zone(settings, "footer", model, safe) : run(settings.footer(), safe, "footer"));
         pageModel.put("styles", settings.styles() == null ? "" : settings.styles().replace("</", "<\\/"));
+        return page(pageModel);
+    }
+
+    @Override
+    public String previewLetterhead(String header, String footer) {
+        if (!recordAccess.canReach(com.baobab.core.utils.BaobabConstants.Resources.LETTERHEAD, BaobabRecordAccess.WRITE)) {
+            throw new BaobabPermissionDeniedException("You may not change letterheads.");
+        }
+        Map<String, Object> pageModel = new LinkedHashMap<>();
+        pageModel.put("branding", brand(Letterheads.parts(header, footer)));
+        pageModel.put("document", Map.of("label", "Letterhead", "name", "preview", "title", "Sample printout"));
+        pageModel.put("printed", Map.of("at", ZonedDateTime.now().format(PRINTED), "by", userName()));
+        pageModel.put("page", Map.of("paper", "A4", "orientation", "portrait", "margin", 15));
+        pageModel.put("header", "");
+        pageModel.put("footer", "");
+        pageModel.put("styles", "");
+        pageModel.put("body", "<p style=\"color:#6b7280\">The record prints here.</p>");
+        return page(pageModel);
+    }
+
+    private String page(Map<String, Object> pageModel) {
         try {
             Template template = page.getTemplate("page.ftlh");
             Capped out = new Capped();
@@ -322,28 +345,31 @@ public class PrintService implements BaobabPrinting {
         }
     }
 
-    private Map<String, Object> brand() {
+    /** Baobab green, as Desk uses when Branding sets no colour. */
+    static final String DEFAULT_BRAND_COLOR = "#16895A";
+
+    private Map<String, Object> brand(Letterheads.Parts letterhead) {
         String workspace = TenantContext.requireTenantId();
         BrandingView view = branding.resolve(workspace);
         Map<String, Object> brand = new LinkedHashMap<>();
         brand.put("name", view.productName() == null ? "Baobab" : view.productName());
         String color = view.brandColor();
-        brand.put("color", color != null && color.matches("#[0-9A-Fa-f]{3,8}") ? color : "#111827");
+        brand.put("color", color != null && color.matches("#[0-9A-Fa-f]{3,8}") ? color : DEFAULT_BRAND_COLOR);
         brand.put("logo", branding.logoDataUri(workspace).orElse(""));
-        BrandingService.PrintLines lines = branding.printLines(workspace);
         String logo = String.valueOf(brand.get("logo"));
         String product = org.jsoup.nodes.Entities.escape(String.valueOf(brand.get("name")));
-        brand.put("header_html", fill(lines.header(), logo, product));
-        brand.put("footer_html", fill(lines.footer(), logo, product));
-        brand.put("letterhead", lines.headerReplacesBrand());
+        String brandColor = String.valueOf(brand.get("color"));
+        brand.put("header_html", fill(letterhead.header(), logo, product, brandColor));
+        brand.put("footer_html", fill(letterhead.footer(), logo, product, brandColor));
+        brand.put("letterhead", letterhead.headerReplacesBrand());
         return brand;
     }
 
-    /** A letterhead with the workspace's logo and product name put in; an image whose logo is missing is left out. */
-    private static String fill(String html, String logo, String product) {
+    /** A letterhead with the workspace's logo, name and colour put in; an image whose logo is missing is left out. */
+    private static String fill(String html, String logo, String product, String color) {
         if (html == null || html.isEmpty()) return "";
         String withLogo = logo.isEmpty() ? html.replaceAll("<img[^>]*\\{logo}[^>]*>", "") : html.replace("{logo}", logo);
-        return withLogo.replace("{product}", product);
+        return withLogo.replace("{product}", product).replace("{brand_color}", color);
     }
 
     private static String userName() {

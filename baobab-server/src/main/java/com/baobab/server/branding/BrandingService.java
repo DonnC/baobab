@@ -57,48 +57,6 @@ public class BrandingService extends DocumentService<Branding> {
     }
 
     /** Site settings with the workspace's Branding record over them. */
-    /**
-     * The workspace's printout letterhead: header and footer as cleaned HTML. Kept apart from {@link #resolve},
-     * which the sign-in page sends to anyone, though neither is secret. Plain text without HTML prints one line each.
-     */
-    public PrintLines printLines(String workspace) {
-        Optional<Branding> record = TenantContext.callAs(TenantContext.system(workspace), () -> getDocument(BaobabConstants.Resources.BRANDING, NAME));
-        Branding branding = record.filter(saved -> !Boolean.FALSE.equals(saved.getEnabled())).orElseGet(Branding::new);
-        String header = trimmed(branding.getPrintHeader());
-        return new PrintLines(letterhead(header), letterhead(branding.getPrintFooter()), header != null && header.contains("<"));
-    }
-
-    /**
-     * Header and footer HTML, already cleaned; {@code {logo}} and {@code {product}} are still to be filled in.
-     * {@code headerReplacesBrand}: the header is HTML and takes the place of the logo and name; plain lines print under them.
-     */
-    public record PrintLines(String header, String footer, boolean headerReplacesBrand) {}
-
-    /** Most a letterhead part may hold; a logo belongs in Branding's Logo and is placed with {@code {logo}}. */
-    static final int MAX_LETTERHEAD = 50_000;
-
-    /** What a letterhead may use: layout, inline styles, tables and images embedded or placed with {logo}; no links, scripts or outside files. */
-    private static final org.jsoup.safety.Safelist LETTERHEAD = org.jsoup.safety.Safelist.relaxed()
-            .removeTags("a").addTags("span", "s", "u", "hr", "font", "center", "small", "big")
-            .addAttributes(":all", "style", "align", "valign", "width", "height", "colspan", "rowspan", "cellpadding", "cellspacing", "border")
-            .removeProtocols("img", "src", "http", "https").addProtocols("img", "src", "data").preserveRelativeLinks(false);
-
-    static String letterhead(String value) {
-        String text = trimmed(value);
-        if (text == null) return "";
-        if (text.length() > MAX_LETTERHEAD) text = text.substring(0, MAX_LETTERHEAD);
-        if (!text.contains("<")) {
-            // Plain lines, as Branding used to take them.
-            return String.join("<br/>", text.lines().map(String::trim).filter(line -> !line.isEmpty()).limit(20)
-                    .map(line -> org.jsoup.nodes.Entities.escape(line)).toList());
-        }
-        // {logo} in an image's source survives cleaning as a marker, filled with the logo when printing.
-        String marked = text.replace("{logo}", "data:image/png;base64,BAOBABLOGO");
-        String clean = org.jsoup.Jsoup.clean(marked, "", LETTERHEAD, new org.jsoup.nodes.Document.OutputSettings().prettyPrint(false));
-        // Styles that fetch files from elsewhere are dropped: the PDF engine must not reach out while printing.
-        return clean.replaceAll("(?i)url\\s*\\([^)]*\\)", "none").replace("data:image/png;base64,BAOBABLOGO", "{logo}");
-    }
-
     public BrandingView resolve(String workspace) {
         Optional<Branding> record = TenantContext.callAs(TenantContext.system(workspace), () -> getDocument(BaobabConstants.Resources.BRANDING, NAME));
         // A switched-off record keeps its values but the workspace shows the site's own look.

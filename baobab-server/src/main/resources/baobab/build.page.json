@@ -79,6 +79,16 @@
       }
     },
     {
+      "id": "letterheads",
+      "fieldname": "letterheads",
+      "type": "Shortcut",
+      "label": "Letterheads",
+      "width": "quarter",
+      "settings": {
+        "document": "Letterhead"
+      }
+    },
+    {
       "id": "files",
       "fieldname": "files",
       "type": "Shortcut",

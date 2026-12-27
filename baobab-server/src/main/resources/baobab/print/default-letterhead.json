@@ -1,0 +1,5 @@
+{
+  "title": "Baobab letterhead",
+  "header": "<table style=\"width:100%; border-collapse:collapse;\">\n  <tr>\n    <td style=\"vertical-align:middle; padding:0 0 10px 0;\"><img src=\"{logo}\" alt=\"\" style=\"height:34px;\"/></td>\n    <td style=\"vertical-align:middle; padding:0 0 10px 0; text-align:right;\">\n      <span style=\"font-size:16pt; font-weight:bold; letter-spacing:0.5px; color:{brand_color};\">{product}</span>\n    </td>\n  </tr>\n</table>\n<table style=\"width:100%; border-collapse:collapse;\">\n  <tr>\n    <td style=\"width:22%; height:4px; background:{brand_color};\"></td>\n    <td style=\"height:4px; background:#e5e7eb;\"></td>\n  </tr>\n</table>",
+  "footer": "<table style=\"width:100%; border-collapse:collapse;\">\n  <tr>\n    <td style=\"width:22%; height:2px; background:{brand_color};\"></td>\n    <td style=\"height:2px; background:#e5e7eb;\"></td>\n  </tr>\n</table>\n<div style=\"padding-top:4px; font-size:7.5pt; font-weight:bold; letter-spacing:0.4px; color:{brand_color};\">{product}</div>"
+}

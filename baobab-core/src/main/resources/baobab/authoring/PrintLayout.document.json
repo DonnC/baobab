@@ -93,6 +93,14 @@
               "description": "Space around the page, 5 to 40 mm."
             },
             {
+              "id": "print-layout-letterhead",
+              "fieldname": "letterhead",
+              "fieldtype": "Link",
+              "options": "Letterhead",
+              "label": "Letterhead",
+              "description": "The top and bottom of each page. Empty uses the Default letterhead. A header or footer this layout sets itself replaces it."
+            },
+            {
               "id": "print-layout-module",
               "fieldname": "module",
               "fieldtype": "Data",

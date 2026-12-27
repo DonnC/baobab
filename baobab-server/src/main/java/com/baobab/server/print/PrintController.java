@@ -77,8 +77,16 @@ public class PrintController {
                 margin instanceof Number number ? Math.max(5, Math.min(40, number.intValue())) : 15,
                 text(draft, "header"), text(draft, "body"), text(draft, "footer"), text(draft, "styles").replace("</", ""),
                 draft.get("design") instanceof String design ? design
-                        : draft.get("design") == null ? "" : com.baobab.core.utils.BaobabJsonUtils.toJson(draft.get("design")));
+                        : draft.get("design") == null ? "" : com.baobab.core.utils.BaobabJsonUtils.toJson(draft.get("design")),
+                text(draft, "letterhead"));
         return java.util.Map.of("html", ((PrintService) printing).preview(documentType, record, layout));
+    }
+
+    /** A Letterhead's header and footer as typed, on a sample page, as HTML in JSON for a sandboxed frame. */
+    @org.springframework.web.bind.annotation.PostMapping("/letterhead-preview")
+    @PreAuthorize("hasPermission('Letterhead', 'WRITE')")
+    public java.util.Map<String, String> letterheadPreview(@org.springframework.web.bind.annotation.RequestBody java.util.Map<String, Object> draft) {
+        return java.util.Map.of("html", printing.previewLetterhead(text(draft, "header"), text(draft, "footer")));
     }
 
     private static String text(java.util.Map<String, Object> map, String key) {

@@ -28,12 +28,6 @@ public abstract class _Branding extends BaobabDocument {
     public Object getSignInBackground() { return getData().get("sign_in_background"); }
     public void setSignInBackground(Object value) { putDataValue("sign_in_background", value); }
 
-    public String getPrintHeader() { return readDataValue("print_header", String.class); }
-    public void setPrintHeader(String value) { putDataValue("print_header", value); }
-
-    public String getPrintFooter() { return readDataValue("print_footer", String.class); }
-    public void setPrintFooter(String value) { putDataValue("print_footer", value); }
-
     public String getSignInCss() { return readDataValue("sign_in_css", String.class); }
     public void setSignInCss(String value) { putDataValue("sign_in_css", value); }
 

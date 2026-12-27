@@ -48,6 +48,17 @@
       "label": "Is Default"
     },
     {
+      "fieldname": "letterhead",
+      "fieldtype": "link",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "Letterhead",
+      "field_id": "print-layout-letterhead",
+      "label": "Letterhead"
+    },
+    {
       "fieldname": "module",
       "fieldtype": "data",
       "storage": "physical",

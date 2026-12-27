@@ -4,9 +4,11 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
-- Branding's *Printout header* and *Printout footer* are HTML, so a letterhead can have its own layout, colours, a
-  table and the logo (`{logo}`, `{product}`). Links, scripts and outside files are removed when printing; plain lines
-  still print under the logo. Branding's form is in three sections: Branding, Sign-in page and Printouts.
+- **Letterheads:** a new Letterhead document holds the header and footer HTML printed on every page, with `{logo}`,
+  `{product}` and `{brand_color}`. One is the default; a Print Layout's *Letterhead* field picks another. Baobab's own
+  letterhead is added as the default to a workspace with none. Links, scripts and outside files are removed when
+  printing. `Baobab.print().previewLetterhead` and `POST /api/print/letterhead-preview` show one on a sample page.
+  Branding no longer has printout header and footer fields; its form has two sections, Branding and Sign-in page.
 - A table with more than 1,000 rows prints with a note in the Print dialog; past 10,000 rows the rest are left out
   with a "… more rows not printed" line, and totals still cover every row. Printing no longer refuses long tables.
 - The print builder has a button to show or hide the preview, and the preview's edge can be dragged to widen it.

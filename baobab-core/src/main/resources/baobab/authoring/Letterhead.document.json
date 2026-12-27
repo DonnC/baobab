@@ -1,0 +1,100 @@
+{
+  "module": "core",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  },
+  "track_changes": true,
+  "name": "Letterhead",
+  "description": "Letterhead",
+  "metadata": {
+    "resource_label": "Letterhead",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "user_cannot_create": false,
+    "table_name": "tabLetterhead",
+    "autoname": "UUID"
+  },
+  "sections": [
+    {
+      "id": "letterhead-main",
+      "label": "Letterhead",
+      "description": "The top and bottom of every page a Print Layout prints with this letterhead. The Default one is used by layouts that choose none.",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "letterhead-main-left",
+          "fields": [
+            {
+              "id": "letterhead-title",
+              "fieldname": "title",
+              "fieldtype": "Data",
+              "label": "Title",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "description": "Such as Head office 2027 or Year-end campaign."
+            }
+          ]
+        },
+        {
+          "id": "letterhead-main-right",
+          "fields": [
+            {
+              "id": "letterhead-default",
+              "fieldname": "is_default",
+              "fieldtype": "Check",
+              "label": "Default",
+              "default": false,
+              "in_list_view": true,
+              "description": "Layouts that choose no letterhead use this one. Only one letterhead can be the default."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "letterhead-parts",
+      "label": "Header and footer",
+      "description": "Put <img src=\"{logo}\"> where the Branding logo goes, {product} for the product name and {brand_color} for the brand colour. Links, scripts and files from elsewhere are removed when printing.",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "letterhead-parts-col",
+          "fields": [
+            {
+              "id": "letterhead-header",
+              "fieldname": "header",
+              "fieldtype": "Code",
+              "options": "HTML",
+              "label": "Header",
+              "description": "Prints at the top of every page, in place of the logo and name."
+            },
+            {
+              "id": "letterhead-footer",
+              "fieldname": "footer",
+              "fieldtype": "Code",
+              "options": "HTML",
+              "label": "Footer",
+              "description": "Prints at the bottom of every page, above the record and printed-by line."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

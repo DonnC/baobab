@@ -1,0 +1,52 @@
+{
+  "resource_name": "Letterhead",
+  "resource_label": "Letterhead",
+  "module": "core",
+  "table_name": "tabLetterhead",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": true,
+  "user_cannot_create": false,
+  "virtual_document": false,
+  "authoring_editable": false,
+  "core_document": true,
+  "fields": [
+    {
+      "fieldname": "title",
+      "fieldtype": "data",
+      "storage": "physical",
+      "indexed": true,
+      "required": true,
+      "in_list_view": true,
+      "field_id": "letterhead-title",
+      "label": "Title"
+    },
+    {
+      "fieldname": "is_default",
+      "fieldtype": "boolean",
+      "storage": "physical",
+      "indexed": true,
+      "in_list_view": true,
+      "field_id": "letterhead-default",
+      "label": "Default"
+    },
+    {
+      "fieldname": "header",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "in_list_view": false,
+      "field_id": "letterhead-header",
+      "label": "Header",
+      "options": "HTML"
+    },
+    {
+      "fieldname": "footer",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "in_list_view": false,
+      "field_id": "letterhead-footer",
+      "label": "Footer",
+      "options": "HTML"
+    }
+  ]
+}

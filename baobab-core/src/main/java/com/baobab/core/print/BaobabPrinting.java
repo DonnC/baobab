@@ -33,6 +33,12 @@ public interface BaobabPrinting {
     /** Writes the record's PDF to {@code out}. Needs a {@link BaobabPdfRenderer}. */
     void pdf(String documentType, String name, String layout, OutputStream out);
 
+    /**
+     * A letterhead's header and footer, as they would print, on a sample A4 page: for showing one before saving it.
+     * Needs permission to change Letterheads.
+     */
+    String previewLetterhead(String header, String footer);
+
     /** The record's PDF in memory, for small documents; use {@link #pdf(String, String, String, OutputStream)} for large. */
     default byte[] pdf(String documentType, String name, String layout) {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();

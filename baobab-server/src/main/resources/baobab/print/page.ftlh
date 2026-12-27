@@ -14,7 +14,8 @@
 }
 #print-footer { position: running(footer); font-size: 8pt; color: #6b7280; }
 #print-footer .letterfoot { margin-bottom: 2px; }
-.print-header .letterhead { width: 100%; }
+.letterhead { margin-bottom: 12px; }
+.print-header.under-letterhead { border-bottom: none; padding-bottom: 0; margin-bottom: 16px; }
 body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #111827; line-height: 1.35; margin: 0; }
 .print-header { display: table; width: 100%; border-bottom: 2px solid ${branding.color}; padding-bottom: 8px; margin-bottom: 14px; }
 .print-header .brand, .print-header .what { display: table-cell; vertical-align: bottom; }
@@ -67,10 +68,9 @@ table.rows tr { page-break-inside: avoid; }
 <body>
 <div id="print-footer"><#if footer?has_content>${footer?no_esc}<#else><#if branding.footer_html?has_content><div class="letterfoot">${branding.footer_html?no_esc}</div></#if>${document.label} ${document.name} · Printed ${printed.at} by ${printed.by}</#if></div>
 <#if header?has_content>${header?no_esc}<#else>
-<div class="print-header">
-  <#if branding.letterhead!false>
-  <div class="brand letterhead">${branding.header_html?no_esc}</div>
-  <#else>
+<#if branding.letterhead!false><div class="letterhead">${branding.header_html?no_esc}</div></#if>
+<div class="print-header<#if branding.letterhead!false> under-letterhead</#if>">
+  <#if !(branding.letterhead!false)>
   <div class="brand"><#if branding.logo?has_content><img src="${branding.logo}" alt=""/><#else><span class="product">${branding.name}</span></#if>
     <#if branding.header_html?has_content><div class="lines">${branding.header_html?no_esc}</div></#if></div>
   </#if>

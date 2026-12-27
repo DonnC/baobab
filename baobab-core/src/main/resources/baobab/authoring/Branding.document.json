@@ -167,36 +167,6 @@
           ]
         }
       ]
-    },
-    {
-      "id": "branding-printouts",
-      "label": "Printouts",
-      "description": "A letterhead for every printout: HTML with inline styles, tables and images. Write {logo} for the logo image and {product} for the product name. A Print Layout with its own header or footer uses that instead.",
-      "columns": [
-        {
-          "id": "branding-printouts-c1",
-          "fields": [
-            {
-              "id": "branding-print-header",
-              "fieldname": "print_header",
-              "fieldtype": "Code",
-              "label": "Printout header",
-              "placeholder": "<table style=\"width:100%\"><tr><td><img src=\"{logo}\" style=\"height:40px\"></td>\n<td style=\"text-align:right;font-size:8pt;color:#6b7280\">12 Samora Machel Ave, Harare<br>+263 242 000 000</td></tr></table>",
-              "description": "At the top of the first page, in place of the logo and product name. Plain lines without HTML still print one per line.",
-              "options": "HTML"
-            },
-            {
-              "id": "branding-print-footer",
-              "fieldname": "print_footer",
-              "fieldtype": "Code",
-              "label": "Printout footer",
-              "placeholder": "Registered in Zimbabwe, no. 1234/2020",
-              "description": "At the bottom of every page, before the page number and who printed it.",
-              "options": "HTML"
-            }
-          ]
-        }
-      ]
     }
   ],
   "actions": {

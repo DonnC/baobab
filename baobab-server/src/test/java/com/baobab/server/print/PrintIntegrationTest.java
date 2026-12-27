@@ -104,12 +104,9 @@ class PrintIntegrationTest {
     }
 
     @Test
-    void aFormInStepsPrintsEveryStepWithItsTableTotalsAndTheWorkspacePrintLines() throws Exception {
+    void aFormInStepsPrintsEveryStepWithItsTableTotalsUnderTheDefaultLetterhead() throws Exception {
         designSteps();
         jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName("tabPrintSteps"));
-        as(put("/api/document/Branding/Branding").contentType(MediaType.APPLICATION_JSON).content(
-                "{\"print_header\": \"12 Example Road, Harare\\n+263 242 000 000\", \"print_footer\": \"Registered no. 1234\"}"))
-                .andExpect(status().is2xxSuccessful());
         as(post("/api/document/PrintSteps").contentType(MediaType.APPLICATION_JSON).content("""
                 {"title": "Trip", "purpose": "Audit", "lines": [
                   {"item": "Fuel", "amount": 100.5, "rate": 2},
@@ -120,31 +117,47 @@ class PrintIntegrationTest {
         String html = as(get("/api/print/PrintSteps/Trip")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(html).contains("<h1 class=\"step\">Details</h1>", "<h1 class=\"step\">Costs</h1>", "Audit", "Item", "Fuel", "Meals",
-                "<tfoot>", ">150<", "12 Example Road, Harare", "+263 242 000 000", "Registered no. 1234");
+                "<tfoot>", ">150<");
+        // Baobab's own letterhead is the workspace's default, with the brand colour put in.
+        assertThat(html).contains("<div class=\"letterhead\">", "class=\"letterfoot\"", "height:4px; background:#").doesNotContain("{brand_color}", "{product}");
         // Amounts are added up; rates are not.
         assertThat(html).doesNotContain(">5<");
     }
 
     @Test
-    void anHtmlLetterheadKeepsItsStylesAndLosesWhatCouldRunOrReachOut() throws Exception {
+    void aLayoutsOwnLetterheadKeepsItsStylesAndLosesWhatCouldRunOrReachOut() throws Exception {
         designSteps();
         jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName("tabPrintSteps"));
-        String header = "<table style=\\\"width:100%\\\"><tr><td style=\\\"color:#0f5132\\\">{product} Head Office</td>"
-                + "<td><img src=\\\"{logo}\\\"></td></tr></table><script>alert(1)</script><p onclick=\\\"x()\\\" style=\\\"background:url(https://evil.test/a)\\\">Hi</p>";
-        as(put("/api/document/Branding/Branding").contentType(MediaType.APPLICATION_JSON).content(
-                "{\"print_header\": \"" + header + "\", \"print_footer\": \"<b>Registered</b> no. 1234\"}"))
-                .andExpect(status().is2xxSuccessful());
+        jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName("tabPrintLayout") + " WHERE document_type = 'PrintSteps'");
+        jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName("tabLetterhead") + " WHERE title = 'Campaign'");
+        String header = "<table style=\"width:100%\"><tr><td style=\"color:#0f5132\">{product} Head Office</td>"
+                + "<td><img src=\"{logo}\"></td></tr></table><script>alert(1)</script><p onclick=\"x()\" style=\"background:url(https://evil.test/a)\">Hi</p>";
+        String created = as(post("/api/document/Letterhead").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"title\": \"Campaign\", \"is_default\": 0, \"header\": " + quote(header) + ", \"footer\": \"<b>Registered</b> no. 1234\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String letterhead = String.valueOf(com.baobab.core.utils.BaobabJsonUtils.toMap(created).get("name"));
+        as(post("/api/document/PrintLayout").contentType(MediaType.APPLICATION_JSON).content("""
+                {"title": "Lettered", "document_type": "PrintSteps", "enabled": 1, "is_default": 0, "paper": "A4",
+                 "orientation": "Portrait", "margin_mm": 15, "letterhead": %s}
+                """.formatted(quote(letterhead)))).andExpect(status().isCreated());
         as(post("/api/document/PrintSteps").contentType(MediaType.APPLICATION_JSON).content("{\"title\": \"Letter\", \"purpose\": \"Audit\"}"))
                 .andExpect(status().isCreated());
-        try {
-            String html = as(get("/api/print/PrintSteps/Letter")).andExpect(status().isOk())
-                    .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
-            assertThat(html).contains("class=\"brand letterhead\"", "color:#0f5132", "Head Office", "<b>Registered</b> no. 1234", ">Hi<");
-            // No logo is set, so the image placed with {logo} is left out; nothing that runs or fetches survives.
-            assertThat(html).doesNotContain("{logo}", "{product}", "<script", "onclick", "evil.test", "alert(1)");
-        } finally {
-            as(put("/api/document/Branding/Branding").contentType(MediaType.APPLICATION_JSON).content("{\"print_header\": null, \"print_footer\": null}"));
-        }
+
+        String html = as(get("/api/print/PrintSteps/Letter").param("layout", "Lettered")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(html).contains("<div class=\"letterhead\">", "color:#0f5132", "Head Office", "<b>Registered</b> no. 1234", ">Hi<");
+        // No logo is set, so the image placed with {logo} is left out; nothing that runs or fetches survives.
+        assertThat(html).doesNotContain("{logo}", "{product}", "<script", "onclick", "evil.test", "alert(1)");
+
+        // One default letterhead: making a second one default is refused while the first is.
+        as(put("/api/document/Letterhead/" + letterhead).contentType(MediaType.APPLICATION_JSON).content("{\"is_default\": 1}"))
+                .andExpect(status().is4xxClientError())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("is already the default letterhead")));
+        // The form's Preview shows a letterhead as typed, on a sample page.
+        String preview = as(post("/api/print/letterhead-preview").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"header\": \"<b>Top</b> {product}\", \"footer\": \"Bottom\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(preview).contains("<b>Top</b>", "Bottom", "The record prints here.");
     }
 
     private void designSteps() throws Exception {

@@ -23,16 +23,32 @@ How the form prints:
   view* print. With 8 or more columns the text gets smaller to fit the page.
 - **Totals:** when a table has 2 or more rows, number columns named like an amount, total, cost, value, hours or
   quantity get a total row. Tick *Total When Printing* (`print_total`) in the form builder on any other number column to add it.
-- **Letterhead:** on **Settings › Branding**, in the *Printouts* section, the *Printout header* and *Printout footer*
-  are HTML, so a letterhead can have its own layout, colours, fonts, a table and the logo.
-  - Put `<img src="{logo}">` where the Branding logo goes and `{product}` where the product name goes.
-  - An HTML header takes the place of the logo and name at the top of every printout. Plain lines with no HTML (an
-    address and phone number, say) print under the logo, as before.
-  - The footer prints at the bottom of every page, above the record and printed-by line.
-  - What may be used: layout tags, inline styles, tables and images embedded or placed with `{logo}`. Links,
-    scripts, forms and anything that loads a file from elsewhere are removed when printing, and each part is capped at
-    50,000 characters.
-  - A Print Layout with its own header or footer replaces them.
+- **Letterhead:** every page prints a letterhead at the top and bottom. See [Letterheads](#letterheads).
+
+## Letterheads
+
+A **Letterhead** (**Build › Letterheads**) is the top and bottom of every printed page: a header and a footer, written
+in HTML so they can have their own layout, colours, fonts, tables and the logo.
+
+- **The default:** the letterhead ticked *Default* prints on every Print Layout that chooses none, and on printouts of
+  the form itself. Only one letterhead can be the default. To change it each season, make a new one, untick *Default*
+  on the old one and tick it on the new.
+- **Per layout:** a Print Layout's *Letterhead* field picks a different one, such as a campaign letterhead for
+  invoices only. A header or footer the layout sets itself still replaces the letterhead's.
+- **Placeholders:** `<img src="{logo}">` places the Branding logo (left out when there is none), `{product}` the
+  product name and `{brand_color}` the brand colour, so one letterhead follows a change of branding.
+- **Plain lines:** a header with no HTML, such as an address and phone number, prints one line each under the logo.
+- **Preview** on the Letterhead form shows it on a sample page before you save.
+- **What is kept:** layout tags, inline styles, tables and images embedded or placed with `{logo}`. Links, scripts,
+  forms and anything that loads a file from elsewhere are removed when printing. Each part may hold 50,000
+  characters.
+- **Baobab's letterhead:** a workspace with no letterhead gets Baobab's own at start, as its default: the logo, the
+  product name in the brand colour and a coloured rule, with the product name in the footer. Change it like any
+  record; it is not put back while the workspace has any letterhead. With no default, pages show the logo and name.
+
+Letterheads are documents, so apps and integrations read and write them with the document API
+(`/api/document/Letterhead`, `Baobab.documents()`). `Baobab.print().previewLetterhead(header, footer)` and
+`POST /api/print/letterhead-preview` show one on a sample page (needs Letterhead write).
 
 ## Print Layouts
 
@@ -193,6 +209,7 @@ Notification Rules and app notifications can attach printouts too: see [Printout
 | `GET /api/print/{type}/{name}` | The page as HTML. Add `layout=<title>`, `format=pdf`, `download=true` |
 | `GET /api/print/{type}/design-from-form` | A starter design from the form (needs Print Layout write) |
 | `POST /api/print/preview` | A layout as typed, with its `design`, printed with one record (needs Print Layout write) |
+| `POST /api/print/letterhead-preview` | A letterhead's `header` and `footer` as typed, on a sample page (needs Letterhead write) |
 | `POST /api/print/{type}/{name}/send` | Email the printout. Body: `to` (a list, or text split by commas), `subject`, `message`, `layout` |
 
 The HTML is served so that it runs no script, loads nothing from outside, and isn't cached.
