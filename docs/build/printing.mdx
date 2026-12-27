@@ -76,8 +76,14 @@ Print Layout permissions, which you give to roles as usual.
 
 A layout can be built from **blocks** instead of HTML. Its **Design** field holds them as JSON, in three zones:
 `header` (once, at the top of the first page), `body`, and `footer` (every page). A zone with blocks replaces that
-part's template; an empty zone keeps its template, or the form's own when that is empty too. The visual print builder
-in Desk edits this same field.
+part's template; an empty zone keeps its template, or the form's own when that is empty too.
+
+**The print builder:** on a saved Print Layout, **Open builder** opens Desk's page builder for its header, body and
+footer, with the printout of a real record beside it. The preview is the server's own page, so it is what prints;
+choose which of the 10 newest records it uses. **Add block** offers the blocks below, with the document's own fields
+to pick. Press a block to set it up, drag it to move it, and pick its width. **Start from the form** fills the body
+from the form's sections. **Save** keeps only the Design; the layout's paper, margins and templates stay on its form.
+The JSON below is what the builder saves, for apps and integrations that write designs themselves.
 
 ```json
 {

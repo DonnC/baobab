@@ -4,6 +4,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Desk: the Print Layout form has **Open builder**, a visual print builder for the layout's header, body and footer
+  (vant-flow's page builder with print blocks), with the server's printout of a chosen record beside it, and **Start
+  from the form**.
 - Print Layouts can be built from blocks: a `design` with header, body and footer zones of fields, field groups,
   tables, text and headings with field placeholders, images, dividers, spacers and page breaks, placed side by side by
   width, each with an optional server-checked *Print only if*. Passwords and unknown fields are refused on save.

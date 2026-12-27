@@ -36,7 +36,11 @@ export const LOGS_HOME_ROUTES: Routes = [
 ];
 
 export const BUILD_HOME_ROUTES: Routes = [
-  { path: '', providers: forms, data: { homeId: 'build', title: 'Build' }, loadComponent: frameworkHome }
+  { path: '', providers: forms, data: { homeId: 'build', title: 'Build' }, loadComponent: frameworkHome },
+  {
+    path: 'print-builder/:name', providers: forms, loadComponent: () => import('../print/print-builder.component').then(m => m.PrintBuilderComponent),
+    canDeactivate: [(builder: { canLeave(): Promise<boolean> }) => builder.canLeave()]
+  }
 ];
 
 export const MODULE_HOME_ROUTES: Routes = [

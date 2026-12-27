@@ -258,7 +258,9 @@ total row for amount-like number columns or ones with `print_total`. Branding's 
   `text` and `heading` (with `{field}` placeholders), `image`, `divider`, `spacer`, `page_break`; each with `width`
   (full, three_quarters, two_thirds, half, third, quarter), `align`, `label`, `hide_empty` and a server-checked
   `print_if` {field, op, value}. A zone with blocks replaces its template. Passwords and unknown fields are refused
-  on save. `Baobab.print().designFromForm(type)` / `GET /api/print/{type}/design-from-form` gives a starter design.
+  on save. `Baobab.print().designFromForm(type)` / `GET /api/print/{type}/design-from-form` gives a starter design. In Desk,
+  the Print Layout form's **Open builder** (`/desk/build/print-builder/<layout>`) edits the design in vant-flow's page
+  builder with print blocks only, beside a live server preview of a chosen record.
 
 - **Print Layout** records (Build › Print layouts) change one document type's printout: paper (A4, A5, Letter,
   Legal), orientation, margin 5–40 mm, header (first page), body, footer (every page, with Page X of Y), styles, and

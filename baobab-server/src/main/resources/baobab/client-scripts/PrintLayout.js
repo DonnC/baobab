@@ -30,7 +30,7 @@ function addPreview(frm) {
         document_type: documentType, record: rows[0].name, title: frm.get_value('title') ?? '',
         paper: frm.get_value('paper') ?? 'A4', orientation: frm.get_value('orientation') ?? 'Portrait',
         margin_mm: frm.get_value('margin_mm') ?? 15, header: frm.get_value('header') ?? '', body: frm.get_value('body') ?? '',
-        footer: frm.get_value('footer') ?? '', styles: frm.get_value('styles') ?? ''
+        footer: frm.get_value('footer') ?? '', styles: frm.get_value('styles') ?? '', design: frm.get_value('design') ?? ''
       }
     });
     if (!response.success) return false; // frm.call has shown the template error.
@@ -40,7 +40,17 @@ function addPreview(frm) {
   }, 'secondary', false);
 }
 
+// Open builder edits the Design with blocks, beside a live preview. It needs the layout saved first.
+function addBuilder(frm) {
+  frm.add_custom_button('Open builder', () => {
+    const name = frm.metadata.document_name;
+    if (!name || frm.is_new()) { frm.msgprint('Save the layout first, then open the builder.'); return false; }
+    window.baobab?.go_to(`/desk/build/print-builder/${encodeURIComponent(name)}`);
+    return false;
+  }, 'primary', false);
+}
+
 frm.on('refresh', async (_value, frm) => {
   await loadDocuments(frm);
-  if (!frm.metadata.read_only) addPreview(frm);
+  if (!frm.metadata.read_only) { addBuilder(frm); addPreview(frm); }
 });
