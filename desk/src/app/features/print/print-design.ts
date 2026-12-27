@@ -1,14 +1,9 @@
 import { ChangeDetectionStrategy, Component, Injectable, computed, inject, signal } from '@angular/core';
 import { VF_PAGE_BLOCK } from 'vant-flow';
-import type { DocumentDefinition, DocumentField, VfBlockWidth, VfPageBlock, VfPageBlockType, VfPageDefinition } from 'vant-flow';
+import type { DocumentDefinition, DocumentField, VfBlockWidth, VfPageBlock, VfPageBlockPreset, VfPageBlockType, VfPageDefinition } from 'vant-flow';
 
 /** A Print Layout's design, as the server keeps it: blocks in three zones. */
 export type PrintZone = 'header' | 'body' | 'footer';
-export const PRINT_ZONES: ReadonlyArray<{ zone: PrintZone; label: string; hint: string }> = [
-  { zone: 'header', label: 'Header', hint: 'Once, at the top of the first page. Empty: the logo and the record\'s title.' },
-  { zone: 'body', label: 'Body', hint: 'The main part. Empty: the form, section by section.' },
-  { zone: 'footer', label: 'Footer', hint: 'On every page, beside the page number. Empty: the record and who printed it.' }
-];
 export type PrintBlock = Record<string, any> & { type: string };
 export type PrintDesignJson = Partial<Record<PrintZone, PrintBlock[]>>;
 
@@ -50,6 +45,18 @@ const setting = (fieldname: string, fieldtype: DocumentField['fieldtype'], label
 const options = (fields: PrintableField[]) => fields.map(field => `${field.fieldname} | ${field.label}`).join('\n');
 
 /** The print blocks, with choices from this document's fields. Every block can be aligned and printed only if. */
+/** Each field as a block ready to drop: a value prints half width with its label, a table across the page. */
+export function fieldPresets(fields: PrintableField[]): VfPageBlockPreset[] {
+  return fields.map(field => ({
+    label: field.label, group: 'Fields',
+    block: field.kind === 'table'
+      ? { type: 'table', width: 'full' as VfBlockWidth, settings: { field: field.fieldname, totals: 1, show_label: 1 } }
+      : field.kind === 'image'
+        ? { type: 'image', width: 'quarter' as VfBlockWidth, settings: { field: field.fieldname, height: 20 } }
+        : { type: 'field', width: 'half' as VfBlockWidth, settings: { field: field.fieldname, show_label: 1 } }
+  }));
+}
+
 export function printBlockTypes(fields: PrintableField[]): VfPageBlockType[] {
   const values = fields.filter(field => field.kind !== 'table');
   const tables = fields.filter(field => field.kind === 'table');
@@ -77,10 +84,10 @@ export function printBlockTypes(fields: PrintableField[]): VfPageBlockType[] {
       setting('totals', 'Check', 'Total row', { default: 1, description: 'For amounts, and columns ticked Total When Printing.' }),
       showLabel, hideEmpty, ...condition] }] : []),
     { ...card, type: 'heading', label: 'Heading', width: 'full', settings: [
-      setting('text', 'Data', 'Heading', { mandatory: true, placeholder: 'Invoice {document.name}' }),
+      setting('text', 'Data', 'Heading', { mandatory: true, placeholder: 'Invoice {{ document.name }}' }),
       setting('level', 'Select', 'Size', { options: '1 | Large\n2 | Medium\n3 | Small', default: '2' }), align, ...condition] },
     { ...card, type: 'text', label: 'Text', width: 'full', settings: [
-      setting('text', 'Text', 'Text', { mandatory: true, description: 'Put a field in braces, such as {customer}. Also {document.title}, {document.name}, {printed.at} and {printed.by}.' }),
+      setting('text', 'Text', 'Text', { mandatory: true, description: 'Put a field in double braces, such as {{ customer }}. Also {{ document.title }}, {{ document.name }}, {{ printed.at }} and {{ printed.by }}.' }),
       boxed, align, ...condition] },
     { ...card, type: 'image', label: 'Image', width: 'quarter', settings: [
       setting('field', 'Select', 'Image', { options: options(images), placeholder: 'The logo' }),

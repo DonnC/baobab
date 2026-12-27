@@ -345,6 +345,17 @@ public class PrintService implements BaobabPrinting {
         }
     }
 
+    /** Baobab's logo, small enough to embed in every printout. */
+    private static final String BAOBAB_LOGO = baobabLogo();
+
+    private static String baobabLogo() {
+        try (var in = new org.springframework.core.io.ClassPathResource("baobab/print/baobab-logo.png").getInputStream()) {
+            return "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(in.readAllBytes());
+        } catch (java.io.IOException missing) {
+            return "";
+        }
+    }
+
     /** Baobab green, as Desk uses when Branding sets no colour. */
     static final String DEFAULT_BRAND_COLOR = "#16895A";
 
@@ -355,7 +366,8 @@ public class PrintService implements BaobabPrinting {
         brand.put("name", view.productName() == null ? "Baobab" : view.productName());
         String color = view.brandColor();
         brand.put("color", color != null && color.matches("#[0-9A-Fa-f]{3,8}") ? color : DEFAULT_BRAND_COLOR);
-        brand.put("logo", branding.logoDataUri(workspace).orElse(""));
+        // Without a Branding logo, a workspace still named Baobab prints Baobab's own; a renamed one prints none.
+        brand.put("logo", branding.logoDataUri(workspace).orElseGet(() -> "Baobab".equals(brand.get("name")) ? BAOBAB_LOGO : ""));
         String logo = String.valueOf(brand.get("logo"));
         String product = org.jsoup.nodes.Entities.escape(String.valueOf(brand.get("name")));
         String brandColor = String.valueOf(brand.get("color"));
@@ -368,8 +380,10 @@ public class PrintService implements BaobabPrinting {
     /** A letterhead with the workspace's logo, name and colour put in; an image whose logo is missing is left out. */
     private static String fill(String html, String logo, String product, String color) {
         if (html == null || html.isEmpty()) return "";
-        String withLogo = logo.isEmpty() ? html.replaceAll("<img[^>]*\\{logo}[^>]*>", "") : html.replace("{logo}", logo);
-        return withLogo.replace("{product}", product).replace("{brand_color}", color);
+        String withLogo = logo.isEmpty() ? html.replaceAll("<img[^>]*\\{\\{\\s*branding\\.logo\\s*}}[^>]*>", "")
+                : Letterheads.LOGO.matcher(html).replaceAll(java.util.regex.Matcher.quoteReplacement(logo));
+        String named = Letterheads.NAME.matcher(withLogo).replaceAll(java.util.regex.Matcher.quoteReplacement(product));
+        return Letterheads.COLOR.matcher(named).replaceAll(java.util.regex.Matcher.quoteReplacement(color));
     }
 
     private static String userName() {

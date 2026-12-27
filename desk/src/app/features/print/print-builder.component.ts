@@ -4,7 +4,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { BbIcon, BbOverlay } from '@baobab/ui-angular';
 import { VF_PAGE_BLOCK_TYPES, VfPageBuilder } from 'vant-flow';
-import type { VfPageBlockType, VfPageDefinition } from 'vant-flow';
+import type { VfPageBlockPreset, VfPageBlockType, VfPageDefinition } from 'vant-flow';
 import { firstValueFrom } from 'rxjs';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
@@ -12,7 +12,7 @@ import { SchemaCacheService } from '../../data-access/cache/schema-cache.service
 import { ResizablePanelDirective } from '../../shared/ui/resizable/resizable-panel.directive';
 import { API_BASE_URL } from '../../utils/constants/api-endpoints.const';
 import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
-import { PRINT_ZONES, PrintDesignJson, PrintFieldLabels, PrintZone, fromPage, printBlockTypes, printableFields, toPage } from './print-design';
+import { PrintDesignJson, PrintFieldLabels, PrintZone, fieldPresets, fromPage, printBlockTypes, printableFields, toPage } from './print-design';
 
 /** The print blocks for this layout's document, read by each zone's page builder when it opens. */
 @Injectable()
@@ -41,12 +41,6 @@ const PREVIEW_DELAY = 600;
         <h1 class="truncate text-sm font-semibold">{{ title() || 'Print layout' }}</h1>
         <p class="truncate text-xs text-muted-foreground">Prints {{ documentType() }}</p>
       </div>
-      <nav class="ml-4 flex gap-1" aria-label="Part of the page">
-        @for (part of zones; track part.zone) {
-        <button type="button" class="rounded-md px-3 py-1 text-sm" [class.bg-accent]="zone() === part.zone" [attr.aria-pressed]="zone() === part.zone"
-          (click)="zone.set(part.zone)">{{ part.label }}@if (count(part.zone); as n) { <span class="text-muted-foreground"> · {{ n }}</span> }</button>
-        }
-      </nav>
       <span class="ml-auto flex items-center gap-2">
         @if (dirty()) { <span class="text-xs text-muted-foreground">Not saved</span> }
         <button type="button" class="bb-btn px-2" [class.bg-accent]="showPreview()" [attr.aria-pressed]="showPreview()"
@@ -59,13 +53,12 @@ const PREVIEW_DELAY = 600;
     @if (error()) { <p class="border-b border-border px-4 py-2 text-sm text-destructive" role="alert">{{ error() }}</p> }
     @if (ready()) {
     <div class="flex min-h-0 flex-1">
-      <section class="min-w-0 flex-1 overflow-y-auto p-4" [attr.aria-label]="zoneInfo().label">
-        <p class="mb-3 text-xs text-muted-foreground">{{ zoneInfo().hint }}</p>
-        @for (part of zones; track part.zone) {
-          @if (zone() === part.zone) {
-          <vf-page-builder [page]="pages()[part.zone]" [offer]="offered" [pageSettings]="false" (pageChange)="change(part.zone, $event)" />
-          }
+      <section class="min-w-0 flex-1 overflow-y-auto p-4" aria-label="Printout">
+        @if (count('header') || count('footer')) {
+          <p class="mb-3 text-xs text-muted-foreground">This layout also prints its own header or footer, set in its Design on the form, in place of the letterhead's.</p>
         }
+        <vf-page-builder [page]="pages().body" [offer]="offered" [pageSettings]="false" [palette]="true" [presets]="presets()"
+          (pageChange)="change('body', $event)" />
       </section>
       @if (showPreview()) {
       <aside bbResizablePanel="print-builder-preview" class="relative flex w-[46%] min-w-[320px] flex-col border-l border-border bg-muted/40" aria-label="Preview">
@@ -99,9 +92,8 @@ export class PrintBuilderComponent {
   private readonly sanitizer = inject(DomSanitizer);
 
   protected readonly name = inject(ActivatedRoute).snapshot.paramMap.get('name') ?? '';
-  protected readonly zones = PRINT_ZONES;
-  protected readonly zone = signal<PrintZone>('body');
-  protected readonly zoneInfo = computed(() => PRINT_ZONES.find(part => part.zone === this.zone())!);
+  /** The document's fields, ready to drag onto the printout: a value as a Field block, a table as a Table block. */
+  protected readonly presets = signal<VfPageBlockPreset[]>([]);
   protected readonly title = signal('');
   protected readonly documentType = signal('');
   protected readonly ready = signal(false);
@@ -114,7 +106,7 @@ export class PrintBuilderComponent {
   protected readonly html = signal('');
   protected readonly previewing = signal(false);
   /** Whether the preview sits beside the blocks; remembered on this browser. */
-  protected readonly showPreview = signal(localStorage.getItem(PREVIEW_SHOWN) !== '0');
+  protected readonly showPreview = signal(localStorage.getItem(PREVIEW_SHOWN) === '1');
   protected readonly trustedHtml = computed(() => this.sanitizer.bypassSecurityTrustHtml(this.html()));
   protected readonly formLink = computed(() => ['/', DESK_ROUTE, APP_ROUTE, 'PrintLayout', this.name]);
   protected offered: string[] = [];
@@ -146,7 +138,6 @@ export class PrintBuilderComponent {
     await this.run(async () => {
       const design = await firstValueFrom(this.http.get<PrintDesignJson>(`${API_BASE_URL}/api/print/${encodeURIComponent(this.documentType())}/design-from-form`));
       this.change('body', toPage('body', design.body ?? []));
-      this.zone.set('body');
     });
   }
 
@@ -182,6 +173,7 @@ export class PrintBuilderComponent {
       this.blocks.types = printBlockTypes(printable);
       this.fieldLabels.labels.set(new Map(printable.map(field => [field.fieldname, field.label])));
       this.offered = this.blocks.types.map(type => type.type);
+      this.presets.set(fieldPresets(printable));
       const saved = this.parse(this.layout['design']);
       this.pages.set({ header: toPage('header', saved.header), body: toPage('body', saved.body), footer: toPage('footer', saved.footer) });
       const newest = await firstValueFrom(this.http.get<any>(`${API_BASE_URL}/api/document/${encodeURIComponent(this.documentType())}`,

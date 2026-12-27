@@ -253,9 +253,10 @@ the page, a layout picker, Print and Download PDF. Hidden, password, button and 
 the saved record prints, as the person may read it. A form in steps prints every step under its title; hidden and
 `print_hide` sections are left out; tables print their listed columns (only `in_list_view` ones past 12), with a
 total row for amount-like number columns or ones with `print_total`. A **Letterhead** document
-(`header`, `footer` as cleaned HTML; `{logo}`, `{product}`, `{brand_color}`; one `is_default`) prints on every page;
-a Print Layout's `letterhead` link picks another, and its own header or footer replaces it. Baobab ships a default
-letterhead to a workspace with none. `Baobab.print().previewLetterhead(header, footer)` /
+(`header`, `footer` as cleaned HTML; `{{ branding.logo }}`, `{{ branding.name }}`, `{{ branding.color }}`; one
+`is_default`) prints on every page; a Print Layout's `letterhead` link picks another, and its own header or footer
+replaces it. Baobab ships two (`letterhead_key` baobab-simple, the default, and baobab-company), updated like shipped
+print layouts. Design text and headings use `{{ field }}` and `{{ document.title }}`. `Baobab.print().previewLetterhead(header, footer)` /
 `POST /api/print/letterhead-preview` show one on a sample page.
 - A Print Layout's `design` (JSON) holds blocks in `header`, `body` and `footer` zones: `field`, `fields`, `table`,
   `text` and `heading` (with `{field}` placeholders), `image`, `approvals` (workflow decisions), `signoff` (signature

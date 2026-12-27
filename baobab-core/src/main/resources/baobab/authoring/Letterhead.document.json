@@ -33,7 +33,7 @@
     {
       "id": "letterhead-main",
       "label": "Letterhead",
-      "description": "The top and bottom of every page a Print Layout prints with this letterhead. The Default one is used by layouts that choose none.",
+      "description": "Prints at the top and bottom of every page. Layouts that choose none use the Default one.",
       "columns_count": 2,
       "columns": [
         {
@@ -46,8 +46,7 @@
               "label": "Title",
               "mandatory": true,
               "indexed": true,
-              "in_list_view": true,
-              "description": "Such as Head office 2027 or Year-end campaign."
+              "in_list_view": true
             }
           ]
         },
@@ -60,8 +59,7 @@
               "fieldtype": "Check",
               "label": "Default",
               "default": false,
-              "in_list_view": true,
-              "description": "Layouts that choose no letterhead use this one. Only one letterhead can be the default."
+              "in_list_view": true
             }
           ]
         }
@@ -70,7 +68,7 @@
     {
       "id": "letterhead-parts",
       "label": "Header and footer",
-      "description": "Put <img src=\"{logo}\"> where the Branding logo goes, {product} for the product name and {brand_color} for the brand colour. Links, scripts and files from elsewhere are removed when printing.",
+      "description": "{{ branding.logo }} is the logo's image source, {{ branding.name }} the product name and {{ branding.color }} the brand colour.",
       "columns_count": 1,
       "columns": [
         {
@@ -81,16 +79,31 @@
               "fieldname": "header",
               "fieldtype": "Code",
               "options": "HTML",
-              "label": "Header",
-              "description": "Prints at the top of every page, in place of the logo and name."
+              "label": "Header"
             },
             {
               "id": "letterhead-footer",
               "fieldname": "footer",
               "fieldtype": "Code",
               "options": "HTML",
-              "label": "Footer",
-              "description": "Prints at the bottom of every page, above the record and printed-by line."
+              "label": "Footer"
+            },
+            {
+              "id": "letterhead_key",
+              "fieldname": "letterhead_key",
+              "fieldtype": "Data",
+              "label": "Letterhead Key",
+              "hidden": true,
+              "read_only": true,
+              "indexed": true
+            },
+            {
+              "id": "letterhead-shipped-fingerprint",
+              "fieldname": "shipped_fingerprint",
+              "fieldtype": "Data",
+              "label": "Shipped Fingerprint",
+              "hidden": true,
+              "read_only": true
             }
           ]
         }

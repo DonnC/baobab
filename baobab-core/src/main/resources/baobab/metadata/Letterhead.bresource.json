@@ -47,6 +47,21 @@
       "field_id": "letterhead-footer",
       "label": "Footer",
       "options": "HTML"
+    },
+    {
+      "fieldname": "letterhead_key",
+      "fieldtype": "data",
+      "storage": "physical",
+      "field_id": "letterhead_key",
+      "label": "Letterhead Key",
+      "indexed": true
+    },
+    {
+      "fieldname": "shipped_fingerprint",
+      "fieldtype": "data",
+      "storage": "physical",
+      "field_id": "letterhead-shipped-fingerprint",
+      "label": "Shipped Fingerprint"
     }
   ]
 }

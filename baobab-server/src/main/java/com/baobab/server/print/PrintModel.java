@@ -243,10 +243,7 @@ class PrintModel {
         table.put("totals", totals(columns, rowMaps));
         table.put("count", rowMaps.size());
         table.put("more", Math.max(0, rowMaps.size() - MAX_ROWS));
-        if (rowMaps.size() > LONG_TABLE) table.put("note", (text(field, "label").isBlank() ? "A table" : text(field, "label")) + " has "
-                + String.format(Locale.ROOT, "%,d", rowMaps.size()) + " rows"
-                + (rowMaps.size() > MAX_ROWS ? "; the first " + String.format(Locale.ROOT, "%,d", MAX_ROWS) + " are printed" : "")
-                + ", so this printout is long.");
+        if (rowMaps.size() > LONG_TABLE) table.put("note", "Too many records in " + (text(field, "label").isBlank() ? "a table" : text(field, "label")) + ".");
         return table;
     }
 

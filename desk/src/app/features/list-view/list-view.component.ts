@@ -286,7 +286,7 @@ export class ListViewComponent {
       distinctUntilChanged()
     ).subscribe(value => {
       if (value !== null && value !== this.search()) {
-        this.navigate({ q: value || null, page: null });
+        this.navigate({ q: value || null, page: null }, false);
       }
     });
     effect(() => {
@@ -525,8 +525,9 @@ export class ListViewComponent {
     );
   }
 
-  private navigate(changes: Record<string, string | number | null>): void {
-    void this.router.navigate([], { relativeTo: this.route, queryParams: changes, queryParamsHandling: 'merge', replaceUrl: true });
+  private navigate(changes: Record<string, string | number | null>, step = true): void {
+    // Paging, sorting and filtering are steps the browser's Back retraces; typing a search only updates the address.
+    void this.router.navigate([], { relativeTo: this.route, queryParams: changes, queryParamsHandling: 'merge', replaceUrl: !step });
   }
 
   private persistSelectedColumns(keys: string[]): void {

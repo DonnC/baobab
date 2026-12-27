@@ -128,14 +128,15 @@
     {
       "fieldname": "layout_key",
       "fieldtype": "data",
-      "storage": "jsonb",
+      "storage": "physical",
+      "indexed": true,
       "field_id": "layout_key",
       "label": "Layout Key"
     },
     {
       "fieldname": "shipped_fingerprint",
       "fieldtype": "data",
-      "storage": "jsonb",
+      "storage": "physical",
       "field_id": "shipped_fingerprint",
       "label": "Shipped Fingerprint"
     }

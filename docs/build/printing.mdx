@@ -15,11 +15,11 @@ include them.
 
 How the form prints:
 
-- **Steps:** a form in steps prints every step, one after another, each under its step's title. On screen you see one
-  step at a time; on paper you get all of them.
+- **Steps and tabs:** a form in steps or tabs prints every one, one after another, each under its title. On screen you
+  see one at a time; on paper you get all of them.
 - **Sections:** hidden sections, and sections marked *Hide When Printing*, are left out. A section that only shows
   under a condition prints when it has values.
-- **Tables:** a table prints the columns its form lists. When there are more than 12, only the columns marked *In list
+- **Tables:** a table prints across the full width, below its section's other fields, with the columns its form lists. When there are more than 12, only the columns marked *In list
   view* print. With 8 or more columns the text gets smaller to fit the page.
 - **Totals:** when a table has 2 or more rows, number columns named like an amount, total, cost, value, hours or
   quantity get a total row. Tick *Total When Printing* (`print_total`) in the form builder on any other number column to add it.
@@ -35,16 +35,24 @@ in HTML so they can have their own layout, colours, fonts, tables and the logo.
   on the old one and tick it on the new.
 - **Per layout:** a Print Layout's *Letterhead* field picks a different one, such as a campaign letterhead for
   invoices only. A header or footer the layout sets itself still replaces the letterhead's.
-- **Placeholders:** `<img src="{logo}">` places the Branding logo (left out when there is none), `{product}` the
-  product name and `{brand_color}` the brand colour, so one letterhead follows a change of branding.
+- **Placeholders,** in double braces as in Baobab's other templates: `<img src="{{ branding.logo }}">` places the
+  Branding logo, `{{ branding.name }}` the product name and `{{ branding.color }}` the brand colour, so one letterhead
+  follows a change of branding. With no Branding logo, a workspace still named Baobab prints Baobab's logo; a renamed
+  one leaves the image out. With no brand colour, Baobab green (#16895A) is used.
 - **Plain lines:** a header with no HTML, such as an address and phone number, prints one line each under the logo.
 - **Preview** on the Letterhead form shows it on a sample page before you save.
-- **What is kept:** layout tags, inline styles, tables and images embedded or placed with `{logo}`. Links, scripts,
+- **What is kept:** layout tags, inline styles, tables, and images embedded (png, jpeg, gif, webp) or placed with
+  `{{ branding.logo }}`. Links, scripts,
   forms and anything that loads a file from elsewhere are removed when printing. Each part may hold 50,000
   characters.
-- **Baobab's letterhead:** a workspace with no letterhead gets Baobab's own at start, as its default: the logo, the
-  product name in the brand colour and a coloured rule, with the product name in the footer. Change it like any
-  record; it is not put back while the workspace has any letterhead. With no default, pages show the logo and name.
+- **Baobab's letterheads:** each workspace gets two, to use or copy.
+  - *Baobab (simple)*, the default where there is none: the logo, the product name in the brand colour and an accent
+    rule, with the name again in the footer.
+  - *Baobab (company)*: the logo and company name with a strapline, an address, phone, email and website on the right,
+    and registration details in the footer. Its details are examples to replace.
+  - Like shipped print layouts, a newer version replaces a copy nobody changed; a copy changed in Desk is kept. A
+    deleted one comes back at the next start, so untick *Default* rather than deleting it.
+  - With no default letterhead, pages show the logo and name.
 
 Letterheads are documents, so apps and integrations read and write them with the document API
 (`/api/document/Letterhead`, `Baobab.documents()`). `Baobab.print().previewLetterhead(header, footer)` and
@@ -101,21 +109,27 @@ A layout can be built from **blocks** instead of HTML. Its **Design** field hold
 `header` (once, at the top of the first page), `body`, and `footer` (every page). A zone with blocks replaces that
 part's template; an empty zone keeps its template, or the form's own when that is empty too.
 
-**The print builder:** on a saved Print Layout, **Open builder** opens Desk's page builder for its header, body and
-footer, with the printout of a real record beside it. The preview is the server's own page, so it is what prints;
-choose which of the 10 newest records it uses. The panel button in the top bar shows or hides the preview, and
-its left edge drags to widen it. **Add block** offers the blocks below, with the document's own fields
-to pick. Press a block to set it up, drag it to move it, and pick its width. **Start from the form** fills the body
-from the form's sections. **Save** keeps only the Design; the layout's paper, margins and templates stay on its form.
+**The print builder:** on a saved Print Layout, **Open builder** opens Desk's page builder for the printout's body.
+The top and bottom of each page come from the layout's [letterhead](#letterheads).
+- **On the left:** the document's fields, then the blocks below. Drag one onto the page where it should go, or press it
+  to add it at the end. A field is added ready to print: a value half width with its label, a table across the page.
+- **On the page:** press a block to set it up, drag it to move it, and pick its width.
+- **Preview:** the panel button in the top bar shows the printout of a real record beside the blocks, and its left edge
+  drags to widen it. It is the server's own page, so it is what prints; choose which of the 10 newest records it uses.
+
+A design can still hold `header` and `footer` blocks, written as JSON on the layout's form or by an app; they replace
+the letterhead's header and footer.
+
+**Start from the form** fills the body from the form's sections. **Save** keeps only the Design; the layout's paper, margins and templates stay on its form.
 The JSON below is what the builder saves, for apps and integrations that write designs themselves.
 
 ```json
 {
-  "header": [{ "type": "image" }, { "type": "heading", "text": "Invoice {document.name}", "width": "half", "align": "right" }],
+  "header": [{ "type": "image" }, { "type": "heading", "text": "Invoice {{ document.name }}", "width": "half", "align": "right" }],
   "body": [
     { "type": "fields", "fields": ["customer", "due_date", "currency"], "columns": 3 },
     { "type": "table", "field": "items", "columns": ["item", "qty", "amount"] },
-    { "type": "text", "text": "Please pay {customer} within 30 days.",
+    { "type": "text", "text": "Please pay {{ customer }} within 30 days.",
       "print_if": { "field": "status", "op": "!=", "value": "Paid" } }
   ],
   "footer": [{ "type": "text", "text": "Thank you for your business." }]
@@ -127,7 +141,7 @@ The JSON below is what the builder saves, for apps and integrations that write d
 | `field` | One field, label and value | `field` |
 | `fields` | Several fields in 1 to 3 columns | `fields` (up to 40), `columns` |
 | `table` | A table field | `field`, `columns` (fieldnames; all when left out), `totals` (default on) |
-| `text` | Text, with simple formatting such as bold and lists (links are removed) | `text`, with `{field}`, `{document.title}`, `{document.name}`, `{printed.at}`, `{printed.by}` |
+| `text` | Text, with simple formatting such as bold and lists (links are removed) | `text`, with `{{ field }}`, `{{ document.title }}`, `{{ document.name }}`, `{{ printed.at }}`, `{{ printed.by }}` |
 | `heading` | A heading | `text` (same placeholders), `level` 1 to 3 |
 | `image` | The branding logo, or an Attach or Signature field | `field` (logo when left out), `height` in mm |
 | `approvals` | The record's workflow decisions: step, who, decision, reason and when | `history` (all rounds; off: since it was last sent back) |
@@ -252,6 +266,6 @@ The built-in PDF fonts cover Latin letters only. For other scripts, put `.ttf` f
 
 - Pages can't load anything from the network or disk: only `data:` images. Logos and Attach or Signature images are
   embedded by Baobab (2 MB each, 12 MB a page). SVG files are not embedded.
-- A table prints up to 10,000 rows; past that the printout says how many more were left out, and its totals still count every row. Over 1,000 rows, the Print dialog warns that the printout is long. A PDF has at most 2,000 pages.
+- A table prints up to 10,000 rows; past that the printout says how many more were left out, and its totals still count every row. Over 1,000 rows, the Print dialog warns: "Too many records in …". A PDF has at most 2,000 pages.
 - Three PDFs are made at once per server; a fourth waits up to 20 seconds, then gets "busy, try again".
 - A layout part can be 200,000 characters, and a document type can have 50 layouts.

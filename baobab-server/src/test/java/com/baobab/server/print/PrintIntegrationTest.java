@@ -119,7 +119,7 @@ class PrintIntegrationTest {
         assertThat(html).contains("<h1 class=\"step\">Details</h1>", "<h1 class=\"step\">Costs</h1>", "Audit", "Item", "Fuel", "Meals",
                 "<tfoot>", ">150<");
         // Baobab's own letterhead is the workspace's default, with the brand colour put in.
-        assertThat(html).contains("<div class=\"letterhead\">", "class=\"letterfoot\"", "height:4px; background:#").doesNotContain("{brand_color}", "{product}");
+        assertThat(html).contains("<div class=\"letterhead\">", "class=\"letterfoot\"", "height:4px; background:#").doesNotContain("branding.color", "branding.name");
         // Amounts are added up; rates are not.
         assertThat(html).doesNotContain(">5<");
     }
@@ -130,8 +130,8 @@ class PrintIntegrationTest {
         jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName("tabPrintSteps"));
         jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName("tabPrintLayout") + " WHERE document_type = 'PrintSteps'");
         jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName("tabLetterhead") + " WHERE title = 'Campaign'");
-        String header = "<table style=\"width:100%\"><tr><td style=\"color:#0f5132\">{product} Head Office</td>"
-                + "<td><img src=\"{logo}\"></td></tr></table><script>alert(1)</script><p onclick=\"x()\" style=\"background:url(https://evil.test/a)\">Hi</p>";
+        String header = "<table style=\"width:100%\"><tr><td style=\"color:#0f5132\">{{ branding.name }} Head Office</td>"
+                + "<td><img src=\"{{branding.logo}}\"></td></tr></table><script>alert(1)</script><p onclick=\"x()\" style=\"background:url(https://evil.test/a)\">Hi</p>";
         String created = as(post("/api/document/Letterhead").contentType(MediaType.APPLICATION_JSON).content(
                 "{\"title\": \"Campaign\", \"is_default\": 0, \"header\": " + quote(header) + ", \"footer\": \"<b>Registered</b> no. 1234\"}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
@@ -146,8 +146,9 @@ class PrintIntegrationTest {
         String html = as(get("/api/print/PrintSteps/Letter").param("layout", "Lettered")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(html).contains("<div class=\"letterhead\">", "color:#0f5132", "Head Office", "<b>Registered</b> no. 1234", ">Hi<");
-        // No logo is set, so the image placed with {logo} is left out; nothing that runs or fetches survives.
-        assertThat(html).doesNotContain("{logo}", "{product}", "<script", "onclick", "evil.test", "alert(1)");
+        // No Branding logo is set and the product is still Baobab, so Baobab's logo is placed; nothing that runs or fetches survives.
+        assertThat(html).contains("Baobab Head Office", "<img src=\"data:image/png;base64,");
+        assertThat(html).doesNotContain("branding.logo", "branding.name", "<script", "onclick", "evil.test", "alert(1)");
 
         // One default letterhead: making a second one default is refused while the first is.
         as(put("/api/document/Letterhead/" + letterhead).contentType(MediaType.APPLICATION_JSON).content("{\"is_default\": 1}"))
@@ -155,9 +156,9 @@ class PrintIntegrationTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("is already the default letterhead")));
         // The form's Preview shows a letterhead as typed, on a sample page.
         String preview = as(post("/api/print/letterhead-preview").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"header\": \"<b>Top</b> {product}\", \"footer\": \"Bottom\"}"))
+                .content("{\"header\": \"<b>Top</b> {{ branding.name }}\", \"footer\": \"Bottom\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
-        assertThat(preview).contains("<b>Top</b>", "Bottom", "The record prints here.");
+        assertThat(preview).contains("<b>Top</b> Baobab", "Bottom", "The record prints here.");
     }
 
     private void designSteps() throws Exception {
@@ -199,11 +200,11 @@ class PrintIntegrationTest {
         create("Fuel claim", "1234.5", "internal only", "<p>Paid now</p>");
         String design = """
                 {"body": [
-                  {"type": "heading", "text": "Claim for {title}"},
+                  {"type": "heading", "text": "Claim for {{ title }}"},
                   {"type": "field", "field": "title", "width": "half"},
                   {"type": "field", "field": "amount", "width": "half", "align": "right"},
                   {"type": "field", "field": "secret_note"},
-                  {"type": "text", "text": "Over the limit: {amount}", "print_if": {"field": "amount", "op": ">", "value": "1000"}},
+                  {"type": "text", "text": "Over the limit: {{ amount }}", "print_if": {"field": "amount", "op": ">", "value": "1000"}},
                   {"type": "text", "text": "Under the limit", "print_if": {"field": "amount", "op": "<=", "value": "1000"}},
                   {"type": "divider"},
                   {"type": "approvals", "boxed": true},

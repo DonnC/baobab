@@ -27,8 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Letterhead records: the header and footer HTML a Print Layout prints on every page. A layout's own letterhead comes
  * first, then the workspace's Default one; with neither, the page shows the Branding logo and name. Read as the system:
- * letterheads are not secret, and anyone who may print a record may print it with one. A workspace with no letterhead
- * gets Baobab's own at start, as its default.
+ * letterheads are not secret, and anyone who may print a record may print it with one. Baobab ships two letterheads.
  */
 @Slf4j
 @Component
@@ -46,8 +45,14 @@ class Letterheads implements ApplicationRunner {
     private static final Safelist ALLOWED = Safelist.relaxed()
             .removeTags("a").addTags("span", "s", "u", "hr", "font", "center", "small", "big")
             .addAttributes(":all", "style", "align", "valign", "width", "height", "colspan", "rowspan", "cellpadding", "cellspacing", "border")
-            .removeProtocols("img", "src", "http", "https").addProtocols("img", "src", "data").preserveRelativeLinks(false);
-    private static final String LOGO_MARK = "data:image/png;base64,BAOBABLOGO";
+            .removeProtocols("img", "src", "http").preserveRelativeLinks(false);
+    private static final String IMAGE_MARK = "https://image.invalid/";
+    private static final java.util.regex.Pattern EMBEDDED = java.util.regex.Pattern.compile("data:image/(?:png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=\\s]+");
+    /** The placeholders a letterhead may use, as in Baobab's other templates; spaces inside the braces are optional. */
+    static final String LOGO_PLACEHOLDER = "{{ branding.logo }}";
+    static final java.util.regex.Pattern LOGO = java.util.regex.Pattern.compile("\\{\\{\\s*branding\\.logo\\s*}}");
+    static final java.util.regex.Pattern NAME = java.util.regex.Pattern.compile("\\{\\{\\s*branding\\.name\\s*}}");
+    static final java.util.regex.Pattern COLOR = java.util.regex.Pattern.compile("\\{\\{\\s*branding\\.colou?r\\s*}}");
 
     private final DocumentService<BaobabDocument> documents;
     private final ObjectMapper objectMapper;
@@ -84,45 +89,99 @@ class Letterheads implements ApplicationRunner {
         if (!text.contains("<")) {
             return String.join("<br/>", text.lines().map(String::trim).filter(line -> !line.isEmpty()).limit(20).map(Entities::escape).toList());
         }
-        // {logo} in an image's source survives cleaning as a marker, filled with the logo when printing.
-        String clean = Jsoup.clean(text.replace("{logo}", LOGO_MARK), "", ALLOWED, new Document.OutputSettings().prettyPrint(false));
-        // Styles that fetch files from elsewhere are dropped: the PDF engine must not reach out while printing.
-        return clean.replaceAll("(?i)url\\s*\\([^)]*\\)", "none").replace(LOGO_MARK, "{logo}");
-    }
-
-    /** Baobab's own letterhead, given to a workspace that has none. */
-    Map<String, Object> shipped() {
-        try (var in = new ClassPathResource("baobab/print/default-letterhead.json").getInputStream()) {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> seed = objectMapper.readValue(in, Map.class);
-            return seed;
-        } catch (Exception unreadable) {
-            log.warn("Baobab's letterhead could not be read: {}", unreadable.getMessage());
-            return Map.of();
-        }
-    }
-
-    @Override
-    public void run(ApplicationArguments args) {
-        Map<String, Object> seed = shipped();
-        if (seed.isEmpty()) return;
-        for (String tenant : BaobabSecurityService.COMPATIBILITY_SEED_TENANTS) {
-            try {
-                TenantContext.runAs(new TenantExecution(tenant, BaobabSecurityService.ADMIN_EMAIL,
-                        Set.of(BaobabSecurityService.ROLE_SYSTEM_MANAGER), true), () -> {
-                    // Only a workspace with no letterhead at all gets it: one deleted or changed in Desk stays as it is.
-                    if (!documents.getList(BaobabConstants.Resources.LETTERHEAD, List.of(), 1, 0).isEmpty()) return;
-                    GenericDocument letterhead = new GenericDocument();
-                    letterhead.setResourceType(BaobabConstants.Resources.LETTERHEAD);
-                    Map<String, Object> payload = new java.util.LinkedHashMap<>(seed);
-                    payload.put("is_default", true);
-                    documents.hydrateDocument(BaobabConstants.Resources.LETTERHEAD, letterhead, payload);
-                    documents.insert(BaobabConstants.Resources.LETTERHEAD, letterhead);
-                });
-            } catch (RuntimeException failed) {
-                log.warn("Baobab's letterhead could not be added to workspace {}: {}", tenant, failed.getMessage());
+        // Images may be embedded or the logo placeholder, nothing fetched from elsewhere. The cleaner cannot check data:
+        // sources, so each allowed one stands in as a numbered marker while it runs.
+        Document fragment = Jsoup.parseBodyFragment(text);
+        List<String> images = new java.util.ArrayList<>();
+        for (var image : fragment.select("img")) {
+            String source = image.attr("src").trim();
+            if (LOGO.matcher(source).matches() || EMBEDDED.matcher(source).matches()) {
+                image.attr("src", IMAGE_MARK + images.size());
+                images.add(LOGO.matcher(source).matches() ? LOGO_PLACEHOLDER : source);
+            } else {
+                image.remove();
             }
         }
+        String clean = Jsoup.clean(fragment.body().html(), "", ALLOWED, new Document.OutputSettings().prettyPrint(false));
+        // Styles that fetch files from elsewhere are dropped: the PDF engine must not reach out while printing.
+        clean = clean.replaceAll("(?i)url\\s*\\([^)]*\\)", "none");
+        java.util.regex.Matcher marker = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(IMAGE_MARK) + "(\\d+)").matcher(clean);
+        StringBuilder out = new StringBuilder();
+        while (marker.find()) {
+            int index = Integer.parseInt(marker.group(1));
+            marker.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(index < images.size() ? images.get(index) : ""));
+        }
+        return marker.appendTail(out).toString();
+    }
+
+    /** The letterheads Baobab ships, keyed by {@code letterhead_key}. */
+    List<Map<String, Object>> shipped() {
+        try (var in = new ClassPathResource("baobab/print/letterheads.json").getInputStream()) {
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> seeds = objectMapper.readValue(in, List.class);
+            return seeds;
+        } catch (Exception unreadable) {
+            log.warn("Baobab's letterheads could not be read: {}", unreadable.getMessage());
+            return List.of();
+        }
+    }
+
+    /**
+     * Adds Baobab's letterheads to each workspace and updates copies nobody edited, as shipped print layouts are. A copy
+     * changed in Desk is kept. The simple one becomes the default only where there is no default yet.
+     */
+    @Override
+    public void run(ApplicationArguments args) {
+        List<Map<String, Object>> seeds = shipped();
+        if (seeds.isEmpty()) return;
+        for (String tenant : BaobabSecurityService.COMPATIBILITY_SEED_TENANTS) {
+            TenantContext.runAs(new TenantExecution(tenant, BaobabSecurityService.ADMIN_EMAIL,
+                    Set.of(BaobabSecurityService.ROLE_SYSTEM_MANAGER), true), () -> seeds.forEach(seed -> upsert(seed, tenant)));
+        }
+    }
+
+    private void upsert(Map<String, Object> seed, String tenant) {
+        String key = String.valueOf(seed.get("letterhead_key"));
+        try {
+            Map<String, Object> payload = new java.util.LinkedHashMap<>(seed);
+            String fingerprint = fingerprint(payload);
+            payload.put(FINGERPRINT, fingerprint);
+            Optional<BaobabDocument> existing = documents.getList(BaobabConstants.Resources.LETTERHEAD,
+                    List.of(new FilterCriterion("letterhead_key", SqlFilterOperator.EQ, key)), 1, 0).stream().findFirst();
+            if (existing.isEmpty()) {
+                boolean wantsDefault = Boolean.TRUE.equals(payload.get("is_default"));
+                payload.put("is_default", wantsDefault && documents.getList(BaobabConstants.Resources.LETTERHEAD,
+                        List.of(new FilterCriterion("is_default", SqlFilterOperator.EQ, true)), 1, 0).isEmpty());
+                GenericDocument letterhead = new GenericDocument();
+                letterhead.setResourceType(BaobabConstants.Resources.LETTERHEAD);
+                documents.hydrateDocument(BaobabConstants.Resources.LETTERHEAD, letterhead, payload);
+                documents.insert(BaobabConstants.Resources.LETTERHEAD, letterhead);
+                return;
+            }
+            BaobabDocument letterhead = documents.getDocument(BaobabConstants.Resources.LETTERHEAD, existing.get().getName()).orElse(existing.get());
+            Object last = letterhead.fieldValue(FINGERPRINT);
+            if (fingerprint.equals(last)) return;
+            if (last != null && !fingerprint(documents.toDocumentMap(BaobabConstants.Resources.LETTERHEAD, letterhead)).equals(last)) {
+                log.info("A newer letterhead {} ships, but workspace {} edited its copy; the edited one is kept", key, tenant);
+                return;
+            }
+            payload.remove("is_default");
+            documents.hydrateDocument(BaobabConstants.Resources.LETTERHEAD, letterhead, payload);
+            documents.save(letterhead);
+        } catch (RuntimeException failed) {
+            log.warn("Letterhead {} could not be added for workspace {}: {}", key, tenant, failed.getMessage());
+        }
+    }
+
+    private static final String FINGERPRINT = "shipped_fingerprint";
+
+    private static String fingerprint(Map<String, Object> letterhead) {
+        StringBuilder content = new StringBuilder();
+        for (String field : List.of("title", "header", "footer")) {
+            Object value = letterhead.get(field);
+            content.append(field).append('=').append(value == null ? "" : value.toString().replace("\r\n", "\n")).append('\u0000');
+        }
+        return com.baobab.server.config.AppClientScriptBootstrapper.fingerprint(content.toString());
     }
 
     private static String text(BaobabDocument record, String field) {

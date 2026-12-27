@@ -4,14 +4,28 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
-- **Letterheads:** a new Letterhead document holds the header and footer HTML printed on every page, with `{logo}`,
-  `{product}` and `{brand_color}`. One is the default; a Print Layout's *Letterhead* field picks another. Baobab's own
-  letterhead is added as the default to a workspace with none. Links, scripts and outside files are removed when
-  printing. `Baobab.print().previewLetterhead` and `POST /api/print/letterhead-preview` show one on a sample page.
-  Branding no longer has printout header and footer fields; its form has two sections, Branding and Sign-in page.
-- A table with more than 1,000 rows prints with a note in the Print dialog; past 10,000 rows the rest are left out
-  with a "… more rows not printed" line, and totals still cover every row. Printing no longer refuses long tables.
-- The print builder has a button to show or hide the preview, and the preview's edge can be dragged to widen it.
+- **Letterheads:** a new Letterhead document holds the header and footer HTML printed on every page, with
+  `{{ branding.logo }}`, `{{ branding.name }}` and `{{ branding.color }}`. One is the default; a Print Layout's
+  *Letterhead* field picks another. Baobab ships two, *Baobab (simple)* as the default and *Baobab (company)*, kept up
+  to date like shipped print layouts. With no Branding logo, a workspace still named Baobab prints Baobab's logo.
+  Links, scripts and outside files are removed when printing. `Baobab.print().previewLetterhead` and
+  `POST /api/print/letterhead-preview` show one on a sample page. Branding no longer has printout header and footer
+  fields.
+- Print design text and headings use double braces, as Baobab's other templates do: `{{ customer }}`,
+  `{{ document.title }}`.
+- The print builder edits the printout's body, with the document's fields and the blocks in a pane on the left to drag
+  onto the page or press. The preview is hidden until the panel button shows it. Top and bottom come from the
+  letterhead.
+- A form's tables print across the full width, below their section's other fields.
+- Forms can show their sections in **tabs** (vant-flow's new *Tabs* flow); Branding uses tabs for Branding and Sign-in
+  page.
+- Fixed: shipped print layouts could not be added, because Print Layout's form lacked their hidden key and fingerprint
+  fields; they are now indexed columns.
+- Fixed: Print Layout and Letterhead previews were blank.
+- Fixed: the browser's Back on a list went to its first page instead of the page before.
+- A table with more than 1,000 rows prints with a "Too many records" warning in the Print dialog; past 10,000 rows the
+  rest are left out with a "… more rows not printed" line, and totals still cover every row. Printing no longer
+  refuses long tables.
 - Going back from a record to its list returns to the page, search and sort you left, not page 1.
 - The workflow builder puts a corrections step left of and below the step that returns work, so the return and the
   way back no longer cross. *As JSON* on the Workflow form shows the definition indented.

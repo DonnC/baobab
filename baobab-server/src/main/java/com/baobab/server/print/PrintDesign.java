@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
  *   {"type": "field", "field": "customer", "width": "half"},
  *   {"type": "field", "field": "due_date", "width": "half", "align": "right"},
  *   {"type": "table", "field": "items", "columns": ["item", "qty", "amount"]},
- *   {"type": "text", "text": "Pay {customer} within 30 days.", "print_if": {"field": "status", "op": "!=", "value": "Paid"}}
+ *   {"type": "text", "text": "Pay {{ customer }} within 30 days.", "print_if": {"field": "status", "op": "!=", "value": "Paid"}}
  * ]}
  * }</pre>
  */
@@ -50,7 +50,7 @@ class PrintDesign {
     private static final int MAX_FIELDS = 40;
     private static final int MAX_COLUMNS = 20;
     private static final int MAX_TEXT = 20_000;
-    private static final Pattern PLACEHOLDER = Pattern.compile("\\{([a-z_][a-z0-9_]*(?:\\.[a-z_]+)?)}");
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{\\s*([a-z_][a-z0-9_]*(?:\\.[a-z_]+)?)\\s*}}");
 
     private final BResourceRegistry registry;
     private final BaobabDocumentAuthoringService authoring;
@@ -310,7 +310,7 @@ class PrintDesign {
         };
     }
 
-    /** Replaces {@code {field}}, {@code {document.title}} and {@code {printed.at}} with the values, HTML-escaped. */
+    /** Replaces {@code {{ field }}}, {@code {{ document.title }}} and {@code {{ printed.at }}} with the values, HTML-escaped. */
     @SuppressWarnings("unchecked")
     private static String fill(String text, Map<String, Object> model) {
         Map<String, Object> doc = (Map<String, Object>) model.getOrDefault("doc", Map.of());
