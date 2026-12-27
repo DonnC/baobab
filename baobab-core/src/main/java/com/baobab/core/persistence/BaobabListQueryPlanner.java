@@ -154,6 +154,11 @@ public class BaobabListQueryPlanner {
         boolean few = treeLink && order == null && !oldestFirst && sqlDialect == BaobabSqlDialect.POSTGRESQL && treeLocator != null
                 && treeLocator.fewRows("SELECT 1" + sql.substring("SELECT *".length()),
                         parameters.stream().map(sqlDialect::jdbcValue).toList(), FEW_ROWS);
+        if (few && order != null) {
+            // A chosen order over few rows: "OFFSET 0" keeps PostgreSQL from walking that field's index through the
+            // whole table to find them; it reads the few through the filters' indexes and sorts them.
+            sql.insert("SELECT * FROM ".length(), "(SELECT * FROM ").append(" OFFSET 0) few");
+        }
         sql.append(" ORDER BY ");
         if (order != null) {
             sql.append(orderExpression(definition, order.field())).append(order.descending() ? " DESC" : " ASC")

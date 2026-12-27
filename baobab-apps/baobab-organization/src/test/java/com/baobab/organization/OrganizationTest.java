@@ -52,6 +52,14 @@ class OrganizationTest {
     }
 
     @Test
+    void currentPeopleOfAUnitAreReadThroughOneIndexNotYearsOfHistory() {
+        java.util.List<String> names = jdbc.queryForList(
+                "SELECT LOWER(index_name) FROM information_schema.indexes WHERE LOWER(table_name) = 'tabassignment'", String.class);
+        org.assertj.core.api.Assertions.assertThat(names).contains("cidx_assignment_unit_to_date_from_date")
+                .doesNotContain("fidx_assignment_from_date", "fidx_assignment_to_date");
+    }
+
+    @Test
     void superiorsPeopleRulesAndTransfer() throws Exception {
         String tag = UUID.randomUUID().toString().substring(0, 6);
         String manager = duty("Manager", true);

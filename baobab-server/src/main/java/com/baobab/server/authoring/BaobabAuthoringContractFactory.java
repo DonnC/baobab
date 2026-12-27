@@ -64,7 +64,24 @@ public class BaobabAuthoringContractFactory {
                 resolveSingle(metadata, requestedContract),
                 resolveTrackViews(metadata, requestedContract),
                 fields,
-                resolveTree(metadata, requestedContract));
+                resolveTree(metadata, requestedContract),
+                resolveIndexes(metadata, requestedContract));
+    }
+
+    /** The indexes sent with the contract, or kept in the form's metadata as {@code indexes}; none when absent. */
+    private List<com.baobab.core.metadata.BIndexDefinition> resolveIndexes(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {
+        if (requestedContract != null && !requestedContract.indexes().isEmpty()) {
+            return requestedContract.indexes();
+        }
+        JsonNode indexes = metadata == null ? null : metadata.get("indexes");
+        if (indexes == null || !indexes.isArray() || indexes.isEmpty()) {
+            return List.of();
+        }
+        try {
+            return List.of(objectMapper.treeToValue(indexes, com.baobab.core.metadata.BIndexDefinition[].class));
+        } catch (RuntimeException invalid) {
+            throw new com.baobab.core.exception.BaobabValidationException("The form's indexes are not valid: " + invalid.getMessage());
+        }
     }
 
     /** The tree settings sent with the contract, or kept in the form's metadata as {@code tree}; none when absent. */

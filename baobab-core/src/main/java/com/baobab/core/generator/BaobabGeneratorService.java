@@ -456,6 +456,8 @@ public class BaobabGeneratorService {
     /** Index names schema sync owns start with these; other indexes on the table are never touched. */
     static final String FIELD_INDEX_PREFIX = "fidx_";
     static final String UNIQUE_FIELD_INDEX_PREFIX = "fuq_";
+    /** Indexes a document type declares over several fields; see {@link com.baobab.core.metadata.BIndexDefinition}. */
+    static final String COMPOSITE_INDEX_PREFIX = "cidx_";
     private static final int MAX_INDEX_NAME_LENGTH = 63;
 
     /**
@@ -492,17 +494,34 @@ public class BaobabGeneratorService {
                     .clearBlanks(field.unique() && text)
                     .build());
         }
+        // Declared indexes over several fields, in their order, after the workspace.
+        for (com.baobab.core.metadata.BIndexDefinition declared : definition.indexes()) {
+            List<String> columns = new ArrayList<>(definition.tenantScoped() ? List.of("tenant_id") : List.of());
+            for (String name : declared.fields()) {
+                BFieldDefinition field = definition.getRequiredField(name);
+                if (effectiveStorage(field) != FieldStorage.PHYSICAL || field.fieldtype() == BFieldType.TABLE) {
+                    throw new com.baobab.core.exception.BaobabConfigurationException(definition.resourceName()
+                            + ": the index on " + declared.fields() + " names " + name
+                            + ", which is not stored in its own column; only such fields can be indexed");
+                }
+                columns.add(mapField(definition, field).getDbColumnName().toLowerCase(Locale.ROOT));
+            }
+            List<String> own = columns.subList(definition.tenantScoped() ? 1 : 0, columns.size());
+            String indexName = compositeIndexName(definition.resourceName(), own);
+            wanted.put(indexName, IndexModel.builder().indexName(indexName).column(own.get(0)).columns(columns).build());
+        }
         for (String name : existing) {
-            boolean managed = name.startsWith(FIELD_INDEX_PREFIX) || name.startsWith(UNIQUE_FIELD_INDEX_PREFIX);
+            boolean managed = name.startsWith(FIELD_INDEX_PREFIX) || name.startsWith(UNIQUE_FIELD_INDEX_PREFIX)
+                    || name.startsWith(COMPOSITE_INDEX_PREFIX);
             IndexModel keep = wanted.get(name);
-            if (managed && (keep == null || retyped.contains(keep.getColumn()))) {
+            if (managed && (keep == null || touches(keep, retyped))) {
                 drops.add(name);
             }
         }
         List<String> waiting = new ArrayList<>();
         for (IndexModel index : wanted.values()) {
             boolean columnHasRows = existingColumns.contains(index.getColumn()) && !retyped.contains(index.getColumn());
-            if (existing.contains(index.getIndexName()) && !retyped.contains(index.getColumn())) {
+            if (existing.contains(index.getIndexName()) && !touches(index, retyped)) {
                 continue;
             }
             if (index.isUnique() && columnHasRows && migrationService.hasDuplicateValues(
@@ -513,6 +532,21 @@ public class BaobabGeneratorService {
             creates.add(index);
         }
         return waiting;
+    }
+
+    /** Whether any column of {@code index} changed type, so it must be built again. */
+    private static boolean touches(IndexModel index, Set<String> retyped) {
+        return index.getColumns() != null && index.getColumns().stream().anyMatch(retyped::contains);
+    }
+
+    /** {@code cidx_<document>_<column>_<column>…}, shortened with a hash past 63 characters. */
+    static String compositeIndexName(String resourceName, List<String> columns) {
+        String name = COMPOSITE_INDEX_PREFIX + resourceName.toLowerCase(Locale.ROOT) + "_" + String.join("_", columns);
+        if (name.length() <= MAX_INDEX_NAME_LENGTH) {
+            return name;
+        }
+        String hash = Integer.toHexString(name.hashCode() & 0x7fffffff);
+        return name.substring(0, MAX_INDEX_NAME_LENGTH - hash.length() - 1) + "_" + hash;
     }
 
     /** {@code fuq_<document>_<column>} or {@code fidx_<document>_<column>}, shortened with a hash past 63 characters. */

@@ -94,7 +94,7 @@
     "storage" : "physical",
     "required" : true,
     "default_value" : "Today",
-    "indexed" : true,
+    "indexed" : false,
     "in_list_view" : true,
     "unique" : false,
     "no_copy" : false
@@ -105,7 +105,7 @@
     "fieldtype" : "date",
     "storage" : "physical",
     "required" : false,
-    "indexed" : true,
+    "indexed" : false,
     "in_list_view" : true,
     "unique" : false,
     "no_copy" : false
@@ -120,6 +120,9 @@
     "in_list_view" : false,
     "unique" : false,
     "no_copy" : false
+  } ],
+  "indexes" : [ {
+    "fields" : [ "unit", "to_date", "from_date" ]
   } ],
   "core_document" : false,
   "authoring_editable" : true,

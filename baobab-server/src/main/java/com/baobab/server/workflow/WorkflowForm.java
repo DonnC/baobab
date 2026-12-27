@@ -68,10 +68,7 @@ public class WorkflowForm {
     public BaobabExtractedSchemaContract strip(String documentType, BaobabExtractedSchemaContract contract) {
         Optional<String> stateField = catalog.stateField(documentType);
         if (stateField.isEmpty() || contract == null) return contract;
-        return new BaobabExtractedSchemaContract(contract.documentType(), contract.resourceLabel(), contract.module(), contract.tableName(),
-                contract.tenantScoped(), contract.autoname(), contract.trackChanges(), contract.userCannotCreate(), contract.virtualDocument(),
-                contract.persistenceAdapter(), contract.isChildTable(), contract.single(), contract.trackViews(),
-                contract.fields().stream().filter(field -> !stateField.get().equals(field.fieldname())).toList(), contract.tree());
+        return contract.withFields(contract.fields().stream().filter(field -> !stateField.get().equals(field.fieldname())).toList());
     }
 
     private static ObjectNode section(ObjectNode form, String stateField) {

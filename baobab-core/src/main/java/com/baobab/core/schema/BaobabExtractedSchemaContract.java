@@ -19,7 +19,29 @@ public record BaobabExtractedSchemaContract(
         @JsonProperty("single") boolean single,
         @JsonProperty("track_views") boolean trackViews,
         @JsonProperty("fields") List<BaobabExtractedFieldContract> fields,
-        @JsonProperty("tree") com.baobab.core.metadata.BTreeSettings tree) {
+        @JsonProperty("tree") com.baobab.core.metadata.BTreeSettings tree,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+        @JsonProperty("indexes") List<com.baobab.core.metadata.BIndexDefinition> indexes) {
+
+    public BaobabExtractedSchemaContract {
+        indexes = indexes == null ? List.of() : List.copyOf(indexes);
+    }
+
+    public BaobabExtractedSchemaContract(String documentType, String resourceLabel, String module, String tableName,
+                                         boolean tenantScoped, String autoname, boolean trackChanges,
+                                         boolean userCannotCreate, boolean virtualDocument, String persistenceAdapter,
+                                         boolean isChildTable, boolean single, boolean trackViews,
+                                         List<BaobabExtractedFieldContract> fields, com.baobab.core.metadata.BTreeSettings tree) {
+        this(documentType, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges, userCannotCreate,
+                virtualDocument, persistenceAdapter, isChildTable, single, trackViews, fields, tree, null);
+    }
+
+    /** The same contract with {@code changed} fields, keeping its tree and indexes. */
+    public BaobabExtractedSchemaContract withFields(List<BaobabExtractedFieldContract> changed) {
+        return new BaobabExtractedSchemaContract(documentType, resourceLabel, module, tableName, tenantScoped, autoname,
+                trackChanges, userCannotCreate, virtualDocument, persistenceAdapter, isChildTable, single, trackViews,
+                changed, tree, indexes);
+    }
 
     public BaobabExtractedSchemaContract(String documentType, String resourceLabel, String module, String tableName,
                                          boolean tenantScoped, String autoname, boolean trackChanges,
@@ -27,7 +49,7 @@ public record BaobabExtractedSchemaContract(
                                          boolean isChildTable, boolean single, boolean trackViews,
                                          List<BaobabExtractedFieldContract> fields) {
         this(documentType, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges, userCannotCreate,
-                virtualDocument, persistenceAdapter, isChildTable, single, trackViews, fields, null);
+                virtualDocument, persistenceAdapter, isChildTable, single, trackViews, fields, null, null);
     }
 
     public BaobabExtractedSchemaContract(String documentType, String resourceLabel, String module, String tableName,

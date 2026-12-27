@@ -133,10 +133,7 @@ public class BaobabDocumentCustomizationService {
         schema.set("sections", objectMapper.createArrayNode().add(sectionOf(fields)));
         List<BaobabExtractedFieldContract> combined = new ArrayList<>(original.fields());
         combined.addAll(contractFactory.build(original.documentType(), schema, null).fields());
-        return new BaobabExtractedSchemaContract(original.documentType(), original.resourceLabel(), original.module(),
-                original.tableName(), original.tenantScoped(), original.autoname(), original.trackChanges(),
-                original.userCannotCreate(), original.virtualDocument(), original.persistenceAdapter(),
-                original.isChildTable(), original.single(), original.trackViews(), combined, original.tree());
+        return original.withFields(combined);
     }
 
     /**

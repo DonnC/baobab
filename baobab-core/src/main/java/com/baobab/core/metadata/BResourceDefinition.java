@@ -23,7 +23,9 @@ public record BResourceDefinition(
         @JsonProperty("single") boolean single,
         @JsonProperty("track_views") boolean trackViews,
         @JsonProperty("fields") List<BFieldDefinition> fields,
-        @JsonProperty("tree") BTreeSettings tree) {
+        @JsonProperty("tree") BTreeSettings tree,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+        @JsonProperty("indexes") List<BIndexDefinition> indexes) {
     /**
      * A single document type has one record per workspace, named after the type: settings, for example. Reading it
      * returns the saved record or a new one with default values; it cannot be created twice, renamed or deleted.
@@ -49,6 +51,7 @@ public record BResourceDefinition(
         if (tree != null) {
             tree.check(resourceName, resourceLabel, fields);
         }
+        indexes = BIndexDefinition.check(resourceName, indexes, fields);
     }
 
     public BResourceDefinition(
@@ -66,7 +69,13 @@ public record BResourceDefinition(
             boolean trackViews,
             List<BFieldDefinition> fields) {
         this(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges, userCannotCreate,
-                virtualDocument, persistenceAdapter, single, trackViews, fields, null);
+                virtualDocument, persistenceAdapter, single, trackViews, fields, null, null);
+    }
+
+    /** The same definition with these indexes over several fields; see {@link BIndexDefinition}. */
+    public BResourceDefinition withIndexes(List<BIndexDefinition> declared) {
+        return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname,
+                trackChanges, userCannotCreate, virtualDocument, persistenceAdapter, single, trackViews, fields, tree, declared);
     }
 
     /** Whether records of this type form a tree; see {@link BTreeSettings}. */
@@ -77,7 +86,7 @@ public record BResourceDefinition(
     /** The same definition, as a tree with these settings, or not a tree when {@code settings} is null. */
     public BResourceDefinition withTree(BTreeSettings settings) {
         return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname,
-                trackChanges, userCannotCreate, virtualDocument, persistenceAdapter, single, trackViews, fields, settings);
+                trackChanges, userCannotCreate, virtualDocument, persistenceAdapter, single, trackViews, fields, settings, indexes);
     }
 
     public BResourceDefinition(
@@ -116,7 +125,7 @@ public record BResourceDefinition(
     /** The same definition, single or not. */
     public BResourceDefinition withSingle(boolean value) {
         return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname,
-                trackChanges, userCannotCreate, virtualDocument, persistenceAdapter, value, trackViews, fields, tree);
+                trackChanges, userCannotCreate, virtualDocument, persistenceAdapter, value, trackViews, fields, tree, indexes);
     }
 
     public BResourceDefinition(
@@ -213,7 +222,7 @@ public record BResourceDefinition(
     public BResourceDefinition withTracking() {
         if (trackChanges && trackViews) return this;
         return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, true,
-                userCannotCreate, virtualDocument, persistenceAdapter, single, true, fields);
+                userCannotCreate, virtualDocument, persistenceAdapter, single, true, fields, tree, indexes);
     }
 
     /** This definition with {@code field} added at the end, unless a field of that name is already there. */
@@ -222,6 +231,6 @@ public record BResourceDefinition(
         List<BFieldDefinition> more = new java.util.ArrayList<>(fields);
         more.add(field);
         return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges,
-                userCannotCreate, virtualDocument, persistenceAdapter, single, trackViews, more);
+                userCannotCreate, virtualDocument, persistenceAdapter, single, trackViews, more, tree, indexes);
     }
 }

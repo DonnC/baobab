@@ -34,7 +34,8 @@ public class BaobabExtractedSchemaMapper {
                 contract.single(),
                 contract.trackViews(),
                 fields,
-                contract.isChildTable() ? null : contract.tree());
+                contract.isChildTable() ? null : contract.tree(),
+                contract.isChildTable() ? null : contract.indexes());
     }
 
     private BFieldDefinition mapField(BaobabExtractedFieldContract field) {

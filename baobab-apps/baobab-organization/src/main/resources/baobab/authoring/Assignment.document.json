@@ -8,6 +8,9 @@
   "show_section_navigator" : false,
   "intro_color" : "blue",
   "metadata" : {
+    "indexes" : [ {
+      "fields" : [ "unit", "to_date", "from_date" ]
+    } ],
     "resource_label" : "Assignment",
     "resource_type" : "document",
     "tenant_scoped" : true,
@@ -166,7 +169,7 @@
         "label" : "From",
         "mandatory" : true,
         "default" : "Today",
-        "indexed" : true,
+        "indexed" : false,
         "in_list_view" : true
       } ]
     }, {
@@ -176,7 +179,7 @@
         "fieldname" : "to_date",
         "fieldtype" : "Date",
         "label" : "To",
-        "indexed" : true,
+        "indexed" : false,
         "in_list_view" : true,
         "description" : "Leave empty while it lasts. The assignment ends the day before this date."
       }, {

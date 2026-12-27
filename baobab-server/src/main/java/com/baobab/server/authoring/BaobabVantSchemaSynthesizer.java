@@ -67,6 +67,9 @@ public class BaobabVantSchemaSynthesizer {
         if (definition.isTree()) {
             metadata.set("tree", objectMapper.valueToTree(definition.tree()));
         }
+        if (!definition.indexes().isEmpty()) {
+            metadata.set("indexes", objectMapper.valueToTree(definition.indexes()));
+        }
         if (hasText(definition.autoname())) {
             metadata.put("autoname", definition.autoname());
         }

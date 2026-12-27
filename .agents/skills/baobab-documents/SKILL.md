@@ -98,6 +98,7 @@ Requirements and warnings:
   Not for child tables or single types. Level names, unit types and totals belong to apps. See `docs/build/trees.mdx`.
 - `table_name`: `tab` plus the document name.
 - `indexed`: adds a database index to a physical column (runtime schema sync; never written into app changelogs).
+- `indexes` (on the document type): `[{"fields": ["unit", "to_date", "from_date"]}]`, an index over 2–4 physical fields in that order (after `tenant_id`), at most 5 per type, named `cidx_<document>_<columns>`, built and dropped concurrently on PostgreSQL. Use it when lists filter on one field and narrow by others, so reads follow matching rows, not table history (`BIndexDefinition`, `definition.withIndexes(...)`). In authoring JSON: `metadata.indexes`.
 - `unique`: saves refuse a second record of the tenant with the same non-empty value (`BaobabValidationException` naming the field); blank values are stored as NULL. Physical fields also get a `(tenant_id, column)` unique index named `fuq_<document>_<column>`; existing duplicates hold the index back (logged) until they are fixed. Checked after `beforeSave`, so hooks that set the value are covered. Child-table rows saved with their parent rely on the index only.
 - Design saves write a `db/changelog/updates/*_sync_*.xml` only when the live table really differs; startup schema sync builds every table from its definition.
 
