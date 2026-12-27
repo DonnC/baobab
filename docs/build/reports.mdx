@@ -1,0 +1,143 @@
+---
+title: Reports
+description: Saved reports from a query, SQL or app code, shown page by page in Desk and exported as CSV, Excel or PDF in the background.
+---
+
+# Reports
+
+A report is a saved question about your data. People open it in Desk, fill in its filters, and see the answer as a table, page by page. When they want every row, they export it as CSV, Excel or PDF. The export runs as a background job, and when the file is ready they get a notification with a link to download it.
+
+A report is a **Report** record: Desk › Build › Reports, or `/desk/app/Report`. Press **Open report** on its form to run it.
+
+## Three kinds of report
+
+| Source | What it runs | Who may make it |
+|---|---|---|
+| **Query** | A [query](/build/queries) on one document type: columns, fields of linked records, formulas, groups and totals | Anyone who may create Reports |
+| **SQL** | One read-only `SELECT` you write | People with the **Write SQL reports** right |
+| **App** | Java code an app ships (`BaobabReportSource`) | The app's developer |
+
+### Who sees what
+
+- **Query** reports run as the person viewing them. They see only the records and fields they could open themselves, exactly as in a list. Two people can open the same report and see different rows.
+- **SQL** reports read the whole workspace, ignoring record limits and hidden fields. That is why writing one needs **Write SQL reports**, and running one needs **Run SQL reports**. Give these rights to few people. The SQL must select `tenant_id`; Baobab keeps the current workspace's rows only. Statements that change data are refused when the report is saved.
+- **App** reports decide for themselves. An app's source should read through `Baobab.query(...)` or `Baobab.list(...)` so the viewer's permissions apply.
+
+A disabled report can't be opened or exported.
+
+## Query reports
+
+Choose the **Document**, then describe the columns in **Columns, groups and order** (JSON, the same shape as `POST /api/query/{type}`):
+
+```json
+{
+  "columns": [
+    {"expression": "customer.region"},
+    {"as": "invoiced", "expression": "total", "aggregate": "sum"},
+    {"as": "invoices", "aggregate": "count"}
+  ],
+  "group_by": ["customer.region"],
+  "order_by": [{"column": "invoiced", "descending": true}],
+  "filters": [["status", "!=", "Cancelled"]]
+}
+```
+
+`filters` here are fixed: they always apply. The report is checked when you save it, so a misspelt field is reported then, not when someone opens it.
+
+When a report has groups and sums, the table ends with a **Total, all rows** line covering every matching row, not only the page shown.
+
+## SQL reports
+
+```sql
+SELECT tenant_id, customer, SUM(total) AS invoiced
+FROM "tabInvoice"
+WHERE status = :status AND posting_date >= :from_date
+GROUP BY tenant_id, customer
+ORDER BY invoiced DESC
+```
+
+- `:name` is replaced by the filter of that name, always as a bound value, never pasted into the SQL. An unknown name is refused when you save.
+- `tenant_id` is required in the columns; it isn't shown.
+- A page is limited to 30 seconds, an export to 10 minutes.
+
+## Filters to fill in
+
+**Filters to fill in** lists what people choose before running. Query and SQL reports use it; app reports declare their own in code.
+
+```json
+[
+  {"fieldname": "status", "label": "Status", "fieldtype": "Select", "options": "Paid\nDraft"},
+  {"fieldname": "customer", "label": "Customer", "fieldtype": "Link", "options": "Customer"},
+  {"fieldname": "from_date", "label": "From", "fieldtype": "Date", "field": "posting_date", "operator": ">=", "default": "@today-30", "required": true}
+]
+```
+
+| Key | Meaning |
+|---|---|
+| `fieldname` | The filter's name. In SQL, `:fieldname`. |
+| `label` | What people see. |
+| `fieldtype` | Data, Date, Datetime, Link, Select, Int, Float, Currency or Check. |
+| `options` | Select choices, one per line, or the Link's document type. |
+| `field`, `operator` | Query reports: the field it filters and how (`=`, `!=`, `>`, `>=`, `<`, `<=`, `like`, `in`, `under`, `under or self`). Defaults: the field with the same name, and `=`. A field of a linked record works too, such as `customer.region`. |
+| `default` | A value, `@today`, `@today-7`, `@today+30`, or `@me` (the person viewing). |
+| `required` | The report won't run without it. |
+
+At most 20 filters. An empty filter is left out, except a required one.
+
+## Exports
+
+**CSV**, **Excel** and **PDF** each start a background job that runs as the person who pressed it, with the same filters.
+
+- **CSV** is UTF-8 with the mark Excel looks for, so accented names open correctly. Values that would start a spreadsheet formula (`=`, `+`, `-`, `@`) get a leading `'`, so a file can't run a formula when opened.
+- **Excel** has a bold, shaded header row that stays in place while scrolling, and numbers and dates as real cells. Rows are written as they're read, so a large export doesn't fill the server's memory.
+- **PDF** prints on A4 with the default letterhead, landscape when there are more than 6 columns. It holds at most 5,000 rows and says so when it leaves rows out; use CSV or Excel for more.
+- An export holds at most 1,000,000 rows.
+
+The file is private: only the person who asked, and people allowed to see that job's files, can download it. They get a **Report ready** notification (in Desk's tray by default, and any channel a Notification Rule adds) with the download link. The export is recorded in the audit activity stream as `report.exported`, with the format, row count, time taken and filters. Background Jobs lists every run.
+
+## App reports in Java
+
+An app ships a report as a Spring bean:
+
+```java
+@Component
+public class OverdueByBranch implements BaobabReportSource {
+    public String key() { return "loans.overdue-by-branch"; }
+    public String title() { return "Overdue loans by branch"; }
+    public List<ReportFilter> filters() {
+        return List.of(ReportFilter.of("as_of", "As of", "Date").defaultValue("@today").asRequired());
+    }
+    public ReportPage page(Map<String, Object> filters, int offset, int limit) {
+        BaobabQuery query = Baobab.query("Loan")
+                .select("branch").sum("balance", "overdue").count("loans")
+                .where("due_date", "<", filters.get("as_of"))
+                .groupBy("branch").orderBy("overdue", true);
+        return new ReportPage(List.of("branch", "overdue", "loans"),
+                query.offset(offset).limit(limit).rows(), query.total(), query.totals());
+    }
+}
+```
+
+Then create a Report record with source **App** and pick it under **App report**. Override `stream(filters, consumer)` when exports should read faster than page by page.
+
+Run reports from code with `Baobab.reports()`:
+
+```java
+ReportPage page = Baobab.reports().page(reportName, Map.of("status", "Paid"), 0, 50);
+String job = Baobab.reports().export(reportName, Map.of(), BaobabReporting.Format.XLSX);
+```
+
+## REST
+
+| Request | Answer |
+|---|---|
+| `GET /api/reports/sources` | App reports on this server: `{"key": "title"}` |
+| `GET /api/reports/{name}/filters` | The filters, with defaults filled in |
+| `POST /api/reports/{name}/rows` `{"filters": {...}, "offset": 0, "limit": 50}` | `{columns, rows, total, totals}`; at most 1,000 rows a page |
+| `POST /api/reports/{name}/export` `{"filters": {...}, "format": "csv"}` | `{"job": "..."}`; `csv`, `xlsx` or `pdf` |
+
+Reports themselves are ordinary records: `/api/document/Report`.
+
+## Not yet
+
+Schedules, recipients other than the person exporting, a visual report builder and charts are planned.

@@ -27,6 +27,19 @@
       }
     },
     {
+      "key": "template-report-ready",
+      "document": "NotificationTemplate",
+      "values": {
+        "template_name": "Report ready",
+        "event": "baobab.report.ready",
+        "engine": "simple",
+        "enabled": true,
+        "subject": "{{ data.report }} is ready",
+        "body": "<p>Your {{ data.format }} export of {{ data.report }} is ready: {{ data.rows }} rows.</p><p><a href=\"{{ link }}\">Download the file</a></p>",
+        "text_body": "Your {{ data.format }} export of {{ data.report }} is ready: {{ data.rows }} rows. {{ link }}"
+      }
+    },
+    {
       "key": "template-password-changed",
       "document": "NotificationTemplate",
       "values": {

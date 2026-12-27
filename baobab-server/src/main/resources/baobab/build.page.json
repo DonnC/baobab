@@ -79,6 +79,16 @@
       }
     },
     {
+      "id": "reports",
+      "fieldname": "reports",
+      "type": "Shortcut",
+      "label": "Reports",
+      "width": "quarter",
+      "settings": {
+        "document": "Report"
+      }
+    },
+    {
       "id": "letterheads",
       "fieldname": "letterheads",
       "type": "Shortcut",

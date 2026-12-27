@@ -273,6 +273,14 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(com.baobab.core.query.BaobabQueries.class).query(documentType);
     }
 
+    /**
+     * Saved reports (Report records): a page of rows, or an export as a background job that notifies the person when
+     * the file is ready. App reports implement {@link com.baobab.core.report.BaobabReportSource}.
+     */
+    public static com.baobab.core.report.BaobabReporting reports() {
+        return getInstance(com.baobab.core.report.BaobabReporting.class);
+    }
+
     /** A query from its plain-data form, as a saved report or REST holds it. */
     public static com.baobab.core.query.BaobabQuery query(com.baobab.core.query.BaobabQuery.Spec spec) {
         return getInstance(com.baobab.core.query.BaobabQueries.class).query(spec);

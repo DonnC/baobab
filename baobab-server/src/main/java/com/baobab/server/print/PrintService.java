@@ -301,6 +301,62 @@ public class PrintService implements BaobabPrinting {
         }
     }
 
+    /**
+     * A table of rows as a PDF on A4 with the default letterhead, for report exports: a heading, the column names and
+     * the rows, every value escaped. Wide tables (more than 6 columns) print landscape. The caller bounds the rows.
+     */
+    public void tablePdf(String title, List<String> columns, List<Map<String, Object>> rows, String note, OutputStream out) {
+        BaobabPdfRenderer pdf = renderer.getIfAvailable();
+        if (pdf == null) {
+            throw new BaobabPrintException(BaobabPrintException.Reason.NOT_INSTALLED,
+                    "This server makes no PDF files: the baobab-pdf module is not installed. Export CSV or Excel instead.");
+        }
+        StringBuilder body = new StringBuilder("<h2 style=\"margin:0 0 8px\">").append(escape(title)).append("</h2>");
+        body.append("<table style=\"width:100%;border-collapse:collapse;font-size:9pt\"><thead><tr>");
+        for (String column : columns) {
+            body.append("<th style=\"text-align:left;border-bottom:1px solid #9ca3af;padding:3px 4px\">").append(escape(column)).append("</th>");
+        }
+        body.append("</tr></thead><tbody>");
+        for (Map<String, Object> row : rows) {
+            body.append("<tr>");
+            for (String column : columns) {
+                Object value = row.get(column);
+                boolean number = value instanceof Number;
+                body.append("<td style=\"border-bottom:1px solid #e5e7eb;padding:3px 4px").append(number ? ";text-align:right" : "")
+                        .append("\">").append(value == null ? "" : escape(number ? ((value instanceof java.math.BigDecimal decimal)
+                                ? decimal.toPlainString() : value.toString()) : value.toString())).append("</td>");
+            }
+            body.append("</tr>");
+        }
+        body.append("</tbody></table>");
+        if (note != null && !note.isBlank()) body.append("<p style=\"color:#6b7280;font-size:8pt\">").append(escape(note)).append("</p>");
+        Map<String, Object> pageModel = new LinkedHashMap<>();
+        pageModel.put("branding", brand(letterheads.resolve(null)));
+        pageModel.put("document", Map.of("label", "Report", "name", title, "title", title));
+        pageModel.put("printed", Map.of("at", ZonedDateTime.now().format(PRINTED), "by", userName()));
+        pageModel.put("page", Map.of("paper", "A4", "orientation", columns.size() > 6 ? "landscape" : "portrait", "margin", 12));
+        pageModel.put("header", "");
+        pageModel.put("footer", "");
+        pageModel.put("styles", "");
+        pageModel.put("body", body.toString());
+        String html = page(pageModel);
+        boolean got = false;
+        try {
+            got = rendering.tryAcquire(WAIT_SECONDS, TimeUnit.SECONDS);
+            if (!got) throw new BaobabPrintException(BaobabPrintException.Reason.BUSY, "Many documents are being printed right now. Try again in a moment.");
+            pdf.render(html, BaobabPdfOptions.DEFAULT, out);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new BaobabPrintException(BaobabPrintException.Reason.BUSY, "Printing was stopped. Try again.");
+        } finally {
+            if (got) rendering.release();
+        }
+    }
+
+    private static String escape(String text) {
+        return org.jsoup.nodes.Entities.escape(text);
+    }
+
     /** The record's workflow decisions, oldest first, as printable rows; none when it has no workflow. */
     private List<Map<String, Object>> approvals(String documentType, String name) {
         com.baobab.core.workflow.BaobabWorkflows engine = workflows.getIfAvailable();

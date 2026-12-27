@@ -6,6 +6,8 @@ public final class SystemEvents {
     public static final String JOB_FAILED = "baobab.job.failed";
     /** An import someone started has finished, with or without errors; sent to that person. */
     public static final String IMPORT_FINISHED = "baobab.import.finished";
+    /** A report export finished: to the person who asked, with a link to the file. */
+    public static final String REPORT_READY = "baobab.report.ready";
     /** A person's password was changed, by them or by an administrator; sent to that person and cannot be muted. */
     public static final String PASSWORD_CHANGED = "baobab.user.password_changed";
     /** Someone asked to reset a forgotten password; the one-time link, sent by email and cannot be muted. */

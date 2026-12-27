@@ -1,0 +1,27 @@
+package com.baobab.core.report;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Runs saved reports (Report records) for the current user: a page to look at, or a full export as a background job
+ * that tells them, in their Baobab inbox and any other channel set up, when the file is ready. Use
+ * {@code Baobab.reports()}.
+ */
+public interface BaobabReporting {
+
+    /** CSV, Excel or PDF. */
+    enum Format { CSV, XLSX, PDF }
+
+    /** The fields to fill in before the report runs, with their defaults worked out ({@code @today}, {@code @me}). */
+    List<ReportFilter> filters(String report);
+
+    /** One page of rows for these filter values; {@code limit} is at most 1,000. */
+    ReportPage page(String report, Map<String, Object> filters, int offset, int limit);
+
+    /** Starts an export as a background job and returns the job's name; the person is notified when it's ready. */
+    String export(String report, Map<String, Object> filters, Format format);
+
+    /** The app reports registered on this server, as {@code key → title}, for the App source. */
+    Map<String, String> sources();
+}

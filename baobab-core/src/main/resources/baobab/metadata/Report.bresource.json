@@ -1,0 +1,89 @@
+{
+  "resource_name": "Report",
+  "resource_label": "Report",
+  "module": "core",
+  "table_name": "tabReport",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": true,
+  "user_cannot_create": false,
+  "virtual_document": false,
+  "authoring_editable": false,
+  "core_document": true,
+  "fields": [
+    {
+      "fieldname": "title",
+      "fieldtype": "data",
+      "storage": "physical",
+      "field_id": "report-title",
+      "label": "Title",
+      "indexed": true,
+      "required": true,
+      "in_list_view": true
+    },
+    {
+      "fieldname": "source",
+      "fieldtype": "select",
+      "storage": "physical",
+      "field_id": "report-source",
+      "label": "Source",
+      "required": true,
+      "in_list_view": true,
+      "options": "Query\nSQL\nApp",
+      "default_value": "Query"
+    },
+    {
+      "fieldname": "enabled",
+      "fieldtype": "boolean",
+      "storage": "physical",
+      "field_id": "report-enabled",
+      "label": "Enabled",
+      "in_list_view": true,
+      "default_value": true
+    },
+    {
+      "fieldname": "document_type",
+      "fieldtype": "data",
+      "storage": "physical",
+      "field_id": "report-document-type",
+      "label": "Document",
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "fieldname": "app_report",
+      "fieldtype": "data",
+      "storage": "jsonb",
+      "field_id": "report-app-report",
+      "label": "App report"
+    },
+    {
+      "fieldname": "description",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "field_id": "report-description",
+      "label": "Description"
+    },
+    {
+      "fieldname": "query",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "field_id": "report-query",
+      "label": "Columns, groups and order"
+    },
+    {
+      "fieldname": "sql",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "field_id": "report-sql",
+      "label": "SQL"
+    },
+    {
+      "fieldname": "filters",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "field_id": "report-filters",
+      "label": "Filters to fill in"
+    }
+  ]
+}

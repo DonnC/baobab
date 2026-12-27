@@ -24,6 +24,10 @@ public class NotificationEvents {
                 .describe("Sent to the person who started an import when it finishes.")
                 .subject("Import of {{ data.document_type }} {{ data.outcome }}")
                 .body("<p>{{ data.imported }} of {{ data.total }} rows imported.</p>"));
+        register(NotificationEvent.of(SystemEvents.REPORT_READY, "Report ready").about("Report")
+                .describe("Sent to the person who exported a report when its file is ready.")
+                .subject("{{ data.report }} is ready")
+                .body("<p>Your {{ data.format }} export of {{ data.report }} is ready: {{ data.rows }} rows.</p>"));
         register(NotificationEvent.of(SystemEvents.PASSWORD_CHANGED, "Password changed").about("User")
                 .describe("Sent to a person when their password changes, so they notice a change they did not make.")
                 .subject("Your password was changed")

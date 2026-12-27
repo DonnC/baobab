@@ -43,6 +43,12 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
+            <!-- Writes report exports as Excel files, row by row, without holding them in memory. Apache 2.0. -->
+            <groupId>org.dhatim</groupId>
+            <artifactId>fastexcel</artifactId>
+            <version>${fastexcel.version}</version>
+        </dependency>
+        <dependency>
             <!-- Cleans rich text before it prints. -->
             <groupId>org.jsoup</groupId>
             <artifactId>jsoup</artifactId>

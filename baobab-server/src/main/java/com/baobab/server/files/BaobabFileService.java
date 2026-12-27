@@ -133,6 +133,22 @@ public class BaobabFileService {
         return toStoredMedia(descriptor);
     }
 
+    /**
+     * A file the server made, such as a report export, stored privately for the current user only and attached to no
+     * record. The content is read from {@code content} as it is stored, never held in memory whole.
+     */
+    public BaobabStoredMediaResponse storeGeneratedPrivate(String fileName, String contentType, java.nio.file.Path content) {
+        BaobabStoredMediaResponse stored = storeFile(BaobabConstants.Resources.FILE, null, null, true, null, null,
+                fileName, fileName, contentType, new PathContentSource(content, fileName, contentType));
+        BaobabFileDescriptor descriptor = requireDescriptor(UUID.fromString(stored.fileId()));
+        GenericDocument document = descriptor.document();
+        document.getData().put(BaobabConstants.FileFields.ATTACHED_TO_TYPE, null);
+        document.getData().put(BaobabConstants.FileFields.ATTACHED_TO_ID, null);
+        baobabDB.save(fileDefinition(), document);
+        cacheDescriptor(descriptor);
+        return toStoredMedia(descriptor);
+    }
+
     public BaobabStoredMediaResponse uploadInline(BaobabInlineFileUploadCommand command) {
         if (command == null) {
             throw new BaobabValidationException("Inline file upload command is required");
@@ -524,6 +540,31 @@ public class BaobabFileService {
         @Override
         public void transferTo(java.io.File dest) throws IOException, IllegalStateException {
             java.nio.file.Files.write(dest.toPath(), content);
+        }
+    }
+
+    private static final class PathContentSource implements MultipartFile {
+        private final java.nio.file.Path content;
+        private final String fileName;
+        private final String contentType;
+
+        private PathContentSource(java.nio.file.Path content, String fileName, String contentType) {
+            this.content = content;
+            this.fileName = fileName;
+            this.contentType = contentType;
+        }
+
+        @Override public String getName() { return fileName; }
+        @Override public String getOriginalFilename() { return fileName; }
+        @Override public String getContentType() { return contentType; }
+        @Override public boolean isEmpty() { return getSize() == 0; }
+        @Override public long getSize() {
+            try { return java.nio.file.Files.size(content); } catch (IOException e) { return 0; }
+        }
+        @Override public byte[] getBytes() throws IOException { return java.nio.file.Files.readAllBytes(content); }
+        @Override public InputStream getInputStream() throws IOException { return java.nio.file.Files.newInputStream(content); }
+        @Override public void transferTo(java.io.File dest) throws IOException {
+            java.nio.file.Files.copy(content, dest.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

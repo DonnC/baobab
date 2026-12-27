@@ -45,6 +45,7 @@ export const routes: Routes = [
     canActivateChild: [sessionGuard],
     children: [
       { path: 'imports/:documentType', loadComponent: () => import('./features/imports/import.component').then(m => m.ImportComponent) },
+      { path: 'reports/:name', loadComponent: () => import('./features/reports/report-view.component').then(m => m.ReportViewComponent) },
       { path: ASSISTANT_ROUTE, loadComponent: () => import('./features/assistant/assistant.component').then(m => m.AssistantComponent) },
       { path: `${ASSISTANT_ROUTE}/:id`, loadComponent: () => import('./features/assistant/assistant.component').then(m => m.AssistantComponent) },
       { path: TIMELINE_ROUTE, loadComponent: () => import('./features/timeline/timeline.component').then(m => m.TimelineComponent) },

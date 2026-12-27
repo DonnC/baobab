@@ -22,13 +22,18 @@ import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doNothing;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Queries read link paths, formulas, groups and totals in one statement, and refuse what the caller may not read. */
+/**
+ * Queries read link paths, formulas, groups and totals in one statement, and refuse what the caller may not read; saved
+ * reports run them, SQL and app code page by page, and export every row as CSV, Excel or PDF in a background job.
+ */
 @SpringBootTest(classes = BaobabServerApplication.class)
+@org.springframework.context.annotation.Import(QueryIntegrationTest.Squares.class)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class QueryIntegrationTest {
@@ -40,6 +45,8 @@ class QueryIntegrationTest {
     @MockitoSpyBean private BaobabGeneratorService generatorService;
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private com.baobab.core.job.JobWorker worker;
+    @Autowired private com.baobab.core.job.JobManager jobs;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -47,6 +54,7 @@ class QueryIntegrationTest {
         design();
         jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName("tabQueryInvoice"));
         jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName("tabQueryCustomer"));
+        jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName("tabReport"));
         customer("Acme", "North");
         customer("Bolt", "South");
         invoice("INV-1", "Acme", "100", "10", "Paid", "USD");
@@ -128,6 +136,124 @@ class QueryIntegrationTest {
                 .andExpect(status().isBadRequest());
         query("{\"columns\": [{\"expression\": \"title\"}], \"limit\": 5000}")
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aQueryReportShowsAPageWithTotalsAndExportsEveryRow() throws Exception {
+        String report = report("""
+                {"title": "Invoiced by region", "source": "Query", "document_type": "QueryInvoice", "enabled": 1,
+                 "query": %s, "filters": %s}
+                """.formatted(quote("""
+                {"columns": [{"expression": "customer.region"}, {"as": "invoiced", "expression": "total", "aggregate": "sum"},
+                             {"as": "invoices", "aggregate": "count"}],
+                 "group_by": ["customer.region"], "order_by": [{"column": "invoiced", "descending": true}]}
+                """), quote("""
+                [{"fieldname": "status", "label": "Status", "fieldtype": "Select", "options": "Paid\\nDraft"},
+                 {"fieldname": "from_date", "label": "From", "fieldtype": "Date", "field": "posting_date", "operator": ">=", "default": "@today-400"}]
+                """)));
+        as(get("/api/reports/" + report + "/filters")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[1].default").value(java.time.LocalDate.now().minusDays(400).toString()));
+        as(post("/api/reports/" + report + "/rows").contentType(MediaType.APPLICATION_JSON).content("{\"filters\": {\"status\": \"Paid\"}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.columns[0]").value("customer.region"))
+                .andExpect(jsonPath("$.rows[0]['customer.region']").value("North"))
+                .andExpect(jsonPath("$.rows[0].invoiced").value(150.5))
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.totals.invoiced").value(180.5))
+                .andExpect(jsonPath("$.totals.invoices").value(3));
+
+        String csv = new String(exported(report, "csv", "{\"status\": \"Paid\"}"), java.nio.charset.StandardCharsets.UTF_8);
+        org.assertj.core.api.Assertions.assertThat(csv).startsWith("\uFEFFcustomer.region,invoiced,invoices\r\nNorth,150.5,2\r\nSouth,30,1");
+        byte[] excel = exported(report, "xlsx", "{}");
+        org.assertj.core.api.Assertions.assertThat(new String(excel, 0, 2, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("PK");
+        byte[] pdf = exported(report, "pdf", "{}");
+        org.assertj.core.api.Assertions.assertThat(new String(pdf, 0, 5, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
+    }
+
+    @Test
+    void anSqlReportBindsItsFiltersAndKeepsToTheWorkspace() throws Exception {
+        String report = report("""
+                {"title": "Paid list", "source": "SQL", "enabled": 1, "sql": %s,
+                 "filters": "[{\\"fieldname\\": \\"status\\", \\"label\\": \\"Status\\", \\"fieldtype\\": \\"Data\\", \\"required\\": true}]"}
+                """.formatted(quote("SELECT tenant_id, title, total FROM tabQueryInvoice WHERE status = :status AND title <> ':status' ORDER BY title")));
+        as(post("/api/reports/" + report + "/rows").contentType(MediaType.APPLICATION_JSON).content("{\"filters\": {\"status\": \"Paid\"}, \"limit\": 2}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.columns.length()").value(2))
+                .andExpect(jsonPath("$.rows.length()").value(2))
+                .andExpect(jsonPath("$.rows[0].title").value("INV-1"))
+                .andExpect(jsonPath("$.total").value(3));
+        as(post("/api/reports/" + report + "/rows").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("Status is required."));
+        // A report that would change data, or reads beyond the workspace, is refused when it is saved.
+        as(post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"title\": \"Bad\", \"source\": \"SQL\", \"sql\": \"DELETE FROM tabQueryInvoice\"}")).andExpect(status().isBadRequest());
+        as(post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"title\": \"Wide\", \"source\": \"SQL\", \"sql\": \"SELECT title FROM tabQueryInvoice\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("tenant_id")));
+        as(post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"title\": \"Typo\", \"source\": \"Query\", \"document_type\": \"QueryInvoice\", \"query\": \"{\\\"columns\\\": [{\\\"expression\\\": \\\"totl\\\"}]}\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("no field \"totl\"")));
+    }
+
+    @Test
+    void anAppReportPagesThroughItsOwnCode() throws Exception {
+        as(get("/api/reports/sources")).andExpect(status().isOk()).andExpect(jsonPath("$['test.squares']").value("Squares"));
+        String report = report("{\"title\": \"Squares\", \"source\": \"App\", \"app_report\": \"test.squares\", \"enabled\": 1}");
+        as(get("/api/reports/" + report + "/filters")).andExpect(jsonPath("$[0].fieldname").value("up_to"));
+        as(post("/api/reports/" + report + "/rows").contentType(MediaType.APPLICATION_JSON).content("{\"filters\": {\"up_to\": 5}, \"offset\": 2, \"limit\": 2}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rows[0].number").value(3)).andExpect(jsonPath("$.rows[0].square").value(9))
+                .andExpect(jsonPath("$.rows.length()").value(2)).andExpect(jsonPath("$.total").value(5));
+        String csv = new String(exported(report, "csv", "{\"up_to\": 3}"), java.nio.charset.StandardCharsets.UTF_8);
+        org.assertj.core.api.Assertions.assertThat(csv).isEqualTo("\uFEFFnumber,square\r\n1,1\r\n2,4\r\n3,9\r\n");
+        as(post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"title\": \"Missing\", \"source\": \"App\", \"app_report\": \"test.nothing\"}")).andExpect(status().isBadRequest());
+    }
+
+    @org.springframework.boot.test.context.TestConfiguration
+    static class Squares {
+        @org.springframework.context.annotation.Bean
+        com.baobab.core.report.BaobabReportSource squares() {
+            return new com.baobab.core.report.BaobabReportSource() {
+                public String key() { return "test.squares"; }
+                public String title() { return "Squares"; }
+                public java.util.List<com.baobab.core.report.ReportFilter> filters() {
+                    return java.util.List.of(com.baobab.core.report.ReportFilter.of("up_to", "Up to", "Int").defaultValue(10));
+                }
+                public com.baobab.core.report.ReportPage page(java.util.Map<String, Object> filters, int offset, int limit) {
+                    int upTo = Integer.parseInt(String.valueOf(filters.get("up_to")));
+                    java.util.List<java.util.Map<String, Object>> rows = new java.util.ArrayList<>();
+                    for (int n = offset + 1; n <= Math.min(upTo, offset + limit); n++) rows.add(new java.util.LinkedHashMap<String, Object>(java.util.Map.of("number", n, "square", n * n)));
+                    rows.forEach(row -> { Object square = row.remove("square"); row.put("square", square); });
+                    return new com.baobab.core.report.ReportPage(java.util.List.of("number", "square"), rows, (long) upTo, java.util.Map.of());
+                }
+            };
+        }
+    }
+
+    private String report(String json) throws Exception {
+        String created = as(post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return com.jayway.jsonpath.JsonPath.read(created, "$.name");
+    }
+
+    /** Starts an export, runs background jobs until it is done, and downloads the file as the person who asked. */
+    private byte[] exported(String report, String format, String filters) throws Exception {
+        String started = as(post("/api/reports/" + report + "/export").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"format\": \"" + format + "\", \"filters\": " + filters + "}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String job = com.jayway.jsonpath.JsonPath.read(started, "$.job");
+        com.baobab.core.job.JobResult result = com.baobab.core.security.TenantContext.callAs(com.baobab.core.security.TenantContext.system(TENANT), () -> {
+            for (int i = 0; i < 30 && jobs.result(job).isEmpty(); i++) worker.runNext();
+            return jobs.result(job).orElseThrow(() -> new AssertionError("The export did not finish: "
+                    + jobs.find(job).map(found -> found.getStatus() + " " + found.getData()).orElse("missing")));
+        });
+        return as(get("/api/core/files/" + result.name() + "/content")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+    }
+
+    private static String quote(String value) {
+        return "\"" + value.strip().replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"";
     }
 
     private ResultActions query(String body) throws Exception {

@@ -1,0 +1,147 @@
+{
+  "module": "core",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  },
+  "track_changes": true,
+  "name": "Report",
+  "description": "Report",
+  "metadata": {
+    "resource_label": "Report",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "user_cannot_create": false,
+    "table_name": "tabReport",
+    "autoname": "UUID"
+  },
+  "sections": [
+    {
+      "id": "report-main",
+      "label": "Report",
+      "description": "Open report shows its rows; exports run in the background and notify you when ready.",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "report-main-left",
+          "fields": [
+            {
+              "id": "report-title",
+              "fieldname": "title",
+              "fieldtype": "Data",
+              "label": "Title",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "report-source",
+              "fieldname": "source",
+              "fieldtype": "Select",
+              "label": "Source",
+              "mandatory": true,
+              "in_list_view": true,
+              "options": "Query\nSQL\nApp",
+              "default": "Query"
+            },
+            {
+              "id": "report-document-type",
+              "fieldname": "document_type",
+              "fieldtype": "Select",
+              "label": "Document",
+              "indexed": true,
+              "in_list_view": true,
+              "depends_on": "doc.source === 'Query'",
+              "description": "The document the report reads."
+            },
+            {
+              "id": "report-app-report",
+              "fieldname": "app_report",
+              "fieldtype": "Select",
+              "label": "App report",
+              "virtual": true,
+              "depends_on": "doc.source === 'App'",
+              "description": "A report an app computes in its code."
+            }
+          ]
+        },
+        {
+          "id": "report-main-right",
+          "fields": [
+            {
+              "id": "report-enabled",
+              "fieldname": "enabled",
+              "fieldtype": "Check",
+              "label": "Enabled",
+              "default": 1,
+              "in_list_view": true
+            },
+            {
+              "id": "report-description",
+              "fieldname": "description",
+              "fieldtype": "Text",
+              "label": "Description",
+              "virtual": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "report-definition",
+      "label": "Definition",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "report-definition-column",
+          "fields": [
+            {
+              "id": "report-query",
+              "fieldname": "query",
+              "fieldtype": "Code",
+              "label": "Columns, groups and order",
+              "virtual": true,
+              "options": "json",
+              "depends_on": "doc.source === 'Query'",
+              "description": "columns, group_by, order_by and fixed filters, as in Baobab.query. See Queries in the docs."
+            },
+            {
+              "id": "report-sql",
+              "fieldname": "sql",
+              "fieldtype": "Code",
+              "label": "SQL",
+              "virtual": true,
+              "options": "sql",
+              "depends_on": "doc.source === 'SQL'",
+              "description": "One SELECT or WITH that selects tenant_id. Write :fieldname for a filter's value. It reads the whole workspace."
+            },
+            {
+              "id": "report-filters",
+              "fieldname": "filters",
+              "fieldtype": "Code",
+              "label": "Filters to fill in",
+              "virtual": true,
+              "options": "json",
+              "depends_on": "doc.source !== 'App'",
+              "description": "Fields a person fills in before it runs: fieldname, label, fieldtype, options, required, default, and for a query field and operator."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

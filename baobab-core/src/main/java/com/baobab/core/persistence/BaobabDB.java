@@ -896,6 +896,44 @@ public class BaobabDB {
     }
 
     /**
+     * A user-written read-only query ({@code SELECT} or {@code WITH}) kept to the current workspace, as
+     * {@link #sql} does: it must select {@code tenant_id}. Each row goes to {@code rows} as it arrives; {@code limit}
+     * above 0 reads one page from {@code offset}. For SQL reports. Rows keep their {@code tenant_id} column.
+     */
+    public void tenantQuery(String sql, List<?> parameters, long offset, int limit, int timeoutSeconds, int fetchSize,
+            org.springframework.jdbc.core.RowCallbackHandler rows) {
+        Objects.requireNonNull(sql, "sql must not be null");
+        ReadOnlySql.requireReadOnly(sql);
+        if (!sql.toLowerCase(java.util.Locale.ROOT).contains("tenant_id")) {
+            throw new BaobabValidationException("The SQL must select tenant_id, so only this workspace's rows are read.");
+        }
+        List<Object> all = new ArrayList<>(parameters);
+        all.add(TenantContext.requireTenantId());
+        String query = "SELECT * FROM (" + stripTrailingSemicolon(sql) + ") baobab_raw WHERE tenant_id = ?"
+                + (limit > 0 ? " LIMIT " + limit + " OFFSET " + Math.max(0, offset) : "");
+        readOnlyQuery(query, all, timeoutSeconds, fetchSize, rows);
+    }
+
+    /** How many rows {@link #tenantQuery} would read across every page. */
+    public long tenantQueryCount(String sql, List<?> parameters, int timeoutSeconds) {
+        ReadOnlySql.requireReadOnly(sql);
+        if (!sql.toLowerCase(java.util.Locale.ROOT).contains("tenant_id")) {
+            throw new BaobabValidationException("The SQL must select tenant_id, so only this workspace's rows are read.");
+        }
+        List<Object> all = new ArrayList<>(parameters);
+        all.add(TenantContext.requireTenantId());
+        long[] count = {0};
+        readOnlyQuery("SELECT COUNT(*) FROM (" + stripTrailingSemicolon(sql) + ") baobab_raw WHERE tenant_id = ?", all,
+                timeoutSeconds, 0, rs -> count[0] = rs.getLong(1));
+        return count[0];
+    }
+
+    private static String stripTrailingSemicolon(String sql) {
+        String trimmed = sql.strip();
+        return trimmed.endsWith(";") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
+    }
+
+    /**
      * Runs a read-only statement and hands each row to {@code rows} as it arrives, within {@code timeoutSeconds}.
      * A {@code fetchSize} above 0 reads that many rows at a time, so a large result is never held in memory. Nothing
      * the statement does can last, as with {@link #sql}. For planned queries such as {@code Baobab.query(...)}: the

@@ -42,6 +42,7 @@
       {"title": "Document REST API", "href": "/build/document-api"},
       {"title": "Persistence and fetch planning", "href": "/build/persistence"},
       {"title": "Queries", "href": "/build/queries"},
+      {"title": "Reports", "href": "/build/reports"},
       {"title": "Realtime delivery", "href": "/build/realtime"},
       {"title": "Notifications", "href": "/build/notifications"},
       {"title": "Printing and PDFs", "href": "/build/printing"},

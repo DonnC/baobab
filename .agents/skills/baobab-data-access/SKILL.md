@@ -207,6 +207,12 @@ List<Map<String, Object>> rows = Baobab.sql(
   permissions, record limits, shares and hidden fields; link paths up to 3 deep, no child table rows; pages of at most
   1,000. Formulas: `+ - * /`, comparisons, `and or not`, `if coalesce round abs concat lower upper year month day`.
   See `docs/build/queries.mdx`.
+- Saved reports (`docs/build/reports.mdx`): a Report record with source Query (a `Baobab.query` spec, runs as the
+  viewer), SQL (one read-only SELECT with `tenant_id` and `:name` filters; reads the whole workspace, so writing needs
+  `write_sql_reports` and running `run_sql_reports`) or App (a `BaobabReportSource` bean). Desk `/desk/reports/{name}`
+  pages it; CSV, Excel (fastexcel, streamed) and PDF exports are background jobs that notify `baobab.report.ready` with a
+  private file. Java `Baobab.reports().page/export/filters/sources`; REST `/api/reports/sources`, `/{name}/filters`,
+  `/{name}/rows`, `/{name}/export`.
 - For SQL that answers a user, start from `Baobab.readable("Task")`: put `ids()` in `t.id IN (...)` for every joined type, leave `hiddenFields()` out of filters, search, sorting and totals, and return rows from `load(ids)`.
 
 | | Document API | Raw SQL |
