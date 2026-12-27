@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Configuration;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import com.baobab.core.utils.BaobabUuidUtils;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,6 +29,7 @@ import java.util.UUID;
 public class OrganizationApprovers {
 
     private static final int MAX_UNITS_LISTED = 100;
+    private static final int MAX_VARIANTS = 1000;
 
     @Bean
     WorkflowApprovers unitManager(UnitPeople people, OrganizationSettingsCache settings) {
@@ -35,7 +37,7 @@ public class OrganizationApprovers {
             public String name() { return "organization.unit-manager"; }
             public String label() { return "Manager of the request's unit"; }
             public String description() { return "The Manager of the unit on the request; if it has none, the Manager of the nearest unit above."; }
-            public List<String> approvers(BaobabDocument record) { return people.holderFor(record, settings.managerId(), "Manager"); }
+            public List<String> approvers(BaobabDocument record) { return people.leaderFor(record); }
         };
     }
 
@@ -71,28 +73,63 @@ public class OrganizationApprovers {
         };
     }
 
+    /**
+     * {@code organization.field-manager:receiving_branch}: whoever leads the unit named in another Link field of the
+     * request, such as the receiving branch of a transfer, or the nearest unit above it with a leader.
+     */
+    @Bean
+    WorkflowApprovers fieldManager(OrganizationDirectory directory, OrganizationSettingsCache settings) {
+        return new WorkflowApprovers() {
+            public String name() { return "organization.field-manager"; }
+            public String label() { return "Manager of the unit in a field"; }
+            public String description() { return "Pick a unit field on the request, such as Receiving Branch, for requests between two units."; }
+            public List<Variant> variants(String documentType) {
+                if (documentType == null) return List.of();
+                return Baobab.meta().find(documentType).map(definition -> definition.fields().stream()
+                        .filter(field -> field.fieldtype() == BFieldType.LINK && OrganizationDirectory.UNIT.equals(field.options()))
+                        .map(field -> new Variant(field.fieldname(), "Manager of the " + fieldLabel(field.label(), field.fieldname()),
+                                "Whoever leads the unit in " + fieldLabel(field.label(), field.fieldname())
+                                        + "; if it has nobody, the nearest unit above."))
+                        .toList()).orElse(List.of());
+            }
+            public List<String> approvers(BaobabDocument record) { return List.of(); }
+            public List<String> approvers(BaobabDocument record, String field) {
+                Optional<UUID> unit = BaobabUuidUtils.parseUuid(record.fieldValue(field));
+                if (unit.isEmpty() || settings.leadIds().isEmpty()) return List.of();
+                return directory.nearestHolder(unit.get(), settings.leadIds(), null, "Manager").map(found -> List.of(found.email())).orElse(List.of());
+            }
+        };
+    }
+
     /** {@code organization.unit-holder:UNIT-00007/Head}: the holder of a responsibility in one chosen unit, whatever the request's unit. */
     @Bean
-    WorkflowApprovers namedUnitHolder(OrganizationDirectory directory) {
+    WorkflowApprovers namedUnitHolder(OrganizationDirectory directory, OrganizationSettingsCache settings) {
         return new WorkflowApprovers() {
             public String name() { return "organization.unit-holder"; }
             public String label() { return "A responsibility in a chosen unit"; }
-            public String description() { return "Such as the Head of Finance, whichever unit the request comes from."; }
+            public String description() { return "Such as the Head of Finance or Head Office's Review Committee, whichever unit the request comes from."; }
             public List<Variant> variants(String documentType) {
                 List<Variant> variants = new ArrayList<>();
-                List<String> duties = List.of("Manager", "Head");
+                List<String> duties = responsibilities();
                 for (BaobabDocument unit : groupUnits())
-                    for (String duty : duties)
+                    for (String duty : duties) {
+                        if (variants.size() >= MAX_VARIANTS) return variants;
+                        boolean one = settings.oneHolder(duty);
                         variants.add(new Variant(unit.getName() + "/" + duty, duty + " of " + unit.fieldValue("unit_name"),
-                                "The " + duty + " of " + unit.fieldValue("unit_name") + " (an acting holder first), whichever unit the request comes from."));
+                                (one ? "The " + duty + " of " + unit.fieldValue("unit_name") + " (an acting holder first)"
+                                        : "Everyone holding " + duty + " in " + unit.fieldValue("unit_name"))
+                                        + ", whichever unit the request comes from."));
+                    }
                 return variants;
             }
             public List<String> approvers(BaobabDocument record) { return List.of(); }
             public List<String> approvers(BaobabDocument record, String variant) {
                 int slash = variant.lastIndexOf('/');
                 if (slash <= 0) return List.of();
-                return directory.holders(variant.substring(0, slash), variant.substring(slash + 1)).stream()
-                        .map(OrganizationDirectory.Member::email).limit(1).toList();
+                String duty = variant.substring(slash + 1);
+                // A one-holder responsibility gives its holder; any other, such as a committee, gives everyone holding it there.
+                return directory.holders(variant.substring(0, slash), duty).stream()
+                        .map(OrganizationDirectory.Member::email).limit(settings.oneHolder(duty) ? 1 : Long.MAX_VALUE).toList();
             }
         };
     }

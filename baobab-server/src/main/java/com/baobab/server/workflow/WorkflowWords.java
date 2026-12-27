@@ -117,7 +117,8 @@ final class WorkflowWords {
             case "draft" -> name + ": the request starts here. The person who starts it fills it in.";
             case "corrections" -> name + ": the request is back with the person who started it, to correct.";
             case "final" -> name + (rejectedEnds.contains(name) ? ": the request ends here, rejected." : ": the request ends here, approved.");
-            case "review" -> name + ": waits for " + who(state.path("approvers")) + " to decide" + due(state) + "." + overdue(state);
+            case "review" -> name + ": waits for " + who(state.path("approvers")) + " to decide" + due(state) + "." + overdue(state)
+                    + ("superiors".equals(state.path("reassign_by").asString("")) ? " The superior of someone still to decide may give it to someone in their team." : "");
             default -> name + ".";
         };
         return help.isBlank() ? says : says + " " + help;
@@ -240,6 +241,7 @@ final class WorkflowWords {
             overdue.path("notify").forEach(entry -> people.add(who(entry)));
             parts.add("tells " + String.join(" and ", people));
         }
+        if (overdue.path("notify_superiors").asBoolean(false)) parts.add("tells the superior of each person who is late");
         if (overdue.has("escalate_to")) parts.add("lets " + who(overdue.path("escalate_to")) + " decide alone");
         if (overdue.has("action")) parts.add("presses " + overdue.path("action").asString("") + " on its own");
         if (parts.isEmpty()) return "";

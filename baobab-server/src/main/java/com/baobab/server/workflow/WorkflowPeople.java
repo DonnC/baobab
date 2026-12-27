@@ -37,11 +37,16 @@ class WorkflowPeople {
     private final WorkflowCatalog catalog;
 
     private final WorkflowSuperiors superiors;
+    private final com.baobab.core.workflow.WorkflowTeams teams;
 
     WorkflowPeople(JdbcTemplate jdbc, BaobabDB db, GenericDocumentService documents, WorkflowCatalog catalog,
-            org.springframework.beans.factory.ObjectProvider<WorkflowSuperiors> declared) {
+            org.springframework.beans.factory.ObjectProvider<WorkflowSuperiors> declared,
+            org.springframework.beans.factory.ObjectProvider<com.baobab.core.workflow.WorkflowTeams> declaredTeams) {
         WorkflowSuperiors app = declared.orderedStream().findFirst().orElse(null);
         this.superiors = app != null ? app : this::reportsTo;
+        com.baobab.core.workflow.WorkflowTeams appTeams = declaredTeams.orderedStream().findFirst().orElse(null);
+        // Baobab's own team: the people who report to the superior.
+        this.teams = appTeams != null ? appTeams : (superior, person) -> superiorOf(normal(person)).map(normal(superior)::equals).orElse(false);
         this.jdbc = jdbc;
         this.db = db;
         this.documents = documents;
@@ -278,6 +283,15 @@ class WorkflowPeople {
             return superiors.superiorOf(email).map(WorkflowPeople::normal).filter(found -> !found.isBlank() && !found.equals(email));
         } catch (RuntimeException failure) {
             throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, WorkflowEngine.failed(failure, "Finding the manager of " + email + " failed."), List.of(), failure);
+        }
+    }
+
+    /** Whether a superior may give work to this person: an app's {@link com.baobab.core.workflow.WorkflowTeams}, else their direct reports. */
+    boolean inTeam(String superior, String person) {
+        try {
+            return teams.inTeam(normal(superior), normal(person));
+        } catch (RuntimeException failure) {
+            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, WorkflowEngine.failed(failure, "Checking " + person + "'s team failed."), List.of(), failure);
         }
     }
 

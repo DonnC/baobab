@@ -4,6 +4,24 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Workflows: approvers, reassigned people and escalations outside a person's units can open the request (shares Baobab
+  makes cross unit limits). Waiting and journey text names people and rules instead of codes, and My approvals shows
+  link titles. Three optional settings: `on_overdue.notify_superiors` tells each late approver's superior and records
+  who was late; `reassign_by: "superiors"` lets a waiting approver's superior give it to someone in their team
+  (`WorkflowTeams`, direct reports by default); `notify.on_finish` (default everyone) tells everyone who decided when a
+  request is approved or rejected. The people who were waiting hear about a Reassign, and the extra "shared with you"
+  notice on each step is gone. Workflow Step lists show Due, Late Since and Closed.
+- Everyone may comment on records they can open, and keep their own approval delegations, without a role saying so.
+  Role permissions offer **share** beside a document's own actions.
+- Imports find linked records by title as well as id or name, and a row may link to a record an earlier row of the
+  same file creates, so trees import parents first.
+- A new numbered series starts with the document's own initials (Leave Request → `LR-…`), not a shared `DOC-`.
+- The form builder keeps a Link field's target and the selected field when Desk echoes an older form back. The print
+  preview shows the layout's styles.
+- Organization: a Responsibility can **Lead the unit**, so Branch Manager, Area Manager or Section Head count as the
+  unit's manager for superiors and approvals. New approver rule **Manager of the unit in a field** for requests between
+  units; **A responsibility in a chosen unit** covers every responsibility, giving all holders of a committee.
+
 - Printing: every saved record prints from its form with no setup. Desk's **Print** button shows the page, a layout
   picker, Print and Download PDF; hidden and password fields are left out and the saved record prints, as the person
   may read it. **Print Layouts** (Build › Print layouts) change a document type's paper, header, body, footer and

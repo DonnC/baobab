@@ -58,6 +58,13 @@ public class UnitPeople {
                 .flatMap(field -> BaobabUuidUtils.parseUuid(record.fieldValue(field.field())));
     }
 
+    /** Whoever leads the record's unit (any responsibility that leads a unit), or the nearest unit above with one. */
+    public List<String> leaderFor(BaobabDocument record) {
+        Optional<UUID> unit = unitOf(record);
+        if (unit.isEmpty() || settings.leadIds().isEmpty()) return List.of();
+        return directory.nearestHolder(unit.get(), settings.leadIds(), null, "Manager").map(found -> List.of(found.email())).orElse(List.of());
+    }
+
     /** The holder of {@code duty} for the record's unit, or the nearest unit above it with one. */
     public List<String> holderFor(BaobabDocument record, Optional<UUID> duty, String label) {
         Optional<UUID> unit = unitOf(record);

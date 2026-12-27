@@ -49,6 +49,8 @@ class WorkflowQueries {
     private final WorkflowSteps steps;
     private final WorkflowPeople people;
     private final WorkflowCatalog catalog;
+    private final WorkflowNames names;
+    private final com.baobab.core.security.BaobabReadableRecords readable;
     private final GenericDocumentService documents;
     private final BResourceRegistry registry;
     private final BaobabRecordAccess access;
@@ -59,7 +61,10 @@ class WorkflowQueries {
 
     WorkflowQueries(WorkflowStore store, WorkflowSteps steps, WorkflowPeople people, WorkflowCatalog catalog, GenericDocumentService documents,
             BResourceRegistry registry, BaobabRecordAccess access, WorkflowDelegations delegations,
-            com.baobab.core.security.BaobabFieldPolicies policies, com.baobab.core.security.BaobabSecurityService security) {
+            com.baobab.core.security.BaobabFieldPolicies policies, com.baobab.core.security.BaobabSecurityService security,
+            WorkflowNames names, com.baobab.core.security.BaobabReadableRecords readable) {
+        this.names = names;
+        this.readable = readable;
         this.policies = policies;
         this.security = security;
         this.delegations = delegations;
@@ -219,7 +224,7 @@ class WorkflowQueries {
                     summary(pool.getReferenceType(), values)));
             if (tasks.size() >= wanted) break;
         }
-        return tasks;
+        return withLinkTitles(tasks);
     }
 
     /** Field types that read well in one short line; long text, tables and files are left out of a summary. */
@@ -247,9 +252,47 @@ class WorkflowQueries {
             if ((listed && !field.inListView()) || unreadable.contains(field.fieldname()) || !SHORT.contains(field.fieldtype())) continue;
             Object value = shown.get(field.fieldname());
             if (value != null && !String.valueOf(value).isBlank())
-                summary.put(field.label() == null || field.label().isBlank() ? field.fieldname() : field.label(), value);
+                summary.put(field.label() == null || field.label().isBlank() ? field.fieldname() : field.label(),
+                        field.fieldtype() == com.baobab.core.metadata.BFieldType.LINK ? new LinkValue(field.options(), String.valueOf(value)) : value);
         }
         return summary;
+    }
+
+    /** A Link in a summary, until its title is known. */
+    private record LinkValue(String target, String id) {}
+
+    /**
+     * Links in the summaries as the linked records' titles ("Harare Branch", not an id), read as this user may, one
+     * query per linked type for the whole page. A linked record they can't read is left out.
+     */
+    private List<BaobabWorkflows.Task> withLinkTitles(List<BaobabWorkflows.Task> tasks) {
+        Map<String, java.util.Set<java.util.UUID>> wanted = new java.util.HashMap<>();
+        for (BaobabWorkflows.Task task : tasks)
+            for (Object value : task.summary().values())
+                if (value instanceof LinkValue link && link.target() != null) {
+                    java.util.UUID id = com.baobab.core.utils.BaobabUuidUtils.parseUuid(link.id()).orElse(null);
+                    if (id != null) wanted.computeIfAbsent(link.target(), target -> new java.util.HashSet<>()).add(id);
+                }
+        Map<String, Map<String, String>> titles = new java.util.HashMap<>();
+        wanted.forEach((target, ids) -> registry.find(target).ifPresent(definition -> {
+            Map<String, String> found = new java.util.HashMap<>();
+            readable.of(target).load(ids).forEach((id, payload) -> found.put(id.toString(), RecordTitle.of(definition, payload)));
+            titles.put(target, found);
+        }));
+        List<BaobabWorkflows.Task> named = new ArrayList<>(tasks.size());
+        for (BaobabWorkflows.Task task : tasks) {
+            Map<String, Object> summary = new LinkedHashMap<>();
+            task.summary().forEach((label, value) -> {
+                if (!(value instanceof LinkValue link)) { summary.put(label, value); return; }
+                boolean isId = com.baobab.core.utils.BaobabUuidUtils.parseUuid(link.id()).isPresent();
+                String title = titles.getOrDefault(link.target(), Map.of()).get(link.id());
+                if (title != null) summary.put(label, title);
+                else if (!isId) summary.put(label, link.id());
+            });
+            named.add(new BaobabWorkflows.Task(task.documentType(), task.name(), task.title(), task.state(), task.round(), task.entered(),
+                    task.due(), task.overdue(), task.step(), task.approve(), summary));
+        }
+        return named;
     }
 
     /** Most open steps the "nobody can decide" list looks at in one request. */
@@ -360,12 +403,12 @@ class WorkflowQueries {
         return null;
     }
 
-    static String describe(Gate gate) {
+    String describe(Gate gate) {
         if (gate == null) return "";
         return switch (gate) {
-            case Gate.Leaf leaf -> leaf.describe() + (leaf.scope() == null ? "" : " (" + leaf.scope() + ")");
-            case Gate.AllOf all -> all.gates().stream().map(WorkflowQueries::describe).collect(Collectors.joining(" and "));
-            case Gate.AnyOf any -> "either " + any.gates().stream().map(WorkflowQueries::describe).collect(Collectors.joining(" or "));
+            case Gate.Leaf leaf -> names.describe(leaf) + (leaf.scope() == null ? "" : " (" + catalog.scopeLabel(leaf.scope()) + ")");
+            case Gate.AllOf all -> all.gates().stream().map(this::describe).collect(Collectors.joining(" and "));
+            case Gate.AnyOf any -> "either " + any.gates().stream().map(this::describe).collect(Collectors.joining(" or "));
         };
     }
 

@@ -27,6 +27,10 @@ import java.util.Optional;
  * A share allows {@link #READ}, and {@link #WRITE} when it is an Edit share. Every other action, including deleting
  * and a document's own methods, needs the role.</p>
  *
+ * <p>A share the framework made itself (shared by {@link BaobabConstants#DEFAULT_ACTOR}), such as a workflow asking
+ * someone in another branch to decide a request, also reaches past boundaries: a person can't share across a
+ * boundary, but the work Baobab routes to them is always theirs to open.</p>
+ *
  * <p>Comments and versions follow the record they are about.</p>
  */
 @Component
@@ -135,7 +139,13 @@ public class BaobabRecordAccess {
         if (isSystem()) {
             return List.of();
         }
-        List<FilterCriterion> conditions = new ArrayList<>(scopes.conditions(type, false));
+        List<FilterCriterion> boundary = scopes.conditions(type, false);
+        List<FilterCriterion> conditions = new ArrayList<>();
+        if (!boundary.isEmpty() && sharing(type, action)) {
+            conditions.add(FilterCriterion.anyOf(boundary, List.of(sharedByFramework(type, action))));
+        } else {
+            conditions.addAll(boundary);
+        }
         List<FilterCriterion> shareable = scopes.conditions(type, true);
         if (!sharing(type, action)) {
             conditions.addAll(shareable);
@@ -155,6 +165,14 @@ public class BaobabRecordAccess {
     private FilterCriterion shared(String type, String action) {
         return new FilterCriterion(BaobabConstants.FIELD_ID, SqlFilterOperator.IN_RECORDS,
                 new RecordSelection(BaobabConstants.Resources.RECORD_SHARE, RecordShare.REF_ID, shares(type, action)));
+    }
+
+    /** Shares Baobab made itself (workflow approvers), which reach past boundaries. */
+    private FilterCriterion sharedByFramework(String type, String action) {
+        List<FilterCriterion> filters = new ArrayList<>(shares(type, action));
+        filters.add(new FilterCriterion(RecordShare.SHARED_BY, SqlFilterOperator.EQ, BaobabConstants.DEFAULT_ACTOR));
+        return new FilterCriterion(BaobabConstants.FIELD_ID, SqlFilterOperator.IN_RECORDS,
+                new RecordSelection(BaobabConstants.Resources.RECORD_SHARE, RecordShare.REF_ID, filters));
     }
 
     /** The user's shares of this type that allow the action now. */

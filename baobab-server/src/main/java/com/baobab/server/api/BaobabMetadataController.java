@@ -331,9 +331,13 @@ public class BaobabMetadataController {
     public ResponseEntity<Map<String, List<String>>> getAllActions() {
         Map<String, List<String>> byDocument = new java.util.TreeMap<>();
         for (BResourceDefinition definition : resourceRegistry.listAll()) {
-            List<String> custom = List.copyOf(documentService.declaredActions(definition.resourceName()));
+            List<String> custom = new java.util.ArrayList<>(documentService.declaredActions(definition.resourceName()));
+            // Sharing a record is granted like a document's own action, so it's offered beside them instead of typed in.
+            if (definition.shareable() && !custom.contains(com.baobab.core.security.BaobabRecordAccess.SHARE)) {
+                custom.add(com.baobab.core.security.BaobabRecordAccess.SHARE);
+            }
             if (!custom.isEmpty()) {
-                byDocument.put(definition.resourceName(), custom);
+                byDocument.put(definition.resourceName(), List.copyOf(custom));
             }
         }
         return ResponseEntity.ok(byDocument);

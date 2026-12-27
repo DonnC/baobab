@@ -29,8 +29,10 @@
         ],
         "escalate_to": {
           "manager": "maker"
-        }
-      }
+        },
+        "notify_superiors": true
+      },
+      "reassign_by": "superiors"
     },
     {
       "name": "Committee",

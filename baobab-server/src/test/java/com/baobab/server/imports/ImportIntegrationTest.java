@@ -62,7 +62,7 @@ class ImportIntegrationTest {
         String project="Hidden-"+UUID.randomUUID();create("Project","{\"project_name\":\""+project+"\",\"start_date\":\"2026-12-06\"}");
         String linked=upload("Task","Insert","subject,project\nLinked,"+project+"\n");worker.poll();
         restrictProject=true;
-        try {check(linked);worker.poll();assertThat(run(linked).path("state").asString("")).isEqualTo("Draft");assertThat(rows(linked).get(0).path("error_message").asString("")).contains("Invalid value");}
+        try {check(linked);worker.poll();assertThat(run(linked).path("state").asString("")).isEqualTo("Draft");assertThat(rows(linked).get(0).path("error_message").asString("")).contains("not found or is not accessible");}
         finally {restrictProject=false;}
     }
     @Test void newFieldProtectionStopsPreviouslyCheckedWrites() throws Exception {

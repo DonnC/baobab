@@ -104,6 +104,7 @@ public class BaobabSecurityService {
             mergeRolePermissions(resolvedRoles, modulePermissions, documentPermissions);
             applyDeveloperGrants(roles, modulePermissions, documentPermissions);
             ensureModuleVisibilityForDocumentPermissions(documentPermissions, modulePermissions);
+            applyEveryoneGrants(documentPermissions);
 
             BaobabCurrentUser currentUser = buildCurrentUser(effectiveActor, user.orElse(null), roles);
             return new BaobabSecuritySnapshot(
@@ -351,6 +352,7 @@ public class BaobabSecurityService {
             mergeRolePermissions(resolved, modules, documents);
             applyDeveloperGrants(roles, modules, documents);
             ensureModuleVisibilityForDocumentPermissions(documents, modules);
+            applyEveryoneGrants(documents);
             return new BaobabSecuritySnapshot(identity.tenantId(), false, current, Map.copyOf(modules), Map.copyOf(documents), principals);
         });
     }
@@ -403,6 +405,19 @@ public class BaobabSecurityService {
         documentPermissions.replaceAll((type, permission) -> permission.merge(everyAction));
         // Developers design every module they can reach; which modules they reach stays with the rules.
         modulePermissions.replaceAll((module, permission) -> permission.merge(new BaobabModulePermission(false, true)));
+    }
+
+    /**
+     * What every signed-in person may do without a role saying so, because the records involved already decide it:
+     * read and add comments (a comment follows its record, so only people who can open the record see or add one), and
+     * keep their own approval delegations (a scope shows only their own; saving someone else's is refused). Given after
+     * module visibility, so these alone add nothing to the sidebar.
+     */
+    private void applyEveryoneGrants(Map<String, BaobabDocumentPermission> documentPermissions) {
+        documentPermissions.merge(BaobabConstants.Resources.COMMENT,
+                new BaobabDocumentPermission(true, true, true, false, false, false), BaobabDocumentPermission::merge);
+        documentPermissions.merge(BaobabConstants.Resources.WORKFLOW_DELEGATION,
+                new BaobabDocumentPermission(true, true, true, true, false, false), BaobabDocumentPermission::merge);
     }
 
     private void mergeRolePermissions(

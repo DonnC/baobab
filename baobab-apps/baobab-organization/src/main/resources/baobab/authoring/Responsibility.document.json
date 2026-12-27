@@ -44,6 +44,13 @@
               "description" : "Only one person holds it for a unit at a time; an acting holder may cover for them."
             },
             {
+              "id" : "responsibility-leads-unit",
+              "fieldname" : "leads_unit",
+              "fieldtype" : "Check",
+              "label" : "Leads the unit",
+              "description" : "Its holder counts as the unit's manager, such as Branch Manager, Area Manager or Section Head. People report to them and requests go to them."
+            },
+            {
               "id" : "responsibility-is-active",
               "fieldname" : "is_active",
               "fieldtype" : "Check",

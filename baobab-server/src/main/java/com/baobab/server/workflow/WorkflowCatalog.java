@@ -229,6 +229,8 @@ public class WorkflowCatalog implements ApplicationRunner {
         return all;
     }
     public Optional<WorkflowScope> scope(String name) { return Optional.ofNullable(scopes.get(name)); }
+    /** A scope as people read it ("People in the request's unit"), or its name when unknown. */
+    public String scopeLabel(String name) { return scope(name).map(WorkflowScope::label).orElse(name); }
     public Optional<WorkflowCheck> check(String name) { return Optional.ofNullable(checks.get(name)); }
 
     /** The names of the app rules installed, by kind: what a workflow may name. */

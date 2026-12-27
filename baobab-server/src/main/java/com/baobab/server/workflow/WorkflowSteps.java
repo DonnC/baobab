@@ -62,10 +62,12 @@ class WorkflowSteps {
     private final BaobabSecurityService security;
     private final ObjectMapper mapper;
     private final WorkflowDelegations delegations;
+    private final WorkflowNames names;
 
     WorkflowSteps(WorkflowStore store, WorkflowPeople people, GenericDocumentService documents, BaobabRecordAccess access,
-            BaobabSecurityService security, ObjectMapper mapper, WorkflowDelegations delegations) {
+            BaobabSecurityService security, ObjectMapper mapper, WorkflowDelegations delegations, WorkflowNames names) {
         this.delegations = delegations;
+        this.names = names;
         this.store = store;
         this.people = people;
         this.documents = documents;
@@ -171,8 +173,8 @@ class WorkflowSteps {
             List<Gate.Leaf> groups = now.state().approvers() == null ? List.of() : now.state().approvers().leaves();
             for (GateEvaluator.LeafStatus leaf : now.evaluation().leaves()) {
                 Set<String> extra = seated.getOrDefault(groups.indexOf(leaf.leaf()), Set.of());
-                String who = extra.isEmpty() ? leaf.leaf().describe()
-                        : leaf.leaf().describe() + " (" + String.join(", ", extra) + (extra.size() == 1 ? " also counts)" : " also count)");
+                String who = extra.isEmpty() ? names.describe(leaf.leaf())
+                        : names.describe(leaf.leaf()) + " (" + String.join(", ", extra) + (extra.size() == 1 ? " also counts)" : " also count)");
                 needed.add(new BaobabWorkflows.Needed(who, leaf.need(), leaf.approved()));
             }
         }
@@ -451,10 +453,10 @@ class WorkflowSteps {
         return excluded;
     }
 
-    private static String waitingFor(GateEvaluator.Result evaluation) {
+    private String waitingFor(GateEvaluator.Result evaluation) {
         List<String> parts = new ArrayList<>();
         for (GateEvaluator.LeafStatus leaf : evaluation.leaves())
-            if (leaf.approved() < leaf.need() && !leaf.failed()) parts.add(leaf.leaf().describe());
+            if (leaf.approved() < leaf.need() && !leaf.failed()) parts.add(names.describe(leaf.leaf()));
         return parts.isEmpty() ? "the approvers" : String.join(" and ", parts);
     }
 

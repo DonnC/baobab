@@ -74,6 +74,14 @@ public class NotificationEvents {
                 .describe("Sent when a step passes its due time: to the approvers still waiting and anyone the state's on_overdue names.")
                 .subject("{{ data.record }} is overdue at {{ data.state }}")
                 .body("<p>The {{ data.document_type }} {{ data.record }} has waited at {{ data.state }} since {{ data.since }} and is overdue.</p>"));
+        register(NotificationEvent.of(SystemEvents.WORKFLOW_LATE, "Someone in your team is late to decide").channels("system", "email")
+                .describe("Sent to the superior of each approver who missed a step's due time, when the state's on_overdue has notify_superiors.")
+                .subject("{{ data.record }} is late at {{ data.state }}")
+                .body("<p>{{ data.late }} did not decide the {{ data.document_type }} {{ data.record }} at {{ data.state }} by {{ data.due }}.</p>"));
+        register(NotificationEvent.of(SystemEvents.WORKFLOW_REASSIGNED, "Approval reassigned").channels("system", "email")
+                .describe("Sent to the approvers still waiting at a step when someone reassigns it.")
+                .subject("{{ data.record }} was reassigned")
+                .body("<p>{{ data.by }} gave the {{ data.document_type }} {{ data.record }} at {{ data.state }} to {{ data.to }}: {{ data.reason }}</p>"));
         register(NotificationEvent.of(SystemEvents.WORKFLOW_ESCALATED, "Approval passed to you").channels("system", "email")
                 .describe("Sent to the people who may now decide a step, after it was escalated or reassigned.")
                 .subject("{{ data.record }} was passed to you")

@@ -77,6 +77,17 @@
     "in_list_view" : false,
     "unique" : false,
     "no_copy" : false
+  }, {
+    "field_id" : "responsibility-leads-unit",
+    "fieldname" : "leads_unit",
+    "label" : "Leads the unit",
+    "fieldtype" : "boolean",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "unique" : false,
+    "no_copy" : false
   } ],
   "core_document" : false,
   "authoring_editable" : true,

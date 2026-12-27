@@ -59,6 +59,7 @@ class WorkflowDeadlinesIntegrationTest {
     private String boss;
     private String manager;
     private String managerId;
+    private String bossId;
 
     @BeforeEach
     void people() throws Exception {
@@ -66,11 +67,12 @@ class WorkflowDeadlinesIntegrationTest {
         purchaser = role("Purchaser " + suffix);
         grant(purchaser, TYPE, "\"has_read\": true, \"has_write\": true, \"has_create\": true, \"has_delete\": true");
         String nobody = role("Nobody " + suffix);
-        String bossId = userId("boss-" + suffix, nobody, null);
+        grant(nobody, TYPE, "\"has_read\": true");
+        bossId = userId("boss-" + suffix, nobody, null);
         boss = "boss-" + suffix + "@example.org";
         userId("maker-" + suffix, purchaser, bossId);
         maker = "maker-" + suffix + "@example.org";
-        managerId = userId("manager-" + suffix, roleNamed("Purchase Manager"), null);
+        managerId = userId("manager-" + suffix, roleNamed("Purchase Manager"), bossId);
         manager = "manager-" + suffix + "@example.org";
         userId("member-a-" + suffix, roleNamed("Purchase Committee"), null);
         userId("member-b-" + suffix, roleNamed("Purchase Committee"), null);
@@ -88,6 +90,7 @@ class WorkflowDeadlinesIntegrationTest {
 
         run(start.plus(Duration.ofDays(2)).plusSeconds(60));
         journey(name).andExpect(jsonPath("$.steps[0].decisions[*].decision", hasItem("overdue")))
+                .andExpect(jsonPath("$.steps[0].decisions[*].decision", hasItem("late")))
                 .andExpect(jsonPath("$.steps[0].decisions[*].decision", hasItem("escalate")));
         // Escalated to the maker's manager, who can open it and decide alone; nothing is sent twice.
         as(get("/api/workflow/pending"), boss).andExpect(jsonPath("$[*].name", hasItem(name)));
@@ -102,7 +105,7 @@ class WorkflowDeadlinesIntegrationTest {
                 .andExpect(jsonPath("$.steps[0].decisions[?(@.decision == 'reject')].reason", contains("No decision within 3d")));
         assertEquals(0, again, "a handled step is not handled again");
         for (String event : java.util.List.of("baobab.workflow.waiting", "baobab.workflow.reminder", "baobab.workflow.overdue",
-                "baobab.workflow.escalated", "baobab.workflow.rejected"))
+                "baobab.workflow.late", "baobab.workflow.escalated", "baobab.workflow.rejected"))
             as(get("/api/document/Notification").param("filters", "[[\"event\",\"=\",\"" + event + "\"],[\"reference_name\",\"=\",\"" + name + "\"]]"), ADMIN)
                     .andExpect(status().isOk()).andExpect(jsonPath("$.length()", org.hamcrest.Matchers.greaterThan(0)));
     }
@@ -182,6 +185,25 @@ class WorkflowDeadlinesIntegrationTest {
     }
 
     @Test
+    void aWaitingApproversSuperiorReassignsOnlyToTheirTeam() throws Exception {
+        String name = create("Chairs " + suffix, 60);
+        act(name, "Submit", null, maker).andExpect(status().isOk());
+        // The boss leads a waiting approver, so may reassign, but not hold; the approver themselves may do neither.
+        stateOf(name, boss).andExpect(jsonPath("$.manage", contains("Reassign")));
+        stateOf(name, manager).andExpect(jsonPath("$.manage").isEmpty());
+        userId("outsider-" + suffix, role("Outsider " + suffix), null);
+        reassign(name, "outsider-" + suffix + "@example.org", "Away today", boss).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.detail", containsString("not in your team")));
+        String helper = "helper-" + suffix + "@example.org";
+        userId("helper-" + suffix, role("Helper " + suffix), bossId);
+        reassign(name, helper, "Away today", boss).andExpect(status().isOk());
+        as(get("/api/workflow/pending"), helper).andExpect(jsonPath("$[*].name", hasItem(name)));
+        journey(name).andExpect(jsonPath("$.steps[0].decisions[*].decision", hasItem("reassign")));
+        as(get("/api/document/Notification").param("filters", "[[\"event\",\"=\",\"baobab.workflow.reassigned\"],[\"reference_name\",\"=\",\"" + name + "\"]]"), ADMIN)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()", org.hamcrest.Matchers.greaterThan(0)));
+    }
+
+    @Test
     void aManagerHoldsReleasesAndReassignsAStep() throws Exception {
         String name = create("Pens", 50);
         act(name, "Submit", null, maker);
@@ -253,8 +275,12 @@ class WorkflowDeadlinesIntegrationTest {
     }
 
     private ResultActions reassign(String name, String to, String reason) throws Exception {
+        return reassign(name, to, reason, ADMIN);
+    }
+
+    private ResultActions reassign(String name, String to, String reason, String actor) throws Exception {
         return as(post("/api/workflow/" + TYPE + "/" + name + "/actions").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"action\": \"Reassign\", \"to\": \"" + to + "\", \"reason\": \"" + reason + "\"}"), ADMIN);
+                .content("{\"action\": \"Reassign\", \"to\": \"" + to + "\", \"reason\": \"" + reason + "\"}"), actor);
     }
 
     private ResultActions delegate(String from, String to, String actor) throws Exception {

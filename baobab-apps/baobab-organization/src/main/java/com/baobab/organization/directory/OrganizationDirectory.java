@@ -160,9 +160,9 @@ public class OrganizationDirectory {
                 Optional<String> named = emailOf(primary.getReportsTo()).filter(other -> !other.equals(person));
                 if (named.isPresent()) return Optional.of(new Superior(named.get(), "Reports To on their assignment"));
             }
-            Optional<UUID> manager = settings.managerId();
-            if (manager.isPresent() && primary.getUnit() != null) {
-                Optional<Superior> found = nearestHolder(primary.getUnit(), manager.get(), person, "Manager");
+            List<UUID> leads = settings.leadIds();
+            if (!leads.isEmpty() && primary.getUnit() != null) {
+                Optional<Superior> found = nearestHolder(primary.getUnit(), leads, person, "Manager");
                 if (found.isPresent()) return found;
             }
         }
@@ -177,10 +177,15 @@ public class OrganizationDirectory {
      * {@code except}; acting holders first. Two queries: the unit's place in the tree, then every holder along it.
      */
     public Optional<Superior> nearestHolder(UUID unit, UUID duty, String except, String dutyLabel) {
+        return nearestHolder(unit, List.of(duty), except, dutyLabel);
+    }
+
+    /** As {@link #nearestHolder(UUID, UUID, String, String)}, for anyone holding one of several responsibilities. */
+    public Optional<Superior> nearestHolder(UUID unit, List<UUID> duties, String except, String dutyLabel) {
         List<UUID> line = lineUp(unit);
         Map<UUID, String> names = new HashMap<>();
         Map<UUID, List<Assignment>> byUnit = new LinkedHashMap<>();
-        for (Assignment holder : holdersIn(line, duty, List.of())) byUnit.computeIfAbsent(holder.getUnit(), key -> new ArrayList<>()).add(holder);
+        for (Assignment holder : holdersIn(line, duties, List.of())) byUnit.computeIfAbsent(holder.getUnit(), key -> new ArrayList<>()).add(holder);
         Map<UUID, String> emails = emails(byUnit.values().stream().flatMap(List::stream).map(Assignment::getPerson).toList());
         for (int index = 0; index < line.size(); index++) {
             UUID at = line.get(index);
@@ -190,8 +195,9 @@ public class OrganizationDirectory {
                 String email = emails.get(holder.getPerson());
                 if (email == null || email.equals(except)) continue;
                 String unitName = names.computeIfAbsent(at, this::unitTitle);
-                return Optional.of(new Superior(email, (Boolean.TRUE.equals(holder.getIsActing()) ? "Acting " + dutyLabel.toLowerCase()
-                        : dutyLabel) + " of " + unitName + (index == 0 ? "" : ", a unit above")));
+                String held = duties.size() > 1 ? settings.responsibilityName(holder.getResponsibility()).orElse(dutyLabel) : dutyLabel;
+                return Optional.of(new Superior(email, (Boolean.TRUE.equals(holder.getIsActing()) ? "Acting " + held.toLowerCase()
+                        : held) + " of " + unitName + (index == 0 ? "" : ", a unit above")));
             }
         }
         return Optional.empty();

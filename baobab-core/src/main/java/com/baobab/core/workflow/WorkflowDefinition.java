@@ -23,7 +23,8 @@ public record WorkflowDefinition(
         List<String> materialFields,
         String stateField,
         List<State> states,
-        List<Transition> transitions) {
+        List<Transition> transitions,
+        Notify notices) {
 
     public static final String DEFAULT_STATE_FIELD = "workflow_state";
 
@@ -67,14 +68,30 @@ public record WorkflowDefinition(
      * people, {@code escalateTo} lets another pool decide as well, and {@code action} is a move the timer takes, never
      * an approval.
      */
-    public record Overdue(List<Gate.Leaf> tell, Gate.@Nullable Leaf escalateTo, @Nullable String action) {
+    /**
+     * Who hears what. {@code finishToDeciders}: when the request is finally approved or rejected, everyone who decided
+     * a step hears it, not only the maker (on by default; {@code "notify": {"on_finish": "maker"}} turns it off).
+     */
+    public record Notify(boolean finishToDeciders) {
+        public static final Notify DEFAULT = new Notify(true);
+    }
+
+    /** Who may reassign a waiting step: only people who manage the workflow, or also a waiting approver's superior. */
+    public enum ReassignBy { MANAGERS, SUPERIORS }
+
+    /**
+     * {@code tellSuperiors}: the superior of each person still to decide hears that they missed the due time. A notice
+     * only; the step stays with them unless {@code escalateTo} or {@code action} says otherwise.
+     */
+    public record Overdue(List<Gate.Leaf> tell, Gate.@Nullable Leaf escalateTo, @Nullable String action, boolean tellSuperiors) {
         public Overdue {
             tell = tell == null ? List.of() : List.copyOf(tell);
         }
     }
 
     public record State(String name, Kind kind, @Nullable Gate approvers, @Nullable Duration due, List<String> editable,
-            @Nullable String editableBy, String help, String outcome, @Nullable Duration remindBefore, @Nullable Overdue overdue) {
+            @Nullable String editableBy, String help, String outcome, @Nullable Duration remindBefore, @Nullable Overdue overdue,
+            ReassignBy reassignBy) {
         public boolean isFinal() {
             return kind == Kind.FINAL;
         }

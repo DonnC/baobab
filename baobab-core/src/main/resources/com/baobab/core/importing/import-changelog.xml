@@ -35,4 +35,9 @@
     <addForeignKeyConstraint baseTableName="baobab_import_row" baseColumnNames="run_id" referencedTableName="baobab_import_run" referencedColumnNames="id" constraintName="fk_import_row_run"/>
     <createIndex tableName="baobab_import_row" indexName="idx_import_row_state"><column name="run_id"/><column name="state"/><column name="row_number"/></createIndex>
   </changeSet>
+  <!-- What each planned row will be called, lower-cased, so a later row can link to a record made earlier in the same file. -->
+  <changeSet id="baobab-import-row-title-key" author="baobab">
+    <addColumn tableName="baobab_import_row"><column name="title_key" type="varchar(255)"/></addColumn>
+    <createIndex tableName="baobab_import_row" indexName="idx_import_row_title"><column name="run_id"/><column name="title_key"/></createIndex>
+  </changeSet>
 </databaseChangeLog>

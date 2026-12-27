@@ -52,6 +52,19 @@ public final class RecordTitle {
                 && List.of("title", "name", "display name", "full name", "subject", "label", "description").contains(field.label().trim().toLowerCase(Locale.ROOT)));
     }
 
+    /** The fields that name a record, most telling first: the naming field, then title-like fields. */
+    public static List<String> titleFields(BResourceDefinition definition) {
+        List<String> found = new java.util.ArrayList<>();
+        String autoname = definition.autoname() == null ? "" : definition.autoname().trim();
+        if (autoname.startsWith("field:")) found.add(autoname.substring("field:".length()).trim());
+        for (BFieldDefinition field : definition.fields()) {
+            if (field.label() == null || field.fieldtype() == null || !List.of("data", "text").contains(field.fieldtype().toValue())) continue;
+            if (List.of("title", "name", "display name", "full name", "subject", "label", "description").contains(field.label().trim().toLowerCase(Locale.ROOT))
+                    && !found.contains(field.fieldname())) found.add(field.fieldname());
+        }
+        return found;
+    }
+
     private static String valueAsString(Map<String, Object> payload, String key) {
         Object value = payload.get(key);
         return value == null ? null : value.toString();

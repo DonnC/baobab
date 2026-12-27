@@ -53,6 +53,8 @@ export class NamingRuleComponent implements FormValueControl<string> {
   readonly value = model('');
   /** Fields to choose from, or null for a document not created yet: the fields named here are added to it. */
   readonly fields = input<{ value: string; label: string }[] | null>(null);
+  /** The document's name, so a numbered series starts with its own letters (Leave Request → LR-…) instead of a shared prefix. */
+  readonly documentName = input('');
 
   protected readonly kinds: Array<{ kind: NamingKind; label: string; rule: string }> = [
     { kind: 'random', label: 'Random ID', rule: 'UUID' },
@@ -79,6 +81,15 @@ export class NamingRuleComponent implements FormValueControl<string> {
   });
 
   protected choose(kind: NamingKind): void {
-    this.value.set(this.kinds.find(choice => choice.kind === kind)!.rule);
+    const rule = this.kinds.find(choice => choice.kind === kind)!.rule;
+    this.value.set(kind === 'series' ? rule.replace('DOC-', `${seriesPrefix(this.documentName())}-`) : rule);
   }
+}
+
+/** A document's initials for its numbered series: Leave Request → LR, Invoice → INV; DOC when there's no name yet. */
+export function seriesPrefix(name: string): string {
+  const words = (name ?? '').replace(/([a-z])([A-Z])/g, '$1 $2').split(/[^A-Za-z0-9]+/).filter(Boolean);
+  if (words.length === 0) return 'DOC';
+  if (words.length === 1) return words[0].slice(0, 3).toUpperCase();
+  return words.map(word => word[0]).join('').slice(0, 5).toUpperCase();
 }

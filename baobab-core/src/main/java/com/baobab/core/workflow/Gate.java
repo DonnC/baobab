@@ -77,11 +77,16 @@ public sealed interface Gate {
 
         /** How it reads to a person: "2 of Credit Committee". */
         public String describe() {
+            return describe(java.util.function.UnaryOperator.identity(), java.util.function.UnaryOperator.identity());
+        }
+
+        /** As {@link #describe()}, with people and approver rules named by the caller (a user's name, a rule's label). */
+        public String describe(java.util.function.UnaryOperator<String> userName, java.util.function.UnaryOperator<String> ruleLabel) {
             String who = switch (pool) {
                 case ROLE -> value;
-                case USER -> value;
+                case USER -> userName.apply(value);
                 case FIELD -> "the " + value.replace('_', ' ');
-                case RULE -> value;
+                case RULE -> ruleLabel.apply(value);
                 case MANAGER -> "maker".equals(value) ? "the maker's manager" : "the manager of the " + value.replace('_', ' ');
             };
             return (need.all() ? "all of " : need.percent() > 0 ? need.percent() + "% of " : need.count() == 1 ? "" : need.count() + " of ") + who;

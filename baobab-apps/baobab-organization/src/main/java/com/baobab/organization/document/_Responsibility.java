@@ -27,6 +27,7 @@ public abstract class _Responsibility extends BaobabDocument {
     private Boolean isActive;
     private BigDecimal approvalLimit;
     private Boolean noLimit;
+    private Boolean leadsUnit;
 
     public String getDescription() {
         return readDataValue("description", String.class);

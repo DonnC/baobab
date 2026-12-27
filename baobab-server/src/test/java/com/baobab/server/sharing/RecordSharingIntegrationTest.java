@@ -186,6 +186,11 @@ class RecordSharingIntegrationTest {
         save(theirs, "Still theirs", clerk).andExpect(status().isOk());
         upload(clerk, "documentId", theirs.id).andExpect(status().isCreated());
         save(mine, "Moved away", clerk).andExpect(status().isForbidden());
+
+        // Work Baobab routes to someone (a workflow approver in another branch) is theirs to open, past the boundary.
+        jdbc.update("UPDATE " + db.table("RecordShare") + " SET shared_by = ? WHERE ref_id = ?", "baobab", sealed.id);
+        as(get("/api/document/Task/" + sealed.name), clerk).andExpect(status().isOk());
+        as(get("/api/document/Task?limit=1000"), clerk).andExpect(jsonPath("$[*].name", hasItem(sealed.name)));
     }
 
     @Test

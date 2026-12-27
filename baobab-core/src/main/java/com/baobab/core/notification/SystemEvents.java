@@ -35,6 +35,8 @@ public final class SystemEvents {
     public static final String WORKFLOW_ESCALATED = "baobab.workflow.escalated";
     /** A step was put on hold or released; sent to its maker and approvers. */
     public static final String WORKFLOW_HELD = "baobab.workflow.held";
+    public static final String WORKFLOW_LATE = "baobab.workflow.late";
+    public static final String WORKFLOW_REASSIGNED = "baobab.workflow.reassigned";
 
     private SystemEvents() {
     }

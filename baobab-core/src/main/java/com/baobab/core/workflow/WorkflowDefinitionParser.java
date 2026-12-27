@@ -28,11 +28,11 @@ public final class WorkflowDefinitionParser {
     private static final Pattern DURATION = Pattern.compile("(\\d+)\\s*([mhdw])");
     private static final Pattern PERCENT = Pattern.compile("(\\d{1,3})%");
     private static final Set<String> STATE_KEYS = Set.of("name", "kind", "editable_by", "editable", "due", "approvers", "help", "outcome",
-            "remind_before", "on_overdue");
-    private static final Set<String> OVERDUE_KEYS = Set.of("notify", "escalate_to", "action");
+            "remind_before", "on_overdue", "reassign_by");
+    private static final Set<String> OVERDUE_KEYS = Set.of("notify", "escalate_to", "action", "notify_superiors");
     private static final Set<String> MOVE_KEYS = Set.of("from", "action", "to", "when", "then", "reason", "check", "by", "help");
     private static final Set<String> TOP_KEYS = Set.of("workflow", "document", "description", "applies_when", "visibility", "material_fields",
-            "state_field", "states", "transitions");
+            "state_field", "states", "transitions", "notify");
 
     private final List<String> problems = new ArrayList<>();
 
@@ -103,7 +103,8 @@ public final class WorkflowDefinitionParser {
         }
         if (moves.isEmpty()) problems.add("\"transitions\" must list at least one move");
         WorkflowDefinition definition = new WorkflowDefinition(name, document, file.path("description").asString(""), appliesWhen,
-                visibility == null ? WorkflowDefinition.Visibility.PARTICIPANTS : visibility, material, stateField, List.copyOf(states), List.copyOf(moves));
+                visibility == null ? WorkflowDefinition.Visibility.PARTICIPANTS : visibility, material, stateField, List.copyOf(states), List.copyOf(moves),
+                notify(file.path("notify")));
         if (problems.isEmpty()) checkRoutes(definition);
         return definition;
     }
@@ -150,8 +151,26 @@ public final class WorkflowDefinitionParser {
             problems.add(where + ": \"remind_before\" and \"on_overdue\" need a \"due\" time");
         if (remind != null && due != null && remind.compareTo(due) >= 0)
             problems.add(where + ": \"remind_before\" must be shorter than \"due\"");
+        String reassign = node.path("reassign_by").asString("managers");
+        WorkflowDefinition.ReassignBy reassignBy = WorkflowDefinition.ReassignBy.MANAGERS;
+        if ("superiors".equals(reassign)) reassignBy = WorkflowDefinition.ReassignBy.SUPERIORS;
+        else if (!"managers".equals(reassign)) problems.add(where + ": \"reassign_by\" must be managers or superiors");
+        if (reassignBy == WorkflowDefinition.ReassignBy.SUPERIORS && kind != WorkflowDefinition.Kind.REVIEW)
+            problems.add(where + ": only review states have \"reassign_by\"");
         return new WorkflowDefinition.State(name, kind, gate, due, strings(node.path("editable"), where + " editable"), editableBy,
-                node.path("help").asString(""), outcome, remind, overdue);
+                node.path("help").asString(""), outcome, remind, overdue, reassignBy);
+    }
+
+    private WorkflowDefinition.Notify notify(JsonNode node) {
+        if (node.isMissingNode() || node.isNull()) return WorkflowDefinition.Notify.DEFAULT;
+        if (!node.isObject()) {
+            problems.add("\"notify\" must be an object such as {\"on_finish\": \"everyone\"}");
+            return WorkflowDefinition.Notify.DEFAULT;
+        }
+        unknown(node, Set.of("on_finish"), "notify");
+        String finish = node.path("on_finish").asString("everyone");
+        if (!"everyone".equals(finish) && !"maker".equals(finish)) problems.add("\"notify\" \"on_finish\" must be everyone or maker");
+        return new WorkflowDefinition.Notify(!"maker".equals(finish));
     }
 
     private WorkflowDefinition.@Nullable Overdue overdue(JsonNode node, String where) {
@@ -177,7 +196,9 @@ public final class WorkflowDefinitionParser {
             else if (leaf != null) problems.add(where + ": \"escalate_to\" is one role, user, field or rule");
         }
         String action = node.path("action").asString(null);
-        return new WorkflowDefinition.Overdue(notify, escalate, action == null || action.isBlank() ? null : action.trim());
+        JsonNode superiors = node.path("notify_superiors");
+        if (!superiors.isMissingNode() && !superiors.isBoolean()) problems.add(where + ": \"notify_superiors\" is true or false");
+        return new WorkflowDefinition.Overdue(notify, escalate, action == null || action.isBlank() ? null : action.trim(), superiors.asBoolean(false));
     }
 
     private @Nullable Gate gate(JsonNode node, String where) {

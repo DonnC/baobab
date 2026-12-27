@@ -347,6 +347,8 @@ public class RecordSharing implements BaobabRecordSharing {
 
     /** Tells the recipients once this commits; the record is shared even if the notification cannot be recorded. */
     private void tell(RecordShare share) {
+        // Shares Baobab makes itself, such as for a workflow's approvers, come with their own notice ("waiting for your approval").
+        if (com.baobab.core.utils.BaobabConstants.DEFAULT_ACTOR.equals(share.getSharedBy())) return;
         notices.send(Baobab.notify(SystemEvents.RECORD_SHARED).document(share.getRefType(), share.getRefName())
                 .to(RecordShare.ROLE.equals(share.getRecipientType()) ? Recipient.role(share.getRecipientName())
                         : Recipient.user(share.getRecipientName()))

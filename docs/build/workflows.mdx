@@ -125,6 +125,7 @@ like any other. `GET /api/core/document` marks each document type a workflow gov
 | `material_fields` | Fields whose change counts as a material change, so a `back_to_returner` return walks the levels again. |
 | `state_field` | The field holding the state. Default `workflow_state`. |
 | `visibility` | `participants` (default): a step's approvers get read access to the record while it waits for them. `everyone_in_workflow`: everyone who may act in any state does. |
+| `notify` | `{"on_finish": "everyone"}` (default): when the request is finally approved or rejected, the maker and everyone who decided a step hear it. `"maker"`: only the maker does. |
 
 ### States
 
@@ -138,6 +139,7 @@ like any other. `GET /api/core/document` marks each document type a workflow gov
 | `due` | How long the state should take: `30m`, `4h`, `3d` or `1w`. Shown as a due date; see [Deadlines](#deadlines). |
 | `remind_before` | For a review state with `due`: reminds the approvers still waiting this long before it, such as `4h`. |
 | `on_overdue` | For a review state with `due`: what happens when it passes. See [Deadlines](#deadlines). |
+| `reassign_by` | For a review state: `managers` (default), only people who manage the workflow may reassign it. `superiors`: the superior of someone still to decide may also give it to someone in their team. See [Reassigning](#reassigning). |
 | `help` | One line telling people what happens here. |
 | `outcome` | Required on a final state: `approved` or `rejected`. Baobab never guesses it from the name, since a step called Denied or Closed could mean either. In the guided editor it is **Ends as**. |
 
@@ -181,12 +183,17 @@ Someone in two roles of the same rule counts once.
 ```json
 { "name": "Branch Approval", "kind": "review", "due": "2d", "remind_before": "4h",
   "approvers": { "role": "Branch Manager" },
-  "on_overdue": { "notify": [ { "role": "Regional Manager" } ], "escalate_to": { "manager": "maker" }, "action": "Return for corrections" } }
+  "on_overdue": { "notify": [ { "role": "Regional Manager" } ], "notify_superiors": true,
+                  "escalate_to": { "manager": "maker" }, "action": "Return for corrections" } }
 ```
 
 When a review step reaches `remind_before`, the approvers still waiting get a reminder. When it passes `due`:
 
 - the approvers still waiting, and anyone `notify` names, are told it is overdue;
+- with `notify_superiors: true`, the superior of each named person still waiting is told who in their team is late
+  (one notice per superior), and the journey notes who was late. It is a notice only: the step stays with them. The
+  superior comes from the same place as "Ask their superior" (Reports To, or an app such as Organization). A role too
+  large to list person by person gets no superior notice;
 - `escalate_to` (one role, person, field, manager or rule) may now decide the step as well, alone: their approval
   completes the step even when it needed several groups. The maker and people who approved another level still may
   not;
@@ -203,12 +210,12 @@ A late step is always recorded, even with no `on_overdue`, so an organisation ca
 | Where | What it holds |
 |---|---|
 | Workflow Step | One row each time a request enters a step: `entered_at`, `due_at`, `overdue_at` (set when it ran late), `closed_at` and the outcome. |
-| Workflow Action | One row per decision or note. A late step adds one with decision `overdue` and the reason "No decision by …"; an escalation adds one with decision `escalate` naming who it went to; a button Baobab presses adds that move with the reason "No decision within …". Notes are made by `system`. |
+| Workflow Action | One row per decision or note. A late step adds one with decision `overdue` and the reason "No decision by …", and with `notify_superiors` one with decision `late` naming who was late; an escalation adds one with decision `escalate` naming who it went to; a button Baobab presses adds that move with the reason "No decision within …". Notes are made by `system`. |
 | Workflow Step Pool | Who may decide an open step. An escalation adds a row for the person or group it went to, so the step shows in their My approvals. |
 
 The person or group a step is escalated to may open the request, and edit it when the step lets approvers change fields,
-for as long as they may decide. To list late steps, filter Workflow Action by decision `overdue`, or Workflow Step by
-`overdue_at` being set; both are read-only evidence in Desk and over REST, and each request's Approval panel shows its
+for as long as they may decide. To list late steps, filter Workflow Action by decision `overdue` or `late`, or Workflow Step by
+**Late Since** (`overdue_at`) being set; the Workflow Step list shows Due, Late Since and Closed; both are read-only evidence in Desk and over REST, and each request's Approval panel shows its
 own.
 
 ### Approval by a superior
@@ -420,7 +427,13 @@ what pressing it means (`approve`, `return`, `reject` or `move`), any problems, 
   they count toward (**Counts toward**), who must be an active user; the form then names them with that group ("2 of Finance Committee (hr@… also counts)"). They
   take one place in that group, as a member would: a committee that needs
   everyone still needs as many approvals, and the other groups still decide. Baobab tells them and lets them see the
-  record.
+  record, and tells the people who were waiting that it was reassigned, to whom and why.
+- <a id="reassigning"></a>**Reassigning by a superior.** At a state with `"reassign_by": "superiors"`, the superior of
+  someone still to decide also sees **Reassign** (not Hold), for when that person is away or slow. They may give it
+  only to someone in their team: by default the people who report to them; with the Organization app, also anyone in
+  their units and the units below. A reason is required and shows in the journey. The person it was waiting for still
+  counts as an approver; a superior adds someone, they do not remove anyone. An app can decide who is in a team by
+  declaring a `WorkflowTeams` bean.
 - **Delegate my approvals**, on My approvals, opens **Workflow Delegation**: whose approvals, who handles them, from and
   until, and optionally one document. While it is active the delegate sees those requests in My approvals and can open
   them; a decision counts as the person they stand in for and shows as "Ann for Bob". Neither may decide a request they
@@ -482,10 +495,12 @@ Each move sends a notification event that templates, rules and channels already 
 | --- | --- |
 | `baobab.workflow.waiting` | The approvers of a step that a request reaches, and their delegates. |
 | `baobab.workflow.returned` | The maker, with who returned it and why. |
-| `baobab.workflow.approved`, `baobab.workflow.rejected` | The maker, when it ends. |
+| `baobab.workflow.approved`, `baobab.workflow.rejected` | The maker and, unless `notify.on_finish` is `maker`, everyone who decided a step, when it ends. |
 | `baobab.workflow.reminder` | Approvers still waiting, `remind_before` ahead of the due time. |
 | `baobab.workflow.overdue` | Approvers still waiting and anyone `on_overdue.notify` names. |
 | `baobab.workflow.escalated` | People who may now decide, after an escalation or a Reassign. |
+| `baobab.workflow.reassigned` | The approvers who were waiting, when someone reassigns the step. |
+| `baobab.workflow.late` | The superior of each approver who missed the due time, with `on_overdue.notify_superiors`. |
 | `baobab.workflow.held` | The maker and approvers, when a step is held or released. |
 
 Replace their wording with a Notification Template; people can mute them, as with any event.

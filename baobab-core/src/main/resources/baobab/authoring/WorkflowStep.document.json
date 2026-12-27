@@ -63,8 +63,7 @@
               "fieldname": "round",
               "fieldtype": "Int",
               "label": "Round",
-              "mandatory": true,
-              "in_list_view": true
+              "mandatory": true
             },
             {
               "id": "workflow-step-revision",
@@ -105,13 +104,15 @@
               "id": "workflow-step-due-at",
               "fieldname": "due_at",
               "fieldtype": "Datetime",
-              "label": "Due"
+              "label": "Due",
+              "in_list_view": 1
             },
             {
               "id": "workflow-step-closed-at",
               "fieldname": "closed_at",
               "fieldtype": "Datetime",
-              "label": "Closed"
+              "label": "Closed",
+              "in_list_view": 1
             },
             {
               "id": "workflow-step-snapshot",
@@ -136,7 +137,9 @@
               "id": "workflowstep-overdue-at",
               "fieldname": "overdue_at",
               "fieldtype": "Datetime",
-              "label": "Overdue Handled"
+              "label": "Late Since",
+              "in_list_view": 1,
+              "description": "When the step passed its due time without a decision. Filter on it to list late approvals."
             },
             {
               "id": "workflowstep-held-since",

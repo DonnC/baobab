@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -59,7 +60,7 @@ export interface PrintLayoutOption { name: string | null; title: string; isDefau
     @if (error()) { <p class="px-4 py-3 text-sm text-destructive" role="alert">{{ error() }}</p> }
     <div class="min-h-0 flex-1 bg-muted/40 p-3">
       @if (html()) {
-      <iframe #frame sandbox="allow-same-origin allow-modals" title="Print preview" [attr.srcdoc]="html()"
+      <iframe #frame sandbox="allow-same-origin allow-modals" title="Print preview" [srcdoc]="trustedHtml()"
         class="h-full w-full rounded border border-border bg-white"></iframe>
       } @else if (busy()) { <p class="p-4 text-sm text-muted-foreground">Preparing the page…</p> }
     </div>
@@ -80,6 +81,12 @@ export class RecordPrintComponent {
   protected readonly layouts = signal<PrintLayoutOption[]>([]);
   protected readonly chosen = signal<string | null>(null);
   protected readonly html = signal('');
+  private readonly sanitizer = inject(DomSanitizer);
+  /**
+   * The server's page as it is: Angular's HTML cleaner would drop its styles. Safe because the server cleans what it
+   * prints and the frame runs no script (no allow-scripts in its sandbox).
+   */
+  protected readonly trustedHtml = computed(() => this.sanitizer.bypassSecurityTrustHtml(this.html()));
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   /** False once the server says it makes no PDFs; Print then uses the browser. */

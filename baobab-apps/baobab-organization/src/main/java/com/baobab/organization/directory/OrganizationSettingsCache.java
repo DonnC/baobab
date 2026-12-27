@@ -47,12 +47,22 @@ public class OrganizationSettingsCache {
     public record UnitField(String documentType, String field, boolean recordsByUnit, boolean includeBelow) {
     }
 
-    private record Snapshot(long readAt, UUID manager, UUID head, Map<String, UUID> dutyIds, Map<UUID, String> dutyNames,
+    private record Snapshot(long readAt, UUID manager, List<UUID> leads, Set<UUID> oneHolder, UUID head, Map<String, UUID> dutyIds, Map<UUID, String> dutyNames,
                             Map<String, UnitField> unitFields, Set<String> everyUnitRoles) {
     }
 
     public Optional<UUID> managerId() {
         return Optional.ofNullable(snapshot().manager());
+    }
+
+    /** Every responsibility whose holder leads the unit: the Manager responsibility and each ticked "Leads the unit". */
+    public List<UUID> leadIds() {
+        return snapshot().leads();
+    }
+
+    /** Whether only one person holds this responsibility (by name) for a unit at a time. */
+    public boolean oneHolder(String responsibility) {
+        return responsibilityId(responsibility).map(snapshot().oneHolder()::contains).orElse(false);
     }
 
     public Optional<UUID> headId() {
@@ -148,14 +158,19 @@ public class OrganizationSettingsCache {
         List<Responsibility> duties = responsibilities.getList("Responsibility", List.of(), 500, 0);
         Map<String, UUID> ids = new ConcurrentHashMap<>();
         Map<UUID, String> names = new ConcurrentHashMap<>();
+        List<UUID> leads = new java.util.ArrayList<>();
+        Set<UUID> oneHolder = new java.util.HashSet<>();
         for (Responsibility duty : duties) {
             if (duty.getResponsibilityName() == null || duty.getId() == null) continue;
             UUID id = BaobabUuidUtils.toUuid(duty.getId());
             ids.put(duty.getResponsibilityName().trim().toLowerCase(java.util.Locale.ROOT), id);
             names.put(id, duty.getResponsibilityName());
+            if (Boolean.TRUE.equals(duty.getOneHolder())) oneHolder.add(id);
+            if (Boolean.TRUE.equals(duty.getLeadsUnit()) && !Boolean.FALSE.equals(duty.getIsActive())) leads.add(id);
         }
         OrganizationSettings settings = Baobab.single(OrganizationSettings.class);
         UUID manager = settings.getManagerResponsibility() != null ? settings.getManagerResponsibility() : ids.get(MANAGER.toLowerCase());
+        if (manager != null && !leads.contains(manager)) leads.add(0, manager);
         UUID head = settings.getHeadResponsibility() != null ? settings.getHeadResponsibility() : ids.get(HEAD.toLowerCase());
         Map<String, UnitField> fields = new ConcurrentHashMap<>();
         for (OrganizationUnitField row : settings.getUnitFields() == null ? List.<OrganizationUnitField>of() : settings.getUnitFields()) {
@@ -168,6 +183,6 @@ public class OrganizationSettingsCache {
         Set<String> roles = roleIds.isEmpty() ? Set.of() : Baobab.db().getList(Baobab.meta().getRequired("Role"),
                 List.of(new FilterCriterion("id", SqlFilterOperator.IN, roleIds)), roleIds.size(), 0).stream()
                 .map(BaobabDocument::getName).collect(Collectors.toUnmodifiableSet());
-        return new Snapshot(System.currentTimeMillis(), manager, head, Map.copyOf(ids), Map.copyOf(names), Map.copyOf(fields), roles);
+        return new Snapshot(System.currentTimeMillis(), manager, List.copyOf(leads), Set.copyOf(oneHolder), head, Map.copyOf(ids), Map.copyOf(names), Map.copyOf(fields), roles);
     }
 }

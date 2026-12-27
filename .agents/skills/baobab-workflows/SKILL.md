@@ -80,7 +80,13 @@ person confirms; returns the route and problems; never publishes).
   `reject_at` (`1` veto by default, or `"none"`), `scope` (Java `WorkflowScope`), combined with `all_of` / `any_of`.
   There is no `group` key: a group is a role.
 - Deadlines, review states with `due` only: `remind_before` (`"4h"`) and `on_overdue` `{notify: [leaf], escalate_to:
-  leaf, action: "<move>"}`. Escalation lets that pool decide the whole step alone as well; `action` may return or reject, never
+  leaf, action: "<move>", notify_superiors: true}`. `notify_superiors` tells each late named approver's superior
+  (`WorkflowSuperiors`), one `baobab.workflow.late` per superior, and notes decision `late`; a notice only. Top-level
+  `notify: {on_finish: "everyone"|"maker"}` (default everyone: maker plus everyone who decided since the run started
+  hears approved/rejected). Review state `reassign_by: "managers"|"superiors"`: with superiors, the superior of a
+  waiting named approver gets Reassign (not Hold), only to someone `WorkflowTeams.inTeam(superior, person)` allows
+  (default: their direct reports; Organization adds people in their covered units); nobody is removed. Every Reassign
+  sends `baobab.workflow.reassigned` to the people who were waiting. Escalation lets that pool decide the whole step alone as well; `action` may return or reject, never
   approve, and is recorded as `system`. `WorkflowTimers` sweeps every 5 minutes (`baobab.workflow.timer-cron`), 200
   steps per kind per workspace. It claims each step with a conditional update in its own transaction, then does the
   work in another that locks the request before the step, as actions do. A failure releases the claim for the next

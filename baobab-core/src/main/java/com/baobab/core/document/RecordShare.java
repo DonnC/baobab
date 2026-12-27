@@ -9,6 +9,7 @@ public class RecordShare extends _RecordShare {
     public static final String RECIPIENT_ID = "recipient_id";
     public static final String ACCESS = "access";
     public static final String EXPIRES_AT = "expires_at";
+    public static final String SHARED_BY = "shared_by";
 
     public static final String READ = "Read";
     public static final String EDIT = "Edit";
