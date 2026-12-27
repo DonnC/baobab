@@ -156,6 +156,17 @@
       "options": "PrintLayout"
     },
     {
+      "field_id": "notification-rule-printout-as",
+      "fieldname": "printout_as",
+      "label": "Printed as",
+      "fieldtype": "select",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "Each recipient\nThe workspace"
+    },
+    {
       "field_id": "notification-rule-enabled",
       "fieldname": "enabled",
       "label": "Enabled",

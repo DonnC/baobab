@@ -157,9 +157,17 @@ public class NotificationService implements BaobabNotifications {
     private void printoutBy(Notification notification, NotificationRequest request) {
         Map<String, Object> data = request.data();
         if (!data.containsKey(com.baobab.core.notification.ChannelAttachment.PRINTOUT)
-                && !data.containsKey(com.baobab.core.notification.ChannelAttachment.PRINTOUT_BY)) return;
+                && !data.containsKey(com.baobab.core.notification.ChannelAttachment.PRINTOUT_BY)
+                && !data.containsKey(com.baobab.core.notification.ChannelAttachment.PRINTOUT_AS)) return;
         Map<String, Object> kept = new java.util.LinkedHashMap<>(data);
         kept.remove(com.baobab.core.notification.ChannelAttachment.PRINTOUT_BY);
+        // Printing as the workspace comes only from the request's own flag, which REST never sets; never from data.
+        kept.remove(com.baobab.core.notification.ChannelAttachment.PRINTOUT_AS);
+        if (request.printoutAsWorkspace() && kept.containsKey(com.baobab.core.notification.ChannelAttachment.PRINTOUT)) {
+            kept.put(com.baobab.core.notification.ChannelAttachment.PRINTOUT_AS, com.baobab.core.notification.ChannelAttachment.WORKSPACE);
+            notification.setDataJson(BaobabJsonUtils.toJson(kept));
+            return;
+        }
         String type = request.referenceType();
         com.baobab.core.security.TenantExecution caller = TenantContext.current().orElse(null);
         if (kept.containsKey(com.baobab.core.notification.ChannelAttachment.PRINTOUT) && type != null && caller != null

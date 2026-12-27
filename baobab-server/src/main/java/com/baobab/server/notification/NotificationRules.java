@@ -133,8 +133,17 @@ public class NotificationRules {
         notifications.send(new NotificationRequest(event, rules.channelTypes(rule), null, rules.recipients(rule),
                 blank(rule.getTemplate()) ? rule.getSubject() : null, blank(rule.getTemplate()) ? rule.getBody() : null, null, null,
                 type, document.getName(), printout(rule), NotificationPriority.NORMAL, dedupeKey, Duration.ofDays(2), "rule", null,
-                blank(rule.getTemplate()) ? null : rule.getTemplate(), false), document);
+                blank(rule.getTemplate()) ? null : rule.getTemplate(), false, asWorkspace(rule)), document);
     }
+
+    /** True when the rule attaches its printout printed as the workspace: one complete PDF for every recipient. */
+    static boolean asWorkspace(NotificationRule rule) {
+        return com.baobab.core.utils.BaobabFieldValues.isTruthy(rule.fieldValue("attach_printout"))
+                && PRINTED_AS_WORKSPACE.equals(String.valueOf(rule.fieldValue("printout_as")));
+    }
+
+    /** The Printed as choice that prints one complete PDF for everyone. */
+    static final String PRINTED_AS_WORKSPACE = "The workspace";
 
     /** Asks for the record's printout when the rule attaches it. */
     private static Map<String, Object> printout(NotificationRule rule) {

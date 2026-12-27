@@ -283,7 +283,7 @@ receipt. Table rows in templates are `tables.<field>.rows`. A Float with `precis
 - Sending: Print dialog **Send**, `Baobab.print().send(type, name, new BaobabPrinting.Sending(to, subject, message,
   layout))`, `POST /api/print/{type}/{name}/send`. Up to 20 of email, `role:Name` or outside address; each person
   gets a PDF made at send time as they may read the record; outside addresses need share permission. Event
-  `baobab.printout`. Notifications attach printouts with `NotificationBuilder.attachPrintout([layout])` or a
+  `baobab.printout`. Notifications attach printouts with `NotificationBuilder.attachPrintout([layout])` (add `.printoutAsWorkspace()` in server code for one complete PDF to every recipient, outside addresses included; rules: **Printed as** = The workspace, needing Notification Rule's `send_full_printouts` right) or a
   Notification Rule's **Attach the printout**; channels opt in with `BaobabNotificationChannel.attachments()` and
   read `ChannelMessage.attachments()` (`ChannelAttachment`, 10 MB cap); outside addresses get the file only when the
   sender may share.

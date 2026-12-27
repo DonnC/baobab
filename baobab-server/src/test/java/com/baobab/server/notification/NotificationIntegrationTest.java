@@ -527,6 +527,26 @@ class NotificationIntegrationTest {
             }
         }
 
+        // Printed as the workspace: one complete PDF goes to everyone, the outside address included.
+        MAIL.clear();
+        system(() -> notifications.notification().channels("email").document("Role", role).attachPrintout().printoutAsWorkspace()
+                .to(Recipient.user(ADMIN), Recipient.email("customer-" + suffix + "@example.org"))
+                .subject("Role sheet").body("<p>Attached</p>").sendNow());
+        assertThat(MAIL).hasSize(2);
+        for (MimeMessage mail : MAIL) {
+            java.io.ByteArrayOutputStream raw = new java.io.ByteArrayOutputStream();
+            mail.writeTo(raw);
+            assertThat(raw.toString(StandardCharsets.UTF_8)).contains("application/pdf");
+        }
+        // A caller can't ask for it through the data a request carries.
+        MAIL.clear();
+        system(() -> notifications.notification().channels("email").document("Role", role).attachPrintout()
+                .data(com.baobab.core.notification.ChannelAttachment.PRINTOUT_AS, com.baobab.core.notification.ChannelAttachment.WORKSPACE)
+                .to(Recipient.email("sneaky-" + suffix + "@example.org")).subject("Role sheet").body("<p>x</p>").sendNow());
+        java.io.ByteArrayOutputStream sneaky = new java.io.ByteArrayOutputStream();
+        MAIL.get(0).writeTo(sneaky);
+        assertThat(sneaky.toString(StandardCharsets.UTF_8)).doesNotContain("application/pdf").contains("could not be attached");
+
         // The Print dialog's Send checks who it goes to.
         as(post("/api/print/Role/" + role + "/send").contentType(MediaType.APPLICATION_JSON).content("{\"to\": []}"), ADMIN)
                 .andExpect(status().isBadRequest());

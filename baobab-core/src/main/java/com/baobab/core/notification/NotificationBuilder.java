@@ -37,6 +37,7 @@ public final class NotificationBuilder {
     private java.time.Instant sendAt;
     private String template;
     private boolean mandatory;
+    private boolean printoutAsWorkspace;
 
     NotificationBuilder(BaobabNotifications sender, String event) {
         this.sender = sender;
@@ -96,6 +97,17 @@ public final class NotificationBuilder {
         return this;
     }
 
+    /**
+     * Prints the attached printout once, of the whole record as its layout shows it, for every recipient, outside
+     * addresses included: for invoices, statements and letters meant to go out complete. Passwords and secrets still
+     * never print. Only server code can ask for this; REST never can.
+     */
+    public NotificationBuilder printoutAsWorkspace() {
+        if (!data.containsKey(ChannelAttachment.PRINTOUT)) data.put(ChannelAttachment.PRINTOUT, "");
+        printoutAsWorkspace = true;
+        return this;
+    }
+
     public NotificationBuilder priority(NotificationPriority value) { this.priority = value; return this; }
 
     /** A repeat with the same key within an hour is recorded as suppressed and not sent. */
@@ -120,7 +132,8 @@ public final class NotificationBuilder {
 
     public NotificationRequest request() {
         return new NotificationRequest(event, channels, via, recipients, subject, body, text, actionUrl,
-                referenceType, referenceName, data, priority, dedupeKey, dedupeWindow, source, sendAt, template, mandatory);
+                referenceType, referenceName, data, priority, dedupeKey, dedupeWindow, source, sendAt, template, mandatory,
+                printoutAsWorkspace);
     }
 
     /**

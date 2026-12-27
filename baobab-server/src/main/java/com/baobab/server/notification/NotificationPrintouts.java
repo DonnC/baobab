@@ -29,6 +29,11 @@ class NotificationPrintouts {
     private final ObjectProvider<BaobabPrinting> printing;
     private final BaobabSecurityService security;
 
+    /** Workspace printouts by notification, for its other deliveries: at most 64 MB, for 10 minutes. */
+    private final com.github.benmanes.caffeine.cache.Cache<String, byte[]> workspacePdfs = com.github.benmanes.caffeine.cache.Caffeine.newBuilder()
+            .maximumWeight(64L * 1024 * 1024).weigher((String key, byte[] pdf) -> pdf.length)
+            .expireAfterWrite(java.time.Duration.ofMinutes(10)).build();
+
     NotificationPrintouts(ObjectProvider<BaobabPrinting> printing, BaobabSecurityService security) {
         this.printing = printing;
         this.security = security;
@@ -50,6 +55,9 @@ class NotificationPrintouts {
         }
         BaobabPrinting printer = printing.getIfAvailable();
         if (printer == null) return Printout.without("printing is not installed on this server");
+        if (ChannelAttachment.WORKSPACE.equals(text(data.get(ChannelAttachment.PRINTOUT_AS)))) {
+            return asWorkspace(printer, notification, text(data.get(ChannelAttachment.PRINTOUT)));
+        }
         String as = person.user() != null && person.email() != null ? person.email() : text(data.get(ChannelAttachment.PRINTOUT_BY));
         if (as == null) return Printout.without("nobody who may read the record sent it");
         String tenant = TenantContext.requireTenantId();
@@ -74,6 +82,34 @@ class NotificationPrintouts {
             // Not found, not allowed or no such layout: the message still goes, with its link.
             log.info("Printout of {} {} for {} left out: {}", type, name, as, notReadable.getMessage());
             return Printout.without("this person may not see the record, or its layout is missing");
+        }
+    }
+
+    /**
+     * One complete PDF for every recipient of the notification, printed with the workspace's own access: the rule's
+     * author chose this, and only someone with Notification Rule's send_full_printouts right may. Made once per
+     * notification and kept a short while for its other deliveries; passwords and secrets never print.
+     */
+    private Printout asWorkspace(BaobabPrinting printer, Notification notification, String layout) {
+        String type = notification.getReferenceType();
+        String name = notification.getReferenceName();
+        String tenant = TenantContext.requireTenantId();
+        try {
+            byte[] pdf = workspacePdfs.get(tenant + "/" + notification.getName(),
+                    key -> TenantContext.callAs(TenantContext.system(tenant), () -> printer.pdf(type, name, layout)));
+            if (pdf.length > ChannelAttachment.MAX_BYTES) {
+                return Printout.without("the PDF is " + (pdf.length / (1024 * 1024)) + " MB, over the " + (ChannelAttachment.MAX_BYTES / (1024 * 1024)) + " MB attachment limit");
+            }
+            return new Printout(List.of(new ChannelAttachment(printer.fileName(type, name), "application/pdf", pdf)), null);
+        } catch (BaobabPrintException failed) {
+            if (failed.getReason() == BaobabPrintException.Reason.BUSY) {
+                throw new BaobabNotificationException(BaobabNotificationException.Reason.SEND_FAILED, "The printout is busy; trying again.", failed);
+            }
+            log.info("Printout of {} {} left out: {}", type, name, failed.getMessage());
+            return Printout.without("it could not be printed (" + failed.getMessage() + ")");
+        } catch (RuntimeException missing) {
+            log.info("Printout of {} {} left out: {}", type, name, missing.getMessage());
+            return Printout.without("the record or its layout is missing");
         }
     }
 

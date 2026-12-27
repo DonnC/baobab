@@ -200,6 +200,17 @@
               "depends_on": "doc.attach_printout",
               "placeholder": "The document's default",
               "description": "Only this document's layouts are offered. Leave empty for its default layout."
+            },
+            {
+              "id": "notification-rule-printout-as",
+              "fieldname": "printout_as",
+              "fieldtype": "Select",
+              "virtual": true,
+              "label": "Printed as",
+              "options": "Each recipient\nThe workspace",
+              "default": "Each recipient",
+              "depends_on": "doc.attach_printout",
+              "description": "Each recipient: each person's PDF shows what they may see, and outside addresses get one only when the person whose change sent it may share the record. The workspace: one complete PDF for everyone, outside addresses included, for invoices and statements. Needs the Send full printouts right."
             }
           ]
         }
