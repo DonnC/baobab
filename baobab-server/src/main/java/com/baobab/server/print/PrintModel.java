@@ -44,8 +44,10 @@ import java.util.UUID;
 @Component
 class PrintModel {
 
-    /** Rows one table may print; a larger table is refused rather than cut short. */
-    static final int MAX_ROWS = 1_000;
+    /** Rows one table prints; past this the printout says how many more were left out (the totals still count them). */
+    static final int MAX_ROWS = 10_000;
+    /** Past this many rows a table still prints, and the Print dialog warns that the printout is long. */
+    static final int LONG_TABLE = 1_000;
     /** Columns that fit across a page; a wider table prints its list columns, or its first ones. */
     static final int MAX_COLUMNS = 12;
     /** An image larger than this prints as its file name. */
@@ -139,6 +141,9 @@ class PrintModel {
         model.put("doc", doc);
         model.put("raw", raw);
         model.put("tables", tables);
+        // Long tables print anyway; the Print dialog shows these notes, which never appear on the page itself.
+        model.put("notes", tables.values().stream().map(table -> ((Map<?, ?>) table).get("note")).filter(java.util.Objects::nonNull)
+                .map(String::valueOf).toList());
         return model;
     }
 
@@ -180,10 +185,6 @@ class PrintModel {
 
     private Map<String, Object> table(JsonNode field, Object value, Images images) {
         List<?> rows = value instanceof List<?> list ? list : List.of();
-        if (rows.size() > MAX_ROWS) {
-            throw new BaobabPrintException(BaobabPrintException.Reason.TOO_LARGE, text(field, "label") + " has "
-                    + rows.size() + " rows; a printout takes up to " + MAX_ROWS + " per table. Print a report of them instead.");
-        }
         List<JsonNode> candidates = new ArrayList<>();
         String child = text(field, "options");
         JsonNode childSchema = child.isBlank() ? null
@@ -224,7 +225,7 @@ class PrintModel {
         for (JsonNode column : columns) headers.add(Map.of("fieldname", text(column, "fieldname"),
                 "label", text(column, "label").isBlank() ? text(column, "fieldname") : text(column, "label")));
         List<Object> printedRows = new ArrayList<>();
-        for (Map<String, Object> row : rowMaps) {
+        for (Map<String, Object> row : rowMaps.subList(0, Math.min(rowMaps.size(), MAX_ROWS))) {
             Map<String, Object> printed = new LinkedHashMap<>();
             for (JsonNode column : columns) {
                 String name = text(column, "fieldname");
@@ -240,6 +241,12 @@ class PrintModel {
         table.put("columns", headers);
         table.put("rows", printedRows);
         table.put("totals", totals(columns, rowMaps));
+        table.put("count", rowMaps.size());
+        table.put("more", Math.max(0, rowMaps.size() - MAX_ROWS));
+        if (rowMaps.size() > LONG_TABLE) table.put("note", (text(field, "label").isBlank() ? "A table" : text(field, "label")) + " has "
+                + String.format(Locale.ROOT, "%,d", rowMaps.size()) + " rows"
+                + (rowMaps.size() > MAX_ROWS ? "; the first " + String.format(Locale.ROOT, "%,d", MAX_ROWS) + " are printed" : "")
+                + ", so this printout is long.");
         return table;
     }
 

@@ -95,19 +95,27 @@ export function layout(definition: WorkflowJson | null, lines: Line[], problems:
   for (const [row, members] of rows)
     members.forEach((state, i) => position.set(state.name, { x: centre + (i - (members.length - 1) / 2) * COLUMN, y: row * ROW }));
 
-  // Corrections sit to the right of the first step that sends work to them.
-  let right = centre + ((widest + 1) / 2) * COLUMN;
+  // Corrections sit left of and half a row below the first step that sends work to them: the return drops into the
+  // card and the way back runs up the outside into that step's side, so the two lines never cross.
+  const nextLeft = new Map<number, number>();
   for (const state of states.filter(entry => entry.kind === 'corrections')) {
-    const sender = lines.find(line => line.to === state.name && position.has(line.from));
-    position.set(state.name, { x: right, y: sender ? position.get(sender.from)!.y : 0 });
-    right += COLUMN / 2;
+    const sender = lines.find(line => line.to === state.name && position.has(line.from) && kind(line.from) !== 'corrections');
+    const row = sender ? position.get(sender.from)!.y : 0;
+    const rowLeft = Math.min(centre, ...[...position.entries()]
+      .filter(([name, place]) => place.y === row && kind(name) !== 'corrections').map(([, place]) => place.x));
+    const x = (nextLeft.get(row) ?? rowLeft) - COLUMN;
+    nextLeft.set(row, x);
+    position.set(state.name, { x, y: row + ROW / 2 });
   }
+  const leftmost = Math.min(...[...position.values()].map(place => place.x));
+  if (leftmost < 0) for (const place of position.values()) place.x -= leftmost;
 
   const id = (name: string) => `s${states.findIndex(state => state.name === name)}`;
   const at = (name: string) => saved[name] ?? position.get(name) ?? { x: 0, y: 0 };
   const box = (name: string) => ({ name, ...at(name), w: CARD_WIDTH, h: cardHeight(byName.get(name)!) });
   const boxes = states.map(state => box(state.name));
   const lanes = new Lanes(boxes);
+  const middle = (Math.min(...boxes.map(entry => entry.x)) + Math.max(...boxes.map(entry => entry.x + entry.w))) / 2;
   const drawn = lines.filter(line => byName.has(line.from) && byName.has(line.to));
   // Shorter lines take the lanes nearest the cards, so lines into the same place nest rather than cross.
   const order = drawn.map((line, i) => i).sort((a, b) => Math.abs(at(drawn[a].to).y - at(drawn[a].from).y) - Math.abs(at(drawn[b].to).y - at(drawn[b].from).y));
@@ -121,8 +129,9 @@ export function layout(definition: WorkflowJson | null, lines: Line[], problems:
     if (Math.abs(to.y - from.y) < 20) continue;
     const goingUp = to.y < from.y;
     if (!goingUp && !lanes.blocked(from, to)) continue;
-    // Round the side nearer the step it goes to, in its own lane clear of every card it passes.
-    const leftward = to.x + to.w / 2 < from.x + from.w / 2 - 40;
+    // Round the side nearer the step it goes to, in its own lane clear of every card it passes. A way back out of
+    // corrections keeps to that card's outer side, so it doesn't run across the diagram.
+    const leftward = kind(line.from) === 'corrections' ? from.x + from.w / 2 < middle : to.x + to.w / 2 < from.x + from.w / 2 - 40;
     const lane = lanes.take(leftward ? 'left' : 'right', Math.min(from.y, to.y), Math.max(from.y + from.h, to.y + to.h));
     const fromId = id(line.from), toId = id(line.to);
     const leave = { x: lane, y: from.y + from.h * 0.62 };

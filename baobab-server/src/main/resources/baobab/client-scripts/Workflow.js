@@ -88,7 +88,7 @@ async function loadOptions(frm) {
   ];
   // A value no longer offered (a copied workflow whose field was removed) still shows, marked, so it can be changed.
   const offered = new Set(who.map(option => option.value));
-  const missing = [...(frm.doc.approvers ?? []).map(row => row.who), ...(frm.doc.steps ?? []).map(row => row.escalate_to)]
+  const missing = [...(frm.get_value('approvers') ?? []).map(row => row.who), ...(frm.get_value('steps') ?? []).map(row => row.escalate_to)]
     .filter(value => value && !offered.has(value));
   for (const value of new Set(missing)) who.push({ value, label: `Missing · ${value} (choose again)` });
   frm.set_df_property('approvers', 'options', lines(who), 'who');

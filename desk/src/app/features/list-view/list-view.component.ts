@@ -1,3 +1,4 @@
+import { ListPlaces } from '../../core/navigation/list-places.service';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
@@ -67,6 +68,15 @@ export class ListViewComponent {
     map(params => params.get('documentType') ?? this.route.snapshot.data['documentType'] ?? 'Task')
   );
   private readonly query = toSignal(this.route.queryParamMap, { requireSync: true });
+  private readonly listPlaces = inject(ListPlaces);
+  /** Remembers where this list is, for the record's Back to list. */
+  private readonly rememberPlace = effect(() => {
+    const query = this.query();
+    const documentType = this.vm()?.documentType;
+    if (!documentType) return;
+    untracked(() => this.listPlaces.remember(documentType,
+      Object.fromEntries(query.keys.map(key => [key, query.get(key) ?? '']).filter(([, value]) => value !== ''))));
+  });
 
   /** Filters, search, sort and page live in the address, so going back to a list keeps them. */
   protected readonly filters = computed(() => decodeFilters(this.query().get('filters')));

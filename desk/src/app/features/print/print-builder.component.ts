@@ -20,6 +20,7 @@ class PrintBlocks {
   types: VfPageBlockType[] = [];
 }
 
+const PREVIEW_SHOWN = 'baobab.print-builder.preview';
 const PREVIEW_DELAY = 600;
 
 /**
@@ -48,6 +49,9 @@ const PREVIEW_DELAY = 600;
       </nav>
       <span class="ml-auto flex items-center gap-2">
         @if (dirty()) { <span class="text-xs text-muted-foreground">Not saved</span> }
+        <button type="button" class="bb-btn px-2" [class.bg-accent]="showPreview()" [attr.aria-pressed]="showPreview()"
+          [title]="showPreview() ? 'Hide the preview' : 'Show the preview'" [attr.aria-label]="showPreview() ? 'Hide the preview' : 'Show the preview'"
+          (click)="togglePreview()"><bb-icon name="panel-right" [size]="16"></bb-icon></button>
         <button type="button" class="bb-btn" [disabled]="busy()" (click)="startFromForm()" title="Replace the body with the form's sections, fields and tables">Start from the form</button>
         <button type="button" class="bb-btn bb-btn-primary" [disabled]="busy() || !dirty()" (click)="save()">Save</button>
       </span>
@@ -63,7 +67,8 @@ const PREVIEW_DELAY = 600;
           }
         }
       </section>
-      <aside bbResizablePanel="print-builder-preview" class="flex w-[46%] min-w-[320px] flex-col border-l border-border bg-muted/40" aria-label="Preview">
+      @if (showPreview()) {
+      <aside bbResizablePanel="print-builder-preview" class="relative flex w-[46%] min-w-[320px] flex-col border-l border-border bg-muted/40" aria-label="Preview">
         <div class="flex items-center gap-2 border-b border-border px-3 py-2">
           <span class="text-xs font-medium text-muted-foreground">Preview with</span>
           <select class="bb-select h-8 w-auto text-xs" aria-label="Record to preview" [value]="record()" (change)="record.set($any($event.target).value)">
@@ -79,6 +84,7 @@ const PREVIEW_DELAY = 600;
           }
         </div>
       </aside>
+      }
     </div>
     } @else if (!error()) { <p class="p-6 text-sm text-muted-foreground">Opening the builder…</p> }
   `
@@ -107,6 +113,8 @@ export class PrintBuilderComponent {
   protected readonly record = signal('');
   protected readonly html = signal('');
   protected readonly previewing = signal(false);
+  /** Whether the preview sits beside the blocks; remembered on this browser. */
+  protected readonly showPreview = signal(localStorage.getItem(PREVIEW_SHOWN) !== '0');
   protected readonly trustedHtml = computed(() => this.sanitizer.bypassSecurityTrustHtml(this.html()));
   protected readonly formLink = computed(() => ['/', DESK_ROUTE, APP_ROUTE, 'PrintLayout', this.name]);
   protected offered: string[] = [];
@@ -190,8 +198,15 @@ export class PrintBuilderComponent {
     try { return (typeof design === 'string' ? JSON.parse(design) : design) as PrintDesignJson; } catch { return {}; }
   }
 
+  protected togglePreview(): void {
+    const shown = !this.showPreview();
+    this.showPreview.set(shown);
+    localStorage.setItem(PREVIEW_SHOWN, shown ? '1' : '0');
+    if (shown) void this.preview();
+  }
+
   private async preview(): Promise<void> {
-    if (!this.record()) return;
+    if (!this.record() || !this.showPreview()) return;
     this.previewing.set(true);
     try {
       const layout = this.layout;

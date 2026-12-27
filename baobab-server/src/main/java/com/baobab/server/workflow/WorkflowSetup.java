@@ -330,6 +330,14 @@ class WorkflowSetup {
             row.setSteps(null);
             row.setApprovers(null);
             row.setMoves(null);
+            // Pasted on one line, the definition is saved indented so people can read it; invalid JSON is kept as typed for the checks to name.
+            if (hasJson) {
+                try {
+                    row.setDefinition(mapper.writerWithDefaultPrettyPrinter().writeValueAsString(mapper.readTree(row.getDefinition())));
+                } catch (RuntimeException notJson) {
+                    // left as typed
+                }
+            }
         } else {
             plainTimes(row.getSteps());
             JsonNode base = hasJson ? json(row) : null;

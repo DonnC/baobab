@@ -37,9 +37,15 @@ describe('workflow graph', () => {
     expect(graph.edges.find(edge => edge.when)?.when).toBe('amount > 1000000');
     const back = graph.edges.find(edge => edge.action === 'Return to branch')!;
     expect([back.source, back.target]).toEqual([`${at('Committee').id}-rout`, `${at('Branch').id}-right`]);
-    expect(graph.edges.find(edge => edge.action === 'Return for corrections')!.target).toBe(`${at('Corrections').id}-left`);
+    // Corrections sit left of and below the step that returns work: the return drops in, the way back runs up the outside.
+    expect(graph.edges.find(edge => edge.action === 'Return for corrections')!.target).toBe(`${at('Corrections').id}-right`);
+    const resubmit = graph.edges.find(edge => edge.action === 'Resubmit')!;
+    expect([resubmit.source, resubmit.target]).toEqual([`${at('Corrections').id}-lout`, `${at('Branch').id}-left`]);
+    expect(Math.min(...resubmit.waypoints.map(point => point.x))).toBeLessThan(at('Corrections').x);
     expect(at('Committee').timed).toBe('if overdue, presses Reject');
-    expect(at('Corrections').x).toBeGreaterThan(at('Branch').x);
+    expect(at('Corrections').x).toBeLessThan(at('Branch').x);
+    expect(at('Corrections').y).toBeGreaterThan(at('Branch').y);
+    expect(Math.min(...graph.nodes.map(node => node.x))).toBeGreaterThanOrEqual(0);
     expect(at('Committee').who).toEqual(['Group · Credit · 2 needed', 'Role · Risk', 'all must agree']);
     expect(at('Rejected').outcome).toBe('rejected');
     // An end step that does not say how it ends is never guessed from its name.

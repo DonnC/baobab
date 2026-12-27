@@ -5,7 +5,7 @@
   "version": "1",
   "is_child_table": false,
   "is_stepper": false,
-  "show_section_navigator": false,
+  "show_section_navigator": true,
   "intro_color": "blue",
   "metadata": {
     "single": true,
@@ -54,6 +54,26 @@
               "fieldtype": "Color",
               "label": "Sidebar Colour",
               "placeholder": "#252B3A"
+            },
+            {
+              "id": "branding-favicon",
+              "fieldname": "favicon",
+              "fieldtype": "Attach",
+              "label": "Favicon",
+              "options": ".png,.ico,.jpg,.jpeg,.webp | 1MB",
+              "attach_config": {
+                "is_private": false
+              }
+            },
+            {
+              "id": "branding-logo-dark",
+              "fieldname": "logo_dark",
+              "fieldtype": "Attach",
+              "label": "Logo on Dark",
+              "options": ".png,.jpg,.jpeg,.webp | 2MB",
+              "attach_config": {
+                "is_private": false
+              }
             }
           ]
         },
@@ -72,33 +92,7 @@
               "fieldname": "support_url",
               "fieldtype": "Url",
               "label": "Support Link"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "branding_images",
-      "label": "Images",
-      "columns": [
-        {
-          "id": "branding_images_0",
-          "fields": [
-            {
-              "id": "branding-favicon",
-              "fieldname": "favicon",
-              "fieldtype": "Attach",
-              "label": "Favicon",
-              "options": ".png,.ico,.jpg,.jpeg,.webp | 1MB",
-              "attach_config": {
-                "is_private": false
-              }
-            }
-          ]
-        },
-        {
-          "id": "branding_images_1",
-          "fields": [
+            },
             {
               "id": "branding-logo",
               "fieldname": "logo",
@@ -110,29 +104,12 @@
               }
             }
           ]
-        },
-        {
-          "id": "branding_images_2",
-          "fields": [
-            {
-              "id": "branding-logo-dark",
-              "fieldname": "logo_dark",
-              "fieldtype": "Attach",
-              "label": "Logo on Dark",
-              "options": ".png,.jpg,.jpeg,.webp | 2MB",
-              "attach_config": {
-                "is_private": false
-              }
-            }
-          ]
         }
-      ],
-      "columns_count": 3,
-      "description": ""
+      ]
     },
     {
       "id": "branding_sign_in",
-      "label": "Sign-in Page",
+      "label": "Sign-in page",
       "description": "",
       "columns_count": 2,
       "columns": [
@@ -194,7 +171,7 @@
     {
       "id": "branding-printouts",
       "label": "Printouts",
-      "description": "Every printout and PDF uses these unless its Print Layout sets its own header or footer.",
+      "description": "A letterhead for every printout: HTML with inline styles, tables and images. Write {logo} for the logo image and {product} for the product name. A Print Layout with its own header or footer uses that instead.",
       "columns": [
         {
           "id": "branding-printouts-c1",
@@ -202,18 +179,20 @@
             {
               "id": "branding-print-header",
               "fieldname": "print_header",
-              "fieldtype": "Text",
-              "label": "Printout header lines",
-              "placeholder": "12 Samora Machel Ave, Harare\n+263 242 000 000 · info@example.com",
-              "description": "Under the logo at the top of the first page, such as the address and phone number. One line each."
+              "fieldtype": "Code",
+              "label": "Printout header",
+              "placeholder": "<table style=\"width:100%\"><tr><td><img src=\"{logo}\" style=\"height:40px\"></td>\n<td style=\"text-align:right;font-size:8pt;color:#6b7280\">12 Samora Machel Ave, Harare<br>+263 242 000 000</td></tr></table>",
+              "description": "At the top of the first page, in place of the logo and product name. Plain lines without HTML still print one per line.",
+              "options": "HTML"
             },
             {
               "id": "branding-print-footer",
               "fieldname": "print_footer",
-              "fieldtype": "Text",
-              "label": "Printout footer line",
+              "fieldtype": "Code",
+              "label": "Printout footer",
               "placeholder": "Registered in Zimbabwe, no. 1234/2020",
-              "description": "At the bottom of every page, beside the page number."
+              "description": "At the bottom of every page, before the page number and who printed it.",
+              "options": "HTML"
             }
           ]
         }

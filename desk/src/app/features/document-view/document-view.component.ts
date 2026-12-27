@@ -50,6 +50,7 @@ import { ActivityPanelComponent } from './activity-panel/activity-panel.componen
 import { BaobabLinkDataSourceService } from './baobab-link-data-source.service';
 import { LinkedFieldsService } from './linked-fields.service';
 import { BaobabMediaService } from './baobab-media.service';
+import { ListPlaces } from '../../core/navigation/list-places.service';
 import { BaobabScriptBridgeService } from './baobab-script-bridge.service';
 import { ClientScriptStudioComponent } from './client-script-studio.component';
 import { DocumentDraftStateService } from './document-draft-state.service';
@@ -112,6 +113,7 @@ export class DocumentViewComponent {
   private readonly secretsService = inject(BaobabSecretsService);
   private readonly branding = inject(BrandingService);
   private readonly scriptBridge = inject(BaobabScriptBridgeService);
+  private readonly listPlaces = inject(ListPlaces);
   private readonly shellState = inject(ShellStateService);
   private readonly schemaCache = inject(SchemaCacheService);
   private readonly mediaService = inject(BaobabMediaService);
@@ -614,7 +616,7 @@ export class DocumentViewComponent {
       { label: 'New Record', icon: 'plus', show: create, run: () => this.createNewRecord() },
       { label: 'Duplicate', icon: 'layers', show: saved && create, run: () => this.duplicateRecord() },
       { label: 'Copy', icon: 'copy', show: saved && !single, run: () => this.copyRecord() },
-      { label: 'Open List', icon: 'list', show: !single, run: () => this.router.navigate(this.listRouteLink()) },
+      { label: 'Open List', icon: 'list', show: !single, run: () => this.router.navigate(this.listRouteLink(), { queryParams: this.listQuery() }) },
       { label: 'Notify', icon: 'bell', show: saved && !single && this.notifyAccess().send, run: () => this.notifyAboutRecord() },
       { label: 'Copy Link', icon: 'arrow-right', run: () => this.copyRecordLink() },
       { label: 'Delete', icon: 'trash', danger: true, show: saved && !single && !this.readonly() && current?.access?.delete !== false,
@@ -921,6 +923,11 @@ export class DocumentViewComponent {
     if (['RolePermission', 'Role', 'User', 'WebPage', 'InstalledApp'].includes(documentType)) {
       this.shellState.refreshWorkspace();
     }
+  }
+
+  /** The list's page, filters and search as it was last left, so going back returns there. */
+  protected listQuery(): Record<string, string> {
+    return this.isSingle() ? {} : this.listPlaces.of(this.vm()?.documentType ?? '');
   }
 
   protected listRouteLink(): string[] {

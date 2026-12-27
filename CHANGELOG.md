@@ -4,6 +4,17 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Branding's *Printout header* and *Printout footer* are HTML, so a letterhead can have its own layout, colours, a
+  table and the logo (`{logo}`, `{product}`). Links, scripts and outside files are removed when printing; plain lines
+  still print under the logo. Branding's form is in three sections: Branding, Sign-in page and Printouts.
+- A table with more than 1,000 rows prints with a note in the Print dialog; past 10,000 rows the rest are left out
+  with a "… more rows not printed" line, and totals still cover every row. Printing no longer refuses long tables.
+- The print builder has a button to show or hide the preview, and the preview's edge can be dragged to widen it.
+- Going back from a record to its list returns to the page, search and sort you left, not page 1.
+- The workflow builder puts a corrections step left of and below the step that returns work, so the return and the
+  way back no longer cross. *As JSON* on the Workflow form shows the definition indented.
+- Fixed: opening a published Workflow could show "Cannot read properties of undefined (reading 'approvers')".
+
 - A superior's **Reassign** lists their team in its people picker, from a new narrow read
   (`GET /api/workflow/{type}/{name}/reassign-to`, `BaobabWorkflows.reassignChoices`), instead of failing for lack of
   User access. `WorkflowTeams.members(superior, limit)` lets an app list a team; the Organization app does.

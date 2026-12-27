@@ -23,9 +23,16 @@ How the form prints:
   view* print. With 8 or more columns the text gets smaller to fit the page.
 - **Totals:** when a table has 2 or more rows, number columns named like an amount, total, cost, value, hours or
   quantity get a total row. Tick *Total When Printing* (`print_total`) in the form builder on any other number column to add it.
-- **Header and footer lines:** on **Settings › Branding**, *Printout header lines* (an address or phone number, up to
-  6 lines) print under the logo, and the *Printout footer line* (a registration number, say) prints at the bottom of
-  every page. A Print Layout with its own header or footer replaces them.
+- **Letterhead:** on **Settings › Branding**, in the *Printouts* section, the *Printout header* and *Printout footer*
+  are HTML, so a letterhead can have its own layout, colours, fonts, a table and the logo.
+  - Put `<img src="{logo}">` where the Branding logo goes and `{product}` where the product name goes.
+  - An HTML header takes the place of the logo and name at the top of every printout. Plain lines with no HTML (an
+    address and phone number, say) print under the logo, as before.
+  - The footer prints at the bottom of every page, above the record and printed-by line.
+  - What may be used: layout tags, inline styles, tables and images embedded or placed with `{logo}`. Links,
+    scripts, forms and anything that loads a file from elsewhere are removed when printing, and each part is capped at
+    50,000 characters.
+  - A Print Layout with its own header or footer replaces them.
 
 ## Print Layouts
 
@@ -80,7 +87,8 @@ part's template; an empty zone keeps its template, or the form's own when that i
 
 **The print builder:** on a saved Print Layout, **Open builder** opens Desk's page builder for its header, body and
 footer, with the printout of a real record beside it. The preview is the server's own page, so it is what prints;
-choose which of the 10 newest records it uses. **Add block** offers the blocks below, with the document's own fields
+choose which of the 10 newest records it uses. The panel button in the top bar shows or hides the preview, and
+its left edge drags to widen it. **Add block** offers the blocks below, with the document's own fields
 to pick. Press a block to set it up, drag it to move it, and pick its width. **Start from the form** fills the body
 from the form's sections. **Save** keeps only the Design; the layout's paper, margins and templates stay on its form.
 The JSON below is what the builder saves, for apps and integrations that write designs themselves.
@@ -227,6 +235,6 @@ The built-in PDF fonts cover Latin letters only. For other scripts, put `.ttf` f
 
 - Pages can't load anything from the network or disk: only `data:` images. Logos and Attach or Signature images are
   embedded by Baobab (2 MB each, 12 MB a page). SVG files are not embedded.
-- A child table prints at most 1,000 rows; a larger one is refused with a message. A PDF has at most 2,000 pages.
+- A table prints up to 10,000 rows; past that the printout says how many more were left out, and its totals still count every row. Over 1,000 rows, the Print dialog warns that the printout is long. A PDF has at most 2,000 pages.
 - Three PDFs are made at once per server; a fourth waits up to 20 seconds, then gets "busy, try again".
 - A layout part can be 200,000 characters, and a document type can have 50 layouts.

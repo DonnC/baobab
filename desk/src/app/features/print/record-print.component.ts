@@ -82,6 +82,7 @@ export interface PrintLayoutOption { name: string | null; title: string; isDefau
       </div>
     </form>
     }
+    @for (note of notes(); track note) { <p class="border-b border-border bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200" role="status">{{ note }}</p> }
     @if (error()) { <p class="px-4 py-3 text-sm text-destructive" role="alert">{{ error() }}</p> }
     <div class="min-h-0 flex-1 bg-muted/40 p-3">
       @if (html()) {
@@ -153,6 +154,7 @@ export class RecordPrintComponent {
     this.sentNote.set('');
   }
 
+  protected readonly notes = signal<string[]>([]);
   protected readonly sending = signal(false);
   protected readonly to = signal('');
   protected readonly subject = signal('');
@@ -200,7 +202,11 @@ export class RecordPrintComponent {
 
   private async preview(): Promise<void> {
     this.error.set('');
-    this.html.set(await firstValueFrom(this.http.get(this.address('html', false), { responseType: 'text' })));
+    const page = await firstValueFrom(this.http.get(this.address('html', false), { responseType: 'text' }));
+    this.html.set(page);
+    // The server marks long printouts with notes in the page's head; they show here, never on paper.
+    const doc = new DOMParser().parseFromString(page, 'text/html');
+    this.notes.set(Array.from(doc.querySelectorAll('meta[name="baobab-print-note"]')).map(meta => meta.getAttribute('content') ?? '').filter(Boolean));
   }
 
   /** The PDF, or null when the server makes none (it says so once, and Print falls back to the browser). */

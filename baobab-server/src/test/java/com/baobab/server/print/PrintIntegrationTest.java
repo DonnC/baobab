@@ -125,6 +125,28 @@ class PrintIntegrationTest {
         assertThat(html).doesNotContain(">5<");
     }
 
+    @Test
+    void anHtmlLetterheadKeepsItsStylesAndLosesWhatCouldRunOrReachOut() throws Exception {
+        designSteps();
+        jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName("tabPrintSteps"));
+        String header = "<table style=\\\"width:100%\\\"><tr><td style=\\\"color:#0f5132\\\">{product} Head Office</td>"
+                + "<td><img src=\\\"{logo}\\\"></td></tr></table><script>alert(1)</script><p onclick=\\\"x()\\\" style=\\\"background:url(https://evil.test/a)\\\">Hi</p>";
+        as(put("/api/document/Branding/Branding").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"print_header\": \"" + header + "\", \"print_footer\": \"<b>Registered</b> no. 1234\"}"))
+                .andExpect(status().is2xxSuccessful());
+        as(post("/api/document/PrintSteps").contentType(MediaType.APPLICATION_JSON).content("{\"title\": \"Letter\", \"purpose\": \"Audit\"}"))
+                .andExpect(status().isCreated());
+        try {
+            String html = as(get("/api/print/PrintSteps/Letter")).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+            assertThat(html).contains("class=\"brand letterhead\"", "color:#0f5132", "Head Office", "<b>Registered</b> no. 1234", ">Hi<");
+            // No logo is set, so the image placed with {logo} is left out; nothing that runs or fetches survives.
+            assertThat(html).doesNotContain("{logo}", "{product}", "<script", "onclick", "evil.test", "alert(1)");
+        } finally {
+            as(put("/api/document/Branding/Branding").contentType(MediaType.APPLICATION_JSON).content("{\"print_header\": null, \"print_footer\": null}"));
+        }
+    }
+
     private void designSteps() throws Exception {
         as(put("/api/core/document/PrintSteps/authoring").contentType(MediaType.APPLICATION_JSON).content("""
                 {

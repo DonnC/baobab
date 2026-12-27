@@ -331,9 +331,19 @@ public class PrintService implements BaobabPrinting {
         brand.put("color", color != null && color.matches("#[0-9A-Fa-f]{3,8}") ? color : "#111827");
         brand.put("logo", branding.logoDataUri(workspace).orElse(""));
         BrandingService.PrintLines lines = branding.printLines(workspace);
-        brand.put("header_lines", lines.header());
-        brand.put("footer", lines.footer());
+        String logo = String.valueOf(brand.get("logo"));
+        String product = org.jsoup.nodes.Entities.escape(String.valueOf(brand.get("name")));
+        brand.put("header_html", fill(lines.header(), logo, product));
+        brand.put("footer_html", fill(lines.footer(), logo, product));
+        brand.put("letterhead", lines.headerReplacesBrand());
         return brand;
+    }
+
+    /** A letterhead with the workspace's logo and product name put in; an image whose logo is missing is left out. */
+    private static String fill(String html, String logo, String product) {
+        if (html == null || html.isEmpty()) return "";
+        String withLogo = logo.isEmpty() ? html.replaceAll("<img[^>]*\\{logo}[^>]*>", "") : html.replace("{logo}", logo);
+        return withLogo.replace("{product}", product);
     }
 
     private static String userName() {
