@@ -161,9 +161,21 @@ String html = Baobab.print().html("Invoice", "INV-0001", null);          // the 
 byte[] pdf = Baobab.print().pdf("Invoice", "INV-0001", "Delivery note"); // a layout by title
 Baobab.print().pdf("Invoice", "INV-0001", null, outputStream);
 String design = Baobab.print().designFromForm("Invoice");                 // a starter design to save on a layout
+Baobab.print().send("Invoice", "INV-0001", new BaobabPrinting.Sending(
+        List.of("ann@example.com", "role:Accounts"), null, "For your file", "Delivery note"));
 ```
 
 These check that the current user may read the record, like Desk does.
+
+### Sending a printout
+
+**Send** in the Print dialog, `Baobab.print().send` and the REST call below email the printout as a PDF with the chosen layout. Up to 20 recipients: people's emails, `role:Name` for everyone with a role, or outside addresses. Subject and message are optional; the message is plain text.
+
+- Each person in Baobab gets the PDF as they may see the record, made when the email goes, so a field hidden from them isn't in their copy. Someone who can't open the record gets no file.
+- An outside address needs permission to share the record; without it the request is refused.
+- It is a normal notification (event `baobab.printout`, "Printout sent to you"), so it is retried, logged in Notification deliveries, and its wording can be changed with a template. The email goes through the default email channel.
+
+Notification Rules and app notifications can attach printouts too: see [Printouts as attachments](/build/notifications#printouts-as-attachments).
 
 ### REST
 
@@ -173,6 +185,7 @@ These check that the current user may read the record, like Desk does.
 | `GET /api/print/{type}/{name}` | The page as HTML. Add `layout=<title>`, `format=pdf`, `download=true` |
 | `GET /api/print/{type}/design-from-form` | A starter design from the form (needs Print Layout write) |
 | `POST /api/print/preview` | A layout as typed, with its `design`, printed with one record (needs Print Layout write) |
+| `POST /api/print/{type}/{name}/send` | Email the printout. Body: `to` (a list, or text split by commas), `subject`, `message`, `layout` |
 
 The HTML is served so that it runs no script, loads nothing from outside, and isn't cached.
 

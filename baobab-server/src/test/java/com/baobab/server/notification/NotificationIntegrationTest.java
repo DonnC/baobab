@@ -503,6 +503,41 @@ class NotificationIntegrationTest {
     }
 
     @Test
+    void anEmailCarriesTheRecordsPrintoutOnlyForPeopleWhoMayReadIt() throws Exception {
+        String suffix = suffix();
+        system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL, channel("Print-" + suffix, "email", "smtp",
+                "{\"host\": \"mail.example.org\", \"from\": \"desk@example.org\"}", null)));
+        String role = createRole("Printed " + suffix);
+        MAIL.clear();
+
+        system(() -> notifications.notification().channels("email").document("Role", role).attachPrintout()
+                .to(Recipient.user(ADMIN), Recipient.email("outside-" + suffix + "@example.org"))
+                .subject("Role sheet").body("<p>Attached</p>").sendNow());
+
+        assertThat(MAIL).hasSize(2);
+        for (MimeMessage mail : MAIL) {
+            java.io.ByteArrayOutputStream raw = new java.io.ByteArrayOutputStream();
+            mail.writeTo(raw);
+            String text = raw.toString(StandardCharsets.UTF_8);
+            if (mail.getAllRecipients()[0].toString().equals(ADMIN)) {
+                assertThat(text).contains("application/pdf", "Role-");
+            } else {
+                // Sent by the system, so nobody vouched for an outside address: the message goes without the file.
+                assertThat(text).doesNotContain("application/pdf");
+            }
+        }
+
+        // The Print dialog's Send checks who it goes to.
+        as(post("/api/print/Role/" + role + "/send").contentType(MediaType.APPLICATION_JSON).content("{\"to\": []}"), ADMIN)
+                .andExpect(status().isBadRequest());
+        as(post("/api/print/Role/" + role + "/send").contentType(MediaType.APPLICATION_JSON).content("{\"to\": [\"not an address\"]}"), ADMIN)
+                .andExpect(status().isBadRequest());
+        as(post("/api/print/Role/" + role + "/send").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"to\": [\"" + ADMIN + "\"], \"message\": \"For your file\"}"), ADMIN)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.notification").isNotEmpty());
+    }
+
+    @Test
     void aChannelNeedsAKnownTypeAndJsonSettings() {
         assertThatThrownBy(() -> system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL,
                 channel("Bad " + suffix(), "pigeon", "coop", "{}", null)))).isInstanceOf(RuntimeException.class);

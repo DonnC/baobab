@@ -50,4 +50,7 @@ public interface BaobabNotificationChannel {
                 "Test notification", "<p>This is a test from Baobab.</p>", "This is a test from Baobab.",
                 null, null, null, "normal", java.util.Map.of()), settings);
     }
+
+    /** True when the channel can send files with a message, such as email. Others get the message and its link. */
+    default boolean attachments() { return false; }
 }

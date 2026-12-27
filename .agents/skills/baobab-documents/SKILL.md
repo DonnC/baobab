@@ -273,6 +273,13 @@ total row for amount-like number columns or ones with `print_total`. Branding's 
 - Java: `Baobab.print().layouts(type)`, `.html(type, name, layoutTitle)`, `.pdf(type, name, layoutTitle)` and
   `.pdf(..., OutputStream)`, checked as the current user. REST: `GET /api/print/{type}/layouts`,
   `GET /api/print/{type}/{name}?layout=&format=html|pdf&download=`, `POST /api/print/preview`.
+- Sending: Print dialog **Send**, `Baobab.print().send(type, name, new BaobabPrinting.Sending(to, subject, message,
+  layout))`, `POST /api/print/{type}/{name}/send`. Up to 20 of email, `role:Name` or outside address; each person
+  gets a PDF made at send time as they may read the record; outside addresses need share permission. Event
+  `baobab.printout`. Notifications attach printouts with `NotificationBuilder.attachPrintout([layout])` or a
+  Notification Rule's **Attach the printout**; channels opt in with `BaobabNotificationChannel.attachments()` and
+  read `ChannelMessage.attachments()` (`ChannelAttachment`, 10 MB cap); outside addresses get the file only when the
+  sender may share.
 - PDFs for anything else: `Baobab.pdf().render(html)` or `render(html, new BaobabPdfOptions(accessible, maxPages),
   out)`. For engine features not wrapped (SVG, barcodes, bookmarks, PDF/A), depend on `extensions/baobab-pdf` and
   start from `BaobabPdf.builder()`, which already blocks network and file access and sets limits. Without the

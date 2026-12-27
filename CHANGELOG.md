@@ -4,6 +4,12 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Printouts can be emailed: **Send** in the Print dialog, `Baobab.print().send` and `POST /api/print/{type}/{name}/send`
+  email the PDF to up to 20 people, roles or outside addresses. Each person's PDF is made at send time as they may
+  read the record; outside addresses need permission to share it.
+- Notifications can attach the record's printout: `attachPrintout([layout])` on the builder, or **Attach the
+  printout** on a Notification Rule. Channels opt in through `BaobabNotificationChannel.attachments()`; the SMTP
+  email channel does. New system event `baobab.printout`.
 - Desk: the Print Layout form has **Open builder**, a visual print builder for the layout's header, body and footer
   (vant-flow's page builder with print blocks), with the server's printout of a chosen record beside it, and **Start
   from the form**. Print blocks include **Approvals** (who decided what, and when, from the workflow) and **Sign-off

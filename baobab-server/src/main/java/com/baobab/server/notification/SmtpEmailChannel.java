@@ -65,6 +65,7 @@ public class SmtpEmailChannel implements BaobabNotificationChannel {
     }
     @Override public NotificationAddress address() { return NotificationAddress.EMAIL; }
     @Override public boolean html() { return true; }
+    @Override public boolean attachments() { return true; }
 
     @Override
     public DeliveryResult send(ChannelMessage message, ChannelSettings settings) throws Exception {
@@ -83,6 +84,9 @@ public class SmtpEmailChannel implements BaobabNotificationChannel {
             String text = message.text() == null ? "" : message.text();
             if (message.body() == null || message.body().isBlank()) helper.setText(text, false);
             else helper.setText(text, message.body());
+            for (com.baobab.core.notification.ChannelAttachment file : message.attachments()) {
+                helper.addAttachment(file.fileName(), new org.springframework.core.io.ByteArrayResource(file.content()), file.contentType());
+            }
         } catch (jakarta.mail.internet.AddressException invalid) {
             throw new BaobabNotificationException(BaobabNotificationException.Reason.REJECTED,
                     "Not a valid email address: " + message.address(), invalid);

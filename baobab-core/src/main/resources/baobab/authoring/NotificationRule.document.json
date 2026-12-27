@@ -166,7 +166,9 @@
             {
               "id": "notification-rule-subject",
               "fieldname": "subject",
-              "text_highlights": ["placeholder"],
+              "text_highlights": [
+                "placeholder"
+              ],
               "fieldtype": "Data",
               "label": "Subject",
               "placeholder": "{{ doc.name }} needs attention"
@@ -174,10 +176,30 @@
             {
               "id": "notification-rule-body",
               "fieldname": "body",
-              "text_highlights": ["placeholder"],
+              "text_highlights": [
+                "placeholder"
+              ],
               "fieldtype": "Text Editor",
               "label": "Body",
               "placeholder": "{{ recipient.full_name }}, {{ doc.name }} changed."
+            },
+            {
+              "id": "notification-rule-attach-printout",
+              "fieldname": "attach_printout",
+              "fieldtype": "Check",
+              "label": "Attach the printout",
+              "virtual": true,
+              "description": "Emails carry the record's PDF. Each person gets it as they may see the record; outside addresses only when the person whose change sent it may share the record."
+            },
+            {
+              "id": "notification-rule-printout-layout",
+              "fieldname": "printout_layout",
+              "fieldtype": "Data",
+              "label": "Printout layout",
+              "virtual": true,
+              "depends_on": "doc.attach_printout",
+              "placeholder": "The document's default",
+              "description": "A Print Layout's title for this document."
             }
           ]
         }

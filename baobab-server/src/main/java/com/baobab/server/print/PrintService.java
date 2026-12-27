@@ -115,6 +115,68 @@ public class PrintService implements BaobabPrinting {
         return render(documentType, name, draft);
     }
 
+    static final int MAX_SENT_TO = 20;
+    private org.springframework.beans.factory.ObjectProvider<com.baobab.core.notification.BaobabNotifications> notifications;
+    private org.springframework.beans.factory.ObjectProvider<com.baobab.server.notification.NotificationRecipients> people;
+    private com.baobab.core.security.BaobabSecurityService security;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setSending(org.springframework.beans.factory.ObjectProvider<com.baobab.core.notification.BaobabNotifications> notifications,
+            org.springframework.beans.factory.ObjectProvider<com.baobab.server.notification.NotificationRecipients> people,
+            com.baobab.core.security.BaobabSecurityService security) {
+        this.notifications = notifications;
+        this.people = people;
+        this.security = security;
+    }
+
+    @Override
+    public String send(String documentType, String name, Sending sending) {
+        requireReadable(documentType);
+        BaobabDocument record = writer.find(documentType, name).orElseThrow(() -> new BaobabNotFoundException(documentType, name));
+        String layout = sending.layout() == null || sending.layout().isBlank() ? "" : sending.layout().trim();
+        if (!layout.isEmpty()) layouts.choose(documentType, layout);
+        List<String> to = (sending.to() == null ? List.<String>of() : sending.to()).stream()
+                .map(value -> value == null ? "" : value.trim()).filter(value -> !value.isEmpty()).distinct().toList();
+        if (to.isEmpty()) throw new com.baobab.core.exception.BaobabValidationException("To: add at least one person, role or email address.");
+        if (to.size() > MAX_SENT_TO) {
+            throw new com.baobab.core.exception.BaobabValidationException("To: send to at most " + MAX_SENT_TO + " at once; use a role for more.");
+        }
+        com.baobab.core.metadata.BResourceDefinition definition = registry.getRequired(documentType);
+        List<com.baobab.core.notification.Recipient> recipients = new ArrayList<>();
+        boolean outside = false;
+        for (String entry : to) {
+            if (entry.regionMatches(true, 0, "role:", 0, 5)) {
+                recipients.add(com.baobab.core.notification.Recipient.role(entry.substring(5).trim()));
+            } else if (!entry.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
+                throw new com.baobab.core.exception.BaobabValidationException("To: " + entry + " is not an email address or role:Name.");
+            } else if (people.getObject().user(entry).isPresent()) {
+                recipients.add(com.baobab.core.notification.Recipient.user(entry));
+            } else {
+                outside = true;
+                recipients.add(com.baobab.core.notification.Recipient.email(entry));
+            }
+        }
+        if (outside && !(definition.shareable() && security.hasDocumentPermission(documentType, com.baobab.core.security.BaobabRecordAccess.SHARE))) {
+            throw new com.baobab.core.exception.BaobabPermissionDeniedException(
+                    "Sending to an address outside Baobab needs the right to share " + definition.resourceLabel() + " records.");
+        }
+        String title = com.baobab.server.api.RecordTitle.of(definition, documents.toDocumentMap(documentType, record));
+        com.baobab.core.notification.NotificationBuilder message = notifications.getObject()
+                .notify(com.baobab.core.notification.SystemEvents.PRINTOUT).channels("email").to(recipients)
+                .document(documentType, name).attachPrintout(layout)
+                .data("sent_by", userName()).data("record", title).data("document_type", definition.resourceLabel());
+        if (sending.subject() != null && !sending.subject().isBlank()) message.subject(cap(sending.subject().trim(), 240));
+        if (sending.message() != null && !sending.message().isBlank()) {
+            String text = cap(sending.message().trim(), 5000);
+            message.text(text).body("<p>" + org.springframework.web.util.HtmlUtils.htmlEscape(text).replace("\n", "<br>") + "</p>");
+        }
+        return message.send();
+    }
+
+    private static String cap(String value, int length) {
+        return value.length() > length ? value.substring(0, length) : value;
+    }
+
     @Override
     public String designFromForm(String documentType) {
         requireReadable(documentType);

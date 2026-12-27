@@ -143,6 +143,34 @@ public class NotificationService implements BaobabNotifications {
         return request.sendAt() != null && request.sendAt().isAfter(Instant.now());
     }
 
+    private com.baobab.core.security.BaobabSecurityService security;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSecurity(com.baobab.core.security.BaobabSecurityService security) {
+        this.security = security;
+    }
+
+    /**
+     * Notes who sent a notification that attaches its record's printout, when they may share the record, so outside
+     * addresses get the printout as that person sees it. A value a caller gave is never kept; the system never counts.
+     */
+    private void printoutBy(Notification notification, NotificationRequest request) {
+        Map<String, Object> data = request.data();
+        if (!data.containsKey(com.baobab.core.notification.ChannelAttachment.PRINTOUT)
+                && !data.containsKey(com.baobab.core.notification.ChannelAttachment.PRINTOUT_BY)) return;
+        Map<String, Object> kept = new java.util.LinkedHashMap<>(data);
+        kept.remove(com.baobab.core.notification.ChannelAttachment.PRINTOUT_BY);
+        String type = request.referenceType();
+        com.baobab.core.security.TenantExecution caller = TenantContext.current().orElse(null);
+        if (kept.containsKey(com.baobab.core.notification.ChannelAttachment.PRINTOUT) && type != null && caller != null
+                && !caller.systemMode() && caller.userId() != null && security != null
+                && registry.find(type).filter(com.baobab.core.metadata.BResourceDefinition::shareable).isPresent()
+                && security.hasDocumentPermission(type, com.baobab.core.security.BaobabRecordAccess.SHARE)) {
+            kept.put(com.baobab.core.notification.ChannelAttachment.PRINTOUT_BY, caller.userId());
+        }
+        notification.setDataJson(BaobabJsonUtils.toJson(kept));
+    }
+
     private Recorded record(NotificationRequest request, BaobabDocument about) {
         if (request.event() == null && request.template() == null && !explicit(request))
             throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST,
@@ -156,6 +184,7 @@ public class NotificationService implements BaobabNotifications {
         BaobabDocument document = about != null ? about : document(request);
         Map<String, Object> docValues = document == null ? Map.of() : visibleValues(document, !TRUSTED_SOURCES.contains(request.source()));
         Notification notification = newNotification(request, docValues);
+        printoutBy(notification, request);
         if (duplicate(request)) {
             notification.setStatus(NotificationStatus.SUPPRESSED);
             return new Recorded(notifications.insert(BaobabConstants.Resources.NOTIFICATION, notification), List.of());

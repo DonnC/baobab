@@ -38,6 +38,19 @@ public class PrintController {
         return printing.layouts(documentType);
     }
 
+    /** Emails the record's printout: {@code to}, optional {@code subject}, {@code message} and {@code layout}. */
+    @org.springframework.web.bind.annotation.PostMapping("/{documentType}/{name}/send")
+    @PreAuthorize("hasPermission(#documentType, 'READ_RECORDS')")
+    public java.util.Map<String, String> send(@PathVariable String documentType, @PathVariable String name,
+            @org.springframework.web.bind.annotation.RequestBody java.util.Map<String, Object> body) {
+        Object to = body.get("to");
+        List<String> recipients = to instanceof List<?> list ? list.stream().map(String::valueOf).toList()
+                : to == null ? List.of() : java.util.Arrays.stream(String.valueOf(to).split("[,;\\n]")).toList();
+        String notification = printing.send(documentType, name,
+                new BaobabPrinting.Sending(recipients, text(body, "subject"), text(body, "message"), text(body, "layout")));
+        return java.util.Map.of("notification", notification);
+    }
+
     /** A starter design for the document from its form, as Print Layout {@code design} JSON, for a new layout. */
     @GetMapping(value = "/{documentType}/design-from-form", produces = "application/json")
     @PreAuthorize("hasPermission('PrintLayout', 'WRITE') and hasPermission(#documentType, 'READ_RECORDS')")

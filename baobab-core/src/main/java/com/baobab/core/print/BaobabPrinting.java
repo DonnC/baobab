@@ -40,6 +40,18 @@ public interface BaobabPrinting {
         return out.toByteArray();
     }
 
+    /**
+     * What {@link #send} sends: {@code to} holds up to 20 email addresses of people in Baobab, {@code role:Name}
+     * entries or outside addresses. Subject and message are optional; the layout is a title, or null for the default.
+     */
+    record Sending(List<String> to, String subject, String message, String layout) {}
+
+    /**
+     * Emails the record's PDF printout. Each person gets it as they may see the record; outside addresses need the
+     * caller to be allowed to share the record. Returns the notification's name, to follow its deliveries.
+     */
+    String send(String documentType, String name, Sending sending);
+
     /** A suggested file name, such as {@code Invoice-INV-0042.pdf}. */
     default String fileName(String documentType, String name) {
         String safe = (documentType + "-" + name).replaceAll("[^A-Za-z0-9._-]+", "-");

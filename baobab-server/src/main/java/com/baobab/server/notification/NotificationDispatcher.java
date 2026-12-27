@@ -63,6 +63,7 @@ public class NotificationDispatcher {
     private final BaobabNotificationProperties properties;
     private final EmailLayoutService emailLayout;
     private final TransactionTemplate transactions;
+    private NotificationPrintouts printouts;
     private final ScheduledExecutorService renewals = Executors.newSingleThreadScheduledExecutor(task -> {
         Thread thread = new Thread(task, "BaobabNotifyLease");
         thread.setDaemon(true);
@@ -190,6 +191,11 @@ public class NotificationDispatcher {
             }
             ChannelMessage message = message(delivery, notification);
             if (channel.html()) message = withBody(message, emailLayout.wrap(message));
+            // The record's printout, made for this recipient at sending time, on channels that carry files.
+            if (channel.attachments() && printouts != null) {
+                List<com.baobab.core.notification.ChannelAttachment> files = printouts.attachments(notification, message.recipient(), message.data());
+                if (!files.isEmpty()) message = withAttachments(message, files);
+            }
             result = channel.send(message, settings);
         } catch (BaobabNotificationException refused) {
             observation.error(refused);
@@ -237,6 +243,11 @@ public class NotificationDispatcher {
         renewals.shutdownNow();
     }
 
+    @Autowired(required = false)
+    void setPrintouts(NotificationPrintouts printouts) {
+        this.printouts = printouts;
+    }
+
     /** Queues a Failed delivery again, now. */
     public boolean retry(String name) {
         NotificationDelivery delivery = deliveries.getDocument(BaobabConstants.Resources.NOTIFICATION_DELIVERY, name)
@@ -266,6 +277,11 @@ public class NotificationDispatcher {
     private static ChannelMessage withBody(ChannelMessage m, String body) {
         return new ChannelMessage(m.deliveryId(), m.notification(), m.tenant(), m.event(), m.recipient(), m.address(),
                 m.subject(), body, m.text(), m.actionUrl(), m.referenceType(), m.referenceName(), m.priority(), m.data());
+    }
+
+    private static ChannelMessage withAttachments(ChannelMessage m, List<com.baobab.core.notification.ChannelAttachment> files) {
+        return new ChannelMessage(m.deliveryId(), m.notification(), m.tenant(), m.event(), m.recipient(), m.address(),
+                m.subject(), m.body(), m.text(), m.actionUrl(), m.referenceType(), m.referenceName(), m.priority(), m.data(), files);
     }
 
     /** The notification is Sent when every delivery is, Failed when none is, Partly sent otherwise. */

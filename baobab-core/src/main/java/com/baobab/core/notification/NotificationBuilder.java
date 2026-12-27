@@ -84,6 +84,18 @@ public final class NotificationBuilder {
 
     public NotificationBuilder data(String key, Object value) { data.put(key, value); return this; }
 
+    /**
+     * Attaches the record's PDF printout, with its default layout, on channels that carry files. Each person gets it
+     * as they may see the record; someone who may not read it gets the message without it.
+     */
+    public NotificationBuilder attachPrintout() { return attachPrintout(""); }
+
+    /** Attaches the record's printout with the Print Layout titled {@code layout}. */
+    public NotificationBuilder attachPrintout(String layout) {
+        data.put(ChannelAttachment.PRINTOUT, layout == null ? "" : layout);
+        return this;
+    }
+
     public NotificationBuilder priority(NotificationPriority value) { this.priority = value; return this; }
 
     /** A repeat with the same key within an hour is recorded as suppressed and not sent. */

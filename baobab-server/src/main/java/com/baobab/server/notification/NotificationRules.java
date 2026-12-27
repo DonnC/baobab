@@ -132,8 +132,15 @@ public class NotificationRules {
         String event = "rule:" + rule.getRuleName();
         notifications.send(new NotificationRequest(event, rules.channelTypes(rule), null, rules.recipients(rule),
                 blank(rule.getTemplate()) ? rule.getSubject() : null, blank(rule.getTemplate()) ? rule.getBody() : null, null, null,
-                type, document.getName(), Map.of(), NotificationPriority.NORMAL, dedupeKey, Duration.ofDays(2), "rule", null,
+                type, document.getName(), printout(rule), NotificationPriority.NORMAL, dedupeKey, Duration.ofDays(2), "rule", null,
                 blank(rule.getTemplate()) ? null : rule.getTemplate(), false), document);
+    }
+
+    /** Asks for the record's printout when the rule attaches it. */
+    private static Map<String, Object> printout(NotificationRule rule) {
+        if (!com.baobab.core.utils.BaobabFieldValues.isTruthy(rule.fieldValue("attach_printout"))) return Map.of();
+        Object layout = rule.fieldValue("printout_layout");
+        return Map.of(com.baobab.core.notification.ChannelAttachment.PRINTOUT, layout == null ? "" : String.valueOf(layout).trim());
     }
 
     private List<NotificationRule> rules(String tenant) {

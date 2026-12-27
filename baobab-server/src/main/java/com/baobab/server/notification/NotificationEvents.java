@@ -46,6 +46,10 @@ public class NotificationEvents {
                 .describe("Sent to the people a record is shared with. Not sent when a share is changed or removed.")
                 .subject("{{ data.shared_by }} shared {{ data.record }} with you")
                 .body("<p>{{ data.shared_by }} shared the {{ data.document_type }} {{ data.record }} with you. You can {{ data.can }} it.</p>"));
+        register(NotificationEvent.of(SystemEvents.PRINTOUT, "Printout sent to you").channels("email")
+                .describe("Sent from a record's Print dialog. Emails carry its PDF for people who may read the record.")
+                .subject("{{ data.sent_by }} sent you {{ data.record }}")
+                .body("<p>{{ data.sent_by }} sent you the {{ data.document_type }} {{ data.record }}.</p>"));
         register(NotificationEvent.of(SystemEvents.MENTIONED, "Someone mentioned you").channels("system", "email")
                 .describe("Sent to the people a comment mentions, when they can open the record.")
                 .subject("{{ data.mentioned_by }} mentioned you on {{ data.record }}")

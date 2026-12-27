@@ -135,6 +135,26 @@
       "in_list_view": false
     },
     {
+      "field_id": "notification-rule-attach-printout",
+      "fieldname": "attach_printout",
+      "label": "Attach the printout",
+      "fieldtype": "check",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-rule-printout-layout",
+      "fieldname": "printout_layout",
+      "label": "Printout layout",
+      "fieldtype": "data",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
       "field_id": "notification-rule-enabled",
       "fieldname": "enabled",
       "label": "Enabled",

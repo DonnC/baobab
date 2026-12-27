@@ -47,10 +47,17 @@ Baobab.notification()
 | `priority(...)` | `LOW`, `NORMAL` or `HIGH` |
 | `key(key[, window])` | Suppress repeats with the same key within the window (default one hour) |
 | `at(instant)` / `after(duration)` | Send later instead of right after commit |
+| `attachPrintout([layout])` | Attach the record's PDF printout to email (see [Printouts as attachments](#printouts-as-attachments)) |
 
 Notifications are asynchronous. `send()` records the notification in the current transaction and returns; workers deliver it after commit, so a rolled-back change sends nothing. With `at` or `after`, it waits until then. `sendNow()` is the exception for code that needs the result: it delivers before returning and gives each delivery's status. Use it in jobs and scripts, not in request code.
 
 Inject `BaobabNotifications` instead of the static facade where you prefer constructor injection.
+
+### Printouts as attachments
+
+`attachPrintout()` sends the record from `document(...)` as a PDF with each email, using its default Print Layout, or `attachPrintout("Invoice")` for a named one. A Notification Rule does the same with **Attach the printout** and **Printout layout**.
+
+Each file is made when the email is sent, as the recipient may see the record: a person in Baobab gets only the fields and rows they may read, and nobody gets a printout of a record they can't open. An outside address gets the file only when the person who sent it may share the record; a notification sent by the system or a rule sends outside addresses the email without the file. A file over 10 MB is left out, and channels that can't carry files (the inbox, Phone, webhooks) send the link as usual. The server needs the PDF module (`baobab-pdf`); without it the email goes without the file.
 
 ### Recipients
 
@@ -288,6 +295,8 @@ public class QueueChannel implements BaobabNotificationChannel {
 ```
 
 `address()` says what a recipient needs: a user, an email, a phone, or nothing. `label()`, `typeLabel()` and `settingsExample()` are what Desk shows; the example should list every key `send` reads. Throw `BaobabNotificationException` with `REJECTED` for a message that will never succeed and `SEND_FAILED` for one worth retrying. Other exceptions are retried.
+
+A channel that can carry files returns `true` from `attachments()`; its `ChannelMessage` then holds `attachments()`, each a `ChannelAttachment` with file name, content type and bytes. Channels that leave it at `false` never receive files.
 
 An app can also add a provider to an existing type, such as one that hands each `email` or `phone` delivery to a message queue for a service you already run. Baobab ships the interface, not a queue client: the app brings its own.
 

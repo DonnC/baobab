@@ -48,6 +48,10 @@ export interface PrintLayoutOption { name: string | null; title: string; isDefau
       <button type="button" (click)="download()" [disabled]="busy() || !html()"
         class="flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-xs font-medium hover:bg-accent disabled:opacity-50">
         <bb-icon name="download" [size]="14"></bb-icon>Download PDF</button>
+      <button type="button" (click)="sending.set(!sending())" [disabled]="busy() || !html()" [attr.aria-expanded]="sending()"
+        title="Email this printout as a PDF"
+        class="flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-xs font-medium hover:bg-accent disabled:opacity-50">
+        <bb-icon name="mail" [size]="14"></bb-icon>Send</button>
       }
       <button type="button" (click)="close()" title="Close" aria-label="Close"
         class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
@@ -56,6 +60,27 @@ export interface PrintLayoutOption { name: string | null; title: string; isDefau
     @if (dirty()) {
     <p class="border-b border-border bg-amber-50 px-4 py-1.5 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-100">
       This prints the saved record. Save first to include your changes.</p>
+    }
+    @if (sending()) {
+    <form class="grid gap-2 border-b border-border px-4 py-3 text-xs" (submit)="$event.preventDefault(); send()">
+      <label class="grid gap-1">To
+        <input name="to" class="h-8 rounded-md border border-input bg-background px-2 text-sm" [value]="to()" (input)="to.set($any($event.target).value)"
+          placeholder="ann@example.com, role:Accounts" aria-describedby="print-send-to-help" required>
+        <span id="print-send-to-help" class="text-muted-foreground">People's emails or role:Name, up to 20, separated by commas. Each gets the PDF as they may see this record.</span>
+      </label>
+      <label class="grid gap-1">Subject
+        <input name="subject" class="h-8 rounded-md border border-input bg-background px-2 text-sm" [value]="subject()" (input)="subject.set($any($event.target).value)"
+          placeholder="Leave empty for the usual subject">
+      </label>
+      <label class="grid gap-1">Message
+        <textarea name="message" rows="2" class="rounded-md border border-input bg-background px-2 py-1 text-sm" [value]="message()" (input)="message.set($any($event.target).value)"></textarea>
+      </label>
+      <div class="flex items-center justify-end gap-2">
+        @if (sentNote()) { <span class="mr-auto text-muted-foreground" role="status">{{ sentNote() }}</span> }
+        <button type="button" class="h-8 rounded-md px-3 hover:bg-accent" (click)="sending.set(false)">Cancel</button>
+        <button type="submit" class="h-8 rounded-md bg-primary px-3 font-medium text-primary-foreground disabled:opacity-50" [disabled]="busy() || !to().trim()">Send</button>
+      </div>
+    </form>
     }
     @if (error()) { <p class="px-4 py-3 text-sm text-destructive" role="alert">{{ error() }}</p> }
     <div class="min-h-0 flex-1 bg-muted/40 p-3">
@@ -122,6 +147,32 @@ export class RecordPrintComponent {
   protected close(): void {
     this.open.set(false);
     this.html.set('');
+    this.sending.set(false);
+    this.sentNote.set('');
+  }
+
+  protected readonly sending = signal(false);
+  protected readonly to = signal('');
+  protected readonly subject = signal('');
+  protected readonly message = signal('');
+  protected readonly sentNote = signal('');
+
+  /** Emails the printout with the chosen layout; the server checks who may get it and makes each PDF. */
+  protected async send(): Promise<void> {
+    const to = this.to().split(/[,;\n]/).map(entry => entry.trim()).filter(Boolean);
+    if (!to.length) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      await firstValueFrom(this.http.post(`${API_BASE_URL}/api/print/${this.path(this.documentType())}/${this.path(this.name())}/send`,
+        { to, subject: this.subject(), message: this.message(), layout: this.chosen() ?? '' }));
+      this.sentNote.set(`Sending to ${to.length === 1 ? to[0] : to.length + ' recipients'}.`);
+      this.to.set(''); this.subject.set(''); this.message.set('');
+    } catch (failure) {
+      await this.fail(failure);
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   protected async choose(value: string): Promise<void> {
