@@ -11,6 +11,7 @@ import com.baobab.server.files.BaobabFileService;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -56,6 +57,21 @@ public class BrandingService extends DocumentService<Branding> {
     }
 
     /** Site settings with the workspace's Branding record over them. */
+    /**
+     * The workspace's printout lines: header lines (address, phone) and a footer line. Kept apart from
+     * {@link #resolve}, which the sign-in page sends to anyone, though neither is secret.
+     */
+    public PrintLines printLines(String workspace) {
+        Optional<Branding> record = TenantContext.callAs(TenantContext.system(workspace), () -> getDocument(BaobabConstants.Resources.BRANDING, NAME));
+        Branding branding = record.filter(saved -> !Boolean.FALSE.equals(saved.getEnabled())).orElseGet(Branding::new);
+        List<String> header = branding.getPrintHeader() == null ? List.of()
+                : branding.getPrintHeader().lines().map(String::trim).filter(line -> !line.isEmpty()).limit(6).toList();
+        String footer = trimmed(branding.getPrintFooter());
+        return new PrintLines(header, footer == null ? "" : footer);
+    }
+
+    public record PrintLines(List<String> header, String footer) {}
+
     public BrandingView resolve(String workspace) {
         Optional<Branding> record = TenantContext.callAs(TenantContext.system(workspace), () -> getDocument(BaobabConstants.Resources.BRANDING, NAME));
         // A switched-off record keeps its values but the workspace shows the site's own look.

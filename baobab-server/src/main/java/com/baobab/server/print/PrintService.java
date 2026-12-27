@@ -208,6 +208,9 @@ public class PrintService implements BaobabPrinting {
         String color = view.brandColor();
         brand.put("color", color != null && color.matches("#[0-9A-Fa-f]{3,8}") ? color : "#111827");
         brand.put("logo", branding.logoDataUri(workspace).orElse(""));
+        BrandingService.PrintLines lines = branding.printLines(workspace);
+        brand.put("header_lines", lines.header());
+        brand.put("footer", lines.footer());
         return brand;
     }
 

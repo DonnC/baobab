@@ -4,6 +4,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+- Printing: forms in steps print every step under its title; hidden and *Hide when printing* sections are left out;
+  tables print their own columns (only list-view ones past 12) with a total row for amounts; Branding has *Printout
+  header lines* and a *Printout footer line* that every printout uses unless its layout sets its own.
 - Workflows: approvers, reassigned people and escalations outside a person's units can open the request (shares Baobab
   makes cross unit limits). Waiting and journey text names people and rules instead of codes, and My approvals shows
   link titles. Three optional settings: `on_overdue.notify_superiors` tells each late approver's superior and records

@@ -102,6 +102,62 @@ class PrintIntegrationTest {
         as(get("/api/print/PrintNote/Hotel claim").param("layout", "No such layout")).andExpect(status().isNotFound());
     }
 
+    @Test
+    void aFormInStepsPrintsEveryStepWithItsTableTotalsAndTheWorkspacePrintLines() throws Exception {
+        designSteps();
+        jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName("tabPrintSteps"));
+        as(put("/api/document/Branding/Branding").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"print_header\": \"12 Example Road, Harare\\n+263 242 000 000\", \"print_footer\": \"Registered no. 1234\"}"))
+                .andExpect(status().is2xxSuccessful());
+        as(post("/api/document/PrintSteps").contentType(MediaType.APPLICATION_JSON).content("""
+                {"title": "Trip", "purpose": "Audit", "lines": [
+                  {"item": "Fuel", "amount": 100.5, "rate": 2},
+                  {"item": "Meals", "amount": 49.5, "rate": 3}
+                ]}
+                """)).andExpect(status().isCreated());
+
+        String html = as(get("/api/print/PrintSteps/Trip")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(html).contains("<h1 class=\"step\">Details</h1>", "<h1 class=\"step\">Costs</h1>", "Audit", "Item", "Fuel", "Meals",
+                "<tfoot>", ">150<", "12 Example Road, Harare", "+263 242 000 000", "Registered no. 1234");
+        // Amounts are added up; rates are not.
+        assertThat(html).doesNotContain(">5<");
+    }
+
+    private void designSteps() throws Exception {
+        as(put("/api/core/document/PrintSteps/authoring").contentType(MediaType.APPLICATION_JSON).content("""
+                {
+                  "vant_schema": {
+                    "name": "PrintSteps", "module": "testapp", "is_stepper": true, "metadata": { "autoname": "field:title" },
+                    "sections": [],
+                    "steps": [
+                      { "id": "s1", "title": "Details", "sections": [{ "id": "a", "columns": [{ "id": "a1", "fields": [
+                        { "id": "title", "fieldname": "title", "label": "Title", "fieldtype": "Data" },
+                        { "id": "purpose", "fieldname": "purpose", "label": "Purpose", "fieldtype": "Data" } ] }] }] },
+                      { "id": "s2", "title": "Costs", "sections": [{ "id": "b", "columns": [{ "id": "b1", "fields": [
+                        { "id": "lines", "fieldname": "lines", "label": "Lines", "fieldtype": "Table", "table_fields": [
+                          { "id": "item", "fieldname": "item", "label": "Item", "fieldtype": "Data" },
+                          { "id": "amount", "fieldname": "amount", "label": "Amount", "fieldtype": "Float" },
+                          { "id": "rate", "fieldname": "rate", "label": "Rate", "fieldtype": "Float" } ] } ] }] }] }
+                    ]
+                  },
+                  "extracted_schema": {
+                    "document_type": "PrintSteps", "resource_label": "Print Steps", "module": "testapp",
+                    "table_name": "tabPrintSteps", "tenant_scoped": true, "track_changes": false, "is_child_table": false,
+                    "autoname": "field:title",
+                    "fields": [
+                      { "field_id": "title", "fieldname": "title", "label": "Title", "fieldtype": "Data",
+                        "required": true, "indexed": false, "in_list_view": true, "unique": false, "virtual": false },
+                      { "field_id": "purpose", "fieldname": "purpose", "label": "Purpose", "fieldtype": "Data",
+                        "required": false, "indexed": false, "in_list_view": false, "unique": false, "virtual": false },
+                      { "field_id": "lines", "fieldname": "lines", "label": "Lines", "fieldtype": "Table",
+                        "required": false, "indexed": false, "in_list_view": false, "unique": false, "virtual": false }
+                    ]
+                  }
+                }
+                """)).andExpect(status().isOk());
+    }
+
     private void create(String title, String amount, String secret, String body) throws Exception {
         String json = """
                 {"title": %s, "amount": %s, "secret_note": %s, "body": %s, "pin": "4321-top"}

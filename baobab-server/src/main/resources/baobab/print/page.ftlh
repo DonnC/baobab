@@ -21,6 +21,12 @@ body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #11182
 .print-header .product { font-size: 13pt; font-weight: bold; }
 .print-header .kind { font-size: 9pt; color: #6b7280; text-transform: uppercase; letter-spacing: 0.04em; }
 .print-header .title { font-size: 14pt; font-weight: bold; }
+h1.step { font-size: 12.5pt; margin: 18px 0 4px; color: ${branding.color}; page-break-after: avoid; }
+h1.step:first-child { margin-top: 0; }
+.print-header .lines { font-size: 8pt; color: #6b7280; margin-top: 3px; line-height: 1.3; }
+table.rows tfoot td { font-weight: bold; border-top: 1px solid #9ca3af; border-bottom: none; }
+table.rows.wide { font-size: 8.5pt; }
+table.rows.wide th, table.rows.wide td { padding: 3px 4px; }
 h2 { font-size: 11pt; margin: 14px 0 6px; padding-bottom: 3px; border-bottom: 1px solid #e5e7eb; page-break-after: avoid; }
 .columns { display: table; width: 100%; table-layout: fixed; }
 .column { display: table-cell; vertical-align: top; padding-right: 14px; }
@@ -44,10 +50,11 @@ table.rows tr { page-break-inside: avoid; }
 <#if styles?has_content><style>${styles?no_esc}</style></#if>
 </head>
 <body>
-<div id="print-footer"><#if footer?has_content>${footer?no_esc}<#else>${document.label} ${document.name} · Printed ${printed.at} by ${printed.by}</#if></div>
+<div id="print-footer"><#if footer?has_content>${footer?no_esc}<#else><#if branding.footer?has_content>${branding.footer} · </#if>${document.label} ${document.name} · Printed ${printed.at} by ${printed.by}</#if></div>
 <#if header?has_content>${header?no_esc}<#else>
 <div class="print-header">
-  <div class="brand"><#if branding.logo?has_content><img src="${branding.logo}" alt=""/><#else><span class="product">${branding.name}</span></#if></div>
+  <div class="brand"><#if branding.logo?has_content><img src="${branding.logo}" alt=""/><#else><span class="product">${branding.name}</span></#if>
+    <#if branding.header_lines?has_content><div class="lines"><#list branding.header_lines as line>${line}<#sep><br/></#sep></#list></div></#if></div>
   <div class="what"><div class="kind">${document.label}</div><div class="title">${document.title}</div></div>
 </div>
 </#if>

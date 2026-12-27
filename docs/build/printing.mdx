@@ -10,8 +10,22 @@ print it or download a PDF. Nothing has to be set up first. Without a layout, th
 its sections, fields and child tables, as the form describes them.
 
 What prints is the **saved** record, as the person printing may read it. Hidden fields, password and button fields,
-and fields marked *Hide when printing* are left out. If the form has unsaved changes, Desk says so: save first to
+and fields marked *Hide When Printing* are left out. If the form has unsaved changes, Desk says so: save first to
 include them.
+
+How the form prints:
+
+- **Steps:** a form in steps prints every step, one after another, each under its step's title. On screen you see one
+  step at a time; on paper you get all of them.
+- **Sections:** hidden sections, and sections marked *Hide When Printing*, are left out. A section that only shows
+  under a condition prints when it has values.
+- **Tables:** a table prints the columns its form lists. When there are more than 12, only the columns marked *In list
+  view* print. With 8 or more columns the text gets smaller to fit the page.
+- **Totals:** when a table has 2 or more rows, number columns named like an amount, total, cost, value, hours or
+  quantity get a total row. Tick *Total When Printing* (`print_total`) in the form builder on any other number column to add it.
+- **Header and footer lines:** on **Settings › Branding**, *Printout header lines* (an address or phone number, up to
+  6 lines) print under the logo, and the *Printout footer line* (a registration number, say) prints at the bottom of
+  every page. A Print Layout with its own header or footer replaces them.
 
 ## Print Layouts
 

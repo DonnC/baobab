@@ -46,6 +46,8 @@ class PrintModel {
 
     /** Rows one table may print; a larger table is refused rather than cut short. */
     static final int MAX_ROWS = 1_000;
+    /** Columns that fit across a page; a wider table prints its list columns, or its first ones. */
+    static final int MAX_COLUMNS = 12;
     /** An image larger than this prints as its file name. */
     static final int MAX_IMAGE_BYTES = 2 * 1024 * 1024;
     /** Images one printout may embed, in bytes. */
@@ -80,12 +82,23 @@ class PrintModel {
         Map<String, Object> doc = new LinkedHashMap<>();
         Map<String, Object> tables = new LinkedHashMap<>();
         List<Object> sections = new ArrayList<>();
-        for (JsonNode section : iterable(schema == null ? null : schema.path("sections"))) {
+        // A form in steps prints every step in order, each step's title above its sections.
+        List<Map.Entry<String, JsonNode>> parts = new ArrayList<>();
+        for (JsonNode step : iterable(schema == null ? null : schema.path("steps")))
+            for (JsonNode section : iterable(step.path("sections"))) parts.add(Map.entry(text(step, "title"), section));
+        if (parts.isEmpty())
+            for (JsonNode section : iterable(schema == null ? null : schema.path("sections"))) parts.add(Map.entry("", section));
+        String lastStep = null;
+        for (Map.Entry<String, JsonNode> part : parts) {
+            JsonNode section = part.getValue();
+            if (section.path("hidden").asBoolean(false) || section.path("print_hide").asBoolean(false)) continue;
+            // A section shown on a condition prints only the fields that have a value, like a conditional field.
+            boolean conditionalSection = !text(section, "depends_on").isBlank();
             List<Object> columns = new ArrayList<>();
             for (JsonNode column : iterable(section.path("columns"))) {
                 List<Object> fields = new ArrayList<>();
                 for (JsonNode field : iterable(column.path("fields"))) {
-                    Map<String, Object> printed = field(field, record, titles, images, tables);
+                    Map<String, Object> printed = field(field, record, titles, images, tables, conditionalSection);
                     if (printed == null) continue;
                     fields.add(printed);
                     doc.put((String) printed.get("fieldname"), printed.getOrDefault("value", ""));
@@ -94,6 +107,9 @@ class PrintModel {
             }
             if (columns.isEmpty()) continue;
             Map<String, Object> printed = new LinkedHashMap<>();
+            String step = part.getKey();
+            printed.put("step", step.isBlank() || step.equals(lastStep) ? "" : step);
+            lastStep = step;
             printed.put("label", text(section, "label"));
             printed.put("columns", columns);
             sections.add(printed);
@@ -120,7 +136,7 @@ class PrintModel {
     }
 
     private Map<String, Object> field(JsonNode field, Map<String, Object> record, Map<String, Map<String, String>> titles,
-            Images images, Map<String, Object> tables) {
+            Images images, Map<String, Object> tables, boolean conditionalSection) {
         String name = text(field, "fieldname");
         String type = text(field, "fieldtype").toLowerCase(Locale.ROOT);
         if (name.isBlank() || SKIPPED.contains(type) || field.path("hidden").asBoolean(false)
@@ -128,7 +144,7 @@ class PrintModel {
             return null;
         }
         Object value = record.get(name);
-        boolean conditional = !text(field, "depends_on").isBlank();
+        boolean conditional = conditionalSection || !text(field, "depends_on").isBlank();
         if (conditional && empty(value)) return null;
         Map<String, Object> printed = new LinkedHashMap<>();
         printed.put("fieldname", name);
@@ -164,17 +180,27 @@ class PrintModel {
             throw new BaobabPrintException(BaobabPrintException.Reason.TOO_LARGE, text(field, "label") + " has "
                     + rows.size() + " rows; a printout takes up to " + MAX_ROWS + " per table. Print a report of them instead.");
         }
-        List<JsonNode> columns = new ArrayList<>();
+        List<JsonNode> candidates = new ArrayList<>();
         String child = text(field, "options");
         JsonNode childSchema = child.isBlank() ? null
                 : authoring.findWithCustomizations(child).map(BaobabDocumentAuthoringRecord::vantSchema).orElse(null);
-        for (JsonNode section : iterable(childSchema == null ? null : childSchema.path("sections")))
-            for (JsonNode column : iterable(section.path("columns")))
-                for (JsonNode cell : iterable(column.path("fields"))) {
-                    String cellType = text(cell, "fieldtype").toLowerCase(Locale.ROOT);
-                    if (!SKIPPED.contains(cellType) && !TABLES.contains(cellType) && !cell.path("hidden").asBoolean(false)
-                            && !cell.path("print_hide").asBoolean(false)) columns.add(cell);
-                }
+        // A Table field carries its columns; a child table's come from its own form.
+        if (field.path("table_fields").isArray() && !field.path("table_fields").isEmpty()) {
+            field.path("table_fields").forEach(candidates::add);
+        } else {
+            for (JsonNode section : iterable(childSchema == null ? null : childSchema.path("sections")))
+                for (JsonNode column : iterable(section.path("columns")))
+                    candidates.addAll(iterableList(column.path("fields")));
+        }
+        List<JsonNode> columns = new ArrayList<>();
+        for (JsonNode cell : candidates) {
+            String cellType = text(cell, "fieldtype").toLowerCase(Locale.ROOT);
+            if (!SKIPPED.contains(cellType) && !TABLES.contains(cellType) && !cell.path("hidden").asBoolean(false)
+                    && !cell.path("print_hide").asBoolean(false)) columns.add(cell);
+        }
+        // Columns marked for the list print when the table has more than fit across a page.
+        List<JsonNode> listed = columns.stream().filter(cell -> cell.path("in_list_view").asBoolean(false)).toList();
+        if (columns.size() > MAX_COLUMNS && !listed.isEmpty()) columns = new ArrayList<>(listed);
         List<Map<String, Object>> rowMaps = new ArrayList<>();
         for (Object row : rows) if (row instanceof Map<?, ?> map) {
             Map<String, Object> copy = new LinkedHashMap<>();
@@ -188,7 +214,7 @@ class PrintModel {
                 columns.add(tools.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("fieldname", key).put("label", key));
             }
         }
-        if (columns.size() > 12) columns = columns.subList(0, 12);
+        if (columns.size() > MAX_COLUMNS) columns = columns.subList(0, MAX_COLUMNS);
         Map<String, Map<String, String>> titles = linkTitles(childSchema, rowMaps);
         List<Object> headers = new ArrayList<>();
         for (JsonNode column : columns) headers.add(Map.of("fieldname", text(column, "fieldname"),
@@ -209,7 +235,36 @@ class PrintModel {
         Map<String, Object> table = new LinkedHashMap<>();
         table.put("columns", headers);
         table.put("rows", printedRows);
+        table.put("totals", totals(columns, rowMaps));
         return table;
+    }
+
+    /** Number columns that total by default: amounts, costs, hours and quantities, never rates or prices per unit. */
+    private static final java.util.regex.Pattern TOTALLED = java.util.regex.Pattern.compile(
+            "(?i)\\b(amount|total|cost|value|hours|quantity|qty|subtotal)\\b");
+
+    /** Sums of the number columns marked to total ({@code print_total}), or that total by default; empty when none. */
+    private static Map<String, String> totals(List<JsonNode> columns, List<Map<String, Object>> rows) {
+        Map<String, String> totals = new LinkedHashMap<>();
+        if (rows.size() < 2) return totals;
+        for (JsonNode column : columns) {
+            String type = text(column, "fieldtype").toLowerCase(Locale.ROOT);
+            boolean wanted = column.has("print_total") ? column.path("print_total").asBoolean(false)
+                    : TOTALLED.matcher(text(column, "label")).find();
+            if (!wanted || !Set.of("int", "float", "currency").contains(type)) continue;
+            BigDecimal sum = BigDecimal.ZERO;
+            for (Map<String, Object> row : rows) {
+                Object cell = row.get(text(column, "fieldname"));
+                if (cell == null || String.valueOf(cell).isBlank()) continue;
+                try {
+                    sum = sum.add(new BigDecimal(String.valueOf(cell).trim()));
+                } catch (NumberFormatException notANumber) {
+                    // A cell that isn't a number adds nothing.
+                }
+            }
+            totals.put(text(column, "fieldname"), format(type, sum.toPlainString(), Map.of()));
+        }
+        return totals;
     }
 
     /** Titles of linked records, one batched read per linked type; links the caller may not read get no title. */
@@ -294,6 +349,12 @@ class PrintModel {
     private static boolean empty(Object value) {
         return value == null || (value instanceof String text && text.isBlank()) || (value instanceof Collection<?> items && items.isEmpty())
                 || Boolean.FALSE.equals(value);
+    }
+
+    private static List<JsonNode> iterableList(JsonNode node) {
+        List<JsonNode> list = new ArrayList<>();
+        iterable(node).forEach(list::add);
+        return list;
     }
 
     private static Iterable<JsonNode> iterable(JsonNode node) {

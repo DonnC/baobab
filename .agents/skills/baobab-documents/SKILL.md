@@ -250,7 +250,10 @@ To add fields to `User`, another core document or another app's document, custom
 
 See `docs/build/printing.mdx`. Every saved record prints from its form with no setup: Desk's **Print** button shows
 the page, a layout picker, Print and Download PDF. Hidden, password, button and `print_hide` fields are left out, and
-the saved record prints, as the person may read it.
+the saved record prints, as the person may read it. A form in steps prints every step under its title; hidden and
+`print_hide` sections are left out; tables print their listed columns (only `in_list_view` ones past 12), with a
+total row for amount-like number columns or ones with `print_total`. Branding's `print_header` (up to 6 lines) and
+`print_footer` print on every printout unless a layout sets its own.
 
 - **Print Layout** records (Build › Print layouts) change one document type's printout: paper (A4, A5, Letter,
   Legal), orientation, margin 5–40 mm, header (first page), body, footer (every page, with Page X of Y), styles, and

@@ -190,6 +190,34 @@
           ]
         }
       ]
+    },
+    {
+      "id": "branding-printouts",
+      "label": "Printouts",
+      "description": "Every printout and PDF uses these unless its Print Layout sets its own header or footer.",
+      "columns": [
+        {
+          "id": "branding-printouts-c1",
+          "fields": [
+            {
+              "id": "branding-print-header",
+              "fieldname": "print_header",
+              "fieldtype": "Text",
+              "label": "Printout header lines",
+              "placeholder": "12 Samora Machel Ave, Harare\n+263 242 000 000 · info@example.com",
+              "description": "Under the logo at the top of the first page, such as the address and phone number. One line each."
+            },
+            {
+              "id": "branding-print-footer",
+              "fieldname": "print_footer",
+              "fieldtype": "Text",
+              "label": "Printout footer line",
+              "placeholder": "Registered in Zimbabwe, no. 1234/2020",
+              "description": "At the bottom of every page, beside the page number."
+            }
+          ]
+        }
+      ]
     }
   ],
   "actions": {
