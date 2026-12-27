@@ -29,9 +29,13 @@ import java.util.Map;
 @RequestMapping("/api/reports")
 public class ReportController {
     private final ReportService reports;
+    private final ListExports lists;
+    private final tools.jackson.databind.ObjectMapper json;
 
-    public ReportController(ReportService reports) {
+    public ReportController(ReportService reports, ListExports lists, tools.jackson.databind.ObjectMapper json) {
         this.reports = reports;
+        this.lists = lists;
+        this.json = json;
     }
 
     public record RowsRequest(@JsonProperty("filters") Map<String, Object> filters, @JsonProperty("offset") Integer offset,
@@ -39,6 +43,18 @@ public class ReportController {
     }
 
     public record ExportRequest(@JsonProperty("filters") Map<String, Object> filters, @JsonProperty("format") String format) {
+    }
+
+    public record ListExportRequest(@JsonProperty("columns") List<ListExports.Column> columns, @JsonProperty("filters") Object filters,
+            @JsonProperty("order_by") String orderBy, @JsonProperty("descending") Boolean descending, @JsonProperty("format") String format) {
+    }
+
+    /** Exports a list, with its filters, columns and order, in the background; the file comes in a notification. */
+    @PostMapping("/list/{documentType}/export")
+    public Map<String, String> exportList(@PathVariable String documentType, @RequestBody ListExportRequest request) {
+        String filters = request.filters() == null ? "[]" : request.filters() instanceof String text ? text : json.writeValueAsString(request.filters());
+        return Map.of("job", lists.start(documentType, request.columns(), filters, request.orderBy(), Boolean.TRUE.equals(request.descending()),
+                format(request.format())));
     }
 
     @GetMapping("/sources")
@@ -60,12 +76,14 @@ public class ReportController {
 
     @PostMapping("/{name}/export")
     public Map<String, String> export(@PathVariable String name, @RequestBody ExportRequest request) {
-        Format format;
+        return Map.of("job", reports.export(name, request.filters() == null ? Map.of() : request.filters(), format(request.format())));
+    }
+
+    private static Format format(String format) {
         try {
-            format = Format.valueOf(String.valueOf(request.format()).trim().toUpperCase(Locale.ROOT).replace("EXCEL", "XLSX"));
+            return Format.valueOf(String.valueOf(format).trim().toUpperCase(Locale.ROOT).replace("EXCEL", "XLSX"));
         } catch (IllegalArgumentException unknown) {
             throw new BaobabValidationException("format is csv, xlsx or pdf.");
         }
-        return Map.of("job", reports.export(name, request.filters() == null ? Map.of() : request.filters(), format));
     }
 }

@@ -84,6 +84,21 @@
       "storage": "jsonb",
       "field_id": "report-filters",
       "label": "Filters to fill in"
+    },
+    {
+      "fieldname": "report_key",
+      "fieldtype": "data",
+      "storage": "physical",
+      "field_id": "report_key",
+      "label": "Report Key",
+      "indexed": true
+    },
+    {
+      "fieldname": "shipped_fingerprint",
+      "fieldtype": "data",
+      "storage": "physical",
+      "field_id": "shipped_fingerprint",
+      "label": "Shipped Fingerprint"
     }
   ]
 }

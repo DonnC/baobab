@@ -213,6 +213,9 @@ List<Map<String, Object>> rows = Baobab.sql(
   pages it; CSV, Excel (fastexcel, streamed) and PDF exports are background jobs that notify `baobab.report.ready` with a
   private file. Java `Baobab.reports().page/export/filters/sources`; REST `/api/reports/sources`, `/{name}/filters`,
   `/{name}/rows`, `/{name}/export`.
+- Desk list exports are server jobs: `POST /api/reports/list/{type}/export {columns:[{key,label}], filters, order_by,
+  descending, format}`, read through `Baobab.query` (caller-scoped; Link columns as titles), same writers and notification.
+  Apps ship reports as `baobab/reports/*.report.json` keyed by `report_key` (`ShippedRecords`, like print layouts).
 - For SQL that answers a user, start from `Baobab.readable("Task")`: put `ids()` in `t.id IN (...)` for every joined type, leave `hiddenFields()` out of filters, search, sorting and totals, and return rows from `load(ids)`.
 
 | | Document API | Raw SQL |

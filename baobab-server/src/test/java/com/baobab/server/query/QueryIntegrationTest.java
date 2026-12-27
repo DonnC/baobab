@@ -231,6 +231,24 @@ class QueryIntegrationTest {
         }
     }
 
+    @Test
+    void aListExportsWithItsFiltersOrderAndLinkTitles() throws Exception {
+        String csv = new String(finished("/api/reports/list/QueryInvoice/export", """
+                {"format": "csv", "columns": [{"key": "title", "label": "Invoice"}, {"key": "customer", "label": "Customer"},
+                                              {"key": "total", "label": "Total"}],
+                 "filters": [["status", "=", "Paid"]], "order_by": "total", "descending": true}
+                """), java.nio.charset.StandardCharsets.UTF_8);
+        org.assertj.core.api.Assertions.assertThat(csv).isEqualTo("\uFEFFInvoice,Customer,Total\r\nINV-1,Acme,100\r\nINV-2,Acme,50.5\r\nINV-4,Bolt,30\r\n");
+        byte[] excel = finished("/api/reports/list/QueryInvoice/export", "{\"format\": \"xlsx\", \"columns\": [{\"key\": \"title\", \"label\": \"Invoice\"}]}");
+        org.assertj.core.api.Assertions.assertThat(new String(excel, 0, 2, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("PK");
+        as(post("/api/reports/list/QueryInvoice/export").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"format\": \"csv\", \"columns\": [{\"key\": \"totl\", \"label\": \"Total\"}]}"))
+                .andExpect(status().isBadRequest());
+        as(post("/api/reports/list/NoSuchType/export").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"format\": \"csv\", \"columns\": [{\"key\": \"title\", \"label\": \"Title\"}]}"))
+                .andExpect(status().isForbidden());
+    }
+
     private String report(String json) throws Exception {
         String created = as(post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content(json))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
@@ -239,8 +257,11 @@ class QueryIntegrationTest {
 
     /** Starts an export, runs background jobs until it is done, and downloads the file as the person who asked. */
     private byte[] exported(String report, String format, String filters) throws Exception {
-        String started = as(post("/api/reports/" + report + "/export").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"format\": \"" + format + "\", \"filters\": " + filters + "}"))
+        return finished("/api/reports/" + report + "/export", "{\"format\": \"" + format + "\", \"filters\": " + filters + "}");
+    }
+
+    private byte[] finished(String path, String body) throws Exception {
+        String started = as(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String job = com.jayway.jsonpath.JsonPath.read(started, "$.job");
         com.baobab.core.job.JobResult result = com.baobab.core.security.TenantContext.callAs(com.baobab.core.security.TenantContext.system(TENANT), () -> {

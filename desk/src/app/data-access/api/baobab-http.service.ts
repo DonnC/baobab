@@ -311,6 +311,23 @@ export class BaobabHttpService {
       })));
   }
 
+  /** Starts a background export of a list with its filters, columns and order; the file comes in a notification. */
+  startListExport(documentType: string, request: {
+    columns: Array<{ key: string; label: string }>;
+    filters: BaobabListRequest['filters'];
+    orderBy?: string | null;
+    descending?: boolean;
+    format: 'csv' | 'xlsx' | 'pdf';
+  }): Observable<{ job: string }> {
+    return this.http.post<{ job: string }>(this.toUrl(`/api/reports/list/${encodeURIComponent(documentType)}/export`), {
+      columns: request.columns,
+      filters: request.filters ?? [],
+      order_by: request.orderBy ?? null,
+      descending: request.descending ?? false,
+      format: request.format
+    });
+  }
+
   /** The request behind {@link getListResult}, for pages that load through `pageResource`. */
   listRequest(documentType: string, request: BaobabListRequest) {
     let params = new HttpParams().set('limit', request.limit).set('offset', request.offset);

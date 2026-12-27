@@ -32,7 +32,6 @@ import { TreeViewComponent } from './tree-view.component';
 import { ListViewFacade } from './list-view.facade';
 
 /** Most records one export downloads; the list API serves at most this many per request. */
-const EXPORT_LIMIT = 1000;
 /** Where the List or Tree choice for a tree type is kept, per document type. */
 const TREE_CHOICE_KEY = 'baobab.treeView.';
 
@@ -492,37 +491,35 @@ export class ListViewComponent {
     this.columnMenuOpen.set(false);
   }
 
-  /** Downloads every record matching the current filters, in the current order, up to the export limit. */
-  protected async exportRows(): Promise<void> {
+  /**
+   * Exports every record matching the current filters, columns and order. The server writes the file in a background
+   * job, as the person asking may read the records, and sends a notification with the file when it is ready.
+   */
+  protected async exportRows(format: 'csv' | 'xlsx' | 'pdf' = 'csv'): Promise<void> {
     const current = this.vm();
     if (!current) {
       return;
     }
     const columns = this.exportableColumns();
     if (columns.length === 0) {
-      this.overlay.showInfo('Nothing to export', 'None of the visible columns can go in a CSV file.');
+      this.overlay.showInfo('Nothing to export', 'None of the visible columns can go in a file.');
       return;
     }
     this.exportMenuOpen.set(false);
     this.homeMenuOpen.set(false);
-    const result = await firstValueFrom(this.http.getListResult(current.documentType, {
-      limit: EXPORT_LIMIT,
-      offset: 0,
-      filters: toServerFilters(withSearch(current.schema, this.filters(), this.search())),
-      orderBy: this.order()?.field ?? null,
-      order: this.order()?.direction
-    }));
-    const rows = result.rows.map(row =>
-      Object.fromEntries(columns.map(column => [column.label, readCellValue(row, column.key)]))
-    );
-    if (result.atLeast != null || (result.total ?? 0) > EXPORT_LIMIT) {
-      const of = result.atLeast != null ? `more than ${result.atLeast.toLocaleString()}` : (result.total ?? 0).toLocaleString();
-      this.overlay.showInfo('Export limited', `The file has the first ${EXPORT_LIMIT.toLocaleString()} of ${of} records. Filter the list to export the rest.`);
+    try {
+      await firstValueFrom(this.http.startListExport(current.documentType, {
+        columns: columns.map(column => ({ key: column.key, label: column.label })),
+        filters: toServerFilters(withSearch(current.schema, this.filters(), this.search())),
+        orderBy: this.order()?.field ?? null,
+        descending: this.order()?.direction === 'desc',
+        format
+      }));
+      this.overlay.showInfo('Export started', 'You will get a notification with the file when it is ready.');
+    } catch (error) {
+      const detail = (error as { error?: { detail?: string } })?.error?.detail;
+      this.overlay.showInfo('Export not started', detail ?? 'The export could not be started. Try again.');
     }
-    this.downloadBlob(
-      new Blob([this.toCsv(columns.map(column => column.label), rows)], { type: 'text/csv;charset=utf-8;' }),
-      `${current.documentType}-${new Date().toISOString().slice(0, 10)}.csv`
-    );
   }
 
   private navigate(changes: Record<string, string | number | null>, step = true): void {
@@ -540,23 +537,6 @@ export class ListViewComponent {
     this.refresh();
   }
 
-  private toCsv(headers: string[], rows: Array<Record<string, string>>): string {
-    const escape = (value: string) => `"${value.replace(/"/g, '""')}"`;
-    const lines = [
-      headers.map(escape).join(','),
-      ...rows.map(row => headers.map(header => escape(String(row[header] ?? ''))).join(','))
-    ];
-    return lines.join('\r\n');
-  }
-
-  private downloadBlob(blob: Blob, filename: string): void {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    link.click();
-    URL.revokeObjectURL(url);
-  }
 }
 
 /** The columns this person chose for a list, or null for its defaults. */

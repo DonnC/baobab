@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * Exports a report as CSV, Excel or PDF in a background job, as the person who asked: the file is stored privately for
@@ -52,14 +53,16 @@ public class ReportExports {
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm");
 
     private final ReportService reports;
+    private final ListExports lists;
     private final BaobabSecurityService security;
     private final BaobabFileService files;
     private final ObjectProvider<PrintService> printing;
     private final ObjectProvider<BaobabNotifications> notifications;
 
-    public ReportExports(ReportService reports, @Lazy BaobabSecurityService security, @Lazy BaobabFileService files,
+    public ReportExports(ReportService reports, ListExports lists, @Lazy BaobabSecurityService security, @Lazy BaobabFileService files,
             ObjectProvider<PrintService> printing, ObjectProvider<BaobabNotifications> notifications) {
         this.reports = reports;
+        this.lists = lists;
         this.security = security;
         this.files = files;
         this.printing = printing;
@@ -72,6 +75,34 @@ public class ReportExports {
         return security.callAsUser(context.tenant(), owner, () -> run(context, owner));
     }
 
+    /** Rows to write: the header first, then each row keyed by the header's names. */
+    @FunctionalInterface
+    interface Rows {
+        void stream(Consumer<List<String>> header, Consumer<Map<String, Object>> row);
+    }
+
+    @BaobabJob(label = "List export", description = "Exports a Desk list, with its filters, columns and order, as CSV, Excel or PDF for the person who asked.")
+    public JobResult exportList(JobContext context) {
+        String owner = context.submittedBy();
+        return security.callAsUser(context.tenant(), owner, () -> runList(context, owner));
+    }
+
+    private JobResult runList(JobContext context, String owner) {
+        ListExports.Export export = lists.export(context.arguments());
+        String title = export.title();
+        return write(context, owner, title, export.format(), export.rows(), (format, rows, fileId, seconds) -> {
+            Baobab.activity().event("list.exported").label(title + " exported as " + label(format))
+                    .detail("document_type", export.documentType()).detail("format", format.name()).detail("rows", rows)
+                    .detail("seconds", seconds).detail("filters", export.filters()).detail("file", fileId.toString()).record();
+            notifyReady(owner, null, title, format, rows, fileId);
+        });
+    }
+
+    @FunctionalInterface
+    private interface Finished {
+        void done(Format format, long rows, UUID file, long seconds);
+    }
+
     @SuppressWarnings("unchecked")
     private JobResult run(JobContext context, String owner) {
         Map<String, Object> args = context.arguments();
@@ -81,22 +112,27 @@ public class ReportExports {
         ReportDefinition definition = reports.load(report);
         Map<String, Object> values = reports.checked(definition, filters);
         String title = definition.title().isEmpty() ? "Report" : definition.title();
+        return write(context, owner, title, format, (header, row) -> reports.stream(definition, values, header, row), (done, rows, id, seconds) -> {
+            Baobab.activity().event("report.exported").about(reports.document(report))
+                    .detail("format", done.name()).detail("rows", rows).detail("seconds", seconds)
+                    .detail("filters", values).detail("file", id.toString()).record();
+            notifyReady(owner, definition, title, done, rows, id);
+        });
+    }
+
+    private JobResult write(JobContext context, String owner, String title, Format format, Rows source, Finished finished) {
         long started = System.nanoTime();
         Path file = null;
         try {
             file = Files.createTempFile("baobab-report-", "." + extension(format));
             long rows = switch (format) {
-                case CSV -> csv(definition, values, file, context);
-                case XLSX -> excel(definition, values, file, title, context);
-                case PDF -> pdf(definition, values, file, title, context);
+                case CSV -> csv(source, file, context);
+                case XLSX -> excel(source, file, title, context);
+                case PDF -> pdf(source, file, title, context);
             };
             String fileName = safe(title) + "-" + LocalDateTime.now().format(STAMP) + "." + extension(format);
             UUID id = UUID.fromString(files.storeGeneratedPrivate(fileName, contentType(format), file).fileId());
-            long seconds = (System.nanoTime() - started) / 1_000_000_000L;
-            Baobab.activity().event("report.exported").about(reports.document(report))
-                    .detail("format", format.name()).detail("rows", rows).detail("seconds", seconds)
-                    .detail("filters", values).detail("file", id.toString()).record();
-            notifyReady(owner, definition, title, format, rows, id);
+            finished.done(format, rows, id, (System.nanoTime() - started) / 1_000_000_000L);
             return JobResult.file(id);
         } catch (IOException failed) {
             throw new UncheckedIOException("The export could not be written: " + failed.getMessage(), failed);
@@ -111,12 +147,12 @@ public class ReportExports {
         }
     }
 
-    private long csv(ReportDefinition definition, Map<String, Object> values, Path file, JobContext context) throws IOException {
+    private long csv(Rows source, Path file, JobContext context) throws IOException {
         try (Writer out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
             out.write('\uFEFF'); // so Excel reads the file as UTF-8
             List<String> columns = new ArrayList<>();
             long[] count = {0};
-            reports.stream(definition, values, header -> {
+            source.stream(header -> {
                 columns.addAll(header);
                 line(out, header);
             }, row -> {
@@ -129,12 +165,12 @@ public class ReportExports {
         }
     }
 
-    private long excel(ReportDefinition definition, Map<String, Object> values, Path file, String title, JobContext context) throws IOException {
+    private long excel(Rows source, Path file, String title, JobContext context) throws IOException {
         try (OutputStream out = Files.newOutputStream(file); Workbook workbook = new Workbook(out, "Baobab", "1.0")) {
             Worksheet sheet = workbook.newWorksheet(sheetName(title));
             List<String> columns = new ArrayList<>();
             long[] count = {0};
-            reports.stream(definition, values, header -> {
+            source.stream(header -> {
                 columns.addAll(header);
                 for (int c = 0; c < header.size(); c++) sheet.value(0, c, header.get(c));
                 if (!header.isEmpty()) {
@@ -158,13 +194,13 @@ public class ReportExports {
         }
     }
 
-    private long pdf(ReportDefinition definition, Map<String, Object> values, Path file, String title, JobContext context) throws IOException {
+    private long pdf(Rows source, Path file, String title, JobContext context) throws IOException {
         PrintService print = printing.getIfAvailable();
         if (print == null) throw new BaobabValidationException("This server makes no PDF files. Export CSV or Excel instead.");
         List<String> columns = new ArrayList<>();
         List<Map<String, Object>> rows = new ArrayList<>();
         long[] count = {0};
-        reports.stream(definition, values, columns::addAll, row -> {
+        source.stream(columns::addAll, row -> {
             if (++count[0] <= MAX_PDF_ROWS) rows.add(row);
         });
         context.checkActive();
@@ -181,15 +217,14 @@ public class ReportExports {
         BaobabNotifications sender = notifications.getIfAvailable();
         if (sender == null || owner == null || !owner.contains("@")) return;
         try {
-            sender.notify(SystemEvents.REPORT_READY)
-                    .to(Recipient.user(owner))
-                    .document(BaobabConstants.Resources.REPORT, definition.name())
-                    .link("/api/core/files/" + file + "/download")
-                    .data("report", title).data("format", format == Format.XLSX ? "Excel" : format.name()).data("rows", rows)
+            var message = sender.notify(SystemEvents.REPORT_READY).to(Recipient.user(owner));
+            if (definition != null) message.document(BaobabConstants.Resources.REPORT, definition.name());
+            message.link("/api/core/files/" + file + "/download")
+                    .data("report", title).data("format", label(format)).data("rows", rows)
                     .source("system").key("report-ready:" + file)
                     .send();
         } catch (RuntimeException notifying) {
-            LOG.warn("Could not tell {} their report {} is ready: {}", owner, definition.name(), notifying.getMessage());
+            LOG.warn("Could not tell {} that {} is ready: {}", owner, title, notifying.getMessage());
         }
     }
 
@@ -237,6 +272,10 @@ public class ReportExports {
             String text = value.toString();
             sheet.value(row, column, text.length() > 32_000 ? text.substring(0, 32_000) : text);
         }
+    }
+
+    private static String label(Format format) {
+        return format == Format.XLSX ? "Excel" : format.name();
     }
 
     private static String sheetName(String title) {

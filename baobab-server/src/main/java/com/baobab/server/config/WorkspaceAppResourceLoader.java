@@ -30,6 +30,8 @@ public class WorkspaceAppResourceLoader {
     private static final String DEPLOYED_WEB_PAGE_DIRECTORY = "baobab/web-pages";
     private static final String PRINT_LAYOUT_DIRECTORY = "src/main/resources/baobab/print-layouts";
     private static final String DEPLOYED_PRINT_LAYOUT_DIRECTORY = "baobab/print-layouts";
+    private static final String REPORT_DIRECTORY = "src/main/resources/baobab/reports";
+    private static final String DEPLOYED_REPORT_DIRECTORY = "baobab/reports";
     private static final String CLIENT_SCRIPT_DIRECTORY = "src/main/resources/baobab/client-scripts";
     private static final String DEPLOYED_CLIENT_SCRIPT_DIRECTORY = "baobab/client-scripts";
     private static final String DATA_DIRECTORY = "src/main/resources/baobab/data";
@@ -107,6 +109,16 @@ public class WorkspaceAppResourceLoader {
                         module.moduleDir().resolve(DEPLOYED_PRINT_LAYOUT_DIRECTORY)), ".printlayout.json").stream())
                 .map(this::readJson)
                 .sorted(Comparator.comparing(layout -> layout.path("layout_key").asString("")))
+                .toList();
+    }
+
+    /** The reports installed apps ship as {@code baobab/reports/*.report.json}. */
+    public List<JsonNode> loadInstalledAppReports() {
+        return installedAppModules().stream()
+                .flatMap(module -> resourceFiles(firstExistingDirectory(module.moduleDir().resolve(REPORT_DIRECTORY),
+                        module.moduleDir().resolve(DEPLOYED_REPORT_DIRECTORY)), ".report.json").stream())
+                .map(this::readJson)
+                .sorted(Comparator.comparing(report -> report.path("report_key").asString("")))
                 .toList();
     }
 

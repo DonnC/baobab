@@ -273,7 +273,7 @@ export class ReportViewComponent {
 
   show(value: unknown): string {
     if (value === null || value === undefined) return '';
-    if (typeof value === 'number') return Number.isInteger(value) ? value.toLocaleString() : value.toLocaleString(undefined, { maximumFractionDigits: 4 });
+    if (typeof value === 'number') return Number.isInteger(value) ? value.toLocaleString() : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
     if (typeof value === 'boolean') return value ? 'Yes' : 'No';
     return String(value);
   }

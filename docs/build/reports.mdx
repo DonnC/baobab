@@ -7,7 +7,7 @@ description: Saved reports from a query, SQL or app code, shown page by page in 
 
 A report is a saved question about your data. People open it in Desk, fill in its filters, and see the answer as a table, page by page. When they want every row, they export it as CSV, Excel or PDF. The export runs as a background job, and when the file is ready they get a notification with a link to download it.
 
-A report is a **Report** record: Desk › Build › Reports, or `/desk/app/Report`. Press **Open report** on its form to run it.
+A report is a **Report** record: Desk › Build › Reports, or `/desk/app/Report`. Press **Open report** on its form to run it. The form's **Help** section, folded at the bottom, has examples of each kind.
 
 ## Three kinds of report
 
@@ -94,6 +94,43 @@ At most 20 filters. An empty filter is left out, except a required one.
 - An export holds at most 1,000,000 rows.
 
 The file is private: only the person who asked, and people allowed to see that job's files, can download it. They get a **Report ready** notification (in Desk's tray by default, and any channel a Notification Rule adds) with the download link. The export is recorded in the audit activity stream as `report.exported`, with the format, row count, time taken and filters. Background Jobs lists every run.
+
+## Exporting a list
+
+Every Desk list has an export button. It writes the records matching the list's filters and search, in its order, with the columns it shows, as **CSV**, **Excel** or **PDF**. It runs on the server as a background job, the same way a report export does, so there is no 1,000-row limit: the file has every matching record, up to 1,000,000. It arrives as a **Report ready** notification.
+
+- The file holds only the records and fields the person exporting may open.
+- A Link column holds the linked record's title, such as the project's name, instead of its id, when they may read it.
+- Each export is recorded in the activity log as `list.exported`.
+
+REST: `POST /api/reports/list/{documentType}/export` with `{"columns": [{"key": "subject", "label": "Subject"}], "filters": [["status", "=", "Open"]], "order_by": "due_date", "descending": false, "format": "xlsx"}`. At most 50 columns.
+
+## Shipping reports with an app
+
+An app ships reports as `src/main/resources/baobab/reports/*.report.json`, one record each, keyed by `report_key`. `query` and `filters` can be written as JSON:
+
+```json
+{
+  "report_key": "task.hours-by-project",
+  "title": "Hours by project and person",
+  "source": "Query",
+  "document_type": "Timesheet",
+  "query": {
+    "columns": [
+      {"as": "project", "expression": "project.project_name"},
+      {"as": "person", "expression": "user_id"},
+      {"as": "hours", "expression": "hours", "aggregate": "sum"}
+    ],
+    "group_by": ["project", "person"],
+    "order_by": [{"column": "hours", "descending": true}]
+  },
+  "filters": [
+    {"fieldname": "from_date", "label": "From", "fieldtype": "Date", "field": "log_date", "operator": ">=", "default": "@today-30"}
+  ]
+}
+```
+
+Baobab adds each one at start-up and updates copies nobody has edited, as it does shipped print layouts. A copy someone edited in Desk is kept, and whether it is turned on is never changed. The Task example app ships three: *Tasks by status and priority*, *Overdue tasks*, and *Hours by project and person*.
 
 ## App reports in Java
 
