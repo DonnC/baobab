@@ -4,7 +4,7 @@ import java.util.Objects;
 
 /**
  * How a list is sorted: by one of the document's own fields or its system columns ({@code name},
- * {@code modified_at}...). Ties fall back to the most recently changed first. Unknown fields are refused.
+ * {@code modified_at}...). Ties fall back to the most recently changed first, then to the id, so every record has one place; empty values sort last. Unknown fields are refused.
  */
 public record ListOrder(String field, boolean descending) {
 

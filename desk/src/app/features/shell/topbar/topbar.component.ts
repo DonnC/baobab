@@ -36,7 +36,7 @@ export class TopbarComponent {
     await this.router.navigate(['/change-password'], { queryParams: { returnUrl: this.router.url } });
   }
   protected async signOut(): Promise<void> {
-    this.inbox.reset();
+    // Signing out forgets the inbox and the assistant's status with the rest of the session (BrowserSession).
     try { await this.auth.logout(); }
     catch { this.overlays.showError('Signed out', 'The server could not end the session; it expires on its own.'); }
   }

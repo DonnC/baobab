@@ -207,8 +207,12 @@ export class PrintBuilderComponent {
     if (shown) void this.preview();
   }
 
+  /** The newest preview asked for; an older one that finishes later is dropped. */
+  private previews = 0;
+
   private async preview(): Promise<void> {
     if (!this.record() || !this.showPreview()) return;
+    const asked = ++this.previews;
     this.previewing.set(true);
     try {
       const layout = this.layout;
@@ -218,12 +222,13 @@ export class PrintBuilderComponent {
         body: layout['body'] ?? '', footer: layout['footer'] ?? '', styles: layout['styles'] ?? '', design: this.design(),
         letterhead: layout['letterhead'] ?? ''
       }));
+      if (asked !== this.previews) return;
       this.html.set(answer.html);
       this.error.set('');
     } catch (failure: any) {
-      this.error.set(failure?.error?.detail ?? 'The preview could not be printed.');
+      if (asked === this.previews) this.error.set(failure?.error?.detail ?? 'The preview could not be printed.');
     } finally {
-      this.previewing.set(false);
+      if (asked === this.previews) this.previewing.set(false);
     }
   }
 

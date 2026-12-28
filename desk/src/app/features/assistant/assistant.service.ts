@@ -1,7 +1,8 @@
 import { HttpClient, HttpDownloadProgressEvent, HttpEventType } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { Observable, firstValueFrom } from 'rxjs';
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
+import { BrowserSession } from '../../core/auth/browser-session';
 
 /** The workspace's AI Settings document type, edited by administrators. */
 export const AI_SETTINGS_DOCUMENT_TYPE = 'AiSettings';
@@ -73,8 +74,14 @@ export type ApprovalDecision = 'allow' | 'allow_chat' | 'deny';
 @Injectable({ providedIn: 'root' })
 export class AssistantService {
   private readonly http = inject(HttpClient);
+  private readonly session = inject(BrowserSession);
   private readonly current = signal<AssistantStatus | null>(null);
   private loading: Promise<AssistantStatus | null> | null = null;
+
+  constructor() {
+    // What one person may do with the assistant is not what the next may.
+    inject(DestroyRef).onDestroy(this.session.onEnd(() => { this.current.set(null); this.loading = null; }));
+  }
 
   /** The last status read; null until {@link loadStatus} has run. */
   readonly status = this.current.asReadonly();
@@ -82,9 +89,14 @@ export class AssistantService {
   /** Reads the status once per session; pass `refresh` after settings change. */
   loadStatus(refresh = false): Promise<AssistantStatus | null> {
     if (this.current() && !refresh) return Promise.resolve(this.current());
+    const session = this.session.current();
     this.loading ??= firstValueFrom(this.http.get<AssistantStatus>('/api/ai/status', { context: silentHttpContext() }))
-      .then(status => { this.current.set(status); return status; })
-      .catch(() => { this.current.set(null); return null; })
+      .then(status => {
+        if (!this.session.isCurrent(session)) return null;
+        this.current.set(status);
+        return status;
+      })
+      .catch(() => { if (this.session.isCurrent(session)) this.current.set(null); return null; })
       .finally(() => { this.loading = null; });
     return this.loading;
   }

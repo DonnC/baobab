@@ -21,7 +21,14 @@ import java.nio.file.Path;
 public class PortalWebConfiguration implements WebMvcConfigurer {
     private final PortalRegistry registry;
 
-    public PortalWebConfiguration(PortalRegistry registry) { this.registry = registry; }
+    /** Where Desk is, as links in mail use it (baobab.notifications.site-url); empty means Desk beside the portal. */
+    private final String deskUrl;
+
+    public PortalWebConfiguration(PortalRegistry registry,
+            @org.springframework.beans.factory.annotation.Value("${baobab.notifications.site-url:}") String deskUrl) {
+        this.registry = registry;
+        this.deskUrl = deskUrl == null ? "" : deskUrl.strip().replaceAll("/+$", "");
+    }
 
     @Bean
     public SimpleUrlHandlerMapping portalRootRoutes() throws Exception {
@@ -30,7 +37,7 @@ public class PortalWebConfiguration implements WebMvcConfigurer {
             ResourceHttpRequestHandler handler = new ResourceHttpRequestHandler();
             handler.setLocations(java.util.List.of(new FileSystemResource(portal.root().toString() + "/")));
             handler.setResourceResolvers(java.util.List.of(new SpaResolver(portal.root())));
-            handler.setResourceTransformers(java.util.List.of(new PortalIndexTransformer(portal.prefix())));
+            handler.setResourceTransformers(java.util.List.of(new PortalIndexTransformer(portal.prefix(), deskUrl)));
             // PortalCacheFilter sets caching per file; the handler leaves the header alone.
             handler.afterPropertiesSet();
             HttpRequestHandler root = (request, response) -> {
@@ -61,13 +68,14 @@ public class PortalWebConfiguration implements WebMvcConfigurer {
                     .addResourceLocations(location)
                     .resourceChain(false)
                     .addResolver(new SpaResolver(portal.root()))
-                    .addTransformer(new PortalIndexTransformer(portal.prefix()));
+                    .addTransformer(new PortalIndexTransformer(portal.prefix(), deskUrl));
         }
     }
 
     static final class PortalIndexTransformer implements org.springframework.web.servlet.resource.ResourceTransformer {
         private final String prefix;
-        PortalIndexTransformer(String prefix) { this.prefix = prefix; }
+        private final String deskUrl;
+        PortalIndexTransformer(String prefix, String deskUrl) { this.prefix = prefix; this.deskUrl = deskUrl; }
 
         @Override public Resource transform(HttpServletRequest request, Resource resource,
                 org.springframework.web.servlet.resource.ResourceTransformerChain chain) throws IOException {
@@ -84,8 +92,12 @@ public class PortalWebConfiguration implements WebMvcConfigurer {
             } else {
                 html = html.replaceFirst("(?i)<head\\b[^>]*>", "$0" + java.util.regex.Matcher.quoteReplacement(base));
             }
+            // Where Desk is, so a portal links to records there without guessing ports: the site address when one
+            // is set, otherwise Desk on this server.
+            String desk = deskUrl.isEmpty() ? context + PortalRegistry.DESK_PREFIX : deskUrl;
             String meta = "<meta name=\"baobab-base-path\" content=\""
-                    + org.springframework.web.util.HtmlUtils.htmlEscape(context) + "\">";
+                    + org.springframework.web.util.HtmlUtils.htmlEscape(context) + "\">"
+                    + "<meta name=\"baobab-desk-url\" content=\"" + org.springframework.web.util.HtmlUtils.htmlEscape(desk) + "\">";
             html = html.replaceFirst("(?i)<head\\b[^>]*>", "$0" + java.util.regex.Matcher.quoteReplacement(meta));
             return new org.springframework.web.servlet.resource.TransformedResource(resolved,
                     html.getBytes(java.nio.charset.StandardCharsets.UTF_8));

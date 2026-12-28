@@ -184,7 +184,7 @@ flowchart TD
 
 The app declares portal mounts in `src/main/resources/baobab/portals.json`. The registry validates installed/enabled portal resources at startup. Spring's portal handlers serve those files with a SPA entry fallback for suitable deep links, but missing JS/CSS/image assets return 404 rather than HTML.
 
-`PortalIndexTransformer` adjusts the HTML base using the server context and portal prefix and injects `baobab-base-path`. The SDK can therefore resolve the backend context without each portal copying a hardcoded `/baobab` API prefix.
+`PortalIndexTransformer` adjusts the HTML base using the server context and portal prefix and injects `baobab-base-path`. The SDK can therefore resolve the backend context without each portal copying a hardcoded `/baobab` API prefix. It also injects `baobab-desk-url`, where Desk is (the site address in `baobab.notifications.site-url`, otherwise Desk on this server), so a portal links to records in Desk without guessing ports.
 
 Registry changes take effect on restart. The current resource handlers use revalidation rather than promising a complete CDN cache strategy. Same-origin portals share the trust of the host; app deployment is trusted code installation, not isolation of arbitrary third-party scripts.
 

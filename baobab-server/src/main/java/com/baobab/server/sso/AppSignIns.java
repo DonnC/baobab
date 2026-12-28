@@ -34,12 +34,16 @@ public class AppSignIns {
     private final AuditRecorder audit;
     private final SigningKeys keys;
 
-    /** The apps someone allowed or is signed in to. */
+    /** Apps one person's list shows at most; a person signed in to more sees the first ones by client. */
+    static final int MOST_SHOWN = 200;
+
+    /** The apps someone allowed or is signed in to (at most {@value #MOST_SHOWN}). */
     List<ConnectedApp> of(String tenant, String username) {
         return jdbc.queryForList("""
-                        SELECT registered_client_id FROM oauth2_authorization_consent WHERE principal_name = ?
+                        SELECT registered_client_id FROM (SELECT registered_client_id FROM oauth2_authorization_consent WHERE principal_name = ?
                         UNION SELECT registered_client_id FROM oauth2_authorization
-                        WHERE principal_name = ? AND access_token_value IS NOT NULL""", String.class, username, username)
+                        WHERE principal_name = ? AND access_token_value IS NOT NULL) apps
+                        ORDER BY registered_client_id FETCH FIRST %d ROWS ONLY""".formatted(MOST_SHOWN), String.class, username, username)
                 .stream().filter(clientId -> tenant.equals(ConnectedAppService.workspaceOf(clientId)))
                 .map(apps::byClientId).flatMap(Optional::stream)
                 .sorted(java.util.Comparator.comparing(ConnectedApp::getAppName, String.CASE_INSENSITIVE_ORDER)).toList();
@@ -89,10 +93,18 @@ public class AppSignIns {
     @BaobabJob(schedule = "0 45 2 * * *", description = "Deletes finished sign-ins to connected apps a day after their last token expired.")
     public void removeExpired() {
         Timestamp dayAgo = Timestamp.from(Instant.now().minus(Duration.ofDays(1)));
-        jdbc.update("""
-                DELETE FROM oauth2_authorization WHERE created_at < ?
-                AND COALESCE(refresh_token_expires_at, access_token_expires_at, authorization_code_expires_at, created_at) < ?""",
-                dayAgo, dayAgo);
+        // A thousand at a time, each its own short statement, so a large backlog never holds one long lock or one huge
+        // transaction; it stops when none are left.
+        int removed;
+        do {
+            removed = jdbc.update("""
+                    DELETE FROM oauth2_authorization WHERE id IN (SELECT id FROM oauth2_authorization WHERE created_at < ?
+                    AND COALESCE(refresh_token_expires_at, access_token_expires_at, authorization_code_expires_at, created_at) < ?
+                    FETCH FIRST %d ROWS ONLY)""".formatted(EXPIRED_PAGE), dayAgo, dayAgo);
+        } while (removed >= EXPIRED_PAGE);
         keys.removeOld();
     }
+
+    /** Expired sign-ins removed per statement. */
+    static final int EXPIRED_PAGE = 1000;
 }

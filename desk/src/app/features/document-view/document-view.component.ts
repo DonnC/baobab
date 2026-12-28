@@ -78,7 +78,7 @@ import { WorkflowApprovalPanelComponent } from '../workflow/workflow-approval-pa
 
 @Component({
   selector: 'app-document-view',
-  host: { class: 'flex min-h-0 flex-1 overflow-hidden' },
+  host: { class: 'flex min-h-0 flex-1 overflow-hidden', '(window:beforeunload)': 'beforeUnload($event)' },
   imports: [WorkflowApprovalPanelComponent, TreeSettingsComponent, RecordTitlePipe,
     BbBrokenPart,
     BbMenu,
@@ -780,6 +780,17 @@ export class DocumentViewComponent {
     this.draftSchema.set(updateSchemaDocumentMetadata(schema, { is_child_table: value }));
   }
 
+  /** Asked by the router before leaving the form: unsaved edits are kept unless the person chooses to drop them. */
+  async canLeave(): Promise<boolean> {
+    if (this.saving() || this.readonly() || !this.hasUnsavedChanges()) return true;
+    return firstValueFrom(this.overlay.confirm('Leave without saving? Your changes to this record will be lost.', 'Unsaved changes'));
+  }
+
+  /** Closing or reloading the tab with unsaved edits asks the browser to confirm. */
+  protected beforeUnload(event: BeforeUnloadEvent): void {
+    if (!this.readonly() && this.hasUnsavedChanges()) event.preventDefault();
+  }
+
   protected onFormAction(event: VfRendererButtonEvent): void {
     const current = this.vm();
     if (!current || this.readonly() || this.saving()) {
@@ -796,6 +807,14 @@ export class DocumentViewComponent {
     this.facade.saveDocument(current.documentType, current.documentName, payload).subscribe({
       next: saved => {
         this.saving.set(false);
+        // The screen moved to another record while this saved: the answer belongs to the record it saved, so it
+        // only updates the cache and must not change the version or fingerprints of the one now open.
+        const now = this.vm();
+        if (now?.documentType !== current.documentType || now?.documentName !== current.documentName) {
+          if (typeof saved['name'] === 'string') this.facade.primeDocument(current.documentType, saved);
+          this.overlay.showSuccess('Document Saved', `${current.resourceLabel} was saved successfully.`);
+          return;
+        }
         this.attachmentDraftId.set(null);
         this.loadedVersion = saved['version'];
         this.refreshWorkspaceForSecuritySensitiveChange(current.documentType);
@@ -823,6 +842,8 @@ export class DocumentViewComponent {
       },
       error: (error: unknown) => {
         this.saving.set(false);
+        const now = this.vm();
+        if (now?.documentType !== current.documentType || now?.documentName !== current.documentName) return;
         if (isRecordConflict(error)) this.offerLatestRecord();
       }
     });

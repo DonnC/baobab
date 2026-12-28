@@ -75,6 +75,39 @@ public class BaobabFileController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
+    /** Files one batched read may ask for. */
+    static final int MOST_METADATA = 100;
+
+    /**
+     * The details of several files in one read, such as every attachment of a form: {@code files} holds those the
+     * user may read, {@code missing} the rest (gone, or not theirs: the answer does not say which). At most 100 ids.
+     */
+    @GetMapping("/api/core/files/metadata")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<java.util.Map<String, Object>> metadataOf(@org.springframework.web.bind.annotation.RequestParam String ids) {
+        java.util.LinkedHashSet<UUID> wanted = new java.util.LinkedHashSet<>();
+        for (String id : ids.split(",")) {
+            if (id.isBlank()) continue;
+            try {
+                wanted.add(UUID.fromString(id.trim()));
+            } catch (IllegalArgumentException notAnId) {
+                throw new com.baobab.core.exception.BaobabValidationException("ids: " + id.trim() + " is not a file id.");
+            }
+        }
+        if (wanted.size() > MOST_METADATA)
+            throw new com.baobab.core.exception.BaobabValidationException("ids: at most " + MOST_METADATA + " files in one read, and this asks for "
+                    + wanted.size() + ". Ask in parts.");
+        java.util.Set<UUID> readable = readAccess.readable(wanted);
+        java.util.Map<String, Object> found = new java.util.LinkedHashMap<>();
+        java.util.List<String> missing = new java.util.ArrayList<>();
+        for (UUID id : wanted) {
+            if (readable.contains(id)) found.put(id.toString(), fileService.getMedia(id));
+            else missing.add(id.toString());
+        }
+        AuditExecutionContext.action(AuditFields.FILE_METADATA, AuditCategory.REQUEST);
+        return ResponseEntity.ok(java.util.Map.of("files", found, "missing", missing));
+    }
+
     @GetMapping("/api/core/files/{fileId}")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<BaobabStoredMediaResponse> metadata(@PathVariable UUID fileId) {

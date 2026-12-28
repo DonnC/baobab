@@ -23,7 +23,7 @@ public class BaobabDocumentController {
 
     static final int MAX_LIST_LIMIT = 1000;
     /** List request parameters that are not field filters. */
-    private static final Set<String> LIST_PARAMETERS = Set.of("filters", "limit", "offset", "order_by", "order", "fields",
+    private static final Set<String> LIST_PARAMETERS = Set.of("filters", "limit", "offset", "after", "order_by", "order", "fields",
             "search", "search_in", "count");
     private final DocumentService<BaobabDocument> documentService;
     private final BaobabFileService fileService;
@@ -54,6 +54,8 @@ public class BaobabDocumentController {
     public static final String TOTAL_COUNT_HEADER = "X-Total-Count";
     /** Set to {@code true} when more records match than {@link #TOTAL_COUNT_CAP}; the total then reads the cap. */
     public static final String TOTAL_MORE_HEADER = "X-Total-Count-More";
+    /** On a full page: pass it back as {@code after} for the next page (see ListCursor). */
+    public static final String NEXT_CURSOR_HEADER = "X-Next-Cursor";
     /** Lists count matching records up to this many, so a count never reads a whole large table. */
     public static final int TOTAL_COUNT_CAP = 1000;
 
@@ -69,7 +71,8 @@ public class BaobabDocumentController {
             @RequestParam(required = false) String order,
             @RequestParam(required = false) String search,
             @RequestParam(name = "search_in", required = false) String searchIn,
-            @RequestParam(defaultValue = "true") boolean count) {
+            @RequestParam(defaultValue = "true") boolean count,
+            @RequestParam(required = false) String after) {
         return withTenant(documentType, "read", () -> {
             List<FilterCriterion> filterCriteria = new ArrayList<>(listFilters.parse(documentType, filters));
             queryParams.forEach((key, value) -> {
@@ -83,13 +86,31 @@ public class BaobabDocumentController {
             }
             ListOrder listOrder = listFilters.order(documentType, orderBy, order);
             filterCriteria.addAll(writer.conditions(documentType, filterCriteria));
+            // A cursor page starts right after the last row of the page before (X-Next-Cursor), so a deep page is as
+            // cheap as the first; an offset reads and skips every row before it. The count ignores where the page starts.
+            boolean cursor = after != null && !after.isBlank();
+            List<FilterCriterion> pageCriteria = filterCriteria;
+            if (cursor) {
+                pageCriteria = new ArrayList<>(filterCriteria);
+                pageCriteria.addAll(com.baobab.core.persistence.ListCursor.conditions(listOrder, after));
+            }
+            int pageSize = Math.min(limit, MAX_LIST_LIMIT);
+            int pageOffset = cursor ? 0 : offset;
+            String projected = fields == null ? null : withCursorFields(fields, listOrder);
             List<?> documents = fields == null ? documentService.getList(
-                    documentType, filterCriteria, listOrder, Math.min(limit, MAX_LIST_LIMIT), offset)
-                    : projection.read(documentType, fields, filterCriteria, listOrder, Math.min(limit, MAX_LIST_LIMIT), offset);
+                    documentType, pageCriteria, listOrder, pageSize, pageOffset)
+                    : projection.read(documentType, projected, pageCriteria, listOrder, pageSize, pageOffset);
             // Same filters and record scopes as the page, so the total never reveals records out of reach.
             java.util.OptionalLong total = count ? documentService.countUpTo(documentType, filterCriteria, TOTAL_COUNT_CAP + 1)
                     : java.util.OptionalLong.empty();
             ResponseEntity.BodyBuilder response = ResponseEntity.ok();
+            if (pageSize > 0 && documents.size() == pageSize) {
+                Object last = documents.get(documents.size() - 1);
+                @SuppressWarnings("unchecked")
+                String next = last instanceof BaobabDocument document ? com.baobab.core.persistence.ListCursor.after(listOrder, document)
+                        : last instanceof Map<?, ?> row ? com.baobab.core.persistence.ListCursor.after(listOrder, (Map<String, ?>) row) : null;
+                if (next != null) response.header(NEXT_CURSOR_HEADER, next);
+            }
             if (total.isPresent()) {
                 boolean more = total.getAsLong() > TOTAL_COUNT_CAP;
                 response.header(TOTAL_COUNT_HEADER, Long.toString(Math.min(total.getAsLong(), TOTAL_COUNT_CAP)));
@@ -221,5 +242,16 @@ public class BaobabDocumentController {
 
     private Map<String, Object> toResponsePayload(String documentType, BaobabDocument document) {
         return responseFormatter.format(documentType, documentService.toDocumentMap(documentType, document));
+    }
+
+    /** The requested fields plus what a cursor needs from the last row (id, modified_at, created_at, the sort field). */
+    private static String withCursorFields(String fields, ListOrder order) {
+        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>();
+        for (String field : fields.split(",", -1)) {
+            // An empty or repeated field is the caller's mistake: left as sent, so the projection check refuses it.
+            if (field.isBlank() || !all.add(field.trim())) return fields;
+        }
+        all.addAll(com.baobab.core.persistence.ListCursor.fieldsNeeded(order));
+        return String.join(",", all);
     }
 }

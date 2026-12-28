@@ -1,4 +1,4 @@
-import { Tab, TabList, TabPanel, Tabs } from '@angular/aria/tabs';
+import { Tab, TabContent, TabList, TabPanel, Tabs } from '@angular/aria/tabs';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -57,7 +57,7 @@ interface VersionRecord {
 @Component({
   selector: 'app-activity-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ResizablePanelDirective, FeedEntryComponent, Tab, TabList, TabPanel, Tabs, RouterLink, BbIcon, DocumentAutomationComponent, MentionInputComponent, MentionTextComponent],
+  imports: [ResizablePanelDirective, FeedEntryComponent, Tab, TabContent, TabList, TabPanel, Tabs, RouterLink, BbIcon, DocumentAutomationComponent, MentionInputComponent, MentionTextComponent],
   template: `
     @if (collapsed()) {
       <div class="h-full w-3 shrink-0 border-l border-border bg-card"></div>
@@ -103,8 +103,8 @@ interface VersionRecord {
             </button>
         </div>
 
-        <div ngTabPanel [value]="activeTab()" class="flex min-h-0 flex-1 flex-col">
-        @if (activeTab() === 'trail') {
+        <div ngTabPanel value="trail" class="flex min-h-0 flex-1 flex-col">
+          <ng-template ngTabContent>
           <div class="flex-1 overflow-y-auto divide-y divide-border">
               @for (item of activityItems(); track item.id ?? item.title + item.timestamp) {
                 <article class="px-4 py-3">
@@ -156,22 +156,21 @@ interface VersionRecord {
                 <p class="px-4 py-6 text-sm text-muted-foreground">{{ loadingVersions() ? 'Loading activity...' : changesError() || 'No field changes recorded.' }}</p>
               }
           </div>
-        }
-
-        @if (activeTab() === 'trail') {
           @if (hasMoreVersions()) {
             <div class="border-t border-border px-4 py-3 text-xs">
               <a [routerLink]="versionsLink" [queryParams]="versionsQuery()" class="font-medium text-brand hover:underline">View more field changes</a>
             </div>
           }
-        }
-
-        @if (activeTab() === 'automation') {
+          </ng-template>
+        </div>
+        <div ngTabPanel value="automation" class="flex min-h-0 flex-1 flex-col">
+          <ng-template ngTabContent>
           <app-document-automation [documentType]="documentType()" [documentName]="documentName() ?? documentId()"
             [refresh]="automationRefresh()"></app-document-automation>
-        }
-
-        @if (activeTab() === 'comments') {
+          </ng-template>
+        </div>
+        <div ngTabPanel value="comments" class="flex min-h-0 flex-1 flex-col">
+          <ng-template ngTabContent>
           <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
             <div class="space-y-3">
               @for (comment of comments(); track comment.id) {
@@ -226,7 +225,7 @@ interface VersionRecord {
               </div>
             }
           </div>
-        }
+          </ng-template>
         </div>
       </aside>
     }

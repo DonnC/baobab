@@ -227,7 +227,7 @@ class SsoIntegrationTest {
         String adminUser = system(() -> Baobab.service(com.baobab.core.document.BaobabDocument.class).getList("User",
                 java.util.List.of(new com.baobab.core.persistence.FilterCriterion("email", com.baobab.core.persistence.SqlFilterOperator.EQ, ADMIN)), 1, 0)
                 .getFirst().getId().toString());
-        ConnectedApp service = app(Map.of("scopes", java.util.List.of("api"), "service_user", adminUser));
+        ConnectedApp service = app(Map.of("scopes", java.util.List.of("api", "profile"), "service_user", adminUser));
         String secret = secret(service);
         var answer = mvc.perform(token(service, secret).param("grant_type", "client_credentials")).andReturn().getResponse();
         assertThat(answer.getStatus()).as(answer.getContentAsString()).isEqualTo(200);
@@ -241,6 +241,28 @@ class SsoIntegrationTest {
         api(access).andExpect(status().isUnauthorized());
         enable(service, true);
         api(access).andExpect(status().isOk());
+
+        // The audit names the app and records a machine, not the service user as a person (a refused write is audited).
+        mvc.perform(post("/api/document/AuditEvent").header("Authorization", "Bearer " + access)
+                .contentType("application/json").content("{}")).andExpect(status().is4xxClientError());
+        java.util.function.Supplier<java.util.List<com.baobab.core.document.BaobabDocument>> audited = () -> system(() ->
+                Baobab.service(com.baobab.core.document.BaobabDocument.class).getList("AuditEvent",
+                java.util.List.of(new com.baobab.core.persistence.FilterCriterion("connected_app",
+                        com.baobab.core.persistence.SqlFilterOperator.LIKE, "%" + service.getClientId() + "%")), 5, 0));
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(5)).until(() -> !audited.get().isEmpty());
+        assertThat(audited.get()).allSatisfy(event -> {
+            assertThat(String.valueOf(event.fieldValue("connected_app"))).endsWith("· client_credentials");
+            assertThat(event.fieldValue("actor_kind")).isEqualTo("MACHINE");
+        });
+
+        // A token asked for without the API, and a revoked one, no longer call it.
+        String narrow = JsonPath.read(mvc.perform(token(service, secret).param("grant_type", "client_credentials").param("scope", "profile"))
+                .andReturn().getResponse().getContentAsString(), "$.access_token");
+        api(narrow).andExpect(status().isUnauthorized());
+        mvc.perform(post("/oauth2/revoke").header("Authorization", "Basic " + Base64.getEncoder().encodeToString(
+                (service.getClientId() + ":" + secret).getBytes(StandardCharsets.UTF_8))).param("token", access)
+                .param("token_type_hint", "access_token")).andExpect(status().isOk());
+        api(access).andExpect(status().isUnauthorized());
 
         // Without a service user, or without API, an app gets no token of its own.
         ConnectedApp person = app(Map.of("scopes", java.util.List.of("api")));

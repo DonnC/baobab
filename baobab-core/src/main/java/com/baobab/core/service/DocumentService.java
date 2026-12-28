@@ -313,6 +313,28 @@ public abstract class DocumentService<T extends BaobabDocument> {
         return getList(documentType, filters, null, limit, offset);
     }
 
+    /**
+     * A page of records in {@code order} (newest first when null), starting after the {@code after} cursor (the first
+     * page when null), with the cursor of the next page, or null on the last. Unlike an offset, a cursor seeks to its
+     * page, so a deep page costs what the first does. See {@link com.baobab.core.persistence.ListCursor}.
+     *
+     * <pre>{@code
+     * var page = invoices.getPage("Invoice", filters, ListOrder.descending("posting_date"), null, 100);
+     * page.records().forEach(this::check);
+     * String next = page.next();   // pass it back for the following page; null when there is none
+     * }</pre>
+     */
+    public com.baobab.core.persistence.ListCursor.Page<T> getPage(String documentType, List<FilterCriterion> filters,
+            com.baobab.core.persistence.ListOrder order, String after, int size) {
+        int limit = com.baobab.core.persistence.BaobabPages.size(size);
+        List<FilterCriterion> all = new java.util.ArrayList<>(filters == null ? List.of() : filters);
+        if (after != null && !after.isBlank()) all.addAll(com.baobab.core.persistence.ListCursor.conditions(order, after));
+        List<T> records = getList(documentType, all, order, limit, 0);
+        String next = records.size() < limit ? null
+                : com.baobab.core.persistence.ListCursor.after(order, records.get(records.size() - 1));
+        return new com.baobab.core.persistence.ListCursor.Page<>(records, next);
+    }
+
     /** A page of records in {@code order}, or newest first when it is null. */
     public List<T> getList(String documentType, List<FilterCriterion> filters,
             com.baobab.core.persistence.ListOrder order, int limit, int offset) {

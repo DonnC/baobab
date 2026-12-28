@@ -6,6 +6,7 @@ import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { BaobabDocument, BaobabResourceDefinition } from '../../data-access/models/baobab-api.models';
 import { fieldKind } from '../../utils/helpers/list-filter.helper';
+import { FETCH_FIELDS } from '../../utils/helpers/vant-schema-runtime.helper';
 
 const OPTION_LIMIT = 20;
 /** Text fields searched besides the name; each makes the search slower, so a few are enough. */
@@ -70,7 +71,8 @@ export class BaobabLinkDataSourceService {
     const query = (request.query ?? '').trim();
     const narrowing = Object.entries(this.normalizeFilters(request.filters))
       .map(([field, value]): [string, string, string] => [field, '=', String(value)]);
-    const rows = query ? await this.search(documentType, schema, query, narrowing) : await this.page(documentType, narrowing);
+    const fields = this.optionFields(schema, request);
+    const rows = query ? await this.search(documentType, schema, query, narrowing, fields) : await this.page(documentType, narrowing, undefined, fields);
     const titleFields = this.titleFields(schema);
     this.namingFields.set(documentType, schema.fields.filter(field => this.namesRecord(schema, field)).map(field => field.fieldname));
 
@@ -90,6 +92,20 @@ export class BaobabLinkDataSourceService {
       const above = paths[option.name] ?? [];
       return above.length ? { ...option, description: above.map(node => node.title || node.name).join(' › ') } : option;
     });
+  }
+
+  /**
+   * The fields an option needs: its id and name, its title fields, and the fields this form copies from the chosen
+   * record (noted on the Link by Desk). Undefined, for whole records, when one of them is not a stored column.
+   */
+  private optionFields(schema: BaobabResourceDefinition, request: VfLinkDataSourceRequest): string[] | undefined {
+    const copied = ((request.config ?? {}) as unknown as Record<string, unknown>)[FETCH_FIELDS];
+    const wanted = [...new Set(['id', 'name', 'modified_at', ...this.titleFields(schema), ...(Array.isArray(copied) ? copied.map(String) : [])])];
+    const stored = new Map(schema.fields.map(field => [field.fieldname, field]));
+    const system = new Set(['id', 'name', 'modified_at', 'created_at', 'owner']);
+    const narrow = wanted.every(name => system.has(name) || ['physical', 'system'].includes(String(stored.get(name)?.storage ?? ''))
+      || String(stored.get(name)?.fieldtype ?? '').toLowerCase() === 'link');
+    return narrow && wanted.length <= 32 ? wanted : undefined;
   }
 
   /** The fields an option shows as its title: list-view fields and the usual title names, in form order. */
@@ -114,7 +130,8 @@ export class BaobabLinkDataSourceService {
     documentType: string,
     schema: BaobabResourceDefinition,
     query: string,
-    narrowing: Array<[string, string, string]>
+    narrowing: Array<[string, string, string]>,
+    fields?: string[]
   ): Promise<BaobabDocument[]> {
     const textTitles = schema.fields
       .filter(field => field.fieldname !== 'name' && fieldKind(field.fieldtype) === 'text'
@@ -129,7 +146,7 @@ export class BaobabLinkDataSourceService {
       return saved ? [saved] : [];
     }
     const [exact, matches] = await Promise.all([
-      byKey, this.page(documentType, narrowing, { text: query, fields: ['name', ...textTitles] })
+      byKey, this.page(documentType, narrowing, { text: query, fields: ['name', ...textTitles] }, fields)
     ]);
     const seen = new Set<string>();
     return [...(exact ? [exact] : []), ...matches].filter(row => {
@@ -141,12 +158,18 @@ export class BaobabLinkDataSourceService {
   }
 
   private async page(documentType: string, filters: Array<[string, string, string]>,
-    search?: { text: string; fields: string[] }): Promise<BaobabDocument[]> {
+    search?: { text: string; fields: string[] }, fields?: string[]): Promise<BaobabDocument[]> {
+    const request = { limit: OPTION_LIMIT, offset: 0, filters, search, count: false };
     try {
-      const result = await firstValueFrom(this.http.getListResult(documentType, { limit: OPTION_LIMIT, offset: 0, filters, search, count: false }));
-      return result.rows;
-    } catch {
-      return [];
+      return (await firstValueFrom(this.http.getListResult(documentType, fields ? { ...request, fields } : request))).rows;
+    } catch (error) {
+      // Only a field the server cannot narrow (400) is asked for again as whole records.
+      if (!fields || (error as { status?: number })?.status !== 400) return [];
+      try {
+        return (await firstValueFrom(this.http.getListResult(documentType, request))).rows;
+      } catch {
+        return [];
+      }
     }
   }
 

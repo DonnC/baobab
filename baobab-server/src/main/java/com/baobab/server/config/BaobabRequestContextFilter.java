@@ -129,9 +129,11 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
         if (session != null && session.getAttribute(BaobabSignIn.ACTIVITY_SESSION) instanceof String marker) {
             AuditExecutionContext.current().ifPresent(state -> state.session = marker);
         }
+        // A call with a Connected App's token: the audit names the app, and a Server app acting as itself is a machine.
+        user.connectedApp().ifPresent(app -> AuditExecutionContext.current().ifPresent(state -> state.connectedApp = app));
         BaobabAuthenticatedUser withCurrentRoles = new BaobabAuthenticatedUser(user.id(), user.username(), user.email(),
                 user.displayName(), user.tenantId(), Set.copyOf(snapshot.roles()), user.metadata());
-        run(user.username(), user.tenantId(), snapshot, AuditActorKind.USER,
+        run(user.username(), user.tenantId(), snapshot, user.isServiceCall() ? AuditActorKind.MACHINE : AuditActorKind.USER,
                 new UsernamePasswordAuthenticationToken(withCurrentRoles, null, current.getAuthorities()), request, response, chain);
     }
 
@@ -149,7 +151,8 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
                         .roles(roles)
                         .build())
                 .withPermissions(snapshot);
-        Object principal = kind == AuditActorKind.USER ? current.getPrincipal() : actor;
+        Object principal = kind == AuditActorKind.USER || current != null && current.getPrincipal() instanceof BaobabAuthenticatedUser
+                ? current.getPrincipal() : actor;
         var authorities = new java.util.ArrayList<org.springframework.security.core.GrantedAuthority>(
                 current == null ? List.of() : current.getAuthorities());
         roles.stream().map(SimpleGrantedAuthority::new).forEach(authorities::add);

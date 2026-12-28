@@ -15,7 +15,9 @@ public final class AuditFields {
             REQUEST_ID = "request_id", EXTERNAL_REQUEST_ID = "external_request_id", OPERATION_ID = "operation_id",
             HTTP_METHOD = "http_method", REQUEST_PATH = "request_path", HTTP_STATUS = "http_status",
             CLIENT_IP = "client_ip", USER_AGENT = "user_agent", REASON_CODE = "reason_code",
-            SCHEMA_VERSION = "schema_version", LABEL = "label", SESSION = "session_ref", DETAILS = "details";
+            SCHEMA_VERSION = "schema_version", LABEL = "label", SESSION = "session_ref", DETAILS = "details",
+            /** The Connected App a call came through: "Name (client id) · grant". */
+            CONNECTED_APP = "connected_app";
     public static final String DOCUMENT_CREATED = "document.created", DOCUMENT_UPDATED = "document.updated", DOCUMENT_DELETED = "document.deleted";
     /** Someone changed what a document is made of: its fields, naming or settings. */
     public static final String DOCUMENT_DESIGNED = "document.designed";

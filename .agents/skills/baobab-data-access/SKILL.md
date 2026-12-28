@@ -56,7 +56,7 @@ curl $AUTH -X DELETE $BASE/api/document/Task/TSK-2026-00001
 
 ### Listing
 
-- `limit` defaults to 20 and is capped at 1000; page with `offset`.
+- `limit` defaults to 20 and is capped at 1000; page with `offset`, or for long lists with the cursor: a full page has `X-Next-Cursor`, sent back as `after=` (no offset; refused with 400 under another order). The order always ends with last change, then id; empty values sort last.
 - The `X-Total-Count` response header gives the number of matching records across every page, within the caller's record scopes. It stops at 1,000; when more match it reads `1000` and `X-Total-Count-More: true` is sent. `count=false` skips it. Java: `DocumentService.countUpTo(type, filters, cap)`; `count` stays exact. Virtual documents whose storage cannot count leave it out.
 - `filters` is a JSON list of `[field, operator, value]`. Operators: `=`, `!=`, `>`, `>=`, `<`, `<=`, `like` (ignores case; `%` matches anything), `in` (a list), and `is` with `"set"` or `"not set"`. `!=` also matches records where the field is empty. On a tree type, `descendant of` and `descendant of or self` take a record's name or id and match everything under it (`SqlFilterOperator.DESCENDANT_OF`, usable in record scopes too); on a Link to a tree type they match records linked to anything under it (`["branch", "descendant of or self", "Northern Region"]`).
 - Filter values can be `@me` (the caller, in links to User and in `owner`, `created_by`, `modified_by`), `@today`, `@today+7` and `@today-30`.
@@ -149,6 +149,7 @@ Prefer constructor injection in services; use these where injection does not fit
 | A count | `baobabDB.count(definition, filters)` |
 | A hydrated record | `service.getDocument(...)`, which uses the cache |
 | A list | `service.getList(documentType, filters, limit, offset)`: at most `limit` records |
+| A long list, page by page | `service.getPage(documentType, filters, order, after, size)`: the records and `next()`, the cursor for the next page (null at the end) |
 | Every matching record | `Baobab.query(type).each(size, rows -> ...)`, or `BaobabPages.each` for typed lists; `Baobab.batches()` for large or slow work |
 | A cursor page ("load more") | `Baobab.query(type).select(...).pageAfter(after, 50)` → `rows`, `more`, `next` |
 | Rows as maps, no hydration | `baobabDB.getMapList(definition, filters, limit, offset)` |

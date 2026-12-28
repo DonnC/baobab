@@ -26,6 +26,8 @@ export class BaobabApi {
   #identity = null;
   #single = false;
   #cookie = false;
+  /** Changes whenever the session ends or a new one starts; a request only affects the session it was sent in. */
+  #generation = 0;
 
   /**
    * `session: 'cookie'` is for a portal Baobab serves itself, on Desk's address: it signs in with Desk's HttpOnly
@@ -50,6 +52,7 @@ export class BaobabApi {
    */
   async login(username, password, factors) {
     this.clearSession();
+    const generation = this.#generation;
     const result = await this.request('/api/auth/login', {
       method: 'POST', body: JSON.stringify(factors ? { username, password, factors } : { username, password }),
     });
@@ -57,6 +60,9 @@ export class BaobabApi {
     if (result.user?.tenantId !== this.tenant || (!this.#cookie && (!result.accessToken || !Number.isFinite(expiry) || expiry <= Date.now()))) {
       throw new Error('Invalid Baobab authentication response');
     }
+    // Signed out, or signed in again, while this answer was on its way: it must not bring this sign-in back.
+    if (generation !== this.#generation) throw new Error('The sign-in was replaced before it finished');
+    this.#generation++;
     // With the session cookie the server keeps the session alive while it is used, and answers 401 when it ends.
     if (!this.#cookie) {
       this.#token = result.accessToken;
@@ -80,8 +86,9 @@ export class BaobabApi {
   async resume() {
     if (!this.#cookie) return null;
     try {
+      const generation = this.#generation;
       const user = await this.request('/api/auth/me', { tenant: false });
-      if (!user?.tenantId) return null;
+      if (!user?.tenantId || generation !== this.#generation) return null;
       this.tenant = user.tenantId;
       this.#identity = user;
       return user;
@@ -120,6 +127,7 @@ export class BaobabApi {
     const tokens = await response.json().catch(() => ({}));
     if (!response.ok || !tokens.access_token) throw new BaobabApiError(response.status, tokens);
     this.clearSession();
+    this.#generation++;
     this.tenant = started.tenant;
     this.#token = tokens.access_token;
     this.#expiresAt = Date.now() + tokens.expires_in * 1000;
@@ -135,6 +143,7 @@ export class BaobabApi {
   }
 
   clearSession() {
+    this.#generation++;
     this.#token = null;
     this.#expiresAt = 0;
     this.#identity = null;
@@ -162,10 +171,12 @@ export class BaobabApi {
       const csrf = typeof document === 'undefined' ? '' : document.cookie.split('; ').find(item => item.startsWith('XSRF-TOKEN='));
       if (csrf) headers.set('X-XSRF-TOKEN', decodeURIComponent(csrf.slice('XSRF-TOKEN='.length)));
     }
+    const generation = this.#generation;
     const response = await fetch(this.baseUrl.replace(/\/$/, '') + path,
       { ...options, headers, credentials: this.#cookie ? 'same-origin' : 'omit' });
     if (!response.ok) {
-      if (response.status === 401) this.clearSession();
+      // Only the session the request was sent in ends; a 401 to a request from before a new sign-in leaves it alone.
+      if (response.status === 401 && generation === this.#generation) this.clearSession();
       let details;
       try { details = await response.json(); } catch { details = { detail: response.statusText }; }
       throw new BaobabApiError(response.status, details);

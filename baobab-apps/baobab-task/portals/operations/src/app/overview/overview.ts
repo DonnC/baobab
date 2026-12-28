@@ -19,8 +19,9 @@ export class OverviewPage {
   protected readonly problem = problem;
   protected readonly data = resource({
     params: () => this.tasks.version(),
-    loader: async () => {
-      const [totals, next, projects] = await Promise.all([this.tasks.overview(), this.tasks.list(), this.tasks.projects()]);
+    loader: async ({ abortSignal }) => {
+      const [totals, next, projects] = await Promise.all([this.tasks.overview(abortSignal), this.tasks.list({}, abortSignal),
+        this.tasks.projects(abortSignal)]);
       return { totals, next: next.items.filter(task => task.status !== 'Done').slice(0, 6), projects: projects.slice(0, 4) };
     },
   });

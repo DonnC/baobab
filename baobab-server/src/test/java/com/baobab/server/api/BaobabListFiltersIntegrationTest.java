@@ -109,6 +109,35 @@ class BaobabListFiltersIntegrationTest {
     }
 
     @Test
+    void cursorPagesMatchOffsetPagesInEveryOrderAndHaveNoEnd() throws Exception {
+        String mine = "?filters=" + filters("[\"subject\",\"like\",\"%" + suffix + "\"]");
+        for (String order : List.of("", "&order_by=due_date", "&order_by=due_date&order=desc", "&order_by=subject&order=desc")) {
+            for (String fields : List.of("", "&fields=subject")) {
+                List<String> byOffset = new java.util.ArrayList<>();
+                for (int offset = 0; offset < 4; offset++)
+                    byOffset.add(com.jayway.jsonpath.JsonPath.read(list(mine + order + fields + "&limit=1&offset=" + offset, ADMIN)
+                            .andReturn().getResponse().getContentAsString(), "$[0].subject"));
+                // One row a page, so every page but the last carries a cursor, and the due dates include an empty one.
+                List<String> byCursor = new java.util.ArrayList<>();
+                String after = null;
+                for (int page = 0; page < 6; page++) {
+                    var response = list(mine + order + fields + "&limit=1&count=false" + (after == null ? "" : "&after=" + after), ADMIN)
+                            .andExpect(status().isOk()).andReturn().getResponse();
+                    List<String> subjects = com.jayway.jsonpath.JsonPath.read(response.getContentAsString(), "$[*].subject");
+                    byCursor.addAll(subjects);
+                    after = response.getHeader(BaobabDocumentController.NEXT_CURSOR_HEADER);
+                    if (after == null || subjects.isEmpty()) break;
+                }
+                org.assertj.core.api.Assertions.assertThat(byCursor).as(order + fields).containsExactlyElementsOf(byOffset);
+            }
+        }
+        // A cursor belongs to its order.
+        String first = list(mine + "&limit=1", ADMIN).andReturn().getResponse().getHeader(BaobabDocumentController.NEXT_CURSOR_HEADER);
+        list(mine + "&limit=1&order_by=subject&after=" + first, ADMIN).andExpect(status().isBadRequest());
+        list(mine + "&limit=1&after=not-a-cursor", ADMIN).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void oneSearchLooksInSeveralFieldsAndCanLeaveOutTheTotal() throws Exception {
         list("?order_by=subject&search=" + suffix.toUpperCase() + "&search_in=name,subject", ADMIN)
                 .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(4)))

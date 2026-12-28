@@ -16,10 +16,15 @@ class PortalWebConfigurationTest {
         var index = new FileSystemResource(temporary.resolve("index.html"));
         var chain = org.mockito.Mockito.mock(org.springframework.web.servlet.resource.ResourceTransformerChain.class);
         org.mockito.Mockito.when(chain.transform(request, index)).thenReturn(index);
-        var transformed = new PortalWebConfiguration.PortalIndexTransformer("/test-portal").transform(request, index, chain);
+        var transformed = new PortalWebConfiguration.PortalIndexTransformer("/test-portal", "").transform(request, index, chain);
         String html = new String(transformed.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         assertThat(html).contains("<base href=\"/baobab/test-portal/\">");
         assertThat(html).contains("name=\"baobab-base-path\" content=\"/baobab\"");
+        // Without a site address, Desk is the one on this server; with one, portals link there.
+        assertThat(html).contains("name=\"baobab-desk-url\" content=\"/baobab/desk-ui\"");
+        String sited = new String(new PortalWebConfiguration.PortalIndexTransformer("/test-portal", "https://erp.example.com/desk-ui")
+                .transform(request, index, chain).getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(sited).contains("name=\"baobab-desk-url\" content=\"https://erp.example.com/desk-ui\"");
         assertThat(Files.readString(index.getFile().toPath())).doesNotContain("/baobab/");
     }
     @Test void resolvesDeepLinksButNotMissingAssetsOrTraversal() throws Exception {

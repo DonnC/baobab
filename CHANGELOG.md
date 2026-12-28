@@ -4,6 +4,26 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Large lists, service tokens and sign-out
+
+- REST lists page with a cursor as well as an offset: a full page has an `X-Next-Cursor` header, sent back as `after=`.
+  Page 10,000 costs what page 1 does, and records saved meanwhile neither repeat nor go missing. Desk's lists use it.
+  `DocumentService.getPage` does the same in Java. Lists now end their order with the record's id, and empty values of
+  the chosen field sort last.
+- A form with many files reads their details in one request (`GET /api/core/files/metadata?ids=`, up to 100); a file
+  that's gone shows as "File not available" on its own field instead of failing the form.
+- Link fields search with only the fields their options show and copy, not whole records.
+- A Server app's token is checked against the token Baobab issued: revoking it stops it at once, and one asked for
+  without the API can't call it. Audit events name the Connected App a call came through, and a Server app acting as
+  itself is recorded as a machine.
+- The daily clean-up of finished app sign-ins deletes a thousand at a time; a person's list of apps shows at most 200.
+- Signing out, or the session ending, clears the notification bell and the assistant's status as well, and answers
+  to requests from before are ignored. In `@baobab/web`, a 401 to an old request no longer signs out a newer login,
+  and a login that answers after `clearSession()` doesn't sign back in.
+- A late save no longer changes the record now on screen, and the print builder shows the newest preview.
+- Leaving a form with unsaved changes asks first, as the builders do; so does closing the tab.
+- Portals learn where Desk is from a `baobab-desk-url` meta tag instead of guessing port 4200.
+
 ### Fixed: paced channels, schedule rights and failed sends
 
 - A channel with Sends per second no longer stalls other notifications when its backlog is larger than its queue. The

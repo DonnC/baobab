@@ -42,6 +42,30 @@ public class FileReadAccess {
         return !file.privateFile() || throughItsRecord(file) || access.sharedWithMe(BaobabConstants.Resources.FILE, fileId.toString());
     }
 
+    /**
+     * Which of these files the current user may read, for one form's attachments at once: a record several files are
+     * attached to is checked once. A missing file is simply not in the answer.
+     */
+    public java.util.Set<UUID> readable(java.util.Collection<UUID> fileIds) {
+        java.util.Set<UUID> readable = new java.util.LinkedHashSet<>();
+        boolean system = TenantContext.current().map(TenantExecution::systemMode).orElse(false);
+        java.util.Map<String, Boolean> records = new java.util.HashMap<>();
+        for (UUID fileId : fileIds) {
+            BaobabFileService.FileAccess file;
+            try {
+                file = files.access(fileId);
+            } catch (com.baobab.core.exception.BaobabNotFoundException missing) {
+                continue;
+            }
+            boolean ok = system || !file.privateFile()
+                    || (file.attachedToType() == null ? throughItsRecord(file)
+                        : records.computeIfAbsent(file.attachedToType() + "/" + file.attachedToId(), key -> throughItsRecord(file)))
+                    || access.sharedWithMe(BaobabConstants.Resources.FILE, fileId.toString());
+            if (ok) readable.add(fileId);
+        }
+        return readable;
+    }
+
     /** Whether the current user reaches the file without a share of it, and so may share it. */
     public boolean directly(UUID fileId) {
         if (TenantContext.current().map(TenantExecution::systemMode).orElse(false)) return true;

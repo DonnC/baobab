@@ -216,3 +216,32 @@ test('forgotten passwords: ask for a link, then reset with its token', async () 
   await api.resetPassword('tok', 'New-password-1!');
   assert.deepEqual(calls, [['/api/auth/password/forgot', { email: 'ann@example.org' }], ['/api/auth/password/reset', { token: 'tok', password: 'New-password-1!' }]]);
 });
+
+test('late answers only affect the session they were sent in', async () => {
+  const api = new BaobabApi('tenant-test');
+  const signedIn = user => new Response(JSON.stringify({ accessToken: user.id, expiresAt: new Date(Date.now() + 60000).toISOString(), user }));
+  const a = { id: 'a', username: 'a', tenantId: 'tenant-test' }, b = { id: 'b', username: 'b', tenantId: 'tenant-test' };
+  let release;
+  global.fetch = async url => url === '/api/auth/login' ? signedIn(a) : new Response('{}');
+  await api.login('a', 'password');
+
+  // A request from A's session answers 401 only after B signed in: B stays signed in.
+  global.fetch = async url => url === '/api/auth/login' ? signedIn(b)
+    : new Promise(resolve => { release = () => resolve(new Response(JSON.stringify({ detail: 'expired' }), { status: 401 })); });
+  const old = api.request('/api/document/Task');
+  await new Promise(resolve => setImmediate(resolve));
+  global.fetch = async () => signedIn(b);
+  await api.login('b', 'password');
+  release();
+  await assert.rejects(old, error => error.status === 401);
+  assert.equal(api.user.id, 'b');
+
+  // A sign-in that answers after a sign-out must not sign the person back in.
+  global.fetch = () => new Promise(resolve => { release = () => resolve(signedIn(a)); });
+  const late = api.login('a', 'password');
+  await new Promise(resolve => setImmediate(resolve));
+  api.clearSession();
+  release();
+  await assert.rejects(late);
+  assert.equal(api.user, null);
+});

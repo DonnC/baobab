@@ -50,6 +50,8 @@ export const DOCUMENT_ROUTES: Routes = [
     path: '',
     data: { preload: true },
     providers: deskForms(),
+    // The same leave check the builders use: unsaved edits on a form are not dropped by a click elsewhere.
+    canDeactivate: [(form: { canLeave(): Promise<boolean> }) => form.canLeave()],
     loadComponent: () => import('./document-view.component').then(m => m.DocumentViewComponent)
   }
 ];

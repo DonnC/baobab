@@ -72,6 +72,8 @@ export interface BaobabListRequest {
   count?: boolean;
   orderBy?: string | null;
   order?: 'asc' | 'desc';
+  /** The cursor of the page before (its `next`): the server seeks to this page instead of skipping `offset` rows. */
+  after?: string | null;
 }
 
 export interface BaobabListResult {
@@ -80,6 +82,8 @@ export interface BaobabListResult {
   total: number | null;
   /** Set when more records match than the server counts: at least this many (1,000). */
   atLeast?: number | null;
+  /** On a full page, the cursor of the page after it; pass it as `after`. */
+  next?: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -307,7 +311,8 @@ export class BaobabHttpService {
       .pipe(map(response => ({
         rows: response.body ?? [],
         total: totalCount(response.headers),
-        atLeast: totalMore(response.headers) ? countedUpTo(response.headers) : null
+        atLeast: totalMore(response.headers) ? countedUpTo(response.headers) : null,
+        next: response.headers.get('X-Next-Cursor')
       })));
   }
 
@@ -339,6 +344,7 @@ export class BaobabHttpService {
       params = params.set('search', request.search.text).set('search_in', request.search.fields.join(','));
     }
     if (request.count === false) params = params.set('count', false);
+    if (request.after) params = params.set('after', request.after);
     if (request.orderBy) {
       params = params.set('order_by', request.orderBy).set('order', request.order ?? 'asc');
     }
@@ -436,6 +442,14 @@ export class BaobabHttpService {
     }
 
     return this.http.post<BaobabStoredMedia>(this.toUrl(FILE_UPLOAD_PATH), formData);
+  }
+
+  /** Several files' details in one read (at most 100): those the user may read, and the ids that are missing. */
+  getFiles(fileIds: string[]): Observable<{ files: Record<string, BaobabStoredMedia>; missing: string[] }> {
+    return this.http.get<{ files: Record<string, BaobabStoredMedia>; missing: string[] }>(this.toUrl('/api/core/files/metadata'), {
+      params: new HttpParams().set('ids', fileIds.join(',')),
+      context: silentHttpContext()
+    });
   }
 
   getFile(fileId: string): Observable<BaobabStoredMedia> {

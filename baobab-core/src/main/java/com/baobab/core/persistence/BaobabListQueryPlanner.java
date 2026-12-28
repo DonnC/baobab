@@ -173,14 +173,16 @@ public class BaobabListQueryPlanner {
         }
         sql.append(" ORDER BY ");
         if (order != null) {
+            // Empty values last on every database, so a cursor page (ListCursor) knows where they are.
             sql.append(orderExpression(definition, order.field())).append(order.descending() ? " DESC" : " ASC")
-                    .append(", ");
+                    .append(" NULLS LAST, ");
         }
         // With few matching rows (such as one small unit), "+ interval '0'" stops PostgreSQL walking the whole
         // newest-first index looking for them; it sorts the few instead.
         String newest = few && order == null && sqlDialect == BaobabSqlDialect.POSTGRESQL
                 ? "modified_at + interval '0' DESC, created_at DESC" : "modified_at DESC, created_at DESC";
-        sql.append(oldestFirst ? "created_at ASC" : newest).append(" LIMIT ? OFFSET ?");
+        // The id last makes the order total, so pages never swap rows that share a time (see ListCursor).
+        sql.append(oldestFirst ? "created_at ASC, id ASC" : newest + ", id DESC").append(" LIMIT ? OFFSET ?");
         parameters.add(limit);
         parameters.add(offset);
         return new ListQueryPlan(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toList());

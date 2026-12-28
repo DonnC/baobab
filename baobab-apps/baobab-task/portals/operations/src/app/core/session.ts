@@ -75,9 +75,10 @@ export class Session {
   }
 
   /** A page of Desk, where everything the portal leaves out is. */
+  /** A link into Desk: the server says where Desk is (the site address, or Desk on this server). */
   deskUrl(path = ''): string {
-    const local = ['127.0.0.1', 'localhost'].includes(location.hostname) && ['8080', '4300'].includes(location.port);
-    return (local ? 'http://127.0.0.1:4200' : this.api.baseUrl + '/desk-ui') + '/desk' + path;
+    const desk = document.querySelector('meta[name="baobab-desk-url"]')?.getAttribute('content') || this.api.baseUrl + '/desk-ui';
+    return desk.replace(/\/$/, '') + '/desk' + path;
   }
 
   private async open(user: BaobabUser): Promise<void> {

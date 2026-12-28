@@ -104,6 +104,7 @@ public class AuditRecorder {
         values.put(LABEL,bound(request.label()));
         if(context!=null) {
             values.put(SESSION,context.session);
+            if(context.connectedApp!=null) values.put(CONNECTED_APP,bound(context.connectedApp));
             values.put(REQUEST_ID,context.requestId);values.put(EXTERNAL_REQUEST_ID,context.externalId);
             values.put(HTTP_METHOD,context.method);values.put(REQUEST_PATH,context.path);
             values.put(CLIENT_IP,context.ip);values.put(USER_AGENT,context.userAgent);

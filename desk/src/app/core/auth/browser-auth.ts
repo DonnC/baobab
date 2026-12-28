@@ -8,6 +8,7 @@ import { silentHttpContext } from '../interceptors/http-context-tokens';
 import { BrandingService } from '../branding/branding.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { DocumentDraftStateService } from '../../features/document-view/document-draft-state.service';
+import { BrowserSession } from './browser-session';
 
 export interface AuthenticatedUser {
   id: string; username: string; email?: string; displayName?: string; tenantId: string;
@@ -30,6 +31,7 @@ export class BrowserAuth {
   private readonly branding = inject(BrandingService);
   private readonly schemas = inject(SchemaCacheService);
   private readonly drafts = inject(DocumentDraftStateService);
+  private readonly session = inject(BrowserSession);
   private readonly identity = signal<AuthenticatedUser | null>(null);
   private restoring: Promise<boolean> | null = null;
   readonly user = this.identity.asReadonly();
@@ -45,9 +47,11 @@ export class BrowserAuth {
   /** Resumes a session from the cookie after a reload or in a new tab. */
   restore(): Promise<boolean> {
     if (this.hasSession()) return Promise.resolve(true);
+    const session = this.session.current();
     this.restoring ??= firstValueFrom(this.http.get<AuthenticatedUser>('/api/auth/me', { context: silentHttpContext() }))
       .then(user => {
-        if (user?.tenantId !== this.context.tenantId()) return false;
+        // Signed out (or in as someone else) while this was on its way: it no longer describes this browser.
+        if (!this.session.isCurrent(session) || user?.tenantId !== this.context.tenantId()) return false;
         this.start(user);
         return true;
       })
@@ -92,8 +96,13 @@ export class BrowserAuth {
     }
   }
 
-  /** Ends the browser session and forgets what it loaded: cached forms, documents, drafts and Link search results. */
+  /**
+   * Ends the browser session and forgets what it loaded: cached forms, documents, drafts, Link search results,
+   * and every store registered with {@link BrowserSession.onEnd} (the inbox, the assistant's status). Answers to
+   * requests made before this point are ignored.
+   */
   clear(): void {
+    this.session.end();
     this.identity.set(null);
     this.schemas.clearAll();
     this.drafts.clearAll();

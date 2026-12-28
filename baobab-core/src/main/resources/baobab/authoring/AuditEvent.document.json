@@ -137,6 +137,15 @@
               "in_list_view": false
             },
             {
+              "id": "audit-event-connected-app",
+              "fieldname": "connected_app",
+              "fieldtype": "Data",
+              "label": "Connected App",
+              "description": "The app that called, with its client id and how it signed in, for calls made with a Connected App's token.",
+              "read_only": true,
+              "in_list_view": false
+            },
+            {
               "id": "audit-event-instance",
               "fieldname": "instance",
               "fieldtype": "Data",

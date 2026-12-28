@@ -34,9 +34,16 @@ class SsoAccessTokens implements BaobabTokenAuthenticator {
         }
         String service = jwt == null ? null : jwt.getClaimAsString(SsoClaims.SERVICE_CLIENT);
         if (id == null && service != null) {
-            // A Server app calling as itself: its service user, as long as the app and that user may still act.
+            // A Server app calling as itself: the token must still be the one issued (revoking it ends it) and allow the
+            // API, and the app and its service user must still be able to act.
+            OAuth2Authorization issued = authorizations.findByToken(token, org.springframework.security.oauth2.server.authorization.OAuth2TokenType.ACCESS_TOKEN);
+            OAuth2Authorization.Token<OAuth2AccessToken> held = issued == null ? null : issued.getAccessToken();
+            if (held == null || !held.isActive() || !held.getToken().getTokenValue().equals(token)
+                    || !service.equals(issued.getRegisteredClientId()) || !allowsApi(held.getToken().getScopes())) {
+                return Optional.empty();
+            }
             String subject = jwt.getSubject();
-            return apps.byClientId(service).flatMap(people::serviceUser)
+            return apps.byClientId(service).flatMap(app -> people.serviceUser(app).map(user -> through(user, app, CLIENT_CREDENTIALS)))
                     .filter(user -> user.id().equals(subject) && user.tenantId().equals(tenantId));
         }
         OAuth2Authorization authorization = id == null ? null : authorizations.findById(id);
@@ -47,7 +54,27 @@ class SsoAccessTokens implements BaobabTokenAuthenticator {
         }
         Authentication principal = authorization.getAttribute(Principal.class.getName());
         return apps.byClientId(authorization.getRegisteredClientId())
-                .flatMap(app -> people.current(people.read(principal), app))
+                .flatMap(app -> people.current(people.read(principal), app).map(user -> through(user, app, AUTHORIZATION_CODE)))
                 .filter(user -> user.tenantId().equals(tenantId));
+    }
+
+    static final String CLIENT_CREDENTIALS = BaobabAuthenticatedUser.GRANT_CLIENT_CREDENTIALS;
+    static final String AUTHORIZATION_CODE = "authorization_code";
+
+    /**
+     * A token asked for without scopes carries the app's own (its allowed scopes, which include the API, or it has no
+     * service user); one asked for with narrower scopes must still name the API.
+     */
+    private static boolean allowsApi(java.util.Set<String> scopes) {
+        return scopes == null || scopes.isEmpty() || scopes.contains(ConnectedAppService.API);
+    }
+
+    /** The identity, with the Connected App it came through, so the request and its audit can tell apps apart. */
+    private static BaobabAuthenticatedUser through(BaobabAuthenticatedUser user, com.baobab.core.document.ConnectedApp app, String grant) {
+        java.util.Map<String, Object> metadata = new java.util.LinkedHashMap<>(user.metadata());
+        metadata.put(BaobabAuthenticatedUser.CONNECTED_APP_CLIENT, app.getClientId());
+        metadata.put(BaobabAuthenticatedUser.CONNECTED_APP_NAME, app.getAppName());
+        metadata.put(BaobabAuthenticatedUser.CONNECTED_APP_GRANT, grant);
+        return new BaobabAuthenticatedUser(user.id(), user.username(), user.email(), user.displayName(), user.tenantId(), user.roles(), metadata);
     }
 }

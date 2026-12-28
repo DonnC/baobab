@@ -53,7 +53,7 @@ export class NewTask {
   private readonly overlay = inject(BbOverlay);
   protected readonly priorities = PRIORITIES;
   protected readonly failure = signal('');
-  protected readonly projects = resource({ loader: () => this.tasks.projects() });
+  protected readonly projects = resource({ loader: ({ abortSignal }) => this.tasks.projectChoices(abortSignal) });
   private readonly values = signal({ subject: '', project: '', priority: 'Medium', due_date: '', description: '' });
   protected readonly form = form(this.values, path => {
     required(path.subject);

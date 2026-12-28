@@ -63,7 +63,9 @@ The registry is read at startup, so a new portal needs a restart; `baobab up` do
 | Clone | `http://127.0.0.1:8080/task-portal/` |
 | Server | `/baobab/task-portal/` |
 
-The server rewrites the HTML base and injects a `baobab-base-path` meta tag, which the SDK reads. Do not hardcode `/baobab`. Hand-written absolute URLs must honour that value.
+The server rewrites the HTML base and injects a `baobab-base-path` meta tag, which the SDK reads. Do not hardcode `/baobab`. Hand-written absolute URLs must honour that value. Link into Desk with the `baobab-desk-url` meta tag (`document.querySelector('meta[name="baobab-desk-url"]')`) plus `/desk/...`; never guess a port.
+
+Pass a resource's `abortSignal` into reads (`api.request(path, { signal })`) so a changed filter or a page left cancels the request in flight. A list that only offers choices asks for the fields it shows (`fields=id,name,title`).
 
 Unknown routes fall back to `index.html` for deep links; missing JS, CSS or images return 404. Files with a build hash in their name are cached for a year; `index.html` is `no-cache`, so a redeploy reaches users on the next visit.
 

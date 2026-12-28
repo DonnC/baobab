@@ -1,6 +1,6 @@
 import { isDynamicLink } from '../../utils/helpers/vant-schema-runtime.helper';
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, combineLatest, forkJoin, map, of, switchMap } from 'rxjs';
+import { Observable, catchError, combineLatest, forkJoin, map, of, switchMap, throwError } from 'rxjs';
 
 import { BaobabHttpService, BaobabListRequest } from '../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
@@ -35,6 +35,11 @@ export class ListViewFacade {
   private readonly cache = inject(SchemaCacheService);
   /** The last total, kept while only the page changes so paging does not count again. */
   private counted: { key: string; total: number | null; atLeast: number | null } | null = null;
+  /**
+   * Cursors of the pages reached one step at a time, for the current list: moving on to the next page seeks to it, so
+   * page 5,000 of a million records costs what page 2 does. A page opened directly (a link, a jump) uses its offset.
+   */
+  private cursors: { key: string; byPage: Map<number, string> } | null = null;
 
   load(
     documentType: string,
@@ -60,13 +65,21 @@ export class ListViewFacade {
         const key = JSON.stringify([documentType, request.filters]);
         const known = page > 0 && this.counted?.key === key ? this.counted : null;
         if (known) request.count = false;
+        const pagesKey = JSON.stringify([documentType, request.filters, request.orderBy, request.order, pageSize]);
+        if (this.cursors?.key !== pagesKey) this.cursors = { key: pagesKey, byPage: new Map() };
+        const cursors = this.cursors;
+        const after = page > 0 ? cursors.byPage.get(page) : undefined;
+        if (after) request.after = after;
         const fields = listFields(this.mergeSchemaWithAuthoring(schema, authoring), chosenColumns, order);
         // A narrowed page, or the whole rows when the server cannot narrow this document's list.
         const page$ = fields
-          ? this.http.getListResult(documentType, { ...request, fields }).pipe(catchError(() => this.http.getListResult(documentType, request)))
+          // Only a field the server cannot narrow (400) reads whole rows; a refusal or failure is not retried wider.
+          ? this.http.getListResult(documentType, { ...request, fields }).pipe(catchError((error: { status?: number }) =>
+              error?.status === 400 ? this.http.getListResult(documentType, request) : throwError(() => error)))
           : this.http.getListResult(documentType, request);
         return page$.pipe(
         map(result => {
+          if (result.next) cursors.byPage.set(page + 1, result.next);
           const counted = known ?? { key, total: result.total, atLeast: result.atLeast ?? null };
           this.counted = counted;
           return { schema, authoring, result: { ...result, total: counted.total, atLeast: counted.atLeast, error: null as string | null } };

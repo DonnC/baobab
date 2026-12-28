@@ -136,6 +136,9 @@ final class ServerCommands {
             if (!deskDev) {
                 arguments.add("--baobab.runtime.desk-path=" + workspace.deskBrowser().toAbsolutePath());
                 arguments.add("--baobab.notifications.site-url=http://127.0.0.1:" + LocalServer.SERVER_PORT + "/desk-ui");
+            } else {
+                // Links in mail and from portals go to the Desk dev server.
+                arguments.add("--baobab.notifications.site-url=" + DESK_DEV_URL);
             }
             long offset = Shell.size(backend.log());
             Terminal.say("Starting the server...");

@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { DocumentDefinition } from 'vant-flow';
-import { firstValueFrom, forkJoin, from, map, of, switchMap, type Observable } from 'rxjs';
+import { catchError, firstValueFrom, forkJoin, from, map, of, switchMap, type Observable } from 'rxjs';
 import type {
   VfMediaHandler,
   VfMediaResolver,
@@ -35,18 +35,38 @@ export class BaobabMediaService {
       return of(record);
     }
 
-    const tasks = fields.map(field =>
-      this.resolveInitialFieldValue(field.fieldtype, record[field.fieldname]).pipe(
-        map(value => [field.fieldname, value] as const)
-      )
-    );
+    // Attachments are looked up together, in reads of up to 100, never one request per field. A file that is gone or
+    // not the person's shows as unavailable on its own field; the rest of the form opens as usual.
+    const attachIds = new Map<string, string>();
+    for (const field of fields) {
+      if (field.fieldtype !== 'Attach') continue;
+      const value = record[field.fieldname];
+      if (!value || this.isStoredMedia(value)) continue;
+      const fileId = this.extractFileId(value);
+      if (fileId) attachIds.set(field.fieldname, fileId);
+    }
+    const ids = [...new Set(attachIds.values())];
+    const reads: Array<Observable<{ files: Record<string, BaobabStoredMedia>; missing: string[] }>> = [];
+    for (let from = 0; from < ids.length; from += 100) {
+      reads.push(this.http.getFiles(ids.slice(from, from + 100)).pipe(
+        catchError(() => of({ files: {} as Record<string, BaobabStoredMedia>, missing: ids.slice(from, from + 100) }))));
+    }
+    const attachments$ = reads.length === 0 ? of({} as Record<string, BaobabStoredMedia>)
+      : forkJoin(reads).pipe(map(answers => Object.assign({}, ...answers.map(answer => answer.files)) as Record<string, BaobabStoredMedia>));
+    const signatures = fields.filter(field => field.fieldtype === 'Signature').map(field =>
+      this.resolveInitialSignatureValue(record[field.fieldname]).pipe(
+        catchError(() => of(null)),
+        map(value => [field.fieldname, value] as const)));
 
-    return forkJoin(tasks).pipe(
-      map(entries => {
+    return forkJoin([attachments$, signatures.length ? forkJoin(signatures) : of([] as Array<readonly [string, unknown]>)]).pipe(
+      map(([files, signed]) => {
         const hydrated = { ...record };
-        for (const [fieldname, value] of entries) {
-          hydrated[fieldname] = value;
+        for (const [fieldname, fileId] of attachIds) {
+          const media = files[fileId];
+          hydrated[fieldname] = media ? this.toStoredMedia(media)
+            : { name: 'File not available', fileId, metadata: { unavailable: true } } satisfies VfStoredMedia;
         }
+        for (const [fieldname, value] of signed) hydrated[fieldname] = value;
         return hydrated;
       })
     );
@@ -143,30 +163,6 @@ export class BaobabMediaService {
     }
     const normalized = value.trim();
     return normalized.length > 0 ? normalized : null;
-  }
-
-  private resolveInitialFieldValue(fieldtype: string, value: unknown): Observable<unknown> {
-    if (fieldtype === 'Attach') {
-      return this.resolveInitialAttachValue(value);
-    }
-    if (fieldtype === 'Signature') {
-      return this.resolveInitialSignatureValue(value);
-    }
-    return of(value);
-  }
-
-  private resolveInitialAttachValue(value: unknown): Observable<unknown> {
-    if (!value) {
-      return of(value);
-    }
-    if (this.isStoredMedia(value)) {
-      return of(value);
-    }
-    const fileId = this.extractFileId(value);
-    if (!fileId) {
-      return of(value);
-    }
-    return this.http.getFile(fileId).pipe(map(media => this.toStoredMedia(media)));
   }
 
   private resolveInitialSignatureValue(value: unknown): Observable<unknown> {
