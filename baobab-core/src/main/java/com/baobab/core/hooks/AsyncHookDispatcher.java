@@ -27,6 +27,7 @@ public class AsyncHookDispatcher {
     /** Runs hooks through {@code Baobab.async()} on the server; tests hand an executor instead. */
     private final com.baobab.core.async.BaobabAsync async;
     private final Executor executor;
+    private ObjectProvider<AsyncHookReplay> replay;
     private final BaobabMetrics metrics;
     // Looked up lazily: the logger's own document service depends on the hook machinery.
     private final ObjectProvider<BaobabExceptionLogger> exceptionLogger;
@@ -87,9 +88,30 @@ public class AsyncHookDispatcher {
         try {
             async.run().name("hooks").within(HOOK_LIMIT).background(() -> runRegistration(registration, document, context, cause));
         } catch (com.baobab.core.exception.BaobabAsyncException busy) {
-            log.warn("Async hook {} skipped: {}", registration.description(), busy.getMessage());
-            recordFailure(registration, document, busy);
+            // The server is full. Never lose a hook: it waits as a background job when it can, or runs here.
+            AsyncHookReplay later = replay == null ? null : replay.getIfAvailable();
+            if (later != null && later.canMove(registration, document)) {
+                try {
+                    later.move(registration, document, context);
+                    async.notice("hooks", "moved to background jobs");
+                    return;
+                } catch (RuntimeException notQueued) {
+                    log.warn("Async hook {} could not wait as a job, so it runs now: {}", registration.description(), notQueued.getMessage());
+                }
+            }
+            async.notice("hooks", "ran on the saving request's thread");
+            runRegistration(registration, document, context, cause);
         }
+    }
+
+    /** Runs a hook that waited as a background job. */
+    void runNow(HookRegistration registration, BaobabDocument document, HookContext context) {
+        runRegistration(registration, document, context, null);
+    }
+
+    @Autowired(required = false)
+    void setReplay(ObjectProvider<AsyncHookReplay> replay) {
+        this.replay = replay;
     }
 
     private void runRegistration(HookRegistration registration, BaobabDocument document, HookContext context, Observation cause) {

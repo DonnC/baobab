@@ -204,6 +204,124 @@ class BaobabAsyncTest {
     }
 
     @Test
+    void aBurstFromOneWorkspaceNeverHoldsUpAnother() throws Exception {
+        BaobabAsync fair = new BaobabAsync(500, BaobabAsync.parseLimits("crm.push:1"), null, null);
+        List<String> order = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        CountDownLatch done = new CountDownLatch(21);
+        try {
+            TenantContext.runAs(TenantContext.system("busy"), () -> {
+                for (int i = 0; i < 20; i++) {
+                    fair.run().name("crm.push").background(() -> {
+                        Thread.sleep(20);
+                        order.add("busy");
+                        done.countDown();
+                    });
+                }
+            });
+            TenantContext.runAs(TenantContext.system("quiet"), () -> fair.run().name("crm.push").background(() -> {
+                order.add("quiet");
+                done.countDown();
+            }));
+            assertThat(done.await(5, TimeUnit.SECONDS)).isTrue();
+            // The quiet workspace's one task runs on the next turn, not after the busy workspace's twenty.
+            assertThat(order.indexOf("quiet")).isLessThanOrEqualTo(2);
+        } finally {
+            fair.stop();
+        }
+    }
+
+    @Test
+    void workWaitingTooLongMakesTheNameFullAndTheRunChoosesWhatHappens() throws Exception {
+        BaobabAsync engine = new BaobabAsync(500, BaobabAsync.parseLimits("crm.push:1"), null, null);
+        engine.queueWait(Duration.ofMillis(100));
+        CountDownLatch release = new CountDownLatch(1);
+        try {
+            engine.run().name("crm.push").background(() -> release.await(5, TimeUnit.SECONDS));
+            engine.run().name("crm.push").background(() -> {});
+            Thread.sleep(250);
+            assertThat(engine.full("crm.push")).isTrue();
+            assertThat(engine.waiting("crm.push")).isEqualTo(1);
+            assertThatThrownBy(() -> engine.run().name("crm.push").background(() -> {}))
+                    .isInstanceOfSatisfying(BaobabAsyncException.class, busy -> assertThat(busy.getReason()).isEqualTo(Reason.BUSY));
+            Thread caller = Thread.currentThread();
+            AtomicBoolean here = new AtomicBoolean();
+            engine.run().name("crm.push").whenFull(AsyncRun.WhenFull.RUN_HERE).background(() -> here.set(Thread.currentThread() == caller));
+            assertThat(here).isTrue();
+            // WAIT starts it once there is room again.
+            CountDownLatch waited = new CountDownLatch(1);
+            new Thread(() -> {
+                try { Thread.sleep(200); } catch (InterruptedException ignored) { }
+                release.countDown();
+            }).start();
+            engine.run().name("crm.push").within(Duration.ofSeconds(3)).whenFull(AsyncRun.WhenFull.WAIT).background(waited::countDown);
+            assertThat(waited.await(3, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            release.countDown();
+            engine.stop();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void workWhoseTimeRunsOutWhileItWaitsNeverRunsAndIsReported() throws Exception {
+        BaobabExceptionLogger logger = mock(BaobabExceptionLogger.class);
+        ObjectProvider<BaobabExceptionLogger> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(logger);
+        BaobabAsync engine = new BaobabAsync(500, BaobabAsync.parseLimits("crm.push:1"), null, provider);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicBoolean ran = new AtomicBoolean();
+        try {
+            engine.run().name("crm.push").within(Duration.ofSeconds(5)).background(() -> release.await(5, TimeUnit.SECONDS));
+            engine.run().name("crm.push").within(Duration.ofMillis(100)).background(() -> ran.set(true));
+            verify(logger, timeout(2000)).logAsync(any());
+            release.countDown();
+            Thread.sleep(200);
+            assertThat(ran).isFalse();
+            long until = System.currentTimeMillis() + 2000;
+            while (engine.backgroundInUse() > 0 && System.currentTimeMillis() < until) Thread.sleep(10);
+            assertThat(engine.backgroundInUse()).isZero();
+        } finally {
+            release.countDown();
+            engine.stop();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aJobRunsInMemoryAndBecomesABackgroundJobWhenTheServerIsFull() throws Exception {
+        com.baobab.core.job.JobManager jobs = mock(com.baobab.core.job.JobManager.class);
+        CountDownLatch ran = new CountDownLatch(1);
+        List<String> as = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        when(jobs.inMemory(any(), any(), any())).thenReturn(() -> {
+            as.add(TenantContext.requireTenantId());
+            ran.countDown();
+        });
+        ObjectProvider<com.baobab.core.job.JobManager> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(jobs);
+        BaobabAsync small = new BaobabAsync(1, Map.of(), null, null);
+        small.setJobs(provider);
+        CountDownLatch release = new CountDownLatch(1);
+        try {
+            TenantContext.runAs(TenantContext.system("acme"), () -> small.run().job("crmSync", "push", Map.of("invoice", "INV-1")));
+            assertThat(ran.await(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(as).containsExactly("acme");
+            small.run().background(() -> release.await(5, TimeUnit.SECONDS));
+            TenantContext.runAs(TenantContext.system("acme"), () -> small.run().job("crmSync", "push", Map.of("invoice", "INV-2")));
+            verify(jobs).enqueue("crmSync", "push", Map.of("invoice", "INV-2"));
+        } finally {
+            release.countDown();
+            small.stop();
+        }
+    }
+
+    @Test
+    void theHooksLimitFollowsTheDatabasePoolUnlessSet() {
+        assertThat(BaobabAsync.hooksLimitFor(14)).isEqualTo(7);
+        assertThat(BaobabAsync.hooksLimitFor(3)).isEqualTo(2);
+        assertThat(BaobabAsync.hooksLimitFor(40)).isEqualTo(20);
+    }
+
+    @Test
     void badSettingsAreRefusedInPlainWords() {
         assertThatThrownBy(() -> engine.run().name("has spaces")).isInstanceOf(BaobabValidationException.class);
         assertThatThrownBy(() -> engine.run().within(Duration.ofHours(2))).isInstanceOf(BaobabValidationException.class)

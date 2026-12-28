@@ -34,7 +34,8 @@ For waits (other systems, database, files) inside a request, hook or job. Runs o
 - `group()`: `try (var g = Baobab.async().group()) { var a = g.fork(...); g.join(); a.get(); }`; first failure or the limit stops the rest; Baobab exceptions are thrown as they are.
 - `each(items, item -> ...)`: `List<Outcome<T>>` in order, `limit` at a time (default 10), max 10,000 items; `eachOrFail` throws the first failure.
 - `call(() -> ...)`: `Outcome<T>` with `get()`, `orElse`, `timedOut()`.
-- `background(() -> ...)` / `afterCommit(() -> ...)`: not kept; failures to ExceptionLog (source `async`); refused with `BaobabAsyncException` `BUSY` (503) past `baobab.async.background-limit`.
+- `background(() -> ...)` / `afterCommit(() -> ...)`: not kept; failures to ExceptionLog (source `async`); when the name is full, `whenFull(REFUSE|RUN_HERE|WAIT)` decides (REFUSE throws `BUSY`, 503, or logs for afterCommit).
+- `job(bean, method, args)`: a `@BaobabJob` method in memory after commit as the workspace; becomes a real background job when full (JobContext methods always do).
 
 Not for processor-heavy or must-happen work: that is a background job. No REST by design. `BaobabExecution.capture()`
 remains the low-level way to carry context to your own threads.
@@ -109,10 +110,11 @@ Built in:
 | `baobab.scheduling.enabled` | `true` | `false` stops the worker and scheduler on this server |
 | `baobab.jobs.completed-retention-days` | `7` | |
 | `baobab.jobs.failed-retention-days` | `30` | |
-| `baobab.async.background-limit` | `500` | Background tasks (async hooks, `Baobab.async()`) per server; more are refused |
-| `baobab.async.limits` | empty | `name:n,...` caps per name; built in `hooks:20,reports.setup:1,tree.fill:1` |
+| `baobab.async.background-limit` | `5000` | Background tasks (async hooks, `Baobab.async()`) per server; past it the name is full |
+| `baobab.async.queue-wait-seconds` | `30` | A name whose oldest waiting task waited this long is full |
+| `baobab.async.limits` | empty | `name:n,...` caps per name; built in `hooks` (half the DB pool, 7 by default), `reports.setup:1`, `tree.fill:1` |
 
-Async hooks run through `Baobab.async()` (name `hooks`, 10 min limit). When the server is full a hook is skipped and logged, never run on the caller's thread. Audit and Exception Log use separate bounded evidence executors and never fall back to caller-thread writes.
+Async hooks run through `Baobab.async()` (name `hooks`, 10 min limit). Waiting work queues per workspace, taking turns. When the name is full (oldest wait over 30 s, or 5,000 tasks), an AFTER_SAVE or workflow hook becomes the job `baobabAsyncHookReplay.replay` and runs later as the saver on the record as it is then (no old version); delete hooks run on the saving thread. Audit and Exception Log use separate bounded evidence executors and never fall back to caller-thread writes.
 
 Several servers share database job claims and execution fences. Fair turns rotate within each workload queue by tenant/owner.
 

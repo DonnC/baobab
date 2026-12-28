@@ -65,6 +65,32 @@ public class JobManager {
     }
 
     /** Trusted server API; callers exposing this to users must enforce BackgroundJob read/scopes. */
+    /**
+     * The job's method as work to run now, on the caller's thread, for {@code Baobab.async().job(...)}; null when it
+     * takes a {@code JobContext}, which only a queued job has. Checks the same handler and argument size as
+     * {@link #enqueue}.
+     */
+    public Runnable inMemory(String beanName, String methodName, Map<String, Object> args) {
+        var method = JobMethods.find(context, beanName, methodName);
+        if (method.getParameterCount() == 1 && method.getParameterTypes()[0] == JobContext.class) return null;
+        Map<String, Object> copy = args == null ? Map.of() : new java.util.LinkedHashMap<>(args);
+        json.writeBounded(copy, JobContext.MAX_JSON_BYTES);
+        Object bean = context.getBean(beanName);
+        return () -> {
+            try {
+                if (method.getParameterCount() == 0) method.invoke(bean);
+                else method.invoke(bean, copy);
+            } catch (java.lang.reflect.InvocationTargetException failed) {
+                if (failed.getCause() instanceof RuntimeException runtime) throw runtime;
+                throw new com.baobab.core.exception.BaobabJobException(com.baobab.core.exception.BaobabJobException.Reason.EXECUTION_FAILED,
+                        beanName + "." + methodName + " failed: " + failed.getCause().getMessage(), failed.getCause());
+            } catch (IllegalAccessException refused) {
+                throw new com.baobab.core.exception.BaobabJobException(com.baobab.core.exception.BaobabJobException.Reason.INVALID_HANDLER,
+                        beanName + "." + methodName + " can't be called", refused);
+            }
+        };
+    }
+
     public java.util.Optional<BackgroundJob> find(String name) { return jobService.getDocument(Resources.BACKGROUND_JOB, name); }
 
     public java.util.Optional<JobResult> result(String name) {

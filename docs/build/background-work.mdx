@@ -157,16 +157,41 @@ Rate rate = Baobab.async().within(Duration.ofMillis(800))
 Baobab.async().name("crm.push").afterCommit(() -> crm.push(invoice.name()));
 ```
 
+**Fast normally, never lost.** `job(bean, method, args)` runs a `@BaobabJob` method in memory, after commit, as the workspace that asked. When the server is full it becomes an ordinary background job instead, which survives a restart. Methods that take a `JobContext` always become a job.
+
+```java
+Baobab.async().name("crm.push").job("crmSync", "push", Map.of("invoice", invoice.name()));
+```
+
+#### When a name is busy
+
+Work beyond a name's limit waits in memory, and each workspace waits in its own queue: a free place goes to the next workspace in turn, so one workspace importing 4,000 records doesn't hold up another workspace's single save. A workspace alone on the server gets every place.
+
+A name is **full** when its oldest waiting task has waited `baobab.async.queue-wait-seconds` (30), or the server holds `baobab.async.background-limit` (5,000) tasks. What happens then:
+
+| Work | When full |
+| --- | --- |
+| Async hooks | Become a background job (Run a hook that waited) and run later as the person who saved. The hook then sees the record as it is when the job runs, with no previous version. A delete hook, which has no record to load, runs on the saving request's thread instead. |
+| `job(...)` | Becomes a background job. |
+| `background(...)`, `afterCommit(...)` | `whenFull(...)` decides: `REFUSE` (the default) throws `BUSY`, or logs it for `afterCommit`; `RUN_HERE` runs it on the caller's thread; `WAIT` waits for room up to the run's time limit. |
+
+Work whose time limit passes while it waits never starts, and goes to the Exception Log. Once a minute per name, the server log says how many were moved to jobs, refused or run on the caller's thread, and the `baobab.async.wait` metric shows how long work waited.
+
+```java
+Baobab.async().name("audit.mirror").whenFull(WhenFull.RUN_HERE).afterCommit(() -> mirror.copy(event));
+```
+
 | Setting | Meaning |
 | --- | --- |
 | `name("crm.push")` | Names the threads (`baobab-async-crm.push`), the `baobab.async` metric (by name and outcome) and Exception Log entries. |
 | `within(Duration)` | The time limit, from 1 ms to an hour. |
 | `limit(n)` | How many of this group or `each` run at once, 1 to 100 (10 for `each` unless given). |
+| `whenFull(WhenFull)` | What `background` and `afterCommit` do when the name is full: `REFUSE`, `RUN_HERE` or `WAIT`. |
 
 Limits it keeps:
 
-- `baobab.async.limits` (`BAOBAB_ASYNC_LIMITS`), such as `crm.push:10`, caps how many of a name run at once on the server, whoever starts them, so a slow system ties up only that many. Baobab's own: `hooks:20`, `reports.setup:1`, `tree.fill:1`.
-- At most `baobab.async.background-limit` (`BAOBAB_ASYNC_BACKGROUND_LIMIT`, default 500) background tasks wait or run on a server. More are refused with `BaobabAsyncException` (`BUSY`, 503), never run on the caller's thread. `afterCommit` puts the refusal in the Exception Log instead, because the save is done.
+- `baobab.async.limits` (`BAOBAB_ASYNC_LIMITS`), such as `crm.push:10`, caps how many of a name run at once on the server, whoever starts them, so a slow system ties up only that many. Baobab's own: `hooks` (half the main database pool, so 7 with the default 14, because hooks usually read or write records and each borrows a connection), `reports.setup:1`, `tree.fill:1`. Raise `hooks` only for hooks that mostly wait on other systems.
+- At most `baobab.async.background-limit` (`BAOBAB_ASYNC_BACKGROUND_LIMIT`, default 5,000) background tasks wait or run on a server; see [When a name is busy](#when-a-name-is-busy) for what happens past it.
 - At most 10,000 items for one `each` or group: page through larger sets, or use a job.
 - The database is still bounded by its connection pool. Fifty queries at once wait for connections; one query fetching all fifty is better.
 - It runs as the caller. For framework rights, call `Baobab.asSystem(...)` inside the work.

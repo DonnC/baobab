@@ -31,8 +31,9 @@ The settings an operator usually changes have short environment variables, with 
 | `BAOBAB_MAX_UPLOAD_REQUEST_SIZE` | `22MB` | `spring.servlet.multipart.max-request-size` |
 | `BAOBAB_HEAVY_REQUESTS_PER_MINUTE` | `30` | `baobab.security.heavy-requests-per-minute` |
 | `BAOBAB_EXCEPTION_RETENTION_DAYS` | `14` | `baobab.exceptions.retention-days` |
-| `BAOBAB_ASYNC_BACKGROUND_LIMIT` | `500` | `baobab.async.background-limit` (background tasks waiting or running on a server) |
-| `BAOBAB_ASYNC_LIMITS` | empty | `baobab.async.limits` (how many of a name run at once, such as `crm.push:10`) |
+| `BAOBAB_ASYNC_BACKGROUND_LIMIT` | `5000` | `baobab.async.background-limit` (background tasks waiting or running on a server) |
+| `BAOBAB_ASYNC_LIMITS` | empty | `baobab.async.limits` (how many of a name run at once, such as `crm.push:10`; `hooks` defaults to half the database pool) |
+| `BAOBAB_ASYNC_QUEUE_WAIT_SECONDS` | `30` | `baobab.async.queue-wait-seconds` (a name whose oldest waiting task has waited this long counts as full) |
 | `BAOBAB_REPORTS_CONCURRENT_PAGES` | `6` | `baobab.reports.concurrent-pages` (report pages, queries and previews at once on a server) |
 | `BAOBAB_REPORTS_KEEP_FILES_DAYS` | `30` | `baobab.reports.keep-files-days` |
 | `BAOBAB_REPORTS_SQL_CONNECTIONS_PER_WORKSPACE` | `3` | `baobab.reports.sql.connections-per-workspace` |

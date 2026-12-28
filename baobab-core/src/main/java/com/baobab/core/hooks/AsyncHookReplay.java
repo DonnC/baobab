@@ -1,0 +1,95 @@
+package com.baobab.core.hooks;
+
+import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.job.BaobabJob;
+import com.baobab.core.job.JobManager;
+import com.baobab.core.registry.DocumentServiceRegistry;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.security.TenantExecution;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Async hooks that found the server full become background jobs here, so none is lost: the job runs the hook later,
+ * as the person who saved, on the record as it is then. Only hooks after a save or a workflow move, on a record that
+ * stays; the others run on the saving request's thread instead.
+ */
+@Component(AsyncHookReplay.BEAN)
+@Slf4j
+public class AsyncHookReplay {
+    static final String BEAN = "baobabAsyncHookReplay";
+    private static final Set<HookEvent> MOVABLE = Set.of(HookEvent.AFTER_SAVE, HookEvent.WORKFLOW_TRANSITIONED);
+
+    private final ObjectProvider<HookManager> hooks;
+    private final ObjectProvider<AsyncHookDispatcher> dispatcher;
+    private final ObjectProvider<DocumentServiceRegistry> documents;
+    private final ObjectProvider<JobManager> jobs;
+
+    public AsyncHookReplay(ObjectProvider<HookManager> hooks, ObjectProvider<AsyncHookDispatcher> dispatcher,
+                           ObjectProvider<DocumentServiceRegistry> documents, ObjectProvider<JobManager> jobs) {
+        this.hooks = hooks;
+        this.dispatcher = dispatcher;
+        this.documents = documents;
+        this.jobs = jobs;
+    }
+
+    /** Whether this hook can wait as a job: after a save or a workflow move, on a record with a name, with jobs set up. */
+    boolean canMove(HookRegistration registration, BaobabDocument document) {
+        return MOVABLE.contains(registration.event()) && document != null && document.getName() != null
+                && jobs.getIfAvailable() != null && documents.getIfAvailable() != null;
+    }
+
+    /** Queues the hook as a background job, with who saved and which record, never the record's values. */
+    void move(HookRegistration registration, BaobabDocument document, HookContext context) {
+        Map<String, Object> args = new LinkedHashMap<>();
+        args.put("resource", registration.resource());
+        args.put("event", registration.event().name());
+        args.put("hook", registration.description());
+        args.put("record", document.getName());
+        args.put("tenant", context.tenantId());
+        args.put("user", context.userId());
+        args.put("roles", new ArrayList<>(context.roles()));
+        args.put("system", context.systemMode());
+        jobs.getObject().enqueue(BEAN, "replay", args, com.baobab.core.job.JobOptions.builder()
+                .queue(com.baobab.core.job.JobQueues.SHORT).label(label(registration.description()))
+                .referenceType(registration.resource()).referenceName(document.getName()).build());
+    }
+
+    private static String label(String hook) {
+        String label = "Hook that waited: " + hook;
+        return label.length() <= 140 ? label : label.substring(0, 139) + "…";
+    }
+
+    /** Runs a hook that waited, as the person who saved, on the record as it is now; skipped when it is gone. */
+    @BaobabJob(label = "Run a hook that waited", queue = com.baobab.core.job.JobQueues.SHORT)
+    @SuppressWarnings("unchecked")
+    public void replay(Map<String, Object> args) {
+        String resource = (String) args.get("resource");
+        HookEvent event = HookEvent.valueOf((String) args.get("event"));
+        String description = (String) args.get("hook");
+        String record = (String) args.get("record");
+        String tenant = (String) args.get("tenant");
+        HookRegistration registration = hooks.getObject().asyncRegistration(resource, event, description).orElse(null);
+        if (registration == null) {
+            log.warn("Hook {} on {} {} is no longer installed; nothing to run.", description, resource, record);
+            return;
+        }
+        BaobabDocument document = TenantContext.callAs(TenantContext.system(tenant), () -> documents.getObject()
+                .getServiceByName(resource).flatMap(service -> service.getDocument(resource, record)).map(BaobabDocument.class::cast).orElse(null));
+        if (document == null) {
+            log.info("Hook {} skipped: {} {} was deleted while the hook waited.", description, resource, record);
+            return;
+        }
+        List<String> roles = args.get("roles") instanceof List<?> list ? (List<String>) list : List.of();
+        TenantExecution saver = new TenantExecution(tenant, (String) args.get("user"), Set.copyOf(roles), Boolean.TRUE.equals(args.get("system")));
+        HookContext context = TenantContext.callAs(saver, () -> HookContext.fromTenantContext(document, null, event, Map.of("delayed", true)));
+        dispatcher.getObject().runNow(registration, document, context);
+    }
+}

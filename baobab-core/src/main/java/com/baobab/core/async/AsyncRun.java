@@ -52,12 +52,32 @@ public final class AsyncRun {
     private final String name;
     private final Duration within;
     private final int limit;
+    private final WhenFull whenFull;
+
+    /**
+     * What {@code background} and {@code afterCommit} do when the server is full: it already has
+     * {@code baobab.async.background-limit} background tasks, or work of this name has waited longer than
+     * {@code baobab.async.queue-wait-seconds}. Work that must not be lost is a {@link #job} instead.
+     */
+    public enum WhenFull {
+        /** Throw {@code BaobabAsyncException} ({@code BUSY}); {@code afterCommit} puts it in the Exception Log. The default. */
+        REFUSE,
+        /** Run it now on the caller's thread: never lost, but the caller waits for it. */
+        RUN_HERE,
+        /** Wait for room, at most the time limit, then refuse. */
+        WAIT
+    }
 
     AsyncRun(BaobabAsync engine, String name, Duration within, int limit) {
+        this(engine, name, within, limit, WhenFull.REFUSE);
+    }
+
+    private AsyncRun(BaobabAsync engine, String name, Duration within, int limit, WhenFull whenFull) {
         this.engine = engine;
         this.name = name;
         this.within = within;
         this.limit = limit;
+        this.whenFull = whenFull;
     }
 
     /**
@@ -68,7 +88,12 @@ public final class AsyncRun {
         if (name == null || !NAME.matcher(name).matches()) {
             throw new BaobabValidationException("An async name is up to 60 letters, digits, dots, dashes or underscores, such as crm.push.");
         }
-        return new AsyncRun(engine, name, within, limit);
+        return new AsyncRun(engine, name, within, limit, whenFull);
+    }
+
+    /** What {@code background} and {@code afterCommit} do when the server is full; {@link WhenFull#REFUSE} when not given. */
+    public AsyncRun whenFull(WhenFull choice) {
+        return new AsyncRun(engine, name, within, limit, Objects.requireNonNull(choice, "choice"));
     }
 
     /** The time limit, from 1 ms to an hour; 30 seconds when not given. Work still running then is stopped. */
@@ -77,7 +102,7 @@ public final class AsyncRun {
         if (limit.isNegative() || limit.isZero() || limit.compareTo(BaobabAsync.LONGEST) > 0) {
             throw new BaobabValidationException("An async time limit is more than zero and at most an hour; longer work is a background job.");
         }
-        return new AsyncRun(engine, name, limit, this.limit);
+        return new AsyncRun(engine, name, limit, this.limit, whenFull);
     }
 
     /** How many tasks of this group or {@code each} run at the same time, 1 to 100; 10 for {@code each} when not given. */
@@ -85,7 +110,7 @@ public final class AsyncRun {
         if (atOnce < 1 || atOnce > BaobabAsync.MOST_AT_ONCE) {
             throw new BaobabValidationException("An async limit is from 1 to " + BaobabAsync.MOST_AT_ONCE + ".");
         }
-        return new AsyncRun(engine, name, within, atOnce);
+        return new AsyncRun(engine, name, within, atOnce, whenFull);
     }
 
     /** Several pieces of work at once, joined together: see {@link AsyncGroup}. */
@@ -173,13 +198,91 @@ public final class AsyncRun {
         });
     }
 
+    /**
+     * Runs a background job's method ({@code @BaobabJob}, taking nothing or a {@code Map}) in memory, as a job runs:
+     * as the system in the current workspace. When the server is full, or the method takes a {@code JobContext}, it is
+     * queued as a real background job instead, stored and kept across restarts, so it is never lost; it may then run
+     * later. Inside a transaction it starts once the transaction commits.
+     *
+     * <pre>{@code
+     * Baobab.async().job("crmSync", "push", Map.of("invoice", invoice.getName()));
+     * }</pre>
+     */
+    public void job(String bean, String method, java.util.Map<String, Object> args) {
+        com.baobab.core.job.JobManager jobs = engine.jobs();
+        Runnable inMemory = jobs.inMemory(bean, method, args);
+        String workspace = com.baobab.core.security.TenantContext.requireTenantId();
+        String jobName = "async".equals(name) ? bean + "." + method : name;
+        BaobabExecution context = BaobabExecution.capture();
+        CommittedEffects.run(() -> {
+            if (inMemory == null || engine.full(jobName)) {
+                engine.notice(jobName, "moved to background jobs");
+                context.run(() -> jobs.enqueue(bean, method, args));
+                return;
+            }
+            try {
+                engine.takeBackgroundPlace(jobName);
+            } catch (BaobabAsyncException busy) {
+                engine.notice(jobName, "moved to background jobs");
+                context.run(() -> jobs.enqueue(bean, method, args));
+                return;
+            }
+            Running<Void> running = engine.start(jobName, context, () -> {
+                com.baobab.core.security.TenantContext.runAs(com.baobab.core.security.TenantContext.system(workspace), inMemory);
+                return null;
+            }, null, failure -> engine.report(jobName, failure), engine::releaseBackgroundPlace);
+            engine.stopAfter(running, within);
+        });
+    }
+
     private void startBackground(BaobabExecution context, Work work) {
-        engine.takeBackgroundPlace(name);
+        if (engine.full(name)) {
+            switch (whenFull) {
+                case RUN_HERE -> {
+                    engine.notice(name, "ran on the caller's thread");
+                    runHere(context, work);
+                    return;
+                }
+                case WAIT -> {
+                    if (!engine.awaitRoom(name, within)) {
+                        engine.notice(name, "refused");
+                        throw new BaobabAsyncException(BaobabAsyncException.Reason.BUSY, name, name
+                                + " was not started: the server stayed full for " + BaobabAsync.words(within) + ".");
+                    }
+                    engine.notice(name, "waited for room");
+                }
+                case REFUSE -> {
+                    engine.notice(name, "refused");
+                    throw new BaobabAsyncException(BaobabAsyncException.Reason.BUSY, name, name
+                            + " was not started: the server is full (baobab.async.background-limit, baobab.async.queue-wait-seconds).");
+                }
+            }
+        }
+        try {
+            engine.takeBackgroundPlace(name);
+        } catch (BaobabAsyncException busy) {
+            if (whenFull != WhenFull.RUN_HERE) throw busy;
+            engine.notice(name, "ran on the caller's thread");
+            runHere(context, work);
+            return;
+        }
         Running<Void> running = engine.start(name, context, () -> {
             work.run();
             return null;
         }, null, failure -> engine.report(name, failure), engine::releaseBackgroundPlace);
         engine.stopAfter(running, within);
+    }
+
+    /** Runs the work now on the caller's thread; a failure goes to the Exception Log, as it would in the background. */
+    private void runHere(BaobabExecution context, Work work) {
+        context.run(() -> {
+            try {
+                work.run();
+            } catch (Exception failed) {
+                if (failed instanceof InterruptedException) Thread.currentThread().interrupt();
+                engine.report(name, BaobabAsync.failure(name, failed));
+            }
+        });
     }
 
     private <T> Outcome<T> await(Running<T> running, Duration limit) {

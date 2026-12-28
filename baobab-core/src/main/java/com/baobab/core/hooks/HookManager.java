@@ -206,6 +206,13 @@ public class HookManager {
                         BaobabConstants.Metadata.EVENT, event.name()));
     }
 
+    /** The async hook of this description on this type and event, for running a hook that waited as a job. */
+    java.util.Optional<HookRegistration> asyncRegistration(String documentType, HookEvent event, String description) {
+        return registrationsFor(documentType, event).stream()
+                .filter(registration -> registration.executionMode() == HookExecutionMode.ASYNC && java.util.Objects.equals(description, registration.description()))
+                .findFirst();
+    }
+
     private List<HookRegistration> registrationsFor(String documentType, HookEvent event) {
         List<HookRegistration> registrations = new ArrayList<>();
         List<HookRegistration> system = systemHandlers.get(event);
