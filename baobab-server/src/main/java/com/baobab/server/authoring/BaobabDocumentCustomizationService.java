@@ -151,7 +151,8 @@ public class BaobabDocumentCustomizationService {
         ObjectNode copy = (ObjectNode) originalSchema.deepCopy();
         ArrayNode sections;
         if (copy.path("is_stepper").asBoolean(false) && copy.path("steps").isArray() && !copy.path("steps").isEmpty()) {
-            JsonNode lastStep = copy.path("steps").get(copy.path("steps").size() - 1);
+            // The last tab that is not Help: fields added by other apps never land under the help text.
+            JsonNode lastStep = VantSchemaFields.lastContentStep(copy);
             sections = lastStep.path("sections").isArray() ? (ArrayNode) lastStep.path("sections")
                     : ((ObjectNode) lastStep).putArray("sections");
         } else {

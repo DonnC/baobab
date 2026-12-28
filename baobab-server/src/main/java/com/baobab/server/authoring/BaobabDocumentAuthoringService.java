@@ -222,6 +222,7 @@ public class BaobabDocumentAuthoringService {
 
     private BaobabDocumentAuthoringRecord buildRecord(String documentType, BaobabDocumentAuthoringRequest request) {
         JsonNode sanitizedSchema = contractFactory.stripDetachedClientScript(request.vantSchema());
+        VantSchemaFields.helpLast(sanitizedSchema); // a form's Help tab is always its last
         BaobabExtractedSchemaContract normalizedContract = contractFactory.build(
                 documentType,
                 sanitizedSchema,
@@ -304,7 +305,13 @@ public class BaobabDocumentAuthoringService {
     }
 
     public Optional<BaobabDocumentAuthoringRecord> find(String documentType) {
-        return store.find(documentType);
+        // A form's Help tab is shown last, also for a form an app wrote by hand with Help elsewhere.
+        return store.find(documentType).map(record -> {
+            if (!VantSchemaFields.helpOutOfPlace(record.vantSchema())) return record;
+            JsonNode copy = record.vantSchema().deepCopy();
+            VantSchemaFields.helpLast(copy);
+            return new BaobabDocumentAuthoringRecord(record.documentType(), copy, record.extractedSchema(), record.clientScript());
+        });
     }
 
     public Optional<BaobabClientScriptDefinition> findClientScript(String documentType) {

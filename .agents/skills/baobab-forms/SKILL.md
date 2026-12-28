@@ -41,7 +41,8 @@ Desk renders forms with Vant. The runtime combines the document's metadata, its 
 ```
 
 Tabs: `"is_stepper": true, "is_tabbed": true`, top-level `"sections": []`, and `"steps": [{"id", "title", "sections"}]`.
-Core forms keep their explanations in a last **Help** tab (an Html field `help`, its text in `options`), and long field
+Core forms keep their explanations in a last **Help** tab (a tab titled Help, or id `help`/`*-help`, is always
+moved last on save and on read, and fields other apps add go into the last tab before it) (an Html field `help`, its text in `options`), and long field
 explanations go there under **Fields**, not in `description`; keep `description` to a short hint.
 
 Field properties: `id`, `fieldname`, `fieldtype`, `label`, `default`, `mandatory`, `indexed`, `in_list_view`, `unique`, `virtual`, `options`, `hidden`, `read_only`, `depends_on`, `mandatory_depends_on`, `description`, `placeholder`, `fetch_from`, `regex`, `table_fields`, `data_group`, `link_config`, `attach_config`.

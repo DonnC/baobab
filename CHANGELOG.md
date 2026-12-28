@@ -34,6 +34,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 ### Help tabs on core forms
 
 - Core forms with a help section (Client Script, Email Layout, Notification Channel, Notification Rule, Notification Template, Print Layout, Report, Report Schedule, Role Permission, Web Page, Workflow, Workflow Delegation) now show it as a **Help** tab next to the form instead of below it.
+- A form's Help tab is always its last, however the form was written, and custom fields another app adds go into the last tab before Help, not under the help text.
+- A tabbed form's tab bar no longer lets the form show through above it when it is stuck at the top while scrolling.
 - Long field descriptions moved into the Help tab, under **Fields**. The values an event or trigger fills in (`{{ data.* }}`) are listed at the top of the Help tab on Notification Templates and Rules, not under a field.
 
 ### Changed

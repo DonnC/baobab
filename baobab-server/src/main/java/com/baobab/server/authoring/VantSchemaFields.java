@@ -117,4 +117,37 @@ public final class VantSchemaFields {
             forEachColumnField(column.path("columns"), visitor);
         }
     }
+
+    /** A form's Help tab: a step titled Help, or one whose id is {@code help} or ends with {@code -help}. */
+    static boolean isHelpStep(JsonNode step) {
+        String id = text(step, "id", "");
+        return "help".equalsIgnoreCase(text(step, "title", "").trim()) || id.equals("help") || id.endsWith("-help");
+    }
+
+    /** Whether a tabbed form has a Help tab that is not its last; read only, so a cached form is never changed. */
+    static boolean helpOutOfPlace(JsonNode form) {
+        JsonNode steps = form == null ? null : form.get("steps");
+        if (steps == null || !steps.isArray() || steps.size() < 2) return false;
+        for (int i = 0; i < steps.size() - 1; i++) if (isHelpStep(steps.get(i))) return true;
+        return false;
+    }
+
+    /** Moves a tabbed form's Help tab to the end, whatever other tabs it has. Returns whether anything moved. */
+    static boolean helpLast(JsonNode form) {
+        if (!helpOutOfPlace(form) || !(form.get("steps") instanceof tools.jackson.databind.node.ArrayNode steps)) return false;
+        java.util.List<JsonNode> help = new java.util.ArrayList<>();
+        java.util.List<JsonNode> rest = new java.util.ArrayList<>();
+        steps.forEach(step -> (isHelpStep(step) ? help : rest).add(step));
+        steps.removeAll();
+        rest.forEach(steps::add);
+        help.forEach(steps::add);
+        return true;
+    }
+
+    /** The last tab that is not Help, where fields added to a form belong; {@code null} for a form without tabs. */
+    static JsonNode lastContentStep(JsonNode form) {
+        JsonNode steps = form.path("steps");
+        for (int i = steps.size() - 1; i >= 0; i--) if (!isHelpStep(steps.get(i))) return steps.get(i);
+        return steps.isEmpty() ? null : steps.get(steps.size() - 1);
+    }
 }
