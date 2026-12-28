@@ -25,6 +25,7 @@ export class BaobabApi {
   #expiresAt = 0;
   #identity = null;
   #single = false;
+  #clientId = null;
   #cookie = false;
   /** Changes whenever the session ends or a new one starts; a request only affects the session it was sent in. */
   #generation = 0;
@@ -99,13 +100,18 @@ export class BaobabApi {
   }
 
   /**
-   * Sends the browser to Baobab's own sign-in page. It comes back to `redirectUri`, where `finishSignIn` completes it.
-   * `clientId` is a Connected App of type Browser or mobile that lists that address.
+   * Sends the browser to Baobab's own sign-in page. It comes back to `redirectUri`, where `finishSignIn` completes it
+   * and returns the browser to `returnTo` (the page it left from, by default). `clientId` is a Connected App of type
+   * Browser or mobile that lists that address. Without `api` in `scope`, the portal learns who signed in (from
+   * `/userinfo`) but cannot call the API. Sign-ins started in several tabs at once are kept apart by their state.
    */
-  async signInWithBaobab({ clientId, scope = 'openid profile email api', redirectUri = location.origin + location.pathname }) {
+  async signInWithBaobab({ clientId, scope = 'openid profile email api', redirectUri = location.origin + location.pathname,
+      returnTo = location.pathname + location.search + location.hash }) {
     const verifier = random(), state = random();
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
-    sessionStorage.setItem(SIGN_IN, JSON.stringify({ verifier, state, clientId, redirectUri, tenant: this.tenant }));
+    const back = typeof returnTo === 'string' && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : location.pathname;
+    sessionStorage.setItem(SIGN_IN + ':' + state, JSON.stringify({ verifier, state, clientId, redirectUri, tenant: this.tenant,
+      returnTo: back, api: scope.split(/\s+/).includes('api') }));
     location.assign(this.baseUrl.replace(/\/$/, '') + '/oauth2/authorize' + query({ response_type: 'code', client_id: clientId,
       redirect_uri: redirectUri, scope, state, code_challenge: base64url(new Uint8Array(digest)), code_challenge_method: 'S256' }));
   }
@@ -113,10 +119,11 @@ export class BaobabApi {
   /** Call when the portal opens: the user when it was opened by a finished sign-in, otherwise null. */
   async finishSignIn() {
     const answer = new URLSearchParams(location.search);
-    const started = JSON.parse(sessionStorage.getItem(SIGN_IN) ?? 'null');
+    const key = SIGN_IN + ':' + (answer.get('state') ?? '');
+    const started = answer.get('state') ? JSON.parse(sessionStorage.getItem(key) ?? 'null') : null;
     if (!started || answer.get('state') !== started.state) return null;
-    sessionStorage.removeItem(SIGN_IN);
-    history.replaceState(history.state, '', location.pathname + location.hash);
+    sessionStorage.removeItem(key);
+    history.replaceState(history.state, '', started.returnTo ?? location.pathname + location.hash);
     if (answer.has('error')) {
       if (answer.get('error') === 'access_denied') return null;
       throw new Error(answer.get('error_description') ?? answer.get('error'));
@@ -132,13 +139,33 @@ export class BaobabApi {
     this.#token = tokens.access_token;
     this.#expiresAt = Date.now() + tokens.expires_in * 1000;
     this.#single = true;
+    this.#clientId = started.clientId;
+    if (started.api === false) {
+      // No API: who signed in comes from /userinfo, with the claims the app may see.
+      const info = await fetch(this.baseUrl.replace(/\/$/, '') + '/userinfo', { credentials: 'omit',
+        headers: { Authorization: 'Bearer ' + this.#token } });
+      const claims = await info.json().catch(() => ({}));
+      if (!info.ok) throw new BaobabApiError(info.status, claims);
+      this.#identity = { id: claims.sub, username: claims.preferred_username ?? claims.email ?? claims.sub,
+        email: claims.email ?? null, displayName: claims.name ?? null, tenantId: claims.tenant ?? started.tenant,
+        roles: claims.roles ?? [] };
+      return this.#identity;
+    }
     this.#identity = await this.request('/api/auth/me');
     return this.#identity;
   }
 
-  /** Forgets this portal's sign-in. After `signInWithBaobab` the person stays signed in to Baobab itself. */
+  /**
+   * Forgets this portal's sign-in. After `signInWithBaobab` its token is revoked, so it stops working at once; the person
+   * stays signed in to Baobab itself.
+   */
   async logout() {
-    try { if ((this.#token || this.#cookie) && !this.#single) await this.request('/api/auth/logout', { method: 'POST' }); }
+    try {
+      if (this.#single && this.#token && this.#clientId) {
+        await fetch(this.baseUrl.replace(/\/$/, '') + '/oauth2/revoke', { method: 'POST', credentials: 'omit',
+          body: new URLSearchParams({ token: this.#token, token_type_hint: 'access_token', client_id: this.#clientId }) }).catch(() => {});
+      } else if ((this.#token || this.#cookie) && !this.#single) await this.request('/api/auth/logout', { method: 'POST' });
+    }
     finally { this.clearSession(); }
   }
 
@@ -148,6 +175,7 @@ export class BaobabApi {
     this.#expiresAt = 0;
     this.#identity = null;
     this.#single = false;
+    this.#clientId = null;
   }
 
   async request(path, options = {}) {

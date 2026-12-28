@@ -38,4 +38,12 @@ public interface BaobabConnectedApps {
 
     /** Signs a user out of the app and forgets what they allowed it, so it asks again. */
     void withdraw(String name, String username);
+
+    /**
+     * Ends every sign-in and token of the app, for everyone, without changing its secret or what people allowed. People
+     * sign in again; an app with a Sign-out Notice Address is told about each person.
+     *
+     * @return how many people were signed out
+     */
+    int endSignIns(String name);
 }

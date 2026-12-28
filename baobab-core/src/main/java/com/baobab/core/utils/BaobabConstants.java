@@ -23,7 +23,7 @@ public final class BaobabConstants {
             "h2-console", "ws", "baobab-ws", "error", "swagger-ui", "v3", "sso", "oauth2", "connect", "userinfo", "mcp");
 
     /** Never returned by the API; change history records that they changed, not their values. */
-    public static final java.util.Set<String> SECRET_FIELDS = java.util.Set.of("client_secret", "client_secret_hash");
+    public static final java.util.Set<String> SECRET_FIELDS = java.util.Set.of("client_secret", "client_secret_hash", "previous_secret_hash");
 
     /** Fields an app adds to a document it does not own are named {@code custom_<app_id>_<field>}; no other field may start so. */
     public static final String CUSTOM_FIELD_PREFIX = "custom_";

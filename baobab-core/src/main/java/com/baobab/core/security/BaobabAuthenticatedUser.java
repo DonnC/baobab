@@ -20,6 +20,8 @@ public record BaobabAuthenticatedUser(String id, String username, String email, 
     /** Metadata on an identity that came from a Connected App's token: the app's client id, its name and the grant used. */
     public static final String CONNECTED_APP_CLIENT = "connected_app_client", CONNECTED_APP_NAME = "connected_app_name",
             CONNECTED_APP_GRANT = "connected_app_grant";
+    /** True on a token that may only read: requests other than GET, HEAD and OPTIONS are refused. */
+    public static final String CONNECTED_APP_READ_ONLY = "connected_app_read_only";
     /** The grant of a token a Server app got for itself, acting as its service user. */
     public static final String GRANT_CLIENT_CREDENTIALS = "client_credentials";
 
@@ -36,6 +38,12 @@ public record BaobabAuthenticatedUser(String id, String username, String email, 
     @com.fasterxml.jackson.annotation.JsonIgnore
     public boolean isServiceCall() {
         return GRANT_CLIENT_CREDENTIALS.equals(metadata.get(CONNECTED_APP_GRANT));
+    }
+
+    /** True when the call came with a Connected App token that may only read. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public boolean isReadOnlyToken() {
+        return Boolean.TRUE.equals(metadata.get(CONNECTED_APP_READ_ONLY));
     }
 
     @Override @com.fasterxml.jackson.annotation.JsonIgnore

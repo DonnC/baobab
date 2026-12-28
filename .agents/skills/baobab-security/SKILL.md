@@ -115,7 +115,15 @@ Spring Session keeps sessions in the database. Idle timeout `spring.session.time
 
 Baobab is an OpenID Connect provider (`baobab.security.sso.enabled=false` turns it off; set `baobab.security.sso.issuer` in production). An administrator adds a **Connected App** (exact return addresses, what it may see), and the application uses the standard code flow with PKCE against `/.well-known/openid-configuration`. Extra claims: a `BaobabSignInClaims` bean. Other pages: a `BaobabSignInPages` bean. **Connect** on its form, `GET /api/connected-apps/{name}/setup` and `Baobab.connectedApps().setup(name)` give the values, ready examples (Spring Boot, Node.js, Python with FastAPI and Authlib, a portal, plain values) and what is missing. The application keeps its own session; when it ends, it sends the person to `/oauth2/authorize` again, which passes straight through while their Baobab session lasts. Server applications refresh access tokens (1h) with refresh tokens (12h); `/userinfo` takes the access token and returns the ID token's claims for the allowed scopes; `/connect/logout` signs out of Baobab. Programs with no person use API credentials (`X-Baobab-Client-Id` / `X-Baobab-Client-Secret`, or Basic), not this. `Baobab.connectedApps()` also makes secrets and withdraws access. See `docs/build/single-sign-on.mdx`.
 
-Service-to-service: a **Server** Connected App with **Acts As** (a User) and `api` in its scopes gets tokens with `grant_type=client_credentials` at `/oauth2/token` (client id and secret, Basic or form). The access token (1 h, no refresh token; ask again) acts as that user on the API; app and user are rechecked on every call. `ConnectedApp.serviceUser()` reads it.
+Service-to-service: a **Server** Connected App with **Acts As** (a User) and `api` or `api.read` in May Use gets tokens with `grant_type=client_credentials` at `/oauth2/token` (client id and secret, Basic or form). It may have no Return Address (service-only; nobody signs in through it). The access token (1 h, no refresh token; ask again) acts as that user on the API; app and user are rechecked on every call. `ConnectedApp.serviceUser()` reads it.
+
+- `api.read` tokens only read: anything but GET, HEAD and OPTIONS answers 403 (`BaobabAuthenticatedUser.isReadOnlyToken()`).
+- Access tokens carry `aud` = [client id, `baobab-api`] (`baobab.security.sso.api-audience`); Baobab refuses tokens without its audience.
+- **New secret** keeps the previous one working for `previous-secret-overlap` (24h).
+- `endSignIns(name)` (REST `POST /api/connected-apps/{name}/sign-ins/end`, form button **End all sign-ins**) ends every sign-in and token of the app.
+- A Server app's **Sign-out Notice Address** gets OpenID back-channel logout tokens (`logout_token`, signed, `sub`, no `sid`) when someone's sign-in to it ends; this needs the issuer to be set.
+- Not offered: `acr`/`amr`, token exchange, introspection.
+- `@baobab/web`: `signInWithBaobab({ returnTo })`, sign-ins keyed by state, `/userinfo` when the scope has no `api`, `logout()` revokes the token.
 
 ## Passwords
 

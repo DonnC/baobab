@@ -56,10 +56,11 @@ class SsoPages {
             ConnectedAppService.PROFILE, "Your name",
             ConnectedAppService.EMAIL, "Your email address",
             ConnectedAppService.ROLES, "Your roles",
-            ConnectedAppService.API, "Everything you can see and change");
+            ConnectedAppService.API, "Everything you can see and change",
+            ConnectedAppService.API_READ, "Read everything you can see");
 
     private static final List<String> SCOPE_ORDER = List.of(ConnectedAppService.PROFILE, ConnectedAppService.EMAIL,
-            ConnectedAppService.ROLES, ConnectedAppService.API);
+            ConnectedAppService.ROLES, ConnectedAppService.API, ConnectedAppService.API_READ);
 
     private final BaobabSignIn signIn;
     private final PasswordChanges passwords;

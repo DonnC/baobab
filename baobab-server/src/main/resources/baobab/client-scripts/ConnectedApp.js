@@ -1,5 +1,5 @@
 // Ships with Baobab; only contributor mode can change it.
-// A saved app gets Connect, which shows what to enter in the application; a server app gets New secret too.
+// A saved app gets Connect, which shows what to enter in the application, and End all sign-ins; a server app gets New secret too.
 
 frm.on('refresh', async (_value, frm) => {
   if (frm.is_new()) return;
@@ -25,16 +25,28 @@ frm.on('refresh', async (_value, frm) => {
 
   if (server && !frm.metadata.read_only) {
     frm.add_custom_button('New secret', async () => {
-      const answer = await frm.prompt([], undefined, 'New secret? The old one stops working.');
+      const answer = await frm.prompt([], undefined, 'New secret?');
       if (!answer) return false;
       const response = await frm.call({ method: `${path}/secret`, args: {} });
       if (response.success) {
         await frm.prompt([
           value('id', 'Client ID', response.message.client_id),
-          { ...value('secret', 'Secret', response.message.client_secret), description: 'Copy it now. It is not shown again.' }
+          { ...value('secret', 'Secret', response.message.client_secret), description: 'Copy it now. It is not shown again.' },
+          ...(response.message.previous_secret_until
+            ? [value('until', 'Old secret works until', new Date(response.message.previous_secret_until).toLocaleString())] : [])
         ], undefined, 'New secret', true);
         await missing();
       }
+      return false; // A server command, not a form save.
+    }, 'secondary', false);
+  }
+
+  if (!frm.metadata.read_only) {
+    frm.add_custom_button('End all sign-ins', async () => {
+      const answer = await frm.prompt([], undefined, 'End all sign-ins? Everyone signs in again.');
+      if (!answer) return false;
+      const response = await frm.call({ method: `${path}/sign-ins/end`, args: {} });
+      if (response.success) frm.set_intro(`Signed out ${response.message.signed_out} people.`, 'green');
       return false; // A server command, not a form save.
     }, 'secondary', false);
   }

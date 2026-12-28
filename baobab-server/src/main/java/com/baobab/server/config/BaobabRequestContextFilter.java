@@ -131,6 +131,12 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
         }
         // A call with a Connected App's token: the audit names the app, and a Server app acting as itself is a machine.
         user.connectedApp().ifPresent(app -> AuditExecutionContext.current().ifPresent(state -> state.connectedApp = app));
+        // A token with Read-only API reads; anything that could change something is refused before it starts.
+        if (user.isReadOnlyToken() && !READ_METHODS.contains(request.getMethod())) {
+            refuse(request, response, HttpStatus.FORBIDDEN,
+                    "This application may only read: its token has Read-only API, so it cannot " + request.getMethod() + " here.", BaobabErrors.NOT_ALLOWED);
+            return;
+        }
         BaobabAuthenticatedUser withCurrentRoles = new BaobabAuthenticatedUser(user.id(), user.username(), user.email(),
                 user.displayName(), user.tenantId(), Set.copyOf(snapshot.roles()), user.metadata());
         run(user.username(), user.tenantId(), snapshot, user.isServiceCall() ? AuditActorKind.MACHINE : AuditActorKind.USER,
@@ -171,6 +177,8 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
         AuditRequestFilter.within(BaobabExecution.current().withTenant(
                 new TenantExecution(BaobabRequestTenant.of(request), "anonymous", Set.of(), false)), request, response, chain);
     }
+
+    private static final Set<String> READ_METHODS = Set.of("GET", "HEAD", "OPTIONS");
 
     private void refuse(HttpServletRequest request, HttpServletResponse response, HttpStatus status, String detail, ErrorCode code)
             throws IOException {

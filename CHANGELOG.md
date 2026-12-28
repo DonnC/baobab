@@ -4,6 +4,23 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Single sign-on for services and sign-outs
+
+- **Read-only API** (`api.read`) under a Connected App's **May Use** (renamed from May See): its tokens read with the
+  person's or service user's permissions, and every request other than GET, HEAD and OPTIONS is refused with 403.
+- Access tokens name their audience: the app and `baobab-api` (`baobab.security.sso.api-audience`). Baobab refuses
+  tokens made for another audience, and the docs show how other services check Baobab's tokens.
+- A Server app with Acts As may have no Return Address: services use it, nobody signs in through it.
+- **New secret** keeps the previous secret working for 24 hours (`baobab.security.sso.previous-secret-overlap`), so an
+  app's servers can change over. **End all sign-ins** (`Baobab.connectedApps().endSignIns`, `POST
+  /api/connected-apps/{name}/sign-ins/end`) signs everyone out of an app and ends its tokens, a page of people at a time.
+- **Sign-out Notice Address**: Baobab sends OpenID Connect back-channel logout tokens to a Server app when someone's
+  sign-in to it ends (removing the app, a new password, signed out everywhere, deleted, End all sign-ins).
+- A replaced signing key stays published at least as long as an access token can live.
+- Baobab warns at start when the SSO issuer is not HTTPS outside localhost.
+- `@baobab/web`: the browser returns to the page sign-in started from, sign-ins started in two tabs no longer clash, a
+  scope without `api` signs in through `/userinfo`, and `logout()` revokes the portal's token.
+
 ### Assistant limits that hold
 
 - The assistant's daily and monthly token allowances are kept in one table every server shares. Each model step

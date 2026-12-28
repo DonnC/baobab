@@ -28,7 +28,7 @@ class SsoPeople {
      */
     Optional<BaobabAuthenticatedUser> serviceUser(ConnectedApp app) {
         if (!Boolean.TRUE.equals(app.getEnabled()) || app.publicClient() || app.serviceUser() == null
-                || !app.allowedScopes().contains(ConnectedAppService.API)) {
+                || !ConnectedAppService.usesApi(app)) {
             return Optional.empty();
         }
         String tenant = app.getTenantId();

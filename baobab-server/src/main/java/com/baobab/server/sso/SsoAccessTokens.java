@@ -21,6 +21,7 @@ class SsoAccessTokens implements BaobabTokenAuthenticator {
     private final OAuth2AuthorizationService authorizations;
     private final ConnectedAppService apps;
     private final SsoPeople people;
+    private final String audience;
 
     @Override
     public Optional<BaobabAuthenticatedUser> authenticate(String token, String tenantId) {
@@ -29,6 +30,8 @@ class SsoAccessTokens implements BaobabTokenAuthenticator {
         try {
             jwt = token.chars().filter(character -> character == '.').count() == 2 ? decoder.decode(token) : null;
             id = jwt == null ? null : jwt.getClaimAsString(SsoClaims.AUTHORIZATION);
+            // A token made for another API (another audience) is not Baobab's to accept.
+            if (jwt != null && (jwt.getAudience() == null || !jwt.getAudience().contains(audience))) return Optional.empty();
         } catch (JwtException notOurs) {
             return Optional.empty();
         }
@@ -43,18 +46,21 @@ class SsoAccessTokens implements BaobabTokenAuthenticator {
                 return Optional.empty();
             }
             String subject = jwt.getSubject();
-            return apps.byClientId(service).flatMap(app -> people.serviceUser(app).map(user -> through(user, app, CLIENT_CREDENTIALS)))
+            java.util.Set<String> scopes = held.getToken().getScopes();
+            return apps.byClientId(service).flatMap(app -> people.serviceUser(app).map(user -> through(user, app, CLIENT_CREDENTIALS,
+                            ConnectedAppService.readsOnly(scopes == null || scopes.isEmpty() ? app.allowedScopes() : scopes))))
                     .filter(user -> user.id().equals(subject) && user.tenantId().equals(tenantId));
         }
         OAuth2Authorization authorization = id == null ? null : authorizations.findById(id);
         OAuth2Authorization.Token<OAuth2AccessToken> access = authorization == null ? null : authorization.getAccessToken();
         if (access == null || !access.isActive() || !access.getToken().getTokenValue().equals(token)
-                || !access.getToken().getScopes().contains(ConnectedAppService.API)) {
+                || !allowsApi(access.getToken().getScopes()) || access.getToken().getScopes().isEmpty()) {
             return Optional.empty();
         }
         Authentication principal = authorization.getAttribute(Principal.class.getName());
         return apps.byClientId(authorization.getRegisteredClientId())
-                .flatMap(app -> people.current(people.read(principal), app).map(user -> through(user, app, AUTHORIZATION_CODE)))
+                .flatMap(app -> people.current(people.read(principal), app).map(user -> through(user, app, AUTHORIZATION_CODE,
+                        ConnectedAppService.readsOnly(access.getToken().getScopes()))))
                 .filter(user -> user.tenantId().equals(tenantId));
     }
 
@@ -66,15 +72,17 @@ class SsoAccessTokens implements BaobabTokenAuthenticator {
      * service user); one asked for with narrower scopes must still name the API.
      */
     private static boolean allowsApi(java.util.Set<String> scopes) {
-        return scopes == null || scopes.isEmpty() || scopes.contains(ConnectedAppService.API);
+        return scopes == null || scopes.isEmpty() || scopes.contains(ConnectedAppService.API) || scopes.contains(ConnectedAppService.API_READ);
     }
 
     /** The identity, with the Connected App it came through, so the request and its audit can tell apps apart. */
-    private static BaobabAuthenticatedUser through(BaobabAuthenticatedUser user, com.baobab.core.document.ConnectedApp app, String grant) {
+    private static BaobabAuthenticatedUser through(BaobabAuthenticatedUser user, com.baobab.core.document.ConnectedApp app, String grant,
+            boolean readOnly) {
         java.util.Map<String, Object> metadata = new java.util.LinkedHashMap<>(user.metadata());
         metadata.put(BaobabAuthenticatedUser.CONNECTED_APP_CLIENT, app.getClientId());
         metadata.put(BaobabAuthenticatedUser.CONNECTED_APP_NAME, app.getAppName());
         metadata.put(BaobabAuthenticatedUser.CONNECTED_APP_GRANT, grant);
+        if (readOnly) metadata.put(BaobabAuthenticatedUser.CONNECTED_APP_READ_ONLY, true);
         return new BaobabAuthenticatedUser(user.id(), user.username(), user.email(), user.displayName(), user.tenantId(), user.roles(), metadata);
     }
 }

@@ -113,8 +113,8 @@ public class SsoConfiguration {
         }
 
         @Bean
-        SigningKeys ssoSigningKeys(SsoTables tables, BaobabSecrets secrets) {
-            return new SigningKeys(tables.jdbc(), secrets, Clock.systemUTC());
+        SigningKeys ssoSigningKeys(SsoTables tables, BaobabSecrets secrets, SsoProperties settings) {
+            return new SigningKeys(tables.jdbc(), secrets, Clock.systemUTC(), SigningKeys.keptAfterwards(settings));
         }
 
         @Bean
@@ -128,19 +128,26 @@ public class SsoConfiguration {
         }
 
         @Bean
-        AppSignIns appSignIns(SsoTables tables, ConnectedAppService apps, AuditRecorder audit, SigningKeys keys) {
-            return new AppSignIns(tables.jdbc(), apps, audit, keys);
+        SignOutNotices ssoSignOutNotices(SigningKeys keys, SsoProperties settings) {
+            return new SignOutNotices(keys, settings);
+        }
+
+        @Bean
+        AppSignIns appSignIns(SsoTables tables, ConnectedAppService apps, AuditRecorder audit, SigningKeys keys, SsoPeople people,
+                SignOutNotices notices, ObjectProvider<OAuth2AuthorizationService> authorizations) {
+            return new AppSignIns(tables.jdbc(), apps, audit, keys, people, notices, authorizations);
         }
 
         @Bean
         SsoClaims ssoClaims(ConnectedAppService apps, SsoPeople people, SigningKeys keys, ObjectProvider<BaobabSignInClaims> extra,
-                ObjectMapper mapper) {
-            return new SsoClaims(apps, people, keys, extra.orderedStream().toList(), mapper);
+                ObjectMapper mapper, SsoProperties settings) {
+            return new SsoClaims(apps, people, keys, extra.orderedStream().toList(), mapper, settings.apiAudience());
         }
 
         @Bean
-        SsoAccessTokens ssoAccessTokens(SigningKeys keys, OAuth2AuthorizationService authorizations, ConnectedAppService apps, SsoPeople people) {
-            return new SsoAccessTokens(decoder(keys), authorizations, apps, people);
+        SsoAccessTokens ssoAccessTokens(SigningKeys keys, OAuth2AuthorizationService authorizations, ConnectedAppService apps, SsoPeople people,
+                SsoProperties settings) {
+            return new SsoAccessTokens(decoder(keys), authorizations, apps, people, settings.apiAudience());
         }
 
         @Bean
@@ -159,10 +166,18 @@ public class SsoConfiguration {
         SecurityFilterChain ssoFilterChain(HttpSecurity http, SsoProperties settings, SigningKeys keys, SsoClaims claims,
                 ConnectedAppService apps, SsoPeople people, AppSignIns signIns, SsoPageWriter pages,
                 BaobabSessionProperties sessions, CookieCsrfTokenRepository csrfTokens,
-                com.baobab.server.auth.LoginRateLimiter limits) throws Exception {
+                com.baobab.server.auth.LoginRateLimiter limits,
+                org.springframework.security.crypto.password.PasswordEncoder passwords) throws Exception {
             AuthorizationServerSettings.Builder server = AuthorizationServerSettings.builder();
             if (StringUtils.hasText(settings.issuer())) {
                 server.issuer(settings.issuer());
+                java.net.URI issuer = java.net.URI.create(settings.issuer());
+                boolean local = issuer.getHost() != null && List.of("localhost", "127.0.0.1", "[::1]").contains(issuer.getHost());
+                if (!"https".equalsIgnoreCase(issuer.getScheme()) && !local) {
+                    org.slf4j.LoggerFactory.getLogger(SsoConfiguration.class).warn(
+                            "baobab.security.sso.issuer is {}: applications check sign-ins against it, so outside a local test use an https address.",
+                            settings.issuer());
+                }
             }
             RequestCache cache = pendingRequests();
             http.setSharedObject(JWKSource.class, keys);
@@ -170,10 +185,18 @@ public class SsoConfiguration {
                 http.securityMatcher(new OrRequestMatcher(authorization.getEndpointsMatcher(),
                         PathPatternRequestMatcher.pathPattern("/sso/**"), PathPatternRequestMatcher.pathPattern("/oauth2/**")));
                 authorization.authorizationServerSettings(server.build())
+                        .clientAuthentication(clients -> clients.authenticationProviders(providers -> providers.forEach(provider -> {
+                            if (provider instanceof org.springframework.security.oauth2.server.authorization.authentication.ClientSecretAuthenticationProvider secrets) {
+                                secrets.setPasswordEncoder(new OverlapSecrets(passwords));
+                            }
+                        })))
                         .authorizationEndpoint(endpoint -> endpoint.consentPage("/sso/consent")
                                 .authorizationResponseHandler((request, response, granted) -> signedIn(request, response, granted, apps, signIns))
                                 .errorResponseHandler((request, response, refused) -> refused(request, response, refused, pages, apps)))
                         .oidc(oidc -> oidc
+                                // Server apps with a Sign-out Notice Address are told when someone's sign-in ends.
+                                .providerConfigurationEndpoint(config -> config.providerConfigurationCustomizer(metadata -> metadata
+                                        .claim("backchannel_logout_supported", true).claim("backchannel_logout_session_supported", false)))
                                 .userInfoEndpoint(info -> info.userInfoMapper(context -> claims.userInfo(context.getAuthorization())))
                                 .logoutEndpoint(logout -> logout.logoutResponseHandler(Enabled::signedOut)));
             });

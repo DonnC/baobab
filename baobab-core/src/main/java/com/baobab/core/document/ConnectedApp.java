@@ -21,6 +21,23 @@ public class ConnectedApp extends _ConnectedApp {
         return getServiceUser() == null ? null : getServiceUser().toString();
     }
 
+    /** The previous secret's hash while it still works, otherwise null. */
+    public String previousSecretInUse(java.time.Instant now) {
+        String until = getPreviousSecretUntil();
+        if (getPreviousSecretHash() == null || until == null) return null;
+        try {
+            return now.isBefore(java.time.Instant.parse(until)) ? getPreviousSecretHash() : null;
+        } catch (java.time.format.DateTimeParseException unreadable) {
+            return null;
+        }
+    }
+
+    /** Where Baobab posts a signed sign-out notice (OpenID back-channel logout), or null. */
+    public String signOutNoticeAddress() {
+        String address = getBackchannelLogoutUri();
+        return address == null || address.isBlank() ? null : address.trim();
+    }
+
     public List<String> returnAddresses() {
         return lines(getRedirectUris());
     }

@@ -108,8 +108,8 @@ test('signs in on Baobab with PKCE and keeps no credential in the browser', asyn
   const store = new Map();
   let left;
   global.sessionStorage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: key => store.delete(key) };
-  global.history = { state: null, replaceState: (_state, _title, url) => { global.location.search = ''; assert.equal(url, '/portal/'); } };
-  global.location = { origin: 'https://portal.example', pathname: '/portal/', search: '', hash: '', assign: url => { left = new URL(url); } };
+  global.history = { state: null, replaceState: (_state, _title, url) => { global.location.search = ''; assert.equal(url, '/portal/#/orders'); } };
+  global.location = { origin: 'https://portal.example', pathname: '/portal/', search: '', hash: '#/orders', assign: url => { left = new URL(url); } };
   try {
     const api = new BaobabApi('default', 'https://baobab.example');
     assert.equal(await api.finishSignIn(), null);
@@ -133,9 +133,31 @@ test('signs in on Baobab with PKCE and keeps no credential in the browser', asyn
     };
     assert.equal((await api.finishSignIn()).username, 'anna');
     assert.equal(store.size, 0);
-    global.fetch = async () => assert.fail('logout forgets the token without a call');
+    let revoked;
+    global.fetch = async (url, options) => { revoked = [url, options.body.get('token'), options.body.get('client_id')]; return new Response(null); };
     await api.logout();
+    assert.deepEqual(revoked, ['https://baobab.example/oauth2/revoke', 'access', 'default.portal']);
     assert.equal(api.user, null);
+  } finally { delete global.sessionStorage; delete global.history; delete global.location; }
+});
+
+test('two sign-ins started in two tabs finish on their own, and one without the API reads /userinfo', async () => {
+  const store = new Map();
+  const lefts = [];
+  global.sessionStorage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: key => store.delete(key) };
+  global.history = { state: null, replaceState: () => { global.location.search = ''; } };
+  global.location = { origin: 'https://portal.example', pathname: '/portal/', search: '', hash: '', assign: url => { lefts.push(new URL(url)); } };
+  try {
+    const api = new BaobabApi('default', 'https://baobab.example');
+    await api.signInWithBaobab({ clientId: 'default.portal', scope: 'openid profile email api' });
+    await api.signInWithBaobab({ clientId: 'default.portal', scope: 'openid profile email' });
+    assert.equal(store.size, 2);
+    global.location.search = '?code=c2&state=' + lefts[1].searchParams.get('state');
+    global.fetch = async (url) => url.endsWith('/oauth2/token')
+      ? new Response(JSON.stringify({ access_token: 'access', expires_in: 3600 }))
+      : (assert.equal(url, 'https://baobab.example/userinfo'), new Response(JSON.stringify({ sub: 'u1', preferred_username: 'anna', tenant: 'default' })));
+    assert.equal((await api.finishSignIn()).username, 'anna');
+    assert.equal(store.size, 1);
   } finally { delete global.sessionStorage; delete global.history; delete global.location; }
 });
 

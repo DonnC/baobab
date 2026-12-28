@@ -30,7 +30,7 @@ export class BaobabApi {
   forgotPassword(email: string): Promise<void>;
   resetPassword(token: string, password: string): Promise<void>;
   /** Leaves for Baobab's sign-in page; `finishSignIn` completes it when the browser comes back. */
-  signInWithBaobab(options: { clientId: string; scope?: string; redirectUri?: string }): Promise<void>;
+  signInWithBaobab(options: { clientId: string; scope?: string; redirectUri?: string; returnTo?: string }): Promise<void>;
   /** The user when the portal was opened by a finished sign-in, otherwise null. */
   finishSignIn(): Promise<BaobabUser | null>;
   logout(): Promise<void>;

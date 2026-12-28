@@ -52,6 +52,9 @@ class ConnectedAppSetup {
         if (!settings.enabled()) problems.add("Signing in to other applications is turned off on this server (baobab.security.sso.enabled).");
         if (!Boolean.TRUE.equals(app.getEnabled())) problems.add("This app is not enabled.");
         if (!app.publicClient() && !StringUtils.hasText(app.getClientSecretHash())) problems.add("This app has no secret yet. Use New secret.");
+        if (app.signOutNoticeAddress() != null && !StringUtils.hasText(settings.issuer())) {
+            problems.add("Sign-out notices are sent only when baobab.security.sso.issuer is set.");
+        }
         URI address = issuer.isEmpty() ? null : URI.create(issuer);
         boolean here = address != null && HERE.contains(address.getHost());
         if (!here && !StringUtils.hasText(settings.issuer())) {
@@ -59,7 +62,7 @@ class ConnectedAppSetup {
         }
         if (!here && address != null && !"https".equals(address.getScheme())) problems.add("People need HTTPS to sign in safely.");
         if (app.publicClient() && !app.allowedScopes().contains(ConnectedAppService.API)) {
-            problems.add("The portal SDK also needs " + ConnectedAppService.SEES.get(ConnectedAppService.API) + ", under May See.");
+            problems.add("The portal SDK also needs " + ConnectedAppService.SEES.get(ConnectedAppService.API) + ", under May Use.");
         }
         if (app.publicClient() && app.allowedScopes().contains(ConnectedAppService.API)) {
             app.returnAddresses().stream().map(ConnectedAppSetup::origin).distinct()

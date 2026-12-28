@@ -41,6 +41,7 @@ class SsoClaims implements OAuth2TokenCustomizer<JwtEncodingContext> {
     private final SigningKeys keys;
     private final List<BaobabSignInClaims> extra;
     private final ObjectMapper mapper;
+    private final String audience;
 
     @Override
     public void customize(JwtEncodingContext context) {
@@ -51,7 +52,7 @@ class SsoClaims implements OAuth2TokenCustomizer<JwtEncodingContext> {
             context.getJwsHeader().keyId(keys.current());
             // Checked again on every call, so disabling the app or its service user stops the token at once.
             context.getClaims().subject(service.id()).claim("tenant", service.tenantId())
-                    .claim(SERVICE_CLIENT, app.getClientId());
+                    .claim(SERVICE_CLIENT, app.getClientId()).audience(audience(app));
             return;
         }
         BaobabAuthenticatedUser user = allowed(context.getPrincipal(), app, OAuth2ErrorCodes.INVALID_GRANT);
@@ -60,8 +61,16 @@ class SsoClaims implements OAuth2TokenCustomizer<JwtEncodingContext> {
             context.getClaims().claims(claims -> claims.putAll(claims(user, app, context.getAuthorizedScopes())));
         } else if (OAuth2TokenType.ACCESS_TOKEN.equals(context.getTokenType())) {
             context.getClaims().subject(user.id()).claim("tenant", user.tenantId())
-                    .claim(AUTHORIZATION, context.getAuthorization().getId());
+                    .claim(AUTHORIZATION, context.getAuthorization().getId()).audience(audience(app));
         }
+    }
+
+    /**
+     * The app and Baobab's API. As an ArrayList: Spring stores the token's claims with the authorization and reads back
+     * only plain collections.
+     */
+    private java.util.ArrayList<String> audience(ConnectedApp app) {
+        return new java.util.ArrayList<>(List.of(app.getClientId(), audience));
     }
 
     OidcUserInfo userInfo(OAuth2Authorization authorization) {
