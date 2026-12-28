@@ -49,6 +49,8 @@ jobs:
         run: |
           baobab-cli/bin/baobab app install baobab-apps/baobab-task --no-sample-data
           baobab-cli/bin/baobab build
+      - name: Task example app tests
+        run: (cd baobab-apps/baobab-task && ../../mvnw -B -q test)
       - name: Show the build log when the build fails
         if: failure()
         run: tail -n 200 .baobab/logs/build.out.log 2>/dev/null || true

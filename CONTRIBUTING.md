@@ -19,7 +19,8 @@ Follow the [quickstart](docs/start/quickstart.mdx), fork the repository and crea
 From the repository root:
 
 ```sh
-./mvnw test                                   # Framework, CLI and example apps
+./mvnw test                                   # Framework and CLI
+(cd baobab-apps/baobab-task && ../../mvnw test)  # The Task example app, after ./mvnw install
 (cd desk && npm ci && npx ng test --watch=false)
 ```
 

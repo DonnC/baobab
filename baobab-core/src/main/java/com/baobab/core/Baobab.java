@@ -299,6 +299,14 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(com.baobab.core.report.BaobabReporting.class);
     }
 
+    /**
+     * Files app code makes, stored like uploads: in a folder, private or public, optionally attached to a record.
+     * See {@link com.baobab.core.files.BaobabFiles}.
+     */
+    public static com.baobab.core.files.BaobabFiles files() {
+        return getInstance(com.baobab.core.files.BaobabFiles.class);
+    }
+
     /** A query from its plain-data form, as a saved report or REST holds it. */
     public static com.baobab.core.query.BaobabQuery query(com.baobab.core.query.BaobabQuery.Spec spec) {
         return getInstance(com.baobab.core.query.BaobabQueries.class).query(spec);

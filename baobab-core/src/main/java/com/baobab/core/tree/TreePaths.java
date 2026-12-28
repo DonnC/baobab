@@ -54,7 +54,8 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
     private final BaobabSqlDialect dialect;
     /** Fills run one at a time ({@code tree.fill} has a limit of 1), off the request path. */
     private static final java.time.Duration FILL_LIMIT = java.time.Duration.ofHours(1);
-    private com.baobab.core.async.BaobabAsync async = new com.baobab.core.async.BaobabAsync();
+    /** Spring's shared engine; a standalone one is made only when none was injected (plain unit tests). */
+    private volatile com.baobab.core.async.BaobabAsync async;
     private final Set<String> filling = ConcurrentHashMap.newKeySet();
     private final Set<String> again = ConcurrentHashMap.newKeySet();
 
@@ -423,7 +424,7 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
             }
         };
         try {
-            async.run().name("tree.fill").within(FILL_LIMIT).background(fill);
+            async().run().name("tree.fill").within(FILL_LIMIT).background(fill);
         } catch (com.baobab.core.exception.BaobabAsyncException busy) {
             filling.remove(type);
             log.warn("{}: tree paths are filled later: {}", type, busy.getMessage());
@@ -433,6 +434,15 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setAsync(com.baobab.core.async.BaobabAsync async) {
         this.async = async;
+    }
+
+    private com.baobab.core.async.BaobabAsync async() {
+        com.baobab.core.async.BaobabAsync engine = async;
+        if (engine != null) return engine;
+        synchronized (this) {
+            if (async == null) async = new com.baobab.core.async.BaobabAsync();
+            return async;
+        }
     }
 
     /**

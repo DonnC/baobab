@@ -644,6 +644,23 @@ reads the content at `/api/core/files/{fileId}/content`, and finds it under **Sh
 cannot share it on, and the share gives nothing else: not the record, not its other files. Deleting the file ends its
 shares.
 
+### Files from code
+
+App code stores files it makes, such as a statement from a background job, with `Baobab.files()`. They go to the same
+store, get the same File record and follow the same rules as uploads: private by default, a public one needs File's
+`publish` right, and attaching to a record needs the right to change that record. A folder that doesn't exist yet needs
+no setting up. Content is streamed, never held in memory whole.
+
+```java
+BaobabFiles.Stored statement = Baobab.files().store("statement-2026-12.pdf", pdfPath,
+        BaobabFiles.Options.in("statements/2026-12"));                       // private, in a folder
+Baobab.files().store("contract.pdf", inputStream,
+        BaobabFiles.Options.in("contracts").attachTo("Customer", customerName)); // on a customer's form
+```
+
+Report exports keep their own folder, `exports`, which the report cleanup empties after
+`baobab.reports.keep-files-days` (30); keep app files out of it.
+
 ### Where files are kept
 
 Files go to a store. Baobab ships `filesystem`, under `baobab.files.root-path`. To keep them elsewhere, such as an S3 or

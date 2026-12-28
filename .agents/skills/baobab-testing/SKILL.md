@@ -8,7 +8,7 @@ description: Test and diagnose Baobab. Use when writing tests for an app, runnin
 ## Run tests
 
 ```bash
-./mvnw test                                    # Framework, CLI and example apps, on isolated H2
+./mvnw test                                    # Framework and CLI, on isolated H2 (apps are not in the root build)
 ./mvnw -pl baobab-cli test                     # The CLI only
 ./mvnw -pl baobab-server -am test -Dtest=MyTest -Dsurefire.failIfNoSpecifiedTests=false
 (cd desk && npx ng test --watch=false)         # Desk

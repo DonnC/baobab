@@ -34,18 +34,28 @@ public final class AutomationClient implements AutomationManager {
         if (!path.startsWith("/api/automation/") || path.contains("..") || path.contains("\\") || path.contains("#"))
             throw new IllegalArgumentException("Use a local automation API path");
         try {
-            var builder = HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(60))
+            var builder = HttpRequest.newBuilder(URI.create(base + path)).timeout(requestLimit)
                 .header("Authorization", "Bearer " + token).header("X-Baobab-Tenant", tenant)
                 .header("X-Baobab-Automation-Protocol", "experimental-1").header("Content-Type", "application/json");
             if (body == null) builder.GET(); else builder.POST(HttpRequest.BodyPublishers.ofByteArray(mapper.writeValueAsBytes(body)));
-            var response = client.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
-            try (var stream = response.body()) {
-                byte[] bytes = stream.readNBytes(1_048_577);
-                if (bytes.length > 1_048_576) throw new AutomationException("RESPONSE_TOO_LARGE", "Manager response exceeds 1 MiB", AutomationException.Effect.UNKNOWN);
-                if (response.statusCode() < 200 || response.statusCode() >= 300)
-                    throw new AutomationException("HTTP_" + response.statusCode(), "Automation manager rejected request (" + response.statusCode() + ")", AutomationException.Effect.UNKNOWN);
-                return bytes.length == 0 ? mapper.convertValue(Map.of(), type) : mapper.readValue(bytes, type);
+            // The whole exchange, headers and body, gets the 60 seconds: a manager that sends headers and then stalls
+            // is cancelled at the deadline rather than holding the worker.
+            var exchange = client.sendAsync(builder.build(), info -> new LimitedBody(MAX_RESPONSE));
+            HttpResponse<byte[]> response;
+            try {
+                response = exchange.get(requestLimit.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (java.util.concurrent.TimeoutException late) {
+                exchange.cancel(true);
+                throw new AutomationException("TRANSPORT_TIMEOUT", "Automation manager did not answer in full within " + requestLimit.toSeconds() + " s; effect not inferred", AutomationException.Effect.UNKNOWN, late);
+            } catch (java.util.concurrent.ExecutionException failed) {
+                if (failed.getCause() instanceof TooLarge) throw new AutomationException("RESPONSE_TOO_LARGE", "Manager response exceeds 1 MiB", AutomationException.Effect.UNKNOWN);
+                if (failed.getCause() instanceof java.io.IOException io) throw io;
+                throw new AutomationException("TRANSPORT_FAILURE", "Automation request failed; effect not inferred", AutomationException.Effect.UNKNOWN, failed.getCause());
             }
+            byte[] bytes = response.body();
+            if (response.statusCode() < 200 || response.statusCode() >= 300)
+                throw new AutomationException("HTTP_" + response.statusCode(), "Automation manager rejected request (" + response.statusCode() + ")", AutomationException.Effect.UNKNOWN);
+            return bytes.length == 0 ? mapper.convertValue(Map.of(), type) : mapper.readValue(bytes, type);
         } catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
             throw new AutomationException("TRANSPORT_INTERRUPTED", "Automation request interrupted; effect not inferred", AutomationException.Effect.UNKNOWN, failure);
@@ -53,6 +63,51 @@ public final class AutomationClient implements AutomationManager {
             throw new AutomationException("TRANSPORT_FAILURE", "Automation request failed; effect not inferred", AutomationException.Effect.UNKNOWN, failure);
         }
     }
+    private static final Duration REQUEST_LIMIT = Duration.ofSeconds(60);
+    private Duration requestLimit = REQUEST_LIMIT;
+
+    /** For tests: a shorter limit for the whole exchange. */
+    AutomationClient(URI base, String tenant, String token, Duration requestLimit) {
+        this(base, tenant, token);
+        this.requestLimit = requestLimit;
+    }
+    private static final int MAX_RESPONSE = 1_048_576;
+
+    private static final class TooLarge extends RuntimeException {
+        TooLarge() { super("response over the limit", null, false, false); }
+    }
+
+    /** Collects a response body up to {@code limit} bytes and gives up, cancelling the exchange, past it. */
+    private static final class LimitedBody implements HttpResponse.BodySubscriber<byte[]> {
+        private final java.util.concurrent.CompletableFuture<byte[]> body = new java.util.concurrent.CompletableFuture<>();
+        private final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        private final int limit;
+        private java.util.concurrent.Flow.Subscription subscription;
+
+        LimitedBody(int limit) { this.limit = limit; }
+
+        @Override public java.util.concurrent.CompletionStage<byte[]> getBody() { return body; }
+        @Override public void onSubscribe(java.util.concurrent.Flow.Subscription subscription) {
+            this.subscription = subscription;
+            subscription.request(Long.MAX_VALUE);
+        }
+        @Override public void onNext(java.util.List<java.nio.ByteBuffer> buffers) {
+            if (body.isDone()) return;
+            for (java.nio.ByteBuffer buffer : buffers) {
+                if (out.size() + buffer.remaining() > limit) {
+                    subscription.cancel();
+                    body.completeExceptionally(new TooLarge());
+                    return;
+                }
+                byte[] chunk = new byte[buffer.remaining()];
+                buffer.get(chunk);
+                out.write(chunk, 0, chunk.length);
+            }
+        }
+        @Override public void onError(Throwable failure) { body.completeExceptionally(failure); }
+        @Override public void onComplete() { body.complete(out.toByteArray()); }
+    }
+
     private String path(String runId) { return "/api/automation/runs/" + URLEncoder.encode(runId, StandardCharsets.UTF_8); }
     public String scope() { return base + "\n" + tenant; }
     public URI runUrl(String id) { return URI.create(base + "/desk/automation?run=" + URLEncoder.encode(id,StandardCharsets.UTF_8)); }

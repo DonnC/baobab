@@ -31,7 +31,7 @@ For waits (other systems, database, files) inside a request, hook or job. Runs o
 (workspace, user, permissions, audit, request id), 30 s limit unless `within(...)` (max 1 h). Immutable fluent
 `AsyncRun`: `name("crm.push")`, `within(Duration)`, `limit(1..100)`, then one of:
 
-- `group()`: `try (var g = Baobab.async().group()) { var a = g.fork(...); g.join(); a.get(); }`; first failure or the limit stops the rest; Baobab exceptions are thrown as they are.
+- `group()`: `try (var g = Baobab.async().group()) { var a = g.fork(...); g.join(); a.get(); }`; first failure or the limit stops the rest; Baobab exceptions are thrown as they are. `close()` stops the rest and waits up to 5 s for started forks to end; work that ignores interruption is logged and keeps its place. Forks don't share the caller's transaction.
 - `each(items, item -> ...)`: `List<Outcome<T>>` in order, `limit` at a time (default 10), max 10,000 items; `eachOrFail` throws the first failure.
 - `call(() -> ...)`: `Outcome<T>` with `get()`, `orElse`, `timedOut()`.
 - `background(() -> ...)` / `afterCommit(() -> ...)`: not kept; failures to ExceptionLog (source `async`); when the name is full, `whenFull(REFUSE|RUN_HERE|WAIT)` decides (REFUSE throws `BUSY`, 503, or logs for afterCommit).
@@ -125,7 +125,7 @@ Built in:
 | `baobab.async.queue-wait-seconds` | `30` | A name whose oldest waiting task waited this long is full |
 | `baobab.async.limits` | empty | `name:n,...` caps per name; built in `hooks` (half the DB pool, 7 by default), `reports.setup:1`, `tree.fill:1` |
 
-Async hooks run through `Baobab.async()` (name `hooks`, 10 min limit). Waiting work queues per workspace, taking turns. When the name is full (oldest wait over 30 s, or 5,000 tasks), an AFTER_SAVE or workflow hook becomes the job `baobabAsyncHookReplay.replay` and runs later as the saver on the record as it is then (no old version); delete hooks run on the saving thread. Audit and Exception Log use separate bounded evidence executors and never fall back to caller-thread writes.
+Async hooks run through `Baobab.async()` (name `hooks`, 10 min limit). Waiting work queues per workspace, taking turns. When the name is full (oldest wait over 30 s, or 5,000 tasks), an AFTER_SAVE or workflow hook becomes the job `baobabAsyncHookReplay.replay` and runs later as the saver with the event kept: the record as saved and its previous version (both under 48 KiB, else the current record with no old version; `metadata.replayed` = `event`|`current`; in-memory shared state is not kept); delete hooks run on the saving thread. Audit and Exception Log use separate bounded evidence executors and never fall back to caller-thread writes.
 
 Several servers share database job claims and execution fences. Fair turns rotate within each workload queue by tenant/owner.
 

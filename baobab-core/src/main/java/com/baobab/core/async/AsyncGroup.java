@@ -17,8 +17,8 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Several pieces of work at once, all or nothing. {@link #fork} starts each; {@link #join} waits for all of them, and
- * the first failure or the time limit stops the rest and is thrown. Closing the group stops whatever still runs, so
- * nothing outlives the block:
+ * the first failure or the time limit stops the rest and is thrown. Closing the group stops whatever still runs and
+ * waits up to five seconds for it to end:
  *
  * <pre>{@code
  * try (var group = Baobab.async().within(Duration.ofSeconds(3)).group()) {
@@ -28,6 +28,11 @@ import java.util.concurrent.TimeUnit;
  *     show(balance.get(), limits.get());
  * }
  * }</pre>
+ *
+ * Stopping is a request: Java interrupts the work, and work that waits on I/O or checks interruption ends at once.
+ * Work that ignores interruption (a busy loop, a call with no time limit of its own) keeps running; closing then logs
+ * which forks did not end and returns, and their places stay taken until they do. Give outside calls their own time
+ * limits. Forks do not share the caller's database transaction.
  *
  * The shape follows Java's structured concurrency, which is still a preview in Java 25. Not for use by several threads.
  */
@@ -108,10 +113,32 @@ public final class AsyncGroup implements AutoCloseable {
         }
     }
 
-    /** Stops whatever still runs. */
+    /** How long closing waits for stopped forks to end. */
+    static final Duration CLOSE_WAIT = Duration.ofSeconds(5);
+
+    /** Stops whatever still runs and waits, up to {@link #CLOSE_WAIT}, for the forks that started to end. */
     @Override
     public void close() {
         stopAll();
+        long deadline = System.nanoTime() + CLOSE_WAIT.toNanos();
+        int still = 0;
+        boolean interrupted = false;
+        for (Running<?> running : forks) {
+            if (running.thread == null) continue; // never started: it returns at once if it ever does
+            try {
+                long left = deadline - System.nanoTime();
+                if (left <= 0 || !running.ended.await(left, java.util.concurrent.TimeUnit.NANOSECONDS)) still++;
+            } catch (InterruptedException stop) {
+                interrupted = true;
+                still++;
+            }
+        }
+        if (interrupted) Thread.currentThread().interrupt();
+        if (still > 0) {
+            org.slf4j.LoggerFactory.getLogger(AsyncGroup.class).warn(
+                    "{}: {} fork(s) did not end within {} s of being stopped; they ignore interruption and still hold their places.",
+                    name, still, CLOSE_WAIT.toSeconds());
+        }
     }
 
     private void stopAll() {

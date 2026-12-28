@@ -508,7 +508,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
      */
     public java.util.SortedMap<String, String> declaredMethods(String documentType) {
         java.util.SortedMap<String, String> methods = new java.util.TreeMap<>();
-        for (Method method : methodOwner(documentType).getClass().getMethods()) {
+        for (Method method : org.springframework.util.ClassUtils.getUserClass(methodOwner(documentType)).getMethods()) {
             BaobabMethod annotation = method.getAnnotation(BaobabMethod.class);
             if (annotation != null) {
                 methods.put(method.getName(), BaobabDocumentPermission.normalizeAction(annotation.permission()));
@@ -520,7 +520,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
     /** The methods marked {@code @BaobabMethod(assistant = true)}, by name, with the permission each needs. */
     public java.util.SortedMap<String, String> assistantMethods(String documentType) {
         java.util.SortedMap<String, String> methods = new java.util.TreeMap<>();
-        for (Method method : methodOwner(documentType).getClass().getMethods()) {
+        for (Method method : org.springframework.util.ClassUtils.getUserClass(methodOwner(documentType)).getMethods()) {
             BaobabMethod annotation = method.getAnnotation(BaobabMethod.class);
             if (annotation != null && annotation.assistant()) {
                 methods.put(method.getName(), BaobabDocumentPermission.normalizeAction(annotation.permission()));
@@ -569,7 +569,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
     }
 
     private Method findWhitelistedMethod(String methodName) {
-        for (Method method : getClass().getMethods()) {
+        for (Method method : org.springframework.util.ClassUtils.getUserClass(this).getMethods()) {
             if (method.getName().equals(methodName) && method.isAnnotationPresent(BaobabMethod.class)) {
                 return method;
             }
@@ -714,6 +714,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         }
         Cache cache = documentCache(definition);
         return Optional.ofNullable(cache.get(documentCacheKey(documentType, key), String.class))
+                .map(CachedCopy::json) // a deleted record's marker reads as nothing cached
                 .map(snapshot -> deserializeCachedDocument(snapshot, documentType, cacheDocumentType()))
                 .map(document -> {
                     document.setResourceType(documentType);
@@ -737,10 +738,12 @@ public abstract class DocumentService<T extends BaobabDocument> {
             String snapshot = objectMapper.writeValueAsString(internalSnapshot(documentType, document));
             String name = document.getName();
             String id = document.getId() == null ? null : document.getId().toString();
+            long version = document.getVersion() == null ? 0L : document.getVersion();
             CommittedEffects.run(() -> {
-                cache.put(documentCacheKey(documentType, name), snapshot);
+                // Only ever newer: a commit or read that finishes late never replaces a later version.
+                CachedCopy.publish(cache, documentCacheKey(documentType, name), version, id, snapshot);
                 if (id != null && !id.equals(name)) {
-                    cache.put(documentCacheKey(documentType, id), snapshot);
+                    CachedCopy.publish(cache, documentCacheKey(documentType, id), version, id, snapshot);
                 }
             });
         } catch (JacksonException exception) {
@@ -767,9 +770,10 @@ public abstract class DocumentService<T extends BaobabDocument> {
         String name = document.getName();
         String id = document.getId() == null ? null : document.getId().toString();
         CommittedEffects.run(() -> {
-            cache.evict(documentCacheKey(documentType, name));
+            // A marker, not a plain evict: a late write of this record under these keys must not bring it back.
+            CachedCopy.gone(cache, documentCacheKey(documentType, name), id);
             if (id != null && !id.equals(name)) {
-                cache.evict(documentCacheKey(documentType, id));
+                CachedCopy.gone(cache, documentCacheKey(documentType, id), id);
             }
         });
     }
@@ -1022,6 +1026,26 @@ public abstract class DocumentService<T extends BaobabDocument> {
 
     private boolean shouldDelegateToTypedService(DocumentService<? extends BaobabDocument> typedService, BaobabDocument doc) {
         return !typedService.getDocClass().isInstance(doc);
+    }
+
+    /**
+     * A record as stored values (JSON), with its extension data, for framework code that must keep it for later, such
+     * as a hook that waits as a background job. Not for responses: they go through field policies.
+     */
+    @SuppressWarnings("unchecked")
+    public String storedSnapshot(String documentType, BaobabDocument document) {
+        try {
+            return objectMapper.writeValueAsString(internalSnapshot(documentType, (T) document));
+        } catch (JacksonException failed) {
+            throw new BaobabPersistenceException("Could not keep a copy of " + documentType + " " + document.getName(), failed);
+        }
+    }
+
+    /** The record {@link #storedSnapshot} kept. */
+    public BaobabDocument fromStoredSnapshot(String documentType, String snapshot) {
+        BaobabDocument document = deserializeCachedDocument(snapshot, documentType, cacheDocumentType());
+        document.setResourceType(documentType);
+        return document;
     }
 
     /** Internal snapshots retain persisted extension data; public responses remain metadata/field-policy controlled. */

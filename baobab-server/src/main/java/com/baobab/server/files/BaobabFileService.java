@@ -38,7 +38,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Service
-public class BaobabFileService {
+public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
 
     private static final Pattern FILE_LINK = Pattern.compile(
             "(?:/api/core/files|" + Pattern.quote(BaobabConstants.FileStorage.PUBLIC_ROUTE_PREFIX) + "/[^/]+)/([0-9a-fA-F-]{36})(?:[/?]|$)");
@@ -48,6 +48,13 @@ public class BaobabFileService {
     private final Cache fileCache;
     private final BaobabFileStorageProviderRegistry storageProviderRegistry;
     private final BaobabFileStorageProperties properties;
+
+    private com.baobab.core.security.BaobabSecurityService securityService;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setSecurityService(@org.springframework.context.annotation.Lazy com.baobab.core.security.BaobabSecurityService securityService) {
+        this.securityService = securityService;
+    }
 
     public BaobabFileService(
             BaobabDB baobabDB,
@@ -139,6 +146,49 @@ public class BaobabFileService {
      */
     public BaobabStoredMediaResponse storeGeneratedPrivate(String fileName, String contentType, java.nio.file.Path content) {
         return storeGeneratedPrivate(fileName, contentType, content, null);
+    }
+
+    @Override
+    public Stored store(String fileName, java.nio.file.Path content, Options options) {
+        Options given = options == null ? Options.none() : options;
+        if (fileName == null || fileName.isBlank()) throw new BaobabValidationException("A stored file needs a name, such as statement.pdf.");
+        if (content == null || !java.nio.file.Files.isRegularFile(content)) throw new BaobabValidationException("There is no file to store at " + content + ".");
+        String type = given.contentType() != null && !given.contentType().isBlank() ? given.contentType()
+                : Optional.ofNullable(java.net.URLConnection.guessContentTypeFromName(fileName)).orElse(MediaType.APPLICATION_OCTET_STREAM_VALUE);
+        boolean system = com.baobab.core.security.TenantContext.requireCurrent().systemMode();
+        // As for uploads: a public file needs File's publish right.
+        if (!given.privateFile() && !system && !securityService.hasDocumentPermission(BaobabConstants.Resources.FILE, com.baobab.core.service.FileService.PUBLISH))
+            throw new com.baobab.core.exception.BaobabPermissionDeniedException("Not permitted to publish files. Store it as private, or ask for the File publish right.");
+        String documentType = BaobabConstants.Resources.FILE;
+        String documentId = null;
+        if (given.attachToType() != null && !given.attachToType().isBlank()) {
+            // Attaching needs what an upload to that record needs: the record is readable and the caller may change it.
+            BaobabDocument record = Baobab.get(given.attachToType(), given.attachToName())
+                    .orElseThrow(() -> new BaobabValidationException("There is no " + given.attachToType() + " " + given.attachToName() + " to attach the file to."));
+            if (!system && !Baobab.can(record, com.baobab.core.security.BaobabRecordAccess.WRITE))
+                throw new com.baobab.core.exception.BaobabPermissionDeniedException("Attaching a file to " + given.attachToType() + " " + given.attachToName() + " needs the right to change it.");
+            documentType = given.attachToType();
+            documentId = record.getId() == null ? record.getName() : record.getId().toString();
+        }
+        BaobabStoredMediaResponse stored = storeFile(documentType, documentId, null, given.privateFile(), given.folder(), null,
+                fileName, fileName, type, new PathContentSource(content, fileName, type));
+        return new Stored(stored.fileId(), stored.name(), given.folder(), stored.size() == null ? 0 : stored.size(), type,
+                stored.downloadUrl() == null ? stored.url() : stored.downloadUrl());
+    }
+
+    @Override
+    public Stored store(String fileName, InputStream content, Options options) {
+        if (content == null) throw new BaobabValidationException("There is no content to store for " + fileName + ".");
+        java.nio.file.Path spool = null;
+        try {
+            spool = java.nio.file.Files.createTempFile("baobab-file-", ".part");
+            java.nio.file.Files.copy(content, spool, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return store(fileName, spool, options);
+        } catch (IOException failed) {
+            throw new com.baobab.core.exception.BaobabPersistenceException("Could not read the content of " + fileName + ": " + failed.getMessage(), failed);
+        } finally {
+            if (spool != null) try { java.nio.file.Files.deleteIfExists(spool); } catch (IOException ignored) { }
+        }
     }
 
     /** {@link #storeGeneratedPrivate(String, String, java.nio.file.Path)} in a folder, such as "exports", which retention jobs can clear. */

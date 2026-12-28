@@ -165,6 +165,8 @@ public class BaobabAsync {
     /** Work that has started or waits for a place: its result, and a way to stop it. */
     static final class Running<T> {
         final CompletableFuture<T> result = new CompletableFuture<>();
+        /** Counted down when the work's thread has finished, which can be after {@link #result} was cancelled. */
+        final java.util.concurrent.CountDownLatch ended = new java.util.concurrent.CountDownLatch(1);
         volatile Future<?> thread;
         final AtomicBoolean timedOut = new AtomicBoolean();
         String name;
@@ -301,6 +303,7 @@ public class BaobabAsync {
                 MDC.clear();
                 if (lane != null) lane.finished();
                 if (finished != null) finished.run();
+                running.ended.countDown();
             }
         };
         Pending pending = new Pending(workspaceOf(context), System.nanoTime(), running, body, finished);
@@ -317,6 +320,7 @@ public class BaobabAsync {
             BaobabAsyncException stopping = new BaobabAsyncException(Reason.BUSY, pending.running().name,
                     pending.running().name + " could not start: the server is stopping.", refused);
             pending.running().result.completeExceptionally(stopping);
+            pending.running().ended.countDown();
             if (lane != null) lane.finished();
             if (pending.finished() != null) pending.finished().run();
         }

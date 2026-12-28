@@ -32,6 +32,7 @@ public class ProjectService extends DocumentService<Project> {
 
     /** The Activate action in Desk, for roles granted {@code activate}. Everything in it is saved together or not at all. */
     @BaobabMethod(permission = "activate")
+    @org.springframework.transaction.annotation.Transactional
     public Map<String, Object> activate(Project project, Map<String, Object> args) {
         String actor = Baobab.user().getUserEmail();
         if (args.get("comment") instanceof String comment && StringUtils.hasText(comment)) {
@@ -41,7 +42,11 @@ public class ProjectService extends DocumentService<Project> {
         return Map.of("name", saved.getName(), "status", saved.getStatus(), "message", "The project is active.");
     }
 
-    /** Makes the project active, with a first task to work from when it has none. */
+    /**
+     * Makes the project active, with a first task to work from when it has none. One unit of work: if the project
+     * can't be saved, the first task is not kept either, whichever way this is called.
+     */
+    @org.springframework.transaction.annotation.Transactional
     public Project activate(Project project, String actor) {
         project.setStatus("Active");
         if (project.getTask() == null) {

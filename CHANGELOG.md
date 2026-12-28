@@ -26,6 +26,20 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - A report schedule's claim and its run's job are written in one transaction.
 - A notification whose deliveries were all skipped settles Suppressed, as a small one does.
 
+### Files from code
+
+- `Baobab.files().store(name, path or stream, Options.in("folder").attachTo(type, name))` stores a file app code makes in the same store, with the same File record and checks as an upload: private by default, a public file needs File's publish right, attaching needs the right to change the record. A folder needs no setting up. Report exports keep their own `exports` folder.
+
+### Java engineering fixes
+
+- `Baobab.service(...)` and lookups by name return the transactional service Spring injects, not the bare object: a save that a hook refuses after writing now leaves no row on every Java path. Lookups by name are one map read, and two document classes with the same name are logged.
+- A record's cached copy carries its version, so a commit or read that finishes late no longer replaces a newer copy, and a deleted or renamed record is not brought back by a late write.
+- A hook that waits as a background job when the server is full keeps the event: the record as saved and its previous version (up to 48 KiB together), so `hasChanged` and old values mean what they did. `context.metadata().get("replayed")` says `event` or `current`.
+- Closing an async group waits up to five seconds for the forks it stopped to end, and logs any that ignore interruption, instead of returning while they still run.
+- The Java bot SDK's 60-second limit covers the whole answer, body included: a manager that stalls mid-answer is given up on with `TRANSPORT_TIMEOUT`, effect unknown.
+- Tree paths and SQL report setup no longer start a spare async engine of their own when Spring provides one.
+- The Task example's project activation is one transaction on every path, so a refused activation keeps no first task. CI now runs the Task app's own tests.
+
 ### Report schedules can run as the workspace
 
 - A schedule's new **Runs as** choice: **The person who saves it** (the default, as before) or **The workspace**, which reads every record of the workspace. Saving a schedule that runs as the workspace needs the new **Run as workspace** right on Report Schedule, on every save. The person field is now labelled **Saved by**.

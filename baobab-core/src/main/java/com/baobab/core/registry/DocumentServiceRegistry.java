@@ -21,14 +21,20 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @Slf4j
 @Component
-public class DocumentServiceRegistry implements ApplicationContextAware {
+public class DocumentServiceRegistry implements ApplicationContextAware, org.springframework.beans.factory.SmartInitializingSingleton {
 
     private final Map<Class<? extends BaobabDocument>, DocumentService<?>> services = new ConcurrentHashMap<>();
+    /** Document class simple name to its service, so a lookup by name is one map read, not a scan. */
+    private final Map<String, DocumentService<?>> byName = new ConcurrentHashMap<>();
     private ApplicationContext context;
     private volatile Map<String, Set<String>> namedActions;
 
     public <T extends BaobabDocument> void registerService(Class<T> docClass, DocumentService<T> service) {
         services.put(docClass, service);
+        DocumentService<?> before = byName.put(docClass.getSimpleName(), service);
+        if (before != null && before.getDocClass() != docClass)
+            log.warn("Two document classes are named {}: {} and {}. Lookups by name get the second; rename one.",
+                    docClass.getSimpleName(), before.getDocClass().getName(), docClass.getName());
         log.debug("DocumentServiceRegistry: registered service {} => {}",
                 docClass.getSimpleName(), service.getClass().getSimpleName());
     }
@@ -39,10 +45,28 @@ public class DocumentServiceRegistry implements ApplicationContextAware {
     }
 
     public Optional<DocumentService<? extends BaobabDocument>> getServiceByName(String docSimpleName) {
-        return services.entrySet().stream()
-                .filter(e -> e.getKey().getSimpleName().equals(docSimpleName))
-                .findAny()
-                .map(e -> (DocumentService<? extends BaobabDocument>) e.getValue());
+        return Optional.ofNullable(docSimpleName == null ? null : byName.get(docSimpleName))
+                .map(service -> (DocumentService<? extends BaobabDocument>) service);
+    }
+
+    /**
+     * Services register themselves while Spring builds them, before Spring wraps them for transactions. Once every
+     * bean exists, the registry swaps in the beans Spring hands out, so {@code Baobab.service(...)} and named lookups
+     * get the same transactional service as injection does.
+     */
+    @Override
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public void afterSingletonsInstantiated() {
+        if (context == null) return;
+        for (DocumentService service : context.getBeansOfType(DocumentService.class).values()) {
+            Class<? extends BaobabDocument> docClass = service.getDocClass();
+            if (docClass == null || !services.containsKey(docClass)) continue;
+            DocumentService<?> registered = services.get(docClass);
+            if (registered != service && org.springframework.aop.support.AopUtils.getTargetClass(service).isInstance(registered)) {
+                services.put(docClass, service);
+                byName.put(docClass.getSimpleName(), service);
+            }
+        }
     }
 
     @Override

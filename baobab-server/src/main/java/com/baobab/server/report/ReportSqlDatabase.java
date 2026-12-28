@@ -440,7 +440,8 @@ public class ReportSqlDatabase {
         sharedReady = true;
     }
 
-    private com.baobab.core.async.BaobabAsync asyncEngine = new com.baobab.core.async.BaobabAsync();
+    /** Spring's shared engine; a standalone one is made only when none was injected (plain unit tests). */
+    private volatile com.baobab.core.async.BaobabAsync asyncEngine;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setAsync(com.baobab.core.async.BaobabAsync async) {
@@ -449,6 +450,7 @@ public class ReportSqlDatabase {
 
     /** Setup passes run one at a time ({@code reports.setup} has a limit of 1), at most ten minutes each. */
     private com.baobab.core.async.AsyncRun async() {
+        if (asyncEngine == null) synchronized (this) { if (asyncEngine == null) asyncEngine = new com.baobab.core.async.BaobabAsync(); }
         return asyncEngine.run().name("reports.setup").within(java.time.Duration.ofMinutes(10));
     }
 

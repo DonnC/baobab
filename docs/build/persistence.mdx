@@ -104,7 +104,7 @@ Baobab.requirePermission("Invoice", "DELETE");               // 403 unless permi
 Baobab.asSystem(() -> projectService.save(project));
 ```
 
-Document services (`Baobab.service(...)`) apply hooks, validation and history but never check permissions. Before you call one with input from a request, check with `Baobab.requirePermission`.
+Document services (`Baobab.service(...)`) apply hooks, validation and history but never check permissions. `Baobab.service(...)` returns the same transactional service Spring injects, so a save a hook refuses after writing leaves nothing behind on either path. Before you call one with input from a request, check with `Baobab.requirePermission`.
 
 ### Your own SQL for the current user
 

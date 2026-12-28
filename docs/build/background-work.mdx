@@ -123,7 +123,7 @@ Checkpoint, result and progress changes commit when an invocation yields. They a
 
 For work that mostly waits, such as other systems, the database or files, `Baobab.async()` runs it on virtual threads as the person who started it: their workspace, user, permissions and audit details, and the request id in the logs. Every run has a time limit (30 seconds unless you give one, at most an hour); work still running then is stopped.
 
-**Several waits at once, all or nothing.** The first failure or the time limit stops the rest and is thrown; a Baobab exception the work threw is thrown as it is, so a refusal keeps its status.
+**Several waits at once, all or nothing.** The first failure or the time limit stops the rest and is thrown; a Baobab exception the work threw is thrown as it is, so a refusal keeps its status. Closing the group stops what still runs and waits up to five seconds for it to end. Stopping is a request (Java interrupts the work): work that waits on I/O or checks interruption ends at once, but a busy loop or a call with no time limit of its own keeps going, is logged, and keeps its place until it ends. Give outside calls their own time limits. Forks don't share the caller's database transaction.
 
 ```java
 try (var group = Baobab.async().within(Duration.ofSeconds(3)).group()) {
@@ -171,7 +171,7 @@ A name is **full** when its oldest waiting task has waited `baobab.async.queue-w
 
 | Work | When full |
 | --- | --- |
-| Async hooks | Become a background job (Run a hook that waited) and run later as the person who saved. The hook then sees the record as it is when the job runs, with no previous version. A delete hook, which has no record to load, runs on the saving request's thread instead. |
+| Async hooks | Become a background job (Run a hook that waited) and run later as the person who saved. The job keeps the event: the hook sees the record as it was saved and its previous version, as it would have at once. When the two copies are over 48 KiB together, it sees the record as it is when the job runs, with no previous version; `context.metadata().get("replayed")` is `"event"` or `"current"` to tell them apart. State shared between hooks in memory is not kept. A delete hook, which has no record to load, runs on the saving request's thread instead. |
 | `job(...)` | Becomes a background job. |
 | `background(...)`, `afterCommit(...)` | `whenFull(...)` decides: `REFUSE` (the default) throws `BUSY`, or logs it for `afterCommit`; `RUN_HERE` runs it on the caller's thread; `WAIT` waits for room up to the run's time limit. |
 
