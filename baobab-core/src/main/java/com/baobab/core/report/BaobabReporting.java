@@ -36,6 +36,13 @@ public interface BaobabReporting {
      */
     String runSchedule(String schedule);
 
+    /**
+     * Who a report schedule's file goes to (the Report sent rules that send it) and its last {@code runs} runs, newest
+     * first, at most 50. The caller must be able to read the schedule; rules are listed only to someone who may read
+     * Notification Rules, and a run's file only to someone who may open it.
+     */
+    ScheduleDelivery delivery(String schedule, int runs);
+
     /** The app reports registered on this server, as {@code key → title}, for the App source. */
     Map<String, String> sources();
 }

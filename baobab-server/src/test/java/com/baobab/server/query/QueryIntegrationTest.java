@@ -381,6 +381,24 @@ class QueryIntegrationTest {
                 .andExpect(jsonPath("$.last_status").value("Sent by 1 rule to 1 person"))
                 .andExpect(jsonPath("$.last_rows").value(3))
                 .andExpect(jsonPath("$.last_job").exists());
+        // Delivery: the rule that sends it, and both runs, newest first. Activity is written after commit, so wait for it.
+        String delivery = "{}";
+        for (int i = 0; i < 50; i++) {
+            delivery = as(get("/api/reports/schedules/" + schedule + "/delivery")).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+            if (com.jayway.jsonpath.JsonPath.<Integer>read(delivery, "$.runs.length()") >= 2) break;
+            Thread.sleep(100);
+        }
+        org.assertj.core.api.Assertions.assertThat(com.jayway.jsonpath.JsonPath.<String>read(delivery, "$.rules[0].recipients[0]")).isEqualTo("user:" + colleague);
+        org.assertj.core.api.Assertions.assertThat(com.jayway.jsonpath.JsonPath.<String>read(delivery, "$.runs[0].result")).isEqualTo("Sent by 1 rule to 1 person");
+        org.assertj.core.api.Assertions.assertThat(com.jayway.jsonpath.JsonPath.<Integer>read(delivery, "$.runs[0].rows")).isEqualTo(3);
+        org.assertj.core.api.Assertions.assertThat(com.jayway.jsonpath.JsonPath.<String>read(delivery, "$.runs[0].file")).isEqualTo(result.name());
+        org.assertj.core.api.Assertions.assertThat(com.jayway.jsonpath.JsonPath.<String>read(delivery, "$.runs[1].result")).startsWith("Sent to " + ACTOR);
+        org.assertj.core.api.Assertions.assertThat(com.jayway.jsonpath.JsonPath.<String>read(delivery, "$.rules[0].rule_name")).startsWith("Paid invoices to colleague");
+        org.assertj.core.api.Assertions.assertThat(com.jayway.jsonpath.JsonPath.<Integer>read(delivery, "$.hidden_rules")).isZero();
+        // Someone who may not read the schedule learns nothing about who gets it.
+        mvc.perform(get("/api/reports/schedules/" + schedule + "/delivery").header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", colleague))
+                .andExpect(result1 -> org.assertj.core.api.Assertions.assertThat(result1.getResponse().getStatus()).isIn(403, 404));
         // The colleague may download the file, through the share the run made; it holds the paid invoices only.
         String csv = mvc.perform(get("/api/core/files/" + result.name() + "/content").header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", colleague))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);

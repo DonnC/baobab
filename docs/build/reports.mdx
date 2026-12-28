@@ -224,7 +224,7 @@ A **Report Schedule** exports a report at set times; **Notification Rules** deci
 | **At** | The time, every half hour |
 | **File** | Excel, CSV or PDF, as an export makes it |
 | **Send** | Every time, or **Only when it has rows** |
-| **Filter values** | The report's filters as `{"status": "Open"}`. A filter left out takes its default at each run, so `@today-30` moves with the date |
+| **Filter values** | The report's filters as `{"status": "Open"}`; **Choose filter values** asks for them as the report defines them. A filter left out takes its default at each run, so `@today-30` moves with the date |
 | **Runs as** | **The person who saves it** (the default) or **The workspace** |
 
 Each run is a background job on the `reports` queue.
@@ -236,7 +236,7 @@ Either way, only send a report to people who may see it. **Run now** on the sche
 
 ### Who gets the file
 
-Sending is done by [Notification Rules](/build/notifications), as for any other notice. Make a rule with **Document Type** Report Schedule and the trigger **Report sent**; its recipients, channels, template and conditions work as on any rule. A condition such as `[["report", "=", "<report id>"]]` or `[["name", "=", "<schedule name>"]]` keeps it to one report or one schedule, and one rule can cover every schedule.
+Sending is done by [Notification Rules](/build/notifications), as for any other notice. On the schedule, **Send to...** adds such a rule for this schedule, to a role or a person, and the **Delivery** tab lists the rules that send it (to someone who may read Notification Rules) and the last runs, each with its result, rows, who it ran as and the file, for those who may open it. Make a rule with **Document Type** Report Schedule and the trigger **Report sent**; its recipients, channels, template and conditions work as on any rule. A condition such as `[["report", "=", "<report id>"]]` or `[["name", "=", "<schedule name>"]]` keeps it to one report or one schedule, and one rule can cover every schedule.
 
 - Everyone the rule reaches (people, roles, `owner`, `field:run_as`) gets a Read share of the file until export files are deleted, so the link opens for them. Outside addresses (`email:`, `phone:`) get the message and link but must sign in to open it.
 - In the subject and message: `{{ data.report }}`, `{{ data.schedule }}`, `{{ data.rows }}`, `{{ data.format }}`, `{{ link }}` for the file, and the schedule's own fields as `{{ doc.<field> }}`.
@@ -249,6 +249,7 @@ Due schedules are found once a minute (`baobab.reports.schedule-cron`) across wo
 
 ```java
 String job = Baobab.reports().runSchedule(scheduleName); // as the caller, who needs the right to change schedules
+ScheduleDelivery delivery = Baobab.reports().delivery(scheduleName, 10); // rules that send it, and the last 10 runs
 ```
 
 ## App reports in Java
@@ -306,6 +307,7 @@ String job = Baobab.reports().export(reportName, Map.of(), BaobabReporting.Forma
 | `POST /api/reports/{name}/rows` `{"filters": {...}, "offset": 0, "limit": 50}` | `{columns, rows, total, totals, more, labels}`; `total` and `totals` on the first page only; at most 1,000 rows a page |
 | `POST /api/reports/{name}/export` `{"filters": {...}, "format": "csv"}` | `{"job": "..."}`; `csv`, `xlsx` or `pdf` |
 | `POST /api/reports/schedules/{schedule}/run` | Runs a schedule now: `{"job": "..."}` |
+| `GET /api/reports/schedules/{schedule}/delivery?runs=10` | Who gets the file and the last runs (up to 50), newest first: `{"rules": [{"name", "rule_name", "recipients", "channels"}], "hidden_rules": 0, "runs": [{"at", "result", "rows", "file", "run_as", "scope"}]}`. Rules are listed to readers of Notification Rules, a run's file to those who may open it |
 
 Reports and schedules themselves are ordinary records: `/api/document/Report` and `/api/document/ReportSchedule`.
 

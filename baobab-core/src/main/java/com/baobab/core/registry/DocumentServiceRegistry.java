@@ -44,9 +44,18 @@ public class DocumentServiceRegistry implements ApplicationContextAware, org.spr
         return Optional.ofNullable((DocumentService<T>) services.get(docClass));
     }
 
+    /**
+     * The service for a document type by name: its own service, or, for a defined type without one (most core
+     * documents, and documents made in Desk), the generic service every untyped document uses. Empty for a name no
+     * document type has.
+     */
     public Optional<DocumentService<? extends BaobabDocument>> getServiceByName(String docSimpleName) {
-        return Optional.ofNullable(docSimpleName == null ? null : byName.get(docSimpleName))
-                .map(service -> (DocumentService<? extends BaobabDocument>) service);
+        if (docSimpleName == null) return Optional.empty();
+        DocumentService<?> own = byName.get(docSimpleName);
+        if (own != null) return Optional.of((DocumentService<? extends BaobabDocument>) own);
+        if (context == null || context.getBeanProvider(com.baobab.core.metadata.BResourceRegistry.class).getIfAvailable() == null
+                || context.getBean(com.baobab.core.metadata.BResourceRegistry.class).find(docSimpleName).isEmpty()) return Optional.empty();
+        return Optional.ofNullable(context.getBeanProvider(com.baobab.core.service.GenericDocumentService.class).getIfAvailable());
     }
 
     /**

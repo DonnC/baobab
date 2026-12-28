@@ -241,6 +241,54 @@
       ]
     },
     {
+      "id": "report-schedule-tab-delivery",
+      "title": "Delivery",
+      "sections": [
+        {
+          "id": "reportschedule-recipients",
+          "label": "Who gets it",
+          "columns_count": 1,
+          "collapsible": false,
+          "collapsed": false,
+          "columns": [
+            {
+              "id": "reportschedule-recipients-0",
+              "fields": [
+                {
+                  "id": "reportschedule-recipients-list",
+                  "fieldname": "recipients_list",
+                  "fieldtype": "Html",
+                  "label": "",
+                  "options": "<p>Save the schedule to see who gets it.</p>"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "reportschedule-past-runs",
+          "label": "Past runs",
+          "columns_count": 1,
+          "collapsible": false,
+          "collapsed": false,
+          "columns": [
+            {
+              "id": "reportschedule-past-runs-0",
+              "fields": [
+                {
+                  "id": "reportschedule-past-runs-list",
+                  "fieldname": "past_runs",
+                  "fieldtype": "Html",
+                  "label": "",
+                  "options": "<p>No runs yet.</p>"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "report-schedule-tab-help",
       "title": "Help",
       "sections": [
@@ -257,7 +305,7 @@
                   "fieldname": "help",
                   "fieldtype": "Html",
                   "label": "",
-                  "options": "<h4>How a schedule works</h4>\n<p>At each run the report is exported in the background, as the person shown under <b>Runs as</b>, and the file is sent.</p>\n<h4>Who gets the file</h4>\n<p>A <b>Notification Rule</b> sends it, as any other notice: Document Type <b>Report Schedule</b>, trigger <b>Report sent</b>, and the rule's own recipients, channels and template. To send only this schedule, add the condition <code>[[\"name\", \"=\", \"this schedule's name\"]]</code>. People and roles the rule reaches can open the file for as long as exports are kept. With no such rule, the file goes to <b>Runs as</b> alone, in the notification tray.</p>\n<p>Everyone it is sent to sees what <b>Runs as</b> can see, even rows they couldn't open themselves. Only send a report to people who may see it.</p>\n<h4>When it runs</h4>\n<ul><li><b>Every day</b>, <b>every weekday</b> (Monday to Friday), <b>every week</b> on a day, or <b>every month</b> on a day from 1 to 28, at the time chosen, in the server's time zone.</li>\n<li><b>Custom</b>: a cron expression with seconds, such as <code>0 0 7 * * MON-FRI</code> or <code>0 30 17 L * ?</code>.</li></ul>\n<h4>Filter values</h4>\n<p>Open the report, choose its filters and press <b>Schedule</b>: the values come with it. Dates can move with each run: <code>@today</code>, <code>@today-7</code>.</p>\n<h4>What each run leaves</h4>\n<p><b>Last result</b> and <b>Rows</b> here, the run in Background Jobs, and an entry in the report's activity. <b>Only when it has rows</b> sends nothing when the report is empty, and says so.</p>\n<h4>Runs as</h4>\n<p><b>The person who saves it</b> (the default): the report is exported as the person in <b>Saved by</b>, and everyone it is sent to sees what that person sees.</p>\n<p><b>The workspace</b>: the report reads every record, as the framework does. Only people with Report Schedule's <b>Run as the workspace</b> right may save such a schedule, because its file goes to whoever the rules name.</p>\n<h4>Fields</h4>\n<p><b>Filter values</b>: The report&#x27;s filters, as {&quot;status&quot;: &quot;Open&quot;, &quot;from&quot;: &quot;@today-30&quot;}. Schedule from an open report to fill this in.</p>\n"
+                  "options": "<h4>How a schedule works</h4>\n<p>At each run the report is exported in the background, as the person shown under <b>Runs as</b>, and the file is sent.</p>\n<h4>Who gets the file</h4>\n<p>A <b>Notification Rule</b> sends it, as any other notice: Document Type <b>Report Schedule</b>, trigger <b>Report sent</b>, and the rule's own recipients, channels and template. <b>Send to...</b> adds one for this schedule, to a role or a person; open it from the <b>Delivery</b> tab to change its channels or message. People and roles the rule reaches can open the file for as long as exports are kept. With no such rule, the file goes to <b>Runs as</b> alone, in the notification tray.</p>\n<p>Everyone it is sent to sees what <b>Runs as</b> can see, even rows they couldn't open themselves. Only send a report to people who may see it.</p>\n<h4>When it runs</h4>\n<ul><li><b>Every day</b>, <b>every weekday</b> (Monday to Friday), <b>every week</b> on a day, or <b>every month</b> on a day from 1 to 28, at the time chosen, in the server's time zone.</li>\n<li><b>Custom</b>: a cron expression with seconds, such as <code>0 0 7 * * MON-FRI</code> or <code>0 30 17 L * ?</code>.</li></ul>\n<h4>Filter values</h4>\n<p><b>Choose filter values</b> asks for the report's own filters. Or open the report, choose its filters and press <b>Schedule</b>: the values come with it. Dates can move with each run: <code>@today</code>, <code>@today-7</code>.</p>\n<h4>What each run leaves</h4>\n<p>The <b>Delivery</b> tab lists who gets the file and the last runs, each with its result, rows and file. <b>Last result</b> and <b>Rows</b> show the latest here, and each run is in Background Jobs. <b>Only when it has rows</b> sends nothing when the report is empty, and says so.</p>\n<h4>Runs as</h4>\n<p><b>The person who saves it</b> (the default): the report is exported as the person in <b>Saved by</b>, and everyone it is sent to sees what that person sees.</p>\n<p><b>The workspace</b>: the report reads every record, as the framework does. Only people with Report Schedule's <b>Run as the workspace</b> right may save such a schedule, because its file goes to whoever the rules name.</p>\n<h4>Fields</h4>\n<p><b>Filter values</b>: The report&#x27;s filters, as {&quot;status&quot;: &quot;Open&quot;, &quot;from&quot;: &quot;@today-30&quot;}. Schedule from an open report to fill this in.</p>\n"
                 }
               ]
             }

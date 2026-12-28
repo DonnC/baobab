@@ -241,7 +241,9 @@ List<Map<String, Object>> rows = Baobab.sql(
   the reports queue exports via `ReportExports.exportReport`. Delivery is Notification Rules on Report Schedule with the
   `Report sent` trigger (`NotificationRules.reportSent`): recipients they resolve get a Read share of the file until files
   are purged; templates may use `{{ data.report|schedule|rows|format }}` and `{{ link }}`; with no rule, Runs as gets
-  `baobab.report.ready`. Run now: `Baobab.reports().runSchedule(name)`, `POST /api/reports/schedules/{name}/run`. Builder (Desk, `features/reports/builder/`):
+  `baobab.report.ready`. Run now: `Baobab.reports().runSchedule(name)`, `POST /api/reports/schedules/{name}/run`. Who gets it and past runs:
+  `Baobab.reports().delivery(name, runs)`, `GET /api/reports/schedules/{name}/delivery?runs=10` (rules only for readers of
+  Notification Rules, a file only for those who may open it); the form's Delivery tab, Send to... and Choose filter values use them. Builder (Desk, `features/reports/builder/`):
   fields dragged onto columns (Angular CDK drag-drop), `+ Formula` columns (`QueryFormula` functions), date columns as
   `year(...)`/`month(...)`/`day(...)`, an explicit `group_by` from the columns ticked Group by, and Link conditions
   picked by search. `report-model.ts` reads and writes the Columns JSON; edit it, not the panes, to change the format.

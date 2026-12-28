@@ -4,6 +4,17 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Report schedules show who gets them
+
+- A Report Schedule has a **Delivery** tab: the Notification Rules that send it, and its last runs with their result,
+  rows, who they ran as and the file. `Baobab.reports().delivery(schedule, runs)` and
+  `GET /api/reports/schedules/{schedule}/delivery` give the same, with rules only for readers of Notification Rules and
+  a file only for those who may open it.
+- **Send to...** adds a Report sent rule for the schedule, to a role or a person.
+- **Choose filter values** asks for the report's own filters instead of having them typed as JSON.
+- Fixed: `Baobab.get` and the other static reads found only document types with their own Java class. They now read
+  every defined type, such as Report Schedule and documents made in Desk.
+
 ### Report builder
 
 - Drag fields from the left onto the report's columns, where you want them, and drag a column by its handle to move it.

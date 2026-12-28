@@ -337,6 +337,11 @@ public class ReportService implements BaobabReporting {
         return schedules.runNow(schedule);
     }
 
+    @Override
+    public com.baobab.core.report.ScheduleDelivery delivery(String schedule, int runs) {
+        return schedules.delivery(schedule, runs);
+    }
+
     /** The current user may export {@code definition}: the Export right on its document, or on Report for SQL and app reports. */
     void requireExport(ReportDefinition definition) {
         boolean query = ReportDefinition.QUERY.equals(definition.source()) || definition.source().isEmpty();

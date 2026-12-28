@@ -283,6 +283,59 @@ public class ReportSchedules {
         return job;
     }
 
+    /** Runs listed by delivery() at most. */
+    static final int MAX_RUNS_SHOWN = 50;
+    static final String RAN = "report.schedule.ran";
+
+    /**
+     * Who the schedule's file goes to and how its last runs went, for someone who may read the schedule. Rules are
+     * shown only to someone who may read Notification Rules; a run's file only to someone who may open it.
+     */
+    com.baobab.core.report.ScheduleDelivery delivery(String name, int runs) {
+        BaobabDocument schedule = Baobab.get(TYPE, name).orElseThrow(() -> new BaobabNotFoundException(TYPE, name));
+        List<com.baobab.core.document.NotificationRule> matched = Baobab.asSystem(() -> rules.reportSent(schedule));
+        boolean seesRules = security.hasDocumentPermission(BaobabConstants.Resources.NOTIFICATION_RULE, "READ");
+        List<com.baobab.core.report.ScheduleDelivery.Rule> shown = seesRules ? matched.stream().map(rule ->
+                new com.baobab.core.report.ScheduleDelivery.Rule(rule.getName(), text(rule.getRuleName()),
+                        rules.recipients(rule).stream().map(recipient -> com.baobab.core.notification.Recipient.OWNER.equals(recipient.kind())
+                                ? recipient.kind() : recipient.kind() + ":" + recipient.value()).toList(),
+                        rule.getChannels() == null ? List.of() : List.copyOf(rule.getChannels()))).toList() : List.of();
+        int limit = Math.max(1, Math.min(runs, MAX_RUNS_SHOWN));
+        List<com.baobab.core.audit.ActivityStep> steps = Baobab.asSystem(() -> Baobab.activity().history(schedule, RAN, limit));
+        List<com.baobab.core.report.ScheduleDelivery.Run> ran = steps.stream().map(step -> {
+            Map<String, Object> details = step.details() == null ? Map.of() : step.details();
+            String file = text(details.get("file"));
+            // The file is listed only when the reader could open it: shared with them, or theirs.
+            boolean opens = !file.isEmpty() && readable(file);
+            Object rows = details.get("rows");
+            String result = text(details.get("result"));
+            if (result.isEmpty()) result = afterTitle(step.label(), text(schedule.fieldValue("title")));
+            return new com.baobab.core.report.ScheduleDelivery.Run(step.at(), result,
+                    rows instanceof Number number ? number.longValue() : null, opens ? file : null,
+                    blankToNull(details.get("run_as")), blankToNull(details.get("run_scope")));
+        }).toList();
+        return new com.baobab.core.report.ScheduleDelivery(shown, seesRules ? 0 : matched.size(), ran);
+    }
+
+    private static boolean readable(String file) {
+        try {
+            return Baobab.get(BaobabConstants.Resources.FILE, file).isPresent();
+        } catch (RuntimeException refused) {
+            return false;
+        }
+    }
+
+    /** Runs recorded before the result had its own detail: the label is "<title>: <result>". */
+    private static String afterTitle(String label, String title) {
+        String text = label == null ? "" : label;
+        return !title.isEmpty() && text.startsWith(title + ": ") ? text.substring(title.length() + 2) : text;
+    }
+
+    private static String blankToNull(Object value) {
+        String text = text(value);
+        return text.isEmpty() ? null : text;
+    }
+
     @BaobabJob(label = "Scheduled report", description = "Exports a report as the person who set up its schedule and sends the file to the schedule's people and roles.")
     public JobResult run(JobContext context) {
         String name = text(context.arguments().get("schedule"));
@@ -328,8 +381,8 @@ public class ReportSchedules {
             finish(definition, name, status, file.rows());
             String outcome = status;
             Baobab.asSystem(() -> {
-                Baobab.activity().event("report.schedule.ran").about(schedule).label(text(schedule.fieldValue("title")) + ": " + outcome)
-                        .detail("rows", file.rows()).detail("file", file.file().toString())
+                Baobab.activity().event(RAN).about(schedule).label(text(schedule.fieldValue("title")) + ": " + outcome)
+                        .detail("result", outcome).detail("rows", file.rows()).detail("file", file.file().toString())
                         .detail("run_as", runAs).detail("run_scope", asWorkspace ? "workspace" : "person").record();
                 return null;
             });

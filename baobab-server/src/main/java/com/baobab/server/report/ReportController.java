@@ -104,6 +104,13 @@ public class ReportController {
     }
 
     /** Runs a report schedule now; the file goes to its people and roles as at a scheduled time. */
+    /** Who a schedule's file goes to and its last runs, newest first: the schedule form's Delivery section. */
+    @GetMapping("/schedules/{schedule}/delivery")
+    public com.baobab.core.report.ScheduleDelivery delivery(@PathVariable String schedule,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "10") int runs) {
+        return reports.delivery(schedule, runs);
+    }
+
     @PostMapping("/schedules/{schedule}/run")
     public Map<String, String> runSchedule(@PathVariable String schedule) {
         return Map.of("job", reports.runSchedule(schedule));
