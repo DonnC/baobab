@@ -24,4 +24,6 @@ public class BaobabDataSourceProperties {
     /** Connections kept open while idle; 0 lets an idle server close them all (pay-per-connection databases). */
     private int minimumIdle = 0;
     private long connectionTimeoutMs = 30000;
+    /** On PostgreSQL, the longest any one statement of Baobab's own may run, such as 15min; empty or 0 is no limit. */
+    private String statementTimeout = "";
 }

@@ -279,6 +279,16 @@ class QueryIntegrationTest {
                 .andExpect(jsonPath("$[?(@.fieldname == 'customer')].options").value(org.hamcrest.Matchers.hasItem("QueryCustomer")))
                 .andExpect(jsonPath("$[?(@.fieldname == 'total')].fieldtype").value(org.hamcrest.Matchers.hasItem("Float")));
         as(get("/api/reports/fields/NoSuchType")).andExpect(status().isForbidden());
+        // A summary sorted by a Link column follows the records' titles, not their ids, and the sort column stays hidden.
+        for (boolean descending : new boolean[] {false, true}) {
+            as(post("/api/reports/preview").contentType(MediaType.APPLICATION_JSON).content("""
+                    {"document_type": "QueryInvoice", "query": {"columns": [{"expression": "customer"}, {"as": "n", "aggregate": "count"}],
+                     "group_by": ["customer"], "order_by": [{"column": "customer", "descending": %s}]}}
+                    """.formatted(descending))).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.rows[0].customer").value(descending ? "Bolt" : "Acme"))
+                    .andExpect(jsonPath("$.rows[0].__sort_0").doesNotExist())
+                    .andExpect(jsonPath("$.columns.length()").value(2));
+        }
         // A renamed column may be grouped by its field or its name.
         for (String group : new String[] {"customer", "client"}) {
             as(post("/api/reports/preview").contentType(MediaType.APPLICATION_JSON).content("""

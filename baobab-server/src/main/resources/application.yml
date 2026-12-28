@@ -120,3 +120,5 @@ baobab:
     driverClassName: ${BAOBAB_DB_DRIVER:org.h2.Driver}
     username: ${BAOBAB_DB_USER:sa}
     password: ${BAOBAB_DB_PASSWORD:}
+    # PostgreSQL only: the longest one of Baobab's own statements may run, such as 15min. Empty: no limit.
+    statement-timeout: ${BAOBAB_DB_STATEMENT_TIMEOUT:}

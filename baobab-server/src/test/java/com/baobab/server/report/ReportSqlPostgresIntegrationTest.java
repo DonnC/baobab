@@ -43,6 +43,7 @@ class ReportSqlPostgresIntegrationTest {
 
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private ReportSqlDatabase reportDatabase;
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry properties) {
@@ -95,6 +96,22 @@ class ReportSqlPostgresIntegrationTest {
                 """, Long.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT has_column_privilege('baobab_reports', '\"tabUser\"', 'additional_data', 'SELECT')", Boolean.class)).isFalse();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_roles WHERE rolname LIKE 'baobab_report_%' AND rolname LIKE '%default%'", Long.class)).isZero();
+
+        // A grant of the whole table, as an earlier version left it, is replaced at the next start without any report running.
+        jdbc.execute("GRANT SELECT ON \"tabUser\" TO baobab_reports");
+        assertThat(jdbc.queryForObject("SELECT has_column_privilege('baobab_reports', '\"tabUser\"', 'additional_data', 'SELECT')", Boolean.class)).isTrue();
+        reportDatabase.secureOnStart();
+        long until = System.currentTimeMillis() + 20_000;
+        while (System.currentTimeMillis() < until
+                && Boolean.TRUE.equals(jdbc.queryForObject("SELECT has_table_privilege('baobab_reports', '\"tabUser\"', 'SELECT')", Boolean.class))) {
+            Thread.sleep(200);
+        }
+        assertThat(jdbc.queryForObject("SELECT has_table_privilege('baobab_reports', '\"tabUser\"', 'SELECT')", Boolean.class)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT has_column_privilege('baobab_reports', '\"tabUser\"', 'additional_data', 'SELECT')", Boolean.class)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT has_column_privilege('baobab_reports', '\"tabUser\"', 'email', 'SELECT')", Boolean.class)).isTrue();
+        // The function that writes to the write-ahead log without limit is taken from everyone (the test login is a superuser).
+        assertThat(jdbc.queryForObject("SELECT has_function_privilege('baobab_reports', 'pg_logical_emit_message(boolean,text,text,boolean)', 'EXECUTE')",
+                Boolean.class)).isFalse();
     }
 
     private String report(String tenant, String title, String sql, String filters) throws Exception {

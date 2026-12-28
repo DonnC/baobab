@@ -79,6 +79,8 @@ public class ReportService implements BaobabReporting {
     /** Report pages one person may have loading at once. */
     private final Map<String, java.util.concurrent.atomic.AtomicInteger> perPerson = new java.util.concurrent.ConcurrentHashMap<>();
     static final int PAGES_PER_PERSON = 2;
+    /** A report page taking this long is logged, with the report and how long it took. */
+    static final long SLOW_PAGE_MILLIS = 5_000;
 
     public ReportService(@Lazy DocumentService<BaobabDocument> documents, BaobabReadableRecords readable, BaobabRecordAccess access,
             @Lazy BaobabSecurityService security, BaobabQueries queries, BaobabListFilters listFilters, BaobabDB db,
@@ -189,7 +191,12 @@ public class ReportService implements BaobabReporting {
             }
             default -> queryPage(definition, checked, from, limit, counted);
         });
-        viewed(definition, checked, from, page, (System.nanoTime() - started) / 1_000_000L);
+        long millis = (System.nanoTime() - started) / 1_000_000L;
+        viewed(definition, checked, from, page, millis);
+        if (millis >= SLOW_PAGE_MILLIS) {
+            org.slf4j.LoggerFactory.getLogger(ReportService.class).warn("Slow report page: report {} ({}), rows from {}, {} ms",
+                    definition.name(), definition.source(), from, millis);
+        }
         return page;
     }
 
@@ -203,6 +210,10 @@ public class ReportService implements BaobabReporting {
         boolean totalled = spec.columns().stream().anyMatch(column -> column.aggregate() != null) && !spec.groupBy().isEmpty();
         Long total = counted ? (Long) query.total() : null;
         Map<String, Object> totals = counted && totalled ? query.totals() : null;
+        if (totals != null) {
+            totals = new LinkedHashMap<>(totals);
+            totals.keySet().removeIf(key -> key.startsWith(SORT_PREFIX));
+        }
         rows = titledGroups(definition, spec, rows);
         return new ReportPage(names(spec), rows, total, totals, more, labels(definition, spec));
     }
@@ -213,7 +224,11 @@ public class ReportService implements BaobabReporting {
         var root = registry.find(definition.documentType()).orElse(null);
         if (root == null) return rows;
         List<Map<String, Object>> copied = new ArrayList<>(rows.size());
-        rows.forEach(row -> copied.add(new LinkedHashMap<>(row)));
+        rows.forEach(row -> {
+            Map<String, Object> copy = new LinkedHashMap<>(row);
+            copy.keySet().removeIf(key -> key.startsWith(SORT_PREFIX));
+            copied.add(copy);
+        });
         titles.fill(root, spec.columns().stream().map(column -> column.aggregate() == null ? column.expression() : null).toList(), names(spec), copied);
         return copied;
     }
@@ -442,8 +457,10 @@ public class ReportService implements BaobabReporting {
         if (definition.documentType().isEmpty()) throw new BaobabValidationException("Choose the report's Document.");
         ReportDefinition.QueryPart part = definition.query();
         List<FilterCriterion> where = new ArrayList<>(definition.fixed(listFilters::parse));
-        BaobabQuery query = queries.query(new BaobabQuery.Spec(definition.documentType(), titled(definition, part.columns()), where,
-                part.groupBy(), part.orderBy(), BaobabQuery.DEFAULT_PAGE, 0));
+        List<BaobabQuery.Column> columns = new ArrayList<>(titled(definition, part.columns()));
+        List<BaobabQuery.Order> order = sortedByTitle(definition, columns, part.orderBy());
+        BaobabQuery query = queries.query(new BaobabQuery.Spec(definition.documentType(), columns, where,
+                part.groupBy(), order, BaobabQuery.DEFAULT_PAGE, 0));
         for (ReportFilter filter : definition.filters()) {
             Object value = values.get(filter.fieldname());
             if (empty(value)) continue;
@@ -458,6 +475,35 @@ public class ReportService implements BaobabReporting {
             }
         }
         return query;
+    }
+
+    /** Hidden columns a summary sorts its Link columns by; never shown, exported or totalled. */
+    static final String SORT_PREFIX = "__sort_";
+
+    /**
+     * A summary groups a Link column by id and shows the title afterwards, so sorting by that column would follow ids.
+     * Such a sort uses a hidden column holding the title instead ({@code max(project.project_name)}), keeping the
+     * grouping by id. Adds those columns to {@code columns}; other sorts are kept.
+     */
+    private List<BaobabQuery.Order> sortedByTitle(ReportDefinition definition, List<BaobabQuery.Column> columns, List<BaobabQuery.Order> order) {
+        if (order == null || order.isEmpty() || titles == null || registry == null
+                || columns.stream().noneMatch(column -> column.aggregate() != null)) return order;
+        var root = registry.find(definition.documentType()).orElse(null);
+        if (root == null) return order;
+        List<BaobabQuery.Order> out = new ArrayList<>(order.size());
+        for (BaobabQuery.Order sort : order) {
+            BaobabQuery.Column sorted = columns.stream().filter(column -> column.aggregate() == null && (sort.column().equals(column.as())
+                    || (column.as() == null || column.as().isBlank()) && sort.column().equals(column.expression()))).findFirst().orElse(null);
+            var title = sorted == null ? null : titles.field(root, sorted.expression());
+            if (title == null) {
+                out.add(sort);
+                continue;
+            }
+            String hidden = SORT_PREFIX + out.size();
+            columns.add(new BaobabQuery.Column(hidden, sorted.expression().trim() + "." + title.fieldname(), BaobabQuery.Aggregate.MAX));
+            out.add(new BaobabQuery.Order(hidden, sort.descending()));
+        }
+        return out;
     }
 
     /** Plain Link columns show the linked record's title rather than its id, named as before. */
@@ -548,7 +594,8 @@ public class ReportService implements BaobabReporting {
 
     static List<String> names(BaobabQuery.Spec spec) {
         if (spec.columns().isEmpty()) return List.of("name");
-        return spec.columns().stream().map(column -> column.as() == null || column.as().isBlank() ? column.expression() : column.as()).toList();
+        return spec.columns().stream().map(column -> column.as() == null || column.as().isBlank() ? column.expression() : column.as())
+                .filter(name -> !name.startsWith(SORT_PREFIX)).toList();
     }
 
     private static Object resolveDefault(Object value) {

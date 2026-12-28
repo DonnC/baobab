@@ -202,6 +202,18 @@ public class BaobabCoreConfiguration {
         if (properties.getDriverClassName() != null && !properties.getDriverClassName().isBlank()) {
             dataSource.setDriverClassName(properties.getDriverClassName());
         }
+        if (dataSource.getJdbcUrl() != null && dataSource.getJdbcUrl().startsWith("jdbc:postgresql:")) {
+            // The database's own views of sessions and slow statements say which are Baobab's.
+            dataSource.addDataSourceProperty("ApplicationName", "baobab");
+            // An optional limit on any one statement of Baobab's own (off by default: index builds and exports can be long).
+            String timeout = properties.getStatementTimeout();
+            if (timeout != null && !timeout.isBlank() && !"0".equals(timeout.trim())) {
+                if (!timeout.trim().matches("[0-9]+(ms|s|min|h)?")) {
+                    throw new com.baobab.core.exception.BaobabConfigurationException("baobab.datasource.statement-timeout is a duration such as 15min.");
+                }
+                dataSource.addDataSourceProperty("options", "-c statement_timeout=" + timeout.trim());
+            }
+        }
         return dataSource;
     }
 

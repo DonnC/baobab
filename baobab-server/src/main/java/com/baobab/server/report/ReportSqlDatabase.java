@@ -75,9 +75,17 @@ public class ReportSqlDatabase {
     static final String LOGINS = "baobab_report_login";
     /** The advisory lock every server takes while setting up, so two servers never change the same grants at once. */
     private static final long SETUP_LOCK = 0x62616F6272707431L;
-    private static final Duration RECHECK = Duration.ofMinutes(10);
+    /** How often tables are checked again in the background while SQL reports are used; a check finding nothing to do is one query. */
+    private static final Duration RECHECK = Duration.ofMinutes(2);
+    /** When a table could not be set up (its lock was busy), how soon it is tried again. */
+    private static final Duration RETRY = Duration.ofSeconds(30);
+    /** Column names that hold secrets. "token" alone, so token counts such as input_tokens stay readable. */
     private static final java.util.regex.Pattern SECRET_NAME =
-            java.util.regex.Pattern.compile("password|secret|token|api_key|private_key|_hash$|^hash$");
+            java.util.regex.Pattern.compile("password|secret|token(?!s)|api_key|private_key|_hash$|^hash$");
+    /** A built-in function that writes to the database's write-ahead log without limit, even in a read-only transaction. */
+    private static final List<String> WAL_WRITERS = List.of("pg_logical_emit_message(boolean,text,text,boolean)",
+            "pg_logical_emit_message(boolean,text,bytea,boolean)", "pg_logical_emit_message(boolean,text,text)",
+            "pg_logical_emit_message(boolean,text,bytea)");
 
     private final BaobabDB db;
     private final BaobabSqlDialect dialect;
@@ -92,6 +100,13 @@ public class ReportSqlDatabase {
     private final Map<String, String> ready = new ConcurrentHashMap<>();
     private volatile Instant tablesChecked;
     private volatile String database;
+    /** One pass over the tables at a time on this server; servers take turns through an advisory lock. */
+    private final java.util.concurrent.atomic.AtomicBoolean securing = new java.util.concurrent.atomic.AtomicBoolean();
+    /** When each workspace's pool was last used, so the least recently used idle pool is closed first. */
+    private final Map<String, Long> lastUsed = new ConcurrentHashMap<>();
+    private final int maxConnections;
+    private volatile boolean sharedReady;
+    private volatile boolean walWarned;
 
     public ReportSqlDatabase(BaobabDB db, ObjectProvider<JdbcTemplate> main,
             @Qualifier("baobabConnectionPool") ObjectProvider<HikariDataSource> mainPool,
@@ -105,7 +120,8 @@ public class ReportSqlDatabase {
         this.registry = registry;
         this.keys = keys;
         this.connectionsPerWorkspace = Math.max(1, Math.min(10, connectionsPerWorkspace));
-        this.connections = new Semaphore(Math.max(1, maxConnections));
+        this.maxConnections = Math.max(1, maxConnections);
+        this.connections = new Semaphore(this.maxConnections);
     }
 
     /** Reads one page ({@code limit} above 0) or every row of a report, handing each row to {@code rows}. */
@@ -160,8 +176,9 @@ public class ReportSqlDatabase {
     }
 
     /**
-     * After a start, brings tables made or changed while Baobab was stopped under the report policy, away from any
-     * request. Only where SQL reports were used before (the group exists), so a database without them is untouched.
+     * After a start, brings the shared login table and every document table under the report policy, away from any
+     * request: tables made or changed while Baobab was stopped, and grants left by an earlier version. Only where SQL
+     * reports were used before (the group exists), so a database without them is untouched.
      */
     @EventListener(ApplicationReadyEvent.class)
     void secureOnStart() {
@@ -169,7 +186,8 @@ public class ReportSqlDatabase {
         CompletableFuture.runAsync(() -> {
             try {
                 if (Boolean.TRUE.equals(jdbc().queryForObject("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ?)", Boolean.class, GROUP))) {
-                    secureTables(true);
+                    ensureShared();
+                    securePass(true);
                 }
             } catch (RuntimeException failed) {
                 log.warn("Could not check SQL report access after the start: {}", failed.getMessage());
@@ -184,18 +202,20 @@ public class ReportSqlDatabase {
     private void run(String sql, List<Object> parameters, int timeoutSeconds, int fetchSize, Work work) {
         String tenant = TenantContext.requireTenantId();
         String role = login(tenant);
-        secureTables(false);
+        secureSoon();
         try {
             attempt(tenant, role, sql, parameters, timeoutSeconds, fetchSize, work);
         } catch (SQLException failed) {
             if ("42501".equals(failed.getSQLState())) {
-                // A table or column made since the last setup: set it up, away from this request's work, and try once more.
-                secureTables(true);
+                // A table or column made since the last pass: set up what needs it, then try once more.
+                boolean fresh = securePass(true);
                 try {
                     attempt(tenant, role, sql, parameters, timeoutSeconds, fetchSize, work);
                     return;
                 } catch (SQLException again) {
-                    throw refused(again);
+                    throw "42501".equals(again.getSQLState()) && (!fresh || tablesPending)
+                            ? new BaobabConflictException("SQL reports are still being set up for a table this report reads. Try again in a minute.", again)
+                            : refused(again);
                 }
             }
             throw refused(failed);
@@ -213,18 +233,20 @@ public class ReportSqlDatabase {
         }
         if (!admitted) throw new BaobabConflictException("Too many SQL reports are running. Try again in a moment.");
         try {
-            HikariDataSource pool = pools.computeIfAbsent(tenant, key -> pool(role));
+            lastUsed.put(tenant, System.nanoTime());
+            HikariDataSource pool = poolFor(tenant, role);
             Connection connection;
             try {
                 connection = pool.getConnection();
             } catch (SQLException busy) {
-                if ("28P01".equals(busy.getSQLState()) || String.valueOf(busy.getMessage()).contains("password authentication failed")) {
-                    // Another server, or a new site key, set the password last: set it from this server's key and retry.
-                    resetPassword(role);
-                    connection = pool.getConnection();
-                } else {
+                if (!authenticationFailed(busy)) {
                     throw new BaobabConflictException("Too many reports are running in this workspace. Try again in a moment.", busy);
                 }
+                // Another server, or a new site key, set the password last: set it from this server's key, and start
+                // a new pool, since the old one keeps the password it was made with.
+                if (pools.remove(tenant, pool)) pool.close();
+                resetPassword(role);
+                connection = poolFor(tenant, role).getConnection();
             }
             try (Connection open = connection) {
                 open.setAutoCommit(false);
@@ -254,12 +276,42 @@ public class ReportSqlDatabase {
         }
     }
 
+    private static boolean authenticationFailed(SQLException failed) {
+        for (Throwable cause = failed; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sql && "28P01".equals(sql.getSQLState())) return true;
+            if (String.valueOf(cause.getMessage()).contains("password authentication failed")) return true;
+        }
+        return false;
+    }
+
+    /**
+     * The workspace's pool. Pools keep no idle connection for long, and when there are as many pools as the server's
+     * cap allows, the least recently used idle one is closed first, so idle pools can't hold connections the cap
+     * would refuse.
+     */
+    private HikariDataSource poolFor(String tenant, String role) {
+        HikariDataSource existing = pools.get(tenant);
+        if (existing != null) return existing;
+        synchronized (pools) {
+            while (pools.size() >= maxConnections) {
+                String idlest = pools.entrySet().stream()
+                        .filter(entry -> entry.getValue().getHikariPoolMXBean() == null || entry.getValue().getHikariPoolMXBean().getActiveConnections() == 0)
+                        .min(java.util.Comparator.comparingLong(entry -> lastUsed.getOrDefault(entry.getKey(), 0L)))
+                        .map(Map.Entry::getKey).orElse(null);
+                if (idlest == null) break;
+                HikariDataSource closed = pools.remove(idlest);
+                if (closed != null) closed.close();
+            }
+            return pools.computeIfAbsent(tenant, key -> pool(role));
+        }
+    }
+
     /** The workspace's login, made with its row in its own committed transaction the first time it is needed. */
     private String login(String tenant) {
         String known = ready.get(tenant);
         if (known != null) return known;
         String role = role(tenant);
-        setup(connection -> {
+        setup(Lock.WAIT, connection -> {
             try (Statement sql = connection.createStatement()) {
                 boolean allowed = bool(connection, "SELECT rolsuper OR rolcreaterole FROM pg_roles WHERE rolname = current_user");
                 boolean exists = bool(connection, "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = " + literal(role) + ")");
@@ -268,24 +320,18 @@ public class ReportSqlDatabase {
                     throw new BaobabValidationException("SQL reports need their own database login for each workspace, and Baobab's "
                             + "database login may not create logins. Grant it CREATEROLE (ALTER ROLE <login> CREATEROLE) or turn SQL reports off.");
                 }
-                if (!group) sql.execute("CREATE ROLE " + GROUP + " NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS");
-                sql.execute("CREATE TABLE IF NOT EXISTS " + LOGINS + " (role_name name PRIMARY KEY, tenant_id varchar(255) NOT NULL)");
-                sql.execute("ALTER TABLE " + LOGINS + " ENABLE ROW LEVEL SECURITY");
-                if (!bool(connection, "SELECT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = current_schema() AND tablename = "
-                        + literal(LOGINS) + " AND policyname = " + literal(POLICY) + ")")) {
-                    sql.execute("CREATE POLICY " + POLICY + " ON " + LOGINS + " FOR SELECT TO " + GROUP + " USING (role_name = current_user)");
-                }
-                if (!bool(connection, "SELECT has_table_privilege(" + literal(GROUP) + ", " + literal(LOGINS) + ", 'SELECT')")) {
-                    sql.execute("GRANT SELECT ON " + LOGINS + " TO " + GROUP);
-                }
+                shared(connection);
                 if (!exists) {
                     // A SCRAM verifier, never the password itself, so statement logs and monitoring don't hold it.
                     sql.execute("CREATE ROLE " + role + " LOGIN PASSWORD " + literal(verifier(role))
-                            + " NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS IN ROLE " + GROUP);
+                            + " NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT " + connectionsPerWorkspace
+                            + " IN ROLE " + GROUP);
                     sql.execute("ALTER ROLE " + role + " SET statement_timeout = '30s'");
                     sql.execute("ALTER ROLE " + role + " SET default_transaction_read_only = on");
                     sql.execute("ALTER ROLE " + role + " SET idle_in_transaction_session_timeout = '60s'");
                     log.info("Made a database login for SQL reports in workspace {}", tenant);
+                } else if (allowed && !bool(connection, "SELECT rolconnlimit = " + connectionsPerWorkspace + " FROM pg_roles WHERE rolname = " + literal(role))) {
+                    sql.execute("ALTER ROLE " + role + " CONNECTION LIMIT " + connectionsPerWorkspace);
                 }
                 try (PreparedStatement row = connection.prepareStatement("INSERT INTO " + LOGINS + " (role_name, tenant_id) VALUES (?, ?) "
                         + "ON CONFLICT (role_name) DO UPDATE SET tenant_id = EXCLUDED.tenant_id")) {
@@ -293,50 +339,159 @@ public class ReportSqlDatabase {
                     row.setString(2, tenant);
                     row.executeUpdate();
                 }
-                if (!bool(connection, "SELECT has_database_privilege(" + literal(GROUP) + ", current_database(), 'CONNECT')")) {
-                    sql.execute("GRANT CONNECT ON DATABASE " + identifier(string(connection, "SELECT current_database()")) + " TO " + GROUP);
-                }
-                if (!bool(connection, "SELECT has_schema_privilege(" + literal(GROUP) + ", current_schema(), 'USAGE')")) {
-                    sql.execute("GRANT USAGE ON SCHEMA " + identifier(string(connection, "SELECT current_schema()")) + " TO " + GROUP);
-                }
             }
         });
         ready.put(tenant, role);
         return role;
     }
 
+    /** The group, the login table and its policy, made once in their own transaction. */
+    private void ensureShared() {
+        if (sharedReady) return;
+        setup(Lock.WAIT, this::shared);
+    }
+
     /**
-     * Puts every document table under the shared policy and grants its readable columns, one table per transaction:
-     * row-level security, then the policy, then the grant, so a table is never granted without its policy. A table
-     * whose lock is not free within two seconds is left for the next time.
+     * The group, the login table with its own row policy, the database and schema grants, and the write-ahead-log
+     * function taken from everyone where this login may. Asks the catalog first, so a second call changes nothing.
      */
-    private void secureTables(boolean force) {
+    private void shared(Connection connection) throws SQLException {
+        try (Statement sql = connection.createStatement()) {
+            if (!bool(connection, "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = " + literal(GROUP) + ")")) {
+                sql.execute("CREATE ROLE " + GROUP + " NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS");
+            }
+            sql.execute("CREATE TABLE IF NOT EXISTS " + LOGINS + " (role_name name PRIMARY KEY, tenant_id varchar(255) NOT NULL)");
+            if (!bool(connection, "SELECT relrowsecurity FROM pg_class WHERE oid = " + literal(LOGINS) + "::regclass")) {
+                sql.execute("ALTER TABLE " + LOGINS + " ENABLE ROW LEVEL SECURITY");
+            }
+            if (!bool(connection, "SELECT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = current_schema() AND tablename = "
+                    + literal(LOGINS) + " AND policyname = " + literal(POLICY) + ")")) {
+                sql.execute("CREATE POLICY " + POLICY + " ON " + LOGINS + " FOR SELECT TO " + GROUP + " USING (role_name = current_user)");
+            }
+            if (!bool(connection, "SELECT has_table_privilege(" + literal(GROUP) + ", " + literal(LOGINS) + ", 'SELECT')")) {
+                sql.execute("GRANT SELECT ON " + LOGINS + " TO " + GROUP);
+            }
+            if (!bool(connection, "SELECT has_database_privilege(" + literal(GROUP) + ", current_database(), 'CONNECT')")) {
+                sql.execute("GRANT CONNECT ON DATABASE " + identifier(string(connection, "SELECT current_database()")) + " TO " + GROUP);
+            }
+            if (!bool(connection, "SELECT has_schema_privilege(" + literal(GROUP) + ", current_schema(), 'USAGE')")) {
+                sql.execute("GRANT USAGE ON SCHEMA " + identifier(string(connection, "SELECT current_schema()")) + " TO " + GROUP);
+            }
+            boolean superuser = bool(connection, "SELECT rolsuper FROM pg_roles WHERE rolname = current_user");
+            for (String function : WAL_WRITERS) {
+                if (string(connection, "SELECT to_regprocedure(" + literal(function) + ")") == null) continue;
+                if (!bool(connection, "SELECT has_function_privilege(" + literal(GROUP) + ", " + literal(function) + ", 'EXECUTE')")) continue;
+                if (superuser) {
+                    sql.execute("REVOKE EXECUTE ON FUNCTION " + function + " FROM PUBLIC");
+                } else if (!walWarned) {
+                    walWarned = true;
+                    log.warn("SQL reports can write without limit to the database's write-ahead log through {}. As a database superuser, run: "
+                            + "REVOKE EXECUTE ON FUNCTION {} FROM PUBLIC;", function, function);
+                }
+            }
+        }
+        sharedReady = true;
+    }
+
+    /** Starts a background pass when one is due, so no request waits for the tables to be checked. */
+    private void secureSoon() {
         Instant last = tablesChecked;
-        if (!force && last != null && last.plus(RECHECK).isAfter(Instant.now())) return;
+        if (last != null && last.plus(RECHECK).isAfter(Instant.now())) return;
+        if (!securing.compareAndSet(false, true)) return;
+        CompletableFuture.runAsync(() -> {
+            try {
+                secureTables();
+            } catch (RuntimeException failed) {
+                log.info("SQL report access check left for later: {}", failed.getMessage());
+            } finally {
+                securing.set(false);
+            }
+        });
+    }
+
+    /**
+     * A pass now, for a report refused a table or column. One at a time on this server: when one is already running,
+     * waits up to five seconds for it instead of starting another. False when it could not run in that time.
+     */
+    private boolean securePass(boolean wait) {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(wait ? 5 : 0);
+        while (!securing.compareAndSet(false, true)) {
+            if (System.nanoTime() > until) return false;
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        try {
+            ensureShared();
+            secureTables();
+            return true;
+        } finally {
+            securing.set(false);
+        }
+    }
+
+    private volatile boolean tablesPending;
+
+    /**
+     * Puts the document tables that need it under the shared policy and grants their readable columns. One catalog
+     * query finds them; each is then set up in its own transaction (row security, then the policy, then the grant, so
+     * a table is never granted without its policy), unless another server is setting tables up at that moment or its
+     * lock is not free within two seconds: then it is tried again shortly.
+     */
+    private void secureTables() {
         Map<String, Set<String>> hidden = hiddenColumns();
-        List<String> tables = new ArrayList<>();
-        setup(connection -> {
-            try (Statement sql = connection.createStatement(); ResultSet rs = sql.executeQuery("""
-                    SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        List<String> needed = new ArrayList<>();
+        setup(Lock.NONE, connection -> {
+            try (PreparedStatement query = connection.prepareStatement("""
+                    SELECT c.relname, c.relrowsecurity, has_table_privilege(?, c.oid, 'SELECT'),
+                           EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = n.nspname AND p.tablename = c.relname AND p.policyname = ?),
+                           EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = n.nspname AND p.tablename = c.relname
+                                   AND p.policyname LIKE 'baobab\\_report\\_%'),
+                           ARRAY(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum),
+                           ARRAY(SELECT has_column_privilege(?, c.oid, a.attnum, 'SELECT') FROM pg_attribute a
+                                 WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum)
+                    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                     WHERE n.nspname = current_schema() AND c.relkind IN ('r', 'p') AND c.relname LIKE 'tab%'
                       AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped)
                     """)) {
-                while (rs.next()) tables.add(rs.getString(1));
+                query.setString(1, GROUP);
+                query.setString(2, POLICY);
+                query.setString(3, GROUP);
+                try (ResultSet rs = query.executeQuery()) {
+                    while (rs.next()) {
+                        String table = rs.getString(1);
+                        boolean ok = rs.getBoolean(2) && !rs.getBoolean(3) && rs.getBoolean(4) && !rs.getBoolean(5);
+                        String[] columns = (String[]) rs.getArray(6).getArray();
+                        Boolean[] granted = (Boolean[]) rs.getArray(7).getArray();
+                        Set<String> secret = hidden.getOrDefault(table.toLowerCase(Locale.ROOT), Set.of());
+                        for (int i = 0; ok && i < columns.length; i++) {
+                            String lower = columns[i].toLowerCase(Locale.ROOT);
+                            boolean hide = secret.contains(lower) || SECRET_NAME.matcher(lower).find();
+                            if (hide == Boolean.TRUE.equals(granted[i])) ok = false;
+                        }
+                        if (!ok) needed.add(table);
+                    }
+                }
             }
         });
-        boolean complete = true;
-        for (String table : tables) {
+        boolean left = false;
+        for (String table : needed) {
             try {
-                setup(connection -> secureTable(connection, table, hidden.getOrDefault(table.toLowerCase(Locale.ROOT), Set.of())));
+                if (!setup(Lock.TRY, connection -> secureTable(connection, table, hidden.getOrDefault(table.toLowerCase(Locale.ROOT), Set.of())))) {
+                    left = true;
+                }
             } catch (RuntimeException busy) {
-                complete = false;
+                left = true;
                 log.info("SQL report access for {} is left for later: {}", table, busy.getMessage());
             }
         }
-        if (complete) {
-            dropOldLogins();
-            tablesChecked = Instant.now();
-        }
+        tablesPending = left;
+        if (!left) dropOldLogins();
+        // Checked again after the usual wait, or soon when a table was left.
+        tablesChecked = left ? Instant.now().minus(RECHECK).plus(RETRY) : Instant.now();
     }
 
     private void secureTable(Connection connection, String table, Set<String> hidden) throws SQLException {
@@ -457,11 +612,14 @@ public class ReportSqlDatabase {
         void run(Connection connection) throws SQLException;
     }
 
+    /** How setup takes the advisory lock every server shares: not at all (reading), waiting for it, or only if free. */
+    private enum Lock { NONE, WAIT, TRY }
+
     /**
-     * Runs setup on its own connection and transaction, never the caller's, waiting at most two seconds for any lock,
-     * under the advisory lock every server takes for setup. Committed when it returns.
+     * Runs setup on its own connection and transaction, never the caller's, waiting at most two seconds for a table
+     * lock. Committed when it returns true; false when the lock was asked for only if free and another server held it.
      */
-    private void setup(Setup work) {
+    private boolean setup(Lock lock, Setup work) {
         HikariDataSource source = mainPool.getIfAvailable();
         if (source == null) throw new BaobabConfigurationException("SQL reports need Baobab's database connection settings.");
         try (Connection connection = source.getConnection()) {
@@ -469,11 +627,18 @@ public class ReportSqlDatabase {
             connection.setAutoCommit(false);
             try {
                 try (Statement sql = connection.createStatement()) {
+                    if (lock == Lock.WAIT) sql.execute("SET LOCAL lock_timeout = '10s'");
+                    if (lock == Lock.WAIT) sql.execute("SELECT pg_advisory_xact_lock(" + SETUP_LOCK + ")");
+                    if (lock == Lock.TRY && !bool(connection, "SELECT pg_try_advisory_xact_lock(" + SETUP_LOCK + ")")) {
+                        connection.rollback();
+                        return false;
+                    }
+                    // Table locks: wait briefly, so a long read elsewhere never queues everyone behind this.
                     sql.execute("SET LOCAL lock_timeout = '2s'");
-                    sql.execute("SELECT pg_advisory_xact_lock(" + SETUP_LOCK + ")");
                 }
                 work.run(connection);
                 connection.commit();
+                return true;
             } catch (SQLException | RuntimeException failed) {
                 connection.rollback();
                 throw failed;
@@ -529,7 +694,7 @@ public class ReportSqlDatabase {
     }
 
     private void resetPassword(String role) {
-        setup(connection -> {
+        setup(Lock.WAIT, connection -> {
             try (Statement sql = connection.createStatement()) {
                 sql.execute("ALTER ROLE " + role + " PASSWORD " + literal(verifier(role)));
             }
@@ -547,8 +712,10 @@ public class ReportSqlDatabase {
         pool.setPassword(password(role));
         pool.setMaximumPoolSize(connectionsPerWorkspace);
         pool.setMinimumIdle(0);
-        pool.setIdleTimeout(60_000);
+        pool.setIdleTimeout(10_000);
         pool.setMaxLifetime(600_000);
+        // So the database's own views of sessions and slow statements say which they are.
+        pool.addDataSourceProperty("ApplicationName", "baobab-report");
         pool.setConnectionTimeout(5_000);
         pool.setReadOnly(true);
         pool.setAutoCommit(false);
