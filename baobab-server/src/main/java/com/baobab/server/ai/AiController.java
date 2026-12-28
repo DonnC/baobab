@@ -206,8 +206,29 @@ public class AiController {
     static final class SseEvents implements AiEvents {
         private final SseEmitter emitter;
         private volatile boolean closed;
+        private volatile long lastProbe = System.nanoTime();
 
-        SseEvents(SseEmitter emitter) { this.emitter = emitter; }
+        SseEvents(SseEmitter emitter) {
+            this.emitter = emitter;
+            emitter.onCompletion(() -> closed = true);
+            emitter.onTimeout(() -> closed = true);
+            emitter.onError(gone -> closed = true);
+        }
+
+        /** Asked before each model step and tool: a comment line finds out whether the browser is still there. */
+        @Override public boolean stopped() {
+            if (closed) return true;
+            // Text being sent finds a closed connection by itself; between texts, look at most once a second.
+            long now = System.nanoTime();
+            if (now - lastProbe < 1_000_000_000L) return false;
+            lastProbe = now;
+            try {
+                emitter.send(SseEmitter.event().comment("working"));
+            } catch (IOException | IllegalStateException gone) {
+                closed = true;
+            }
+            return closed;
+        }
 
         private void send(String name, Object data) {
             if (closed) return;

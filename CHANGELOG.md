@@ -4,6 +4,17 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Assistant limits that hold
+
+- The assistant's daily and monthly token allowances are kept in one table every server shares. Each model step
+  reserves its likely size first and settles what it used after, so requests running at once, or on other servers,
+  cannot all spend the same remaining allowance.
+- Max tool calls also limits calls the user approves on cards: approving a batch of four with one call left runs one.
+- **Stop** in the chat ends an answer; so do closing it or losing the connection. No further model step or tool starts,
+  the provider's stream is cancelled, and an answer stops starting steps after 10 minutes.
+- A question longer than the history budget is cut with a note, and each step's whole request is kept to about 200,000
+  characters by shortening the answer's oldest tool results first.
+
 ### Large lists, service tokens and sign-out
 
 - REST lists page with a cursor as well as an offset: a full page has an `X-Next-Cursor` header, sent back as `after=`.

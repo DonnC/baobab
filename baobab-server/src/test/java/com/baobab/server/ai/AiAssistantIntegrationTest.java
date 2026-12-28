@@ -44,6 +44,7 @@ import java.util.regex.Pattern;
 import reactor.core.publisher.Flux;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -248,6 +249,70 @@ class AiAssistantIntegrationTest {
         assertThat(textOf(decide(id, "b3", "deny"))).isEqualTo("Done.");
         assertThat(LeaveTools.BOOKED).containsExactly("Ama:2:true:" + ADMIN);
         assertThat(fake.requests.getLast().results()).extracting(Result::content).containsExactly("\"Booked\"", "12", AiAssistant.DENIED);
+    }
+
+    @Test
+    void anApprovedBatchRunsNoMoreCallsThanTheAnswerHasLeft() throws Exception {
+        LeaveTools.BOOKED.clear();
+        maxToolCalls(1);
+        try {
+            fake.script.add(request -> reply("TOOL_CALLS", List.of(toolCall("m1", "bookLeave", Map.of("employee", "Ama", "days", 1)),
+                    toolCall("m2", "bookLeave", Map.of("employee", "Kofi", "days", 2)),
+                    toolCall("m3", "bookLeave", Map.of("employee", "Esi", "days", 3))), new DefaultUsage(50, 10)));
+            String id = conversationId(chat(null, "Book leave for all three."));
+            decide(id, "m1", "allow");
+            decide(id, "m2", "allow");
+            fake.script.add(request -> text("Done."));
+            decide(id, "m3", "allow");
+            assertThat(LeaveTools.BOOKED).containsExactly("Ama:1:true:" + ADMIN);
+            assertThat(fake.requests.getLast().results()).extracting(Result::content)
+                    .containsExactly("\"Booked\"", AiAnswer.USED_ALL_CALLS, AiAnswer.USED_ALL_CALLS);
+        } finally {
+            maxToolCalls(0);
+        }
+    }
+
+    @Test
+    void aStoppedAnswerStartsNoFurtherToolOrStep(@Autowired AiAssistant assistant) {
+        fake.script.add(request -> call("s1", "leaveBalance", Map.of("employee", "Ama")));
+        fake.script.add(request -> text("Never asked for."));
+        StringBuilder said = new StringBuilder();
+        java.util.concurrent.atomic.AtomicBoolean gone = new java.util.concurrent.atomic.AtomicBoolean();
+        AiEvents events = new AiEvents() {
+            public void conversation(String id, String title) {}
+            public void text(String delta) { said.append(delta); }
+            public void activity(String tool, String summary) { said.append("[ran ").append(tool).append(']'); }
+            public void approval(Map<String, Object> approval) {}
+            public void redact(String text) {}
+            public void proposal(Map<String, Object> proposal) {}
+            public void done(Map<String, Object> usage, boolean waiting) {}
+            public void error(String code, String message) { said.append("[error ").append(message).append(']'); }
+            // The person closes the chat while the model asks for its first tool.
+            public boolean stopped() { return gone.get(); }
+        };
+        fake.script.addFirst(request -> { gone.set(true); return call("s1", "leaveBalance", Map.of("employee", "Ama")); });
+        fake.script.removeLast();
+        TenantContext.runAs(new TenantExecution(WORKSPACE, ADMIN, Set.of(), false),
+                () -> assistant.ask(null, "How much leave does Ama have?", null, null, null, Map.of(), events));
+        assertThat(fake.requests).hasSize(1);
+        assertThat(said.toString()).doesNotContain("[ran").endsWith("(Stopped.)");
+    }
+
+    @Test
+    void theAllowanceIsSharedByEveryServerAndNoStepStartsOnceItIsUsed(@Autowired AiUsage usage,
+            @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc, @Autowired AiMessageService messages) {
+        String person = "allowance-" + java.util.UUID.randomUUID() + "@example.com";
+        AiConfig config = new AiConfig(true, "fake", "fake-1", null, null, false, null, 10, 100, 0, Map.of(), null);
+        AiUsage otherServer = new AiUsage(messages, jdbc);
+        usage.reserve(config, WORKSPACE, person, 60);
+        // Another server sees the same counter, so it cannot also spend what this one already reserved.
+        assertThat(otherServer.userToday(WORKSPACE, person)).isEqualTo(60);
+        otherServer.reserve(config, WORKSPACE, person, 60);
+        assertThatThrownBy(() -> usage.reserve(config, WORKSPACE, person, 1))
+                .isInstanceOf(com.baobab.core.exception.BaobabAiException.class).hasMessageContaining("today's assistant allowance");
+        // A step that used less than it reserved gives the rest back.
+        usage.add(WORKSPACE, person, -50);
+        assertThat(otherServer.userToday(WORKSPACE, person)).isEqualTo(70);
     }
 
     @Test
@@ -657,6 +722,12 @@ class AiAssistantIntegrationTest {
             as(post("/api/document/AiSettings").contentType(MediaType.APPLICATION_JSON).content(body), ADMIN)
                     .andExpect(status().isCreated());
         }
+    }
+
+    /** Sets AI Settings' Max tool calls; 0 puts back the default. */
+    private void maxToolCalls(int calls) throws Exception {
+        as(put("/api/document/AiSettings/" + AiSettingsService.NAME).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"max_tool_calls\":" + (calls == 0 ? "null" : calls) + "}"), ADMIN).andExpect(status().isOk());
     }
 
     private Map<String, List<String>> chat(String conversation, String message) throws Exception {

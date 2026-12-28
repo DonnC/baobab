@@ -109,6 +109,19 @@ export class AssistantChatComponent {
     if (conversation && item.id) this.assistant.applied(conversation, item.id).subscribe({ error: () => undefined });
   }
 
+  /** Ends the answer: closing its request stops the server before the next model step or tool, and the provider's stream. */
+  stop(): void {
+    if (!this.running) return;
+    this.running.unsubscribe();
+    this.running = null;
+    this.busy.set(false);
+    this.items.update(items => {
+      const last = items[items.length - 1];
+      return last?.role === 'assistant' ? [...items.slice(0, -1), { ...last, text: last.text + '\n\n(Stopped.)' }] : items;
+    });
+    this.changed.emit();
+  }
+
   private open(id: string | null): void {
     if (id && id === this.created) return;
     this.running?.unsubscribe();

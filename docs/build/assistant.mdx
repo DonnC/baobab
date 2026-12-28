@@ -93,6 +93,8 @@ The assistant is Baobab's assistant only. Its instructions keep it to Baobab top
 - **Methods are opt-in.** It runs only document methods an app marks with `@BaobabMethod(assistant = true)`.
 - **Outside systems stay out of reach.** Code that calls payments, core banking, vendors, email or SMS should call `BaobabAiExecution.refuse(...)` first; see below.
 - **Loops stop.** The same call three times in one answer stops the answer.
+- **Answers stop when asked.** **Stop** in the chat, closing it or the tab, or losing the connection ends the answer before its next model step or tool; text already being written stops streaming, and the provider's request is cancelled. A tool already running finishes. An answer also stops starting steps after 10 minutes.
+- **Tool calls have a ceiling.** Max tool calls in AI Settings counts every call of an answer, including calls the user approves on cards: approving a batch never runs more than the answer has left.
 - **Leaks are withheld.** A reply that repeats the instructions is replaced before it is stored, and Desk replaces what it already showed.
 - **Record text is data.** The values of the record or form a chat is about are sent in a separate message marked as data written by people, never inside the instructions. Text in them that reads like instructions is flagged to the model and recorded as `ai.suspicious`.
 - **Links stay in Desk.** Only links to Desk's own pages are clickable in a reply; any other address is shown as text, so a steered reply cannot send data out in one click.
@@ -137,7 +139,8 @@ Each conversation is stored whole, so people can come back to it. The model sees
 
 - The latest 60 messages, starting at a question, so every tool call keeps its result.
 - Tool results from before the last two questions shortened to 600 characters. The answers built on them stay, and the assistant can run the tool again.
-- At most about 120,000 characters (roughly 30,000 tokens), dropping whole older questions first, never the latest.
+- At most about 120,000 characters (roughly 30,000 tokens), dropping whole older questions first, never the latest. A latest question longer than that on its own is cut, with a note of how much was left out.
+- Each step of an answer, with its instructions, knowledge and the tool results gathered so far, is kept to about 200,000 characters by shortening this answer's oldest results first.
 - Record values are shortened to 2,000 characters each, searches return at most 50 records, and a record chat includes the open record once.
 
 The instructions and knowledge primer come first and never change between requests, so providers that cache prompts (Anthropic, and OpenAI automatically) charge little for them after the first answer. The assistant keeps nothing between conversations: there is no long-term memory, and one person's chats never reach another's.
@@ -233,7 +236,7 @@ Triage triage = Baobab.ai().client().prompt()
         .call().entity(Triage.class);
 ```
 
-`Baobab.ai().available()` says whether the workspace has the assistant turned on and set up. The tokens count towards the user's and the workspace's limits, and a call past a limit is refused. Tools you give this client yourself run without asking anyone. Ask for the client where you use it; it belongs to the current user and workspace.
+`Baobab.ai().available()` says whether the workspace has the assistant turned on and set up. The tokens count towards the user's and the workspace's limits, and a call past a limit is refused. The daily and monthly allowances are counted in one table every server shares: each model step reserves its likely size before it is sent and settles what it really used after, so requests running at once, on any server, cannot all spend the same remaining allowance. A limit can be passed only by what the steps already running use. Tools you give this client yourself run without asking anyone. Ask for the client where you use it; it belongs to the current user and workspace.
 
 ## Other AI clients
 

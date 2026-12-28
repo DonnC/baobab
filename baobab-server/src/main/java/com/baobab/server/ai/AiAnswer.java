@@ -67,6 +67,11 @@ final class AiAnswer implements ToolCallingManager {
     private long inputTokens;
     private long outputTokens;
     private long cachedTokens;
+    /** Tokens reserved for the step on its way to the model; settled when it answers. */
+    private long reserved;
+    /** An answer's steps stop starting after this, however many the model asks for (it streams on one request). */
+    static final java.time.Duration RUN_LIMIT = java.time.Duration.ofMinutes(10);
+    private final long deadline = System.nanoTime() + RUN_LIMIT.toNanos();
 
     /** @param lastSeq the number of the conversation's latest message */
     AiAnswer(AiChats chats, AiPrompts prompts, AiToolbox toolbox, AiUsage usage, AiGuard guard, Setting setting, int lastSeq) {
@@ -89,6 +94,17 @@ final class AiAnswer implements ToolCallingManager {
             now.events().text("\n\nI stopped because I kept repeating the same step. Tell me what to change and I'll try differently.");
             now.events().done(used(), false);
             return;
+        } catch (AiStopped stopped) {
+            // What was used so far is counted; the rest of the answer never starts.
+            now.events().text(stopped.timeLimit ? "\n\n(Stopped: this answer reached its time limit.)" : "\n\n(Stopped.)");
+            now.events().done(used(), false);
+            return;
+        } finally {
+            // A step that failed or was stopped before answering gives back what it reserved.
+            if (reserved != 0) {
+                usage.add(workspace, user, -reserved);
+                reserved = 0;
+            }
         }
         if (is(last, FinishReasonCategory.FILTERED)) {
             now.events().text("\n\nThe model declined to answer this.");
@@ -117,8 +133,17 @@ final class AiAnswer implements ToolCallingManager {
 
         @Override
         protected ChatClientRequest doBeforeCall(ChatClientRequest request, CallAdvisorChain chain) {
-            usage.check(now.config(), workspace, user);
+            stopIfAsked();
             Prompt prompt = request.prompt();
+            // Each step's whole request is kept to its budget: results gathered in this answer are shortened, oldest first.
+            List<Message> fitted = AiMemory.fit(prompt.getInstructions());
+            if (fitted != prompt.getInstructions()) {
+                prompt = new Prompt(fitted, prompt.getOptions());
+                request = request.mutate().prompt(prompt).build();
+            }
+            // The step's likely size is reserved before it is sent, on every server's shared counters; the answer settles it.
+            reserved = AiMemory.estimateTokens(fitted);
+            usage.reserve(now.config(), workspace, user, reserved);
             if (callsSoFar(prompt.getInstructions()).size() < now.config().maxToolCalls()
                     || !(prompt.getOptions() instanceof ToolCallingChatOptions options)) {
                 return request;
@@ -150,7 +175,8 @@ final class AiAnswer implements ToolCallingManager {
         inputTokens += in;
         outputTokens += out;
         cachedTokens += used == null || used.getCacheReadInputTokens() == null ? 0 : used.getCacheReadInputTokens();
-        usage.add(workspace, user, in + out);
+        usage.add(workspace, user, in + out - reserved);
+        reserved = 0;
         chats.count(now.conversation(), now.config(), in, out);
     }
 
@@ -205,6 +231,8 @@ final class AiAnswer implements ToolCallingManager {
                 prepared.put(request.id(), request.refusal() != null ? "refused" : answer(request));
             }
             content.put(AiTranscript.PREPARED, prepared);
+            // The calls this answer may still make, so approving a batch never runs more than the limit allows.
+            content.put(CALLS_LEFT, Math.max(0, now.config().maxToolCalls() - before.size()));
             chats.append(now.conversation(), ++seq, "tool", "pending", content, null);
             AiTranscript.list(content, AiTranscript.APPROVALS).forEach(now.events()::approval);
             throw new ToolCallConfirmationRequiredException(waiting);
@@ -212,8 +240,9 @@ final class AiAnswer implements ToolCallingManager {
         int left = now.config().maxToolCalls() - before.size();
         List<ToolResultPart> results = new ArrayList<>();
         for (AiToolbox.Request request : requests) {
-            results.add(left-- > 0 ? run(request, answer(request), content)
-                    : AiToolbox.result(request.call().id(), request.name(), "Not run: this answer used all its tool calls. Answer with what you have.", true));
+            results.add(left-- <= 0 ? AiToolbox.result(request.call().id(), request.name(), USED_ALL_CALLS, true)
+                    : isStopped() ? AiToolbox.result(request.call().id(), request.name(), NOT_STARTED, true)
+                    : run(request, answer(request), content));
         }
         results.forEach(result -> AiTranscript.list(content, AiTranscript.PARTS).add(AiTranscript.part(result)));
         chats.append(now.conversation(), ++seq, "tool", "done", content, null);
@@ -228,7 +257,13 @@ final class AiAnswer implements ToolCallingManager {
      */
     void resume(AssistantMessage reply, AiMessage waiting, Map<String, Object> content, Map<String, String> answers) {
         Map<?, ?> prepared = content.get(AiTranscript.PREPARED) instanceof Map<?, ?> stood ? stood : Map.of();
+        int left = content.get(CALLS_LEFT) instanceof Number number ? number.intValue() : now.config().maxToolCalls();
         for (AiToolbox.Request request : requests(reply)) {
+            if (left <= 0 || isStopped()) {
+                AiTranscript.list(content, AiTranscript.PARTS).add(AiTranscript.part(AiToolbox.result(request.call().id(), request.name(),
+                        left <= 0 ? USED_ALL_CALLS : NOT_STARTED, true)));
+                continue;
+            }
             Map<String, Object> asked = AiTranscript.list(content, AiTranscript.APPROVALS).stream()
                     .filter(entry -> request.id().equals(entry.get("call_id"))).findFirst().orElse(null);
             ToolResultPart result;
@@ -237,17 +272,34 @@ final class AiAnswer implements ToolCallingManager {
                 String answer = answers.getOrDefault(request.id(), "deny");
                 result = answer.equals("deny") ? AiToolbox.result(request.call().id(), request.name(), AiAssistant.DENIED, true)
                         : run(request.pinnedBy(asked), answer, content);
+                if (!answer.equals("deny")) left--;
             } else {
                 // Not asked about: it runs only if it needed no card then and still needs none now.
                 String then = prepared.get(request.id()) instanceof String stood ? stood : "refused";
                 String nowAnswer = request.refusal() != null ? "refused" : answer(request);
-                result = !then.equals("refused") && then.equals(nowAnswer) ? run(request, nowAnswer, content)
+                boolean runs = !then.equals("refused") && then.equals(nowAnswer);
+                result = runs ? run(request, nowAnswer, content)
                         : AiToolbox.result(request.call().id(), request.name(),
                                 "Not run: this call could not be checked when the user was asked, so it needs asking again.", true);
+                if (runs) left--;
             }
             AiTranscript.list(content, AiTranscript.PARTS).add(AiTranscript.part(result));
         }
         chats.update(waiting, "done", content);
+    }
+
+    static final String CALLS_LEFT = "calls_left";
+    static final String USED_ALL_CALLS = "Not run: this answer used all its tool calls. Answer with what you have.";
+    static final String NOT_STARTED = "Not run: the answer was stopped.";
+
+    private boolean isStopped() {
+        return now.events().stopped() || System.nanoTime() > deadline;
+    }
+
+    /** Before each step: the person stopped the answer or went away, or it ran out of time. */
+    private void stopIfAsked() {
+        if (now.events().stopped()) throw new AiStopped(false);
+        if (System.nanoTime() > deadline) throw new AiStopped(true);
     }
 
     private List<AiToolbox.Request> requests(AssistantMessage reply) {

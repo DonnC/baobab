@@ -272,7 +272,7 @@ public class AiAssistant {
         BaobabAiProvider provider = models.provider(config);
         List<AiMessage> history = messages(conversation);
         answer(conversation, config, events, AiChats.lastSeq(history)).run(
-                new StreamedReplies(models.model(config), provider::explain, events::text),
+                new StreamedReplies(models.model(config), provider::explain, events::text, events::stopped),
                 observations.getIfAvailable(() -> ObservationRegistry.NOOP),
                 prompts.messages(conversation, context(conversation), config, draft, history));
     }

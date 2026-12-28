@@ -132,11 +132,18 @@
     <textarea id="assistant-message" rows="2" [formField]="message"
       (keydown)="onKey($event)" [placeholder]="placeholder()"
       class="bb-textarea flex-1"></textarea>
-    <button type="submit" [disabled]="busy() || !draft().trim()" title="Send (Enter)"
+    @if (busy()) {
+    <button type="button" (click)="stop()" title="Stop" aria-label="Stop the answer"
+      class="flex h-10 w-10 items-center justify-center rounded-md border border-border bg-card text-foreground hover:bg-accent">
+      <bb-icon name="square" [size]="14"></bb-icon>
+    </button>
+    } @else {
+    <button type="submit" [disabled]="!draft().trim()" title="Send (Enter)"
       class="flex h-10 w-10 items-center justify-center rounded-md bg-primary text-primary-foreground disabled:opacity-40">
       <bb-icon name="arrow-right" [size]="16"></bb-icon>
       <span class="sr-only">Send</span>
     </button>
+    }
   </div>
 </form>
 }

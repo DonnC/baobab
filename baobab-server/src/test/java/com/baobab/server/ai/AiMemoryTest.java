@@ -58,4 +58,28 @@ class AiMemoryTest {
         long calls = window.stream().filter(AssistantMessage.class::isInstance).mapToLong(m -> ((AssistantMessage) m).getToolCalls().size()).sum();
         assertThat(results(window)).hasSize((int) calls);
     }
+
+    @Test
+    void aLatestQuestionLongerThanTheBudgetIsShortenedWithANote() {
+        List<AiMemory.Entry> history = new ArrayList<>();
+        history.add(new AiMemory.Entry(true, new UserMessage("y".repeat(AiMemory.BUDGET + 80_000))));
+        List<Message> window = AiMemory.window(history);
+        String sent = window.getLast().getText();
+        assertThat(sent.length()).isLessThan(AiMemory.BUDGET + 200);
+        assertThat(sent).endsWith("more characters of this message were left out because it is too long to send]");
+    }
+
+    @Test
+    void eachStepIsKeptToTheRequestBudgetByShorteningTheOldestResultsFirst() {
+        List<AiMemory.Entry> history = new ArrayList<>();
+        for (int n = 1; n <= 4; n++) turn(history, n, "z".repeat(60_000));
+        List<Message> step = history.stream().map(AiMemory.Entry::message).toList();
+        List<Message> fitted = AiMemory.fit(step);
+        assertThat(fitted.stream().mapToInt(AiMemory::size).sum()).isLessThanOrEqualTo(AiMemory.REQUEST_BUDGET);
+        assertThat(results(fitted).getFirst()).endsWith("[earlier result shortened; run the tool again if you need it]");
+        assertThat(results(fitted).getLast()).hasSize(60_000);
+        // Within the budget nothing changes.
+        List<Message> small = step.subList(0, 4);
+        assertThat(AiMemory.fit(small)).isSameAs(small);
+    }
 }
