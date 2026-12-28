@@ -303,6 +303,17 @@ class LargeAudienceIntegrationTest {
     }
 
     @Test
+    void aLargeNoticeThatStoppedBeforeReachingAnyoneIsFailedNotSent() {
+        String subject = "Stopped " + UUID.randomUUID();
+        String name = system(() -> notifications.send(Baobab.notify("branch.closing").to(Recipient.role(tellers))
+                .channels("system").subject(subject).request()));
+        // The batch gives up before writing a page: nobody was reached.
+        system(() -> { context.getBean(NotificationAudience.class).stopped(Map.of("notification", name), "the source is gone"); return null; });
+        assertThat(jdbc.queryForObject("SELECT status FROM tabNotification WHERE name = ?", String.class, name))
+                .isEqualTo(com.baobab.core.notification.NotificationStatus.FAILED);
+    }
+
+    @Test
     void aMistypedNamedPersonIsCountedAsNotReached() {
         String subject = "Typo " + UUID.randomUUID();
         String name = system(() -> notifications.send(Baobab.notify("branch.closing")

@@ -26,6 +26,13 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Fixed: paced channels, schedule rights and failed sends
 
+- With a paced channel set up, the sweep's second page of waiting deliveries failed and was skipped, so retries
+  drained at 200 a minute. Every page is read again, and a failed read is logged instead of ignored.
+- A paced channel's lane no longer re-reads a delivery it just tried and could not move; that one waits for the next
+  sweep instead of the lane reading the database in a loop.
+- A large notification that stopped before reaching everyone settles as Partly sent, or Failed when it reached no one,
+  instead of Sent.
+
 - A channel with Sends per second no longer stalls other notifications when its backlog is larger than its queue. The
   sweep leaves paced channels out; each channel's lane reads only as many waiting deliveries as it has room for, and
   reads again when it empties. Before, 3,000 waiting webhooks at one a second held up a 2,000-person inbox notice for

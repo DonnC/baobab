@@ -487,7 +487,7 @@ public class NotificationService implements BaobabNotifications {
     /** Kept on a notification: named people who are not enabled workspace users, so nobody was reached for them. */
     static final String UNMATCHED = "named_not_users";
     /** Kept on a notification whose large audience stopped being written: how many people it did not reach, and why. */
-    static final String NOT_REACHED = "audience_not_reached";
+    static final String NOT_REACHED = NotificationDispatcher.NOT_REACHED_KEY;
     static final String NOT_REACHED_BECAUSE = "audience_not_reached_because";
 
     private static void note(Notification notification, String key, Object value) {
