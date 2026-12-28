@@ -1,4 +1,4 @@
-import { mergeSuggestedRows } from './document-view.component';
+import { mergeSuggestedRows } from './merge-suggested-rows';
 
 describe('mergeSuggestedRows', () => {
   it('keeps cells a suggested row does not mention, by row id', () => {

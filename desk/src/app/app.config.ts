@@ -1,4 +1,4 @@
-import { VF_HOST_SHOWS_CALL_ERRORS } from 'vant-flow';
+import { VF_HOST_SHOWS_CALL_ERRORS } from 'vant-flow/config';
 import { provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
 import {
   ApplicationConfig,

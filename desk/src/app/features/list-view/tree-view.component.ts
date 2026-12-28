@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { BbDialog, BbIcon, BbOverlay } from '@baobab/ui-angular';
+import { BbIcon, BbOverlay } from '@baobab/ui-angular';
 
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { BaobabDocument, BaobabResourceDefinition, BaobabTreeNodeRef } from '../../data-access/models/baobab-api.models';
@@ -55,7 +55,7 @@ interface TreeAppColumn {
 
 @Component({
   selector: 'app-tree-view',
-  imports: [BbIcon, BbDialog],
+  imports: [BbIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 flex-col overflow-hidden' },
   template: `

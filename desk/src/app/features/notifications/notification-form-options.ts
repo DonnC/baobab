@@ -1,4 +1,4 @@
-import { DocumentField, VfFormContext } from 'vant-flow';
+import type { DocumentField, VfFormContext } from 'vant-flow';
 
 /**
  * What the server offers the notification setup: installed channel types and providers, declared events, document

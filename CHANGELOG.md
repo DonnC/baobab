@@ -4,6 +4,14 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Desk opens faster
+
+- Desk's main script is about half its old size: 600 kB (152 kB compressed), down from 1.15 MB (263 kB). The form renderer
+  now loads with the first form, not at sign-in, because Desk takes its root setting from the new `vant-flow/config`.
+- The size budget now fails the build if the first download grows past 1.1 MB.
+- The record screen is split into parts: the Version changes view, the Document Settings panel and the password form
+  are their own components. The Activity panel and the report viewer keep their templates in their own files.
+
 ### Single sign-on for services and sign-outs
 
 - **Read-only API** (`api.read`) under a Connected App's **May Use** (renamed from May See): its tokens read with the

@@ -1,11 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
-import { form, FormField, FormRoot } from '@angular/forms/signals';
-import { mismatch, newPassword } from '../../core/auth/new-password';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { BehaviorSubject, catchError, combineLatest, firstValueFrom, forkJoin, map, of, switchMap } from 'rxjs';
 import { DocumentDefinition, VfFormContext, VfRendererButtonEvent, VfRendererChangeEvent, copyRecord, copyableValues } from 'vant-flow';
-import { BbBrokenPart, BbDatetime, BbEmptyState, BbIcon, BbMenu, BbOverlay, BbStatusBadge, MenuChoice } from '@baobab/ui-angular';
+import { BbBrokenPart, BbEmptyState, BbIcon, BbMenu, BbOverlay, BbStatusBadge, MenuChoice } from '@baobab/ui-angular';
 import { BaobabDocumentAction, BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import {
   RECORD_CONFLICT_MESSAGE,
@@ -14,15 +12,13 @@ import {
 } from '../../core/errors/record-conflict';
 import { LoadFailure, loadFailure } from '../../core/errors/load-failure';
 import { renameNamingFields } from '../../utils/helpers/naming-rule.helper';
-import { NamingRuleComponent } from '../../shared/ui/naming-rule/naming-rule.component';
 import { randomId } from '../../utils/helpers/random-id';
 
 import {
   BaobabDocumentAuthoringRequest,
   BaobabExtractedSchemaContract,
   BaobabDocument,
-  BaobabSecuritySummary,
-  BaobabTreeSettings
+  BaobabSecuritySummary
 } from '../../data-access/models/baobab-api.models';
 import {
   APP_ROUTE,
@@ -61,32 +57,26 @@ import { VantWrapperComponent } from './vant-wrapper/vant-wrapper.component';
 import { ShellStateService } from '../shell/shell-state.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.models';
-import { TreeSettingsComponent } from './tree-settings.component';
 import { updateSchemaDocumentMetadata } from '../../utils/helpers/vant-schema-runtime.helper';
 import { WebPageStudioComponent } from './web-page-studio.component';
-import {
-  buildCodeDiff,
-  CodeDiffLine,
-  formatVersionChangeValue,
-  normalizeVersionChangesPayload
-} from '../../utils/helpers/version-changes.helper';
 import { buildDocumentRecordFingerprint, normalizeDocumentRecordForForm } from '../../utils/helpers/document-record.helper';
 import { CLIENT_SCRIPT_DOCUMENT_TYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../utils/constants/document-fields.const';
 import { BaobabSecretsService } from './baobab-secrets.service';
 import { BRANDING_DOCUMENT_TYPE, BrandingService } from '../../core/branding/branding.service';
 import { WorkflowApprovalPanelComponent } from '../workflow/workflow-approval-panel.component';
+import { VersionChangesComponent } from './version-changes.component';
+import { DocumentSettingsPanelComponent } from './document-settings-panel.component';
+import { UserPasswordComponent } from '../users/user-password.component';
+import { mergeSuggestedRows } from './merge-suggested-rows';
 
 @Component({
   selector: 'app-document-view',
   host: { class: 'flex min-h-0 flex-1 overflow-hidden', '(window:beforeunload)': 'beforeUnload($event)' },
-  imports: [WorkflowApprovalPanelComponent, TreeSettingsComponent, RecordTitlePipe,
+  imports: [WorkflowApprovalPanelComponent, VersionChangesComponent, DocumentSettingsPanelComponent, UserPasswordComponent, RecordTitlePipe,
     BbBrokenPart,
     BbMenu,
-    FormField,
-    FormRoot,
     RouterLink,
     BbIcon,
-    NamingRuleComponent,
     BbStatusBadge,
     VantWrapperComponent,
     SchemaNoticeComponent,
@@ -97,7 +87,6 @@ import { WorkflowApprovalPanelComponent } from '../workflow/workflow-approval-pa
     UserApiCredentialsComponent,
     RecordShareComponent,
     RecordPrintComponent,
-    BbDatetime,
     BbEmptyState
   ],
   providers: [LinkedFieldsService],
@@ -172,12 +161,6 @@ export class DocumentViewComponent {
   private readonly documentPermissions = toSignal(
     this.shellState.status$.pipe(map(status => status?.security?.documents ?? {})), { initialValue: {} as BaobabSecuritySummary['documents'] });
   private readonly canCreateType = computed(() => this.documentPermissions()[this.vm()?.documentType ?? '']?.create !== false);
-  protected readonly passwordOpen = signal(false);
-  protected readonly passwordVisible = signal(false);
-  private readonly passwords = signal({ password: '', confirm: '' });
-  protected readonly passwordForm = form(this.passwords, path => newPassword(path.password, path.confirm),
-    { name: 'user-password', submission: { action: () => this.savePassword() } });
-  protected readonly passwordMismatch = mismatch;
 
   protected canManageUserCredentials(): boolean {
     const current = this.vm();
@@ -246,24 +229,6 @@ export class DocumentViewComponent {
     await this.userApiControls()?.[action]();
   }
 
-  protected togglePasswordForm(): void {
-    const open = !this.passwordOpen();
-    this.passwordForm().reset({ password: '', confirm: '' }); this.passwordVisible.set(false);
-    this.passwordOpen.set(open);
-  }
-
-  private async savePassword(): Promise<void> {
-    const email = String(this.vm()?.record?.['email'] ?? '');
-    if (!email) return;
-    try {
-      await firstValueFrom(this.http.setUserPassword(email, this.passwords().password));
-    } catch {
-      return; // The request interceptor already said why.
-    }
-    this.passwordForm().reset({ password: '', confirm: '' });
-    this.passwordOpen.set(false);
-    this.overlay.showSuccess('Password set', `${email} can sign in with the new password.`);
-  }
   protected readonly runningAction = signal<string | null>(null);
   protected readonly clientScriptTarget = toSignal(
     this.route.queryParamMap.pipe(map(query => query.get('target'))),
@@ -362,7 +327,7 @@ export class DocumentViewComponent {
     return Boolean(schema?.['readonly_after_save'] ?? metadata?.['readonly_after_save']);
   });
   /** The design as it is saved: record names keep using a field that was renamed. The builder keeps its own copy, as a new one would interrupt typing. */
-  private readonly savedSchema = computed(() => {
+  protected readonly savedSchema = computed(() => {
     const schema = this.activeSchema();
     if (!schema) return null;
     const { autoname, fields } = extractBaobabContract(schema);
@@ -398,49 +363,8 @@ export class DocumentViewComponent {
     const current = this.vm();
     return !current || current.builderMode || this.readonly() ? null : this.secretsService.createSecretHandler(current.documentType);
   });
-  protected readonly authoringAutoname = computed(() => {
-    const schema = this.savedSchema() as Record<string, unknown> | null;
-    return typeof schema?.['autoname'] === 'string' ? schema['autoname'] : '';
-  });
-  /** Fields whose value can be in a name. */
-  protected readonly namingFields = computed(() => (this.activeContract()?.fields ?? [])
-    .filter(field => field.fieldname && !/table|secret|password|attach|signature|html|json/i.test(field.fieldtype))
-    .map(field => ({ value: field.fieldname, label: field.label })));
-  protected readonly authoringTrackChanges = computed(() => {
-    const schema = this.activeSchema() as Record<string, unknown> | null;
-    return Boolean(schema?.['track_changes']);
-  });
-  protected readonly authoringTrackViews = computed(() => {
-    const schema = this.activeSchema() as (Record<string, unknown> & { metadata?: Record<string, unknown> }) | null;
-    return Boolean(schema?.['track_views'] ?? schema?.metadata?.['track_views']);
-  });
-  protected readonly authoringReadonlyAfterSave = computed(() => {
-    const schema = this.activeSchema() as Record<string, unknown> | null;
-    const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
-    return Boolean(schema?.['readonly_after_save'] ?? metadata?.['readonly_after_save']);
-  });
-  protected readonly authoringUserCannotCreate = computed(() => {
-    const schema = this.activeSchema() as Record<string, unknown> | null;
-    const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
-    return Boolean(schema?.['user_cannot_create'] ?? metadata?.['user_cannot_create']);
-  });
-  /** Whether workflows may be set up for this document: its setting, else yes for app documents and no for the framework's own. */
-  protected readonly authoringAllowWorkflow = computed(() => {
-    const metadata = ((this.activeSchema() as Record<string, unknown> | null)?.['metadata'] ?? {}) as Record<string, unknown>;
-    return typeof metadata['allow_workflow'] === 'boolean' ? metadata['allow_workflow'] : this.vm()?.extractedContract.module !== 'core';
-  });
-  protected readonly authoringSingle = computed(() => {
-    const schema = this.activeSchema() as Record<string, unknown> | null;
-    const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
-    return Boolean(schema?.['single'] ?? metadata?.['single']);
-  });
   /** A single document has one record, opened directly: no list, new record, copy or delete. */
   protected readonly isSingle = computed(() => Boolean(this.vm()?.extractedContract.single));
-  protected readonly authoringIsChildTable = computed(() => {
-    const schema = this.activeSchema() as Record<string, unknown> | null;
-    const metadata = (schema?.['metadata'] ?? null) as Record<string, unknown> | null;
-    return Boolean(schema?.['is_child_table'] ?? metadata?.['is_child_table']);
-  });
   protected readonly linkDataSource = this.linkDataSourceService.dataSource;
   protected readonly linkRequestObserver = () => void 0;
   protected readonly isVersionDocument = computed(() => !this.defaultDocumentView && this.vm()?.documentType === 'Version' && !this.vm()?.builderMode);
@@ -448,7 +372,6 @@ export class DocumentViewComponent {
     const current = this.vm();
     return Boolean(current && !current.builderMode && current.documentName && current.documentType !== 'Version');
   });
-  protected readonly versionChanges = computed(() => this.normalizeVersionChanges(this.versionChangesPayload()));
   private readonly savedFormFingerprint = signal('');
   private readonly currentFormFingerprint = signal('');
   protected readonly isNewRecord = computed(() => !this.vm()?.documentName);
@@ -708,78 +631,6 @@ export class DocumentViewComponent {
     this.draftSchema.set(document);
   }
 
-  protected updateAutoname(value: string): void {
-    const schema = this.activeSchema();
-    if (!schema) {
-      return;
-    }
-    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { autoname: value || null }));
-  }
-
-  protected updateTrackChanges(value: boolean): void {
-    const schema = this.activeSchema();
-    if (!schema) {
-      return;
-    }
-    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { track_changes: value }));
-  }
-
-  protected updateTrackViews(value: boolean): void {
-    const schema = this.activeSchema();
-    if (schema) this.draftSchema.set(updateSchemaDocumentMetadata(schema, { track_views: value }));
-  }
-
-  protected updateReadonlyAfterSave(value: boolean): void {
-    const schema = this.activeSchema();
-    if (!schema) {
-      return;
-    }
-    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { readonly_after_save: value }));
-  }
-
-  protected updateUserCannotCreate(value: boolean): void {
-    this.setDocumentFlag('user_cannot_create', value);
-  }
-
-  /** Sets one of the document's yes/no settings in the design being edited. */
-  /** The tree settings kept in the form's metadata, or null when records do not form a tree. */
-  protected readonly authoringTree = computed<BaobabTreeSettings | null>(() => {
-    const metadata = ((this.activeSchema() as Record<string, unknown> | null)?.['metadata'] ?? {}) as Record<string, unknown>;
-    const tree = metadata['tree'] as BaobabTreeSettings | null | undefined;
-    return tree?.parent_field ? tree : null;
-  });
-
-  protected updateTree(tree: BaobabTreeSettings | null): void {
-    const schema = this.activeSchema();
-    if (schema) this.draftSchema.set(updateSchemaDocumentMetadata(schema, { tree }));
-  }
-
-  protected setDocumentFlag(key: string, value: boolean): void {
-    const schema = this.activeSchema();
-    if (schema) this.draftSchema.set(updateSchemaDocumentMetadata(schema, { [key]: value }));
-  }
-
-  protected updateSingle(value: boolean): void {
-    const schema = this.activeSchema();
-    if (!schema) {
-      return;
-    }
-    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { single: value }));
-  }
-
-  protected updateIsChildTable(value: boolean): void {
-    const schema = this.activeSchema();
-    if (!schema) {
-      return;
-    }
-
-    if (!value && this.authoringIsChildTable()) {
-      return;
-    }
-
-    this.draftSchema.set(updateSchemaDocumentMetadata(schema, { is_child_table: value }));
-  }
-
   /** Asked by the router before leaving the form: unsaved edits are kept unless the person chooses to drop them. */
   async canLeave(): Promise<boolean> {
     if (this.saving() || this.readonly() || !this.hasUnsavedChanges()) return true;
@@ -963,32 +814,6 @@ export class DocumentViewComponent {
     this.versionFormFallback.update(current => !current);
   }
 
-  protected versionMetaValue(key: string): string {
-    const record = this.vm()?.record;
-    return record?.[key] === null || record?.[key] === undefined ? 'Not set' : String(record[key]);
-  }
-
-  protected versionAuthor(): string {
-    const record = this.vm()?.record;
-    const author = record?.['changed_by'] ?? record?.['modified_by'] ?? record?.['created_by'];
-    return author === null || author === undefined || author === '' ? 'Unknown' : String(author);
-  }
-
-  protected versionTimestamp(): string {
-    const record = this.vm()?.record;
-    const value = record?.['created_at'] ?? record?.['createdAt'] ?? record?.['created_on'] ?? record?.['creation'] ?? record?.['modified_at'] ?? record?.['updated_at'];
-    return String(value ?? '');
-  }
-
-  protected versionDocumentLink(): string[] | null {
-    const documentType = this.versionMetaValueRaw('ref_type');
-    const name = this.versionMetaValueRaw('ref_id');
-    if (!documentType || !name) {
-      return null;
-    }
-    return ['/', this.deskRoute, this.appRoute, documentType, name];
-  }
-
   protected currentDocumentId(): string | null {
     const value = this.vm()?.record?.['id'];
     return value === null || value === undefined || value === '' ? null : String(value);
@@ -1003,78 +828,4 @@ export class DocumentViewComponent {
     Object.entries(copyableValues(current!.schemaDocument, draft)).forEach(([field, value]) => form!.set_value(field, value));
   }
 
-  private versionChangesPayload(): unknown {
-    const record = this.vm()?.record;
-    return record?.['changes'] ?? record?.['Changes'] ?? record?.['CHANGES'];
-  }
-
-  protected splitDiff(value: unknown): string[] {
-    const text = this.formatDiffValue(value);
-    return text.split(/\r?\n/);
-  }
-
-  protected isClientScriptCodeChange(change: { field: string }): boolean {
-    return this.versionMetaValueRaw('ref_type') === CLIENT_SCRIPT_DOCUMENT_TYPE
-      && change.field === CLIENT_SCRIPT_SCRIPT_FIELD;
-  }
-
-  protected codeDiffLines(change: { oldValue: unknown; newValue: unknown }): CodeDiffLine[] {
-    return buildCodeDiff(change.oldValue, change.newValue);
-  }
-
-  protected codeDiffPrefix(line: CodeDiffLine): string {
-    return line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' ';
-  }
-
-  private normalizeVersionChanges(value: unknown): Array<{ field: string; oldValue: unknown; newValue: unknown }> {
-    return normalizeVersionChangesPayload(value).map(change => ({
-      field: change.field,
-      oldValue: change.oldValue,
-      newValue: change.newValue
-    }));
-  }
-
-  private versionMetaValueRaw(key: string): string | null {
-    const record = this.vm()?.record;
-    const value = record?.[key];
-    return value === null || value === undefined || value === '' ? null : String(value);
-  }
-
-  private formatDiffValue(value: unknown): string {
-    return formatVersionChangeValue(value);
-  }
-}
-
-/**
- * A suggested table replaces its rows, but the assistant only sends the cells it was shown. A suggested row that names
- * an existing row's id keeps that row's other cells, such as ones hidden from the assistant, so applying a suggestion
- * never erases them.
- */
-export function mergeSuggestedRows(values: Record<string, unknown>, current: (field: string) => unknown): Record<string, unknown> {
-  // A suggestion can add rows and change the rows it names, by id or row name. It never removes a row or the cells a
-  // suggested row does not mention, so values hidden from the assistant are not erased; people remove rows themselves.
-  const merged: Record<string, unknown> = { ...values };
-  for (const [field, value] of Object.entries(values)) {
-    const existing = current(field);
-    if (!Array.isArray(value) || !Array.isArray(existing)) continue;
-    const key = (row: Record<string, unknown>) => row['id'] ?? row['name'];
-    const byKey = new Map<string, Record<string, unknown>>();
-    for (const row of existing) {
-      if (!row || typeof row !== 'object') continue;
-      const cells = row as Record<string, unknown>;
-      for (const k of [cells['id'], cells['name']]) if (k != null) byKey.set(String(k), cells);
-    }
-    const used = new Set<Record<string, unknown>>();
-    const rows = value.map(row => {
-      if (!row || typeof row !== 'object') return row;
-      const k = key(row as Record<string, unknown>);
-      const before = k == null ? undefined : byKey.get(String(k));
-      if (!before) return row;
-      used.add(before);
-      return { ...before, ...(row as Record<string, unknown>), id: before['id'] ?? (row as Record<string, unknown>)['id'] };
-    });
-    for (const row of existing) if (row && typeof row === 'object' && !used.has(row as Record<string, unknown>)) rows.push(row);
-    merged[field] = rows;
-  }
-  return merged;
 }
