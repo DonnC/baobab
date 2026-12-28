@@ -41,7 +41,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -183,7 +182,7 @@ public class ReportSqlDatabase {
     @EventListener(ApplicationReadyEvent.class)
     void secureOnStart() {
         if (!isolated()) return;
-        CompletableFuture.runAsync(() -> {
+        async().background(() -> {
             try {
                 if (Boolean.TRUE.equals(jdbc().queryForObject("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ?)", Boolean.class, GROUP))) {
                     ensureShared();
@@ -393,20 +392,36 @@ public class ReportSqlDatabase {
         sharedReady = true;
     }
 
+    private com.baobab.core.async.BaobabAsync asyncEngine = new com.baobab.core.async.BaobabAsync();
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAsync(com.baobab.core.async.BaobabAsync async) {
+        this.asyncEngine = async;
+    }
+
+    /** Setup passes run one at a time ({@code reports.setup} has a limit of 1), at most ten minutes each. */
+    private com.baobab.core.async.AsyncRun async() {
+        return asyncEngine.run().name("reports.setup").within(java.time.Duration.ofMinutes(10));
+    }
+
     /** Starts a background pass when one is due, so no request waits for the tables to be checked. */
     private void secureSoon() {
         Instant last = tablesChecked;
         if (last != null && last.plus(RECHECK).isAfter(Instant.now())) return;
         if (!securing.compareAndSet(false, true)) return;
-        CompletableFuture.runAsync(() -> {
-            try {
-                secureTables();
-            } catch (RuntimeException failed) {
-                log.info("SQL report access check left for later: {}", failed.getMessage());
-            } finally {
-                securing.set(false);
-            }
-        });
+        try {
+            async().background(() -> {
+                try {
+                    secureTables();
+                } catch (RuntimeException failed) {
+                    log.info("SQL report access check left for later: {}", failed.getMessage());
+                } finally {
+                    securing.set(false);
+                }
+            });
+        } catch (com.baobab.core.exception.BaobabAsyncException busy) {
+            securing.set(false);
+        }
     }
 
     /**

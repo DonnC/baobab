@@ -27,7 +27,7 @@ Failures of both are recorded in `ExceptionLog` with source `hook` or `job`.
 
 ## Asynchronous hooks
 
-Mark a hook `mode = HookExecutionMode.ASYNC` (see [Write hooks](/build/lifecycle#write-hooks)). It runs on the shared Baobab executor after the save commits, so it cannot veto the save and does not run if the save rolls back.
+Mark a hook `mode = HookExecutionMode.ASYNC` (see [Write hooks](/build/lifecycle#write-hooks)). It runs on a virtual thread after the save commits, so it cannot veto the save and does not run if the save rolls back. At most 20 hooks run at once on a server (`baobab.async.limits`, name `hooks`), and each may run for ten minutes. When the server already has its limit of background work, a hook is skipped and its Exception Log entry says so; the save is never slowed or failed for it. A hook that must run is a background job.
 
 ```java
 @BaobabHook(resource = "Project", event = HookEvent.AFTER_SAVE, mode = HookExecutionMode.ASYNC)
@@ -119,16 +119,62 @@ Checkpoint, result and progress changes commit when an invocation yields. They a
 
 ![Job progress with checkpoint, execution time and custom queue](/assets/screens/desk-background-job-details.png)
 
-### Your own threads
+### Work at the same time: `Baobab.async()`
 
-The workspace, user and permissions belong to the request, job or hook that is running. A thread you start yourself has none of them. Capture the context and run the work in it:
+For work that mostly waits, such as other systems, the database or files, `Baobab.async()` runs it on virtual threads as the person who started it: their workspace, user, permissions and audit details, and the request id in the logs. Every run has a time limit (30 seconds unless you give one, at most an hour); work still running then is stopped.
+
+**Several waits at once, all or nothing.** The first failure or the time limit stops the rest and is thrown; a Baobab exception the work threw is thrown as it is, so a refusal keeps its status.
 
 ```java
-BaobabExecution context = BaobabExecution.capture();
-executor.execute(() -> context.run(() -> bank.refresh(account)));
+try (var group = Baobab.async().within(Duration.ofSeconds(3)).group()) {
+    var balance = group.fork(() -> bank.balance(account));
+    var kyc     = group.fork(() -> kyc.status(customerId));
+    var limits  = group.fork(() -> Baobab.query("Limit").where("account", EQ, account).rows());
+    group.join();
+    return new Overview(balance.get(), kyc.get(), limits.get());
+}
 ```
 
-Prefer a background job when the work must survive a restart. Threads for work that mostly waits, such as calls to other systems, can be virtual: `Executors.newVirtualThreadPerTaskExecutor()`. Baobab serves requests, asynchronous hooks and notifications on virtual threads; background jobs keep ordinary ones, because their work can keep a processor busy.
+**Many items, a few at a time.** One outcome per item, in order; a failure doesn't stop the others. `eachOrFail` is all or nothing instead.
+
+```java
+List<Outcome<Receipt>> sent = Baobab.async().name("sms.reminders").limit(20)
+        .each(phones, phone -> sms.send(phone, text));
+long failed = sent.stream().filter(Outcome::failed).count();
+```
+
+**One call with a limit and a fallback.**
+
+```java
+Rate rate = Baobab.async().within(Duration.ofMillis(800))
+        .call(() -> fx.rate("USD", "ZWG"))
+        .orElse(lastKnownRate);
+```
+
+**Without waiting.** `background(...)` starts now; `afterCommit(...)` starts once the save commits and never after a rollback. Neither is kept: a restart loses them, so work that must happen is a background job. A failure, or running past the limit, goes to the Exception Log with source `async` and the name.
+
+```java
+Baobab.async().name("crm.push").afterCommit(() -> crm.push(invoice.name()));
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `name("crm.push")` | Names the threads (`baobab-async-crm.push`), the `baobab.async` metric (by name and outcome) and Exception Log entries. |
+| `within(Duration)` | The time limit, from 1 ms to an hour. |
+| `limit(n)` | How many of this group or `each` run at once, 1 to 100 (10 for `each` unless given). |
+
+Limits it keeps:
+
+- `baobab.async.limits` (`BAOBAB_ASYNC_LIMITS`), such as `crm.push:10`, caps how many of a name run at once on the server, whoever starts them, so a slow system ties up only that many. Baobab's own: `hooks:20`, `reports.setup:1`, `tree.fill:1`.
+- At most `baobab.async.background-limit` (`BAOBAB_ASYNC_BACKGROUND_LIMIT`, default 500) background tasks wait or run on a server. More are refused with `BaobabAsyncException` (`BUSY`, 503), never run on the caller's thread. `afterCommit` puts the refusal in the Exception Log instead, because the save is done.
+- At most 10,000 items for one `each` or group: page through larger sets, or use a job.
+- The database is still bounded by its connection pool. Fifty queries at once wait for connections; one query fetching all fifty is better.
+- It runs as the caller. For framework rights, call `Baobab.asSystem(...)` inside the work.
+- Not for work that keeps a processor busy, such as PDFs, large exports or imports: those are background jobs, which keep ordinary threads.
+
+Failures are `BaobabAsyncException` with a reason (`FAILED`, `TIMED_OUT` as `BB-53`, `BUSY` as `BB-54`, `INTERRUPTED`), the name, and the original as its cause. There is no REST for it: it is threads inside your own request or job, and the REST side of background work is the jobs API.
+
+The lower-level piece is `BaobabExecution.capture()`, which carries the context to a thread you manage yourself: `context.run(() -> ...)`.
 
 ### Real-world shapes
 
@@ -228,11 +274,8 @@ manual Desk refresh and can be disabled with the existing property above.
 | `baobab.jobs.completed-retention-days` | `7` | Age at which completed jobs are deleted |
 | `baobab.jobs.failed-retention-days` | `30` | Age at which failed jobs are deleted |
 | `baobab.metrics.publish-interval` | `300000` | Milliseconds between System Metric updates |
-| `baobab.async.core-pool-size` | `5` | Threads kept for async hooks and log writes |
-| `baobab.async.max-pool-size` | `20` | Upper thread limit |
-| `baobab.async.queue-capacity` | `500` | Waiting tasks before the pool grows |
-
-When the async pool and its queue are full, new work runs on the calling thread instead of being refused, so a burst slows requests rather than failing saves that already committed.
+| `baobab.async.background-limit` | `500` | Background tasks (`Baobab.async()` and async hooks) waiting or running on a server; more are refused |
+| `baobab.async.limits` | empty | How many of a name run at once, such as `crm.push:10`; Baobab's own are `hooks:20`, `reports.setup:1`, `tree.fill:1` |
 
 Jobs and scheduled runs do not start while an upgrade holds the maintenance gate.
 

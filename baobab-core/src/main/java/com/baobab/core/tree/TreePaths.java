@@ -27,8 +27,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * Keeps the path and level of every record of a tree type, and enforces the tree rules on every save and delete.
@@ -54,8 +52,9 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
     private final JdbcTemplate jdbc;
     private final BResourceRegistry registry;
     private final BaobabSqlDialect dialect;
-    /** Fills run one at a time, off the request path. */
-    private final ExecutorService filler = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("baobab-tree-fill").factory());
+    /** Fills run one at a time ({@code tree.fill} has a limit of 1), off the request path. */
+    private static final java.time.Duration FILL_LIMIT = java.time.Duration.ofHours(1);
+    private com.baobab.core.async.BaobabAsync async = new com.baobab.core.async.BaobabAsync();
     private final Set<String> filling = ConcurrentHashMap.newKeySet();
     private final Set<String> again = ConcurrentHashMap.newKeySet();
 
@@ -410,7 +409,7 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
             again.add(type);
             return;
         }
-        filler.submit(() -> {
+        com.baobab.core.async.BaobabAsync.Work fill = () -> {
             try {
                 do {
                     again.remove(type);
@@ -422,7 +421,18 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
                 filling.remove(type);
                 if (again.remove(type)) startFill(definition);
             }
-        });
+        };
+        try {
+            async.run().name("tree.fill").within(FILL_LIMIT).background(fill);
+        } catch (com.baobab.core.exception.BaobabAsyncException busy) {
+            filling.remove(type);
+            log.warn("{}: tree paths are filled later: {}", type, busy.getMessage());
+        }
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAsync(com.baobab.core.async.BaobabAsync async) {
+        this.async = async;
     }
 
     /**

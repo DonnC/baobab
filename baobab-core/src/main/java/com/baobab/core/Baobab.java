@@ -190,6 +190,15 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return com.baobab.core.barcode.BaobabBarcode.of(format, text);
     }
 
+    /**
+     * Work on virtual threads, as the person who started it, with a time limit: several waits at once
+     * ({@code group()}), many items a few at a time ({@code each}), one call with a fallback ({@code call}), or
+     * without waiting ({@code background}, {@code afterCommit}). See {@link com.baobab.core.async.AsyncRun}.
+     */
+    public static com.baobab.core.async.AsyncRun async() {
+        return getInstance(com.baobab.core.async.BaobabAsync.class).run();
+    }
+
     public static com.baobab.core.print.BaobabPrinting print() {
         return getInstance(com.baobab.core.print.BaobabPrinting.class);
     }

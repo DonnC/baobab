@@ -12,7 +12,6 @@ import io.micrometer.observation.ObservationRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -22,6 +21,11 @@ import java.util.concurrent.Executor;
 @Slf4j
 public class AsyncHookDispatcher {
 
+    /** Hooks may run this long; longer work is a background job. */
+    static final java.time.Duration HOOK_LIMIT = java.time.Duration.ofMinutes(10);
+
+    /** Runs hooks through {@code Baobab.async()} on the server; tests hand an executor instead. */
+    private final com.baobab.core.async.BaobabAsync async;
     private final Executor executor;
     private final BaobabMetrics metrics;
     // Looked up lazily: the logger's own document service depends on the hook machinery.
@@ -29,20 +33,27 @@ public class AsyncHookDispatcher {
 
     private ObservationRegistry observations = ObservationRegistry.NOOP;
 
-    public AsyncHookDispatcher(@Qualifier("baobabTaskExecutor") Executor executor) {
+    /** For tests: hooks run on {@code executor}, such as {@code Runnable::run}. */
+    public AsyncHookDispatcher(Executor executor) {
         this(executor, null, null);
     }
 
-    public AsyncHookDispatcher(@Qualifier("baobabTaskExecutor") Executor executor, BaobabMetrics metrics) {
+    public AsyncHookDispatcher(Executor executor, BaobabMetrics metrics) {
         this(executor, metrics, null);
     }
 
-    @Autowired
-    public AsyncHookDispatcher(
-            @Qualifier("baobabTaskExecutor") Executor executor,
-            BaobabMetrics metrics,
-            ObjectProvider<BaobabExceptionLogger> exceptionLogger) {
+    public AsyncHookDispatcher(Executor executor, BaobabMetrics metrics, ObjectProvider<BaobabExceptionLogger> exceptionLogger) {
+        this.async = null;
         this.executor = executor;
+        this.metrics = metrics;
+        this.exceptionLogger = exceptionLogger;
+    }
+
+    @Autowired
+    public AsyncHookDispatcher(com.baobab.core.async.BaobabAsync async, BaobabMetrics metrics,
+                               ObjectProvider<BaobabExceptionLogger> exceptionLogger) {
+        this.async = async;
+        this.executor = null;
         this.metrics = metrics;
         this.exceptionLogger = exceptionLogger;
     }
@@ -60,7 +71,24 @@ public class AsyncHookDispatcher {
         // The hook runs on another thread but belongs to the trace of the save that caused it.
         Observation cause = observations.getCurrentObservation();
         for (HookRegistration registration : registrations) {
-            CommittedEffects.run(() -> executor.execute(() -> runRegistration(registration, document, context, cause)));
+            CommittedEffects.run(() -> start(registration, document, context, cause));
+        }
+    }
+
+    /**
+     * The save is committed when this runs, so a full server skips the hook and puts it in the Exception Log rather
+     * than running it on the request's thread or failing the save. A hook that must run is a background job.
+     */
+    private void start(HookRegistration registration, BaobabDocument document, HookContext context, Observation cause) {
+        if (async == null) {
+            executor.execute(() -> runRegistration(registration, document, context, cause));
+            return;
+        }
+        try {
+            async.run().name("hooks").within(HOOK_LIMIT).background(() -> runRegistration(registration, document, context, cause));
+        } catch (com.baobab.core.exception.BaobabAsyncException busy) {
+            log.warn("Async hook {} skipped: {}", registration.description(), busy.getMessage());
+            recordFailure(registration, document, busy);
         }
     }
 

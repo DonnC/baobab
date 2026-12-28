@@ -28,6 +28,8 @@ public final class BaobabErrors {
 
     public static final ErrorCode JOB_FAILED = of(50, "JOB_FAILED", 500, "A background job failed.", "Open Background Jobs to see why and start it again.");
     public static final ErrorCode JOB_TIMED_OUT = of(51, "JOB_TIMED_OUT", 500, "A background job took too long.", "Start it again, or give it more time.");
+    public static final ErrorCode TOOK_TOO_LONG = of(53, "TOOK_TOO_LONG", 504, "It took too long and was stopped.", "Try again. If it goes on, the system it waits for may be slow or down.");
+    public static final ErrorCode BUSY = of(54, "BUSY", 503, "The server is too busy to start this now.", "Wait a moment and try again.");
     public static final ErrorCode NOT_SENT = of(52, "NOT_SENT", 502, "A message was not sent.", "Check the address and the notification channel.");
 
     public static final ErrorCode ASSISTANT_OFF = of(60, "ASSISTANT_OFF", 409, "The assistant is off or not set up.", "An administrator sets it up in AI Settings.");
@@ -51,7 +53,7 @@ public final class BaobabErrors {
 
     public static final List<ErrorCode> ALL = List.of(WRONG_SIGN_IN, SIGNED_OUT, TOO_MANY, SIGN_IN_DOWN, NEW_PASSWORD, NEXT_STEP, ACCOUNT_BLOCKED,
             NOT_ALLOWED, STALE_PAGE, NOT_OFFERED, INVALID, NOT_FOUND, CHANGED, ALREADY_EXISTS, IN_USE, FILE_TOO_LARGE,
-            JOB_FAILED, JOB_TIMED_OUT, NOT_SENT, ASSISTANT_OFF, ASSISTANT_FAILED, ASSISTANT_LIMIT,
+            JOB_FAILED, JOB_TIMED_OUT, TOOK_TOO_LONG, BUSY, NOT_SENT, ASSISTANT_OFF, ASSISTANT_FAILED, ASSISTANT_LIMIT,
             WORKFLOW_NOT_YOURS, WORKFLOW_MOVED, WORKFLOW_REFUSED, WORKFLOW_LOCKED, WORKFLOW_SETUP, PRINT_FAILED, UNEXPECTED, DATABASE, SETUP, APP_STEP, UPDATING);
 
     private BaobabErrors() {
