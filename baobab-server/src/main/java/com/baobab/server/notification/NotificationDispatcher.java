@@ -112,24 +112,88 @@ public class NotificationDispatcher {
         }
     }
 
+    /** How many deliveries of a notification have each status. */
+    Map<String, Long> deliveryCounts(Object notificationId) {
+        Map<String, Long> counts = new java.util.HashMap<>();
+        jdbc.query("SELECT status, COUNT(*) FROM " + db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY) + " WHERE notification = ? GROUP BY status",
+                row -> { counts.put(row.getString(1), row.getLong(2)); }, notificationId);
+        return counts;
+    }
+
+    /** Set on a notification while a batch still writes its deliveries for a large audience. */
+    static final String AUDIENCE_PENDING = "audience_pending";
+
+    /** Whether a batch is still writing this notification's deliveries. */
+    private boolean audienceStillWriting(String notification) {
+        return notifications.getDocument(BaobabConstants.Resources.NOTIFICATION, notification)
+                .map(Notification::getDataJson).map(json -> json != null && json.contains("\"" + AUDIENCE_PENDING + "\":true")).orElse(false);
+    }
+
+    /** Settles a notification's status now: when its audience batch has written its last page. */
+    public void settle(Notification notification) {
+        rollUp(notification);
+    }
+
     /** Picks up due retries, deliveries the queue could not take, and sends interrupted by a stopped server. */
     @Scheduled(fixedDelayString = "${baobab.notifications.sweep-interval-ms:60000}", initialDelayString = "${baobab.notifications.sweep-interval-ms:60000}")
     public void sweep() {
-        Instant now = Instant.now();
-        List<Map<String, Object>> due;
-        try {
-            due = jdbc.queryForList("SELECT name, tenant_id FROM " + db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY) + " WHERE (status IN (?, ?) AND next_attempt_at <= ?)"
-                            + " OR (status = ? AND lease_until < ?) ORDER BY next_attempt_at FETCH FIRST 200 ROWS ONLY",
-                    NotificationStatus.QUEUED, NotificationStatus.RETRYING, java.sql.Timestamp.from(now),
-                    NotificationStatus.SENDING, java.sql.Timestamp.from(now));
-        } catch (org.springframework.dao.DataAccessException notReady) {
-            return;   // the table is created by schema sync; nothing to send before that
-        }
-        for (Map<String, Object> row : due) {
-            String tenant = String.valueOf(row.get("tenant_id"));
-            submit(tenant, List.of(String.valueOf(row.get("name"))));
+        // Takes due deliveries 200 at a time while the workers' queue has room (baobab.notifications.queue-capacity),
+        // never waiting on this scheduler thread. What doesn't fit stays saved for the next sweep.
+        for (int round = 0; round < MAX_SWEEP_ROUNDS; round++) {
+            Instant now = Instant.now();
+            List<Map<String, Object>> due;
+            try {
+                due = jdbc.queryForList("SELECT name, tenant_id FROM " + db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY) + " WHERE (status IN (?, ?) AND next_attempt_at <= ?)"
+                                + " OR (status = ? AND lease_until < ?) ORDER BY next_attempt_at FETCH FIRST " + SWEEP_PAGE + " ROWS ONLY",
+                        NotificationStatus.QUEUED, NotificationStatus.RETRYING, java.sql.Timestamp.from(now),
+                        NotificationStatus.SENDING, java.sql.Timestamp.from(now));
+            } catch (org.springframework.dao.DataAccessException notReady) {
+                return;   // the table is created by schema sync; nothing to send before that
+            }
+            int handed = 0;
+            for (Map<String, Object> row : due) {
+                if (!hasRoom()) return;
+                String tenant = String.valueOf(row.get("tenant_id"));
+                submit(tenant, List.of(String.valueOf(row.get("name"))));
+                handed++;
+            }
+            if (due.size() < SWEEP_PAGE || handed == 0) return;
         }
     }
+
+    /** When each paced channel may send next, on this server. */
+    private final Map<String, java.util.concurrent.atomic.AtomicLong> nextSend = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Keeps a channel to its Sends per second: each send takes the next free slot and the worker waits for it, so a
+     * provider with a limit is never sent more than it takes. Messages wait saved; none is dropped.
+     */
+    private void pace(NotificationChannel account) {
+        Object rate = account.fieldValue("sends_per_second");
+        int perSecond;
+        try {
+            perSecond = rate == null || rate.toString().isBlank() ? 0 : (int) Double.parseDouble(rate.toString());
+        } catch (NumberFormatException notANumber) {
+            return;
+        }
+        if (perSecond <= 0) return;
+        long gap = 1_000_000_000L / perSecond;
+        long now = System.nanoTime();
+        long slot = nextSend.computeIfAbsent(account.getName(), ignored -> new java.util.concurrent.atomic.AtomicLong(now))
+                .getAndAccumulate(gap, (next, step) -> Math.max(next, now) + step);
+        long wait = Math.max(slot, now) - now;
+        if (wait > 0) java.util.concurrent.locks.LockSupport.parkNanos(wait);
+    }
+
+    /** Whether the workers' queue can take more now. */
+    private boolean hasRoom() {
+        var pool = executor.getThreadPoolExecutor();
+        return pool.getQueue().remainingCapacity() > 0;
+    }
+
+    private static final int SWEEP_PAGE = 200;
+    /** One sweep hands over at most this many pages, then leaves the rest to the next. */
+    private static final int MAX_SWEEP_ROUNDS = 50;
 
     /** Keeps a send in the trace of the request or job that asked for it. */
     private static void observed(Observation cause, Runnable work) {
@@ -189,6 +253,7 @@ public class NotificationDispatcher {
                                 "Notification Channel " + delivery.getChannel() + " is missing or disabled."));
                 channel = channels.require(account.getChannelType(), account.getProvider());
                 settings = channelRecords.settings(account);
+                pace(account);
             }
             ChannelMessage message = message(delivery, notification);
             if (channel.html()) message = withBody(message, emailLayout.wrap(message));
@@ -294,16 +359,14 @@ public class NotificationDispatcher {
 
     /** The notification is Sent when every delivery is, Failed when none is, Partly sent otherwise. */
     private void rollUp(Notification notification) {
-        List<NotificationDelivery> all = deliveries.getList(BaobabConstants.Resources.NOTIFICATION_DELIVERY,
-                List.of(new FilterCriterion("notification", SqlFilterOperator.EQ, notification.getId())), 1000, 0);
-        int sent = 0;
-        int failed = 0;
-        for (NotificationDelivery delivery : all) {
-            String status = delivery.getStatus();
-            if (NotificationStatus.QUEUED.equals(status) || NotificationStatus.SENDING.equals(status) || NotificationStatus.RETRYING.equals(status)) return;
-            if (NotificationStatus.SENT.equals(status)) sent++;
-            else failed++;
-        }
+        // Counted in the database over every delivery, however many people it reached.
+        Map<String, Long> counts = deliveryCounts(notification.getId());
+        if (counts.getOrDefault(NotificationStatus.QUEUED, 0L) + counts.getOrDefault(NotificationStatus.SENDING, 0L)
+                + counts.getOrDefault(NotificationStatus.RETRYING, 0L) > 0) return;
+        // Still writing deliveries for a large audience: its last page settles the status.
+        if (audienceStillWriting(notification.getName())) return;
+        long sent = counts.getOrDefault(NotificationStatus.SENT, 0L);
+        long failed = counts.values().stream().mapToLong(Long::longValue).sum() - sent;
         String status = failed == 0 ? NotificationStatus.SENT : sent == 0 ? NotificationStatus.FAILED : NotificationStatus.PARTLY_SENT;
         // Compared with the stored status, so a later retry can turn Failed into Sent and two workers never both write.
         notifications.findById(notification.getId()).map(Notification::getStatus)

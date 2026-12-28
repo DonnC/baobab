@@ -78,7 +78,11 @@ public class WorkflowCatalog implements ApplicationRunner {
     /** A workspace's workflows: the published one per document, and every document with a published or disabled one. */
     private record InForce(Map<String, Published> active, Set<String> involved) {}
 
-    private static final int MAX_WORKFLOWS = 5000;
+    private static final int PAGE = 200;
+
+    private static long version(Workflow row) {
+        return row.getWorkflowVersion() == null ? 0 : row.getWorkflowVersion().longValue();
+    }
     private static final ThreadLocal<Boolean> SYNCING = ThreadLocal.withInitial(() -> false);
 
     private volatile Map<String, Loaded> byDocument = Map.of();
@@ -319,11 +323,18 @@ public class WorkflowCatalog implements ApplicationRunner {
             }
             Map<String, Published> active = new LinkedHashMap<>();
             Set<String> involved = new java.util.HashSet<>();
-            for (Workflow row : workflows.getList(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW,
-                    List.of(new FilterCriterion(Workflow.STATUS, SqlFilterOperator.IN, List.of(Workflow.PUBLISHED, Workflow.DISABLED))),
-                    ListOrder.descending("workflow_version"), MAX_WORKFLOWS, 0)) {
-                involved.add(row.getDocumentType());
-                if (!Workflow.PUBLISHED.equals(row.getStatus()) || active.containsKey(row.getDocumentType())) continue;
+            // Every published or disabled version, a page at a time; for each type the highest published version wins.
+            Map<String, Workflow> newest = new LinkedHashMap<>();
+            com.baobab.core.persistence.BaobabPages.each((filters, order, size) -> workflows.getList(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW, filters, order, size, 0),
+                    List.of(new FilterCriterion(Workflow.STATUS, SqlFilterOperator.IN, List.of(Workflow.PUBLISHED, Workflow.DISABLED))), PAGE, page -> {
+                        for (Workflow row : page) {
+                            involved.add(row.getDocumentType());
+                            if (!Workflow.PUBLISHED.equals(row.getStatus())) continue;
+                            Workflow best = newest.get(row.getDocumentType());
+                            if (best == null || version(row) > version(best)) newest.put(row.getDocumentType(), row);
+                        }
+                    });
+            for (Workflow row : newest.values()) {
                 WorkflowDefinition definition = byRecord.computeIfAbsent(row.getName(), key -> WorkflowDefinitionParser.parsePublished(mapper.readTree(row.getDefinition())));
                 active.put(row.getDocumentType(), new Published(row.getName(), row.getWorkflowVersion(), definition));
                 requireFields(row.getDocumentType(), definition.stateField());

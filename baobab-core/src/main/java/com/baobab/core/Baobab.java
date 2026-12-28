@@ -191,6 +191,15 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
+     * Work over many items a page at a time, in the background, resuming where it stopped:
+     * {@code Baobab.batches().over("Customer", filters).run("statements", "send", args)}. See
+     * {@link com.baobab.core.batch.BaobabBatches}.
+     */
+    public static com.baobab.core.batch.BaobabBatches batches() {
+        return getInstance(com.baobab.core.batch.BaobabBatches.class);
+    }
+
+    /**
      * Work on virtual threads, as the person who started it, with a time limit: several waits at once
      * ({@code group()}), many items a few at a time ({@code each}), one call with a fallback ({@code call}), or
      * without waiting ({@code background}, {@code afterCommit}). See {@link com.baobab.core.async.AsyncRun}.

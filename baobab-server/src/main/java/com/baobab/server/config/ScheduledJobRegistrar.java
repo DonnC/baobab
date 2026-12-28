@@ -122,7 +122,8 @@ public class ScheduledJobRegistrar implements ApplicationRunner {
     }
 
     private void switchOffMissing(Set<String> registered) {
-        for (ScheduledJob job : scheduledJobService.getList(BaobabConstants.Resources.SCHEDULED_JOB, List.of(), 1000, 0)) {
+        for (ScheduledJob job : com.baobab.core.persistence.BaobabPages.all(
+                (filters, order, size) -> scheduledJobService.getList(BaobabConstants.Resources.SCHEDULED_JOB, filters, order, size, 0), List.of())) {
             if (!registered.contains(job.getJobName()) && !NOT_IN_CODE.equals(job.getLastStatus())) {
                 job.setEnabled(false);
                 job.setLastStatus(NOT_IN_CODE);

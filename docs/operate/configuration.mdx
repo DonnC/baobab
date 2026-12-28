@@ -34,8 +34,12 @@ The settings an operator usually changes have short environment variables, with 
 | `BAOBAB_ASYNC_BACKGROUND_LIMIT` | `5000` | `baobab.async.background-limit` (background tasks waiting or running on a server) |
 | `BAOBAB_ASYNC_LIMITS` | empty | `baobab.async.limits` (how many of a name run at once, such as `crm.push:10`; `hooks` defaults to half the database pool) |
 | `BAOBAB_ASYNC_QUEUE_WAIT_SECONDS` | `30` | `baobab.async.queue-wait-seconds` (a name whose oldest waiting task has waited this long counts as full) |
+| `BAOBAB_NOTIFICATIONS_MAX_RECIPIENTS` | `20000` | `baobab.notifications.max-recipients` (most people one notification reaches; more is refused with the number) |
+| `BAOBAB_NOTIFICATIONS_INLINE_RECIPIENTS` | `100` | `baobab.notifications.inline-recipients` (past this, the audience is written in the background) |
+| `BAOBAB_NOTIFICATIONS_AUDIENCE_PAGE_SIZE` | `200` | `baobab.notifications.audience-page-size` (people per page of a large audience) |
 | `BAOBAB_REPORTS_CONCURRENT_PAGES` | `6` | `baobab.reports.concurrent-pages` (report pages, queries and previews at once on a server) |
 | `BAOBAB_REPORTS_KEEP_FILES_DAYS` | `30` | `baobab.reports.keep-files-days` |
+| `BAOBAB_REPORTS_SCHEDULE_CRON` | `0 * * * * *` | `baobab.reports.schedule-cron` (when due report schedules are looked for) |
 | `BAOBAB_REPORTS_SQL_CONNECTIONS_PER_WORKSPACE` | `3` | `baobab.reports.sql.connections-per-workspace` |
 | `BAOBAB_REPORTS_SQL_MAX_CONNECTIONS` | `20` | `baobab.reports.sql.max-connections` |
 | `BAOBAB_REPORTS_SQL_LOGIN_CONNECTION_LIMIT` | `10` | `baobab.reports.sql.login-connection-limit` (a workspace's report login across all servers; at least the per-workspace setting) |

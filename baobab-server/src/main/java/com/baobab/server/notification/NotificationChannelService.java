@@ -80,9 +80,9 @@ public class NotificationChannelService extends DocumentService<NotificationChan
     @Override
     protected void afterSave(NotificationChannel channel) {
         if (!Boolean.TRUE.equals(channel.getIsDefault())) return;
-        for (NotificationChannel other : getList(BaobabConstants.Resources.NOTIFICATION_CHANNEL, List.of(
+        for (NotificationChannel other : com.baobab.core.persistence.BaobabPages.all((filters, order, size) -> getList(BaobabConstants.Resources.NOTIFICATION_CHANNEL, filters, order, size, 0), List.of(
                 new FilterCriterion("channel_type", SqlFilterOperator.EQ, channel.getChannelType()),
-                new FilterCriterion("is_default", SqlFilterOperator.EQ, true)), 100, 0)) {
+                new FilterCriterion("is_default", SqlFilterOperator.EQ, true)))) {
             if (!other.getName().equals(channel.getName())) {
                 other.setIsDefault(false);
                 save(other);
@@ -92,9 +92,9 @@ public class NotificationChannelService extends DocumentService<NotificationChan
 
     /** The channel to use for {@code type}: the enabled default, or the only enabled one. */
     public Optional<NotificationChannel> forType(String type) {
-        List<NotificationChannel> enabled = getList(BaobabConstants.Resources.NOTIFICATION_CHANNEL, List.of(
+        List<NotificationChannel> enabled = com.baobab.core.persistence.BaobabPages.all((filters, order, size) -> getList(BaobabConstants.Resources.NOTIFICATION_CHANNEL, filters, order, size, 0), List.of(
                 new FilterCriterion("channel_type", SqlFilterOperator.EQ, type),
-                new FilterCriterion("enabled", SqlFilterOperator.EQ, true)), 100, 0);
+                new FilterCriterion("enabled", SqlFilterOperator.EQ, true)));
         return enabled.stream().filter(channel -> Boolean.TRUE.equals(channel.getIsDefault())).findFirst()
                 .or(() -> enabled.size() == 1 ? Optional.of(enabled.get(0)) : Optional.empty());
     }

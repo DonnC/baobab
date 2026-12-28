@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 @Component
 public class AiUsage {
-    private static final int SCAN_LIMIT = 100_000;
+    private static final int PAGE = 500;
     private final AiMessageService messages;
     private final Clock clock;
     private final Map<String, AtomicLong> counters = new ConcurrentHashMap<>();
@@ -74,36 +74,41 @@ public class AiUsage {
     /** Tokens per user this month, for administrators. */
     public Map<String, Long> byUserThisMonth(String workspace) {
         Map<String, Long> totals = new TreeMap<>();
-        for (AiMessage message : stored(workspace, monthStart(), null)) {
-            totals.merge(Objects.toString(message.getOwner(), ""), tokens(message), Long::sum);
-        }
+        stored(workspace, monthStart(), null, page -> {
+            for (AiMessage message : page) totals.merge(Objects.toString(message.getOwner(), ""), tokens(message), Long::sum);
+        });
         return totals;
     }
 
     private AtomicLong userCounter(String workspace, String user) {
         LocalDate today = LocalDate.now(clock);
         return counters.computeIfAbsent("u|" + workspace + "|" + user + "|" + today,
-                key -> new AtomicLong(sum(stored(workspace, today.atStartOfDay().toInstant(ZoneOffset.UTC), user))));
+                key -> new AtomicLong(sum(workspace, today.atStartOfDay().toInstant(ZoneOffset.UTC), user)));
     }
 
     private AtomicLong workspaceCounter(String workspace) {
         YearMonth month = YearMonth.now(clock);
         return counters.computeIfAbsent("w|" + workspace + "|" + month,
-                key -> new AtomicLong(sum(stored(workspace, monthStart(), null))));
+                key -> new AtomicLong(sum(workspace, monthStart(), null)));
     }
 
     private Instant monthStart() { return YearMonth.now(clock).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC); }
 
-    private List<AiMessage> stored(String workspace, Instant since, String owner) {
+    /** Every assistant message since {@code since}, a page at a time: a busy month holds far more than one page. */
+    private void stored(String workspace, Instant since, String owner, java.util.function.Consumer<List<AiMessage>> work) {
         List<FilterCriterion> filters = new ArrayList<>();
         filters.add(new FilterCriterion("created_at", SqlFilterOperator.GTE, since));
         if (owner != null) filters.add(new FilterCriterion("owner", SqlFilterOperator.EQ, owner));
         filters.add(new FilterCriterion("role", SqlFilterOperator.EQ, "assistant"));
-        return TenantContext.callAs(TenantContext.system(workspace),
-                () -> messages.getList(BaobabConstants.Resources.AI_MESSAGE, filters, SCAN_LIMIT, 0));
+        TenantContext.callAs(TenantContext.system(workspace), () -> com.baobab.core.persistence.BaobabPages.each((paged, order, size) ->
+                messages.getList(BaobabConstants.Resources.AI_MESSAGE, paged, order, size, 0), filters, PAGE, work));
     }
 
-    private static long sum(List<AiMessage> messages) { return messages.stream().mapToLong(AiUsage::tokens).sum(); }
+    private long sum(String workspace, Instant since, String owner) {
+        long[] total = {0};
+        stored(workspace, since, owner, page -> total[0] += page.stream().mapToLong(AiUsage::tokens).sum());
+        return total[0];
+    }
 
     private static long tokens(AiMessage message) {
         return (message.getInputTokens() == null ? 0 : message.getInputTokens()) + (message.getOutputTokens() == null ? 0 : message.getOutputTokens());

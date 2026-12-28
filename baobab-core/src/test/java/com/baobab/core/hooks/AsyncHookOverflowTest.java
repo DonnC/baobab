@@ -111,4 +111,79 @@ class AsyncHookOverflowTest {
             release.countDown();
         }
     }
+
+    @Test
+    void eachAnnotatedHookHasItsOwnKeySoAJobRunsTheRightOne() {
+        HookManager hooks = new HookManager();
+        java.util.List<String> ran = new java.util.ArrayList<>();
+        hooks.registerAsync("Invoice", HookEvent.AFTER_SAVE, 10, (document, context) -> ran.add("first"), "acme.Hooks#first");
+        hooks.registerAsync("Invoice", HookEvent.AFTER_SAVE, 20, (document, context) -> ran.add("second"), "acme.Hooks#second");
+        hooks.asyncRegistration("Invoice", HookEvent.AFTER_SAVE, "acme.Hooks#second").orElseThrow().handler().run(invoice(), null);
+        assertThat(ran).containsExactly("second");
+        // Two hooks sharing a key can't be told apart, so neither is found (and neither is moved to a job).
+        hooks.registerAsync("Invoice", HookEvent.AFTER_SAVE, 30, (document, context) -> ran.add("third"), "acme.Hooks#second");
+        assertThat(hooks.asyncRegistration("Invoice", HookEvent.AFTER_SAVE, "acme.Hooks#second")).isEmpty();
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void aHookThatWaitedKeepsTheEventsDetailsAndAFailureFailsItsJob() {
+        HookManager hooks = mock(HookManager.class);
+        AtomicReference<Object> action = new AtomicReference<>();
+        HookRegistration registration = new HookRegistration("Invoice", HookEvent.WORKFLOW_TRANSITIONED, HookSource.ANNOTATED,
+                HookExecutionMode.ASYNC, (document, context) -> {
+                    action.set(context.metadata().get("action"));
+                    throw new IllegalStateException("CRM is down");
+                }, "crm#push", 0, 1);
+        when(hooks.asyncRegistration("Invoice", HookEvent.WORKFLOW_TRANSITIONED, "crm#push")).thenReturn(java.util.Optional.of(registration));
+        com.baobab.core.service.DocumentService service = mock(com.baobab.core.service.DocumentService.class);
+        when(service.getDocument("Invoice", "INV-1")).thenReturn(java.util.Optional.of(invoice()));
+        com.baobab.core.registry.DocumentServiceRegistry documents = mock(com.baobab.core.registry.DocumentServiceRegistry.class);
+        when(documents.getServiceByName("Invoice")).thenReturn(java.util.Optional.of(service));
+        AsyncHookReplay replay = new AsyncHookReplay(provider(hooks), provider(new AsyncHookDispatcher(Runnable::run)), provider(documents), provider(null));
+        Map<String, Object> kept = AsyncHookReplay.plain(Map.of("action", "Approve", "from", "Review", "when", java.time.Instant.EPOCH, "bean", new Object()));
+        assertThat(kept).containsEntry("action", "Approve").containsEntry("from", "Review").containsEntry("when", "1970-01-01T00:00:00Z")
+                .doesNotContainKey("bean");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> replay.replay(Map.of("resource", "Invoice", "event", "WORKFLOW_TRANSITIONED",
+                        "hook", "crm#push", "record", "INV-1", "tenant", "acme", "user", "clerk@example.org", "roles", List.of(),
+                        "system", false, "metadata", kept)))
+                .hasMessageContaining("CRM is down");
+        assertThat(action.get()).isEqualTo("Approve");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void pastTwoHundredWaitingHooksTheNextOnesWaitAsJobsAndWaitingOnesAreHandedOverAtShutdown() throws Exception {
+        BaobabAsync async = new BaobabAsync(10_000, Map.of("hooks", 1), null, null);
+        CountDownLatch release = new CountDownLatch(1);
+        AsyncHookReplay replay = mock(AsyncHookReplay.class);
+        when(replay.canMove(any(), any())).thenReturn(true);
+        ObjectProvider<AsyncHookReplay> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(replay);
+        AsyncHookDispatcher dispatcher = new AsyncHookDispatcher(async, null, null);
+        dispatcher.setReplay(provider);
+        java.util.concurrent.atomic.AtomicInteger ran = new java.util.concurrent.atomic.AtomicInteger();
+        HookRegistration slow = hook((document, context) -> {
+            ran.incrementAndGet();
+            try {
+                release.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        try {
+            TenantContext.runAs(TenantContext.system("acme"), () -> {
+                for (int i = 0; i < AsyncHookDispatcher.MAX_WAITING + 11; i++)
+                    dispatcher.dispatch(List.of(slow), invoice(), HookContext.fromTenantContext(Map.of()));
+            });
+            // One runs, 200 wait in memory, the other 10 became jobs straight away.
+            verify(replay, org.mockito.Mockito.times(10)).move(any(), any(), any());
+            dispatcher.handOver();
+            verify(replay, org.mockito.Mockito.times(10 + AsyncHookDispatcher.MAX_WAITING)).move(any(), any(), any());
+        } finally {
+            release.countDown();
+        }
+        Thread.sleep(200);
+        assertThat(ran.get()).isEqualTo(1);
+    }
 }

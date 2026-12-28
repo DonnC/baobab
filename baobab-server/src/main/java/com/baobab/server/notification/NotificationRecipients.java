@@ -91,20 +91,104 @@ public class NotificationRecipients {
     }
 
     private List<ResolvedRecipient> role(String roleName) {
-        Optional<BaobabDocument> role = documents.getList(BaobabConstants.Resources.ROLE,
-                List.of(new FilterCriterion("role_name", SqlFilterOperator.EQ, roleName)), 1, 0).stream().findFirst();
-        if (role.isEmpty())
-            throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST, "No role named \"" + roleName + "\".");
-        Object roleId = role.get().getId();
-        List<String> emails = jdbc.queryForList("SELECT email FROM " + db.table(BaobabConstants.Resources.USER) + " WHERE tenant_id = ? AND (primary_role = ? OR id IN"
-                        + " (SELECT parent_id FROM " + db.table(BaobabConstants.Resources.USER_ROLE_ASSIGNMENT) + " WHERE role = ? AND parenttype = 'User'))",
-                String.class, TenantContext.requireTenantId(), roleId, roleId);
+        List<Object> ids = List.of(roleId(roleName));
+        List<ResolvedRecipient> people = new ArrayList<>();
+        String after = null;
+        while (true) {
+            Members page = roleMembers(ids, after, ROLE_PAGE);
+            people.addAll(page.people());
+            if (people.size() > properties.getMaxRecipients() || !page.more()) return people;
+            after = page.last();
+        }
+    }
+
+    /** A page of a role's people; {@code last} is where the next page starts. */
+    public record Members(List<ResolvedRecipient> people, String last, boolean more) {
+    }
+
+    /** People of roles are read this many at a time: one query for their emails, one for their details. */
+    static final int ROLE_PAGE = 200;
+
+    /** A role's id by name; refused when there is no such role. */
+    public Object roleId(String roleName) {
+        return documents.getList(BaobabConstants.Resources.ROLE, List.of(new FilterCriterion("role_name", SqlFilterOperator.EQ, roleName)), 1, 0)
+                .stream().findFirst().map(BaobabDocument::getId)
+                .orElseThrow(() -> new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST, "No role named \"" + roleName + "\"."));
+    }
+
+    /** The active people holding any of these roles (primary or added), each once. */
+    private String membersWhere(int roles) {
+        String marks = String.join(", ", java.util.Collections.nCopies(roles, "?"));
+        return " FROM " + db.table(BaobabConstants.Resources.USER) + " WHERE tenant_id = ? AND enabled = ? AND (status IS NULL OR status <> 'Disabled')"
+                + " AND (primary_role IN (" + marks + ") OR id IN (SELECT parent_id FROM " + db.table(BaobabConstants.Resources.USER_ROLE_ASSIGNMENT)
+                + " WHERE role IN (" + marks + ") AND parenttype = 'User'))";
+    }
+
+    /** How many active people hold any of these roles, counted in the database. */
+    public long countRoleMembers(List<Object> roleIds) {
+        if (roleIds.isEmpty()) return 0;
+        List<Object> args = new ArrayList<>(List.of(TenantContext.requireTenantId(), true));
+        args.addAll(roleIds);
+        args.addAll(roleIds);
+        Long count = jdbc.queryForObject("SELECT COUNT(*)" + membersWhere(roleIds.size()), Long.class, args.toArray());
+        return count == null ? 0 : count;
+    }
+
+    /** How many of these emails belong to people holding any of these roles: to count a mixed audience once. */
+    public long countRoleMembersAmong(List<Object> roleIds, java.util.Collection<String> emails) {
+        if (roleIds.isEmpty() || emails.isEmpty()) return 0;
+        long found = 0;
+        List<String> all = List.copyOf(emails);
+        for (int from = 0; from < all.size(); from += ROLE_PAGE) {
+            List<String> chunk = all.subList(from, Math.min(all.size(), from + ROLE_PAGE));
+            List<Object> args = new ArrayList<>(List.of(TenantContext.requireTenantId(), true));
+            args.addAll(roleIds);
+            args.addAll(roleIds);
+            args.addAll(chunk);
+            Long count = jdbc.queryForObject("SELECT COUNT(*)" + membersWhere(roleIds.size()) + " AND email IN ("
+                    + String.join(", ", java.util.Collections.nCopies(chunk.size(), "?")) + ")", Long.class, args.toArray());
+            found += count == null ? 0 : count;
+        }
+        return found;
+    }
+
+    /** The next {@code size} people of these roles after {@code afterEmail} (null for the first), in email order. */
+    public Members roleMembers(List<Object> roleIds, String afterEmail, int size) {
+        if (roleIds.isEmpty()) return new Members(List.of(), null, false);
+        List<Object> args = new ArrayList<>(List.of(TenantContext.requireTenantId(), true));
+        args.addAll(roleIds);
+        args.addAll(roleIds);
+        String sql = "SELECT email" + membersWhere(roleIds.size());
+        if (afterEmail != null) {
+            sql += " AND email > ?";
+            args.add(afterEmail);
+        }
+        List<String> emails = jdbc.queryForList(sql + " ORDER BY email FETCH FIRST " + Math.max(1, size) + " ROWS ONLY", String.class, args.toArray());
+        if (emails.isEmpty()) return new Members(List.of(), null, false);
+        Map<String, ResolvedRecipient> byEmail = new LinkedHashMap<>();
+        for (BaobabDocument user : documents.getList(BaobabConstants.Resources.USER,
+                List.of(new FilterCriterion("email", SqlFilterOperator.IN, emails)), emails.size(), 0)) {
+            if (active(user)) byEmail.put(String.valueOf(user.fieldValue("email")), person(user));
+        }
         List<ResolvedRecipient> people = new ArrayList<>();
         for (String email : emails) {
-            user(email).ifPresent(people::add);
-            if (people.size() > properties.getMaxRecipients()) break;
+            ResolvedRecipient person = byEmail.get(email);
+            if (person != null) people.add(person);
         }
-        return people;
+        // The next page starts after the last email read, whether or not that person could be reached.
+        return new Members(people, emails.get(emails.size() - 1), emails.size() >= Math.max(1, size));
+    }
+
+    /** Recipients other than roles, as people; roles are read in pages by {@link #roleMembers}. */
+    public List<ResolvedRecipient> resolveExceptRoles(List<Recipient> recipients, BaobabDocument document) {
+        return resolve(recipients.stream().filter(recipient -> !Recipient.ROLE.equals(recipient.kind())).toList(), document);
+    }
+
+    /** At most how many people these recipients reach: the others resolved, plus the roles' people counted. */
+    public long audience(List<Recipient> recipients, BaobabDocument document) {
+        List<Object> roles = recipients.stream().filter(recipient -> Recipient.ROLE.equals(recipient.kind()))
+                .map(recipient -> roleId(recipient.value())).distinct().toList();
+        return resolveExceptRoles(recipients, document).size() + countRoleMembers(roles);
     }
 
     private List<ResolvedRecipient> field(String fieldname, BaobabDocument document) {

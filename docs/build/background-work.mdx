@@ -234,6 +234,59 @@ Each execution fence holds one database connection while the job runs; independe
 
 `baobab.scheduling.enabled=false` and upgrade maintenance prevent new dispatch. The poll interval defaults to 1 second; a completed chunk immediately offers the next fair queue turn without waiting for that poll.
 
+## Work over many records: `Baobab.batches()`
+
+For work over every record that matches, or over many people, such as a notice to a whole branch, a price change on
+50,000 items or a nightly sync, use a batch. It reads the records a page at a time and hands each page to a method of
+yours, inside one resumable background job:
+
+```java
+String job = Baobab.batches()
+        .over("Invoice", List.of(new FilterCriterion("status", SqlFilterOperator.EQ, "Overdue")))
+        .pageSize(200)                       // 1 to 1000; default 200
+        .label("Remind overdue invoices")
+        .run("invoiceReminders", "send", Map.of("template", "overdue"));
+
+@Component("invoiceReminders")
+public class InvoiceReminders {
+    public BatchOutcome send(BatchPage page) {
+        List<Invoice> invoices = page.items(Invoice.class);
+        // One page: update, send or call out. Make each page safe to run again.
+        return BatchOutcome.of(done, failed, skipped);    // or return nothing: every item counts as done
+    }
+}
+```
+
+- **Every record, once.** Pages follow the record id, so records added or changed while it runs don't shift a page
+  and none is read twice or missed. The last page is always delivered, empty if need be, with `page.last()` true, for
+  work that closes the run.
+- **Resumes.** After each page the job saves where it got to and its counts. A restart carries on from the next page;
+  the page that was running when it stopped runs again, so make a page safe to repeat.
+- **Who reads.** By default pages are read as the person who started the batch: their record limits apply and
+  fields hidden from them are left out. `.asSystem()` reads everything, for trusted framework or app work.
+- **Your own source.** `Baobab.batches().from("beanName")` reads pages from a bean that implements
+  `BaobabBatchSource` (`next(arguments, after, size)` returns the items and the key to carry on after), for things that
+  are not one document type, such as the people of several roles.
+- **Results.** The job's result gives the items read, done, failed and skipped, and the number of pages. Each page is
+  one step of the job, so other work gets its turn between pages.
+- **Limits.** Arguments are stored with the job and capped at 64 KiB: pass ids and filters, not records. A page holds
+  1 to 1,000 items.
+
+### Reading every record in code: `BaobabPages`
+
+`getList(type, filters, limit, offset)` returns at most `limit` records. Code that means "all of them" must not pick a
+large number and hope; it reads page by page:
+
+```java
+long count = BaobabPages.each((filters, order, size) -> service.getList("Invoice", filters, order, size, 0),
+        filters, 200, page -> page.forEach(this::check));
+List<RolePermission> all = BaobabPages.all((f, o, size) -> db.getList(RolePermission.class, f, o, size, 0), filters);
+```
+
+Pages follow the id, like a batch's. Use `each` in the request when the total is known to be small (a role's
+permissions), and a batch when it may be large or slow. A fixed number in the framework stays only where it is a stated
+limit that is refused or shown, and a build check fails on a new one.
+
 ## Scheduled jobs
 
 Give `@BaobabJob` a schedule and the method also runs on that schedule:
@@ -310,6 +363,7 @@ Instances that share a database can all run the worker and scheduler. Job claims
 
 ## Limits
 
+- A batch page holds 1 to 1,000 items; a batch's arguments and saved place are capped at 64 KiB.
 - A scheduled run always runs in the `default` tenant, because scheduled jobs belong to the installation. To work in another tenant, wrap the work in `TenantContext.runAs(TenantContext.system(tenantId), ...)`.
 - After the recovery delay, an unlocked interrupted job is reclaimed. Ordinary jobs are marked `Failed` without replaying their work; resumable jobs continue from their own durable checkpoints. A live execution on another server is left alone.
 - Each server admits at most the sum of configured queue worker slots concurrently (default 4). A free slot immediately takes the next fair turn. Legacy jobs occupy a slot until they return; resumable jobs should yield bounded chunks.

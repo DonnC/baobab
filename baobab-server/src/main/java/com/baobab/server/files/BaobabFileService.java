@@ -228,29 +228,29 @@ public class BaobabFileService {
         if (attachmentDraftId == null || attachmentDraftId.isBlank() || documentId == null) {
             return 0;
         }
-        List<? extends BaobabDocument> attachments = baobabDB.getList(
-                fileDefinition(),
-                List.of(
-                        new FilterCriterion(BaobabConstants.FileFields.ATTACHED_TO_TYPE, SqlFilterOperator.EQ, documentType),
-                        new FilterCriterion(BaobabConstants.FileFields.ATTACHED_TO_ID, SqlFilterOperator.EQ, attachmentDraftId)),
-                1000,
-                0);
-        int rebound = 0;
+        // Every file on the draft, a page at a time.
+        List<FilterCriterion> onDraft = List.of(
+                new FilterCriterion(BaobabConstants.FileFields.ATTACHED_TO_TYPE, SqlFilterOperator.EQ, documentType),
+                new FilterCriterion(BaobabConstants.FileFields.ATTACHED_TO_ID, SqlFilterOperator.EQ, attachmentDraftId));
+        int[] rebound = {0};
         String actor = currentActor();
-        for (BaobabDocument attachment : attachments) {
-            GenericDocument fileDocument = (GenericDocument) attachment;
-            // Only the caller's own uploads that are still drafts move; files of a saved record never do.
-            if (!attachmentDraftId.equals(String.valueOf(fileDocument.getData().get(BaobabConstants.FileFields.ATTACHMENT_DRAFT_ID)))
-                    || !actor.equals(fileDocument.getOwner())) {
-                continue;
+        com.baobab.core.persistence.BaobabPages.each((filters, order, size) -> baobabDB.getList(fileDefinition(), filters, order, size, 0),
+                onDraft, 200, page -> {
+            for (BaobabDocument attachment : page) {
+                GenericDocument fileDocument = (GenericDocument) attachment;
+                // Only the caller's own uploads that are still drafts move; files of a saved record never do.
+                if (!attachmentDraftId.equals(String.valueOf(fileDocument.getData().get(BaobabConstants.FileFields.ATTACHMENT_DRAFT_ID)))
+                        || !actor.equals(fileDocument.getOwner())) {
+                    continue;
+                }
+                fileDocument.getData().put(BaobabConstants.FileFields.ATTACHED_TO_ID, documentId.toString());
+                fileDocument.getData().remove(BaobabConstants.FileFields.ATTACHMENT_DRAFT_ID);
+                baobabDB.save(fileDefinition(), fileDocument);
+                cacheDescriptor(toDescriptor(fileDocument));
+                rebound[0]++;
             }
-            fileDocument.getData().put(BaobabConstants.FileFields.ATTACHED_TO_ID, documentId.toString());
-            fileDocument.getData().remove(BaobabConstants.FileFields.ATTACHMENT_DRAFT_ID);
-            baobabDB.save(fileDefinition(), fileDocument);
-            cacheDescriptor(toDescriptor(fileDocument));
-            rebound++;
-        }
-        return rebound;
+        });
+        return rebound[0];
     }
 
     private void validateUploadCommand(BaobabFileUploadCommand command, MultipartFile multipartFile) {

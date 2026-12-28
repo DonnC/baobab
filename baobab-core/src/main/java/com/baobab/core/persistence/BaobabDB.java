@@ -242,6 +242,9 @@ public class BaobabDB {
         return doc;
     }
 
+    /** The most records {@link #getList(Class, Map, Fetch...)} returns; when more match it refuses. */
+    public static final int MAP_LIST_MAX = 1000;
+
     public <T extends BaobabDocument> List<T> getList(Class<T> type, Map<String, Object> filters, Fetch... fetches) {
         requireJdbcTemplate();
         String resourceName = type.getSimpleName();
@@ -252,20 +255,20 @@ public class BaobabDB {
             filters.forEach((k, v) -> queryFilters.add(new FilterCriterion(k, SqlFilterOperator.EQ, v)));
         }
 
-        ListQueryPlan plan = planList(definition, queryFilters, 1000, 0, currentTenantId(definition));
+        // At most MAP_LIST_MAX: more is refused with the number, never cut short without a word.
+        ListQueryPlan plan = planList(definition, queryFilters, MAP_LIST_MAX + 1, 0, currentTenantId(definition));
         long startedAt = System.nanoTime();
         BaobabRowMapper<T> mapper = new BaobabRowMapper<>(type, objectMapper, metrics);
         List<T> results = jdbcTemplate.query(plan.sql(), mapper, plan.parameters().toArray());
+        if (results.size() > MAP_LIST_MAX)
+            throw new com.baobab.core.exception.BaobabValidationException("More than " + MAP_LIST_MAX + " " + resourceName
+                    + " records match; read them in pages with getList(type, filters, order, limit, offset) or BaobabPages.");
         Fetch[] mergedFetches = mergeDefaultFetches(definition, fetches, false);
         for (T doc : results) {
             hydrateFetches(doc, definition, type.getPackageName(), mergedFetches);
         }
         recordTimer(BaobabConstants.Metrics.DB_LIST, startedAt, Map.of("resource", definition.resourceName()));
         return results;
-    }
-
-    public <T extends BaobabDocument> List<T> getList(Class<T> type, List<FilterCriterion> filters, Fetch... fetches) {
-        return getList(type, filters, 1000, 0, fetches);
     }
 
     public <T extends BaobabDocument> List<T> getList(Class<T> type, List<FilterCriterion> filters, int limit,
@@ -519,6 +522,31 @@ public class BaobabDB {
                 mode == RawSqlMode.TENANT_SCOPED,
                 oldestFirst);
         return jdbcTemplate.query(plan.sql(), (resultSet, rowNum) -> rows.raw(resultSet), plan.parameters().toArray());
+    }
+
+    /**
+     * Every raw row the filters match, a page at a time in id order (see {@link BaobabPages}); returns how many. For
+     * framework loops that must not stop at a page size, such as scheduled jobs and repairs.
+     */
+    public long eachRawPage(BResourceDefinition definition, List<FilterCriterion> filters, RawSqlMode mode, int size,
+                            java.util.function.Consumer<List<Map<String, Object>>> work) {
+        requireJdbcTemplate();
+        int pageSize = BaobabPages.size(size);
+        String tenantId = mode == RawSqlMode.TENANT_SCOPED ? currentTenantId(definition) : null;
+        Object after = null;
+        long seen = 0;
+        while (true) {
+            List<FilterCriterion> paged = new java.util.ArrayList<>(filters);
+            if (after != null) paged.add(new FilterCriterion(BaobabConstants.FIELD_ID, SqlFilterOperator.GT, after));
+            ListQueryPlan plan = listQueryPlanner.planListQuery(definition, paged, ListOrder.ascending(BaobabConstants.FIELD_ID),
+                    pageSize, tenantId, mode == RawSqlMode.TENANT_SCOPED);
+            List<Map<String, Object>> page = jdbcTemplate.query(plan.sql(), (resultSet, rowNum) -> rows.raw(resultSet), plan.parameters().toArray());
+            if (page.isEmpty()) return seen;
+            work.accept(page);
+            seen += page.size();
+            if (page.size() < pageSize) return seen;
+            after = page.get(page.size() - 1).get(BaobabConstants.FIELD_ID);
+        }
     }
 
     public List<Map<String, Object>> getMapList(BResourceDefinition definition, List<FilterCriterion> filters, int limit,

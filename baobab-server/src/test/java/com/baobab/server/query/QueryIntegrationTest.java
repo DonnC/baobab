@@ -55,6 +55,7 @@ class QueryIntegrationTest {
         design();
         jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName("tabQueryInvoice"));
         jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName("tabQueryCustomer"));
+        jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName("tabReportSchedule"));
         jdbc.update("DELETE FROM " + BaobabSqlDialect.H2.tableName("tabReport"));
         customer("Acme", "North");
         customer("Bolt", "South");
@@ -313,6 +314,91 @@ class QueryIntegrationTest {
                 """)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.rows[0].customer").value("Bolt")).andExpect(jsonPath("$.rows[0].invoiced").value(230.0))
                 .andExpect(jsonPath("$.labels.invoiced").value("Invoiced"));
+    }
+
+    @Autowired private com.baobab.server.report.ReportSchedulesProbe schedules;
+
+    private com.baobab.core.job.JobResult runSchedule(String schedule) throws Exception {
+        String started = as(post("/api/reports/schedules/" + schedule + "/run")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String job = com.jayway.jsonpath.JsonPath.read(started, "$.job");
+        return com.baobab.core.security.TenantContext.callAs(com.baobab.core.security.TenantContext.system(TENANT), () -> {
+            for (int i = 0; i < 30 && jobs.result(job).isEmpty(); i++) worker.runNext();
+            return jobs.result(job).orElseThrow(() -> new AssertionError("The run did not finish: "
+                    + jobs.find(job).map(found -> found.getStatus() + " " + found.getData()).orElse("missing")));
+        });
+    }
+
+    @Test
+    void aScheduleSendsTheReportFileThroughItsNotificationRules() throws Exception {
+        String report = report("""
+                {"title": "Paid invoices", "source": "Query", "enabled": 1, "document_type": "QueryInvoice", "query": %s, "filters": %s}
+                """.formatted(quote("{\"columns\": [{\"expression\": \"title\"}, {\"expression\": \"total\"}]}"),
+                quote("[{\"fieldname\": \"status\", \"label\": \"Status\", \"fieldtype\": \"Select\", \"options\": \"Paid\\nDraft\"}]")));
+        String suffix = java.util.UUID.randomUUID().toString().substring(0, 8);
+        String colleague = "colleague-" + suffix + "@example.org";
+        as(post("/api/document/User").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\": \"" + colleague + "\", \"first_name\": \"Colleague\"}")).andExpect(status().isCreated());
+        String body = """
+                {"title": "Paid invoices every weekday", "report": "%s", "enabled": 1, "frequency": "%s", "day_of_month": %d, "at_time": "06:30",
+                 "format": "CSV", "filter_values": %s, "run_as": "someone@else.org", "last_status": "forged"}
+                """;
+        // What a schedule can't be: a day some months lack, filter values that aren't an object.
+        as(post("/api/document/ReportSchedule").contentType(MediaType.APPLICATION_JSON).content(body.formatted(report, "Every month", 30, quote("{}"))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("1 to 28")));
+        as(post("/api/document/ReportSchedule").contentType(MediaType.APPLICATION_JSON).content(body.formatted(report, "Every weekday", 1, quote("[1]"))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("Filter values")));
+        String saved = as(post("/api/document/ReportSchedule").contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(report, "Every weekday", 1, quote("{\"status\": \"Paid\"}"))))
+                .andExpect(status().isCreated())
+                // It runs as whoever saved it; a save can't choose someone else or write a result.
+                .andExpect(jsonPath("$.run_as").value(ACTOR))
+                .andExpect(jsonPath("$.last_status").doesNotExist())
+                .andExpect(jsonPath("$.next_run_at").exists())
+                .andReturn().getResponse().getContentAsString();
+        String schedule = com.jayway.jsonpath.JsonPath.read(saved, "$.name");
+        org.assertj.core.api.Assertions.assertThat(com.baobab.server.report.ReportSchedulesProbe.cron(java.util.Map.of(
+                "frequency", "Every weekday", "at_time", "06:30"))).isEqualTo("0 30 6 * * MON-FRI");
+
+        // With no Notification Rule, the file goes to the person it runs as.
+        runSchedule(schedule);
+        as(get("/api/document/ReportSchedule/" + schedule)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.last_status").value("Sent to " + ACTOR + " (no Notification Rule)"));
+
+        // A Report sent rule decides who else gets it; the trigger belongs to Report Schedule rules only.
+        String rule = """
+                {"rule_name": "%s", "document_type": "%s", "trigger_type": "Report sent", "recipients": "user:%s",
+                 "subject": "{{ data.report }}: {{ data.rows }} rows", "conditions": %s, "enabled": 1}
+                """;
+        as(post("/api/document/NotificationRule").contentType(MediaType.APPLICATION_JSON)
+                .content(rule.formatted("Wrong " + suffix, "QueryInvoice", colleague, quote("[]"))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("Report Schedule")));
+        as(post("/api/document/NotificationRule").contentType(MediaType.APPLICATION_JSON)
+                .content(rule.formatted("Paid invoices to colleague " + suffix, "ReportSchedule", colleague,
+                        quote("[[\"name\", \"=\", \"" + schedule + "\"]]")))).andExpect(status().isCreated());
+
+        com.baobab.core.job.JobResult result = runSchedule(schedule);
+        as(get("/api/document/ReportSchedule/" + schedule)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.last_status").value("Sent by 1 rule to 1 person"))
+                .andExpect(jsonPath("$.last_rows").value(3))
+                .andExpect(jsonPath("$.last_job").exists());
+        // The colleague may download the file, through the share the run made; it holds the paid invoices only.
+        String csv = mvc.perform(get("/api/core/files/" + result.name() + "/content").header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", colleague))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        org.assertj.core.api.Assertions.assertThat(csv).contains("INV-1").contains("INV-4").doesNotContain("INV-3");
+        com.baobab.core.security.TenantContext.runAs(com.baobab.core.security.TenantContext.system(TENANT), () -> {
+            for (int i = 0; i < 10; i++) worker.runNext();
+        });
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + BaobabSqlDialect.H2.tableName("tabUserNotification")
+                + " WHERE tenant_id = ? AND owner = ? AND reference_type = ? AND title = ?", Integer.class, TENANT, colleague, "ReportSchedule",
+                "Paid invoices: 3 rows")).isEqualTo(1);
+
+        // Due now: the minute's sweep queues it once, however many times it runs.
+        jdbc.update("UPDATE " + BaobabSqlDialect.H2.tableName("tabReportSchedule") + " SET next_run_at = ? WHERE name = ?",
+                java.sql.Timestamp.from(java.time.Instant.now().minusSeconds(60)), schedule);
+        int first = com.baobab.core.security.TenantContext.callAs(com.baobab.core.security.TenantContext.system(TENANT), () -> schedules.queueDue(java.time.Instant.now()));
+        int again = com.baobab.core.security.TenantContext.callAs(com.baobab.core.security.TenantContext.system(TENANT), () -> schedules.queueDue(java.time.Instant.now()));
+        org.assertj.core.api.Assertions.assertThat(first).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(again).isZero();
     }
 
     @Test

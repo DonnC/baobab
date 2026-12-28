@@ -123,6 +123,18 @@ public class BaobabListQueryPlanner {
         return planListQuery(definition, filters, order, limit, offset, tenantId, true, false);
     }
 
+    /** Lists in {@code order}, with or without the workspace condition. */
+    public ListQueryPlan planListQuery(
+            BResourceDefinition definition,
+            List<FilterCriterion> filters,
+            ListOrder order,
+            int limit,
+            String tenantId,
+            boolean enforceTenantScope
+    ) {
+        return planListQuery(definition, filters, order, limit, 0, tenantId, enforceTenantScope, false);
+    }
+
     private ListQueryPlan planListQuery(
             BResourceDefinition definition,
             List<FilterCriterion> filters,

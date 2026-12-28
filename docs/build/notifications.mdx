@@ -94,7 +94,24 @@ be attached" and the delivery record says why. The server needs the PDF module (
 | `Recipient.field("approver")` | The user, email or phone in a field of the record |
 | `Recipient.email(address)` / `Recipient.phone(number)` | Someone outside the workspace |
 
-Disabled users are skipped. A recipient without an address for a channel, such as a user with no phone number for the Phone channel, gets a Skipped delivery. Apps can resolve their own recipient kinds with a `BaobabRecipientResolver` bean.
+Disabled users are skipped, and a person named twice, such as by name and through a role, gets one delivery.
+
+#### Large audiences
+
+A notification to up to 100 people (`inline-recipients`) is written with the change that sends it. A larger one is
+written in the background by a batch (see [Work over many records](/build/background-work#work-over-many-records-baobabbatches)):
+
+1. People named one by one are reached with the change, as before.
+2. The roles' people are read 200 at a time (`audience-page-size`) in email order, with their mutes read for the whole
+   page at once, and each page's deliveries are written and handed to the workers.
+3. The batch keeps its place, so a restart carries on from the next page. Until the last page is written, the
+   notification stays Queued; then its status settles from all its deliveries, counted in the database.
+
+A notification reaches at most 20,000 people (`max-recipients`); a larger audience is refused with the number it would
+reach. `sendNow()`, which waits for the result, takes at most `inline-recipients` people; use `send()` for more.
+`outcome(name)` gives the status of every delivery and lists the first 1,000 of them.
+
+A recipient without an address for a channel, such as a user with no phone number for the Phone channel, gets a Skipped delivery. Apps can resolve their own recipient kinds with a `BaobabRecipientResolver` bean.
 
 ### Placeholders
 
@@ -195,7 +212,7 @@ Notification Rules, under **Settings** in Desk, send notifications without code:
 | Field | Meaning |
 | --- | --- |
 | Document Type | The documents it watches |
-| Trigger | `New`, `Save`, `Value change` (of **Field**, optionally to **Changed to**), `Delete`, `Days before` or `Days after` the date in **Field** |
+| Trigger | `New`, `Save`, `Value change` (of **Field**, optionally to **Changed to**), `Delete`, `Days before` or `Days after` the date in **Field**, or `Report sent` on Report Schedule (each time a [report schedule](/build/reports#who-gets-the-file) makes its file) |
 | Conditions | JSON filters, in a JSON editor, that must all hold: `[["status", "=", "Open"], ["amount", ">", 1000]]`. Operators: `=` `!=` `>` `>=` `<` `<=` `like` `in` `is` (`set` / `not set`) |
 | Recipients | One per line: `owner`, `field:assigned_to`, `role:Accounts Manager`, `user:ann@example.org`, `email:`, `phone:` |
 | Channels | Channel types to send through; System (the Desk inbox) by default |
@@ -205,7 +222,7 @@ Change rules run inside the save, so the notification commits with the change. A
 
 ## Channels
 
-System notifications (the Desk inbox) need no setup. Other channels are configured in Desk under **Settings > Notification Channels**. Each record has a type, a provider, settings as JSON and an optional secret. A type sends through its default channel, or through its only enabled channel; marking one default clears the others. Type and Provider list what this server has installed, and Settings shows the chosen provider's example.
+System notifications (the Desk inbox) need no setup. Other channels are configured in Desk under **Settings > Notification Channels**. Each record has a type, a provider, settings as JSON and an optional secret. A type sends through its default channel, or through its only enabled channel; marking one default clears the others. **Sends per second** caps how fast a channel sends on each server, for a provider with a rate limit, such as an SMS gateway that takes 10 a second; empty means no cap. Messages past it wait their turn on the workers; none is dropped. Type and Provider list what this server has installed, and Settings shows the chosen provider's example.
 
 Only the provider reads the settings:
 
@@ -360,7 +377,7 @@ Without it, emails have no button, and a logo uploaded to Baobab shows as the pr
 
 ## Delivery and retries
 
-Deliveries are sent on a bounded worker pool, never on the request thread. A failed delivery is retried after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, up to `max-attempts`, then marked Failed. A sweeper picks up due retries, deliveries the queue could not take and sends interrupted by a restart. A server holds a delivery for two minutes at a time and renews that while it sends, so a slow provider does not cause a second send, and only the server holding it saves the result. A send that stops mid-way, or runs longer than about 15 minutes, can still be sent twice.
+Deliveries are sent on a bounded worker pool, never on the request thread. A failed delivery is retried after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, up to `max-attempts`, then marked Failed. A sweeper picks up due retries, deliveries the queue could not take and sends interrupted by a restart. It reads them 200 at a time and keeps handing them over while the workers have room, so a backlog of thousands clears over a few sweeps rather than 1,000 a minute. A server holds a delivery for two minutes at a time and renews that while it sends, so a slow provider does not cause a second send, and only the server holding it saves the result. A send that stops mid-way, or runs longer than about 15 minutes, can still be sent twice.
 
 A notification's status follows its deliveries: Sent, Partly sent or Failed once each delivery has finished.
 
@@ -374,7 +391,9 @@ baobab:
     max-attempts: 5
     rate-limit-per-minute: 30
     sweep-interval-ms: 60000
-    max-recipients: 500
+    max-recipients: 20000
+    inline-recipients: 100
+    audience-page-size: 200
     site-url: ""
     http:
       allow-private-addresses: false

@@ -1,10 +1,11 @@
 import { HttpClient } from '@angular/common/http';
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
 import { ChangeDetectionStrategy, Component, HostListener, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { BbIcon, BbStatusBadge } from '@baobab/ui-angular';
 import { firstValueFrom } from 'rxjs';
 
+import { BrowserAuth } from '../../core/auth/browser-auth';
 import { BaobabLinkDataSourceService } from '../document-view/baobab-link-data-source.service';
 
 /** One field to fill in before the report runs, as the server describes it. */
@@ -138,6 +139,22 @@ const PAGE = 50;
                   }
                 </div>
                 <p class="mt-2 text-[11px] text-muted-foreground">The file comes in a notification when it is ready.</p>
+              </div>
+            }
+          </div>
+          <div class="relative" data-report-popover>
+            <button type="button" (click)="toggle('schedule')" title="Schedule" aria-label="Schedule"
+              class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              [class.bg-accent]="open() === 'schedule'">
+              <bb-icon name="calendar-clock" [size]="16"></bb-icon>
+            </button>
+            @if (open() === 'schedule') {
+              <div class="absolute right-0 top-10 z-20 w-72 rounded-lg border border-border bg-card p-3 shadow-lg">
+                <p class="text-xs font-semibold text-foreground">Send this report on a schedule</p>
+                <p class="mt-1 text-[11px] text-muted-foreground">With {{ chips().length ? 'the filters shown' : 'every row' }}. You choose when, the file and who gets it next.</p>
+                <button type="button" class="bb-btn bb-btn-primary mt-2 w-full" [disabled]="scheduling()" (click)="schedule()">New schedule</button>
+                <a class="mt-2 block text-center text-xs text-brand hover:underline" [routerLink]="['/desk/documents', 'ReportSchedule']"
+                  [queryParams]="{ filters: schedulesFilter() }">This report's schedules</a>
               </div>
             }
           </div>
@@ -299,7 +316,7 @@ export class ReportViewComponent {
   readonly failed = signal(false);
   readonly exporting = signal(false);
   readonly exportJob = signal('');
-  readonly open = signal<'' | 'filters' | 'export'>('');
+  readonly open = signal<'' | 'filters' | 'export' | 'schedule'>('');
   readonly openLink = signal('');
   readonly formLink = computed(() => ['/desk/app/Report', this.name]);
   readonly needsFilters = computed(() => this.filters().some(filter => filter.required && empty(this.values()[filter.fieldname])));
@@ -330,7 +347,7 @@ export class ReportViewComponent {
     if (this.open() && !(event.target as HTMLElement | null)?.closest('[data-report-popover]')) this.open.set('');
   }
 
-  toggle(which: 'filters' | 'export'): void {
+  toggle(which: 'filters' | 'export' | 'schedule'): void {
     this.open.set(this.open() === which ? '' : which);
   }
 
@@ -398,6 +415,46 @@ export class ReportViewComponent {
       this.fail(error);
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  readonly scheduling = signal(false);
+  private readonly router = inject(Router);
+  private readonly auth = inject(BrowserAuth);
+  private me(): string { const user = this.auth.user(); return user?.email || user?.username || ''; }
+  readonly schedulesFilter = computed(() => JSON.stringify([['report', '=', this.name]]));
+
+  /**
+   * Makes a schedule for this report, turned off, with the filters changed from their defaults (a default such as
+   * @today-30 then moves with each run), and opens it to choose when and who.
+   */
+  async schedule(): Promise<void> {
+    if (this.scheduling()) return;
+    this.scheduling.set(true);
+    this.open.set('');
+    try {
+      const values = this.lastRun() ?? this.sent();
+      const changed: Record<string, unknown> = {};
+      for (const filter of this.filters()) {
+        const value = values[filter.fieldname];
+        if (!empty(value) && JSON.stringify(value) !== JSON.stringify(filter.default ?? '')) changed[filter.fieldname] = value;
+      }
+      const created = await firstValueFrom(this.http.post<Record<string, unknown>>('/api/document/ReportSchedule', {
+        title: `${this.title() || 'Report'}, every day`,
+        report: this.name,
+        enabled: 0,
+        frequency: 'Every day',
+        at_time: '07:00',
+        format: 'Excel',
+        send_when: 'Every time',
+        filter_values: Object.keys(changed).length ? JSON.stringify(changed, null, 2) : ''
+      }));
+      const name = String(created?.['name'] ?? created?.['id'] ?? '');
+      if (name) await this.router.navigate(['/desk/documents', 'ReportSchedule', name]);
+    } catch (error) {
+      this.fail(error);
+    } finally {
+      this.scheduling.set(false);
     }
   }
 

@@ -108,7 +108,7 @@ public class UserService extends DocumentService<User> {
         doc.setEmail(normalizeEmail(doc.getEmail()));
         doc.setName(doc.getEmail());
         boolean emailTaken = baobabDB.getList(User.class, java.util.List.of(
-                new FilterCriterion("email", SqlFilterOperator.EQ, doc.getEmail()))).stream()
+                new FilterCriterion("email", SqlFilterOperator.EQ, doc.getEmail())), 2, 0).stream()
                 .anyMatch(other -> !java.util.Objects.equals(other.getId(), doc.getId()));
         if (emailTaken) throw new BaobabValidationException("A user with this email already exists.");
         doc.setFirstName(normalizeText(doc.getFirstName()));
@@ -256,7 +256,7 @@ public class UserService extends DocumentService<User> {
             throw new BaobabValidationException("Client ID is required when API access is enabled.");
         }
         boolean clientIdTaken = baobabDB.getList(User.class,
-                        java.util.List.of(new FilterCriterion("client_id", SqlFilterOperator.EQ, doc.getClientId()))).stream()
+                        java.util.List.of(new FilterCriterion("client_id", SqlFilterOperator.EQ, doc.getClientId())), 2, 0).stream()
                 .anyMatch(other -> !java.util.Objects.equals(other.getId(), doc.getId()));
         if (clientIdTaken) {
             throw new BaobabValidationException("Client ID " + doc.getClientId() + " is already used by another user.");

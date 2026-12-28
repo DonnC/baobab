@@ -65,7 +65,8 @@ public class RolePermissionService extends DocumentService<RolePermission> {
         if (doc.getRole() == null) {
             throw new BaobabValidationException("Role Permission must name a Role.");
         }
-        boolean duplicate = baobabDB.getList(RolePermission.class,
+        // Every rule of the role, a page at a time: a role may hold more rules than one page.
+        boolean duplicate = com.baobab.core.persistence.BaobabPages.all((filters, order, size) -> baobabDB.getList(RolePermission.class, filters, order, size, 0),
                         List.of(new FilterCriterion("role", SqlFilterOperator.EQ, doc.getRole()))).stream()
                 .filter(existing -> !Objects.equals(existing.getId(), doc.getId()))
                 .anyMatch(existing -> Objects.equals(existing.getModule(), doc.getModule())

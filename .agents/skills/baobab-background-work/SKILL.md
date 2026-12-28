@@ -72,6 +72,17 @@ Write jobs that are:
 - **Progress-recording**: write per-row outcomes to your own documents.
 - **Bounded**: resumable jobs yield small chunks through `JobContinuation`; legacy jobs occupy a worker until they return. Default allocations are short1/normal2/long1, with fair turns across tenant/owner lanes per queue.
 
+## Work over many records: `Baobab.batches()`
+
+For "every matching record" or "many people", never `getList(type, filters, 5000, 0)`: that reads the first 5,000 and says nothing. Use a batch, which reads a page at a time in one resumable job:
+
+```java
+Baobab.batches().over("Invoice", filters).pageSize(200).label("Remind overdue")
+        .run("invoiceReminders", "send", Map.of("template", "overdue"));   // bean method send(BatchPage) -> BatchOutcome or void
+```
+
+Pages follow the id (none missed or repeated while records change); the job saves its place after each page and resumes after a restart (the interrupted page runs again, so make a page safe to repeat); `page.last()` marks the final page. Read as the starter (record limits, hidden fields) unless `.asSystem()`. `from("bean")` reads from a `BaobabBatchSource` bean (`next(args, after, size)`). Arguments ≤ 64 KiB, pages 1 to 1,000. In code, `BaobabPages.each(reader, filters, size, page -> ...)` / `all(...)` read every record in pages; `CappedReadsTest` fails the build on a new fixed-number read in core or server.
+
 Shapes that work: a bulk import that stores the file, queues with its id, validates rows and saves through services; a month-end run skipping customers already done; a nightly sync upserting by external id.
 
 ## Scheduled jobs
@@ -191,6 +202,7 @@ Baobab.notify("task.assigned")                     // or inject BaobabNotificati
 - Desk's bell reads the inbox; the WebSocket carries only an id hint (category `notification`).
 - Declare events as `NotificationEvent` beans (`of(name, label).about(type).subject(...).body(...)`) and send `notify(event)` without wording; admins override it with NotificationTemplate records (engine `simple` or sandboxed `freemarker`). Wording precedence: `template(name)`, explicit subject/body, event+channel template, event template, event defaults.
 - NotificationRule records send without code: triggers New, Save, Value change, Delete, Days before/after a date field; JSON conditions; recipient lines `owner`, `field:x`, `role:x`, `user:x`, `email:x`, `phone:x`. Prefer them over hooks for plain "tell someone when" needs.
+- Large audiences: up to `inline-recipients` (100) people are written with the change; more are written by a batch, `audience-page-size` (200) a page, and the status settles when the last page is written. Cap `max-recipients` (20,000), refused with the number; `sendNow()` takes at most the inline number. A channel's **Sends per second** paces a rate-limited provider.
 - `send()` is async after commit; `at(...)`/`after(...)` schedule; `sendNow()` only in jobs/scripts. Links: `DeskLinks.document/list/newDocument/page`; only site paths and http(s).
 - Framework events: `SystemEvents.JOB_FAILED`, `SystemEvents.IMPORT_FINISHED`.
 

@@ -509,17 +509,18 @@ public class ReportSqlDatabase {
     /** Whether a table this SQL names is left for later or still needs setting up. */
     private boolean readsPending(String sql) {
         Set<String> named = new java.util.HashSet<>();
-        java.util.regex.Matcher matcher = TABLE_NAME.matcher(sql);
+        java.util.regex.Matcher matcher = TABLE_NAME.matcher(COMMENT.matcher(sql).replaceAll(" "));
         while (matcher.find()) named.add(matcher.group(1).toLowerCase(Locale.ROOT));
         if (named.isEmpty()) return false;
         for (String table : leftUntil.keySet()) {
             if (named.contains(table.toLowerCase(Locale.ROOT))) return true;
         }
-        for (String table : tablesNeedingWork(hiddenColumns())) {
-            if (named.contains(table.toLowerCase(Locale.ROOT))) return true;
-        }
-        return false;
+        // The catalog is asked about these tables only, so the cost follows the report, not how many tables exist.
+        return !tablesNeedingWork(hiddenColumns(), named).isEmpty();
     }
+
+    /** SQL comments, so a table named only in one doesn't count as read. */
+    private static final java.util.regex.Pattern COMMENT = java.util.regex.Pattern.compile("(?s)--[^\\n]*|/\\*.*?\\*/");
 
     /** Waits up to {@code seconds} for a running pass to end. */
     private void awaitPass(int seconds) {
@@ -579,6 +580,11 @@ public class ReportSqlDatabase {
 
     /** The document tables not yet under the shared policy with the right column grants, from one catalog query. */
     private List<String> tablesNeedingWork(Map<String, Set<String>> hidden) {
+        return tablesNeedingWork(hidden, null);
+    }
+
+    /** As above, looking only at {@code only} (lower-case names) when given: what a refused report reads. */
+    private List<String> tablesNeedingWork(Map<String, Set<String>> hidden, Set<String> only) {
         List<String> needed = new ArrayList<>();
         setup(Lock.NONE, connection -> {
             try (PreparedStatement query = connection.prepareStatement("""
@@ -592,10 +598,11 @@ public class ReportSqlDatabase {
                     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                     WHERE n.nspname = current_schema() AND c.relkind IN ('r', 'p') AND c.relname LIKE 'tab%'
                       AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped)
-                    """)) {
+                    """ + (only == null ? "" : " AND lower(c.relname) = ANY (?)"))) {
                 query.setString(1, GROUP);
                 query.setString(2, POLICY);
                 query.setString(3, GROUP);
+                if (only != null) query.setArray(4, connection.createArrayOf("text", only.toArray()));
                 try (ResultSet rs = query.executeQuery()) {
                     while (rs.next()) {
                         String table = rs.getString(1);

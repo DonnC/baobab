@@ -70,6 +70,14 @@
               "label": "Default for its type",
               "default": "0",
               "in_list_view": true
+            },
+            {
+              "id": "notification-channel-sends-per-second",
+              "fieldname": "sends_per_second",
+              "fieldtype": "Int",
+              "label": "Sends per second",
+              "virtual": true,
+              "description": "The most messages this channel sends a second, on each server, for a provider with a limit. Empty: no limit."
             }
           ]
         }

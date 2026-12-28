@@ -124,13 +124,18 @@ class WorkflowSetup {
         if (!(document instanceof Workflow row) || !BaobabConstants.Resources.WORKFLOW.equals(context.documentType()) || WorkflowCatalog.syncing()) return;
         if (Workflow.PUBLISHED.equals(row.getStatus())) {
             // A newer version of the same workflow replaces the one before it; records running on that one keep it.
-            for (Workflow older : workflows.getList(BaobabConstants.Resources.WORKFLOW, List.of(
-                    new FilterCriterion(Workflow.WORKFLOW_NAME, SqlFilterOperator.EQ, row.getWorkflowName()),
-                    new FilterCriterion(Workflow.STATUS, SqlFilterOperator.IN, List.of(Workflow.PUBLISHED, Workflow.DISABLED)),
-                    new FilterCriterion("name", SqlFilterOperator.NE, row.getName())), 100, 0)) {
-                older.setStatus(Workflow.RETIRED);
-                TenantContext.runAs(TenantContext.system(TenantContext.requireTenantId()), () -> retire(older));
-            }
+            // Retired versions stop matching, so the first page is read again until none are left.
+            List<Workflow> older;
+            do {
+                older = workflows.getList(BaobabConstants.Resources.WORKFLOW, List.of(
+                        new FilterCriterion(Workflow.WORKFLOW_NAME, SqlFilterOperator.EQ, row.getWorkflowName()),
+                        new FilterCriterion(Workflow.STATUS, SqlFilterOperator.IN, List.of(Workflow.PUBLISHED, Workflow.DISABLED)),
+                        new FilterCriterion("name", SqlFilterOperator.NE, row.getName())), 100, 0);
+                for (Workflow version : older) {
+                    version.setStatus(Workflow.RETIRED);
+                    TenantContext.runAs(TenantContext.system(TenantContext.requireTenantId()), () -> retire(version));
+                }
+            } while (older.size() == 100);
             catalog.requireFields(row.getDocumentType(), catalog.parse(row.getDefinition()).stateField());
         }
         catalog.forget(TenantContext.requireTenantId());
@@ -200,8 +205,9 @@ class WorkflowSetup {
         if (!com.baobab.server.api.RecordTitle.hasTitleField(definition))
             warnings.add(new WorkflowWords.Warning(null, documentType + " has no field named Title, Name, Subject, Label or Description, "
                     + "so My approvals and lists call its records by their id. Add one in the form builder, or name records by a field."));
-        List<com.baobab.core.document.BaobabDocument> creating = documents.getList(BaobabConstants.Resources.ROLE_PERMISSION,
-                        List.of(new FilterCriterion("document_type", SqlFilterOperator.EQ, documentType)), 200, 0).stream()
+        List<com.baobab.core.document.BaobabDocument> creating = com.baobab.core.persistence.BaobabPages.all(
+                        (filters, order, size) -> documents.getList(BaobabConstants.Resources.ROLE_PERMISSION, filters, order, size, 0),
+                        List.of(new FilterCriterion("document_type", SqlFilterOperator.EQ, documentType))).stream()
                 .filter(permission -> truthy(permission.fieldValue("has_create"))).toList();
         List<String> creators = creating.stream().map(permission -> roleName(String.valueOf(permission.fieldValue("role"))))
                 .distinct().sorted().toList();

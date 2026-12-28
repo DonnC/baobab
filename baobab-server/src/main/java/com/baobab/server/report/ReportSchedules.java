@@ -1,0 +1,406 @@
+package com.baobab.server.report;
+
+import com.baobab.core.Baobab;
+import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabNotFoundException;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.hooks.BaobabHook;
+import com.baobab.core.hooks.HookContext;
+import com.baobab.core.hooks.HookEvent;
+import com.baobab.core.job.BaobabJob;
+import com.baobab.core.job.JobContext;
+import com.baobab.core.job.JobManager;
+import com.baobab.core.job.JobOptions;
+import com.baobab.core.job.JobQueues;
+import com.baobab.core.job.JobResult;
+import com.baobab.core.job.JobWorkload;
+import com.baobab.core.job.ScheduledJobService;
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.RawSqlMode;
+import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.service.DocumentService;
+import com.baobab.core.report.BaobabReporting.Format;
+import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.RecordGrant;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabTimeUtils;
+import com.baobab.core.utils.BaobabUpgradeMaintenance;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Report schedules: a report exported on a schedule, as the person who last saved the schedule. Who gets the file is
+ * up to Notification Rules on Report Schedule with the Report sent trigger, as for any other notice; the people they
+ * reach get a Read share of the file for as long as exports are kept. With no such rule, the person it runs as is told. Due schedules are found once a minute across workspaces and claimed with a conditional
+ * update, so each run starts once however many servers sweep.
+ */
+@Component(ReportSchedules.BEAN)
+public class ReportSchedules {
+    static final String BEAN = "baobabReportSchedules";
+    static final String TYPE = BaobabConstants.Resources.REPORT_SCHEDULE;
+    private static final int PAGE = 100;
+    private static final Logger LOG = LoggerFactory.getLogger(ReportSchedules.class);
+    /** Kept by the server: a save can't set them. */
+    private static final List<String> RUN_FIELDS = List.of("run_as", "next_run_at", "last_run_at", "last_status", "last_rows", "last_job");
+    private static final List<String> DAYS = List.of("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday");
+
+    private final ReportService reports;
+    private final ReportExports exports;
+    private final BaobabDB db;
+    private final JdbcTemplate jdbc;
+    private final BResourceRegistry registry;
+    private final DocumentService<BaobabDocument> documents;
+    private final JobManager jobs;
+    private final JobQueues queues;
+    private final BaobabSecurityService security;
+    private final com.baobab.server.notification.NotificationRules rules;
+    private final com.baobab.server.notification.NotificationRecipients people;
+    private final ObjectMapper json;
+    private final int keepDays;
+
+    @Value("${baobab.bootstrap.workspaceRoot:}")
+    private String workspaceRoot = "";
+    @Value("${baobab.scheduling.enabled:true}")
+    private boolean schedulingEnabled = true;
+
+    ReportSchedules(@Lazy ReportService reports, @Lazy ReportExports exports, BaobabDB db, JdbcTemplate jdbc, BResourceRegistry registry,
+                    @Lazy DocumentService<BaobabDocument> documents, @Lazy JobManager jobs, JobQueues queues, @Lazy BaobabSecurityService security,
+                    @Lazy com.baobab.server.notification.NotificationRules rules,
+                    @Lazy com.baobab.server.notification.NotificationRecipients people, ObjectMapper json,
+                    @Value("${baobab.reports.keep-files-days:30}") int keepDays) {
+        this.reports = reports;
+        this.exports = exports;
+        this.db = db;
+        this.jdbc = jdbc;
+        this.registry = registry;
+        this.documents = documents;
+        this.jobs = jobs;
+        this.queues = queues;
+        this.security = security;
+        this.rules = rules;
+        this.people = people;
+        this.json = json;
+        this.keepDays = Math.max(1, keepDays);
+    }
+
+    // ------------------------------------------------------------------ saving
+
+    /**
+     * Checks a schedule as the person saving it, who becomes the one it runs as: they must be able to run and export
+     * the report with these filter values. Works out the next run; the run fields keep their stored values.
+     */
+    @BaobabHook(resource = TYPE, event = HookEvent.BEFORE_SAVE)
+    public void beforeSave(HookContext context) {
+        BaobabDocument schedule = context.document();
+        if (schedule == null) return;
+        Map<String, Object> data = schedule.getData();
+        BaobabDocument old = context.oldDocument();
+        for (String field : RUN_FIELDS) {
+            Object kept = old == null ? null : old.fieldValue(field);
+            if (kept == null) data.remove(field);
+            else data.put(field, kept);
+        }
+        if (text(data.get("title")).isEmpty()) throw new BaobabValidationException("Title: name the schedule.");
+        String report = text(data.get("report"));
+        if (report.isEmpty()) throw new BaobabValidationException("Report: choose the report to send.");
+        ReportDefinition definition = reports.load(report);
+        reports.requireExport(definition);
+        reports.checked(definition, values(schedule.fieldValue("filter_values")));
+        format(data.get("format"));
+        String cron = cron(data);
+        Instant next = ScheduledJobService.nextRun(cron, Instant.now());
+        if (!context.systemMode() && context.userId() != null) data.put("run_as", context.userId());
+        if (text(data.get("run_as")).isEmpty()) throw new BaobabValidationException("A schedule runs as the person who saves it; save it as a person.");
+        data.put("next_run_at", enabled(data.get("enabled")) ? next : null);
+    }
+
+    /** The cron expression a schedule's choices make, in the server's time zone. */
+    static String cron(Map<String, Object> data) {
+        String frequency = text(data.get("frequency"));
+        if ("Custom".equals(frequency)) {
+            String cron = text(data.get("cron"));
+            if (cron.isEmpty()) throw new BaobabValidationException("Cron: write when it runs, such as 0 0 7 * * MON-FRI.");
+            return cron;
+        }
+        String at = text(data.get("at_time"));
+        if (at.isEmpty()) at = "07:00";
+        if (!at.matches("([01]\\d|2[0-3]):[0-5]\\d")) throw new BaobabValidationException("At: choose a time such as 07:00.");
+        String time = "0 " + Integer.parseInt(at.substring(3)) + " " + Integer.parseInt(at.substring(0, 2));
+        return switch (frequency.isEmpty() ? "Every day" : frequency) {
+            case "Every day" -> time + " * * *";
+            case "Every weekday" -> time + " * * MON-FRI";
+            case "Every week" -> {
+                String day = text(data.get("weekday"));
+                if (!DAYS.contains(day)) throw new BaobabValidationException("On: choose a day of the week.");
+                yield time + " * * " + day.substring(0, 3).toUpperCase(Locale.ROOT);
+            }
+            case "Every month" -> {
+                int day = number(data.get("day_of_month"), 1);
+                if (day < 1 || day > 28) throw new BaobabValidationException("On day: choose 1 to 28, so every month has it.");
+                yield time + " " + day + " * *";
+            }
+            default -> throw new BaobabValidationException("Runs: choose Every day, Every weekday, Every week, Every month or Custom.");
+        };
+    }
+
+    // ------------------------------------------------------------------ the sweep
+
+    /** Once a minute: queues each due schedule's run, once, whichever server gets there first. */
+    @Scheduled(cron = "${baobab.reports.schedule-cron:0 * * * * *}")
+    public void sweep() {
+        if (!schedulingEnabled || BaobabUpgradeMaintenance.isActive(Path.of(workspaceRoot))) return;
+        Instant now = Instant.now();
+        List<String> tenants;
+        try {
+            tenants = jdbc.queryForList("SELECT DISTINCT tenant_id FROM " + db.table(TYPE) + " WHERE enabled = ? AND next_run_at <= ?",
+                    String.class, true, java.sql.Timestamp.from(now));
+        } catch (RuntimeException unavailable) {
+            LOG.debug("Report schedules not checked: {}", unavailable.getMessage());
+            return;
+        }
+        for (String tenant : tenants) {
+            try {
+                TenantContext.runAs(TenantContext.system(tenant), () -> queueDue(now));
+            } catch (RuntimeException failed) {
+                LOG.warn("Report schedules of {} not queued: {}", tenant, failed.getMessage());
+            }
+        }
+    }
+
+    /** Queues the due schedules of the current workspace, a page at a time; returns how many were queued. */
+    int queueDue(Instant now) {
+        BResourceDefinition definition = registry.getRequired(TYPE);
+        List<Map<String, Object>> due = db.getRawList(definition, List.of(
+                new FilterCriterion("enabled", SqlFilterOperator.EQ, true),
+                new FilterCriterion("next_run_at", SqlFilterOperator.LTE, now)), PAGE, 0, RawSqlMode.PRIVILEGED, true);
+        int queued = 0;
+        for (Map<String, Object> row : due) {
+            String name = String.valueOf(row.get(BaobabConstants.FIELD_NAME));
+            Object stored = row.get("next_run_at");
+            Instant following;
+            try {
+                following = ScheduledJobService.nextRun(cron(row), now);
+            } catch (BaobabValidationException broken) {
+                // Saved before a rule changed: stop it, and say why on the schedule.
+                db.updateIf(definition, name, Map.of(), Map.of("enabled", false, "last_status", "Stopped: " + broken.getMessage()));
+                forget(name);
+                continue;
+            }
+            boolean claimed = db.updateIf(definition, name, Map.of("next_run_at", BaobabTimeUtils.toInstant(stored)),
+                    Map.of("next_run_at", following, "last_run_at", now, "last_status", "Queued"));
+            if (!claimed) continue;
+            String title = text(row.get("title"));
+            String job = jobs.enqueue(BEAN, "run", Map.of("schedule", name), new JobOptions("Scheduled report " + (title.isEmpty() ? name : title),
+                    JobWorkload.LONG, queues.reports(), null, TYPE, name));
+            db.updateIf(definition, name, Map.of(), Map.of("last_job", jobId(job)));
+            forget(name);
+            queued++;
+        }
+        return queued;
+    }
+
+    // ------------------------------------------------------------------ a run
+
+    /** Starts a run now, for "Run now" and {@code Baobab.reports().runSchedule(name)}: as the caller, who must be able to change the schedule. */
+    String runNow(String name) {
+        if (!security.hasDocumentPermission(TYPE, "WRITE")) {
+            throw new com.baobab.core.exception.BaobabPermissionDeniedException("Running a schedule now needs the right to change report schedules.");
+        }
+        BaobabDocument schedule = documents.getDocument(TYPE, name).orElseThrow(() -> new BaobabNotFoundException(TYPE, name));
+        String title = text(schedule.fieldValue("title"));
+        String job = jobs.enqueue(BEAN, "run", Map.of("schedule", schedule.getName()), new JobOptions("Scheduled report " + title + " (now)",
+                JobWorkload.LONG, queues.reports(), null, TYPE, schedule.getName()));
+        Baobab.asSystem(() -> {
+            db.updateIf(registry.getRequired(TYPE), schedule.getName(), Map.of(), Map.of("last_status", "Queued", "last_job", jobId(job)));
+            return null;
+        });
+        forget(schedule.getName());
+        return job;
+    }
+
+    @BaobabJob(label = "Scheduled report", description = "Exports a report as the person who set up its schedule and sends the file to the schedule's people and roles.")
+    public JobResult run(JobContext context) {
+        String name = text(context.arguments().get("schedule"));
+        BaobabDocument schedule = name.isEmpty() ? null : Baobab.asSystem(() -> documents.getDocument(TYPE, name)).orElse(null);
+        if (schedule == null) return JobResult.json(Map.of("skipped", "The schedule was deleted."));
+        BResourceDefinition definition = registry.getRequired(TYPE);
+        Map<String, Object> data = schedule.getData();
+        String runAs = text(schedule.fieldValue("run_as"));
+        try {
+            if (runAs.isEmpty()) throw new BaobabValidationException("Nobody has saved this schedule, so it has nobody to run as.");
+            String report = text(schedule.fieldValue("report"));
+            Format format = format(schedule.fieldValue("format"));
+            Map<String, Object> values = values(schedule.fieldValue("filter_values"));
+            boolean onlyWithRows = "Only when it has rows".equals(text(schedule.fieldValue("send_when")));
+            ReportExports.Written[] written = {null};
+            String[] reportTitle = {report};
+            JobResult result = security.callAsUser(context.tenant(), runAs, () -> {
+                ReportDefinition loaded = reports.load(report);
+                reports.requireExport(loaded);
+                return exports.exportReport(context, report, format, values, (asRun, file) -> {
+                    written[0] = file;
+                    reportTitle[0] = asRun.title().isEmpty() ? "Report" : asRun.title();
+                });
+            });
+            ReportExports.Written file = written[0];
+            String status;
+            if (onlyWithRows && file.rows() == 0) {
+                status = "No rows, not sent";
+            } else {
+                status = send(schedule, reportTitle[0], file, runAs);
+            }
+            finish(definition, name, status, file.rows());
+            String outcome = status;
+            Baobab.asSystem(() -> {
+                Baobab.activity().event("report.schedule.ran").about(schedule).label(text(schedule.fieldValue("title")) + ": " + outcome)
+                        .detail("rows", file.rows()).detail("file", file.file().toString())
+                        .detail("run_as", runAs).record();
+                return null;
+            });
+            return result;
+        } catch (RuntimeException failed) {
+            String reason = failed.getMessage() == null ? failed.getClass().getSimpleName() : failed.getMessage();
+            finish(definition, name, "Failed: " + (reason.length() > 120 ? reason.substring(0, 117) + "..." : reason), null);
+            throw failed;
+        }
+    }
+
+    /** Shares the file with each recipient for as long as exports are kept, then tells them, once each. */
+    /**
+     * Sends the run through each matching Report sent rule, after sharing the file with the people its recipients reach;
+     * with no rule, tells the person it runs as. Returns the Last result words.
+     */
+    private String send(BaobabDocument schedule, String reportTitle, ReportExports.Written file, String runAs) {
+        String link = "/api/core/files/" + file.file() + "/download";
+        List<com.baobab.core.document.NotificationRule> matched = Baobab.asSystem(() -> rules.reportSent(schedule));
+        if (matched.isEmpty()) {
+            exports.notifyReady(runAs, null, reportTitle, file);
+            return "Sent to " + runAs + " (no Notification Rule)";
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("report", reportTitle);
+        data.put("schedule", text(schedule.fieldValue("title")));
+        data.put("format", formatLabel(file.format()));
+        data.put("rows", file.rows());
+        Instant until = Instant.now().plus(Duration.ofDays(keepDays));
+        Set<String> users = new LinkedHashSet<>();
+        Set<Object> roles = new LinkedHashSet<>();
+        int sent = 0;
+        for (var rule : matched) {
+            try {
+                Baobab.asSystem(() -> {
+                    List<com.baobab.core.notification.Recipient> named = rules.recipients(rule);
+                    BaobabDocument stored = Baobab.get(BaobabConstants.Resources.FILE, file.file().toString())
+                            .orElseThrow(() -> new BaobabNotFoundException(BaobabConstants.Resources.FILE, file.file().toString()));
+                    String because = "Scheduled report " + text(schedule.fieldValue("title"));
+                    // A role gets one grant, however many people hold it; people named one by one get their own.
+                    for (var recipient : named) {
+                        if (!com.baobab.core.notification.Recipient.ROLE.equals(recipient.kind())) continue;
+                        Object role = people.roleId(recipient.value());
+                        if (roles.add(role)) Baobab.sharing().share(stored, RecordGrant.role(recipient.value()).until(until).because(because));
+                    }
+                    for (var person : people.resolveExceptRoles(named, schedule)) {
+                        if (person.user() == null || !users.add(person.user())) continue;
+                        Baobab.sharing().share(stored, RecordGrant.user(person.user()).until(until).because(because));
+                    }
+                    rules.sendReportSent(rule, schedule, data, link, "report-sent:" + rule.getRuleName() + ":" + file.file());
+                    return null;
+                });
+                sent++;
+            } catch (RuntimeException failed) {
+                LOG.warn("Notification Rule {} could not send Report Schedule {}: {}", rule.getRuleName(), schedule.getName(), failed.getMessage());
+            }
+        }
+        if (sent == 0) throw new BaobabValidationException("No Notification Rule could send it; see the server log.");
+        // Each person once: the roles' people counted in the database, plus the people named who hold none of them.
+        long reached = Baobab.asSystem(() -> {
+            List<Object> roleIds = List.copyOf(roles);
+            return people.countRoleMembers(roleIds) + users.size() - people.countRoleMembersAmong(roleIds, users);
+        });
+        return "Sent by " + sent + (sent == 1 ? " rule" : " rules") + " to " + reached + (reached == 1 ? " person" : " people");
+    }
+
+    private void finish(BResourceDefinition definition, String name, String status, Long rows) {
+        Map<String, Object> changes = new LinkedHashMap<>();
+        changes.put("last_status", status);
+        if (rows != null) changes.put("last_rows", rows.intValue());
+        Baobab.asSystem(() -> db.updateIf(definition, name, Map.of(), changes));
+        forget(name);
+    }
+
+    /** A Link stores the record's id: the job's, for "Background job" on the schedule. */
+    private Object jobId(String job) {
+        return jobs.find(job).map(found -> (Object) found.getId()).orElse(null);
+    }
+
+    private void forget(String name) {
+        documents.forgetCached(TYPE, name);
+    }
+
+    // ------------------------------------------------------------------ values
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> values(Object value) {
+        if (value == null || value instanceof String text && text.isBlank()) return Map.of();
+        if (value instanceof Map<?, ?> map) return (Map<String, Object>) map;
+        try {
+            Object parsed = json.readValue(String.valueOf(value), Object.class);
+            if (parsed instanceof Map<?, ?> map) return (Map<String, Object>) map;
+        } catch (RuntimeException ignored) {
+            // falls through to the message below
+        }
+        throw new BaobabValidationException("Filter values: write them as {\"status\": \"Open\"}, or leave them empty.");
+    }
+
+    static Format format(Object value) {
+        return switch (text(value).isEmpty() ? "Excel" : text(value)) {
+            case "Excel" -> Format.XLSX;
+            case "CSV" -> Format.CSV;
+            case "PDF" -> Format.PDF;
+            default -> throw new BaobabValidationException("File: choose Excel, CSV or PDF.");
+        };
+    }
+
+    private static String formatLabel(Format format) {
+        return format == Format.XLSX ? "Excel" : format.name();
+    }
+
+
+    private static boolean enabled(Object value) {
+        return value == null || Boolean.TRUE.equals(value) || "1".equals(String.valueOf(value)) || "true".equalsIgnoreCase(String.valueOf(value));
+    }
+
+    private static int number(Object value, int fallback) {
+        if (value instanceof Number number) return number.intValue();
+        try {
+            return text(value).isEmpty() ? fallback : Integer.parseInt(text(value));
+        } catch (NumberFormatException wrong) {
+            return -1;
+        }
+    }
+
+    private static String text(Object value) {
+        return value == null ? "" : String.valueOf(value).trim();
+    }
+}

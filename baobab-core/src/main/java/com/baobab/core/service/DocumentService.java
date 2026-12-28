@@ -748,6 +748,17 @@ public abstract class DocumentService<T extends BaobabDocument> {
         }
     }
 
+    /**
+     * Forgets the cached copy of one record, for code that changed its columns directly (such as a conditional claim
+     * with {@code BaobabDB.updateIf}), so the next read sees the change. After commit when a transaction is open.
+     */
+    public void forgetCached(String documentType, String name) {
+        BResourceDefinition definition = resourceRegistry.getRequired(documentType);
+        if (documentCaches == null || name == null || name.isBlank()) return;
+        Cache cache = documentCache(definition);
+        CommittedEffects.run(() -> cache.evict(documentCacheKey(documentType, name)));
+    }
+
     private void evictCachedDocument(BResourceDefinition definition, String documentType, T document) {
         if (documentCaches == null || document.getName() == null || document.getName().isBlank()) {
             return;

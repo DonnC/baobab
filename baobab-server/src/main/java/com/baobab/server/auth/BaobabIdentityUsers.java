@@ -84,7 +84,7 @@ public class BaobabIdentityUsers {
         int disabled=0;
         for(var row:linked) {
             if(seen.contains(String.valueOf(row.get("external_id")))) continue;
-            var user=db.getList(User.class,List.of(new FilterCriterion("id",SqlFilterOperator.EQ,row.get("user_id")))).stream().findFirst();
+            var user=db.getList(User.class,List.of(new FilterCriterion("id",SqlFilterOperator.EQ,row.get("user_id"))),1,0).stream().findFirst();
             if(user.isEmpty() || STATUS_DISABLED.equals(user.get().getStatus())) continue;
             if(BaobabSecurityService.ADMIN_EMAIL.equalsIgnoreCase(user.get().getEmail())) continue; // never disabled by a sync
             user.get().setEnabled(false); user.get().setStatus(STATUS_DISABLED);
@@ -109,7 +109,7 @@ public class BaobabIdentityUsers {
             throw new BaobabValidationException("Invalid identity source");
         var existing=find(source,profile.externalId());
         String email=profile.email().trim().toLowerCase(Locale.ROOT);
-        var matches=db.getList(User.class,List.of(new FilterCriterion("email",SqlFilterOperator.EQ,email)));
+        var matches=db.getList(User.class,List.of(new FilterCriterion("email",SqlFilterOperator.EQ,email)),10,0);
         // An account an administrator added with the same email and no directory link is linked, keeping its roles.
         Optional<User> unlinked=existing.isPresent()?Optional.empty():matches.stream()
                 .filter(other->Objects.toString(other.getData().get(EXTERNAL_ID),"").isBlank() && !privileged(other)).findFirst();

@@ -126,7 +126,7 @@ public class ReportExports {
     }
 
     /** What was written, for the activity record and the notification. */
-    private record Written(Format format, long rows, UUID file, long seconds, String note) {
+    record Written(Format format, long rows, UUID file, long seconds, String note) {
     }
 
     @FunctionalInterface
@@ -140,6 +140,16 @@ public class ReportExports {
         String report = String.valueOf(args.get("report"));
         Format format = Format.valueOf(String.valueOf(args.get("format")));
         Map<String, Object> filters = args.get("filters") instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
+        return exportReport(context, report, format, filters, (definition, written) ->
+                notifyReady(owner, definition, definition.title().isEmpty() ? "Report" : definition.title(), written));
+    }
+
+    /**
+     * Writes a report's file as the current user, records it in the report's activity, then hands what was written to
+     * {@code after}: the person who asked is told for an export, a schedule's recipients for a scheduled run.
+     */
+    JobResult exportReport(JobContext context, String report, Format format, Map<String, Object> filters,
+                           java.util.function.BiConsumer<ReportDefinition, Written> after) {
         ReportDefinition definition = reports.load(report);
         Map<String, Object> values = reports.checked(definition, filters);
         String title = definition.title().isEmpty() ? "Report" : definition.title();
@@ -149,7 +159,7 @@ public class ReportExports {
             Baobab.activity().event("report.exported").about(reports.document(report))
                     .detail("format", written.format().name()).detail("rows", written.rows()).detail("seconds", written.seconds())
                     .detail("filters", values).detail("file", written.file().toString()).record();
-            notifyReady(owner, definition, title, written);
+            after.accept(definition, written);
         });
     }
 
@@ -309,7 +319,7 @@ public class ReportExports {
         return false;
     }
 
-    private void notifyReady(String owner, ReportDefinition definition, String title, Written written) {
+    void notifyReady(String owner, ReportDefinition definition, String title, Written written) {
         UUID file = written.file();
         BaobabNotifications sender = notifications.getIfAvailable();
         if (sender == null || owner == null || !owner.contains("@")) return;

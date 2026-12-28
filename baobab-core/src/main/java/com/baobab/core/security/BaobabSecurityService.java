@@ -429,11 +429,10 @@ public class BaobabSecurityService {
         }
 
         for (ResolvedRole role : roles) {
-            List<BaobabDocument> permissionRows = documentService.getList(
-                    BaobabConstants.Resources.ROLE_PERMISSION,
-                    List.of(new FilterCriterion("role", SqlFilterOperator.EQ, role.id())),
-                    1000,
-                    0);
+            // Every row: a role may cover thousands of document types, and a missing row is a missing right.
+            List<BaobabDocument> permissionRows = com.baobab.core.persistence.BaobabPages.all(
+                    (filters, order, size) -> documentService.getList(BaobabConstants.Resources.ROLE_PERMISSION, filters, order, size, 0),
+                    List.of(new FilterCriterion("role", SqlFilterOperator.EQ, role.id())));
 
             for (BaobabDocument permissionRow : permissionRows) {
                 String module = stringValue(permissionRow, "module");

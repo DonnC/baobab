@@ -37,13 +37,12 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Workflow Delegations: while one is active, its delegate may decide the delegator's approvals. The delegate counts as
- * the delegator and is recorded as acting for them. Active delegations are read once a minute per workspace, at most
- * {@link #MAX_ACTIVE}; anyone may delegate their own approvals, people who manage workflows anyone's.
+ * the delegator and is recorded as acting for them. Active delegations are read once a minute per workspace, all of them,
+ * a page at a time; anyone may delegate their own approvals, people who manage workflows anyone's.
  */
 @Component
 @Slf4j
 class WorkflowDelegations {
-    static final int MAX_ACTIVE = 500;
     private static final int MAX_PER_DELEGATE = 20;
     private static final int MAX_SHARED = 500;
     private static final long CACHE_MILLIS = 60_000;
@@ -93,10 +92,12 @@ class WorkflowDelegations {
         long now = System.currentTimeMillis();
         if (cached != null && now - cached.at() < CACHE_MILLIS && cached.generation() == generation.get()) return cached.active();
         LocalDate today = LocalDate.now(ZoneId.systemDefault());
-        List<WorkflowDelegation> rows = delegations.getList(BaobabConstants.Resources.WORKFLOW_DELEGATION, List.of(
+        // Every active delegation, a page at a time: one left out would quietly stop a delegate deciding.
+        List<WorkflowDelegation> rows = com.baobab.core.persistence.BaobabPages.all((filters, order, size) ->
+                delegations.getList(BaobabConstants.Resources.WORKFLOW_DELEGATION, filters, order, size, 0), List.of(
                 new FilterCriterion(WorkflowDelegation.ENABLED, SqlFilterOperator.EQ, true),
                 new FilterCriterion(WorkflowDelegation.ENDS_ON, SqlFilterOperator.GTE, today),
-                new FilterCriterion(WorkflowDelegation.STARTS_ON, SqlFilterOperator.LTE, today)), MAX_ACTIVE, 0);
+                new FilterCriterion(WorkflowDelegation.STARTS_ON, SqlFilterOperator.LTE, today)));
         Map<String, String> emails = emails(rows.stream().flatMap(row -> java.util.stream.Stream.of(row.getDelegator(), row.getDelegate())).toList());
         List<Active> active = new ArrayList<>();
         for (WorkflowDelegation row : rows) {

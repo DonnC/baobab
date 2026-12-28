@@ -6,6 +6,7 @@ import { BbIcon } from '@baobab/ui-angular';
 import { firstValueFrom } from 'rxjs';
 
 import { ResizablePanelDirective } from '../../shared/ui/resizable/resizable-panel.directive';
+import { BaobabLinkDataSourceService } from '../document-view/baobab-link-data-source.service';
 
 /** A field the current user may report on, as GET /api/reports/fields/{type} gives it. */
 interface Field {
@@ -149,7 +150,12 @@ const PREVIEW_ROWS = 20;
                   <button type="button" class="text-muted-foreground hover:text-foreground disabled:opacity-30" [disabled]="last" (click)="move(i, 1)" title="Move down" aria-label="Move down"><bb-icon name="chevron-down" [size]="12"></bb-icon></button>
                 </span>
                 <input class="bb-input h-8 w-48" [value]="column.label" aria-label="Heading" (input)="editColumn(i, { label: $any($event.target).value }, false)">
-                <span class="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">{{ column.aggregate === 'count' && !column.expression ? 'number of records' : column.expression }}</span>
+                @if (column.fieldtype === 'Formula') {
+                  <input class="bb-input h-8 min-w-0 flex-1 font-mono text-[11px]" [value]="column.expression" aria-label="Formula"
+                    placeholder="total - coalesce(discount, 0)" (change)="editColumn(i, { expression: $any($event.target).value.trim() })">
+                } @else {
+                  <span class="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">{{ column.aggregate === 'count' && !column.expression ? 'number of records' : column.expression }}</span>
+                }
                 <select class="bb-select h-8 w-32" aria-label="Total" [value]="column.aggregate" (change)="editColumn(i, { aggregate: $any($event.target).value })">
                   @for (total of totalsFor(column); track total.value) { <option [value]="total.value">{{ total.label }}</option> }
                 </select>
@@ -160,7 +166,13 @@ const PREVIEW_ROWS = 20;
             }
           </div>
           @if (documentType()) {
-            <button type="button" class="mt-2 text-xs font-medium text-brand hover:underline" (click)="addCount()">+ Number of records</button>
+            <div class="mt-2 flex gap-4">
+              <button type="button" class="text-xs font-medium text-brand hover:underline" (click)="addCount()">+ Number of records</button>
+              <button type="button" class="text-xs font-medium text-brand hover:underline" (click)="addFormula()">+ Formula</button>
+            </div>
+            @if (hasFormula()) {
+              <p class="mt-2 text-[11px] text-muted-foreground">A formula uses fields by name, a linked record's with a dot (<code>customer.region</code>), <code>+ - * /</code>, comparisons, <code>and</code>, <code>or</code>, and <code>if</code>, <code>coalesce</code>, <code>round</code>, <code>abs</code>, <code>concat</code>, <code>lower</code>, <code>upper</code>, <code>year</code>, <code>month</code>, <code>day</code>. The preview shows a mistake.</p>
+            }
           }
           @if (groupBy().length) {
             <p class="mt-2 text-xs text-muted-foreground">One row for each {{ groupNames() }}.</p>
@@ -207,9 +219,25 @@ const PREVIEW_ROWS = 20;
                   <select class="bb-select h-8 w-40" aria-label="Value" [value]="condition.value" (change)="editCondition(i, { value: $any($event.target).value })">
                     <option value="1">Yes</option><option value="0">No</option>
                   </select>
+                } @else if (fieldOf(condition.field)?.fieldtype === 'Link' && fieldOf(condition.field)?.options) {
+                  <span class="relative">
+                    <input class="bb-input h-8 w-48" aria-label="Value" autocomplete="off" [value]="conditionTitle(i)"
+                      [placeholder]="'Search ' + fieldOf(condition.field)?.options" (input)="searchCondition(i, $any($event.target).value)"
+                      (focus)="searchCondition(i, conditionTitle(i))" (blur)="closeCondition(i)">
+                    @if (openCondition() === i && conditionOptions().length) {
+                      <ul class="absolute z-30 mt-1 max-h-60 w-64 overflow-auto rounded-md border border-border bg-card py-1 shadow-md" role="listbox">
+                        @for (option of conditionOptions(); track option.id) {
+                          <li role="option" class="cursor-pointer px-3 py-1.5 hover:bg-accent" (mousedown)="$event.preventDefault(); pickCondition(i, option)">
+                            <span class="block truncate">{{ option.title }}</span>
+                            @if (option.name && option.title !== option.name) { <span class="block truncate text-[11px] text-muted-foreground">{{ option.name }}</span> }
+                          </li>
+                        }
+                      </ul>
+                    }
+                  </span>
                 } @else {
                   <input class="bb-input h-8 w-40" aria-label="Value" [type]="inputType(fieldOf(condition.field)?.fieldtype)" [value]="condition.value"
-                    [placeholder]="fieldOf(condition.field)?.fieldtype === 'Link' ? 'Record ID' : ''" (change)="editCondition(i, { value: $any($event.target).value })">
+                    (change)="editCondition(i, { value: $any($event.target).value })">
                 }
                 <button type="button" class="text-muted-foreground hover:text-destructive" (click)="removeCondition(i)" title="Remove" aria-label="Remove"><bb-icon name="trash" [size]="14"></bb-icon></button>
               </div>
@@ -367,7 +395,9 @@ export class ReportBuilderComponent {
       return {
         expression, aggregate: (String(column.aggregate ?? '').toLowerCase() as Aggregate),
         label: column.as && column.as !== expression ? humanize(String(column.as)) : field?.label ?? humanize(expression || 'count'),
-        fieldtype: field?.fieldtype ?? (column.aggregate ? 'Float' : 'Data')
+        // Neither a field nor a linked record's field (customer.region): a formula, shown so it can be changed.
+        fieldtype: field?.fieldtype ?? (expression && !/^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*){0,3}$/i.test(expression) ? 'Formula'
+          : column.aggregate ? 'Float' : 'Data')
       };
     }));
     const order = (query?.order_by ?? [])[0];
@@ -427,6 +457,53 @@ export class ReportBuilderComponent {
     this.touch();
   }
 
+  addFormula(): void {
+    this.columns.update(columns => [...columns, { expression: '', label: 'Formula', aggregate: '', fieldtype: 'Formula' }]);
+    this.dirty.set(true);
+  }
+
+  readonly hasFormula = computed(() => this.columns().some(column => column.fieldtype === 'Formula'));
+
+  private readonly links = inject(BaobabLinkDataSourceService);
+  readonly openCondition = signal(-1);
+  readonly conditionOptions = signal<Array<{ id: string; title: string; name?: string }>>([]);
+  /** Titles of picked Link records by condition; the condition itself keeps the id. */
+  private readonly conditionTitles = signal<Record<number, string>>({});
+  /** What is being typed in a Link condition, until a record is picked. */
+  private readonly typing = signal<{ index: number; text: string } | null>(null);
+  private conditionTimer: ReturnType<typeof setTimeout> | undefined;
+
+  conditionTitle(index: number): string {
+    const typed = this.typing();
+    if (typed?.index === index) return typed.text;
+    return this.conditionTitles()[index] ?? this.conditions()[index]?.value ?? '';
+  }
+
+  searchCondition(index: number, text: string): void {
+    const target = this.fieldOf(this.conditions()[index]?.field ?? '')?.options;
+    if (!target) return;
+    this.openCondition.set(index);
+    this.typing.set({ index, text });
+    clearTimeout(this.conditionTimer);
+    this.conditionTimer = setTimeout(async () => {
+      const found = await this.links.findRecords(target, text, 20).catch(() => []);
+      this.conditionOptions.set(found.map(record => ({ id: record.id, title: record.title || record.name, name: record.name })));
+    }, 200);
+  }
+
+  pickCondition(index: number, option: { id: string; title: string }): void {
+    this.conditionTitles.update(titles => ({ ...titles, [index]: option.title }));
+    this.typing.set(null);
+    this.openCondition.set(-1);
+    this.editCondition(index, { value: option.id });
+  }
+
+  /** Leaving without picking keeps the condition as it was. */
+  closeCondition(index: number): void {
+    if (this.openCondition() === index) this.openCondition.set(-1);
+    if (this.typing()?.index === index) this.typing.set(null);
+  }
+
   addCount(): void {
     if (this.columns().some(column => column.aggregate === 'count' && !column.expression)) return;
     this.columns.update(columns => [...columns, { expression: '', label: 'Records', aggregate: 'count', fieldtype: 'Int' }]);
@@ -456,6 +533,7 @@ export class ReportBuilderComponent {
   }
 
   totalsFor(column: Column): typeof TOTALS {
+    if (column.fieldtype === 'Formula') return TOTALS;
     if (!column.expression) return TOTALS.filter(total => total.value === 'count');
     return TOTALS.filter(total => !total.numeric || NUMERIC.includes(column.fieldtype));
   }
@@ -468,10 +546,12 @@ export class ReportBuilderComponent {
   }
 
   editCondition(index: number, change: Partial<Condition>): void {
+    if (change.field) this.conditionTitles.update(titles => { const { [index]: _old, ...rest } = titles; return rest; });
     this.conditions.update(conditions => conditions.map((condition, i) => {
       if (i !== index) return condition;
       const next = { ...condition, ...change };
       if (change.op === 'is') next.value = 'set';
+      if (change.field && change.field !== condition.field) next.value = '';
       return next;
     }));
     this.touch();
@@ -479,6 +559,7 @@ export class ReportBuilderComponent {
 
   removeCondition(index: number): void {
     this.conditions.update(conditions => conditions.filter((_, i) => i !== index));
+    this.conditionTitles.set({});
     this.touch();
   }
 

@@ -43,7 +43,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class NotificationRules {
     private static final Logger log = LoggerFactory.getLogger(NotificationRules.class);
     private static final Duration CACHE = Duration.ofSeconds(30);
-    private static final int MAX_DATED = 1000;
+    private static final int DATED_PAGE = 200;
 
     private final NotificationRuleService rules;
     private final NotificationService notifications;
@@ -128,12 +128,45 @@ public class NotificationRules {
     }
 
     private void send(NotificationRule rule, BaobabDocument document, String dedupeKey) {
+        send(rule, document, dedupeKey, Map.of(), null);
+    }
+
+    private void send(NotificationRule rule, BaobabDocument document, String dedupeKey, Map<String, Object> data, String link) {
         String type = rule.getDocumentType();
         String event = "rule:" + rule.getRuleName();
+        Map<String, Object> values = new java.util.LinkedHashMap<>(data);
+        values.putAll(printout(rule));
         notifications.send(new NotificationRequest(event, rules.channelTypes(rule), null, rules.recipients(rule),
-                blank(rule.getTemplate()) ? rule.getSubject() : null, blank(rule.getTemplate()) ? rule.getBody() : null, null, null,
-                type, document.getName(), printout(rule), NotificationPriority.NORMAL, dedupeKey, Duration.ofDays(2), "rule", null,
+                blank(rule.getTemplate()) ? rule.getSubject() : null, blank(rule.getTemplate()) ? rule.getBody() : null, null, link,
+                type, document.getName(), values, NotificationPriority.NORMAL, dedupeKey, Duration.ofDays(2), "rule", null,
                 blank(rule.getTemplate()) ? null : rule.getTemplate(), false, asWorkspace(rule)), document);
+    }
+
+    /** The enabled Report sent rules whose conditions hold for this Report Schedule, as the current workspace. */
+    public List<NotificationRule> reportSent(BaobabDocument schedule) {
+        String tenant = TenantContext.current().map(execution -> execution.tenantId()).orElse(null);
+        if (tenant == null) return List.of();
+        List<NotificationRule> found = new ArrayList<>();
+        for (NotificationRule rule : rules(tenant)) {
+            if (!BaobabConstants.Resources.REPORT_SCHEDULE.equals(rule.getDocumentType())
+                    || !NotificationRuleService.REPORT_SENT.equals(rule.getTriggerType())) continue;
+            try {
+                if (matches(rules.conditions(rule), schedule)) found.add(rule);
+            } catch (RuntimeException broken) {
+                log.warn("Notification Rule {} skipped for Report Schedule {}: {}", rule.getRuleName(), schedule.getName(), broken.getMessage());
+            }
+        }
+        return found;
+    }
+
+    /** Who a rule names, before people are looked up. */
+    public List<com.baobab.core.notification.Recipient> recipients(NotificationRule rule) {
+        return rules.recipients(rule);
+    }
+
+    /** Sends a Report sent rule for a schedule's run, with the run's values for its template and a link to the file. */
+    public void sendReportSent(NotificationRule rule, BaobabDocument schedule, Map<String, Object> data, String link, String dedupeKey) {
+        send(rule, schedule, dedupeKey, data, link);
     }
 
     /** True when the rule attaches its printout printed as the workspace: one complete PDF for every recipient. */
@@ -156,8 +189,7 @@ public class NotificationRules {
         Cached cached = byTenant.get(tenant);
         long generation = rules.generation();
         if (cached != null && cached.until().isAfter(Instant.now()) && cached.generation() == generation) return cached.rules();
-        List<NotificationRule> enabled = rules.getList(BaobabConstants.Resources.NOTIFICATION_RULE,
-                List.of(new FilterCriterion("enabled", SqlFilterOperator.EQ, true)), 1000, 0);
+        List<NotificationRule> enabled = enabledRules();
         byTenant.put(tenant, new Cached(Instant.now().plus(CACHE), generation, List.copyOf(enabled)));
         return enabled;
     }
@@ -180,24 +212,34 @@ public class NotificationRules {
 
     /** Runs the date rules of the current workspace for a day. */
     public void runDateRules(LocalDate today) {
-        for (NotificationRule rule : rules.getList(BaobabConstants.Resources.NOTIFICATION_RULE,
-                List.of(new FilterCriterion("enabled", SqlFilterOperator.EQ, true)), 1000, 0)) {
+        for (NotificationRule rule : enabledRules()) {
             boolean before = NotificationRuleService.DAYS_BEFORE.equals(rule.getTriggerType());
             if (!before && !NotificationRuleService.DAYS_AFTER.equals(rule.getTriggerType())) continue;
             try {
                 int days = rule.getDays() == null ? 0 : rule.getDays();
                 LocalDate target = before ? today.plusDays(days) : today.minusDays(days);
-                for (BaobabDocument document : dated(rule, target)) {
-                    if (!matches(rules.conditions(rule), document)) continue;
-                    send(rule, document, "rule:" + rule.getRuleName() + ":" + document.getName() + ":" + target);
-                }
+                // Every record dated that day, a page at a time: none is left without its notice.
+                com.baobab.core.persistence.BaobabPages.each((filters, order, size) -> documents.getList(rule.getDocumentType(), filters, order, size, 0),
+                        dated(rule, target), DATED_PAGE, page -> {
+                            for (BaobabDocument document : page) {
+                                if (!matches(rules.conditions(rule), document)) continue;
+                                send(rule, document, "rule:" + rule.getRuleName() + ":" + document.getName() + ":" + target);
+                            }
+                        });
             } catch (RuntimeException failure) {
                 log.warn("Notification Rule {} skipped: {}", rule.getRuleName(), failure.getMessage());
             }
         }
     }
 
-    private List<BaobabDocument> dated(NotificationRule rule, LocalDate day) {
+    /** Every enabled rule of the workspace, read a page at a time. */
+    private List<NotificationRule> enabledRules() {
+        return com.baobab.core.persistence.BaobabPages.all((filters, order, size) -> rules.getList(BaobabConstants.Resources.NOTIFICATION_RULE, filters, order, size, 0),
+                List.of(new FilterCriterion("enabled", SqlFilterOperator.EQ, true)));
+    }
+
+    /** The conditions for records whose date field falls on {@code day}. */
+    private List<FilterCriterion> dated(NotificationRule rule, LocalDate day) {
         BFieldType type = registry.getRequired(rule.getDocumentType()).fields().stream()
                 .filter(field -> field.fieldname().equals(rule.getField())).findFirst().orElseThrow().fieldtype();
         List<FilterCriterion> filters = new ArrayList<>();
@@ -208,7 +250,7 @@ public class NotificationRules {
             filters.add(new FilterCriterion(rule.getField(), SqlFilterOperator.GTE, day.atStartOfDay(zone).toInstant()));
             filters.add(new FilterCriterion(rule.getField(), SqlFilterOperator.LT, day.plusDays(1).atStartOfDay(zone).toInstant()));
         }
-        return new ArrayList<>(documents.getList(rule.getDocumentType(), filters, MAX_DATED, 0));
+        return filters;
     }
 
     private static boolean blank(String value) {

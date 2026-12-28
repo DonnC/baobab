@@ -98,6 +98,9 @@ public class SystemTools {
                 "running", count(db, registry, "BackgroundJob", List.of(new FilterCriterion("status", SqlFilterOperator.EQ, "RUNNING")))));
         facts.put("roles_writing_code_others_run", codeAuthorRoles(db));
         facts.put("errors_last_day", count(db, registry, "ExceptionLog", List.of(new FilterCriterion("modified_at", SqlFilterOperator.GTE, dayAgo))));
+        // Lists for the assistant to name, the first of each; the counts say how many there are in all.
+        facts.put("published_workflows_count", count(db, registry, "Workflow", List.of(new FilterCriterion("status", SqlFilterOperator.EQ, "Published"))));
+        facts.put("installed_apps_count", count(db, registry, "InstalledApp", List.of(new FilterCriterion("installed", SqlFilterOperator.EQ, true))));
         facts.put("published_workflows", db.getList(Workflow.class, List.of(new FilterCriterion("status", SqlFilterOperator.EQ, "Published")), 50, 0)
                 .stream().map(w -> w.getWorkflowName() + " (" + w.getDocumentType() + ")").distinct().toList());
         facts.put("installed_apps", db.getList(InstalledApp.class, List.of(new FilterCriterion("installed", SqlFilterOperator.EQ, true)), 100, 0)
@@ -116,15 +119,15 @@ public class SystemTools {
 
     /** Roles other than System Manager and Developer that may write form scripts, web pages or templates: each is a role to trust fully. */
     static List<String> codeAuthorRoles(BaobabDB db) {
-        var grants = db.getList(com.baobab.core.document.RolePermission.class,
-                List.of(new FilterCriterion("document_type", SqlFilterOperator.IN, CODE_TYPES)), 500, 0);
+        var grants = com.baobab.core.persistence.BaobabPages.all((filters, order, size) -> db.getList(com.baobab.core.document.RolePermission.class, filters, order, size, 0),
+                List.of(new FilterCriterion("document_type", SqlFilterOperator.IN, CODE_TYPES)));
         var writing = grants.stream().filter(grant -> grant.getRole() != null && (Boolean.TRUE.equals(grant.getHasWrite())
                 || Boolean.TRUE.equals(grant.getHasCreate()) || Boolean.TRUE.equals(grant.getCanDesign()))).toList();
         var roles = new java.util.TreeSet<String>();
         if (writing.isEmpty()) return List.of();
         var names = new java.util.HashMap<java.util.UUID, String>();
-        db.getList(com.baobab.core.document.Role.class, List.of(new FilterCriterion("id", SqlFilterOperator.IN,
-                writing.stream().map(grant -> grant.getRole().toString()).distinct().toList())), 500, 0)
+        com.baobab.core.persistence.BaobabPages.all((filters, order, size) -> db.getList(com.baobab.core.document.Role.class, filters, order, size, 0),
+                List.of(new FilterCriterion("id", SqlFilterOperator.IN, writing.stream().map(grant -> grant.getRole().toString()).distinct().toList())))
                 .forEach(role -> names.put(role.getId(), role.getRoleName()));
         for (var grant : writing) {
             String name = names.get(grant.getRole());

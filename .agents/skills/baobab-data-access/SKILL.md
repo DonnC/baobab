@@ -148,7 +148,8 @@ Prefer constructor injection in services; use these where injection does not fit
 | Existence | `baobabDB.exists(definition, name)` |
 | A count | `baobabDB.count(definition, filters)` |
 | A hydrated record | `service.getDocument(...)`, which uses the cache |
-| A list | `service.getList(documentType, filters, limit, offset)` |
+| A list | `service.getList(documentType, filters, limit, offset)`: at most `limit` records |
+| Every matching record | `BaobabPages.each` / `all` in code, `Baobab.batches()` for large or slow work |
 | Rows as maps, no hydration | `baobabDB.getMapList(definition, filters, limit, offset)` |
 | Joins, aggregates, reports | `Baobab.sql` |
 
@@ -230,6 +231,15 @@ List<Map<String, Object>> rows = Baobab.sql(
   descending, format}`, read through `Baobab.query` (caller-scoped; Link columns as titles), same writers and notification.
   List filters accept linked fields (`customer.status`) when the linked type is readable without record limits, and
   `under` / `under or self` as aliases of `descendant of`.
+  Report Schedule (core document, `ReportSchedules`): Runs (Every day/weekday/week/month, Custom cron), At (half-hour
+  Select), File, Send (Only when it has rows), Filter values JSON (left-out filters take their default each run). Runs as
+  the person who last saved it (`run_as`, server-kept with `next_run_at`/`last_*`); saving checks they may run and export
+  it. A minute sweep (`baobab.reports.schedule-cron`) claims due rows with `updateIf`; job `baobabReportSchedules.run` on
+  the reports queue exports via `ReportExports.exportReport`. Delivery is Notification Rules on Report Schedule with the
+  `Report sent` trigger (`NotificationRules.reportSent`): recipients they resolve get a Read share of the file until files
+  are purged; templates may use `{{ data.report|schedule|rows|format }}` and `{{ link }}`; with no rule, Runs as gets
+  `baobab.report.ready`. Run now: `Baobab.reports().runSchedule(name)`, `POST /api/reports/schedules/{name}/run`. Builder:
+  `+ Formula` columns (`QueryFormula` functions) and Link conditions picked by search.
   Apps ship reports as `baobab/reports/*.report.json` keyed by `report_key` (`ShippedRecords`, like print layouts).
 - For SQL that answers a user, start from `Baobab.readable("Task")`: put `ids()` in `t.id IN (...)` for every joined type, leave `hiddenFields()` out of filters, search, sorting and totals, and return rows from `load(ids)`.
 

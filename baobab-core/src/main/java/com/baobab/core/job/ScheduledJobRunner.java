@@ -74,8 +74,9 @@ public class ScheduledJobRunner {
     public int runDue(Instant now) {
         BResourceDefinition definition = resourceRegistry.getRequired(BaobabConstants.Resources.SCHEDULED_JOB);
         int queued = 0;
-        List<Map<String, Object>> rows = baobabDB.getRawList(definition,
-                List.of(new FilterCriterion("enabled", SqlFilterOperator.EQ, true)), 1000, 0, RawSqlMode.PRIVILEGED);
+        // Every enabled job, a page at a time: none is left out however many there are.
+        List<Map<String, Object>> rows = new java.util.ArrayList<>();
+        baobabDB.eachRawPage(definition, List.of(new FilterCriterion("enabled", SqlFilterOperator.EQ, true)), RawSqlMode.PRIVILEGED, 500, rows::addAll);
         for (Map<String, Object> row : rows) {
             String name = (String) row.get(BaobabConstants.FIELD_NAME);
             try {

@@ -128,13 +128,15 @@ public class NotificationController {
     public Map<String, Object> markAllRead() {
         List<FilterCriterion> filters = new ArrayList<>(mine());
         filters.add(new FilterCriterion("read", SqlFilterOperator.EQ, false));
-        int changed = 0;
-        for (UserNotification item : inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, filters, 1000, 0)) {
-            item.setRead(true);
-            item.setReadAt(Instant.now());
-            inbox.save(item);
-            changed++;
-        }
+        // Every unread notice, a page at a time, however many there are.
+        Instant now = Instant.now();
+        long changed = com.baobab.core.persistence.BaobabPages.each(
+                (where, order, size) -> inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, where, order, size, 0), filters, 200,
+                page -> page.forEach(item -> {
+                    item.setRead(true);
+                    item.setReadAt(now);
+                    inbox.save(item);
+                }));
         return Map.of("marked", changed);
     }
 
@@ -217,8 +219,9 @@ public class NotificationController {
             view.put("mandatory", event.mandatory());
             known.put(event.name(), view);
         }
-        for (com.baobab.core.document.NotificationRule rule : rules.getList(BaobabConstants.Resources.NOTIFICATION_RULE,
-                List.of(new FilterCriterion("enabled", SqlFilterOperator.EQ, true)), 500, 0)) {
+        for (com.baobab.core.document.NotificationRule rule : com.baobab.core.persistence.BaobabPages.all(
+                (where, order, size) -> rules.getList(BaobabConstants.Resources.NOTIFICATION_RULE, where, order, size, 0),
+                List.of(new FilterCriterion("enabled", SqlFilterOperator.EQ, true)))) {
             String name = "rule:" + rule.getRuleName();
             known.put(name, new LinkedHashMap<>(Map.of("name", name, "label", rule.getRuleName(), "mandatory", false)));
         }

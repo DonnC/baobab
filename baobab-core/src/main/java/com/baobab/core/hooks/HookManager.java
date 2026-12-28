@@ -60,14 +60,20 @@ public class HookManager {
     }
 
     public void registerAsync(String documentType, HookEvent event, int order, DocumentHook handler) {
-        register(
-                documentType,
-                event,
-                HookSource.ANNOTATED,
-                HookExecutionMode.ASYNC,
-                order,
-                handler,
-                documentType + "." + event.name());
+        registerAsync(documentType, event, order, handler, documentType + "." + event.name());
+    }
+
+    /**
+     * An async hook with its own key, such as {@code com.acme.Hooks#afterSave}: a hook that waits as a background job is
+     * found again by it, so two hooks on one type and event never stand in for each other.
+     */
+    public void registerAsync(String documentType, HookEvent event, int order, DocumentHook handler, String key) {
+        register(documentType, event, HookSource.ANNOTATED, HookExecutionMode.ASYNC, order, handler, key);
+    }
+
+    /** A hook with its own key, shown in logs and metrics. */
+    public void register(String documentType, HookEvent event, int order, DocumentHook handler, String key) {
+        register(documentType, event, HookSource.ANNOTATED, HookExecutionMode.SYNC, order, handler, key);
     }
 
     public void register(String documentType, HookEvent event, Consumer<Object> handler) {
@@ -207,10 +213,12 @@ public class HookManager {
     }
 
     /** The async hook of this description on this type and event, for running a hook that waited as a job. */
+    /** The one async hook with this key; empty when none, or when several share it and the right one can't be told. */
     java.util.Optional<HookRegistration> asyncRegistration(String documentType, HookEvent event, String description) {
-        return registrationsFor(documentType, event).stream()
+        List<HookRegistration> found = registrationsFor(documentType, event).stream()
                 .filter(registration -> registration.executionMode() == HookExecutionMode.ASYNC && java.util.Objects.equals(description, registration.description()))
-                .findFirst();
+                .limit(2).toList();
+        return found.size() == 1 ? java.util.Optional.of(found.get(0)) : java.util.Optional.empty();
     }
 
     private List<HookRegistration> registrationsFor(String documentType, HookEvent event) {

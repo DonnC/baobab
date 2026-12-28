@@ -28,6 +28,8 @@ class NotificationRuleChecks {
     private static final java.util.Set<String> RECORD_VALUES =
             java.util.Set.of("name", "id", "owner", "created_at", "modified_at", "created_by", "modified_by");
     private static final java.util.Set<String> RECIPIENT_VALUES = java.util.Set.of("user", "email", "phone", "full_name");
+    /** What a Report Schedule run adds for a Report sent rule. */
+    public static final java.util.Set<String> REPORT_SENT_VALUES = java.util.Set.of("report", "schedule", "rows", "format");
 
     private final DocumentService<BaobabDocument> documents;
     private final com.baobab.core.security.BaobabSecurityService security;
@@ -51,8 +53,9 @@ class NotificationRuleChecks {
                     "Printed as: you may not send full printouts. Choose Each recipient, or ask for Notification Rule's Send full printouts right.");
         }
         String type = text(rule.fieldValue("document_type"));
-        placeholders("Subject", text(rule.fieldValue("subject")), type);
-        placeholders("Message", text(rule.fieldValue("body")), type);
+        boolean reportSent = NotificationRuleService.REPORT_SENT.equals(text(rule.fieldValue("trigger_type")));
+        placeholders("Subject", text(rule.fieldValue("subject")), type, reportSent);
+        placeholders("Message", text(rule.fieldValue("body")), type, reportSent);
         String layout = text(rule.fieldValue("printout_layout"));
         if (layout.isEmpty()) return;
         BaobabDocument found = TenantContext.callAs(TenantContext.system(context.tenantId()),
@@ -66,7 +69,7 @@ class NotificationRuleChecks {
      * A rule's subject and message may only use what a rule fills in: the record's fields ({{ doc.field }}), its name
      * and dates, the recipient ({{ recipient.full_name }}), {{ link }} and {{ event }}. Anything else would send blank.
      */
-    private void placeholders(String where, String source, String type) {
+    private void placeholders(String where, String source, String type, boolean reportSent) {
         if (source.isEmpty() || !source.contains("{{")) return;
         com.baobab.core.metadata.BResourceDefinition definition = type.isEmpty() ? null : registry.find(type).orElse(null);
         java.util.regex.Matcher found = PLACEHOLDER.matcher(source);
@@ -76,6 +79,7 @@ class NotificationRuleChecks {
             boolean known = switch (parts[0]) {
                 case "link", "event" -> parts.length == 1;
                 case "recipient" -> parts.length == 2 && RECIPIENT_VALUES.contains(parts[1]);
+                case "data" -> reportSent && parts.length == 2 && REPORT_SENT_VALUES.contains(parts[1]);
                 case "doc" -> parts.length == 2 && (RECORD_VALUES.contains(parts[1]) || definition == null
                         || definition.fields().stream().anyMatch(field -> field.fieldname().equals(parts[1])
                                 && field.fieldtype() != com.baobab.core.metadata.BFieldType.SECRET));
@@ -84,7 +88,8 @@ class NotificationRuleChecks {
             if (!known) {
                 throw new BaobabValidationException(where + ": {{ " + path + " }} is not something a rule fills in. Use {{ doc.<field> }} "
                         + "with a field of " + (type.isEmpty() ? "the rule's document" : type)
-                        + ", {{ doc.name }}, {{ recipient.full_name }}, {{ recipient.email }}, {{ link }} or {{ event }}.");
+                        + ", {{ doc.name }}, {{ recipient.full_name }}, {{ recipient.email }}, {{ link }} or {{ event }}"
+                        + (reportSent ? ", or {{ data.report }}, {{ data.schedule }}, {{ data.rows }}, {{ data.format }}." : "."));
             }
         }
     }

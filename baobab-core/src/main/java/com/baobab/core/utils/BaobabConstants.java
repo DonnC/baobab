@@ -106,6 +106,7 @@ public final class BaobabConstants {
         public static final String NOTIFICATION_PREFERENCE = "NotificationPreference";
         public static final String EXCEPTION_LOG = "ExceptionLog";
         public static final String SCHEDULED_JOB = "ScheduledJob";
+        public static final String REPORT_SCHEDULE = "ReportSchedule";
         public static final String SYSTEM_METRIC = "SystemMetric";
         public static final String RECORD_SHARE = "RecordShare";
         /** Changed copies of an app's home: the workspace's, and each person's. */

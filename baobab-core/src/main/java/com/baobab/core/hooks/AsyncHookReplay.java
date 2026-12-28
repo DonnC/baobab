@@ -43,7 +43,10 @@ public class AsyncHookReplay {
     /** Whether this hook can wait as a job: after a save or a workflow move, on a record with a name, with jobs set up. */
     boolean canMove(HookRegistration registration, BaobabDocument document) {
         return MOVABLE.contains(registration.event()) && document != null && document.getName() != null
-                && jobs.getIfAvailable() != null && documents.getIfAvailable() != null;
+                && jobs.getIfAvailable() != null && documents.getIfAvailable() != null
+                // The job finds the hook again by its key: a key two hooks share can't be moved.
+                && hooks.getObject().asyncRegistration(registration.resource(), registration.event(), registration.description())
+                        .filter(found -> found == registration).isPresent();
     }
 
     /** Queues the hook as a background job, with who saved and which record, never the record's values. */
@@ -57,9 +60,40 @@ public class AsyncHookReplay {
         args.put("user", context.userId());
         args.put("roles", new ArrayList<>(context.roles()));
         args.put("system", context.systemMode());
+        args.put("metadata", plain(context.metadata()));
         jobs.getObject().enqueue(BEAN, "replay", args, com.baobab.core.job.JobOptions.builder()
                 .queue(com.baobab.core.job.JobQueues.SHORT).label(label(registration.description()))
                 .referenceType(registration.resource()).referenceName(document.getName()).build());
+    }
+
+    /** The event's details a job can keep: text, numbers, flags, and lists and maps of them (a workflow's from, to, action). */
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> plain(Map<String, Object> metadata) {
+        Map<String, Object> kept = new LinkedHashMap<>();
+        if (metadata == null) return kept;
+        metadata.forEach((key, value) -> {
+            Object simple = simple(value, 0);
+            if (simple != null || value == null) kept.put(key, simple);
+        });
+        return kept;
+    }
+
+    private static Object simple(Object value, int depth) {
+        if (value == null || value instanceof String || value instanceof Number || value instanceof Boolean) return value;
+        if (value instanceof Enum<?> constant) return constant.name();
+        if (value instanceof java.time.temporal.TemporalAccessor || value instanceof java.util.UUID) return value.toString();
+        if (depth > 3) return null;
+        if (value instanceof java.util.Collection<?> items) {
+            List<Object> list = new ArrayList<>();
+            for (Object item : items) list.add(simple(item, depth + 1));
+            return list;
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> copy = new LinkedHashMap<>();
+            map.forEach((key, item) -> copy.put(String.valueOf(key), simple(item, depth + 1)));
+            return copy;
+        }
+        return null;
     }
 
     private static String label(String hook) {
@@ -78,7 +112,7 @@ public class AsyncHookReplay {
         String tenant = (String) args.get("tenant");
         HookRegistration registration = hooks.getObject().asyncRegistration(resource, event, description).orElse(null);
         if (registration == null) {
-            log.warn("Hook {} on {} {} is no longer installed; nothing to run.", description, resource, record);
+            log.warn("Hook {} on {} {} is no longer installed, or its key is shared by another hook; nothing to run.", description, resource, record);
             return;
         }
         BaobabDocument document = TenantContext.callAs(TenantContext.system(tenant), () -> documents.getObject()
@@ -89,7 +123,11 @@ public class AsyncHookReplay {
         }
         List<String> roles = args.get("roles") instanceof List<?> list ? (List<String>) list : List.of();
         TenantExecution saver = new TenantExecution(tenant, (String) args.get("user"), Set.copyOf(roles), Boolean.TRUE.equals(args.get("system")));
-        HookContext context = TenantContext.callAs(saver, () -> HookContext.fromTenantContext(document, null, event, Map.of("delayed", true)));
-        dispatcher.getObject().runNow(registration, document, context);
+        Map<String, Object> metadata = new LinkedHashMap<>(args.get("metadata") instanceof Map<?, ?> kept ? (Map<String, Object>) kept : Map.of());
+        metadata.put("delayed", true);
+        HookContext context = TenantContext.callAs(saver, () -> HookContext.fromTenantContext(document, null, event, metadata));
+        // A failure is logged as for any async hook, and fails this job so Background Jobs shows it.
+        Exception failed = dispatcher.getObject().runNow(registration, document, context);
+        if (failed != null) throw new IllegalStateException("Hook " + description + " failed: " + failed.getMessage(), failed);
     }
 }

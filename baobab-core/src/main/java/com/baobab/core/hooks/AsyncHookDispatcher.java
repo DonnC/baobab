@@ -23,6 +23,19 @@ public class AsyncHookDispatcher {
 
     /** Hooks may run this long; longer work is a background job. */
     static final java.time.Duration HOOK_LIMIT = java.time.Duration.ofMinutes(10);
+    /**
+     * Hooks waiting in memory before the next ones wait as background jobs instead. Few enough that a restart loses
+     * little, and well under the server's background limit, so a hook backlog never refuses other background work.
+     */
+    static final int MAX_WAITING = 200;
+
+    /** Hooks queued in memory and not yet started: handed to background jobs if the server stops first. */
+    private final java.util.Map<Long, Waiting> waiting = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicLong waitingIds = new java.util.concurrent.atomic.AtomicLong();
+
+    private record Waiting(HookRegistration registration, BaobabDocument document, HookContext context,
+                           java.util.concurrent.atomic.AtomicBoolean taken) {
+    }
 
     /** Runs hooks through {@code Baobab.async()} on the server; tests hand an executor instead. */
     private final com.baobab.core.async.BaobabAsync async;
@@ -85,28 +98,68 @@ public class AsyncHookDispatcher {
             executor.execute(() -> runRegistration(registration, document, context, cause));
             return;
         }
+        if (async.waiting("hooks") >= MAX_WAITING) {
+            moveOrRun(registration, document, context, cause);
+            return;
+        }
+        long id = waitingIds.incrementAndGet();
+        var taken = new java.util.concurrent.atomic.AtomicBoolean();
+        waiting.put(id, new Waiting(registration, document, context, taken));
         try {
-            async.run().name("hooks").within(HOOK_LIMIT).background(() -> runRegistration(registration, document, context, cause));
+            async.run().name("hooks").within(HOOK_LIMIT).background(() -> {
+                waiting.remove(id);
+                // Handed to a background job at shutdown: that job runs it instead.
+                if (taken.compareAndSet(false, true)) runRegistration(registration, document, context, cause);
+            });
         } catch (com.baobab.core.exception.BaobabAsyncException busy) {
-            // The server is full. Never lose a hook: it waits as a background job when it can, or runs here.
-            AsyncHookReplay later = replay == null ? null : replay.getIfAvailable();
-            if (later != null && later.canMove(registration, document)) {
-                try {
-                    later.move(registration, document, context);
-                    async.notice("hooks", "moved to background jobs");
-                    return;
-                } catch (RuntimeException notQueued) {
-                    log.warn("Async hook {} could not wait as a job, so it runs now: {}", registration.description(), notQueued.getMessage());
-                }
-            }
-            async.notice("hooks", "ran on the saving request's thread");
-            runRegistration(registration, document, context, cause);
+            waiting.remove(id);
+            moveOrRun(registration, document, context, cause);
         }
     }
 
+    /** The server is full. Never lose a hook: it waits as a background job when it can, or runs here. */
+    private void moveOrRun(HookRegistration registration, BaobabDocument document, HookContext context, Observation cause) {
+        AsyncHookReplay later = replay == null ? null : replay.getIfAvailable();
+        if (later != null && later.canMove(registration, document)) {
+            try {
+                later.move(registration, document, context);
+                async.notice("hooks", "moved to background jobs");
+                return;
+            } catch (RuntimeException notQueued) {
+                log.warn("Async hook {} could not wait as a job, so it runs now: {}", registration.description(), notQueued.getMessage());
+            }
+        }
+        async.notice("hooks", "ran on the saving request's thread");
+        runRegistration(registration, document, context, cause);
+    }
+
+    /** When the server stops, hooks still waiting in memory become background jobs, so a restart loses none it can keep. */
+    @jakarta.annotation.PreDestroy
+    void handOver() {
+        AsyncHookReplay later = replay == null ? null : replay.getIfAvailable();
+        int moved = 0, lost = 0;
+        for (var entry : List.copyOf(waiting.entrySet())) {
+            Waiting hook = entry.getValue();
+            if (!hook.taken().compareAndSet(false, true)) continue;
+            waiting.remove(entry.getKey());
+            try {
+                if (later != null && later.canMove(hook.registration(), hook.document())) {
+                    later.move(hook.registration(), hook.document(), hook.context());
+                    moved++;
+                } else {
+                    lost++;
+                }
+            } catch (RuntimeException notQueued) {
+                lost++;
+            }
+        }
+        if (moved + lost > 0) log.warn("Server stopping: {} waiting hooks became background jobs, {} could not and will not run.", moved, lost);
+    }
+
     /** Runs a hook that waited as a background job. */
-    void runNow(HookRegistration registration, BaobabDocument document, HookContext context) {
-        runRegistration(registration, document, context, null);
+    /** Runs the hook here and now; returns its failure, already logged, or null. */
+    Exception runNow(HookRegistration registration, BaobabDocument document, HookContext context) {
+        return runRegistration(registration, document, context, null);
     }
 
     @Autowired(required = false)
@@ -114,7 +167,8 @@ public class AsyncHookDispatcher {
         this.replay = replay;
     }
 
-    private void runRegistration(HookRegistration registration, BaobabDocument document, HookContext context, Observation cause) {
+    private Exception runRegistration(HookRegistration registration, BaobabDocument document, HookContext context, Observation cause) {
+        Exception[] failed = {null};
         TenantExecution execution = new TenantExecution(
                 context.tenantId(),
                 context.userId(),
@@ -143,6 +197,7 @@ public class AsyncHookDispatcher {
                         exception.getMessage(),
                         exception);
                 recordFailure(registration, document, exception);
+                failed[0] = exception;
             } finally {
                 observation.stop();
                 if (metrics != null) {
@@ -153,6 +208,7 @@ public class AsyncHookDispatcher {
                 }
             }
         });
+        return failed[0];
     }
 
     // Nothing else reports an async failure; a failing hook on ExceptionLog itself is not logged again.

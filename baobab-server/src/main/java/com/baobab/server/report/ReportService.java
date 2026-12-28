@@ -68,6 +68,7 @@ public class ReportService implements BaobabReporting {
     private ReportSqlDatabase sqlDatabase;
     private LinkTitles titles;
     private com.baobab.core.job.JobQueues queues;
+    private ReportSchedules schedules;
     private com.baobab.core.metadata.BResourceRegistry registry;
     /** Report pages loading at once on this server; more wait briefly, then are told to try again. */
     private volatile java.util.concurrent.Semaphore running = new java.util.concurrent.Semaphore(6, true);
@@ -99,8 +100,9 @@ public class ReportService implements BaobabReporting {
 
     @org.springframework.beans.factory.annotation.Autowired
     void use(ReportSqlDatabase sqlDatabase, LinkTitles titles, com.baobab.core.metadata.BResourceRegistry registry,
-            com.baobab.core.job.JobQueues queues) {
+            com.baobab.core.job.JobQueues queues, @Lazy ReportSchedules schedules) {
         this.queues = queues;
+        this.schedules = schedules;
         this.sqlDatabase = sqlDatabase;
         this.titles = titles;
         this.registry = registry;
@@ -317,13 +319,7 @@ public class ReportService implements BaobabReporting {
     @Override
     public String export(String report, Map<String, Object> values, Format format) {
         ReportDefinition definition = load(report);
-        boolean query = ReportDefinition.QUERY.equals(definition.source()) || definition.source().isEmpty();
-        String exportedType = query ? definition.documentType() : BaobabConstants.Resources.REPORT;
-        if (!security.hasDocumentPermission(exportedType, com.baobab.core.security.BaobabRecordAccess.EXPORT)) {
-            throw new BaobabPermissionDeniedException(query
-                    ? "Exporting this report needs the Export right on " + exportedType + ". Ask an administrator to add it to one of your roles."
-                    : "Exporting an SQL or app report needs the Export right on Report. Ask an administrator to add it to one of your roles.");
-        }
+        requireExport(definition);
         Map<String, Object> checked = checked(definition, values);
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("report", definition.name());
@@ -335,6 +331,22 @@ public class ReportService implements BaobabReporting {
         String label = "Report " + (definition.title().isEmpty() ? definition.name() : definition.title()) + " (" + format.name() + ")";
         return once(definition.name() + "|" + format + "|" + checked, () -> jobs.enqueue(ReportExports.BEAN, "export", args,
                 new JobOptions(label, JobWorkload.LONG, queues.reports(), null, BaobabConstants.Resources.REPORT, definition.name())));
+    }
+
+    @Override
+    public String runSchedule(String schedule) {
+        return schedules.runNow(schedule);
+    }
+
+    /** The current user may export {@code definition}: the Export right on its document, or on Report for SQL and app reports. */
+    void requireExport(ReportDefinition definition) {
+        boolean query = ReportDefinition.QUERY.equals(definition.source()) || definition.source().isEmpty();
+        String exportedType = query ? definition.documentType() : BaobabConstants.Resources.REPORT;
+        if (!security.hasDocumentPermission(exportedType, com.baobab.core.security.BaobabRecordAccess.EXPORT)) {
+            throw new BaobabPermissionDeniedException(query
+                    ? "Exporting this report needs the Export right on " + exportedType + ". Ask an administrator to add it to one of your roles."
+                    : "Exporting an SQL or app report needs the Export right on Report. Ask an administrator to add it to one of your roles.");
+        }
     }
 
     /** Recent exports by person and request, so a second click starts nothing new. */

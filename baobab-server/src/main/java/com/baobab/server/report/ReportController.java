@@ -103,6 +103,12 @@ public class ReportController {
         return Map.of("job", reports.export(name, request.filters() == null ? Map.of() : request.filters(), format(request.format())));
     }
 
+    /** Runs a report schedule now; the file goes to its people and roles as at a scheduled time. */
+    @PostMapping("/schedules/{schedule}/run")
+    public Map<String, String> runSchedule(@PathVariable String schedule) {
+        return Map.of("job", reports.runSchedule(schedule));
+    }
+
     private static Format format(String format) {
         try {
             return Format.valueOf(String.valueOf(format).trim().toUpperCase(Locale.ROOT).replace("EXCEL", "XLSX"));

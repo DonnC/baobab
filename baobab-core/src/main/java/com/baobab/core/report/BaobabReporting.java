@@ -30,6 +30,12 @@ public interface BaobabReporting {
     /** Starts an export as a background job and returns the job's name; the person is notified when it's ready. */
     String export(String report, Map<String, Object> filters, Format format);
 
+    /**
+     * Runs a report schedule now, as a background job, and returns the job's name. The file is made as the person who
+     * last saved the schedule and sent to its people and roles; the caller needs the right to change report schedules.
+     */
+    String runSchedule(String schedule);
+
     /** The app reports registered on this server, as {@code key → title}, for the App source. */
     Map<String, String> sources();
 }

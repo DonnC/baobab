@@ -58,16 +58,16 @@ A disabled report can't be opened or exported.
 
 ## The report screen
 
-A report opens like a Desk list: its title and row count at the top, icon buttons for **Filters**, **Run again**, **Export**, the **builder** and the report's settings, the filters in use as chips you can remove, the rows, the total line, and the pager.
+A report opens like a Desk list: its title and row count at the top, icon buttons for **Filters**, **Run again**, **Export**, **Schedule**, the **builder** and the report's settings, the filters in use as chips you can remove, the rows, the total line, and the pager.
 
 ## The report builder
 
 **Open builder** on a Query report (or the pencil icon on the report screen) builds it by choosing instead of writing JSON:
 
 1. **Report on:** the document.
-2. **Columns:** click a field on the left to add it. A Link field opens to its record's fields, such as the project's client. Rename a heading, move columns up and down, and give a number a total (Sum, Average, Lowest, Highest) or add **Number of records**. Once a column has a total, the report shows one row for each different value of the other columns, and says so.
+2. **Columns:** click a field on the left to add it. A Link field opens to its record's fields, such as the project's client. Rename a heading, move columns up and down, and give a number a total (Sum, Average, Lowest, Highest) or add **Number of records**. Once a column has a total, the report shows one row for each different value of the other columns, and says so. **+ Formula** adds a column you write, such as `total - coalesce(discount, 0)` or `concat(customer.customer_name, " (", customer.city, ")")`: fields by name, a linked record's with a dot, `+ - * /`, comparisons, `and`, `or`, and `if`, `coalesce`, `round`, `abs`, `concat`, `lower`, `upper`, `year`, `month` and `day`. The preview shows a mistake in plain words.
 3. **Order:** a column and a direction, or newest first.
-4. **Only rows where:** conditions every row meets, which people opening the report can't change.
+4. **Only rows where:** conditions every row meets, which people opening the report can't change. A Link field's value is picked by searching its records, the way a form's Link field is.
 5. **Filters people fill in:** the filter icon next to a field asks for it when the report opens, with a label, how it compares, a default such as `@today-30` or `@me`, and whether it is required.
 
 A preview beside it shows the first 20 rows as you go, and can be hidden. Saving writes the same Report record the form shows, so the form, the builder and the assistant edit one definition. SQL and app reports are changed on the form.
@@ -214,6 +214,37 @@ An app ships reports as `src/main/resources/baobab/reports/*.report.json`, one r
 
 Baobab adds each one at start-up and updates copies nobody has edited, as it does shipped print layouts. A copy someone edited in Desk is kept, and whether it is turned on is never changed. The Task example app ships three: *Tasks by status and priority*, *Overdue tasks*, and *Hours by project and person*.
 
+## Schedules
+
+A **Report Schedule** exports a report at set times; **Notification Rules** decide who gets the file. Press **Schedule** on an open report: a schedule is made with the report and the filters you changed, turned off, and opens for you to finish.
+
+| Field | What it does |
+| --- | --- |
+| **Runs** | Every day, every weekday (Monday to Friday), every week on a day, every month on a day from 1 to 28, or **Custom** with a cron expression (`0 0 7 * * MON-FRI`), in the server's time zone |
+| **At** | The time, every half hour |
+| **File** | Excel, CSV or PDF, as an export makes it |
+| **Send** | Every time, or **Only when it has rows** |
+| **Filter values** | The report's filters as `{"status": "Open"}`. A filter left out takes its default at each run, so `@today-30` moves with the date |
+
+Each run is a background job on the `reports` queue. It exports the report **as the person who last saved the schedule** (shown under **Runs as**), and everyone it is sent to sees what that person sees, even rows they couldn't open themselves. Saving checks that this person may run and export the report with these filter values, so only send a report to people who may see it. **Run now** on the schedule sends it at once.
+
+### Who gets the file
+
+Sending is done by [Notification Rules](/build/notifications), as for any other notice. Make a rule with **Document Type** Report Schedule and the trigger **Report sent**; its recipients, channels, template and conditions work as on any rule. A condition such as `[["report", "=", "<report id>"]]` or `[["name", "=", "<schedule name>"]]` keeps it to one report or one schedule, and one rule can cover every schedule.
+
+- Everyone the rule reaches (people, roles, `owner`, `field:run_as`) gets a Read share of the file until export files are deleted, so the link opens for them. Outside addresses (`email:`, `phone:`) get the message and link but must sign in to open it.
+- In the subject and message: `{{ data.report }}`, `{{ data.schedule }}`, `{{ data.rows }}`, `{{ data.format }}`, `{{ link }}` for the file, and the schedule's own fields as `{{ doc.<field> }}`.
+- With no matching rule, the person it runs as gets the usual **Report ready** notice, and **Last result** says so.
+- A rule that fails is logged and skipped; the run fails only when every rule fails.
+
+What each run leaves: **Last result** ("Sent by 2 rules to 14 people", "No rows, not sent" or "Failed: …"), **Rows**, **Next run** and the **Background job** on the schedule; the run in Background Jobs; `report.exported` on the report and `report.schedule.ran` on the schedule in the activity stream. A save can't set these, nor **Runs as**.
+
+Due schedules are found once a minute (`baobab.reports.schedule-cron`) across workspaces, 100 at a time per workspace, and each run is claimed with a conditional update, so it starts once however many servers sweep. Report Schedule is an ordinary document: grant a role its rights in Role Permissions to let it schedule reports.
+
+```java
+String job = Baobab.reports().runSchedule(scheduleName); // as the caller, who needs the right to change schedules
+```
+
 ## App reports in Java
 
 An app ships a report as a Spring bean:
@@ -268,9 +299,10 @@ String job = Baobab.reports().export(reportName, Map.of(), BaobabReporting.Forma
 | `GET /api/reports/{name}/filters` | The filters, with defaults filled in |
 | `POST /api/reports/{name}/rows` `{"filters": {...}, "offset": 0, "limit": 50}` | `{columns, rows, total, totals, more, labels}`; `total` and `totals` on the first page only; at most 1,000 rows a page |
 | `POST /api/reports/{name}/export` `{"filters": {...}, "format": "csv"}` | `{"job": "..."}`; `csv`, `xlsx` or `pdf` |
+| `POST /api/reports/schedules/{schedule}/run` | Runs a schedule now: `{"job": "..."}` |
 
-Reports themselves are ordinary records: `/api/document/Report`.
+Reports and schedules themselves are ordinary records: `/api/document/Report` and `/api/document/ReportSchedule`.
 
 ## Not yet
 
-Schedules, recipients other than the person exporting, and charts are planned.
+Charts are planned.
