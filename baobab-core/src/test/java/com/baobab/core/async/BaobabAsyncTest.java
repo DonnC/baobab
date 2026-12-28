@@ -262,24 +262,16 @@ class BaobabAsyncTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    void workWhoseTimeRunsOutWhileItWaitsNeverRunsAndIsReported() throws Exception {
-        BaobabExceptionLogger logger = mock(BaobabExceptionLogger.class);
-        ObjectProvider<BaobabExceptionLogger> provider = mock(ObjectProvider.class);
-        when(provider.getIfAvailable()).thenReturn(logger);
-        BaobabAsync engine = new BaobabAsync(500, BaobabAsync.parseLimits("crm.push:1"), null, provider);
+    void backgroundWorkCountsItsTimeLimitFromWhenItStartsNotWhileItQueues() throws Exception {
+        BaobabAsync engine = new BaobabAsync(500, BaobabAsync.parseLimits("crm.push:1"), null, null);
         CountDownLatch release = new CountDownLatch(1);
-        AtomicBoolean ran = new AtomicBoolean();
+        CountDownLatch ran = new CountDownLatch(1);
         try {
             engine.run().name("crm.push").within(Duration.ofSeconds(5)).background(() -> release.await(5, TimeUnit.SECONDS));
-            engine.run().name("crm.push").within(Duration.ofMillis(100)).background(() -> ran.set(true));
-            verify(logger, timeout(2000)).logAsync(any());
+            engine.run().name("crm.push").within(Duration.ofMillis(100)).background(ran::countDown);
+            Thread.sleep(300);
             release.countDown();
-            Thread.sleep(200);
-            assertThat(ran).isFalse();
-            long until = System.currentTimeMillis() + 2000;
-            while (engine.backgroundInUse() > 0 && System.currentTimeMillis() < until) Thread.sleep(10);
-            assertThat(engine.backgroundInUse()).isZero();
+            assertThat(ran.await(2, TimeUnit.SECONDS)).isTrue();
         } finally {
             release.countDown();
             engine.stop();

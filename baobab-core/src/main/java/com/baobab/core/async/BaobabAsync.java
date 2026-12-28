@@ -170,6 +170,8 @@ public class BaobabAsync {
         String name;
         BaobabExecution context;
         Consumer<BaobabException> onFailure;
+        /** For work nobody waits for: its time limit, counted from when it starts rather than from when it queued. */
+        Duration limitOnStart;
 
         void cancel() {
             result.cancel(false);
@@ -261,7 +263,17 @@ public class BaobabAsync {
      */
     <T> Running<T> start(String name, BaobabExecution context, Task<T> work, Semaphore extra,
                          Consumer<BaobabException> onFailure, Runnable finished) {
+        return start(name, context, work, extra, onFailure, finished, null);
+    }
+
+    /**
+     * As above, for background work: {@code limitOnStart} is its time limit counted from when it starts, so work that
+     * queued behind others for a while is not stopped before it runs.
+     */
+    <T> Running<T> start(String name, BaobabExecution context, Task<T> work, Semaphore extra,
+                         Consumer<BaobabException> onFailure, Runnable finished, Duration limitOnStart) {
         Running<T> running = new Running<>();
+        running.limitOnStart = limitOnStart;
         running.name = name;
         running.context = context;
         running.onFailure = onFailure;
@@ -300,6 +312,7 @@ public class BaobabAsync {
     private void launch(Pending pending, Lane lane) {
         try {
             pending.running().thread = threads.submit(pending.body());
+            if (pending.running().limitOnStart != null) stopAfter(pending.running(), pending.running().limitOnStart);
         } catch (RuntimeException refused) {
             BaobabAsyncException stopping = new BaobabAsyncException(Reason.BUSY, pending.running().name,
                     pending.running().name + " could not start: the server is stopping.", refused);

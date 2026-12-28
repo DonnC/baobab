@@ -150,6 +150,42 @@ class ReportSqlPostgresIntegrationTest {
                 .isNotEmpty().containsOnly(10);
     }
 
+    @Test
+    void aSaveAnswersQuicklyWhileABackupHoldsEveryTable() throws Exception {
+        report("default", "Before the backup", "SELECT tenant_id, role_name FROM tabRole", "[]");
+        List<String> tables = jdbc.queryForList("""
+                SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = current_schema() AND c.relkind = 'r' AND c.relname LIKE 'tab%' AND c.relrowsecurity""", String.class);
+        assertThat(tables.size()).isGreaterThan(10);
+        // As after an upgrade: every table needs setting up again, which takes a lock a reader blocks.
+        for (String table : tables) {
+            jdbc.execute("ALTER TABLE \"" + table + "\" DISABLE ROW LEVEL SECURITY");
+            jdbc.execute("REVOKE SELECT ON \"" + table + "\" FROM baobab_reports");
+        }
+        try (var backup = jdbc.getDataSource().getConnection()) {
+            backup.setAutoCommit(false);
+            try (var sql = backup.createStatement()) {
+                // What pg_dump holds for the length of a backup.
+                for (String table : tables) sql.execute("LOCK TABLE \"" + table + "\" IN ACCESS SHARE MODE");
+            }
+            reportDatabase.secureOnStart();
+            long started = System.nanoTime();
+            int status = as("default", post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content("""
+                    {"title": "During the backup", "source": "SQL", "enabled": 1, "sql": "SELECT tenant_id, role_name FROM tabRole"}
+                    """)).andReturn().getResponse().getStatus();
+            long took = (System.nanoTime() - started) / 1_000_000L;
+            assertThat(status).isEqualTo(409);
+            assertThat(took).isLessThan(5_000L);
+            // Lists of the held tables still answer: setup never queues readers behind it for long.
+            long listStarted = System.nanoTime();
+            as("default", get("/api/document/Role")).andExpect(status().isOk());
+            assertThat((System.nanoTime() - listStarted) / 1_000_000L).isLessThan(2_000L);
+            backup.rollback();
+        } finally {
+            for (String table : tables) jdbc.execute("ALTER TABLE \"" + table + "\" ENABLE ROW LEVEL SECURITY");
+        }
+    }
+
     private String report(String tenant, String title, String sql, String filters) throws Exception {
         String body = """
                 {"title": %s, "source": "SQL", "enabled": 1, "sql": %s, "filters": %s}

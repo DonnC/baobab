@@ -59,7 +59,7 @@ import java.util.concurrent.TimeUnit;
  *   <li>On H2, used for development only, reports run on Baobab's own connection, kept to the workspace by selecting
  *   {@code tenant_id}.</li>
  * </ul>
- * Setup never runs inside another transaction: it uses its own connection, waits at most two seconds for a table lock,
+ * Setup never runs inside another transaction: it uses its own connection, waits at most half a second for a table lock,
  * and on each table turns row-level security on and adds the policy before granting, all in one transaction, so a
  * table is never readable without its policy. A new workspace is one {@code CREATE ROLE} and one row; a new table or
  * column is set up the first time a report is refused it (the report then runs again). Making logins needs
@@ -110,6 +110,8 @@ public class ReportSqlDatabase {
     private volatile HikariDataSource setupPool;
     /** Tables another reader held the lock on: not tried again before this, so refused reports don't queue readers (S2). */
     private final Map<String, Instant> leftUntil = new ConcurrentHashMap<>();
+    /** A pass stops after this many tables whose locks were held, so one held database never makes a pass slow. */
+    private static final int BUSY_TABLES_PER_PASS = 3;
     private volatile boolean sharedReady;
     private volatile boolean walWarned;
 
@@ -215,20 +217,26 @@ public class ReportSqlDatabase {
         } catch (SQLException failed) {
             if ("42501".equals(failed.getSQLState())) {
                 // A table or column made since the last pass: set up what needs it, then try once more. Setup has its
-                // own connections, so it never waits on the ones saves hold. A save holds one of the main connections,
-                // so it waits at most two seconds for a pass already running, then says to try again.
+                // own connections, so it never waits on the ones saves hold.
+                // A save never runs the pass on its own thread: it starts one in the background and waits for it at
+                // most two seconds. Only the tables this report reads decide whether it is still being set up.
                 boolean inSave = org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive();
-                // Nothing left to set up (another pass may have just finished): try once more; refused again, the
-                // report really reads what it may not.
-                boolean fresh = inSave && tablesNeedingWork(hiddenColumns()).isEmpty() || securePass(inSave ? 2 : 5);
-                if (inSave && !fresh) {
-                    throw new BaobabConflictException("SQL reports are being set up for a table this report reads. Try again in a minute.", failed);
+                if (inSave) {
+                    if (readsPending(sql)) {
+                        secureSoon(true);
+                        awaitPass(2);
+                    }
+                } else {
+                    securePass(5);
+                }
+                if (readsPending(sql)) {
+                    throw new BaobabConflictException("SQL reports are still being set up for a table this report reads. Try again in a minute.", failed);
                 }
                 try {
                     attempt(tenant, role, sql, parameters, timeoutSeconds, fetchSize, work);
                     return;
                 } catch (SQLException again) {
-                    throw "42501".equals(again.getSQLState()) && (!fresh || tablesPending)
+                    throw "42501".equals(again.getSQLState()) && readsPending(sql)
                             ? new BaobabConflictException("SQL reports are still being set up for a table this report reads. Try again in a minute.", again)
                             : refused(again);
                 }
@@ -496,18 +504,54 @@ public class ReportSqlDatabase {
 
     private volatile boolean tablesPending;
 
+    private static final java.util.regex.Pattern TABLE_NAME = java.util.regex.Pattern.compile("(?i)\"?(tab[a-z0-9_]+)\"?");
+
+    /** Whether a table this SQL names is left for later or still needs setting up. */
+    private boolean readsPending(String sql) {
+        Set<String> named = new java.util.HashSet<>();
+        java.util.regex.Matcher matcher = TABLE_NAME.matcher(sql);
+        while (matcher.find()) named.add(matcher.group(1).toLowerCase(Locale.ROOT));
+        if (named.isEmpty()) return false;
+        for (String table : leftUntil.keySet()) {
+            if (named.contains(table.toLowerCase(Locale.ROOT))) return true;
+        }
+        for (String table : tablesNeedingWork(hiddenColumns())) {
+            if (named.contains(table.toLowerCase(Locale.ROOT))) return true;
+        }
+        return false;
+    }
+
+    /** Waits up to {@code seconds} for a running pass to end. */
+    private void awaitPass(int seconds) {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
+        while (securing.get() && System.nanoTime() < until) {
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
+
     /**
      * Puts the document tables that need it under the shared policy and grants their readable columns. One catalog
      * query finds them; each is then set up in its own transaction (row security, then the policy, then the grant, so
      * a table is never granted without its policy), unless another server is setting tables up at that moment or its
-     * lock is not free within two seconds: then it is tried again shortly.
+     * lock is not free within half a second: then it is tried again shortly, and a pass stops after three such tables.
      */
     private void secureTables() {
         Map<String, Set<String>> hidden = hiddenColumns();
         List<String> needed = tablesNeedingWork(hidden);
         boolean left = false;
+        int busyTables = 0;
         Instant now = Instant.now();
         for (String table : needed) {
+            if (busyTables >= BUSY_TABLES_PER_PASS) {
+                // Something is holding many tables (a backup or a long export): leave the rest for the next pass.
+                left = true;
+                break;
+            }
             if (leftUntil.getOrDefault(table, Instant.MIN).isAfter(now)) {
                 left = true;
                 continue;
@@ -522,7 +566,8 @@ public class ReportSqlDatabase {
                 left = true;
                 // Its lock was held by a reader: wait 30 s before queueing behind it again, then a minute each time.
                 long wait = leftUntil.containsKey(table) ? 2 * RETRY.toSeconds() : RETRY.toSeconds();
-                leftUntil.put(table, now.plusSeconds(wait));
+                leftUntil.put(table, Instant.now().plusSeconds(wait));
+                busyTables++;
                 log.info("SQL report access for {} is left for {} s: {}", table, wait, busy.getMessage());
             }
         }
@@ -693,7 +738,7 @@ public class ReportSqlDatabase {
     private enum Lock { NONE, WAIT, TRY }
 
     /**
-     * Runs setup on its own connection and transaction, never the caller's, waiting at most two seconds for a table
+     * Runs setup on its own connection and transaction, never the caller's, waiting at most half a second for a table
      * lock. Committed when it returns true; false when the lock was asked for only if free and another server held it.
      */
     private boolean setup(Lock lock, Setup work) {
@@ -709,7 +754,7 @@ public class ReportSqlDatabase {
                         return false;
                     }
                     // Table locks: wait briefly, so a long read elsewhere never queues everyone behind this.
-                    sql.execute("SET LOCAL lock_timeout = '2s'");
+                    sql.execute("SET LOCAL lock_timeout = '500ms'");
                 }
                 work.run(connection);
                 connection.commit();

@@ -227,11 +227,10 @@ public final class AsyncRun {
                 context.run(() -> jobs.enqueue(bean, method, args));
                 return;
             }
-            Running<Void> running = engine.start(jobName, context, () -> {
+            engine.start(jobName, context, () -> {
                 com.baobab.core.security.TenantContext.runAs(com.baobab.core.security.TenantContext.system(workspace), inMemory);
                 return null;
-            }, null, failure -> engine.report(jobName, failure), engine::releaseBackgroundPlace);
-            engine.stopAfter(running, within);
+            }, null, failure -> engine.report(jobName, failure), engine::releaseBackgroundPlace, within);
         });
     }
 
@@ -266,11 +265,10 @@ public final class AsyncRun {
             runHere(context, work);
             return;
         }
-        Running<Void> running = engine.start(name, context, () -> {
+        engine.start(name, context, () -> {
             work.run();
             return null;
-        }, null, failure -> engine.report(name, failure), engine::releaseBackgroundPlace);
-        engine.stopAfter(running, within);
+        }, null, failure -> engine.report(name, failure), engine::releaseBackgroundPlace, within);
     }
 
     /** Runs the work now on the caller's thread; a failure goes to the Exception Log, as it would in the background. */
