@@ -479,6 +479,8 @@ public class ReportService implements BaobabReporting {
 
     /** Hidden columns a summary sorts its Link columns by; never shown, exported or totalled. */
     static final String SORT_PREFIX = "__sort_";
+    /** The query planner's column limit. */
+    private static final int MAX_QUERY_COLUMNS = 50;
 
     /**
      * A summary groups a Link column by id and shows the title afterwards, so sorting by that column would follow ids.
@@ -494,13 +496,15 @@ public class ReportService implements BaobabReporting {
         for (BaobabQuery.Order sort : order) {
             BaobabQuery.Column sorted = columns.stream().filter(column -> column.aggregate() == null && (sort.column().equals(column.as())
                     || (column.as() == null || column.as().isBlank()) && sort.column().equals(column.expression()))).findFirst().orElse(null);
-            var title = sorted == null ? null : titles.field(root, sorted.expression());
+            // Only a title the person may read, and only while the query has room for one more column; otherwise
+            // the sort follows the ids, as before.
+            String title = sorted == null || columns.size() >= MAX_QUERY_COLUMNS ? null : titles.readableTitle(root, sorted.expression().trim());
             if (title == null) {
                 out.add(sort);
                 continue;
             }
             String hidden = SORT_PREFIX + out.size();
-            columns.add(new BaobabQuery.Column(hidden, sorted.expression().trim() + "." + title.fieldname(), BaobabQuery.Aggregate.MAX));
+            columns.add(new BaobabQuery.Column(hidden, title, BaobabQuery.Aggregate.MAX));
             out.add(new BaobabQuery.Order(hidden, sort.descending()));
         }
         return out;

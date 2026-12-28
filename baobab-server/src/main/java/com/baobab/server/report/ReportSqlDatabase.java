@@ -104,6 +104,12 @@ public class ReportSqlDatabase {
     /** When each workspace's pool was last used, so the least recently used idle pool is closed first. */
     private final Map<String, Long> lastUsed = new ConcurrentHashMap<>();
     private final int maxConnections;
+    /** The login's limit in the database, shared by every server; at least one server's connections. */
+    private final int loginConnectionLimit;
+    /** Setup's own small pool, so setup never waits for a connection a save or page is holding (S1). */
+    private volatile HikariDataSource setupPool;
+    /** Tables another reader held the lock on: not tried again before this, so refused reports don't queue readers (S2). */
+    private final Map<String, Instant> leftUntil = new ConcurrentHashMap<>();
     private volatile boolean sharedReady;
     private volatile boolean walWarned;
 
@@ -111,7 +117,8 @@ public class ReportSqlDatabase {
             @Qualifier("baobabConnectionPool") ObjectProvider<HikariDataSource> mainPool,
             ObjectProvider<BResourceRegistry> registry, ObjectProvider<BaobabSecretKeys> keys,
             @Value("${baobab.reports.sql.connections-per-workspace:3}") int connectionsPerWorkspace,
-            @Value("${baobab.reports.sql.max-connections:20}") int maxConnections) {
+            @Value("${baobab.reports.sql.max-connections:20}") int maxConnections,
+            @Value("${baobab.reports.sql.login-connection-limit:10}") int loginConnectionLimit) {
         this.db = db;
         this.dialect = db.sqlDialect();
         this.main = main;
@@ -121,6 +128,7 @@ public class ReportSqlDatabase {
         this.connectionsPerWorkspace = Math.max(1, Math.min(10, connectionsPerWorkspace));
         this.maxConnections = Math.max(1, maxConnections);
         this.connections = new Semaphore(this.maxConnections);
+        this.loginConnectionLimit = Math.max(this.connectionsPerWorkspace, Math.min(100, loginConnectionLimit));
     }
 
     /** Reads one page ({@code limit} above 0) or every row of a report, handing each row to {@code rows}. */
@@ -186,7 +194,7 @@ public class ReportSqlDatabase {
             try {
                 if (Boolean.TRUE.equals(jdbc().queryForObject("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ?)", Boolean.class, GROUP))) {
                     ensureShared();
-                    securePass(true);
+                    securePass(5);
                 }
             } catch (RuntimeException failed) {
                 log.warn("Could not check SQL report access after the start: {}", failed.getMessage());
@@ -206,8 +214,16 @@ public class ReportSqlDatabase {
             attempt(tenant, role, sql, parameters, timeoutSeconds, fetchSize, work);
         } catch (SQLException failed) {
             if ("42501".equals(failed.getSQLState())) {
-                // A table or column made since the last pass: set up what needs it, then try once more.
-                boolean fresh = securePass(true);
+                // A table or column made since the last pass: set up what needs it, then try once more. Setup has its
+                // own connections, so it never waits on the ones saves hold. A save holds one of the main connections,
+                // so it waits at most two seconds for a pass already running, then says to try again.
+                boolean inSave = org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive();
+                // Nothing left to set up (another pass may have just finished): try once more; refused again, the
+                // report really reads what it may not.
+                boolean fresh = inSave && tablesNeedingWork(hiddenColumns()).isEmpty() || securePass(inSave ? 2 : 5);
+                if (inSave && !fresh) {
+                    throw new BaobabConflictException("SQL reports are being set up for a table this report reads. Try again in a minute.", failed);
+                }
                 try {
                     attempt(tenant, role, sql, parameters, timeoutSeconds, fetchSize, work);
                     return;
@@ -234,6 +250,7 @@ public class ReportSqlDatabase {
         try {
             lastUsed.put(tenant, System.nanoTime());
             HikariDataSource pool = poolFor(tenant, role);
+            makeRoom(pool);
             Connection connection;
             try {
                 connection = pool.getConnection();
@@ -273,6 +290,27 @@ public class ReportSqlDatabase {
         } finally {
             connections.release();
         }
+    }
+
+    /**
+     * Keeps the connections open on this server for SQL reports at the cap: when they reach it, the idle connections
+     * of other workspaces' pools are closed now instead of after their idle time.
+     */
+    private void makeRoom(HikariDataSource mine) {
+        int open = 0;
+        for (HikariDataSource pool : pools.values()) {
+            var bean = pool.getHikariPoolMXBean();
+            if (bean != null) open += bean.getTotalConnections();
+        }
+        if (open < maxConnections) return;
+        pools.values().stream().filter(pool -> pool != mine)
+                .filter(pool -> pool.getHikariPoolMXBean() != null && pool.getHikariPoolMXBean().getIdleConnections() > 0)
+                .sorted(java.util.Comparator.comparingLong(pool -> lastUsed.getOrDefault(tenantOf(pool), 0L)))
+                .forEach(pool -> pool.getHikariPoolMXBean().softEvictConnections());
+    }
+
+    private String tenantOf(HikariDataSource pool) {
+        return pools.entrySet().stream().filter(entry -> entry.getValue() == pool).map(Map.Entry::getKey).findFirst().orElse("");
     }
 
     private static boolean authenticationFailed(SQLException failed) {
@@ -323,14 +361,14 @@ public class ReportSqlDatabase {
                 if (!exists) {
                     // A SCRAM verifier, never the password itself, so statement logs and monitoring don't hold it.
                     sql.execute("CREATE ROLE " + role + " LOGIN PASSWORD " + literal(verifier(role))
-                            + " NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT " + connectionsPerWorkspace
+                            + " NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT " + loginConnectionLimit
                             + " IN ROLE " + GROUP);
                     sql.execute("ALTER ROLE " + role + " SET statement_timeout = '30s'");
                     sql.execute("ALTER ROLE " + role + " SET default_transaction_read_only = on");
                     sql.execute("ALTER ROLE " + role + " SET idle_in_transaction_session_timeout = '60s'");
                     log.info("Made a database login for SQL reports in workspace {}", tenant);
-                } else if (allowed && !bool(connection, "SELECT rolconnlimit = " + connectionsPerWorkspace + " FROM pg_roles WHERE rolname = " + literal(role))) {
-                    sql.execute("ALTER ROLE " + role + " CONNECTION LIMIT " + connectionsPerWorkspace);
+                } else if (allowed && !bool(connection, "SELECT rolconnlimit = " + loginConnectionLimit + " FROM pg_roles WHERE rolname = " + literal(role))) {
+                    sql.execute("ALTER ROLE " + role + " CONNECTION LIMIT " + loginConnectionLimit);
                 }
                 try (PreparedStatement row = connection.prepareStatement("INSERT INTO " + LOGINS + " (role_name, tenant_id) VALUES (?, ?) "
                         + "ON CONFLICT (role_name) DO UPDATE SET tenant_id = EXCLUDED.tenant_id")) {
@@ -377,16 +415,18 @@ public class ReportSqlDatabase {
                 sql.execute("GRANT USAGE ON SCHEMA " + identifier(string(connection, "SELECT current_schema()")) + " TO " + GROUP);
             }
             boolean superuser = bool(connection, "SELECT rolsuper FROM pg_roles WHERE rolname = current_user");
+            List<String> open = new ArrayList<>();
             for (String function : WAL_WRITERS) {
+                // Only the forms this PostgreSQL version has: 17 and later take four arguments, 16 and earlier three.
                 if (string(connection, "SELECT to_regprocedure(" + literal(function) + ")") == null) continue;
                 if (!bool(connection, "SELECT has_function_privilege(" + literal(GROUP) + ", " + literal(function) + ", 'EXECUTE')")) continue;
-                if (superuser) {
-                    sql.execute("REVOKE EXECUTE ON FUNCTION " + function + " FROM PUBLIC");
-                } else if (!walWarned) {
-                    walWarned = true;
-                    log.warn("SQL reports can write without limit to the database's write-ahead log through {}. As a database superuser, run: "
-                            + "REVOKE EXECUTE ON FUNCTION {} FROM PUBLIC;", function, function);
-                }
+                if (superuser) sql.execute("REVOKE EXECUTE ON FUNCTION " + function + " FROM PUBLIC");
+                else open.add(function);
+            }
+            if (!open.isEmpty() && !walWarned) {
+                walWarned = true;
+                log.warn("SQL reports can write without limit to the database's write-ahead log. As a database superuser, run: "
+                        + "REVOKE EXECUTE ON FUNCTION {} FROM PUBLIC;", String.join(", ", open));
             }
         }
         sharedReady = true;
@@ -406,8 +446,13 @@ public class ReportSqlDatabase {
 
     /** Starts a background pass when one is due, so no request waits for the tables to be checked. */
     private void secureSoon() {
+        secureSoon(false);
+    }
+
+    /** As {@link #secureSoon()}; {@code now} starts a pass even when the last one was recent. */
+    private void secureSoon(boolean now) {
         Instant last = tablesChecked;
-        if (last != null && last.plus(RECHECK).isAfter(Instant.now())) return;
+        if (!now && last != null && last.plus(RECHECK).isAfter(Instant.now())) return;
         if (!securing.compareAndSet(false, true)) return;
         try {
             async().background(() -> {
@@ -426,10 +471,11 @@ public class ReportSqlDatabase {
 
     /**
      * A pass now, for a report refused a table or column. One at a time on this server: when one is already running,
-     * waits up to five seconds for it instead of starting another. False when it could not run in that time.
+     * waits up to {@code seconds} for it to end, then runs its own (quick when that pass set everything up). False
+     * when it could not run in that time.
      */
-    private boolean securePass(boolean wait) {
-        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(wait ? 5 : 0);
+    private boolean securePass(int seconds) {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
         while (!securing.compareAndSet(false, true)) {
             if (System.nanoTime() > until) return false;
             try {
@@ -458,6 +504,36 @@ public class ReportSqlDatabase {
      */
     private void secureTables() {
         Map<String, Set<String>> hidden = hiddenColumns();
+        List<String> needed = tablesNeedingWork(hidden);
+        boolean left = false;
+        Instant now = Instant.now();
+        for (String table : needed) {
+            if (leftUntil.getOrDefault(table, Instant.MIN).isAfter(now)) {
+                left = true;
+                continue;
+            }
+            try {
+                if (!setup(Lock.TRY, connection -> secureTable(connection, table, hidden.getOrDefault(table.toLowerCase(Locale.ROOT), Set.of())))) {
+                    left = true;
+                } else {
+                    leftUntil.remove(table);
+                }
+            } catch (RuntimeException busy) {
+                left = true;
+                // Its lock was held by a reader: wait 30 s before queueing behind it again, then a minute each time.
+                long wait = leftUntil.containsKey(table) ? 2 * RETRY.toSeconds() : RETRY.toSeconds();
+                leftUntil.put(table, now.plusSeconds(wait));
+                log.info("SQL report access for {} is left for {} s: {}", table, wait, busy.getMessage());
+            }
+        }
+        tablesPending = left;
+        if (!left) dropOldLogins();
+        // Checked again after the usual wait, or soon when a table was left.
+        tablesChecked = left ? Instant.now().minus(RECHECK).plus(RETRY) : Instant.now();
+    }
+
+    /** The document tables not yet under the shared policy with the right column grants, from one catalog query. */
+    private List<String> tablesNeedingWork(Map<String, Set<String>> hidden) {
         List<String> needed = new ArrayList<>();
         setup(Lock.NONE, connection -> {
             try (PreparedStatement query = connection.prepareStatement("""
@@ -492,21 +568,7 @@ public class ReportSqlDatabase {
                 }
             }
         });
-        boolean left = false;
-        for (String table : needed) {
-            try {
-                if (!setup(Lock.TRY, connection -> secureTable(connection, table, hidden.getOrDefault(table.toLowerCase(Locale.ROOT), Set.of())))) {
-                    left = true;
-                }
-            } catch (RuntimeException busy) {
-                left = true;
-                log.info("SQL report access for {} is left for later: {}", table, busy.getMessage());
-            }
-        }
-        tablesPending = left;
-        if (!left) dropOldLogins();
-        // Checked again after the usual wait, or soon when a table was left.
-        tablesChecked = left ? Instant.now().minus(RECHECK).plus(RETRY) : Instant.now();
+        return needed;
     }
 
     private void secureTable(Connection connection, String table, Set<String> hidden) throws SQLException {
@@ -635,9 +697,7 @@ public class ReportSqlDatabase {
      * lock. Committed when it returns true; false when the lock was asked for only if free and another server held it.
      */
     private boolean setup(Lock lock, Setup work) {
-        HikariDataSource source = mainPool.getIfAvailable();
-        if (source == null) throw new BaobabConfigurationException("SQL reports need Baobab's database connection settings.");
-        try (Connection connection = source.getConnection()) {
+        try (Connection connection = setupPool().getConnection()) {
             boolean auto = connection.getAutoCommit();
             connection.setAutoCommit(false);
             try {
@@ -714,6 +774,33 @@ public class ReportSqlDatabase {
                 sql.execute("ALTER ROLE " + role + " PASSWORD " + literal(verifier(role)));
             }
         });
+    }
+
+    /**
+     * Two connections with Baobab's own login, kept apart from the main pool: a save holding a main connection while
+     * a workspace's login is made can then never wait on the connections other saves hold.
+     */
+    private HikariDataSource setupPool() {
+        HikariDataSource existing = setupPool;
+        if (existing != null) return existing;
+        synchronized (this) {
+            if (setupPool != null) return setupPool;
+            HikariDataSource source = mainPool.getIfAvailable();
+            if (source == null) throw new BaobabConfigurationException("SQL reports need Baobab's database connection settings.");
+            HikariDataSource pool = new HikariDataSource();
+            pool.setPoolName("BaobabReportSetup");
+            pool.setJdbcUrl(source.getJdbcUrl());
+            if (source.getDriverClassName() != null) pool.setDriverClassName(source.getDriverClassName());
+            pool.setUsername(source.getUsername());
+            pool.setPassword(source.getPassword());
+            pool.setMaximumPoolSize(2);
+            pool.setMinimumIdle(0);
+            pool.setIdleTimeout(10_000);
+            pool.setConnectionTimeout(5_000);
+            pool.addDataSourceProperty("ApplicationName", "baobab-report-setup");
+            setupPool = pool;
+            return pool;
+        }
     }
 
     private HikariDataSource pool(String role) {
@@ -795,5 +882,7 @@ public class ReportSqlDatabase {
     void close() {
         pools.values().forEach(HikariDataSource::close);
         pools.clear();
+        HikariDataSource setup = setupPool;
+        if (setup != null) setup.close();
     }
 }

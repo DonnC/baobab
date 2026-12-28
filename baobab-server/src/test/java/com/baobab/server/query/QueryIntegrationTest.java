@@ -268,7 +268,16 @@ class QueryIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(runnable)))
                 .andExpect(content().string(org.hamcrest.Matchers.not(containsString("Customers"))))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("\"Raw\""))));
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("\"Raw\""))));;
+
+        // Someone who may not read customers can still sort a summary by its customer column: by id, not by title.
+        String byCustomer = report("""
+                {"title": "By customer", "source": "Query", "enabled": 1, "document_type": "QueryInvoice", "query": %s}
+                """.formatted(quote("{\"columns\": [{\"expression\": \"customer\"}, {\"as\": \"n\", \"aggregate\": \"count\"}],"
+                + " \"group_by\": [\"customer\"], \"order_by\": [{\"column\": \"customer\"}]}")));
+        mvc.perform(post("/api/reports/" + byCustomer + "/rows").contentType(MediaType.APPLICATION_JSON).content("{}")
+                        .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", reader))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rows[0].__sort_0").doesNotExist());
     }
 
     @Test

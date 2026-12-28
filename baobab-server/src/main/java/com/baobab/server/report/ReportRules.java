@@ -82,6 +82,9 @@ class ReportRules {
                     throw new BaobabValidationException("SQL: " + refused.getMessage());
                 } catch (com.baobab.core.exception.BaobabConfigurationException unavailable) {
                     throw new BaobabValidationException("SQL: " + unavailable.getMessage());
+                } catch (com.baobab.core.exception.BaobabConflictException busy) {
+                    // Setup is under way or too many reports run: worth trying again, not a mistake in the SQL.
+                    throw busy;
                 } catch (RuntimeException failed) {
                     throw new BaobabValidationException("SQL: the database refused it: " + firstLine(failed));
                 }

@@ -219,7 +219,9 @@ List<Map<String, Object>> rows = Baobab.sql(
   with row-level security (`ReportSqlDatabase`; needs CREATEROLE): one shared `baobab_report` policy per table reading
   `baobab_report_login`, setup on its own connection (2 s lock wait, policy before grant), secret columns never granted,
   hashed login names, SCRAM verifiers, a server-wide connection cap. Setup runs in the background (at start, then every
-  2 min while used), only on tables needing it, with try-locks and a 30 s retry; backup/BI logins need `BYPASSRLS`. SQL
+  2 min while used) on its own 2-connection pool, only on tables needing it, with try-locks, a 30 s then 60 s back-off
+  per locked table; a save waits at most 2 s for a running pass, else 409. Login `CONNECTION LIMIT` is
+  `login-connection-limit` (10, all servers). Backup/BI logins need `BYPASSRLS`. SQL
   report Link columns are ids: join the linked table for names. Summaries sort Link columns by title. Typed `:name` binding (Link as UUID),
   `(:x IS NULL OR col = :x)` for optional filters, `tabTask` or `"tabTask"` both work. A filter not sent takes its
   default; one sent empty is "any". Pages, `/api/query` and previews share a limit per server and person. People who

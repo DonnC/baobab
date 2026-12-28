@@ -30,23 +30,25 @@ On PostgreSQL, SQL reports don't use the server's own database login. Each works
 - it can't read secret columns: Secret fields, columns whose names say password, secret, token, API key, private key or hash (a count such as `input_tokens` is readable), and the extra data of a type keeping a secret there (a person's extra data holds connected apps' secret hashes);
 - the database itself shows it the rows of its own workspace only (row-level security), so no SQL can reach another workspace's rows, whatever it selects;
 - it can't read files on the database server or settings, and each statement stops after 30 seconds;
-- a few connections per workspace (`baobab.reports.sql.connections-per-workspace`, default 3, also set as the login's `CONNECTION LIMIT`), and at most `baobab.reports.sql.max-connections` (default 20) for all SQL reports on a server; when that many are open, the one used least recently is closed first.
+- a few connections per workspace on each server (`baobab.reports.sql.connections-per-workspace`, default 3), and at most `baobab.reports.sql.max-connections` (default 20) open for all SQL reports on a server; when that many are open, idle connections of other workspaces are closed first. In the database, a login may hold `baobab.reports.sql.login-connection-limit` connections (default 10) from all servers together, its `CONNECTION LIMIT`, so a second server isn't refused while the first is busy.
 
 Every document table has one shared row policy, `baobab_report`, and a small table, `baobab_report_login`, says which workspace each login belongs to. Login names are a hash of the database and workspace, so they don't reveal workspace names, and two databases on one PostgreSQL server never share one. Passwords come from the site key and are sent to PostgreSQL as a SCRAM verifier, so database logs never hold them.
 
-Setting up never runs inside someone's save or page: it runs in the background, on its own connection, and on each table turns row security on and adds the policy before granting anything, in one transaction. It only touches tables that need it (one catalog query finds them), skips a table another server is setting up, waits at most two seconds for a table and tries skipped tables again after 30 seconds. It runs at each start, and checks for new tables and columns every two minutes while reports are used. A report reaching a table that isn't set up yet waits a few seconds for it, or says it is still being set up. A new workspace is one new login. If a login's password stops working (a restored database, a new site key), Baobab sets it again and reconnects.
+Setting up runs on two connections of its own, never the ones saves and pages use, so many saves at once can't hold up each other or the rest of Baobab. It runs in the background, and on each table turns row security on and adds the policy before granting anything, in one transaction. It only touches tables that need it (one catalog query finds them), skips a table another server is setting up, waits at most two seconds for a table and tries skipped tables again after 30 seconds. It runs at each start, and checks for new tables and columns every two minutes while reports are used. A report reaching a table that isn't set up yet waits a few seconds for it (a save at most two), or says it is still being set up. A table whose lock a long reader holds is left for 30 seconds, then a minute, so refused reports don't keep queueing other readers behind it. A new workspace is one new login. If a login's password stops working (a restored database, a new site key), Baobab sets it again and reconnects.
 
 Database sessions name themselves: `baobab` for the server and `baobab-report` for SQL reports, as `application_name` in `pg_stat_activity` and the logs. A report page taking five seconds or more is logged with the report's name.
 
 **Other logins that read document tables.** Row security also applies to any other non-owner login. Give a backup login `ALTER ROLE backup BYPASSRLS` (with `pg_dump`, row security would otherwise stop the dump). A BI tool reading every workspace needs `BYPASSRLS` too, or read through its own views. The table owner, which is the server's own login, isn't affected.
 
-**Writing to the database log.** On a superuser login, Baobab takes `pg_logical_emit_message` from everyone, since any login could fill the write-ahead log with it. On a managed database without a superuser, the server logs a warning once with the statement to run:
+**Writing to the database log.** On a superuser login, Baobab takes `pg_logical_emit_message` from everyone, since any login could fill the write-ahead log with it. On a managed database without a superuser, the server logs a warning once naming every form still open, with the statement to run. The forms differ by version:
 
 ```sql
-REVOKE EXECUTE ON FUNCTION pg_logical_emit_message(boolean, text, text) FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION pg_logical_emit_message(boolean, text, bytea) FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION pg_logical_emit_message(boolean, text, text, boolean) FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION pg_logical_emit_message(boolean, text, bytea, boolean) FROM PUBLIC;
+-- PostgreSQL 17 and later
+REVOKE EXECUTE ON FUNCTION pg_logical_emit_message(boolean, text, text, boolean),
+                           pg_logical_emit_message(boolean, text, bytea, boolean) FROM PUBLIC;
+-- PostgreSQL 16 and earlier
+REVOKE EXECUTE ON FUNCTION pg_logical_emit_message(boolean, text, text),
+                           pg_logical_emit_message(boolean, text, bytea) FROM PUBLIC;
 ```
 
 Making logins needs the server's database login to be allowed to create roles (`CREATEROLE`, or a superuser in development). Without that, SQL reports say so and don't run; Query and app reports work as usual. On H2, which is for development only, SQL reports run on the main connection and keep to the workspace by filtering `tenant_id`.

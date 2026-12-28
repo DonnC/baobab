@@ -120,6 +120,8 @@ baobab:
       # Connections for one workspace's SQL reports, and for all SQL reports on this server.
       connections-per-workspace: ${BAOBAB_REPORTS_SQL_CONNECTIONS_PER_WORKSPACE:3}
       max-connections: ${BAOBAB_REPORTS_SQL_MAX_CONNECTIONS:20}
+      # A workspace's login may hold this many connections across all servers (its CONNECTION LIMIT in the database).
+      login-connection-limit: ${BAOBAB_REPORTS_SQL_LOGIN_CONNECTION_LIMIT:10}
   datasource:
     url: ${BAOBAB_DB_URL:jdbc:h2:file:./baobabDb;MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE}
     driverClassName: ${BAOBAB_DB_DRIVER:org.h2.Driver}

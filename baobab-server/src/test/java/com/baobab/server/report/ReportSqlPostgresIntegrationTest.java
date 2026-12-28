@@ -1,6 +1,7 @@
 package com.baobab.server.report;
 
 import com.baobab.server.BaobabServerApplication;
+import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -112,6 +113,41 @@ class ReportSqlPostgresIntegrationTest {
         // The function that writes to the write-ahead log without limit is taken from everyone (the test login is a superuser).
         assertThat(jdbc.queryForObject("SELECT has_function_privilege('baobab_reports', 'pg_logical_emit_message(boolean,text,text,boolean)', 'EXECUTE')",
                 Boolean.class)).isFalse();
+    }
+
+    @Test
+    void manySavesAtOnceNeverStallTheApp() throws Exception {
+        // A workspace's first report makes its login; then the table is taken out of setup, as a new table would be.
+        report("default", "Before the burst", "SELECT tenant_id, role_name FROM tabRole", "[]");
+        jdbc.execute("REVOKE SELECT ON \"tabRole\" FROM baobab_reports");
+        // Twenty saves needing setup at once, while people read lists: one save sets the table up on setup's own
+        // connections, the others are told to try again; no save waits on the connections other saves hold.
+        var threads = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+        List<java.util.concurrent.Future<Integer>> saves = new java.util.ArrayList<>();
+        List<java.util.concurrent.Future<Long>> lists = new java.util.ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            int n = i;
+            saves.add(threads.submit(() -> as("default", post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content("""
+                    {"title": "Burst %d", "source": "SQL", "enabled": 1, "sql": "SELECT tenant_id, role_name FROM tabRole"}
+                    """.formatted(n))).andReturn().getResponse().getStatus()));
+        }
+        for (int i = 0; i < 10; i++) {
+            lists.add(threads.submit(() -> {
+                long started = System.nanoTime();
+                as("default", get("/api/document/Role")).andExpect(status().isOk());
+                return (System.nanoTime() - started) / 1_000_000L;
+            }));
+        }
+        List<Integer> statuses = new java.util.ArrayList<>();
+        for (var save : saves) statuses.add(save.get(60, java.util.concurrent.TimeUnit.SECONDS));
+        for (var list : lists) assertThat(list.get(60, java.util.concurrent.TimeUnit.SECONDS)).isLessThan(5_000L);
+        threads.shutdown();
+        assertThat(statuses).isSubsetOf(201, 409).contains(201);
+        // Set up again, so a save afterwards works.
+        report("default", "After the burst", "SELECT tenant_id, role_name FROM tabRole", "[]");
+        // Each login may hold connections from every server, not one server's share.
+        assertThat(jdbc.queryForList("SELECT rolconnlimit FROM pg_roles WHERE rolname LIKE 'baobab\\_report\\_%' AND rolcanlogin", Integer.class))
+                .isNotEmpty().containsOnly(10);
     }
 
     private String report(String tenant, String title, String sql, String filters) throws Exception {

@@ -81,6 +81,15 @@ public class LinkTitles {
      * shows and an unreadable or missing record keeps its id; null when the column is not a Link or has no title.
      */
     public String expression(BResourceDefinition root, String expression) {
+        String path = readableTitle(root, expression);
+        return path == null ? null : "coalesce(" + path + ", " + expression + ")";
+    }
+
+    /**
+     * {@code link.title} for a Link column whose title the person may read, or null: not a Link, no title, or a
+     * linked type they may not read.
+     */
+    public String readableTitle(BResourceDefinition root, String expression) {
         if (expression == null || !expression.matches("[a-z_][a-z0-9_]*(\\.[a-z_][a-z0-9_]*){0,1}")) return null;
         BFieldDefinition link = resolve(root, expression);
         if (link == null || link.fieldtype() != BFieldType.LINK || link.options() == null || link.options().isBlank()) return null;
@@ -91,7 +100,7 @@ public class LinkTitles {
             try {
                 queries.query(new BaobabQuery.Spec(root.resourceName(), List.of(new BaobabQuery.Column("t", path, null)),
                         List.of(), List.of(), List.of(), 1, 0)).sql();
-                return "coalesce(" + path + ", " + expression + ")";
+                return path;
             } catch (RuntimeException unreadable) {
                 // Not readable for this person: try the next title field, or keep the id.
             }
