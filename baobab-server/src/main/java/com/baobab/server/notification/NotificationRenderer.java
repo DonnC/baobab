@@ -46,9 +46,27 @@ public class NotificationRenderer {
         return out.toString();
     }
 
-    /** Checks that a template compiles, without running it. */
+    /** What a notification's placeholders may start with. */
+    public static final java.util.Set<String> ROOTS = java.util.Set.of("doc", "data", "recipient", "event", "link");
+
+    /**
+     * Checks a template without running it: a FreeMarker template compiles, and every {@code {{ ... }}} placeholder
+     * starts with one of {@link #ROOTS}. A placeholder such as {@code {{ name }}} would always print nothing, so it is
+     * refused with the form that works: {@code {{ doc.name }}}.
+     */
     public void check(String engine, String source, boolean asHtml) {
-        if (FREEMARKER.equals(engine) && source != null && !source.isEmpty()) compile(source, asHtml);
+        if (source == null || source.isEmpty()) return;
+        if (FREEMARKER.equals(engine)) {
+            compile(source, asHtml);
+            return;
+        }
+        for (String path : SimpleTemplate.placeholders(source)) {
+            String root = path.split("\\.", 2)[0];
+            if (ROOTS.contains(root)) continue;
+            throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST,
+                    "{{ " + path + " }} would always be empty. Placeholders start with doc. (the record), data. (values the"
+                            + " sender adds), recipient., event or link; for the record's " + root + " write {{ doc." + path + " }}.");
+        }
     }
 
     private Template compile(String source, boolean asHtml) {

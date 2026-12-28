@@ -164,6 +164,20 @@
       "in_list_view": false
     }
   ],
+  "indexes": [
+    {
+      "fields": [
+        "notification",
+        "status"
+      ]
+    },
+    {
+      "fields": [
+        "notification",
+        "recipient"
+      ]
+    }
+  ],
   "authoring_editable": false,
   "core_document": true
 }

@@ -65,6 +65,8 @@ class LargeAudienceIntegrationTest {
     @Autowired private JobManager jobs;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private Pages pages;
+    @Autowired private Flaky flaky;
+    @Autowired private NotificationRecipients recipients;
 
     private String tellers;
     private String tellersId;
@@ -75,6 +77,34 @@ class LargeAudienceIntegrationTest {
         @Bean("pageCounter")
         Pages pageCounter() {
             return new Pages();
+        }
+
+        @Bean("flakyPages")
+        Flaky flakyPages() {
+            return new Flaky();
+        }
+
+        /** People (not the system) see a Role's description as ****: what a large send must keep hidden too. */
+        @Bean
+        com.baobab.core.security.BaobabFieldPolicy maskedRoleDescriptions() {
+            return new com.baobab.core.security.BaobabFieldPolicy() {
+                @Override public void beforeResponse(String type, Map<String, Object> document) {
+                    if ("Role".equals(type) && document.containsKey("description")) document.put("description", "****");
+                }
+            };
+        }
+    }
+
+    /** Fails each page's first try, as a deadlock would; counts what each page did once it went through. */
+    public static class Flaky {
+        final List<Integer> attempts = Collections.synchronizedList(new ArrayList<>());
+        final List<Integer> done = Collections.synchronizedList(new ArrayList<>());
+
+        public BatchOutcome count(BatchPage page) {
+            attempts.add(page.attempt());
+            if (page.attempt() == 1) throw new IllegalStateException("deadlock detected");
+            done.add(page.items().size());
+            return BatchOutcome.done(page.items().size());
         }
     }
 
@@ -167,6 +197,66 @@ class LargeAudienceIntegrationTest {
         assertThat(pages.last).containsExactly(false, false, true);
         Object result = system(() -> jobs.result(job).orElseThrow().value());
         assertThat(String.valueOf(result)).contains("12");
+    }
+
+    @Test
+    void aLargeSendFromAPersonShowsOnlyWhatTheyMaySee() throws Exception {
+        String subject = "Masked " + UUID.randomUUID();
+        String roleName = "Masked " + UUID.randomUUID().toString().substring(0, 6);
+        String roleId = JsonPath.read(mvc.perform(post("/api/document/Role").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role_name\": \"" + roleName + "\", \"description\": \"vault code 7731\"}")
+                        .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ADMIN))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.name");
+        mvc.perform(post("/api/notifications").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"subject": "%s [{{ doc.description }}]", "channels": ["system"],
+                         "recipients": [{"kind": "role", "value": "%s"}], "document_type": "Role", "document": "%s"}
+                        """.formatted(subject, tellers, roleId))
+                        .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ADMIN))
+                .andExpect(status().isAccepted());
+        runJobs();
+        long deadline = System.currentTimeMillis() + 15_000;
+        while (inbox(subject + " [****]") < 12 && System.currentTimeMillis() < deadline) Thread.sleep(100);
+        assertThat(inbox(subject + " [****]")).isEqualTo(12);
+        assertThat(inbox(subject + " [vault code 7731]")).isZero();
+    }
+
+    @Test
+    void aPageRunAgainWritesNobodyTwice() {
+        String subject = "Twice " + UUID.randomUUID();
+        String name = system(() -> notifications.send(Baobab.notify("branch.closing").to(Recipient.role(tellers))
+                .channels("system").subject(subject).request()));
+        com.baobab.core.notification.NotificationRequest request = Baobab.notify("branch.closing").channels("system").subject(subject).request();
+        List<com.baobab.core.notification.ResolvedRecipient> people = system(() ->
+                recipients.members(List.of(UUID.fromString(tellersId)), List.of(), null, 5).people());
+        // As after a stop between a page's commit and its checkpoint: the same page twice.
+        int first = system(() -> notifications.deliverPage(name, request, people, null));
+        int second = system(() -> notifications.deliverPage(name, request, people, null));
+        assertThat(first).isEqualTo(5);
+        assertThat(second).isZero();
+        runJobs();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tabNotificationDelivery WHERE notification = (SELECT id FROM tabNotification WHERE name = ?)",
+                Long.class, name)).isEqualTo(12);
+    }
+
+    @Test
+    void aFailedPageIsTriedAgainAndEachPageIsDoneOnce() {
+        flaky.attempts.clear();
+        flaky.done.clear();
+        system(() -> Baobab.batches().over("User", List.of(new FilterCriterion("primary_role", SqlFilterOperator.EQ, UUID.fromString(tellersId))))
+                .pageSize(5).asSystem().run("flakyPages", "count", Map.of()));
+        runJobs();
+        assertThat(flaky.done).containsExactly(5, 5, 2);
+        assertThat(flaky.attempts).containsExactly(1, 2, 1, 2, 1, 2);
+    }
+
+    @Test
+    void aPlaceholderThatCanOnlyBeEmptyIsRefused() throws Exception {
+        mvc.perform(post("/api/document/NotificationTemplate").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"template_name\": \"Wrong " + UUID.randomUUID() + "\", \"subject\": \"Task {{ name }} is done\"}")
+                        .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ADMIN))
+                .andExpect(status().is4xxClientError())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(
+                        org.hamcrest.Matchers.containsString("{{ doc.name }}")));
     }
 
     private void runJobs() {

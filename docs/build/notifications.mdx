@@ -103,17 +103,24 @@ written in the background by a batch (see [Work over many records](/build/backgr
 
 1. Addresses outside the workspace (`email:`, `phone:`) are reached with the change.
 2. Workspace users, from roles and named one by one, are read as one database condition, a page at a time
-   (`baobab.pages.size`, 200) in email order, so a person who is in a role and also named is one row. Their mutes are
-   read for the whole page at once, and each page's deliveries are written and handed to the workers.
-3. The batch keeps its place, so a restart carries on from the next page. Until the last page is written, the
-   notification stays Queued; then its status settles from all its deliveries, counted in the database.
+   (`baobab.pages.size`, 200) in email order, so a person who is in a role and also named is one row. People named one
+   by one wait in the database with the notification, however many an app's resolver returns. Their mutes are read for
+   the whole page at once, and each page's deliveries are written in one transaction and handed to the workers.
+3. The batch keeps its place, so a restart carries on from the next page. A page that runs again (after a stop, or a
+   retry) skips the people it already wrote, so nobody gets the notice twice. A page that fails is tried up to five
+   times; if it still fails, the notification settles on what was written (Partly sent or Failed) and its data says
+   how many people it did not reach (`audience_not_reached`) and why. Until the last page is written, the notification
+   stays Queued; then its status settles from all its deliveries, counted in the database.
+4. A large notice sent by a person (REST or Desk) is filled in, on every page, with only what that person may see of
+   the record, as a small one is. Named people who are not enabled users of the workspace reach nobody; their count is
+   kept as `named_not_users`.
 
 There is no cap on the audience: its size only decides whether it is written with the change or in the background,
 and memory holds one page. One request may name at most 1,000 recipients (people, addresses, fields); that limits the
 request, not the audience, and a role reaches any number of people.
 
 `sendNow()` waits for what it sends with the change. For a large audience it returns at once with status Queued,
-`total()` (deliveries written so far) and `waiting()` (people still to be written), and the rest carries on in the
+`total()` (deliveries written so far) and `waiting()` (people still to be written, whatever channels each one has), and the rest carries on in the
 background. `outcome(name)` gives the same: the status, every delivery counted in `total()`, and the first 1,000
 deliveries listed.
 
@@ -130,7 +137,7 @@ A recipient without an address for a channel, such as a user with no phone numbe
 
 ### Placeholders
 
-`{{ path }}` placeholders read `doc.*`, `data.*`, `recipient.*` (`email`, `full_name`, `phone`, `user`), `event` and `link`, the Desk path the notification opens. A missing value renders as nothing. A Notification Rule's subject and message are checked when it is saved: only `doc.` with a field of the rule's document (or `name`, `owner` and the dates), `recipient.*`, `link` and `event` are accepted, so a misspelt field is refused instead of sending blank. Values are HTML-escaped in bodies. There are no conditions or loops; use a FreeMarker template for those.
+`{{ path }}` placeholders read `doc.*`, `data.*`, `recipient.*` (`email`, `full_name`, `phone`, `user`), `event` and `link`, the Desk path the notification opens. A missing value renders as nothing. A placeholder that starts with anything else, such as `{{ name }}`, could only ever be empty, so a Notification Template refuses it when saved and names the form that works (`{{ doc.name }}`). On a template, **Send for** shows the `{{ data.* }}` values the chosen event fills in; on a rule, **Subject** shows what its trigger fills in. A Notification Rule's subject and message are checked when it is saved: only `doc.` with a field of the rule's document (or `name`, `owner` and the dates), `recipient.*`, `link` and `event` are accepted, so a misspelt field is refused instead of sending blank. Values are HTML-escaped in bodies. There are no conditions or loops; use a FreeMarker template for those.
 
 When a notification is sent through REST, `{{ doc.* }}` contains only the fields the sender may read. Secret fields are never available.
 
@@ -392,9 +399,9 @@ Without it, emails have no button, and a logo uploaded to Baobab shows as the pr
 
 ## Delivery and retries
 
-Deliveries are sent on a bounded worker pool, never on the request thread. A failed delivery is retried after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, up to `max-attempts`, then marked Failed. A sweeper picks up due retries, deliveries the queue could not take and sends interrupted by a restart. It reads them 200 at a time and keeps handing them over while the workers have room, so a backlog of thousands clears over a few sweeps rather than 1,000 a minute. A server holds a delivery for two minutes at a time and renews that while it sends, so a slow provider does not cause a second send, and only the server holding it saves the result. A send that stops mid-way, or runs longer than about 15 minutes, can still be sent twice.
+Deliveries are sent on a bounded worker pool, never on the request thread. A failed delivery is retried after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, up to `max-attempts`, then marked Failed. A sweeper picks up due retries, deliveries the queue could not take and sends interrupted by a restart. It runs every 15 seconds and again as soon as the workers' queue has emptied while deliveries wait, reads them 200 at a time in due order, each page after the last, and hands them over while the workers have room, so a backlog clears as fast as the workers send. Only waiting deliveries are indexed for it, so it reads a page however long the delivery history grows. A channel with **Sends per second** sends from its own lane on each server, one at a time at its rate, so a slow provider never holds the workers that send the Desk inbox and other channels. A server holds a delivery for two minutes at a time and renews that while it sends, so a slow provider does not cause a second send, and only the server holding it saves the result. A send that stops mid-way, or runs longer than about 15 minutes, can still be sent twice.
 
-A notification's status follows its deliveries: Sent, Partly sent or Failed once each delivery has finished.
+A notification's status follows its deliveries: Sent, Partly sent or Failed once each delivery has finished, or Suppressed when every one was skipped (muted, or no address). The status is counted only once no delivery is waiting.
 
 In Desk, **Notifications** in the sidebar opens a home for channels, templates, rules and the email layout, with counts of failed and retrying deliveries. Its **Notifications sent** and **Deliveries** list what was sent, to whom and why it failed. Both are read-only. `POST /api/notifications/deliveries/{name}/retry` sends a failed delivery again.
 
@@ -405,7 +412,7 @@ baobab:
     queue-capacity: 1000
     max-attempts: 5
     rate-limit-per-minute: 30
-    sweep-interval-ms: 60000
+    sweep-interval-ms: 15000   # and again whenever the queue empties with deliveries waiting
     inline-recipients: 100     # past this, written in the background; no cap
     site-url: ""
     http:

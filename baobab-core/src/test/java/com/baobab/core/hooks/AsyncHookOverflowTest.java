@@ -158,6 +158,12 @@ class AsyncHookOverflowTest {
         CountDownLatch release = new CountDownLatch(1);
         AsyncHookReplay replay = mock(AsyncHookReplay.class);
         when(replay.canMove(any(), any())).thenReturn(true);
+        // Like the real replay, which writes a background job: it needs a workspace, which the stopping thread lacks.
+        java.util.concurrent.atomic.AtomicInteger outsideWorkspace = new java.util.concurrent.atomic.AtomicInteger();
+        org.mockito.Mockito.doAnswer(call -> {
+            if (!"acme".equals(TenantContext.current().map(execution -> execution.tenantId()).orElse(null))) outsideWorkspace.incrementAndGet();
+            return null;
+        }).when(replay).move(any(), any(), any());
         ObjectProvider<AsyncHookReplay> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(replay);
         AsyncHookDispatcher dispatcher = new AsyncHookDispatcher(async, null, null);
@@ -180,6 +186,7 @@ class AsyncHookOverflowTest {
             verify(replay, org.mockito.Mockito.times(10)).move(any(), any(), any());
             dispatcher.handOver();
             verify(replay, org.mockito.Mockito.times(10 + AsyncHookDispatcher.MAX_WAITING)).move(any(), any(), any());
+            assertThat(outsideWorkspace.get()).as("hooks handed over outside their workspace").isZero();
         } finally {
             release.countDown();
         }

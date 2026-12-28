@@ -138,22 +138,27 @@ public class AsyncHookDispatcher {
     void handOver() {
         AsyncHookReplay later = replay == null ? null : replay.getIfAvailable();
         int moved = 0, lost = 0;
+        RuntimeException firstCause = null;
         for (var entry : List.copyOf(waiting.entrySet())) {
             Waiting hook = entry.getValue();
             if (!hook.taken().compareAndSet(false, true)) continue;
             waiting.remove(entry.getKey());
             try {
                 if (later != null && later.canMove(hook.registration(), hook.document())) {
-                    later.move(hook.registration(), hook.document(), hook.context());
+                    // The stopping thread has no workspace of its own: the job is written in the hook's workspace.
+                    TenantContext.runAs(TenantContext.system(hook.context().tenantId()),
+                            () -> later.move(hook.registration(), hook.document(), hook.context()));
                     moved++;
                 } else {
                     lost++;
                 }
             } catch (RuntimeException notQueued) {
+                if (firstCause == null) firstCause = notQueued;
                 lost++;
             }
         }
         if (moved + lost > 0) log.warn("Server stopping: {} waiting hooks became background jobs, {} could not and will not run.", moved, lost);
+        if (firstCause != null) log.warn("The first waiting hook that could not become a background job failed with: {}", firstCause.getMessage(), firstCause);
     }
 
     /** Runs a hook that waited as a background job. */

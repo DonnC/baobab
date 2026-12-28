@@ -55,6 +55,7 @@ import java.util.Set;
 @Component(BaobabBatches.BEAN)
 public class BaobabBatches {
     static final String BEAN = "baobabBatches";
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BaobabBatches.class);
 
     private final ApplicationContext context;
     private final ObjectProvider<JobManager> jobs;
@@ -209,8 +210,28 @@ public class BaobabBatches {
             return read(args, handlerArguments, after, size, system);
         });
         // The last page reaches the handler even when it is empty, so work that settles at the end always runs.
-        BatchOutcome outcome = page.items().isEmpty() && page.next() != null ? BatchOutcome.done(0)
-                : as(job.tenant(), user, system, () -> handle(args, new BatchPage(number, page.items(), handlerArguments, job.name(), page.next() == null)));
+        int attempt = ((Number) at.getOrDefault("attempt", 0)).intValue() + 1;
+        BatchOutcome outcome;
+        try {
+            outcome = page.items().isEmpty() && page.next() != null ? BatchOutcome.done(0)
+                    : as(job.tenant(), user, system, () -> handle(args, new BatchPage(number, page.items(), handlerArguments, job.name(), page.next() == null, attempt)));
+        } catch (RuntimeException failed) {
+            if (attempt >= BatchPage.MAX_ATTEMPTS) throw failed;
+            // A deadlock, a failover or a busy service: the same page runs again after a short wait, from where it
+            // started. Handlers keep pages safe to run twice. Waits 1, 2, 4 and 8 seconds between tries.
+            LOG.warn("Batch {} page {} failed (try {} of {}), trying it again: {}", job.name(), number, attempt, BatchPage.MAX_ATTEMPTS, failed.getMessage());
+            at.put("attempt", attempt);
+            job.checkpoint(at);
+            try {
+                Thread.sleep(1000L << (attempt - 1));
+            } catch (InterruptedException stopping) {
+                Thread.currentThread().interrupt();
+            }
+            long seenSoFar = ((Number) at.getOrDefault("seen", 0)).longValue();
+            long totalSoFar = at.get("total") instanceof Number known ? known.longValue() : 0;
+            return JobContinuation.again(totalSoFar > 0 ? (int) Math.min(99, seenSoFar * 100 / totalSoFar) : 0);
+        }
+        at.remove("attempt");
 
         long done = add(at, "done", outcome.done());
         long failed = add(at, "failed", outcome.failed());
@@ -244,7 +265,10 @@ public class BaobabBatches {
             BaobabBatchSource.Slice slice = context.getBean(source, BaobabBatchSource.class).next(handlerArguments, after, size);
             if (slice.items().size() > size)
                 throw new BaobabValidationException(source + " returned " + slice.items().size() + " items for a page of " + size + ".");
-            return new Page(slice.items(), slice.items().isEmpty() ? null : slice.nextAfter());
+            // An empty slice that still has a next cursor is a page whose items were all left out (such as disabled
+            // people), not the end; it ends only when there is no next cursor, or the cursor stops moving.
+            String next = slice.nextAfter() == null || slice.nextAfter().equals(after) ? null : slice.nextAfter();
+            return new Page(slice.items(), next);
         }
         String type = (String) args.get("type");
         if (args.get("select") instanceof List<?> picked) {

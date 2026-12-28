@@ -220,17 +220,30 @@ public class ReportSchedules {
                 forget(name);
                 continue;
             }
-            boolean claimed = db.updateIf(definition, name, Map.of("next_run_at", BaobabTimeUtils.toInstant(stored)),
-                    Map.of("next_run_at", following, "last_run_at", now, "last_status", "Queued"));
-            if (!claimed) continue;
             String title = text(row.get("title"));
-            String job = jobs.enqueue(BEAN, "run", Map.of("schedule", name), new JobOptions("Scheduled report " + (title.isEmpty() ? name : title),
-                    JobWorkload.LONG, queues.reports(), null, TYPE, name));
-            db.updateIf(definition, name, Map.of(), Map.of("last_job", jobId(job)));
+            // Claimed and queued in one transaction: a stop between the two can no longer lose this run.
+            java.util.function.Supplier<Boolean> claimAndQueue = () -> {
+                boolean claimed = db.updateIf(definition, name, Map.of("next_run_at", BaobabTimeUtils.toInstant(stored)),
+                        Map.of("next_run_at", following, "last_run_at", now, "last_status", "Queued"));
+                if (!claimed) return false;
+                String job = jobs.enqueue(BEAN, "run", Map.of("schedule", name), new JobOptions("Scheduled report " + (title.isEmpty() ? name : title),
+                        JobWorkload.LONG, queues.reports(), null, TYPE, name));
+                db.updateIf(definition, name, Map.of(), Map.of("last_job", jobId(job)));
+                return true;
+            };
+            boolean claimed = transactions == null ? claimAndQueue.get() : Boolean.TRUE.equals(transactions.execute(status -> claimAndQueue.get()));
+            if (!claimed) continue;
             forget(name);
             queued++;
         }
         return queued;
+    }
+
+    private org.springframework.transaction.support.TransactionTemplate transactions;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTransactions(org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        this.transactions = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
     }
 
     // ------------------------------------------------------------------ a run

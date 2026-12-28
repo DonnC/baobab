@@ -263,11 +263,16 @@ public class InvoiceReminders {
   work that closes the run.
 - **Resumes.** After each page the job saves where it got to and its counts. A restart carries on from the next page;
   the page that was running when it stopped runs again, so make a page safe to repeat.
+- **Tries a failed page again.** A page whose method throws (a deadlock, a failover, a busy service) runs again after
+  1, 2, 4 and 8 seconds, up to five tries (`BatchPage.MAX_ATTEMPTS`), before the batch fails. `page.attempt()` says
+  which try this is, and `page.lastAttempt()` is true on the last one, so your method can record what the run did not
+  reach before it rethrows. Retrying the failed job later carries on from that page.
 - **Who reads.** By default pages are read as the person who started the batch: their record limits apply and
   fields hidden from them are left out. `.asSystem()` reads everything, for trusted framework or app work.
 - **Your own source.** `Baobab.batches().from("beanName")` reads pages from a bean that implements
   `BaobabBatchSource` (`next(arguments, after, size)` returns the items and the key to carry on after), for things that
-  are not one document type, such as the people of several roles.
+  are not one document type, such as the people of several roles. A page may come back empty with a key to carry on
+  after (everything on it was left out); the batch ends only when there is no key, or the key stops moving.
 - **Results.** The job's result gives the items read, done, failed and skipped, and the number of pages. Each page is
   one step of the job, so other work gets its turn between pages.
 - **Narrow rows.** `select(fields)` reads only those fields, as rows with `id`, through the query builder, which

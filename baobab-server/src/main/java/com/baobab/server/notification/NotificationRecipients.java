@@ -162,33 +162,99 @@ public class NotificationRecipients {
                 .orElseThrow(() -> new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST, "No role named \"" + roleName + "\"."));
     }
 
+    /**
+     * Named workspace users of an audience: a list sent to the database as one array value (no limit on how many), or
+     * the ones staged for a large notification's background writing, so they need not travel in the job's arguments.
+     */
+    public record Named(List<String> listed, String staged) {
+        public Named {
+            listed = listed == null ? List.of() : listed;
+        }
+
+        public static Named of(List<String> emails) {
+            return new Named(emails, null);
+        }
+
+        public static Named stagedFor(String notification) {
+            return new Named(List.of(), notification);
+        }
+
+        boolean none() {
+            return staged == null && listed.isEmpty();
+        }
+    }
+
     /** The active people holding any of these roles (primary or added) or named by email, each once. */
-    private String membersWhere(int roles, int users) {
+    private String membersWhere(int roles, Named users) {
         List<String> any = new ArrayList<>();
         if (roles > 0) {
             String marks = String.join(", ", java.util.Collections.nCopies(roles, "?"));
             any.add("primary_role IN (" + marks + ") OR id IN (SELECT parent_id FROM " + db.table(BaobabConstants.Resources.USER_ROLE_ASSIGNMENT)
                     + " WHERE role IN (" + marks + ") AND parenttype = 'User')");
         }
-        if (users > 0) any.add("lower(email) IN (" + String.join(", ", java.util.Collections.nCopies(users, "?")) + ")");
+        if (users.staged() != null) any.add("lower(email) IN (SELECT email FROM " + STAGED + " WHERE tenant_id = ? AND notification = ?)");
+        else if (!users.listed().isEmpty()) any.add("lower(email) = ANY(?)");
         return " FROM " + db.table(BaobabConstants.Resources.USER) + " WHERE tenant_id = ? AND enabled = ? AND (status IS NULL OR status <> 'Disabled')"
                 + " AND (" + (any.isEmpty() ? "1 = 0" : String.join(" OR ", any)) + ")";
     }
 
-    private static List<Object> membersArgs(List<Object> roles, List<String> users) {
-        List<Object> args = new ArrayList<>(List.of(TenantContext.requireTenantId(), true));
+    private static List<Object> membersArgs(List<Object> roles, Named users) {
+        String tenant = TenantContext.requireTenantId();
+        List<Object> args = new ArrayList<>(List.of(tenant, true));
         args.addAll(roles);
         args.addAll(roles);
-        args.addAll(users);
+        if (users.staged() != null) args.addAll(List.of(tenant, users.staged()));
+        else if (!users.listed().isEmpty()) args.add(users.listed().toArray(String[]::new));
         return args;
     }
 
     /** How many active people hold any of these roles or are named by email, each once, counted in the database. */
     public long countMembers(List<Object> roles, List<String> users) {
-        if (roles.isEmpty() && users.isEmpty()) return 0;
-        Long count = jdbc.queryForObject("SELECT COUNT(*)" + membersWhere(roles.size(), users.size()), Long.class,
+        return countMembers(roles, Named.of(users));
+    }
+
+    public long countMembers(List<Object> roles, Named users) {
+        if (roles.isEmpty() && users.none()) return 0;
+        Long count = jdbc.queryForObject("SELECT COUNT(*)" + membersWhere(roles.size(), users), Long.class,
                 membersArgs(roles, users).toArray());
         return count == null ? 0 : count;
+    }
+
+    /** Where a large notification's named workspace users wait while its deliveries are written. */
+    static final String STAGED = "baobab_notification_audience";
+    private volatile boolean stagingReady;
+
+    private void ensureStaging() {
+        if (stagingReady) return;
+        jdbc.execute("CREATE TABLE IF NOT EXISTS " + STAGED + " (tenant_id VARCHAR(64) NOT NULL, notification VARCHAR(64) NOT NULL,"
+                + " email VARCHAR(320) NOT NULL, PRIMARY KEY (tenant_id, notification, email))");
+        stagingReady = true;
+    }
+
+    /** Keeps these emails for a large notification, in the sending change, a page of inserts at a time. */
+    public Named stage(String notification, List<String> emails) {
+        if (emails.isEmpty()) return Named.of(List.of());
+        ensureStaging();
+        String tenant = TenantContext.requireTenantId();
+        int page = BaobabPages.defaultSize();
+        for (int from = 0; from < emails.size(); from += page) {
+            List<String> slice = emails.subList(from, Math.min(emails.size(), from + page));
+            jdbc.batchUpdate("INSERT INTO " + STAGED + " (tenant_id, notification, email) VALUES (?, ?, ?)",
+                    slice.stream().map(email -> new Object[]{tenant, notification, email}).toList());
+        }
+        return Named.stagedFor(notification);
+    }
+
+    /** Removes what was staged for a notification once its deliveries are written. */
+    public void unstage(String notification) {
+        if (!stagingReady) {
+            try {
+                ensureStaging();
+            } catch (RuntimeException notThere) {
+                return;
+            }
+        }
+        jdbc.update("DELETE FROM " + STAGED + " WHERE tenant_id = ? AND notification = ?", TenantContext.requireTenantId(), notification);
     }
 
     /**
@@ -196,10 +262,14 @@ public class NotificationRecipients {
      * order: one query for their emails, one for their details. Memory holds one page.
      */
     public Members members(List<Object> roles, List<String> users, String afterEmail, int size) {
-        if (roles.isEmpty() && users.isEmpty()) return new Members(List.of(), null, false);
+        return members(roles, Named.of(users), afterEmail, size);
+    }
+
+    public Members members(List<Object> roles, Named users, String afterEmail, int size) {
+        if (roles.isEmpty() && users.none()) return new Members(List.of(), null, false);
         int page = BaobabPages.size(size);
         List<Object> args = membersArgs(roles, users);
-        String sql = "SELECT email" + membersWhere(roles.size(), users.size());
+        String sql = "SELECT email" + membersWhere(roles.size(), users);
         if (afterEmail != null) {
             sql += " AND email > ?";
             args.add(afterEmail);

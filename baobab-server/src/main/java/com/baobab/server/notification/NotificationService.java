@@ -137,8 +137,9 @@ public class NotificationService implements BaobabNotifications {
         }
         long total = dispatcher.deliveryCounts(notification.getId()).values().stream().mapToLong(Long::longValue).sum();
         Map<String, Object> data = notification.getDataJson() == null ? Map.of() : BaobabJsonUtils.toMap(notification.getDataJson());
+        // People still to be written: the audience less the people written so far, whatever channels each one has.
         long waiting = Boolean.TRUE.equals(data.get(NotificationDispatcher.AUDIENCE_PENDING)) && data.get(AUDIENCE_SIZE) instanceof Number size
-                ? Math.max(0, size.longValue() - total) : 0;
+                ? Math.max(0, size.longValue() - dispatcher.peopleWritten(notification.getId())) : 0;
         return new NotificationOutcome(notification.getName(), notification.getStatus(), items, total, waiting);
     }
 
@@ -222,6 +223,10 @@ public class NotificationService implements BaobabNotifications {
                             + ". Name a role to reach more people.");
         NotificationRecipients.Audience audience = recipients.audienceOf(request.recipients(), document);
         long size = recipients.count(audience);
+        // Named people who are not enabled users of this workspace reach nobody: counted, so the notification says so.
+        long unmatched = audience.users().isEmpty() ? 0
+                : audience.users().size() - recipients.countMembers(List.of(), audience.users());
+        if (unmatched > 0) note(notification, UNMATCHED, unmatched);
         boolean large = size > inlineRecipients();
         List<ResolvedRecipient> people = large ? audience.outside() : recipients.everyone(audience);
         boolean everyTargetNeedsPeople = targets.stream().allMatch(target -> target.channel() == null
@@ -234,7 +239,7 @@ public class NotificationService implements BaobabNotifications {
         if (large) markAudiencePending(notification, true, size);
         Notification saved = notifications.insert(BaobabConstants.Resources.NOTIFICATION, notification);
         Delivered delivered = deliver(saved, request, targets, people, docValues, true);
-        if (large) audienceBatch(saved, request, audience);
+        if (large) audienceBatch(saved, request, audience, sender(request));
         if (delivered.queued().isEmpty() && !large) {
             int created = delivered.created();
             int muted = delivered.muted();
@@ -254,6 +259,15 @@ public class NotificationService implements BaobabNotifications {
      */
     private Delivered deliver(Notification saved, NotificationRequest request, List<Target> targets, List<ResolvedRecipient> people,
                               Map<String, Object> docValues, boolean addressless) {
+        return deliver(saved, request, targets, people, docValues, addressless, java.util.Set.of());
+    }
+
+    /**
+     * As above, leaving out the people in {@code written} ("channel type|recipient"), whose deliveries a page that ran
+     * before already wrote, so a page run again after a stop or a failure writes nobody twice.
+     */
+    private Delivered deliver(Notification saved, NotificationRequest request, List<Target> targets, List<ResolvedRecipient> people,
+                              Map<String, Object> docValues, boolean addressless, java.util.Set<String> written) {
         List<String> queued = new ArrayList<>();
         int created = 0;
         int muted = 0;
@@ -263,6 +277,8 @@ public class NotificationService implements BaobabNotifications {
                 people.stream().map(ResolvedRecipient::user).filter(java.util.Objects::nonNull).toList()));
         for (Target target : targets) {
             if (target.error() != null) {
+                // Written once, with the notification, not again for each page of a large audience.
+                if (!addressless) continue;
                 insertDelivery(saved, target, null, null, null, null, NotificationStatus.FAILED, target.error());
                 created++;
                 continue;
@@ -272,6 +288,7 @@ public class NotificationService implements BaobabNotifications {
                     ? java.util.Collections.singletonList(null) : people;
             Content content = content(request, target.type());
             for (ResolvedRecipient person : reached) {
+                if (person != null && written.contains(target.type() + "|" + recipientKey(person))) continue;
                 String address = address(target.channel().address(), person, target.account());
                 Map<String, Object> context = context(request, docValues, person);
                 String subject;
@@ -338,7 +355,7 @@ public class NotificationService implements BaobabNotifications {
      * outside the workspace were written here. The stored request leaves out its recipients: the batch reads people
      * from the audience's conditions.
      */
-    private void audienceBatch(Notification saved, NotificationRequest request, NotificationRecipients.Audience audience) {
+    private void audienceBatch(Notification saved, NotificationRequest request, NotificationRecipients.Audience audience, String sender) {
         if (batches == null) throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST, "Large audiences need background jobs.");
         Map<String, Object> stored = new java.util.LinkedHashMap<>(BaobabJsonUtils.toMap(BaobabJsonUtils.toJson(request)));
         stored.remove("recipients");
@@ -346,32 +363,120 @@ public class NotificationService implements BaobabNotifications {
         args.put("notification", saved.getName());
         args.put("request", stored);
         args.put("roles", audience.roles().stream().map(String::valueOf).toList());
-        args.put("users", audience.users());
+        // Named people wait in the database, in this change, however many there are; the job only says where.
+        if (!audience.users().isEmpty()) {
+            recipients.stage(saved.getName(), audience.users());
+            args.put("staged", true);
+        }
+        // A person sending from REST or Desk: each page fills in the message with only what they may see.
+        if (sender != null) args.put("sender", sender);
         batches.from(NotificationAudience.BEAN).asSystem()
                 .queue(com.baobab.core.job.JobQueues.SHORT).label("Notification to many: " + saved.getName())
                 .about(BaobabConstants.Resources.NOTIFICATION, saved.getName())
                 .run(NotificationAudience.BEAN, "deliver", args);
     }
 
-    /** One page of a large audience: these people's deliveries, handed to the workers once written. */
-    int deliverPage(String notificationName, NotificationRequest request, List<ResolvedRecipient> people) {
+    /**
+     * One page of a large audience: these people's deliveries, written in one transaction and handed to the workers
+     * once it commits. People whose deliveries a page that ran before already wrote are left out, so a page run again
+     * after a stop or a failure writes nobody twice. The message is filled in as the sender may see the record.
+     */
+    int deliverPage(String notificationName, NotificationRequest request, List<ResolvedRecipient> people, String sender) {
         Notification saved = notifications.getDocument(BaobabConstants.Resources.NOTIFICATION, notificationName).orElse(null);
         if (saved == null || people.isEmpty()) return 0;
-        BaobabDocument document = document(request);
-        Map<String, Object> docValues = document == null ? Map.of() : visibleValues(document, !TRUSTED_SOURCES.contains(request.source()));
-        Delivered delivered = deliver(saved, request, targets(request), people, docValues, false);
+        Map<String, Object> docValues = pageValues(request, sender);
+        Delivered delivered = transactions == null
+                ? writePage(saved, request, people, docValues)
+                : transactions.execute(status -> writePage(saved, request, people, docValues));
         // A scheduled notification's deliveries wait for the sweeper, as they do for a small audience.
-        if (!scheduled(request)) dispatcher.submit(TenantContext.requireTenantId(), delivered.queued());
-        return delivered.created();
+        if (delivered != null && !scheduled(request)) dispatcher.submit(TenantContext.requireTenantId(), delivered.queued());
+        return delivered == null ? 0 : delivered.created();
+    }
+
+    private Delivered writePage(Notification saved, NotificationRequest request, List<ResolvedRecipient> people, Map<String, Object> docValues) {
+        java.util.Set<String> written = dispatcher.written(saved.getId(), people.stream().map(NotificationService::recipientKey).toList());
+        return deliver(saved, request, targets(request), people, docValues, false, written);
+    }
+
+    /**
+     * The record's values for a page: as the sender may see them when a person sent it, or every non-secret value for
+     * app code, rules and the framework. A sender who can no longer open the record gets no record values.
+     */
+    private Map<String, Object> pageValues(NotificationRequest request, String sender) {
+        if (sender == null || security == null) {
+            BaobabDocument document = document(request);
+            return document == null ? Map.of() : visibleValues(document, !TRUSTED_SOURCES.contains(request.source()));
+        }
+        try {
+            return security.callAsUser(TenantContext.requireTenantId(), sender, () -> {
+                BaobabDocument document = document(request);
+                return document == null ? Map.of() : visibleValues(document, true);
+            });
+        } catch (com.baobab.core.exception.BaobabException cannotOpen) {
+            return Map.of();
+        }
+    }
+
+    /** The person sending, for requests from REST and Desk; null for app code, rules and the framework. */
+    private static String sender(NotificationRequest request) {
+        if (TRUSTED_SOURCES.contains(request.source())) return null;
+        return TenantContext.current().filter(execution -> !execution.systemMode()).map(execution -> execution.userId()).orElse(null);
+    }
+
+    /** How a delivery names its recipient: the user, else the email, else the phone. */
+    static String recipientKey(ResolvedRecipient person) {
+        return person.user() != null ? person.user() : person.email() != null ? person.email() : person.phone();
+    }
+
+    /** How many people a notification has deliveries for. */
+    long peopleWritten(String notificationName) {
+        return notifications.getDocument(BaobabConstants.Resources.NOTIFICATION, notificationName)
+                .map(saved -> dispatcher.peopleWritten(saved.getId())).orElse(0L);
     }
 
     /** The large audience is written: the notification's status can now settle. */
     void audienceWritten(String notificationName) {
+        recipients.unstage(notificationName);
         notifications.getDocument(BaobabConstants.Resources.NOTIFICATION, notificationName).ifPresent(saved -> {
             markAudiencePending(saved, false, 0);
             Notification stored = notifications.save(saved);
             dispatcher.settle(stored);
         });
+    }
+
+    /**
+     * Writing a large audience gave up after its last try: the notification settles on what was written (Partly sent or
+     * Failed) and says how many people were not reached and why. Retrying its background job carries on from there.
+     */
+    void audienceFailed(String notificationName, long reached, String reason) {
+        notifications.getDocument(BaobabConstants.Resources.NOTIFICATION, notificationName).ifPresent(saved -> {
+            Map<String, Object> data = saved.getDataJson() == null ? Map.of() : BaobabJsonUtils.toMap(saved.getDataJson());
+            long size = data.get(AUDIENCE_SIZE) instanceof Number number ? number.longValue() : 0;
+            markAudiencePending(saved, false, 0);
+            note(saved, NOT_REACHED, Math.max(0, size - reached));
+            note(saved, NOT_REACHED_BECAUSE, reason == null ? "" : truncate(reason, 500));
+            Notification stored = notifications.save(saved);
+            dispatcher.settle(stored);
+        });
+    }
+
+    /** Kept on a notification: named people who are not enabled workspace users, so nobody was reached for them. */
+    static final String UNMATCHED = "named_not_users";
+    /** Kept on a notification whose large audience stopped being written: how many people it did not reach, and why. */
+    static final String NOT_REACHED = "audience_not_reached";
+    static final String NOT_REACHED_BECAUSE = "audience_not_reached_because";
+
+    private static void note(Notification notification, String key, Object value) {
+        Map<String, Object> data = new java.util.LinkedHashMap<>(notification.getDataJson() == null ? Map.of() : BaobabJsonUtils.toMap(notification.getDataJson()));
+        data.put(key, value);
+        notification.setDataJson(BaobabJsonUtils.toJson(data));
+    }
+
+    private org.springframework.transaction.support.TransactionTemplate transactions;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setPageWriting(org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        this.transactions = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
     }
 
     private Notification newNotification(NotificationRequest request, Map<String, Object> docValues) {
@@ -465,7 +570,7 @@ public class NotificationService implements BaobabNotifications {
         delivery.setNotification(notification.getId().toString());
         delivery.setChannelType(target.type());
         delivery.setChannel(target.account() == null ? null : target.account().getName());
-        delivery.setRecipient(person == null ? null : person.user() != null ? person.user() : person.email() != null ? person.email() : person.phone());
+        delivery.setRecipient(person == null ? null : recipientKey(person));
         delivery.setAddress(address);
         delivery.setSubject(truncate(subject, 240));
         if (bodies != null) {

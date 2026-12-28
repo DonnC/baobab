@@ -4,6 +4,35 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Fixed: large notifications
+
+- A large notification sent by a person (REST or Desk) is filled in with only what that person may see of the record,
+  as a small one is. Before, values a field policy hides could reach a role of more than 100 people.
+- A page of a large audience is written in one transaction and skips people already written, so a stop or a retry
+  never sends someone the same notice twice.
+- A failed batch page is tried up to five times (1, 2, 4 and 8 seconds apart) before the batch fails, for every
+  `Baobab.batches()` run. `BatchPage.attempt()` and `lastAttempt()` tell the handler which try it is. A notification
+  whose audience still fails settles on what was written and records how many people it did not reach.
+- Notification Delivery has indexes on notification + status and notification + recipient, and PostgreSQL has an index
+  holding only waiting deliveries for the sweeper. A notification's status is counted only once nothing waits.
+- The sweeper runs every 15 seconds (it ran every 60, against its documented 15), reads waiting deliveries a page after
+  the last, and runs again as soon as the workers' queue empties, so a backlog clears at the workers' speed.
+- A channel with Sends per second sends from its own lane on each server and no longer holds the shared workers.
+- Named people of a large notification are kept in the database rather than in the job, and are sent to the database
+  as one array, so any number can be named by an app's resolver. Named people who are not enabled workspace users are
+  counted on the notification (`named_not_users`).
+- Hooks waiting when the server stops become background jobs in their own workspace; before, none did.
+- A batch source's empty page that still has a next key no longer ends the batch.
+- A report schedule's claim and its run's job are written in one transaction.
+- A notification whose deliveries were all skipped settles Suppressed, as a small one does.
+
+### Changed
+
+- A Notification Template refuses a placeholder that could only be empty, such as `{{ name }}`, and names the form that
+  works (`{{ doc.name }}`). Under **Send for**, the template shows the `{{ data.* }}` values the event fills in; a rule
+  shows under **Subject** what its trigger fills in.
+- Report schedules are listed on the Build home.
+
 - **`Baobab.batches()`**: work over every matching record, or over a source of your own, a page at a time inside one resumable background job. Pages follow the record id, so none is missed or read twice while records change; the job saves its place and counts after each page and carries on after a restart; the last page is marked. Pages are read as the person who started it (their record limits and hidden fields apply) unless `.asSystem()`. `.select(fields)` reads narrow rows. `BaobabPages.each` / `all` read every record in pages in code. A build check fails on a new list read that stops at a fixed number.
 - **Size never fails a read.** Page sizes and query limits past the largest are read as the largest instead of refused, and 0 means the default. One setting, `baobab.pages.size` (200), sets the page size of the framework's own reads. The query builder has cursor pages, `pageAfter(after, size)` (`rows`, `more`, `next`), and `each(size, rows -> ...)`. CSV and Excel exports hold every row (the 1,000,000-row refusal is gone; Excel goes on to a new sheet at its 1,048,575-row limit, `baobab.reports.excel-sheet-rows`). Due report schedules are read in pages until none are left. `./mvnw test -pl baobab-server -Ptight` runs the server tests with every page, queue and worker limit at 1 or 2. **Breaking:** `BaobabDB.getList(Class, Map, Fetch...)` is removed too; `NotificationOutcome` gains `total` and `waiting`; `baobab.notifications.max-recipients` and `audience-page-size` are gone.
 - Notifications to many people: up to 100 (`baobab.notifications.inline-recipients`) are written with the sending change; a larger audience is written by a batch, a page at a time, with mutes read per page, and the notification's status settles from every delivery, counted in the database, once the last page is written. There is **no cap on the audience** (it was 500, and a larger role made the whole notice fail): workspace users from roles and names are read as one database condition, so a person named and in a role gets one delivery, and memory holds one page. One request names at most 1,000 recipients; a role reaches any number. `sendNow()` on a large audience returns Queued with `total()` and `waiting()` instead of refusing. Notification Channels have **Sends per second**, for a provider's rate limit. The sweeper reads 200 at a time and keeps handing deliveries over while the workers have room. A report schedule shares its file with a rule's roles by one role share each.

@@ -216,7 +216,7 @@ Baobab adds each one at start-up and updates copies nobody has edited, as it doe
 
 ## Schedules
 
-A **Report Schedule** exports a report at set times; **Notification Rules** decide who gets the file. Press **Schedule** on an open report: a schedule is made with the report and the filters you changed, turned off, and opens for you to finish.
+A **Report Schedule** exports a report at set times; **Notification Rules** decide who gets the file. Press **Schedule** on an open report: a schedule is made with the report and the filters you changed, turned off, and opens for you to finish. Every schedule is listed under **Build > Report schedules**.
 
 | Field | What it does |
 | --- | --- |
@@ -239,7 +239,7 @@ Sending is done by [Notification Rules](/build/notifications), as for any other 
 
 What each run leaves: **Last result** ("Sent by 2 rules to 14 people", "No rows, not sent" or "Failed: …"), **Rows**, **Next run** and the **Background job** on the schedule; the run in Background Jobs; `report.exported` on the report and `report.schedule.ran` on the schedule in the activity stream. A save can't set these, nor **Runs as**.
 
-Due schedules are found once a minute (`baobab.reports.schedule-cron`) across workspaces, 100 at a time per workspace, and each run is claimed with a conditional update, so it starts once however many servers sweep. Report Schedule is an ordinary document: grant a role its rights in Role Permissions to let it schedule reports.
+Due schedules are found once a minute (`baobab.reports.schedule-cron`) across workspaces, 100 at a time per workspace, and each run is claimed with a conditional update, so it starts once however many servers sweep. The claim and the run's background job are written in one transaction, so a stop between them cannot lose a run. Report Schedule is an ordinary document: grant a role its rights in Role Permissions to let it schedule reports.
 
 ```java
 String job = Baobab.reports().runSchedule(scheduleName); // as the caller, who needs the right to change schedules

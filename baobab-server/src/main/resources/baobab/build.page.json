@@ -89,6 +89,16 @@
       }
     },
     {
+      "id": "report_schedules",
+      "fieldname": "report_schedules",
+      "type": "Shortcut",
+      "label": "Report schedules",
+      "width": "quarter",
+      "settings": {
+        "document": "ReportSchedule"
+      }
+    },
+    {
       "id": "letterheads",
       "fieldname": "letterheads",
       "type": "Shortcut",

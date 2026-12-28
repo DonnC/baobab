@@ -291,6 +291,11 @@ public class NotificationController {
             view.put("description", event.description());
             view.put("document_type", event.documentType());
             view.put("mandatory", event.mandatory());
+            // What the event's own wording uses, so a template for it can show which values it can count on.
+            java.util.LinkedHashSet<String> values = new java.util.LinkedHashSet<>();
+            for (String part : java.util.Arrays.asList(event.subject(), event.body(), event.text()))
+                values.addAll(com.baobab.core.notification.SimpleTemplate.placeholders(part));
+            view.put("values", List.copyOf(values));
             declared.add(view);
         }
         List<Map<String, Object>> documentTypes = registry.listAll().stream()

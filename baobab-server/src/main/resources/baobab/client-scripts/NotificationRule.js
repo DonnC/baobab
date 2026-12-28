@@ -31,5 +31,18 @@ frm.on('refresh', async (_value, frm) => {
   await showFields(frm);
 });
 
-frm.on('document_type', (_value, frm) => showFields(frm));
-frm.on('trigger_type', (_value, frm) => showFields(frm));
+// Under Subject: what the message can use for this trigger. {{ doc.* }} is always the rule's own record; for Report
+// sent that record is the Report Schedule, and the run's values come as {{ data.* }}.
+function describeMessage(frm) {
+  const reportSent = frm.get_value('trigger_type') === 'Report sent';
+  const text = reportSent
+    ? 'Use {{ data.report }}, {{ data.schedule }}, {{ data.format }} and {{ data.rows }} for the run, {{ doc.title }} for the schedule, '
+      + '{{ recipient.full_name }}, and {{ link }} for the file.'
+    : `Use {{ doc.field }} for the ${frm.get_value('document_type') || 'record'}'s fields, such as {{ doc.name }}, `
+      + 'and {{ recipient.full_name }} and {{ link }}.';
+  frm.set_df_property('subject', 'description', text);
+}
+
+frm.on('refresh', (_value, frm) => describeMessage(frm));
+frm.on('document_type', (_value, frm) => { describeMessage(frm); return showFields(frm); });
+frm.on('trigger_type', (_value, frm) => { describeMessage(frm); return showFields(frm); });

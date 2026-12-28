@@ -103,21 +103,62 @@ public class NotificationDispatcher {
     public void submit(String tenant, List<String> names) {
         Observation cause = observations.getCurrentObservation();
         for (String name : names) {
+            if (!queuedHere.add(name)) continue;   // already waiting for a worker on this server
             try {
-                executor.execute(() -> TenantContext.runAs(TenantContext.system(tenant), () -> observed(cause, () -> dispatchQuietly(name))));
+                executor.execute(() -> {
+                    try {
+                        TenantContext.runAs(TenantContext.system(tenant), () -> observed(cause, () -> dispatchQuietly(name)));
+                    } finally {
+                        queuedHere.remove(name);
+                        refillWhenDrained();
+                    }
+                });
             } catch (TaskRejectedException full) {
+                queuedHere.remove(name);
+                backlog.set(true);
                 log.debug("Notification queue full; delivery {} waits for the sweeper", name);
                 return;
             }
         }
     }
 
-    /** How many deliveries of a notification have each status. */
+    /** How many deliveries of a notification have each status: read from the (workspace, notification, status) index. */
     Map<String, Long> deliveryCounts(Object notificationId) {
         Map<String, Long> counts = new java.util.HashMap<>();
-        jdbc.query("SELECT status, COUNT(*) FROM " + db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY) + " WHERE notification = ? GROUP BY status",
-                row -> { counts.put(row.getString(1), row.getLong(2)); }, notificationId);
+        jdbc.query("SELECT status, COUNT(*) FROM " + db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY)
+                        + " WHERE tenant_id = ? AND notification = ? GROUP BY status",
+                row -> { counts.put(row.getString(1), row.getLong(2)); }, TenantContext.requireTenantId(), notificationId);
         return counts;
+    }
+
+    /**
+     * Which of these recipients already have a delivery of this notification, as "channel type|recipient": one query
+     * per page through the (workspace, notification, recipient) index.
+     */
+    java.util.Set<String> written(Object notificationId, List<String> recipientKeys) {
+        java.util.Set<String> found = new java.util.HashSet<>();
+        List<String> keys = recipientKeys.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (keys.isEmpty()) return found;
+        jdbc.query("SELECT channel_type, recipient FROM " + db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY)
+                        + " WHERE tenant_id = ? AND notification = ? AND recipient = ANY(?)",
+                row -> { found.add(row.getString(1) + "|" + row.getString(2)); },
+                TenantContext.requireTenantId(), notificationId, keys.toArray(String[]::new));
+        return found;
+    }
+
+    /** How many people a notification has deliveries for, whatever channels each one has. */
+    long peopleWritten(Object notificationId) {
+        Long count = jdbc.queryForObject("SELECT COUNT(DISTINCT recipient) FROM " + db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY)
+                + " WHERE tenant_id = ? AND notification = ?", Long.class, TenantContext.requireTenantId(), notificationId);
+        return count == null ? 0 : count;
+    }
+
+    /** Whether any delivery of a notification still waits or sends: one index probe, before anything is counted. */
+    private boolean anyOpen(Object notificationId) {
+        return !jdbc.queryForList("SELECT 1 FROM " + db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY)
+                        + " WHERE tenant_id = ? AND notification = ? AND status IN (?, ?, ?) FETCH FIRST 1 ROWS ONLY",
+                TenantContext.requireTenantId(), notificationId,
+                NotificationStatus.QUEUED, NotificationStatus.SENDING, NotificationStatus.RETRYING).isEmpty();
     }
 
     /** Set on a notification while a batch still writes its deliveries for a large audience. */
@@ -135,30 +176,101 @@ public class NotificationDispatcher {
     }
 
     /** Picks up due retries, deliveries the queue could not take, and sends interrupted by a stopped server. */
-    @Scheduled(fixedDelayString = "${baobab.notifications.sweep-interval-ms:60000}", initialDelayString = "${baobab.notifications.sweep-interval-ms:60000}")
+    @Scheduled(fixedDelayString = "${baobab.notifications.sweep-interval-ms:15000}", initialDelayString = "${baobab.notifications.sweep-interval-ms:15000}")
     public void sweep() {
-        // Takes due deliveries a page at a time (baobab.pages.size) while the workers' queue has room (baobab.notifications.queue-capacity),
-        // never waiting on this scheduler thread. What doesn't fit stays saved for the next sweep.
+        // One sweep at a time on this server: the schedule and a refill after the queue drains may both ask.
+        if (!sweeping.compareAndSet(false, true)) return;
+        try {
+            sweepOnce();
+        } finally {
+            sweeping.set(false);
+        }
+    }
+
+    /**
+     * Takes due deliveries a page at a time (baobab.pages.size) in (next attempt, name) order while the workers' queue has
+     * room (baobab.notifications.queue-capacity), never waiting on this thread. Each page starts after the last one, so a
+     * head of deliveries that cannot be handed over now never hides the rest. What doesn't fit stays saved, and the sweep
+     * runs again as soon as the queue has drained, not only on the next interval.
+     */
+    private void sweepOnce() {
+        ensureOpenIndex();
         int page = com.baobab.core.persistence.BaobabPages.defaultSize();
+        Instant now = Instant.now();
+        java.sql.Timestamp at = java.sql.Timestamp.from(now);
+        java.sql.Timestamp afterTime = null;
+        String afterName = null;
+        backlog.set(false);
         for (int round = 0; round < MAX_SWEEP_ROUNDS; round++) {
-            Instant now = Instant.now();
             List<Map<String, Object>> due;
             try {
-                due = jdbc.queryForList("SELECT name, tenant_id FROM " + db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY) + " WHERE (status IN (?, ?) AND next_attempt_at <= ?)"
-                                + " OR (status = ? AND lease_until < ?) ORDER BY next_attempt_at FETCH FIRST " + page + " ROWS ONLY",
-                        NotificationStatus.QUEUED, NotificationStatus.RETRYING, java.sql.Timestamp.from(now),
-                        NotificationStatus.SENDING, java.sql.Timestamp.from(now));
+                String table = db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY);
+                String open = " WHERE status IN (?, ?, ?) AND ((status IN (?, ?) AND next_attempt_at <= ?) OR (status = ? AND lease_until < ?))";
+                List<Object> args = new java.util.ArrayList<>(List.of(NotificationStatus.QUEUED, NotificationStatus.RETRYING, NotificationStatus.SENDING,
+                        NotificationStatus.QUEUED, NotificationStatus.RETRYING, at, NotificationStatus.SENDING, at));
+                String after = "";
+                if (afterName != null) {
+                    after = " AND (next_attempt_at > ? OR (next_attempt_at = ? AND name > ?))";
+                    args.addAll(List.of(afterTime, afterTime, afterName));
+                }
+                due = jdbc.queryForList("SELECT name, tenant_id, next_attempt_at FROM " + table + open + after
+                        + " ORDER BY next_attempt_at, name FETCH FIRST " + page + " ROWS ONLY", args.toArray());
             } catch (org.springframework.dao.DataAccessException notReady) {
                 return;   // the table is created by schema sync; nothing to send before that
             }
-            int handed = 0;
             for (Map<String, Object> row : due) {
-                if (!hasRoom()) return;
-                String tenant = String.valueOf(row.get("tenant_id"));
-                submit(tenant, List.of(String.valueOf(row.get("name"))));
-                handed++;
+                if (!hasRoom()) {
+                    backlog.set(true);
+                    return;
+                }
+                submit(String.valueOf(row.get("tenant_id")), List.of(String.valueOf(row.get("name"))));
             }
-            if (due.size() < page || handed == 0) return;
+            if (due.size() < page) return;
+            Map<String, Object> last = due.get(due.size() - 1);
+            afterName = String.valueOf(last.get("name"));
+            afterTime = last.get("next_attempt_at") instanceof java.sql.Timestamp stamp ? stamp
+                    : last.get("next_attempt_at") == null ? null : java.sql.Timestamp.from(Instant.parse(String.valueOf(last.get("next_attempt_at"))));
+            if (afterTime == null) return;   // an interrupted send has no next attempt; the next sweep takes the rest
+        }
+        backlog.set(true);   // more pages than one sweep takes: carry on when the queue drains
+    }
+
+    /** Deliveries handed to this server's workers and not finished yet, so a sweep never queues one twice. */
+    private final java.util.Set<String> queuedHere = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Set when due deliveries were left because the queue was full; the queue draining then starts a sweep. */
+    private final java.util.concurrent.atomic.AtomicBoolean backlog = new java.util.concurrent.atomic.AtomicBoolean();
+    private final java.util.concurrent.atomic.AtomicBoolean sweeping = new java.util.concurrent.atomic.AtomicBoolean();
+    private final java.util.concurrent.ExecutorService refills = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "BaobabNotifyRefill");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    /** Starts a sweep once the workers' queue is empty while deliveries are known to be waiting. */
+    private void refillWhenDrained() {
+        if (!backlog.get() || sweeping.get() || !executor.getThreadPoolExecutor().getQueue().isEmpty()) return;
+        try {
+            refills.execute(this::sweep);
+        } catch (java.util.concurrent.RejectedExecutionException stopping) {
+            // the server is stopping; the next start sweeps
+        }
+    }
+
+    private volatile boolean openIndexReady;
+
+    /**
+     * The sweep looks across workspaces for waiting deliveries; this index holds only those, so it reads a page however
+     * long the delivery history grows. Tried each sweep until it is there and valid (PostgreSQL; others use the scan).
+     */
+    private void ensureOpenIndex() {
+        if (openIndexReady) return;
+        try {
+            openIndexReady = new com.baobab.core.generator.BaobabMigrationService(jdbc.getDataSource()).ensureIndex("idx_delivery_open",
+                    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_delivery_open ON " + db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY)
+                            + " (next_attempt_at, name) WHERE status IN ('" + NotificationStatus.QUEUED + "','"
+                            + NotificationStatus.RETRYING + "','" + NotificationStatus.SENDING + "')");
+        } catch (RuntimeException notYet) {
+            // tried again on the next sweep
         }
     }
 
@@ -166,17 +278,12 @@ public class NotificationDispatcher {
     private final Map<String, java.util.concurrent.atomic.AtomicLong> nextSend = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
-     * Keeps a channel to its Sends per second: each send takes the next free slot and the worker waits for it, so a
-     * provider with a limit is never sent more than it takes. Messages wait saved; none is dropped.
+     * Keeps a channel to its Sends per second: each send takes the next free slot and waits for it, so a provider with a
+     * limit is never sent more than it takes. Only the channel's own lane waits (see {@link #lane}); the shared workers
+     * never do. Messages wait saved; none is dropped.
      */
     private void pace(NotificationChannel account) {
-        Object rate = account.fieldValue("sends_per_second");
-        int perSecond;
-        try {
-            perSecond = rate == null || rate.toString().isBlank() ? 0 : (int) Double.parseDouble(rate.toString());
-        } catch (NumberFormatException notANumber) {
-            return;
-        }
+        int perSecond = sendsPerSecond(account);
         if (perSecond <= 0) return;
         long gap = 1_000_000_000L / perSecond;
         long now = System.nanoTime();
@@ -184,6 +291,68 @@ public class NotificationDispatcher {
                 .getAndAccumulate(gap, (next, step) -> Math.max(next, now) + step);
         long wait = Math.max(slot, now) - now;
         if (wait > 0) java.util.concurrent.locks.LockSupport.parkNanos(wait);
+    }
+
+    private static int sendsPerSecond(NotificationChannel account) {
+        Object rate = account == null ? null : account.fieldValue("sends_per_second");
+        try {
+            return rate == null || rate.toString().isBlank() ? 0 : (int) Double.parseDouble(rate.toString());
+        } catch (NumberFormatException notANumber) {
+            return 0;
+        }
+    }
+
+    /** Deliveries one paced channel's lane holds before the rest wait in the database. */
+    static final int LANE_CAPACITY = 1000;
+    /** One thread per paced channel on this server: its sends wait for their slot there, not on the shared workers. */
+    private final Map<String, java.util.concurrent.ThreadPoolExecutor> lanes = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Deliveries waiting in a lane, so a sweep never adds one twice. */
+    private final java.util.Set<String> inLane = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private java.util.concurrent.ThreadPoolExecutor lane(String account) {
+        return lanes.computeIfAbsent(account, name -> {
+            java.util.concurrent.ThreadPoolExecutor pool = new java.util.concurrent.ThreadPoolExecutor(1, 1, 60, java.util.concurrent.TimeUnit.SECONDS,
+                    new java.util.concurrent.LinkedBlockingQueue<>(LANE_CAPACITY), task -> {
+                Thread thread = new Thread(task, "BaobabNotifyPaced-" + name);
+                thread.setDaemon(true);
+                return thread;
+            });
+            pool.allowCoreThreadTimeOut(true);
+            return pool;
+        });
+    }
+
+    /**
+     * Moves a delivery on a paced channel to that channel's lane, unless already there. True when the lane has it (or it
+     * waits in the database because the lane is full), so the shared worker goes on to other deliveries.
+     */
+    private boolean toLane(NotificationDelivery delivery, boolean onLane) {
+        if (onLane || delivery.getChannel() == null) return false;
+        NotificationChannel account = channelRecords.getDocument(BaobabConstants.Resources.NOTIFICATION_CHANNEL, delivery.getChannel()).orElse(null);
+        if (sendsPerSecond(account) <= 0) return false;
+        String name = delivery.getName();
+        if (!inLane.add(name)) return true;
+        String tenant = TenantContext.requireTenantId();
+        try {
+            lane(delivery.getChannel()).execute(() -> {
+                try {
+                    TenantContext.runAs(TenantContext.system(tenant), () -> {
+                        try {
+                            dispatch(name, true);
+                        } catch (RuntimeException unexpected) {
+                            log.warn("Notification delivery {} could not be processed: {}", name, unexpected.getMessage(), unexpected);
+                        }
+                    });
+                } finally {
+                    inLane.remove(name);
+                    if (lane(delivery.getChannel()).getQueue().isEmpty()) refillWhenDrained();
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException full) {
+            inLane.remove(name);
+            backlog.set(true);
+        }
+        return true;
     }
 
     /** Whether the workers' queue can take more now. */
@@ -211,8 +380,14 @@ public class NotificationDispatcher {
 
     /** Sends one delivery now, in the current workspace, if it is due and no one else holds it. */
     public void dispatch(String name) {
+        dispatch(name, false);
+    }
+
+    private void dispatch(String name, boolean onLane) {
         NotificationDelivery delivery = deliveries.getDocument(BaobabConstants.Resources.NOTIFICATION_DELIVERY, name).orElse(null);
         if (delivery == null) return;
+        // A channel with Sends per second sends from its own lane, so it never holds the shared workers.
+        if (toLane(delivery, onLane)) return;
         Instant now = Instant.now();
         boolean waiting = NotificationStatus.QUEUED.equals(delivery.getStatus()) || NotificationStatus.RETRYING.equals(delivery.getStatus());
         boolean abandoned = NotificationStatus.SENDING.equals(delivery.getStatus())
@@ -359,15 +534,19 @@ public class NotificationDispatcher {
 
     /** The notification is Sent when every delivery is, Failed when none is, Partly sent otherwise. */
     private void rollUp(Notification notification) {
-        // Counted in the database over every delivery, however many people it reached.
-        Map<String, Long> counts = deliveryCounts(notification.getId());
-        if (counts.getOrDefault(NotificationStatus.QUEUED, 0L) + counts.getOrDefault(NotificationStatus.SENDING, 0L)
-                + counts.getOrDefault(NotificationStatus.RETRYING, 0L) > 0) return;
+        // While any delivery still waits, nothing is counted: one index probe per send, not a count of the whole audience.
+        if (anyOpen(notification.getId())) return;
         // Still writing deliveries for a large audience: its last page settles the status.
         if (audienceStillWriting(notification.getName())) return;
+        // Counted in the database over every delivery, however many people it reached, once all have finished.
+        Map<String, Long> counts = deliveryCounts(notification.getId());
         long sent = counts.getOrDefault(NotificationStatus.SENT, 0L);
-        long failed = counts.values().stream().mapToLong(Long::longValue).sum() - sent;
-        String status = failed == 0 ? NotificationStatus.SENT : sent == 0 ? NotificationStatus.FAILED : NotificationStatus.PARTLY_SENT;
+        long all = counts.values().stream().mapToLong(Long::longValue).sum();
+        long failed = all - sent;
+        // Everyone skipped it (muted, or no address): Suppressed, as for a small audience, not Failed.
+        boolean allSkipped = all > 0 && counts.getOrDefault(NotificationStatus.SKIPPED, 0L) == all;
+        String status = allSkipped ? NotificationStatus.SUPPRESSED
+                : failed == 0 ? NotificationStatus.SENT : sent == 0 ? NotificationStatus.FAILED : NotificationStatus.PARTLY_SENT;
         // Compared with the stored status, so a later retry can turn Failed into Sent and two workers never both write.
         notifications.findById(notification.getId()).map(Notification::getStatus)
                 .filter(current -> !status.equals(current))

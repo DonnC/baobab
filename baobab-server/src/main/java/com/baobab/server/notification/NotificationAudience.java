@@ -40,15 +40,33 @@ public class NotificationAudience implements BaobabBatchSource {
         return recipients.countMembers(roles(arguments), users(arguments));
     }
 
-    /** Writes this page's deliveries; after the last page the notification's status settles. */
+    /**
+     * Writes this page's deliveries; after the last page the notification's status settles. A page that fails is tried
+     * again (each person written once however often it runs); on its last try the notification settles on what was
+     * written and says how many people it did not reach.
+     */
     public BatchOutcome deliver(BatchPage page) {
         Map<String, Object> args = page.arguments();
         String notification = String.valueOf(args.get("notification"));
         List<ResolvedRecipient> people = page.items(ResolvedRecipient.class);
         NotificationRequest request = BaobabJsonUtils.convert(args.get("request"), NotificationRequest.class);
-        notifications.deliverPage(notification, request, people);
+        String sender = args.get("sender") == null ? null : String.valueOf(args.get("sender"));
+        try {
+            notifications.deliverPage(notification, request, people, sender);
+        } catch (RuntimeException failed) {
+            if (page.lastAttempt()) notifications.audienceFailed(notification, reached(notification), failed.getMessage());
+            throw failed;
+        }
         if (page.last()) notifications.audienceWritten(notification);
         return BatchOutcome.done(people.size());
+    }
+
+    private long reached(String notification) {
+        try {
+            return notifications.peopleWritten(notification);
+        } catch (RuntimeException unknown) {
+            return 0;
+        }
     }
 
     /** The role ids, stored as text, back as the ids the database compares. */
@@ -63,8 +81,10 @@ public class NotificationAudience implements BaobabBatchSource {
         }).toList();
     }
 
-    private static List<String> users(Map<String, Object> arguments) {
-        if (!(arguments.get("users") instanceof List<?> list)) return List.of();
-        return list.stream().map(String::valueOf).toList();
+    /** The named people: staged in the database for this notification, or (from before staging) listed in the job. */
+    private static NotificationRecipients.Named users(Map<String, Object> arguments) {
+        if (Boolean.TRUE.equals(arguments.get("staged"))) return NotificationRecipients.Named.stagedFor(String.valueOf(arguments.get("notification")));
+        if (!(arguments.get("users") instanceof List<?> list)) return NotificationRecipients.Named.of(List.of());
+        return NotificationRecipients.Named.of(list.stream().map(String::valueOf).toList());
     }
 }
