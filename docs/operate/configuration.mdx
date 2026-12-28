@@ -17,6 +17,7 @@ The settings an operator usually changes have short environment variables, with 
 | `BAOBAB_DB_STATEMENT_TIMEOUT` | empty (no limit) | `baobab.datasource.statement-timeout`: on PostgreSQL, the longest one of the server's own statements may run, such as `15min`. Keep it above your longest export and index build. SQL reports keep their own 30-second limit. |
 | `BAOBAB_DB_DRIVER` | `org.h2.Driver` | `baobab.datasource.driverClassName` |
 | `BAOBAB_SERVER_PORT` | `8080` | `server.port` |
+| `BAOBAB_BANNER_MODE` | `console` | `spring.main.banner-mode`: the start-up banner with the Baobab, Spring Boot and Java versions. `log` writes it to the log; `off` leaves it out. |
 | `BAOBAB_CONTEXT_PATH` | empty | `server.servlet.context-path` |
 | `BAOBAB_FORWARD_HEADERS` | `none` | `server.forward-headers-strategy` (`native` behind a proxy) |
 | `BAOBAB_FILES_PATH` | `.baobab/files` | `baobab.files.root-path` |

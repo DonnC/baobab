@@ -4,6 +4,11 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Start-up banner
+
+- The server starts with a Baobab banner showing its version, Spring Boot's and Java's, the port and the docs address.
+  `BAOBAB_BANNER_MODE=off` leaves it out.
+
 ### Desk opens faster
 
 - Desk's main script is about half its old size: 600 kB (152 kB compressed), down from 1.15 MB (263 kB). The form renderer

@@ -1,12 +1,15 @@
 spring:
   application:
     name: baobab-server
+    # Filled in at build time; the start-up banner shows it.
+    version: "@project.version@"
   threads:
     virtual:
       # A request waiting for the database, a directory or a model API does not hold an operating system thread.
       enabled: true
   main:
-    banner-mode: "off"
+    # The start-up banner: console, log or off.
+    banner-mode: ${BAOBAB_BANNER_MODE:console}
   liquibase:
     enabled: false
   # The console runs arbitrary SQL. Only the local development profile turns it on.
