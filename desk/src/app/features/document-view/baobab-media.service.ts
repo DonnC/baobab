@@ -184,7 +184,8 @@ export class BaobabMediaService {
 
   private collectFields(schema: DocumentDefinition): Array<{ fieldname: string; fieldtype: string }> {
     const fields: Array<{ fieldname: string; fieldtype: string }> = [];
-    for (const section of schema.sections ?? []) {
+    // Sections of a form with tabs or steps live in its steps.
+    for (const section of [...(schema.sections ?? []), ...(schema.steps ?? []).flatMap(step => step.sections ?? [])]) {
       this.collectColumnFields(section.columns ?? [], fields);
     }
     return fields;

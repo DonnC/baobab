@@ -225,8 +225,14 @@ A **Report Schedule** exports a report at set times; **Notification Rules** deci
 | **File** | Excel, CSV or PDF, as an export makes it |
 | **Send** | Every time, or **Only when it has rows** |
 | **Filter values** | The report's filters as `{"status": "Open"}`. A filter left out takes its default at each run, so `@today-30` moves with the date |
+| **Runs as** | **The person who saves it** (the default) or **The workspace** |
 
-Each run is a background job on the `reports` queue. It exports the report **as the person who last saved the schedule** (shown under **Runs as**), and everyone it is sent to sees what that person sees, even rows they couldn't open themselves. Saving checks that this person may run and export the report with these filter values, so only send a report to people who may see it. **Run now** on the schedule sends it at once.
+Each run is a background job on the `reports` queue.
+
+- **The person who saves it:** the report is exported as the person who last saved the schedule (shown under **Saved by**). Everyone it is sent to sees what that person sees, even rows they couldn't open themselves. Saving checks that this person may run and export the report with these filter values.
+- **The workspace:** the report reads every record of the workspace, as the framework does, whatever the person's own record limits. Use it for reports that belong to the organisation rather than to a person, such as a month-end ledger. Saving a schedule with this choice needs the **Run as workspace** right on Report Schedule (`run_as_workspace`, granted in Role Permissions), on every save, not only the first. With no matching rule, the file is shared with the person in **Saved by** so the Report ready link opens.
+
+Either way, only send a report to people who may see it. **Run now** on the schedule sends it at once.
 
 ### Who gets the file
 
@@ -237,7 +243,7 @@ Sending is done by [Notification Rules](/build/notifications), as for any other 
 - With no matching rule, the person it runs as gets the usual **Report ready** notice, and **Last result** says so.
 - A rule that fails is logged and skipped; the run fails only when every rule fails.
 
-What each run leaves: **Last result** ("Sent by 2 rules to 14 people", "No rows, not sent" or "Failed: …"), **Rows**, **Next run** and the **Background job** on the schedule; the run in Background Jobs; `report.exported` on the report and `report.schedule.ran` on the schedule in the activity stream. A save can't set these, nor **Runs as**.
+What each run leaves: **Last result** ("Sent by 2 rules to 14 people", "No rows, not sent" or "Failed: …"), **Rows**, **Next run** and the **Background job** on the schedule; the run in Background Jobs; `report.exported` on the report and `report.schedule.ran` on the schedule in the activity stream. A save can't set these, nor **Saved by**.
 
 Due schedules are found once a minute (`baobab.reports.schedule-cron`) across workspaces, 100 at a time per workspace, and each run is claimed with a conditional update, so it starts once however many servers sweep. The claim and the run's background job are written in one transaction, so a stop between them cannot lose a run. Report Schedule is an ordinary document: grant a role its rights in Role Permissions to let it schedule reports.
 

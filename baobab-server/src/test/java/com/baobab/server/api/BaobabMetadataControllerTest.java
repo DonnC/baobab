@@ -114,11 +114,11 @@ class BaobabMetadataControllerTest {
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.vant_schema.sections[0].columns[0].fields[1].fieldtype").value("Url"))
-                .andExpect(jsonPath("$.vant_schema.sections[0].columns[0].fields[1].link_config.data_source")
+                .andExpect(jsonPath("$.vant_schema.steps[0].sections[0].columns[0].fields[1].fieldtype").value("Url"))
+                .andExpect(jsonPath("$.vant_schema.steps[0].sections[0].columns[0].fields[1].link_config.data_source")
                         .value("/api/core/document/Module/options"))
-                .andExpect(jsonPath("$.vant_schema.sections[0].columns[1].fields[0].fieldtype").value("Url"))
-                .andExpect(jsonPath("$.vant_schema.sections[0].columns[1].fields[0].link_config.data_source")
+                .andExpect(jsonPath("$.vant_schema.steps[0].sections[0].columns[1].fields[0].fieldtype").value("Url"))
+                .andExpect(jsonPath("$.vant_schema.steps[0].sections[0].columns[1].fields[0].link_config.data_source")
                         .value("/api/core/document/Document/options"));
     }
 

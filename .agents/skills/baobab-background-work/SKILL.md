@@ -17,7 +17,7 @@ Pick by whether the work must survive a restart.
 | --- | --- | --- |
 | Trigger | A lifecycle event, after commit | `JobManager`, or a schedule |
 | Stored | No, in memory, lost on stop | Yes, a `BackgroundJob` record |
-| Runs as | The user who saved | The system, in the queuing tenant |
+| Runs as | The user who saved | The system, in the queuing tenant (`security.callAsUser` or `callAsWorkspace` inside a job to choose) |
 | Retries | None | Failed jobs stay Failed; resumable chunks opt into interruption recovery |
 | Use for | Notifications, cache warming | Imports, reports, recalculation, sync |
 

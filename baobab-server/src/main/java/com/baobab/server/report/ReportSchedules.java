@@ -56,7 +56,16 @@ import java.util.Set;
  * update, so each run starts once however many servers sweep.
  */
 @Component(ReportSchedules.BEAN)
+@com.baobab.core.controller.BaobabActions(document = BaobabConstants.Resources.REPORT_SCHEDULE, value = ReportSchedules.RUN_AS_WORKSPACE)
 public class ReportSchedules {
+    /**
+     * The right to save a schedule that runs as the workspace: its report reads every record, and its file goes to
+     * whoever the rules name, so it is granted on purpose in Role Permissions, like a rule's Send full printouts.
+     */
+    public static final String RUN_AS_WORKSPACE = "run_as_workspace";
+    /** Runs as choices: the person in Saved by (the default), or the workspace. */
+    static final String AS_PERSON = "The person who saves it";
+    static final String AS_WORKSPACE = "The workspace";
     static final String BEAN = "baobabReportSchedules";
     static final String TYPE = BaobabConstants.Resources.REPORT_SCHEDULE;
     /** Pages of due schedules one tick reads at most; a schedule left over runs on the next tick. */
@@ -131,6 +140,15 @@ public class ReportSchedules {
         format(data.get("format"));
         String cron = cron(data);
         Instant next = ScheduledJobService.nextRun(cron, Instant.now());
+        String scope = text(data.get("run_scope"));
+        if (scope.isEmpty()) data.put("run_scope", scope = AS_PERSON);
+        if (!AS_PERSON.equals(scope) && !AS_WORKSPACE.equals(scope))
+            throw new BaobabValidationException("Runs as: choose " + AS_PERSON + " or " + AS_WORKSPACE + ".");
+        // Any save of a schedule that runs as the workspace needs the right, not only the one that chose it: whoever
+        // saves it decides what it sends.
+        if (AS_WORKSPACE.equals(scope) && !context.systemMode() && !security.hasDocumentPermission(TYPE, RUN_AS_WORKSPACE))
+            throw new com.baobab.core.exception.BaobabPermissionDeniedException(
+                    "Runs as: running a schedule as the workspace needs the Run as workspace right on Report Schedule. Choose " + AS_PERSON + ", or ask an administrator to add the right to one of your roles.");
         if (!context.systemMode() && context.userId() != null) data.put("run_as", context.userId());
         if (text(data.get("run_as")).isEmpty()) throw new BaobabValidationException("A schedule runs as the person who saves it; save it as a person.");
         data.put("next_run_at", enabled(data.get("enabled")) ? next : null);
@@ -281,14 +299,19 @@ public class ReportSchedules {
             boolean onlyWithRows = "Only when it has rows".equals(text(schedule.fieldValue("send_when")));
             ReportExports.Written[] written = {null};
             String[] reportTitle = {report};
-            JobResult result = security.callAsUser(context.tenant(), runAs, () -> {
+            boolean asWorkspace = AS_WORKSPACE.equals(text(schedule.fieldValue("run_scope")));
+            java.util.function.Supplier<JobResult> export = () -> {
                 ReportDefinition loaded = reports.load(report);
                 reports.requireExport(loaded);
                 return exports.exportReport(context, report, format, values, (asRun, file) -> {
                     written[0] = file;
                     reportTitle[0] = asRun.title().isEmpty() ? "Report" : asRun.title();
                 });
-            });
+            };
+            // As the workspace: every record, as the framework reads; otherwise as the person in Saved by.
+            JobResult result = asWorkspace
+                    ? security.callAsWorkspace(context.tenant(), export)
+                    : security.callAsUser(context.tenant(), runAs, export);
             ReportExports.Written file = written[0];
             String status;
             if (onlyWithRows && file.rows() == 0) {
@@ -321,6 +344,15 @@ public class ReportSchedules {
         String link = "/api/core/files/" + file.file() + "/download";
         List<com.baobab.core.document.NotificationRule> matched = Baobab.asSystem(() -> rules.reportSent(schedule));
         if (matched.isEmpty()) {
+            // A run as the workspace wrote the file as the framework; the person in Saved by is given it to open.
+            if (AS_WORKSPACE.equals(text(schedule.fieldValue("run_scope")))) {
+                Instant kept = Instant.now().plus(Duration.ofDays(keepDays));
+                Baobab.asSystem(() -> {
+                    Baobab.get(BaobabConstants.Resources.FILE, file.file().toString()).ifPresent(stored ->
+                            Baobab.sharing().share(stored, RecordGrant.user(runAs).until(kept).because("Scheduled report " + text(schedule.fieldValue("title")))));
+                    return null;
+                });
+            }
             exports.notifyReady(runAs, null, reportTitle, file);
             return "Sent to " + runAs + " (no Notification Rule)";
         }

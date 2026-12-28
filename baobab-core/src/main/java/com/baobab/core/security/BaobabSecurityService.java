@@ -134,6 +134,25 @@ public class BaobabSecurityService {
                 .call(work::get);
     }
 
+    /**
+     * Runs {@code work} as the workspace itself: every record of {@code tenantId}, as the framework reads, with no
+     * person's rights. For trusted framework and app work a person chose on purpose, such as a report schedule that
+     * runs as the workspace.
+     *
+     * <pre>{@code
+     * long open = security.callAsWorkspace(tenant, () -> Baobab.count("Invoice", filters));
+     * }</pre>
+     */
+    public <T> T callAsWorkspace(String tenantId, java.util.function.Supplier<T> work) {
+        TenantExecution workspace = TenantContext.system(tenantId);
+        return com.baobab.core.context.BaobabExecution.current()
+                .withTenant(workspace)
+                .withUser(BaobabLocal.Context.builder().tenantId(workspace.tenantId()).userEmail(workspace.userId())
+                        .userName(workspace.userId()).roles(new ArrayList<>()).build())
+                .withPermissions(null)
+                .call(work::get);
+    }
+
     /** Interactive sessions can be disabled without removing the same User's API credentials. */
     public boolean isInteractiveLoginEnabled(BaobabAuthenticatedUser identity) {
         return TenantContext.callAs(TenantContext.system(identity.tenantId()), () ->

@@ -402,6 +402,51 @@ class QueryIntegrationTest {
     }
 
     @Test
+    void aScheduleRunsAsTheWorkspaceOnlyForThoseWithTheRight() throws Exception {
+        String report = report("""
+                {"title": "All invoices", "source": "Query", "enabled": 1, "document_type": "QueryInvoice", "query": %s}
+                """.formatted(quote("{\"columns\": [{\"expression\": \"title\"}]}")));
+        String suffix = java.util.UUID.randomUUID().toString().substring(0, 8);
+        String role = new tools.jackson.databind.ObjectMapper().readTree(as(post("/api/document/Role").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"role_name\": \"Scheduler " + suffix + "\"}")).andReturn().getResponse().getContentAsString()).path("id").asString();
+        as(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"role\": \"" + role + "\", \"document_type\": \"Report\", \"has_read\": true}")).andExpect(status().isCreated());
+        as(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"role\": \"" + role + "\", \"document_type\": \"QueryInvoice\", \"has_read\": true, \"actions\": \"export\"}")).andExpect(status().isCreated());
+        as(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"role\": \"" + role + "\", \"document_type\": \"ReportSchedule\", \"has_read\": true, \"has_write\": true, \"has_create\": true}"))
+                .andExpect(status().isCreated());
+        String scheduler = "scheduler-" + suffix + "@example.org";
+        as(post("/api/document/User").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\": \"" + scheduler + "\", \"first_name\": \"Scheduler\", \"primary_role\": \"" + role + "\"}"))
+                .andExpect(status().isCreated());
+        String body = """
+                {"title": "Everything %s", "report": "%s", "enabled": 0, "frequency": "Every day", "at_time": "06:00",
+                 "format": "CSV", "filter_values": "{}", "run_scope": "%s"}
+                """;
+        // Without Report Schedule's Run as the workspace right: as themselves only.
+        mvc.perform(post("/api/document/ReportSchedule").contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(suffix, report, "The workspace"))
+                        .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", scheduler))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.detail", containsString("Run as workspace right")));
+        mvc.perform(post("/api/document/ReportSchedule").contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(suffix + " mine", report, "The person who saves it"))
+                        .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", scheduler))
+                .andExpect(status().isCreated());
+        // An administrator has the right; the run reads as the workspace and the file goes to them to open.
+        String saved = as(post("/api/document/ReportSchedule").contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(suffix + " all", report, "The workspace")))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.run_scope").value("The workspace"))
+                .andReturn().getResponse().getContentAsString();
+        String schedule = com.jayway.jsonpath.JsonPath.read(saved, "$.name");
+        com.baobab.core.job.JobResult result = runSchedule(schedule);
+        as(get("/api/document/ReportSchedule/" + schedule)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.last_status").value("Sent to " + ACTOR + " (no Notification Rule)"));
+        as(get("/api/core/files/" + result.name() + "/content")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("INV-1")));
+    }
+
+    @Test
     void anAppReportPagesThroughItsOwnCode() throws Exception {
         as(get("/api/reports/sources")).andExpect(status().isOk()).andExpect(jsonPath("$['test.squares']").value("Squares"));
         String report = report("{\"title\": \"Squares\", \"source\": \"App\", \"app_report\": \"test.squares\", \"enabled\": 1}");

@@ -4,7 +4,7 @@
   "description": "Runs a report on a schedule and sends the file to people and roles.",
   "version": "1",
   "is_child_table": false,
-  "is_stepper": false,
+  "is_stepper": true,
   "show_section_navigator": false,
   "intro_color": "blue",
   "metadata": {
@@ -28,222 +28,244 @@
       "type": "primary"
     }
   },
-  "sections": [
+  "sections": [],
+  "is_tabbed": true,
+  "steps": [
     {
-      "id": "reportschedule-main",
-      "label": "Schedule",
-      "columns_count": 2,
-      "columns": [
+      "id": "report-schedule-tab-main",
+      "title": "Report Schedule",
+      "sections": [
         {
-          "id": "reportschedule-main-0",
-          "fields": [
+          "id": "reportschedule-main",
+          "label": "Schedule",
+          "columns_count": 2,
+          "columns": [
             {
-              "id": "reportschedule-title",
-              "fieldname": "title",
-              "fieldtype": "Data",
-              "label": "Title",
-              "mandatory": true,
-              "in_list_view": true,
-              "indexed": true
+              "id": "reportschedule-main-0",
+              "fields": [
+                {
+                  "id": "reportschedule-title",
+                  "fieldname": "title",
+                  "fieldtype": "Data",
+                  "label": "Title",
+                  "mandatory": true,
+                  "in_list_view": true,
+                  "indexed": true
+                },
+                {
+                  "id": "reportschedule-report",
+                  "fieldname": "report",
+                  "fieldtype": "Link",
+                  "label": "Report",
+                  "options": "Report",
+                  "mandatory": true,
+                  "in_list_view": true,
+                  "indexed": true
+                },
+                {
+                  "id": "reportschedule-enabled",
+                  "fieldname": "enabled",
+                  "fieldtype": "Check",
+                  "label": "Enabled",
+                  "in_list_view": true,
+                  "default": 1
+                },
+                {
+                  "id": "reportschedule-format",
+                  "fieldname": "format",
+                  "fieldtype": "Select",
+                  "label": "File",
+                  "options": "Excel\nCSV\nPDF",
+                  "mandatory": true,
+                  "in_list_view": true,
+                  "default": "Excel"
+                }
+              ]
             },
             {
-              "id": "reportschedule-report",
-              "fieldname": "report",
-              "fieldtype": "Link",
-              "label": "Report",
-              "options": "Report",
-              "mandatory": true,
-              "in_list_view": true,
-              "indexed": true
-            },
-            {
-              "id": "reportschedule-enabled",
-              "fieldname": "enabled",
-              "fieldtype": "Check",
-              "label": "Enabled",
-              "in_list_view": true,
-              "default": 1
-            },
-            {
-              "id": "reportschedule-format",
-              "fieldname": "format",
-              "fieldtype": "Select",
-              "label": "File",
-              "options": "Excel\nCSV\nPDF",
-              "mandatory": true,
-              "in_list_view": true,
-              "default": "Excel"
+              "id": "reportschedule-main-1",
+              "fields": [
+                {
+                  "id": "reportschedule-frequency",
+                  "fieldname": "frequency",
+                  "fieldtype": "Select",
+                  "label": "Runs",
+                  "options": "Every day\nEvery weekday\nEvery week\nEvery month\nCustom",
+                  "mandatory": true,
+                  "in_list_view": true,
+                  "default": "Every day"
+                },
+                {
+                  "id": "reportschedule-weekday",
+                  "fieldname": "weekday",
+                  "fieldtype": "Select",
+                  "label": "On",
+                  "options": "Monday\nTuesday\nWednesday\nThursday\nFriday\nSaturday\nSunday",
+                  "default": "Monday",
+                  "depends_on": "doc.frequency === 'Every week'"
+                },
+                {
+                  "id": "reportschedule-day-of-month",
+                  "fieldname": "day_of_month",
+                  "fieldtype": "Int",
+                  "label": "On day",
+                  "default": 1,
+                  "depends_on": "doc.frequency === 'Every month'",
+                  "description": "1 to 28, so every month has it."
+                },
+                {
+                  "id": "reportschedule-at-time",
+                  "fieldname": "at_time",
+                  "fieldtype": "Select",
+                  "label": "At",
+                  "options": "00:00\n00:30\n01:00\n01:30\n02:00\n02:30\n03:00\n03:30\n04:00\n04:30\n05:00\n05:30\n06:00\n06:30\n07:00\n07:30\n08:00\n08:30\n09:00\n09:30\n10:00\n10:30\n11:00\n11:30\n12:00\n12:30\n13:00\n13:30\n14:00\n14:30\n15:00\n15:30\n16:00\n16:30\n17:00\n17:30\n18:00\n18:30\n19:00\n19:30\n20:00\n20:30\n21:00\n21:30\n22:00\n22:30\n23:00\n23:30",
+                  "default": "07:00",
+                  "depends_on": "doc.frequency !== 'Custom'"
+                },
+                {
+                  "id": "reportschedule-cron",
+                  "fieldname": "cron",
+                  "fieldtype": "Data",
+                  "label": "Cron",
+                  "depends_on": "doc.frequency === 'Custom'",
+                  "description": "Second, minute, hour, day, month, weekday, in the server's time zone.",
+                  "placeholder": "0 0 7 * * MON-FRI"
+                },
+                {
+                  "id": "reportschedule-send-when",
+                  "fieldname": "send_when",
+                  "fieldtype": "Select",
+                  "label": "Send",
+                  "options": "Every time\nOnly when it has rows",
+                  "default": "Every time"
+                },
+                {
+                  "id": "reportschedule-run-scope",
+                  "fieldname": "run_scope",
+                  "fieldtype": "Select",
+                  "label": "Runs as",
+                  "options": "The person who saves it\nThe workspace",
+                  "default": "The person who saves it"
+                }
+              ]
             }
           ]
         },
         {
-          "id": "reportschedule-main-1",
-          "fields": [
+          "id": "reportschedule-filters",
+          "label": "Filter values",
+          "columns_count": 1,
+          "columns": [
             {
-              "id": "reportschedule-frequency",
-              "fieldname": "frequency",
-              "fieldtype": "Select",
-              "label": "Runs",
-              "options": "Every day\nEvery weekday\nEvery week\nEvery month\nCustom",
-              "mandatory": true,
-              "in_list_view": true,
-              "default": "Every day"
+              "id": "reportschedule-filters-0",
+              "fields": [
+                {
+                  "id": "reportschedule-filter-values",
+                  "fieldname": "filter_values",
+                  "fieldtype": "Code",
+                  "label": "Filter values",
+                  "options": "json",
+                  "description": ""
+                }
+              ]
+            }
+          ],
+          "collapsible": true,
+          "collapsed": false
+        },
+        {
+          "id": "reportschedule-runs",
+          "label": "Runs",
+          "columns_count": 2,
+          "columns": [
+            {
+              "id": "reportschedule-runs-0",
+              "fields": [
+                {
+                  "id": "reportschedule-run-as",
+                  "fieldname": "run_as",
+                  "fieldtype": "Data",
+                  "label": "Saved by",
+                  "in_list_view": false,
+                  "description": "",
+                  "read_only": true
+                },
+                {
+                  "id": "reportschedule-next-run-at",
+                  "fieldname": "next_run_at",
+                  "fieldtype": "Datetime",
+                  "label": "Next run",
+                  "in_list_view": true,
+                  "indexed": true,
+                  "read_only": true
+                },
+                {
+                  "id": "reportschedule-last-run-at",
+                  "fieldname": "last_run_at",
+                  "fieldtype": "Datetime",
+                  "label": "Last run",
+                  "read_only": true
+                }
+              ]
             },
             {
-              "id": "reportschedule-weekday",
-              "fieldname": "weekday",
-              "fieldtype": "Select",
-              "label": "On",
-              "options": "Monday\nTuesday\nWednesday\nThursday\nFriday\nSaturday\nSunday",
-              "default": "Monday",
-              "depends_on": "doc.frequency === 'Every week'"
-            },
-            {
-              "id": "reportschedule-day-of-month",
-              "fieldname": "day_of_month",
-              "fieldtype": "Int",
-              "label": "On day",
-              "default": 1,
-              "depends_on": "doc.frequency === 'Every month'",
-              "description": "1 to 28, so every month has it."
-            },
-            {
-              "id": "reportschedule-at-time",
-              "fieldname": "at_time",
-              "fieldtype": "Select",
-              "label": "At",
-              "options": "00:00\n00:30\n01:00\n01:30\n02:00\n02:30\n03:00\n03:30\n04:00\n04:30\n05:00\n05:30\n06:00\n06:30\n07:00\n07:30\n08:00\n08:30\n09:00\n09:30\n10:00\n10:30\n11:00\n11:30\n12:00\n12:30\n13:00\n13:30\n14:00\n14:30\n15:00\n15:30\n16:00\n16:30\n17:00\n17:30\n18:00\n18:30\n19:00\n19:30\n20:00\n20:30\n21:00\n21:30\n22:00\n22:30\n23:00\n23:30",
-              "default": "07:00",
-              "depends_on": "doc.frequency !== 'Custom'"
-            },
-            {
-              "id": "reportschedule-cron",
-              "fieldname": "cron",
-              "fieldtype": "Data",
-              "label": "Cron",
-              "depends_on": "doc.frequency === 'Custom'",
-              "description": "Second, minute, hour, day, month, weekday, in the server's time zone.",
-              "placeholder": "0 0 7 * * MON-FRI"
-            },
-            {
-              "id": "reportschedule-send-when",
-              "fieldname": "send_when",
-              "fieldtype": "Select",
-              "label": "Send",
-              "options": "Every time\nOnly when it has rows",
-              "default": "Every time"
+              "id": "reportschedule-runs-1",
+              "fields": [
+                {
+                  "id": "reportschedule-last-status",
+                  "fieldname": "last_status",
+                  "fieldtype": "Data",
+                  "label": "Last result",
+                  "in_list_view": true,
+                  "read_only": true
+                },
+                {
+                  "id": "reportschedule-last-rows",
+                  "fieldname": "last_rows",
+                  "fieldtype": "Int",
+                  "label": "Rows",
+                  "read_only": true
+                },
+                {
+                  "id": "reportschedule-last-job",
+                  "fieldname": "last_job",
+                  "fieldtype": "Link",
+                  "label": "Background job",
+                  "options": "BackgroundJob",
+                  "read_only": true
+                }
+              ]
             }
           ]
         }
       ]
     },
     {
-      "id": "reportschedule-filters",
-      "label": "Filter values",
-      "columns_count": 1,
-      "columns": [
+      "id": "report-schedule-tab-help",
+      "title": "Help",
+      "sections": [
         {
-          "id": "reportschedule-filters-0",
-          "fields": [
+          "id": "reportschedule-help",
+          "label": "Help",
+          "columns_count": 1,
+          "columns": [
             {
-              "id": "reportschedule-filter-values",
-              "fieldname": "filter_values",
-              "fieldtype": "Code",
-              "label": "Filter values",
-              "options": "json",
-              "description": "The report's filters, as {\"status\": \"Open\", \"from\": \"@today-30\"}. Schedule from an open report to fill this in."
+              "id": "reportschedule-help-0",
+              "fields": [
+                {
+                  "id": "reportschedule-help",
+                  "fieldname": "help",
+                  "fieldtype": "Html",
+                  "label": "",
+                  "options": "<h4>How a schedule works</h4>\n<p>At each run the report is exported in the background, as the person shown under <b>Runs as</b>, and the file is sent.</p>\n<h4>Who gets the file</h4>\n<p>A <b>Notification Rule</b> sends it, as any other notice: Document Type <b>Report Schedule</b>, trigger <b>Report sent</b>, and the rule's own recipients, channels and template. To send only this schedule, add the condition <code>[[\"name\", \"=\", \"this schedule's name\"]]</code>. People and roles the rule reaches can open the file for as long as exports are kept. With no such rule, the file goes to <b>Runs as</b> alone, in the notification tray.</p>\n<p>Everyone it is sent to sees what <b>Runs as</b> can see, even rows they couldn't open themselves. Only send a report to people who may see it.</p>\n<h4>When it runs</h4>\n<ul><li><b>Every day</b>, <b>every weekday</b> (Monday to Friday), <b>every week</b> on a day, or <b>every month</b> on a day from 1 to 28, at the time chosen, in the server's time zone.</li>\n<li><b>Custom</b>: a cron expression with seconds, such as <code>0 0 7 * * MON-FRI</code> or <code>0 30 17 L * ?</code>.</li></ul>\n<h4>Filter values</h4>\n<p>Open the report, choose its filters and press <b>Schedule</b>: the values come with it. Dates can move with each run: <code>@today</code>, <code>@today-7</code>.</p>\n<h4>What each run leaves</h4>\n<p><b>Last result</b> and <b>Rows</b> here, the run in Background Jobs, and an entry in the report's activity. <b>Only when it has rows</b> sends nothing when the report is empty, and says so.</p>\n<h4>Runs as</h4>\n<p><b>The person who saves it</b> (the default): the report is exported as the person in <b>Saved by</b>, and everyone it is sent to sees what that person sees.</p>\n<p><b>The workspace</b>: the report reads every record, as the framework does. Only people with Report Schedule's <b>Run as the workspace</b> right may save such a schedule, because its file goes to whoever the rules name.</p>\n<h4>Fields</h4>\n<p><b>Filter values</b>: The report&#x27;s filters, as {&quot;status&quot;: &quot;Open&quot;, &quot;from&quot;: &quot;@today-30&quot;}. Schedule from an open report to fill this in.</p>\n"
+                }
+              ]
             }
-          ]
-        }
-      ],
-      "collapsible": true,
-      "collapsed": false
-    },
-    {
-      "id": "reportschedule-runs",
-      "label": "Runs",
-      "columns_count": 2,
-      "columns": [
-        {
-          "id": "reportschedule-runs-0",
-          "fields": [
-            {
-              "id": "reportschedule-run-as",
-              "fieldname": "run_as",
-              "fieldtype": "Data",
-              "label": "Runs as",
-              "in_list_view": false,
-              "description": "The person who last saved this schedule. Everyone it is sent to sees what they see.",
-              "read_only": true
-            },
-            {
-              "id": "reportschedule-next-run-at",
-              "fieldname": "next_run_at",
-              "fieldtype": "Datetime",
-              "label": "Next run",
-              "in_list_view": true,
-              "indexed": true,
-              "read_only": true
-            },
-            {
-              "id": "reportschedule-last-run-at",
-              "fieldname": "last_run_at",
-              "fieldtype": "Datetime",
-              "label": "Last run",
-              "read_only": true
-            }
-          ]
-        },
-        {
-          "id": "reportschedule-runs-1",
-          "fields": [
-            {
-              "id": "reportschedule-last-status",
-              "fieldname": "last_status",
-              "fieldtype": "Data",
-              "label": "Last result",
-              "in_list_view": true,
-              "read_only": true
-            },
-            {
-              "id": "reportschedule-last-rows",
-              "fieldname": "last_rows",
-              "fieldtype": "Int",
-              "label": "Rows",
-              "read_only": true
-            },
-            {
-              "id": "reportschedule-last-job",
-              "fieldname": "last_job",
-              "fieldtype": "Link",
-              "label": "Background job",
-              "options": "BackgroundJob",
-              "read_only": true
-            }
-          ]
+          ],
+          "collapsible": false,
+          "collapsed": false
         }
       ]
-    },
-    {
-      "id": "reportschedule-help",
-      "label": "Help",
-      "columns_count": 1,
-      "columns": [
-        {
-          "id": "reportschedule-help-0",
-          "fields": [
-            {
-              "id": "reportschedule-help",
-              "fieldname": "help",
-              "fieldtype": "Html",
-              "label": "",
-              "options": "<h4>How a schedule works</h4>\n<p>At each run the report is exported in the background, as the person shown under <b>Runs as</b>, and the file is sent.</p>\n<h4>Who gets the file</h4>\n<p>A <b>Notification Rule</b> sends it, as any other notice: Document Type <b>Report Schedule</b>, trigger <b>Report sent</b>, and the rule's own recipients, channels and template. To send only this schedule, add the condition <code>[[\"name\", \"=\", \"this schedule's name\"]]</code>. People and roles the rule reaches can open the file for as long as exports are kept. With no such rule, the file goes to <b>Runs as</b> alone, in the notification tray.</p>\n<p>Everyone it is sent to sees what <b>Runs as</b> can see, even rows they couldn't open themselves. Only send a report to people who may see it.</p>\n<h4>When it runs</h4>\n<ul><li><b>Every day</b>, <b>every weekday</b> (Monday to Friday), <b>every week</b> on a day, or <b>every month</b> on a day from 1 to 28, at the time chosen, in the server's time zone.</li>\n<li><b>Custom</b>: a cron expression with seconds, such as <code>0 0 7 * * MON-FRI</code> or <code>0 30 17 L * ?</code>.</li></ul>\n<h4>Filter values</h4>\n<p>Open the report, choose its filters and press <b>Schedule</b>: the values come with it. Dates can move with each run: <code>@today</code>, <code>@today-7</code>.</p>\n<h4>What each run leaves</h4>\n<p><b>Last result</b> and <b>Rows</b> here, the run in Background Jobs, and an entry in the report's activity. <b>Only when it has rows</b> sends nothing when the report is empty, and says so.</p>"
-            }
-          ]
-        }
-      ],
-      "collapsible": true,
-      "collapsed": true
     }
   ]
 }

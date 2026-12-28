@@ -3,21 +3,22 @@
 
 const lines = items => items.map(item => item.value === item.label ? item.value : `${item.value} | ${item.label}`).join('\n');
 
-// Under Send for: what the chosen event fills in, so nobody has to guess what {{ data.* }} holds.
+// In the Help tab: what the chosen event fills in, so nobody has to guess what {{ data.* }} holds.
 let events = [];
-const placeholder = path => `{{ ${path} }}`;
-function describeEvent(frm) {
+const code = path => `<code>{{ ${path} }}</code>`;
+function showEventValues(frm) {
   const event = events.find(entry => entry.name === frm.get_value('event'));
   if (!event) {
-    frm.set_df_property('event', 'description', 'Placeholders: {{ doc.field }}, {{ data.key }}, {{ recipient.full_name }}, {{ event }}, {{ link }}.');
+    frm.set_df_property('event_values', 'options', '');
     return;
   }
   const values = (event.values ?? []).filter(path => path.startsWith('data.'));
-  const parts = [];
-  if (values.length) parts.push(`This event fills ${values.map(placeholder).join(', ')}`);
-  if (event.document_type) parts.push(`{{ doc.field }} reads the ${event.document_type} it is about`);
-  parts.push('every message also has {{ recipient.full_name }} and {{ link }}');
-  frm.set_df_property('event', 'description', `${parts.join('; ')}.`);
+  const lines = [];
+  lines.push(`<h4>What ${event.label || event.name} fills in</h4>`);
+  if (values.length) lines.push(`<p>${values.map(code).join(', ')}</p>`);
+  if (event.document_type) lines.push(`<p>${code('doc.field')} reads the ${event.document_type} it is about.</p>`);
+  lines.push(`<p>Every message also has ${code('recipient.full_name')} and ${code('link')}.</p>`);
+  frm.set_df_property('event_values', 'options', lines.join('\n'));
 }
 
 frm.on('refresh', async (_value, frm) => {
@@ -29,7 +30,7 @@ frm.on('refresh', async (_value, frm) => {
     lines(events.map(event => ({ value: event.name, label: event.label || event.name }))));
   frm.set_df_property('channel_type', 'options',
     lines((options.channel_types ?? []).map(entry => ({ value: entry.type, label: entry.label }))));
-  describeEvent(frm);
+  showEventValues(frm);
 });
 
-frm.on('event', (_value, frm) => describeEvent(frm));
+frm.on('event', (_value, frm) => showEventValues(frm));

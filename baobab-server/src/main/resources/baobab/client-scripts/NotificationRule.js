@@ -31,16 +31,17 @@ frm.on('refresh', async (_value, frm) => {
   await showFields(frm);
 });
 
-// Under Subject: what the message can use for this trigger. {{ doc.* }} is always the rule's own record; for Report
+// In the Help tab: what the message can use for this trigger. {{ doc.* }} is always the rule's own record; for Report
 // sent that record is the Report Schedule, and the run's values come as {{ data.* }}.
 function describeMessage(frm) {
+  const code = path => `<code>{{ ${path} }}</code>`;
   const reportSent = frm.get_value('trigger_type') === 'Report sent';
   const text = reportSent
-    ? 'Use {{ data.report }}, {{ data.schedule }}, {{ data.format }} and {{ data.rows }} for the run, {{ doc.title }} for the schedule, '
-      + '{{ recipient.full_name }}, and {{ link }} for the file.'
-    : `Use {{ doc.field }} for the ${frm.get_value('document_type') || 'record'}'s fields, such as {{ doc.name }}, `
-      + 'and {{ recipient.full_name }} and {{ link }}.';
-  frm.set_df_property('subject', 'description', text);
+    ? `<p>${['data.report', 'data.schedule', 'data.format', 'data.rows'].map(code).join(', ')} for the run, ${code('doc.title')} for the schedule, `
+      + `${code('recipient.full_name')}, and ${code('link')} for the file.</p>`
+    : `<p>${code('doc.field')} for the ${frm.get_value('document_type') || 'record'}'s fields, such as ${code('doc.name')}, `
+      + `and ${code('recipient.full_name')} and ${code('link')}.</p>`;
+  frm.set_df_property('message_values', 'options', `<h4>What the message can use</h4>\n${text}`);
 }
 
 frm.on('refresh', (_value, frm) => describeMessage(frm));

@@ -26,6 +26,16 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - A report schedule's claim and its run's job are written in one transaction.
 - A notification whose deliveries were all skipped settles Suppressed, as a small one does.
 
+### Report schedules can run as the workspace
+
+- A schedule's new **Runs as** choice: **The person who saves it** (the default, as before) or **The workspace**, which reads every record of the workspace. Saving a schedule that runs as the workspace needs the new **Run as workspace** right on Report Schedule, on every save. The person field is now labelled **Saved by**.
+- `BaobabSecurityService.callAsWorkspace(tenant, work)` runs trusted app work as the workspace, next to `callAsUser`.
+
+### Help tabs on core forms
+
+- Core forms with a help section (Client Script, Email Layout, Notification Channel, Notification Rule, Notification Template, Print Layout, Report, Report Schedule, Role Permission, Web Page, Workflow, Workflow Delegation) now show it as a **Help** tab next to the form instead of below it.
+- Long field descriptions moved into the Help tab, under **Fields**. The values an event or trigger fills in (`{{ data.* }}`) are listed at the top of the Help tab on Notification Templates and Rules, not under a field.
+
 ### Changed
 
 - A Notification Template refuses a placeholder that could only be empty, such as `{{ name }}`, and names the form that

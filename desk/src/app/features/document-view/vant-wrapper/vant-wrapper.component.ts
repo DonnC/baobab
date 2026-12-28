@@ -43,7 +43,8 @@ export class VantWrapperComponent {
     const data = this.initialData() ?? {};
     if (!this.readonly() && !this.metadata()['read_only']) return data;
     const display = {...data};
-    for (const section of this.effectiveDocument()?.sections ?? []) {
+    const form = this.effectiveDocument();
+    for (const section of [...(form?.sections ?? []), ...(form?.steps ?? []).flatMap(step => step.sections ?? [])]) {
       for (const column of section.columns ?? []) {
         for (const field of column.fields ?? []) {
           if (field.fieldtype === 'Datetime') display[field.fieldname] = readonlyDatetimeLocal(data[field.fieldname]);
