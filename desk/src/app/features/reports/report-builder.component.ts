@@ -1,4 +1,5 @@
 import { HttpClient } from '@angular/common/http';
+import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { BbIcon } from '@baobab/ui-angular';
@@ -551,7 +552,11 @@ export class ReportBuilderComponent {
       return out;
     });
     const spec: Record<string, unknown> = { columns };
-    if (this.groupBy().length) spec['group_by'] = this.groupBy();
+    // Grouped by each column without a total, by the name the column has in the report.
+    if (this.groupBy().length) {
+      spec['group_by'] = this.columns().map((column, index) => column.aggregate ? null : String(columns[index]['as'] ?? column.expression))
+        .filter((name): name is string => !!name);
+    }
     if (this.orderColumn()) {
       const ordered = this.columns().find(column => this.key(column) === this.orderColumn());
       spec['order_by'] = [{ column: ordered ? (columns[this.columns().indexOf(ordered)]['as'] ?? ordered.expression) : this.orderColumn(), descending: this.descending() }];
@@ -582,7 +587,9 @@ export class ReportBuilderComponent {
     try {
       // The same reading as the saved report: Link titles, totals' names. Rows are keyed as the report names them.
       const answer = await firstValueFrom(this.http.post<{ rows?: Array<Record<string, unknown>> }>('/api/reports/preview',
-        { document_type: this.documentType(), query: this.query(), limit: PREVIEW_ROWS }));
+        { document_type: this.documentType(), query: this.query(), limit: PREVIEW_ROWS },
+        // The preview panel shows what went wrong, so no toast as well.
+        { context: silentHttpContext() }));
       this.rows.set(answer?.rows ?? []);
       this.previewError.set('');
     } catch (error) {

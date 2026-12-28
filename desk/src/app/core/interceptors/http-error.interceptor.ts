@@ -43,7 +43,7 @@ const resolveCode = (error: HttpErrorResponse): string | undefined =>
 /** Says what did not happen, so people know whether their change was kept. */
 const resolveTitle = (method: string, path = ''): string => {
   // Reads sent as POST (report rows, queries, previews) load something; nothing was being saved.
-  if (/\/api\/(query\/|reports\/[^/]+\/rows$|print\/[^/]+\/preview)/.test(path)) return 'Could not load';
+  if (/\/api\/(query\/|reports\/[^/]+\/rows$|reports\/preview$|print\/[^/]+\/preview)/.test(path)) return 'Could not load';
   if (/\/export$/.test(path)) return 'Not started';
   switch (method.toUpperCase()) {
     case 'GET':

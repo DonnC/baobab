@@ -209,22 +209,26 @@ public class BaobabQueries {
             boolean totalled = columns.stream().anyMatch(column -> column.aggregate() != null);
             Planned planned = new Planned();
             Map<String, Integer> positions = new HashMap<>();
+            // A group may name a column or the field it shows: "person" or "user_id" for user_id AS person.
+            Map<String, Integer> fields = new HashMap<>();
             for (Column column : columns) {
                 String as = column.as() == null || column.as().isBlank() ? column.expression() : column.as().trim();
                 if (as == null || as.length() > 64) throw new BaobabValidationException("A column's name is empty or longer than 64 characters.");
                 if (positions.containsKey(as)) throw new BaobabValidationException("Two columns are named \"" + as + "\".");
-                if ((totalled || !spec.groupBy().isEmpty()) && column.aggregate() == null && !spec.groupBy().contains(as)) {
+                boolean grouped = spec.groupBy().contains(as) || column.expression() != null && spec.groupBy().contains(column.expression().trim());
+                if ((totalled || !spec.groupBy().isEmpty()) && column.aggregate() == null && !grouped) {
                     throw new BaobabValidationException("\"" + as + "\" must be grouped or totalled, since the query has totals or groups.");
                 }
                 QueryFormula.Sql sql = column(column);
                 positions.put(as, planned.selects.size() + 1);
+                if (column.aggregate() == null && column.expression() != null) fields.putIfAbsent(column.expression().trim(), planned.selects.size() + 1);
                 planned.names.add(as);
                 planned.selects.add(sql.sql() + " AS c" + (planned.selects.size() + 1));
                 planned.selectParameters.addAll(sql.parameters());
             }
             List<String> groups = new ArrayList<>();
             for (String group : spec.groupBy()) {
-                Integer position = positions.get(group);
+                Integer position = positions.containsKey(group) ? positions.get(group) : fields.get(group);
                 if (position == null) throw new BaobabValidationException("Grouped by \"" + group + "\", which is not a column.");
                 groups.add(position.toString());
             }

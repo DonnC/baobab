@@ -279,6 +279,13 @@ class QueryIntegrationTest {
                 .andExpect(jsonPath("$[?(@.fieldname == 'customer')].options").value(org.hamcrest.Matchers.hasItem("QueryCustomer")))
                 .andExpect(jsonPath("$[?(@.fieldname == 'total')].fieldtype").value(org.hamcrest.Matchers.hasItem("Float")));
         as(get("/api/reports/fields/NoSuchType")).andExpect(status().isForbidden());
+        // A renamed column may be grouped by its field or its name.
+        for (String group : new String[] {"customer", "client"}) {
+            as(post("/api/reports/preview").contentType(MediaType.APPLICATION_JSON).content("""
+                    {"document_type": "QueryInvoice", "query": {"columns": [{"as": "client", "expression": "customer"}, {"expression": "status"},
+                     {"as": "n", "aggregate": "count"}], "group_by": ["%s", "status"]}}
+                    """.formatted(group))).andExpect(status().isOk()).andExpect(jsonPath("$.rows[0].client").exists());
+        }
         // The preview reads an unsaved report as the saved one would: a summary groups by the customer and shows its name.
         as(post("/api/reports/preview").contentType(MediaType.APPLICATION_JSON).content("""
                 {"document_type": "QueryInvoice", "query": {"columns": [{"expression": "customer"},

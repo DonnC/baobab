@@ -1,4 +1,5 @@
 import { HttpClient } from '@angular/common/http';
+import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
 import { ChangeDetectionStrategy, Component, HostListener, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { BbIcon, BbStatusBadge } from '@baobab/ui-angular';
@@ -378,7 +379,8 @@ export class ReportViewComponent {
     this.exportJob.set('');
     try {
       const result = await firstValueFrom(this.http.post<ReportPage>(`/api/reports/${encodeURIComponent(this.name)}/rows`,
-        { filters, offset, limit: PAGE }));
+        // The report shows what went wrong above its table, so no toast as well.
+        { filters, offset, limit: PAGE }, { context: silentHttpContext() }));
       this.offset.set(offset);
       this.page.set(result);
       if (offset === 0) {
