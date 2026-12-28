@@ -1,0 +1,45 @@
+<h2 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Columns</h2>
+<p class="mt-0.5 text-xs text-muted-foreground">A column with a total turns the report into a summary.</p>
+<div class="mt-2 min-h-12 divide-y divide-border rounded-md border border-border bg-card" cdkDropList [id]="listId()" (cdkDropListDropped)="dropped($event)">
+  @for (column of store.columns(); track column.id) {
+    <div cdkDrag class="flex flex-wrap items-center gap-2 bg-card px-3 py-2 text-xs">
+      <span cdkDragHandle class="cursor-grab text-muted-foreground" title="Drag to move" aria-label="Drag to move"><bb-icon name="grip-vertical" [size]="14"></bb-icon></span>
+      <input class="bb-input h-8 w-44" [value]="column.label" aria-label="Heading" (input)="store.editColumn(column.id, { label: $any($event.target).value })">
+      @if (column.fieldtype === 'Formula') {
+        <bb-report-formula class="min-w-0 flex-1" [value]="column.expression" (changed)="store.editColumn(column.id, { expression: $event })" />
+      } @else {
+        <span class="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">{{ reads(column) }}</span>
+      }
+      @if (isDate(column)) {
+        <select class="bb-select h-8 w-32" aria-label="Show as" (change)="store.editColumn(column.id, { part: $any($event.target).value })">
+          @for (part of parts; track part.value) { <option [value]="part.value" [selected]="part.value === column.part">{{ part.label }}</option> }
+        </select>
+      }
+      <select class="bb-select h-8 w-28" aria-label="Total" (change)="store.editColumn(column.id, { aggregate: $any($event.target).value })">
+        @for (total of totals(column); track total.value) { <option [value]="total.value" [selected]="total.value === column.aggregate">{{ total.label }}</option> }
+      </select>
+      @if (store.summary() && !column.aggregate) {
+        <label class="flex items-center gap-1 text-muted-foreground" title="One row for each different value of this column">
+          <input type="checkbox" [checked]="column.group" (change)="store.editColumn(column.id, { group: $any($event.target).checked })"> Group by
+        </label>
+      }
+      <button type="button" class="text-muted-foreground hover:text-destructive" (click)="store.removeColumn(column.id)" title="Remove" aria-label="Remove">
+        <bb-icon name="trash" [size]="14"></bb-icon>
+      </button>
+      <div *cdkDragPlaceholder class="h-10 bg-accent"></div>
+    </div>
+  } @empty {
+    <p class="px-3 py-4 text-xs text-muted-foreground">Drag fields here, or click them on the left.</p>
+  }
+</div>
+@if (store.documentType()) {
+  <div class="mt-2 flex gap-4">
+    <button type="button" class="text-xs font-medium text-brand hover:underline" (click)="store.addCount()">+ Number of records</button>
+    <button type="button" class="text-xs font-medium text-brand hover:underline" (click)="store.addFormula()">+ Formula</button>
+  </div>
+}
+@if (store.summary()) {
+  <p class="mt-2 text-xs text-muted-foreground">
+    @if (grouped().length) { One row for each {{ grouped().join(' and ') }}. } @else { One row of totals. }
+  </p>
+}

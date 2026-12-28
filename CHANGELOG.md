@@ -4,6 +4,15 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Report builder
+
+- Drag fields from the left onto the report's columns, where you want them, and drag a column by its handle to move it.
+- A date column can show its year, month or day, so records can be counted by month without a formula.
+- Choose which columns a summary is grouped by; until now it was every column without a total.
+- A formula column has a **+** that inserts a field or a function where the cursor is.
+- A saved report reopens in the builder with its order, totals and date choices as they were saved.
+- The builder is now a set of small parts sharing one draft, each under 250 lines, instead of one 726-line file.
+
 ### Start-up banner
 
 - The server starts with a Baobab banner showing its version, Spring Boot's and Java's, the port and the docs address.

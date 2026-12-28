@@ -1,0 +1,36 @@
+<aside bbResizablePanel="report-builder-preview" class="relative flex h-full w-[40%] min-w-[300px] flex-col border-l border-border bg-card" aria-label="Preview">
+  <div class="flex items-center gap-2 border-b border-border px-3 py-2">
+    <span class="text-xs font-medium text-muted-foreground">Preview, first {{ rowsShown }} rows</span>
+    @if (running()) { <span class="text-xs text-muted-foreground">Running…</span> }
+    <button type="button" class="ml-auto text-muted-foreground hover:text-foreground" (click)="refresh()" title="Run the preview again" aria-label="Run the preview again">
+      <bb-icon name="refresh-cw" [size]="14"></bb-icon>
+    </button>
+  </div>
+  <div class="min-h-0 flex-1 overflow-auto">
+    @if (problem()) {
+      <p class="p-3 text-xs text-destructive" role="alert">{{ problem() }}</p>
+    } @else if (rows().length) {
+      <table class="min-w-full text-xs">
+        <thead class="sticky top-0 bg-card"><tr class="border-b border-border">
+          @for (column of store.columns(); track column.id) {
+            <th class="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{{ column.label }}</th>
+          }
+        </tr></thead>
+        <tbody class="divide-y divide-border">
+          @for (row of rows(); track $index) {
+            <tr>
+              @for (key of keys(); track $index) {
+                <td class="px-3 py-2" [class.text-right]="isNumber(row[key])">{{ show(row[key]) }}</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    } @else {
+      <p class="p-3 text-xs text-muted-foreground">{{ store.columns().length ? 'No rows match.' : 'Add columns to see rows.' }}</p>
+    }
+    @if (store.draft().asks.length) {
+      <p class="border-t border-border p-3 text-[11px] text-muted-foreground">The preview leaves out the filters people fill in.</p>
+    }
+  </div>
+</aside>

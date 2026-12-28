@@ -1,0 +1,28 @@
+<header class="flex shrink-0 items-center gap-3 border-b border-border bg-card px-4 py-2">
+  <a [routerLink]="back()" class="text-muted-foreground hover:text-foreground" title="Back" aria-label="Back"><bb-icon name="chevron-left" [size]="16"></bb-icon></a>
+  <input class="bb-input h-8 w-72 text-sm font-semibold" aria-label="Report title" placeholder="Report title" [value]="store.title()"
+    (input)="rename($any($event.target).value)">
+  <span class="ml-auto flex items-center gap-2">
+    @if (store.dirty()) { <span class="text-xs text-muted-foreground">Not saved</span> }
+    <button type="button" class="bb-btn px-2" [class.bg-accent]="showPreview()" [attr.aria-pressed]="showPreview()"
+      [title]="showPreview() ? 'Hide the preview' : 'Show the preview'" [attr.aria-label]="showPreview() ? 'Hide the preview' : 'Show the preview'"
+      (click)="showPreview.set(!showPreview())"><bb-icon name="panel-right" [size]="16"></bb-icon></button>
+    @if (store.saved()) { <a class="bb-btn" [routerLink]="['/desk/reports', store.saved()]">Open report</a> }
+    <button type="button" class="bb-btn bb-btn-primary" [disabled]="!canSave()" (click)="save()">Save</button>
+  </span>
+</header>
+@if (store.error()) { <p class="shrink-0 border-b border-border bg-destructive/5 px-4 py-2 text-xs text-destructive" role="alert">{{ store.error() }}</p> }
+@if (store.notQuery(); as source) {
+  <div class="p-8 text-sm">This is {{ source === 'SQL' ? 'an SQL' : 'an app' }} report. The builder makes Query reports; change this one on <a class="text-brand underline" [routerLink]="back()">its form</a>.</div>
+} @else {
+  <div class="flex min-h-0 flex-1">
+    <bb-report-fields-pane [columnsList]="columnsList" />
+    <section class="min-w-0 flex-1 space-y-6 overflow-y-auto p-6" aria-label="Report">
+      <bb-report-columns [listId]="columnsList" />
+      <bb-report-order />
+      <bb-report-conditions />
+      <bb-report-asks />
+    </section>
+    @if (showPreview()) { <bb-report-preview /> }
+  </div>
+}

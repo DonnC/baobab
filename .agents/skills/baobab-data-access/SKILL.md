@@ -241,8 +241,10 @@ List<Map<String, Object>> rows = Baobab.sql(
   the reports queue exports via `ReportExports.exportReport`. Delivery is Notification Rules on Report Schedule with the
   `Report sent` trigger (`NotificationRules.reportSent`): recipients they resolve get a Read share of the file until files
   are purged; templates may use `{{ data.report|schedule|rows|format }}` and `{{ link }}`; with no rule, Runs as gets
-  `baobab.report.ready`. Run now: `Baobab.reports().runSchedule(name)`, `POST /api/reports/schedules/{name}/run`. Builder:
-  `+ Formula` columns (`QueryFormula` functions) and Link conditions picked by search.
+  `baobab.report.ready`. Run now: `Baobab.reports().runSchedule(name)`, `POST /api/reports/schedules/{name}/run`. Builder (Desk, `features/reports/builder/`):
+  fields dragged onto columns (Angular CDK drag-drop), `+ Formula` columns (`QueryFormula` functions), date columns as
+  `year(...)`/`month(...)`/`day(...)`, an explicit `group_by` from the columns ticked Group by, and Link conditions
+  picked by search. `report-model.ts` reads and writes the Columns JSON; edit it, not the panes, to change the format.
   Apps ship reports as `baobab/reports/*.report.json` keyed by `report_key` (`ShippedRecords`, like print layouts).
 - For SQL that answers a user, start from `Baobab.readable("Task")`: put `ids()` in `t.id IN (...)` for every joined type, leave `hiddenFields()` out of filters, search, sorting and totals, and return rows from `load(ids)`.
 
