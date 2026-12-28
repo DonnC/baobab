@@ -243,14 +243,15 @@ yours, inside one resumable background job:
 ```java
 String job = Baobab.batches()
         .over("Invoice", List.of(new FilterCriterion("status", SqlFilterOperator.EQ, "Overdue")))
-        .pageSize(200)                       // 1 to 1000; default 200
+        .select("customer", "total", "due_date")   // read only these fields, as rows: a narrow page
+        .pageSize(200)                       // default baobab.pages.size (200); more than 1000 is read as 1000
         .label("Remind overdue invoices")
         .run("invoiceReminders", "send", Map.of("template", "overdue"));
 
 @Component("invoiceReminders")
 public class InvoiceReminders {
     public BatchOutcome send(BatchPage page) {
-        List<Invoice> invoices = page.items(Invoice.class);
+        List<Map<String, Object>> invoices = page.rows();     // with select; page.items(Invoice.class) without
         // One page: update, send or call out. Make each page safe to run again.
         return BatchOutcome.of(done, failed, skipped);    // or return nothing: every item counts as done
     }
@@ -269,17 +270,42 @@ public class InvoiceReminders {
   are not one document type, such as the people of several roles.
 - **Results.** The job's result gives the items read, done, failed and skipped, and the number of pages. Each page is
   one step of the job, so other work gets its turn between pages.
-- **Limits.** Arguments are stored with the job and capped at 64 KiB: pass ids and filters, not records. A page holds
-  1 to 1,000 items.
+- **Narrow rows.** `select(fields)` reads only those fields, as rows with `id`, through the query builder, which
+  applies the reader's record limits and hidden fields. A page of 200 narrow rows is a fraction of 200 records with
+  hundreds of fields.
+- **Limits.** Arguments are stored with the job and capped at 64 KiB: pass ids and filters, not records. A page size
+  is fitted to 1 to 1,000, not refused.
+
+### Size never fails a read
+
+Baobab keeps five kinds of limit apart:
+
+| Kind | Example | What happens |
+|---|---|---|
+| How much is read | every overdue invoice, a role's people, an export | Never refused, never cut quietly: pages (`more`, a cursor), a stream or a batch |
+| Too much at once | 600 saves with hooks, 20,000 messages | Waits its turn, with turns between workspaces, in a background job when it must happen |
+| One request's size | ids in one call, named recipients, job arguments, a file | May be refused, with the number and what to do instead |
+| Data shape | shares on one record, layouts per type | Refused when saved, with advice |
+| Cost | a 20,000-person SMS | Paced (Sends per second), never dropped |
+
+Memory follows pages in progress × page size × row width. Pages in progress are bounded by the job workers and async
+limits (4 per server by default), and row width by reading only the fields the work needs, so a batch over a million
+records holds a few pages.
+
+**Test with tight limits.** `./mvnw test -pl baobab-server -Ptight` runs the server tests with every framework page,
+queue and worker limit at 1 or 2 (`baobab.pages.size=2` and so on), so a handful of records crosses every page
+boundary, a full queue and a resume. Large numbers hide paging bugs; small limits show them. Set `baobab.pages.size`
+low in your app's own tests the same way.
 
 ### Reading every record in code: `BaobabPages`
 
 `getList(type, filters, limit, offset)` returns at most `limit` records. Code that means "all of them" must not pick a
-large number and hope; it reads page by page:
+large number and hope. The query builder's `each` and `pageAfter` (see [Queries](/build/queries)) are the usual way;
+`BaobabPages` does the same for typed `getList` reads:
 
 ```java
 long count = BaobabPages.each((filters, order, size) -> service.getList("Invoice", filters, order, size, 0),
-        filters, 200, page -> page.forEach(this::check));
+        filters, 0, page -> page.forEach(this::check));          // 0: the framework page size
 List<RolePermission> all = BaobabPages.all((f, o, size) -> db.getList(RolePermission.class, f, o, size, 0), filters);
 ```
 
@@ -363,7 +389,7 @@ Instances that share a database can all run the worker and scheduler. Job claims
 
 ## Limits
 
-- A batch page holds 1 to 1,000 items; a batch's arguments and saved place are capped at 64 KiB.
+- A batch page holds 1 to 1,000 items (a bigger size is read as 1,000); a batch's arguments and saved place are capped at 64 KiB.
 - A scheduled run always runs in the `default` tenant, because scheduled jobs belong to the installation. To work in another tenant, wrap the work in `TenantContext.runAs(TenantContext.system(tenantId), ...)`.
 - After the recovery delay, an unlocked interrupted job is reclaimed. Ordinary jobs are marked `Failed` without replaying their work; resumable jobs continue from their own durable checkpoints. A live execution on another server is left alone.
 - Each server admits at most the sum of configured queue worker slots concurrently (default 4). A free slot immediately takes the next fair turn. Legacy jobs occupy a slot until they return; resumable jobs should yield bounded chunks.

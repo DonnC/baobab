@@ -242,34 +242,6 @@ public class BaobabDB {
         return doc;
     }
 
-    /** The most records {@link #getList(Class, Map, Fetch...)} returns; when more match it refuses. */
-    public static final int MAP_LIST_MAX = 1000;
-
-    public <T extends BaobabDocument> List<T> getList(Class<T> type, Map<String, Object> filters, Fetch... fetches) {
-        requireJdbcTemplate();
-        String resourceName = type.getSimpleName();
-        BResourceDefinition definition = metadata().getRequired(resourceName);
-
-        List<FilterCriterion> queryFilters = new ArrayList<>();
-        if (filters != null) {
-            filters.forEach((k, v) -> queryFilters.add(new FilterCriterion(k, SqlFilterOperator.EQ, v)));
-        }
-
-        // At most MAP_LIST_MAX: more is refused with the number, never cut short without a word.
-        ListQueryPlan plan = planList(definition, queryFilters, MAP_LIST_MAX + 1, 0, currentTenantId(definition));
-        long startedAt = System.nanoTime();
-        BaobabRowMapper<T> mapper = new BaobabRowMapper<>(type, objectMapper, metrics);
-        List<T> results = jdbcTemplate.query(plan.sql(), mapper, plan.parameters().toArray());
-        if (results.size() > MAP_LIST_MAX)
-            throw new com.baobab.core.exception.BaobabValidationException("More than " + MAP_LIST_MAX + " " + resourceName
-                    + " records match; read them in pages with getList(type, filters, order, limit, offset) or BaobabPages.");
-        Fetch[] mergedFetches = mergeDefaultFetches(definition, fetches, false);
-        for (T doc : results) {
-            hydrateFetches(doc, definition, type.getPackageName(), mergedFetches);
-        }
-        recordTimer(BaobabConstants.Metrics.DB_LIST, startedAt, Map.of("resource", definition.resourceName()));
-        return results;
-    }
 
     public <T extends BaobabDocument> List<T> getList(Class<T> type, List<FilterCriterion> filters, int limit,
             int offset, Fetch... fetches) {

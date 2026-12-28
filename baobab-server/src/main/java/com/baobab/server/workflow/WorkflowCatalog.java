@@ -78,7 +78,6 @@ public class WorkflowCatalog implements ApplicationRunner {
     /** A workspace's workflows: the published one per document, and every document with a published or disabled one. */
     private record InForce(Map<String, Published> active, Set<String> involved) {}
 
-    private static final int PAGE = 200;
 
     private static long version(Workflow row) {
         return row.getWorkflowVersion() == null ? 0 : row.getWorkflowVersion().longValue();
@@ -326,7 +325,7 @@ public class WorkflowCatalog implements ApplicationRunner {
             // Every published or disabled version, a page at a time; for each type the highest published version wins.
             Map<String, Workflow> newest = new LinkedHashMap<>();
             com.baobab.core.persistence.BaobabPages.each((filters, order, size) -> workflows.getList(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW, filters, order, size, 0),
-                    List.of(new FilterCriterion(Workflow.STATUS, SqlFilterOperator.IN, List.of(Workflow.PUBLISHED, Workflow.DISABLED))), PAGE, page -> {
+                    List.of(new FilterCriterion(Workflow.STATUS, SqlFilterOperator.IN, List.of(Workflow.PUBLISHED, Workflow.DISABLED))), com.baobab.core.persistence.BaobabPages.defaultSize(), page -> {
                         for (Workflow row : page) {
                             involved.add(row.getDocumentType());
                             if (!Workflow.PUBLISHED.equals(row.getStatus())) continue;

@@ -59,7 +59,8 @@ import java.util.Set;
 public class ReportSchedules {
     static final String BEAN = "baobabReportSchedules";
     static final String TYPE = BaobabConstants.Resources.REPORT_SCHEDULE;
-    private static final int PAGE = 100;
+    /** Pages of due schedules one tick reads at most; a schedule left over runs on the next tick. */
+    private static final int MAX_ROUNDS = 50;
     private static final Logger LOG = LoggerFactory.getLogger(ReportSchedules.class);
     /** Kept by the server: a save can't set them. */
     private static final List<String> RUN_FIELDS = List.of("run_as", "next_run_at", "last_run_at", "last_status", "last_rows", "last_job");
@@ -191,9 +192,21 @@ public class ReportSchedules {
     /** Queues the due schedules of the current workspace, a page at a time; returns how many were queued. */
     int queueDue(Instant now) {
         BResourceDefinition definition = registry.getRequired(TYPE);
-        List<Map<String, Object>> due = db.getRawList(definition, List.of(
-                new FilterCriterion("enabled", SqlFilterOperator.EQ, true),
-                new FilterCriterion("next_run_at", SqlFilterOperator.LTE, now)), PAGE, 0, RawSqlMode.PRIVILEGED, true);
+        int queued = 0;
+        // A schedule it queues moves its next run on, so the next read starts with the ones still due, until none are.
+        // A schedule that can't be claimed (another server took it) also leaves the due set.
+        for (int round = 0; round < MAX_ROUNDS; round++) {
+            int page = com.baobab.core.persistence.BaobabPages.defaultSize();
+            List<Map<String, Object>> due = db.getRawList(definition, List.of(
+                    new FilterCriterion("enabled", SqlFilterOperator.EQ, true),
+                    new FilterCriterion("next_run_at", SqlFilterOperator.LTE, now)), page, 0, RawSqlMode.PRIVILEGED, true);
+            queued += queuePage(definition, due, now);
+            if (due.size() < page) break;
+        }
+        return queued;
+    }
+
+    private int queuePage(BResourceDefinition definition, List<Map<String, Object>> due, Instant now) {
         int queued = 0;
         for (Map<String, Object> row : due) {
             String name = String.valueOf(row.get(BaobabConstants.FIELD_NAME));
@@ -320,7 +333,7 @@ public class ReportSchedules {
                         Object role = people.roleId(recipient.value());
                         if (roles.add(role)) Baobab.sharing().share(stored, RecordGrant.role(recipient.value()).until(until).because(because));
                     }
-                    for (var person : people.resolveExceptRoles(named, schedule)) {
+                    for (var person : people.resolve(named.stream().filter(recipient -> !com.baobab.core.notification.Recipient.ROLE.equals(recipient.kind())).toList(), schedule)) {
                         if (person.user() == null || !users.add(person.user())) continue;
                         Baobab.sharing().share(stored, RecordGrant.user(person.user()).until(until).because(because));
                     }
@@ -335,8 +348,7 @@ public class ReportSchedules {
         if (sent == 0) throw new BaobabValidationException("No Notification Rule could send it; see the server log.");
         // Each person once: the roles' people counted in the database, plus the people named who hold none of them.
         long reached = Baobab.asSystem(() -> {
-            List<Object> roleIds = List.copyOf(roles);
-            return people.countRoleMembers(roleIds) + users.size() - people.countRoleMembersAmong(roleIds, users);
+            return people.countMembers(List.copyOf(roles), users.stream().map(String::toLowerCase).toList());
         });
         return "Sent by " + sent + (sent == 1 ? " rule" : " rules") + " to " + reached + (reached == 1 ? " person" : " people");
     }

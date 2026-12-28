@@ -114,15 +114,13 @@ public class NotificationService implements BaobabNotifications {
         if (scheduled(request))
             throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST,
                     "sendNow() sends immediately; use send() for a scheduled notification.");
-        if (recipients.audience(request.recipients(), document(request)) > inlineRecipients())
-            throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST,
-                    "sendNow() sends to at most " + inlineRecipients() + " people; use send() for a larger audience.");
+        // Any size: the first part is sent here and waited for; a large audience's rest is written in the
+        // background, and the outcome says Queued with how many are still waiting.
         Recorded recorded = record(request, null);
         for (String delivery : recorded.queued()) dispatcher.dispatch(delivery);
         return outcome(recorded.notification().getName());
     }
 
-    /** The notification's status and each delivery's, as recorded now. */
     /**
      * The notification's status and up to {@value #OUTCOME_DELIVERIES} of its deliveries. The status covers every
      * delivery (counted in the database); the list is for showing, so a large audience's list is the first ones.
@@ -137,7 +135,11 @@ public class NotificationService implements BaobabNotifications {
             items.add(new NotificationOutcome.Delivery(delivery.getName(), delivery.getChannelType(), delivery.getRecipient(),
                     delivery.getAddress(), delivery.getStatus(), delivery.getLastError()));
         }
-        return new NotificationOutcome(notification.getName(), notification.getStatus(), items);
+        long total = dispatcher.deliveryCounts(notification.getId()).values().stream().mapToLong(Long::longValue).sum();
+        Map<String, Object> data = notification.getDataJson() == null ? Map.of() : BaobabJsonUtils.toMap(notification.getDataJson());
+        long waiting = Boolean.TRUE.equals(data.get(NotificationDispatcher.AUDIENCE_PENDING)) && data.get(AUDIENCE_SIZE) instanceof Number size
+                ? Math.max(0, size.longValue() - total) : 0;
+        return new NotificationOutcome(notification.getName(), notification.getStatus(), items, total, waiting);
     }
 
     public static final int OUTCOME_DELIVERIES = 1000;
@@ -211,16 +213,17 @@ public class NotificationService implements BaobabNotifications {
                 || target.channel().address() != NotificationAddress.NONE);
         if (needsPeople && request.recipients().isEmpty())
             throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST, "A notification needs recipients.");
-        // How many people it reaches, counted before anyone is loaded. A large audience is written by a batch, a page
-        // at a time after this commits; a small one here, with the change that sent it.
-        long audience = recipients.audience(request.recipients(), document);
-        int most = properties == null ? 20_000 : properties.getMaxRecipients();
-        if (audience > most)
+        // Who it reaches, as database conditions plus the few addresses outside the workspace, counted before anyone is
+        // loaded. The size only decides how it is written: with this change, or a page at a time in the background.
+        // There is no cap on the audience; only one request's own list of names is limited (MAX_NAMED).
+        if (request.recipients().size() > MAX_NAMED)
             throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST,
-                    "A notification reaches at most " + most + " people (baobab.notifications.max-recipients); this one would reach " + audience + ".");
-        boolean large = audience > inlineRecipients();
-        List<ResolvedRecipient> people = large ? recipients.resolveExceptRoles(request.recipients(), document)
-                : recipients.resolve(request.recipients(), document);
+                    "A notification names at most " + MAX_NAMED + " recipients, and this one names " + request.recipients().size()
+                            + ". Name a role to reach more people.");
+        NotificationRecipients.Audience audience = recipients.audienceOf(request.recipients(), document);
+        long size = recipients.count(audience);
+        boolean large = size > inlineRecipients();
+        List<ResolvedRecipient> people = large ? audience.outside() : recipients.everyone(audience);
         boolean everyTargetNeedsPeople = targets.stream().allMatch(target -> target.channel() == null
                 || target.channel().address() != NotificationAddress.NONE);
         if (people.isEmpty() && everyTargetNeedsPeople && !large) {
@@ -228,10 +231,10 @@ public class NotificationService implements BaobabNotifications {
             notification.setStatus(NotificationStatus.SUPPRESSED);
             return new Recorded(notifications.insert(BaobabConstants.Resources.NOTIFICATION, notification), List.of());
         }
-        if (large) markAudiencePending(notification, true);
+        if (large) markAudiencePending(notification, true, size);
         Notification saved = notifications.insert(BaobabConstants.Resources.NOTIFICATION, notification);
         Delivered delivered = deliver(saved, request, targets, people, docValues, true);
-        if (large) audienceBatch(saved, request, people);
+        if (large) audienceBatch(saved, request, audience);
         if (delivered.queued().isEmpty() && !large) {
             int created = delivered.created();
             int muted = delivered.muted();
@@ -315,22 +318,36 @@ public class NotificationService implements BaobabNotifications {
         this.batches = batches;
     }
 
-    private static void markAudiencePending(Notification notification, boolean pending) {
+    /** Most recipients one request may name: input, like ids in a call. A role reaches any number of people. */
+    public static final int MAX_NAMED = 1000;
+    static final String AUDIENCE_SIZE = "audience_size";
+
+    private static void markAudiencePending(Notification notification, boolean pending, long size) {
         Map<String, Object> data = new java.util.LinkedHashMap<>(notification.getDataJson() == null ? Map.of() : BaobabJsonUtils.toMap(notification.getDataJson()));
-        if (pending) data.put(NotificationDispatcher.AUDIENCE_PENDING, true);
-        else data.remove(NotificationDispatcher.AUDIENCE_PENDING);
+        if (pending) {
+            data.put(NotificationDispatcher.AUDIENCE_PENDING, true);
+            data.put(AUDIENCE_SIZE, size);
+        } else {
+            data.remove(NotificationDispatcher.AUDIENCE_PENDING);
+        }
         notification.setDataJson(BaobabJsonUtils.toJson(data));
     }
 
-    /** Starts the batch that writes the roles' people, page by page; the people already reached here are skipped. */
-    private void audienceBatch(Notification saved, NotificationRequest request, List<ResolvedRecipient> reached) {
+    /**
+     * Starts the batch that writes the audience's workspace users, a page at a time after this commits. The people
+     * outside the workspace were written here. The stored request leaves out its recipients: the batch reads people
+     * from the audience's conditions.
+     */
+    private void audienceBatch(Notification saved, NotificationRequest request, NotificationRecipients.Audience audience) {
         if (batches == null) throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST, "Large audiences need background jobs.");
+        Map<String, Object> stored = new java.util.LinkedHashMap<>(BaobabJsonUtils.toMap(BaobabJsonUtils.toJson(request)));
+        stored.remove("recipients");
         Map<String, Object> args = new java.util.LinkedHashMap<>();
         args.put("notification", saved.getName());
-        args.put("request", BaobabJsonUtils.toMap(BaobabJsonUtils.toJson(request)));
-        args.put("roles", request.recipients().stream().filter(recipient -> Recipient.ROLE.equals(recipient.kind())).map(Recipient::value).distinct().toList());
-        args.put("skip", reached.stream().map(ResolvedRecipient::email).filter(java.util.Objects::nonNull).limit(1000).toList());
-        batches.from(NotificationAudience.BEAN).asSystem().pageSize(properties == null ? NotificationRecipients.ROLE_PAGE : properties.getAudiencePageSize())
+        args.put("request", stored);
+        args.put("roles", audience.roles().stream().map(String::valueOf).toList());
+        args.put("users", audience.users());
+        batches.from(NotificationAudience.BEAN).asSystem()
                 .queue(com.baobab.core.job.JobQueues.SHORT).label("Notification to many: " + saved.getName())
                 .about(BaobabConstants.Resources.NOTIFICATION, saved.getName())
                 .run(NotificationAudience.BEAN, "deliver", args);
@@ -351,7 +368,7 @@ public class NotificationService implements BaobabNotifications {
     /** The large audience is written: the notification's status can now settle. */
     void audienceWritten(String notificationName) {
         notifications.getDocument(BaobabConstants.Resources.NOTIFICATION, notificationName).ifPresent(saved -> {
-            markAudiencePending(saved, false);
+            markAudiencePending(saved, false, 0);
             Notification stored = notifications.save(saved);
             dispatcher.settle(stored);
         });

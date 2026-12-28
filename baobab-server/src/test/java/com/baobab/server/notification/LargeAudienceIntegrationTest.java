@@ -5,6 +5,7 @@ import com.baobab.core.batch.BatchOutcome;
 import com.baobab.core.batch.BatchPage;
 import com.baobab.core.exception.BaobabNotificationException;
 import com.baobab.core.job.JobManager;
+import com.baobab.core.notification.NotificationOutcome;
 import com.baobab.core.notification.Recipient;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
@@ -45,9 +46,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest(classes = BaobabServerApplication.class, properties = {
         "baobab.notifications.inline-recipients=3",
-        "baobab.notifications.audience-page-size=5",
-        "baobab.notifications.max-recipients=15",
-        "baobab.notifications.sweep-interval-ms=3600000",
+        "baobab.pages.size=5",
+        "baobab.notifications.sweep-interval-ms=300",
         "baobab.jobs.initial-delay=3600000"})
 @AutoConfigureMockMvc
 @Import(LargeAudienceIntegrationTest.Config.class)
@@ -133,13 +133,27 @@ class LargeAudienceIntegrationTest {
     }
 
     @Test
-    void moreThanTheCapIsRefusedWithTheNumberAndSendNowStaysSmall() {
-        assertThatThrownBy(() -> system(() -> notifications.send(Baobab.notify("branch.closing")
-                .to(Recipient.role(tellers), Recipient.role(auditors)).channels("system").subject("Too many").request())))
-                .isInstanceOf(BaobabNotificationException.class).hasMessageContaining("at most 15").hasMessageContaining("reach 16");
-        assertThatThrownBy(() -> system(() -> notifications.sendNow(Baobab.notify("branch.closing")
-                .to(Recipient.role(tellers)).channels("system").subject("Now").request())))
-                .isInstanceOf(BaobabNotificationException.class).hasMessageContaining("sendNow() sends to at most 3");
+    void anyAudienceIsSentAndSendNowSaysQueuedWithTheRestWaiting() throws Exception {
+        String subject = "Everyone " + UUID.randomUUID();
+        NotificationOutcome now = system(() -> notifications.sendNow(Baobab.notify("branch.closing")
+                .to(Recipient.role(tellers), Recipient.role(auditors)).channels("system").subject(subject).request()));
+        // Sixteen people is past the inline three: nothing is refused; it is queued and says how many are waiting.
+        assertThat(now.status()).isEqualTo("Queued");
+        assertThat(now.total() + now.waiting()).isEqualTo(16);
+        runJobs();
+        long deadline = System.currentTimeMillis() + 15_000;
+        while (inbox(subject) < 16 && System.currentTimeMillis() < deadline) Thread.sleep(100);
+        assertThat(inbox(subject)).isEqualTo(16);
+        assertThat(system(() -> notifications.outcome(now.notification())).waiting()).isZero();
+    }
+
+    @Test
+    void oneRequestNamesAtMostAThousandRecipientsButARoleReachesAnyNumber() {
+        List<Recipient> named = new ArrayList<>();
+        for (int i = 0; i <= NotificationService.MAX_NAMED; i++) named.add(Recipient.email("person" + i + "@example.org"));
+        assertThatThrownBy(() -> system(() -> notifications.send(Baobab.notify("branch.closing").to(named)
+                .channels("system").subject("Too many names").request())))
+                .isInstanceOf(BaobabNotificationException.class).hasMessageContaining("names at most 1000").hasMessageContaining("Name a role");
     }
 
     @Test

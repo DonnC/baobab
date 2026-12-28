@@ -33,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Queries read link paths, formulas, groups and totals in one statement, and refuse what the caller may not read; saved
  * reports run them, SQL and app code page by page, and export every row as CSV, Excel or PDF in a background job.
  */
-@SpringBootTest(classes = BaobabServerApplication.class)
+@SpringBootTest(classes = BaobabServerApplication.class, properties = "baobab.reports.excel-sheet-rows=2")
 @org.springframework.context.annotation.Import(QueryIntegrationTest.Squares.class)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -447,6 +447,9 @@ class QueryIntegrationTest {
         org.assertj.core.api.Assertions.assertThat(csv).isEqualTo("\uFEFFInvoice,Customer,Total\r\nINV-1,Acme,100\r\nINV-2,Acme,50.5\r\nINV-4,Bolt,30\r\n");
         byte[] excel = finished("/api/reports/list/QueryInvoice/export", "{\"format\": \"xlsx\", \"columns\": [{\"key\": \"title\", \"label\": \"Invoice\"}]}");
         org.assertj.core.api.Assertions.assertThat(new String(excel, 0, 2, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("PK");
+        // Sheets of two rows here (baobab.reports.excel-sheet-rows=2): every invoice is in the file, over as many sheets as it takes.
+        long invoices = jdbc.queryForObject("SELECT COUNT(*) FROM " + BaobabSqlDialect.H2.tableName("tabQueryInvoice"), Long.class);
+        org.assertj.core.api.Assertions.assertThat(sheets(excel)).isEqualTo((invoices + 1) / 2).isGreaterThan(1);
         // A filter on a linked record's field, as Desk's list sends it.
         String north = new String(finished("/api/reports/list/QueryInvoice/export", """
                 {"format": "csv", "columns": [{"key": "title", "label": "Invoice"}], "filters": [["customer.region", "=", "South"]]}
@@ -483,6 +486,20 @@ class QueryIntegrationTest {
         });
         return as(get("/api/core/files/" + result.name() + "/content")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsByteArray();
+    }
+
+    /** How many worksheets an .xlsx holds. */
+    private static long sheets(byte[] xlsx) throws java.io.IOException {
+        // Read through the zip's directory, as Excel does: a streamed .xlsx writes each entry's size after its data.
+        java.nio.file.Path file = java.nio.file.Files.createTempFile("export", ".xlsx");
+        try {
+            java.nio.file.Files.write(file, xlsx);
+            try (var zip = new java.util.zip.ZipFile(file.toFile())) {
+                return zip.stream().filter(entry -> entry.getName().matches("xl/worksheets/sheet\\d+\\.xml")).count();
+            }
+        } finally {
+            java.nio.file.Files.deleteIfExists(file);
+        }
     }
 
     private static String quote(String value) {

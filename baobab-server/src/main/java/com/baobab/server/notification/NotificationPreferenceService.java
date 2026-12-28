@@ -54,7 +54,7 @@ public class NotificationPreferenceService extends DocumentService<NotificationP
         if (users.isEmpty()) return muted;
         for (String user : users) muted.put(user, new LinkedHashSet<>());
         com.baobab.core.persistence.BaobabPages.each((filters, order, size) -> getList(BaobabConstants.Resources.NOTIFICATION_PREFERENCE, filters, order, size, 0),
-                List.of(new FilterCriterion("owner", SqlFilterOperator.IN, List.copyOf(users))), 500, page -> {
+                List.of(new FilterCriterion("owner", SqlFilterOperator.IN, List.copyOf(users))), com.baobab.core.persistence.BaobabPages.defaultSize(), page -> {
                     for (NotificationPreference record : page) {
                         if (Boolean.FALSE.equals(record.getMuted())) continue;
                         muted.computeIfAbsent(String.valueOf(record.getOwner()), ignored -> new LinkedHashSet<>())

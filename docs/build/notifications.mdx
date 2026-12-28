@@ -101,15 +101,30 @@ Disabled users are skipped, and a person named twice, such as by name and throug
 A notification to up to 100 people (`inline-recipients`) is written with the change that sends it. A larger one is
 written in the background by a batch (see [Work over many records](/build/background-work#work-over-many-records-baobabbatches)):
 
-1. People named one by one are reached with the change, as before.
-2. The roles' people are read 200 at a time (`audience-page-size`) in email order, with their mutes read for the whole
-   page at once, and each page's deliveries are written and handed to the workers.
+1. Addresses outside the workspace (`email:`, `phone:`) are reached with the change.
+2. Workspace users, from roles and named one by one, are read as one database condition, a page at a time
+   (`baobab.pages.size`, 200) in email order, so a person who is in a role and also named is one row. Their mutes are
+   read for the whole page at once, and each page's deliveries are written and handed to the workers.
 3. The batch keeps its place, so a restart carries on from the next page. Until the last page is written, the
    notification stays Queued; then its status settles from all its deliveries, counted in the database.
 
-A notification reaches at most 20,000 people (`max-recipients`); a larger audience is refused with the number it would
-reach. `sendNow()`, which waits for the result, takes at most `inline-recipients` people; use `send()` for more.
-`outcome(name)` gives the status of every delivery and lists the first 1,000 of them.
+There is no cap on the audience: its size only decides whether it is written with the change or in the background,
+and memory holds one page. One request may name at most 1,000 recipients (people, addresses, fields); that limits the
+request, not the audience, and a role reaches any number of people.
+
+`sendNow()` waits for what it sends with the change. For a large audience it returns at once with status Queued,
+`total()` (deliveries written so far) and `waiting()` (people still to be written), and the rest carries on in the
+background. `outcome(name)` gives the same: the status, every delivery counted in `total()`, and the first 1,000
+deliveries listed.
+
+```java
+// Tell every teller about a branch closure, however many there are: never refused for size.
+String notice = Baobab.notify("branch.closing").to(Recipient.role("Teller")).document(branch).send();
+
+// Wait for what can be waited for; a large audience says how many are still to go.
+NotificationOutcome out = Baobab.notify("system.down").to(Recipient.role("Operations")).sendNow();
+if (NotificationStatus.QUEUED.equals(out.status())) log.info("{} more on their way", out.waiting());
+```
 
 A recipient without an address for a channel, such as a user with no phone number for the Phone channel, gets a Skipped delivery. Apps can resolve their own recipient kinds with a `BaobabRecipientResolver` bean.
 
@@ -391,9 +406,7 @@ baobab:
     max-attempts: 5
     rate-limit-per-minute: 30
     sweep-interval-ms: 60000
-    max-recipients: 20000
-    inline-recipients: 100
-    audience-page-size: 200
+    inline-recipients: 100     # past this, written in the background; no cap
     site-url: ""
     http:
       allow-private-addresses: false

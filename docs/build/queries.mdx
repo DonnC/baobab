@@ -84,14 +84,36 @@ Text goes in double or single quotes. A formula has at most 500 characters. An u
   - `where(FilterCriterion)` also takes `FilterCriterion.anyOf(...)`.
 - **Order:** `orderBy(column, descending)` sorts by a column's name. Ties keep a stable order (by group, or by record), so pages never repeat or skip rows.
   - Without an order, records come newest first.
-- **Pages:** `limit(n)` (at most 1,000, 50 when not set), `offset(n)` or `page(number, size)`.
+- **Pages:** `limit(n)` (50 when not set; more than 1,000 is read as 1,000, never refused), `offset(n)` or
+  `page(number, size)`, for a numbered page on a screen.
+- **Cursor pages:** `pageAfter(after, size)` gives `rows`, `more` and `next`, the last row's id, to pass back for the
+  following page. It reads in id order, stays right while records are added, and page 5,000 costs the same as page 1.
+  Rows always include `id`. For "load more" lists and integrations reading everything; not for grouped queries.
+- **Every row:** `each(size, rows -> ...)` hands every matching row over, a page at a time, and returns how many.
+  Memory holds one page.
+
+```java
+// "Load more" on a portal: 50 at a time, the cursor sent back by the browser.
+QueryPage page = Baobab.query("Invoice").select("name", "customer", "total")
+        .where("status", "=", "Overdue").pageAfter(cursor, 50);
+return Map.of("rows", page.rows(), "next", page.more() ? page.next() : "");
+
+// Every rule of one role, in the request; no hidden cut, one page in memory.
+long checked = Baobab.query("RolePermission").select("document_type", "has_write")
+        .where("role", "=", roleId).each(200, rows -> rows.forEach(this::check));
+```
+
+For many records or slow work per page, use a [batch](/build/background-work#work-over-many-records-baobabbatches):
+it does the same in the background and keeps its place across restarts.
 
 | Read | Gives |
 |---|---|
 | `rows()`, `first()` | This page |
 | `total()` | Rows across every page: records, or groups when grouped |
 | `totals()` | The totalled columns over every matching record, ignoring groups and pages: one row |
-| `stream(row -> ...)` | Every row in order, a piece at a time, for exports and background jobs (up to 1,000,000 rows, 10 minutes) |
+| `pageAfter(after, size)` | A cursor page: `rows`, `more`, `next` |
+| `each(size, rows -> ...)` | Every row, a page at a time; returns how many |
+| `stream(row -> ...)` | Every row in order, one at a time, for exports and background jobs; within 10 minutes, with no row limit |
 | `sql()` | The SQL and its values, to read or log |
 | `spec()` | The query as plain data, to save or send; `Baobab.query(spec)` runs it again |
 

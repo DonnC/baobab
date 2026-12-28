@@ -55,7 +55,9 @@ import java.util.TreeMap;
 public class SecretKeyRotation implements BaobabKeyRotation {
     static final String BEAN = "secretKeyRotation";
     private static final Logger log = LoggerFactory.getLogger(SecretKeyRotation.class);
-    private static final int PAGE = 500;
+    private static int page() {
+        return com.baobab.core.persistence.BaobabPages.defaultSize();
+    }
     private static final int PASSES = 5;
 
     private final JdbcTemplate jdbc;
@@ -284,14 +286,14 @@ public class SecretKeyRotation implements BaobabKeyRotation {
             if (scope != null) args.addAll(List.of(scope[0], scope[1]));
             if (last != null) args.add(last);
             List<Object[]> rows = jdbc.query("SELECT id, tenant_id, " + (scope == null ? "id" : "parent_id") + ", " + column + " FROM " + table
-                            + " WHERE " + where + (last == null ? "" : " AND id > ?") + " ORDER BY id FETCH FIRST " + PAGE + " ROWS ONLY",
+                            + " WHERE " + where + (last == null ? "" : " AND id > ?") + " ORDER BY id FETCH FIRST " + page() + " ROWS ONLY",
                     (row, index) -> new Object[] {row.getObject(1), row.getString(2), row.getObject(3), row.getString(4)}, args.toArray());
             for (Object[] row : rows) {
                 Object[] bound = binding.of(new Object[] {row[0], row[1], row[2]});
                 String sealed = counter.reseal((String) row[3], (String) bound[0], (String) bound[1], bound[2], (String) bound[3]);
                 if (sealed != null) jdbc.update("UPDATE " + table + " SET " + column + " = ? WHERE id = ? AND " + column + " = ?", sealed, row[0], row[3]);
             }
-            if (rows.size() < PAGE) return;
+            if (rows.size() < page()) return;
             last = rows.get(rows.size() - 1)[0];
             counter.check.run();
         }
@@ -307,7 +309,7 @@ public class SecretKeyRotation implements BaobabKeyRotation {
             if (last != null) args.add(last);
             String where = (scope == null ? "1 = 1" : "parenttype = ? AND parentfield = ?") + (last == null ? "" : " AND id > ?");
             List<Object[]> rows = jdbc.query("SELECT id, tenant_id, " + (scope == null ? "id" : "parent_id") + ", additional_data FROM " + table
-                            + " WHERE " + where + " ORDER BY id FETCH FIRST " + PAGE + " ROWS ONLY",
+                            + " WHERE " + where + " ORDER BY id FETCH FIRST " + page() + " ROWS ONLY",
                     (row, index) -> new Object[] {row.getObject(1), row.getString(2), row.getObject(3), BaobabJsonUtils.columnText(row.getObject(4))}, args.toArray());
             for (Object[] row : rows) {
                 String text = (String) row[3];
@@ -320,7 +322,7 @@ public class SecretKeyRotation implements BaobabKeyRotation {
                 data.put(fieldname, sealed);
                 jdbc.update("UPDATE " + table + " SET additional_data = " + dialect.jsonParameter() + " WHERE id = ?", BaobabJsonUtils.toJson(data), row[0]);
             }
-            if (rows.size() < PAGE) return;
+            if (rows.size() < page()) return;
             last = rows.get(rows.size() - 1)[0];
             counter.check.run();
         }

@@ -149,7 +149,8 @@ Prefer constructor injection in services; use these where injection does not fit
 | A count | `baobabDB.count(definition, filters)` |
 | A hydrated record | `service.getDocument(...)`, which uses the cache |
 | A list | `service.getList(documentType, filters, limit, offset)`: at most `limit` records |
-| Every matching record | `BaobabPages.each` / `all` in code, `Baobab.batches()` for large or slow work |
+| Every matching record | `Baobab.query(type).each(size, rows -> ...)`, or `BaobabPages.each` for typed lists; `Baobab.batches()` for large or slow work |
+| A cursor page ("load more") | `Baobab.query(type).select(...).pageAfter(after, 50)` → `rows`, `more`, `next` |
 | Rows as maps, no hydration | `baobabDB.getMapList(definition, filters, limit, offset)` |
 | Joins, aggregates, reports | `Baobab.sql` |
 

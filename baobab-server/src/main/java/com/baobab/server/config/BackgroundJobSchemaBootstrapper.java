@@ -40,7 +40,7 @@ public class BackgroundJobSchemaBootstrapper implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         BResourceDefinition definition = resourceRegistry.getRequired(BaobabConstants.Resources.BACKGROUND_JOB);
         int[] repaired = {0};
-        baobabDB.eachRawPage(definition, List.of(), RawSqlMode.PRIVILEGED, 500, page -> {
+        baobabDB.eachRawPage(definition, List.of(), RawSqlMode.PRIVILEGED, com.baobab.core.persistence.BaobabPages.defaultSize(), page -> {
             for (Map<String, Object> row : page) {
                 if (!needsRepair(row)) continue;
                 repairRow(definition, row);

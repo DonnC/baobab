@@ -46,8 +46,6 @@ public class BaobabQueries {
     static final int MAX_GROUPS = 6;
     static final int MAX_JOINS = 8;
     static final int MAX_LINK_DEPTH = 3;
-    /** Most rows {@link BaobabQuery#stream} reads; a larger export needs narrower filters. */
-    public static final long MAX_STREAMED_ROWS = 1_000_000;
     static final int PAGE_TIMEOUT_SECONDS = 30;
     static final int STREAM_TIMEOUT_SECONDS = 600;
     private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
@@ -118,21 +116,17 @@ public class BaobabQueries {
 
     long stream(Spec spec, Consumer<Map<String, Object>> consumer) {
         Planned planned = new Planner(spec).build();
-        // One row past the cap is read only to know the export would be incomplete; it is never written.
-        String sql = planned.selectFrom(false, true) + " LIMIT " + (MAX_STREAMED_ROWS + 1);
+        // Every row, read 500 at a time from the database and handed on one by one: memory holds one fetch, however
+        // many rows match. The time limit, not a row count, bounds how long an export may read.
+        String sql = planned.selectFrom(false, true);
         long[] count = {0};
         db.readOnlyQuery(sql, planned.parameters(true), STREAM_TIMEOUT_SECONDS, 500, rs -> {
-            if (++count[0] > MAX_STREAMED_ROWS) throw tooMany();
+            count[0]++;
             consumer.accept(row(rs, planned.names));
         });
         return count[0];
     }
 
-    /** The error an export gets when more rows match than one file may hold. */
-    public static BaobabValidationException tooMany() {
-        return new BaobabValidationException("More than " + String.format(java.util.Locale.ROOT, "%,d", MAX_STREAMED_ROWS)
-                + " rows match, more than one export holds. Narrow the filters, for example to a date range, and export each part.");
-    }
 
     Plan plan(Spec spec) {
         Planned planned = new Planner(spec).build();

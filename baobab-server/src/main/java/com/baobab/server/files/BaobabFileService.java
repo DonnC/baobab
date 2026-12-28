@@ -235,7 +235,7 @@ public class BaobabFileService {
         int[] rebound = {0};
         String actor = currentActor();
         com.baobab.core.persistence.BaobabPages.each((filters, order, size) -> baobabDB.getList(fileDefinition(), filters, order, size, 0),
-                onDraft, 200, page -> {
+                onDraft, com.baobab.core.persistence.BaobabPages.defaultSize(), page -> {
             for (BaobabDocument attachment : page) {
                 GenericDocument fileDocument = (GenericDocument) attachment;
                 // Only the caller's own uploads that are still drafts move; files of a saved record never do.

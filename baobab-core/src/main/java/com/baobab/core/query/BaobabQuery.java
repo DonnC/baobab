@@ -239,8 +239,8 @@ public final class BaobabQuery {
 
     /** At most this many rows, {@value #MAX_PAGE} at most; {@value #DEFAULT_PAGE} when not set. */
     public BaobabQuery limit(int limit) {
-        if (limit < 1 || limit > MAX_PAGE) throw new BaobabValidationException("A page has 1 to " + MAX_PAGE + " rows.");
-        this.limit = limit;
+        // A limit is a request: 0 or less is the default, more than MAX_PAGE is MAX_PAGE. Read more with pageAfter or each.
+        this.limit = limit < 1 ? DEFAULT_PAGE : Math.min(limit, MAX_PAGE);
         return this;
     }
 
@@ -253,6 +253,61 @@ public final class BaobabQuery {
     public BaobabQuery page(int number, int size) {
         limit(size);
         return offset((Math.max(1, number) - 1) * size);
+    }
+
+    /**
+     * A page of rows and where the next one starts. {@code next} is the last row's id, to pass back to
+     * {@link #pageAfter}; {@code more} is false on the last page. Rows always include {@code id}.
+     */
+    public record QueryPage(List<Map<String, Object>> rows, String next, boolean more) {
+    }
+
+    /**
+     * The {@code size} rows after {@code after} (null for the first page), in id order: a cursor page, as for a
+     * "load more" list or an integration reading everything. Unlike {@link #page(int, int)} it stays right while
+     * records are added, and page 5,000 costs the same as page 1. Not for grouped queries.
+     *
+     * <pre>{@code
+     * QueryPage page = Baobab.query("Invoice").select("name", "customer", "total")
+     *         .where("status", "=", "Overdue").pageAfter(cursor, 50);
+     * show(page.rows());
+     * cursor = page.more() ? page.next() : null;     // send it back for the next 50
+     * }</pre>
+     */
+    public QueryPage pageAfter(String after, int size) {
+        if (!groupBy.isEmpty() || columns.stream().anyMatch(column -> column.aggregate() != null))
+            throw new BaobabValidationException("pageAfter reads rows; a grouped or totalled query uses limit and offset.");
+        int page = com.baobab.core.persistence.BaobabPages.size(size);
+        List<Column> picked = new ArrayList<>(columns);
+        if (picked.stream().noneMatch(column -> "id".equals(column.as()))) picked.add(new Column("id", "id", null));
+        List<FilterCriterion> filters = new ArrayList<>(where);
+        if (after != null && !after.isBlank())
+            filters.add(new FilterCriterion("id", com.baobab.core.persistence.SqlFilterOperator.GT, java.util.UUID.fromString(after)));
+        List<Map<String, Object>> rows = queries.rows(new Spec(documentType, picked, filters, List.of(), List.of(new Order("id", false)), page, 0));
+        String next = rows.isEmpty() ? null : String.valueOf(rows.get(rows.size() - 1).get("id"));
+        return new QueryPage(rows, rows.size() < page ? null : next, rows.size() >= page);
+    }
+
+    /**
+     * Every matching row, {@code size} at a time, handed to {@code page} one page after another; returns how many.
+     * Memory holds one page, however many rows match. For work in the request over a set you expect to be modest; for
+     * large or slow work use {@code Baobab.batches()}, which keeps its place across restarts.
+     *
+     * <pre>{@code
+     * long checked = Baobab.query("RolePermission").select("document_type", "has_write")
+     *         .where("role", "=", roleId).each(200, rows -> rows.forEach(this::check));
+     * }</pre>
+     */
+    public long each(int size, Consumer<List<Map<String, Object>>> page) {
+        String after = null;
+        long seen = 0;
+        while (true) {
+            QueryPage next = pageAfter(after, size);
+            if (!next.rows().isEmpty()) page.accept(next.rows());
+            seen += next.rows().size();
+            if (!next.more()) return seen;
+            after = next.next();
+        }
     }
 
     /** The rows of this page, each column named by its {@code as}. */

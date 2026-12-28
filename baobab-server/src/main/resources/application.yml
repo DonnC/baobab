@@ -115,18 +115,21 @@ baobab:
     limits: ${BAOBAB_ASYNC_LIMITS:}
     # A name whose oldest waiting task has waited this long counts as full.
     queue-wait-seconds: ${BAOBAB_ASYNC_QUEUE_WAIT_SECONDS:30}
+  pages:
+    # Records the framework reads per page when it reads "all of them" (1 to 1000): notification audiences, rules,
+    # sweeps, batches. It changes how many pages a read takes, never what is read.
+    size: ${BAOBAB_PAGES_SIZE:200}
   notifications:
-    # Most people one notification may reach; a larger audience is refused with the number.
-    max-recipients: ${BAOBAB_NOTIFICATIONS_MAX_RECIPIENTS:20000}
     # People reached in the change that sends it; a larger audience is written in the background, a page at a time.
+    # There is no cap on the audience.
     inline-recipients: ${BAOBAB_NOTIFICATIONS_INLINE_RECIPIENTS:100}
-    # People read and written per page of a large audience (1 to 1000).
-    audience-page-size: ${BAOBAB_NOTIFICATIONS_AUDIENCE_PAGE_SIZE:200}
   reports:
     concurrent-pages: ${BAOBAB_REPORTS_CONCURRENT_PAGES:6}
     keep-files-days: ${BAOBAB_REPORTS_KEEP_FILES_DAYS:30}
     # When due report schedules are looked for (Spring cron with seconds).
     schedule-cron: ${BAOBAB_REPORTS_SCHEDULE_CRON:0 * * * * *}
+    # Data rows per Excel sheet; past it the export goes on to a new sheet (Excel's own limit is 1,048,575).
+    excel-sheet-rows: ${BAOBAB_REPORTS_EXCEL_SHEET_ROWS:1048575}
     sql:
       # Connections for one workspace's SQL reports, and for all SQL reports on this server.
       connections-per-workspace: ${BAOBAB_REPORTS_SQL_CONNECTIONS_PER_WORKSPACE:3}

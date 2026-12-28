@@ -137,14 +137,15 @@ public class NotificationDispatcher {
     /** Picks up due retries, deliveries the queue could not take, and sends interrupted by a stopped server. */
     @Scheduled(fixedDelayString = "${baobab.notifications.sweep-interval-ms:60000}", initialDelayString = "${baobab.notifications.sweep-interval-ms:60000}")
     public void sweep() {
-        // Takes due deliveries 200 at a time while the workers' queue has room (baobab.notifications.queue-capacity),
+        // Takes due deliveries a page at a time (baobab.pages.size) while the workers' queue has room (baobab.notifications.queue-capacity),
         // never waiting on this scheduler thread. What doesn't fit stays saved for the next sweep.
+        int page = com.baobab.core.persistence.BaobabPages.defaultSize();
         for (int round = 0; round < MAX_SWEEP_ROUNDS; round++) {
             Instant now = Instant.now();
             List<Map<String, Object>> due;
             try {
                 due = jdbc.queryForList("SELECT name, tenant_id FROM " + db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY) + " WHERE (status IN (?, ?) AND next_attempt_at <= ?)"
-                                + " OR (status = ? AND lease_until < ?) ORDER BY next_attempt_at FETCH FIRST " + SWEEP_PAGE + " ROWS ONLY",
+                                + " OR (status = ? AND lease_until < ?) ORDER BY next_attempt_at FETCH FIRST " + page + " ROWS ONLY",
                         NotificationStatus.QUEUED, NotificationStatus.RETRYING, java.sql.Timestamp.from(now),
                         NotificationStatus.SENDING, java.sql.Timestamp.from(now));
             } catch (org.springframework.dao.DataAccessException notReady) {
@@ -157,7 +158,7 @@ public class NotificationDispatcher {
                 submit(tenant, List.of(String.valueOf(row.get("name"))));
                 handed++;
             }
-            if (due.size() < SWEEP_PAGE || handed == 0) return;
+            if (due.size() < page || handed == 0) return;
         }
     }
 
@@ -191,7 +192,6 @@ public class NotificationDispatcher {
         return pool.getQueue().remainingCapacity() > 0;
     }
 
-    private static final int SWEEP_PAGE = 200;
     /** One sweep hands over at most this many pages, then leaves the rest to the next. */
     private static final int MAX_SWEEP_ROUNDS = 50;
 

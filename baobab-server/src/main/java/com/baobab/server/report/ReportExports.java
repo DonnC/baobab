@@ -62,6 +62,23 @@ public class ReportExports {
     static final int MAX_PDF_ROWS = 5_000;
     /** The most characters an Excel cell holds; longer text is cut and says so. */
     static final int MAX_EXCEL_TEXT = 32_000;
+    /** The most data rows an Excel sheet holds: the format's 1,048,576 rows, one of them the heading. */
+    static final int EXCEL_SHEET_ROWS = 1_048_575;
+    /** Data rows per sheet ({@code baobab.reports.excel-sheet-rows}, at most {@link #EXCEL_SHEET_ROWS}). */
+    private int sheetRows = EXCEL_SHEET_ROWS;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setSheetRows(@org.springframework.beans.factory.annotation.Value("${baobab.reports.excel-sheet-rows:1048575}") int rows) {
+        this.sheetRows = Math.max(1, Math.min(EXCEL_SHEET_ROWS, rows));
+    }
+
+    private static void heading(Worksheet sheet, List<String> headings) {
+        for (int c = 0; c < headings.size(); c++) sheet.value(0, c, headings.get(c));
+        if (!headings.isEmpty()) {
+            sheet.range(0, 0, 0, headings.size() - 1).style().bold().fillColor("F3F4F6").set();
+            sheet.freezePane(0, 1);
+        }
+    }
     /** Folder export files are stored in; {@link ReportFileRetention} deletes them after baobab.reports.keep-files-days. */
     static final String EXPORT_FOLDER = "exports";
     private static final Logger LOG = LoggerFactory.getLogger(ReportExports.class);
@@ -228,46 +245,64 @@ public class ReportExports {
 
     private long excel(Rows source, Shape shape, Path file, JobContext context, String[] note) throws IOException {
         try (OutputStream out = Files.newOutputStream(file); Workbook workbook = new Workbook(out, "Baobab", "1.0")) {
-            Worksheet sheet = workbook.newWorksheet(sheetName(shape.title()));
+            // A sheet holds sheetRows data rows under its heading (Excel's limit is 1,048,576 rows); the next rows go on
+            // a new sheet with the same heading, so a large export is complete, not cut or refused.
+            Worksheet[] sheet = {workbook.newWorksheet(sheetName(shape.title()))};
             List<String> columns = new ArrayList<>();
+            List<String> headings = new ArrayList<>();
             long[] count = {0};
             long[] cut = {0};
+            int[] onSheet = {0};
+            int[] sheets = {1};
             source.stream(header -> {
                 columns.addAll(header);
-                List<String> headings = headings(header, shape);
-                for (int c = 0; c < headings.size(); c++) sheet.value(0, c, headings.get(c));
-                if (!header.isEmpty()) {
-                    sheet.range(0, 0, 0, header.size() - 1).style().bold().fillColor("F3F4F6").set();
-                    sheet.freezePane(0, 1);
-                }
+                headings.addAll(headings(header, shape));
+                heading(sheet[0], headings);
             }, row -> {
-                int r = (int) ++count[0];
+                if (onSheet[0] == sheetRows) {
+                    try {
+                        sheet[0].finish();
+                    } catch (IOException failed) {
+                        throw new UncheckedIOException(failed);
+                    }
+                    sheets[0]++;
+                    sheet[0] = workbook.newWorksheet(sheetName(shape.title(), sheets[0]));
+                    heading(sheet[0], headings);
+                    onSheet[0] = 0;
+                }
+                int r = ++onSheet[0];
+                count[0]++;
                 for (int c = 0; c < columns.size(); c++) {
-                    if (excelCell(sheet, r, c, row.get(columns.get(c)))) cut[0]++;
+                    if (excelCell(sheet[0], r, c, row.get(columns.get(c)))) cut[0]++;
                 }
                 if (r % 1_000 == 0) {
                     try {
-                        sheet.flush();
+                        sheet[0].flush();
                     } catch (IOException failed) {
                         throw new UncheckedIOException(failed);
                     }
                     context.checkActive();
                 }
             });
-            int last = (int) count[0] + 1;
+            Worksheet tail = sheet[0];
+            int last = onSheet[0] + 1;
             if (shape.totals() != null && !shape.totals().isEmpty() && !columns.isEmpty()) {
                 for (int c = 0; c < columns.size(); c++) {
                     Object value = shape.totals().get(columns.get(c));
-                    if (value == null && c == 0) sheet.value(last, 0, "Total, all rows");
-                    else excelCell(sheet, last, c, value);
+                    if (value == null && c == 0) tail.value(last, 0, "Total, all rows");
+                    else excelCell(tail, last, c, value);
                 }
-                sheet.range(last, 0, last, columns.size() - 1).style().bold().set();
+                tail.range(last, 0, last, columns.size() - 1).style().bold().set();
                 last++;
             }
             if (cut[0] > 0) {
                 note[0] = cut[0] + " cells had more than " + String.format(Locale.ROOT, "%,d", MAX_EXCEL_TEXT)
                         + " characters, the most an Excel cell holds, and were cut. CSV keeps all of it.";
-                sheet.value(last + 1, 0, note[0]);
+                tail.value(last + 1, 0, note[0]);
+            }
+            if (sheets[0] > 1) {
+                String more = "The rows are on " + sheets[0] + " sheets of up to " + String.format(Locale.ROOT, "%,d", sheetRows) + " rows each.";
+                note[0] = note[0] == null ? more : note[0] + " " + more;
             }
             workbook.finish();
             return count[0];
@@ -400,8 +435,15 @@ public class ReportExports {
     }
 
     private static String sheetName(String title) {
+        return sheetName(title, 1);
+    }
+
+    /** Excel's sheet name: at most 31 characters; sheets after the first end in their number, kept when cut. */
+    private static String sheetName(String title, int number) {
         String name = title.replaceAll("[\\\\/?*\\[\\]:]", " ").trim();
-        return name.isEmpty() ? "Report" : name.length() > 31 ? name.substring(0, 31) : name;
+        if (name.isEmpty()) name = "Report";
+        String suffix = number > 1 ? " " + number : "";
+        return (name.length() + suffix.length() > 31 ? name.substring(0, 31 - suffix.length()) : name) + suffix;
     }
 
     private static String safe(String title) {

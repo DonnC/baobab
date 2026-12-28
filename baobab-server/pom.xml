@@ -245,4 +245,31 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- ./mvnw test -pl baobab-server -Ptight: every framework page, queue and worker limit set to 1 or 2, so a
+             handful of test records crosses every page boundary, a full queue and a resume. Counts must still be
+             exact. A test's own properties still win over these. -->
+        <profile>
+            <id>tight</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <systemPropertyVariables>
+                                <baobab.pages.size>2</baobab.pages.size>
+                                <baobab.notifications.inline-recipients>2</baobab.notifications.inline-recipients>
+                                <baobab.notifications.queue-capacity>2</baobab.notifications.queue-capacity>
+                                <baobab.notifications.workers>1</baobab.notifications.workers>
+                                <baobab.reports.excel-sheet-rows>2</baobab.reports.excel-sheet-rows>
+                                <baobab.async.limits>hooks:2</baobab.async.limits>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

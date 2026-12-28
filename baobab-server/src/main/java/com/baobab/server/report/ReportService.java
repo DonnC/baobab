@@ -52,7 +52,6 @@ public class ReportService implements BaobabReporting {
     static final String RUN_SQL = "run_sql_reports";
     static final int PAGE_TIMEOUT_SECONDS = 30;
     static final int EXPORT_TIMEOUT_SECONDS = 600;
-    static final int MAX_EXPORT_ROWS = 1_000_000;
     private static final Pattern DAY = Pattern.compile("@today([+-]\\d{1,4})?");
 
     private final DocumentService<BaobabDocument> documents;
@@ -422,12 +421,12 @@ public class ReportService implements BaobabReporting {
                 ReportSql.Bound bound = bind(definition, values);
                 long[] count = {0};
                 List<String> columns = new ArrayList<>();
-                sqlDatabase.query(bound.sql(), bound.parameters(), 0, MAX_EXPORT_ROWS + 1, EXPORT_TIMEOUT_SECONDS, 500, rs -> {
+                sqlDatabase.query(bound.sql(), bound.parameters(), 0, 0, EXPORT_TIMEOUT_SECONDS, 500, rs -> {
                     if (columns.isEmpty()) {
                         columns.addAll(columns(rs.getMetaData()));
                         header.accept(columns);
                     }
-                    if (++count[0] > MAX_EXPORT_ROWS) throw BaobabQueries.tooMany();
+                    count[0]++;
                     row.accept(sqlRow(rs, columns));
                 });
                 return count[0];
@@ -440,7 +439,7 @@ public class ReportService implements BaobabReporting {
                         header.accept(List.copyOf(next.keySet()));
                         started[0] = true;
                     }
-                    if (++count[0] > MAX_EXPORT_ROWS) throw BaobabQueries.tooMany();
+                    count[0]++;
                     row.accept(next);
                 });
                 return count[0];

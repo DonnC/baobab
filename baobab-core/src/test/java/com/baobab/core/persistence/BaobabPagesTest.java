@@ -2,7 +2,6 @@ package com.baobab.core.persistence;
 
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
-import com.baobab.core.exception.BaobabValidationException;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -11,7 +10,6 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Paging reads every record whatever the page size: small pages are where a silent cut would show. */
 class BaobabPagesTest {
@@ -56,14 +54,32 @@ class BaobabPagesTest {
     }
 
     @Test
-    void allReadsPastTheDefaultPage() {
-        store(BaobabPages.DEFAULT_SIZE * 2 + 7);
-        assertThat(BaobabPages.all(reader, List.of())).hasSize(BaobabPages.DEFAULT_SIZE * 2 + 7);
+    void allReadsPastTheDefaultPageEvenWhenItIsTwo() {
+        BaobabPages.useDefaultSize(2);
+        try {
+            store(7);
+            assertThat(BaobabPages.all(reader, List.of())).hasSize(7);
+            assertThat(asked).containsOnly(2);
+            assertThat(asked).hasSize(4);
+        } finally {
+            BaobabPages.useDefaultSize(200);
+        }
     }
 
     @Test
-    void aPageSizeOutsideTheLimitsIsRefused() {
-        assertThatThrownBy(() -> BaobabPages.each(reader, List.of(), 0, page -> { })).isInstanceOf(BaobabValidationException.class);
-        assertThatThrownBy(() -> BaobabPages.each(reader, List.of(), BaobabPages.MAX_SIZE + 1, page -> { })).isInstanceOf(BaobabValidationException.class);
+    void aSizeOfOneStillReadsEverything() {
+        store(3);
+        assertThat(BaobabPages.each(reader, List.of(), 1, page -> assertThat(page).hasSize(1))).isEqualTo(3);
+    }
+
+    @Test
+    void aPageSizeOutsideTheLimitsIsFittedNotRefused() {
+        store(3);
+        assertThat(BaobabPages.each(reader, List.of(), 0, page -> { })).isEqualTo(3);
+        assertThat(asked.getFirst()).isEqualTo(BaobabPages.defaultSize());
+        asked.clear();
+        assertThat(BaobabPages.each(reader, List.of(), BaobabPages.MAX_SIZE * 5, page -> { })).isEqualTo(3);
+        assertThat(asked.getFirst()).isEqualTo(BaobabPages.MAX_SIZE);
+        assertThat(BaobabPages.size(-4)).isEqualTo(BaobabPages.defaultSize());
     }
 }

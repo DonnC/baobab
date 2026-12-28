@@ -1,7 +1,6 @@
 package com.baobab.core.persistence;
 
 import com.baobab.core.document.BaobabDocument;
-import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.utils.BaobabConstants;
 
 import java.util.ArrayList;
@@ -20,10 +19,12 @@ import java.util.function.Consumer;
  * }</pre>
  */
 public final class BaobabPages {
-    /** The page size when none is given. */
-    public static final int DEFAULT_SIZE = 200;
-    /** The largest page: bigger pages hold more memory and longer transactions for little gain. */
+    /**
+     * The largest page: bigger pages hold more memory and longer transactions for little gain. A bigger size asked
+     * for is lowered to this, never refused.
+     */
     public static final int MAX_SIZE = 1000;
+    private static volatile int defaultSize = 200;
 
     private BaobabPages() {
     }
@@ -52,7 +53,7 @@ public final class BaobabPages {
     /** Every matching record, read a page at a time. For sets known to stay small, such as one person's settings. */
     public static <T extends BaobabDocument> List<T> all(Reader<T> reader, List<FilterCriterion> filters) {
         List<T> found = new ArrayList<>();
-        each(reader, filters, DEFAULT_SIZE, found::addAll);
+        each(reader, filters, defaultSize(), found::addAll);
         return found;
     }
 
@@ -64,8 +65,26 @@ public final class BaobabPages {
     }
 
     /** A page size within 1 to {@value #MAX_SIZE}. */
+    /**
+     * The page size to use for {@code size}: 0 or less means the default, more than {@link #MAX_SIZE} means
+     * {@link #MAX_SIZE}. Like a list API's {@code limit}, a size is a request, so it is fitted, not refused; it only
+     * changes how many pages it takes, never what is read.
+     */
     public static int size(int size) {
-        if (size < 1 || size > MAX_SIZE) throw new BaobabValidationException("A page holds 1 to " + MAX_SIZE + " records, not " + size + ".");
-        return size;
+        if (size < 1) return defaultSize;
+        return Math.min(size, MAX_SIZE);
+    }
+
+    /**
+     * The page size the framework reads with when none is given: {@code baobab.pages.size} (200). Tests set it to 2
+     * so every page boundary is crossed with a handful of records.
+     */
+    public static int defaultSize() {
+        return defaultSize;
+    }
+
+    /** Sets {@link #defaultSize()}, fitted to 1 to {@link #MAX_SIZE}. Called at startup from {@code baobab.pages.size}. */
+    public static void useDefaultSize(int size) {
+        defaultSize = Math.max(1, Math.min(MAX_SIZE, size));
     }
 }

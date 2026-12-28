@@ -3,6 +3,7 @@ package com.baobab.core.job;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.BaobabPages;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.RawSqlMode;
 import com.baobab.core.persistence.SqlFilterOperator;
@@ -76,7 +77,7 @@ public class ScheduledJobRunner {
         int queued = 0;
         // Every enabled job, a page at a time: none is left out however many there are.
         List<Map<String, Object>> rows = new java.util.ArrayList<>();
-        baobabDB.eachRawPage(definition, List.of(new FilterCriterion("enabled", SqlFilterOperator.EQ, true)), RawSqlMode.PRIVILEGED, 500, rows::addAll);
+        baobabDB.eachRawPage(definition, List.of(new FilterCriterion("enabled", SqlFilterOperator.EQ, true)), RawSqlMode.PRIVILEGED, BaobabPages.defaultSize(), rows::addAll);
         for (Map<String, Object> row : rows) {
             String name = (String) row.get(BaobabConstants.FIELD_NAME);
             try {

@@ -20,7 +20,6 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 @Component
 public class AiUsage {
-    private static final int PAGE = 500;
     private final AiMessageService messages;
     private final Clock clock;
     private final Map<String, AtomicLong> counters = new ConcurrentHashMap<>();
@@ -101,7 +100,7 @@ public class AiUsage {
         if (owner != null) filters.add(new FilterCriterion("owner", SqlFilterOperator.EQ, owner));
         filters.add(new FilterCriterion("role", SqlFilterOperator.EQ, "assistant"));
         TenantContext.callAs(TenantContext.system(workspace), () -> com.baobab.core.persistence.BaobabPages.each((paged, order, size) ->
-                messages.getList(BaobabConstants.Resources.AI_MESSAGE, paged, order, size, 0), filters, PAGE, work));
+                messages.getList(BaobabConstants.Resources.AI_MESSAGE, paged, order, size, 0), filters, com.baobab.core.persistence.BaobabPages.defaultSize(), work));
     }
 
     private long sum(String workspace, Instant since, String owner) {

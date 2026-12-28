@@ -21,6 +21,12 @@ public record BatchPage(int number, List<?> items, Map<String, Object> arguments
         arguments = arguments == null ? Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(arguments));
     }
 
+    /** The items as rows, for a batch with {@code select(...)}: each a field-to-value map with {@code id}. */
+    @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> rows() {
+        return items.stream().map(item -> (Map<String, Object>) item).toList();
+    }
+
     /** The items as {@code type}, such as {@code page.items(BaobabDocument.class)}. */
     public <T> List<T> items(Class<T> type) {
         return items.stream().map(type::cast).toList();

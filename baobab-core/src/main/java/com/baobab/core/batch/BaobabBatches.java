@@ -94,7 +94,8 @@ public class BaobabBatches {
         private final String type;
         private final List<FilterCriterion> filters;
         private final String source;
-        private int size = BaobabPages.DEFAULT_SIZE;
+        private int size;
+        private List<String> fields = List.of();
         private String label;
         private String queue = JobQueues.NORMAL;
         private Duration timeout;
@@ -108,9 +109,27 @@ public class BaobabBatches {
             this.source = source;
         }
 
-        /** Items per page, 1 to 1,000 (200 unless given). It changes how many steps it takes, never the result. */
+        /**
+         * Items per page (the framework's page size, 200, unless given; more than 1,000 is read as 1,000). It changes
+         * how many steps the batch takes, never what it reads.
+         */
         public Batch pageSize(int size) {
             this.size = BaobabPages.size(size);
+            return this;
+        }
+
+        /**
+         * Reads only these fields of each record, as rows ({@code Map}) with {@code id}, instead of whole records:
+         * a page of 200 narrow rows holds a fraction of the memory of 200 records with hundreds of fields.
+         *
+         * <pre>{@code
+         * Baobab.batches().over("Item", filters).select("name", "price").run("pricing", "raise", Map.of("percent", 5));
+         * // in raise(BatchPage page): for (Map<String, Object> item : page.rows()) { ... item.get("price") ... }
+         * }</pre>
+         */
+        public Batch select(String... fields) {
+            if (type == null) throw new BaobabValidationException("select is for a batch over a document type.");
+            this.fields = List.of(fields);
             return this;
         }
 
@@ -158,7 +177,8 @@ public class BaobabBatches {
             args.put("bean", bean);
             args.put("method", method);
             args.put("arguments", arguments == null ? Map.of() : arguments);
-            args.put("size", size);
+            args.put("size", BaobabPages.size(size));
+            if (!fields.isEmpty()) args.put("select", fields);
             args.put("user", caller.userId());
             args.put("system", system || caller.systemMode());
             return jobs.getObject().enqueue(BEAN, "step", args, JobOptions.builder()
@@ -178,7 +198,7 @@ public class BaobabBatches {
         Map<String, Object> args = job.arguments();
         Map<String, Object> at = new LinkedHashMap<>(job.checkpoint());
         Map<String, Object> handlerArguments = args.get("arguments") instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
-        int size = BaobabPages.size(((Number) args.getOrDefault("size", BaobabPages.DEFAULT_SIZE)).intValue());
+        int size = BaobabPages.size(((Number) args.getOrDefault("size", 0)).intValue());
         String after = (String) at.get("after");
         int number = ((Number) at.getOrDefault("pages", 0)).intValue() + 1;
         boolean system = Boolean.TRUE.equals(args.get("system"));
@@ -227,6 +247,14 @@ public class BaobabBatches {
             return new Page(slice.items(), slice.items().isEmpty() ? null : slice.nextAfter());
         }
         String type = (String) args.get("type");
+        if (args.get("select") instanceof List<?> picked) {
+            // Narrow rows through the query builder, which applies the reader's record limits and hidden fields itself.
+            scoped(type, List.of(), system);
+            com.baobab.core.query.BaobabQuery query = com.baobab.core.Baobab.query(type).select(picked.stream().map(String::valueOf).toArray(String[]::new));
+            BatchFilters.read(args.get("filters")).forEach(query::where);
+            com.baobab.core.query.BaobabQuery.QueryPage rows = query.pageAfter(after, size);
+            return new Page(rows.rows(), rows.more() ? rows.next() : null);
+        }
         List<FilterCriterion> filters = scoped(type, BatchFilters.read(args.get("filters")), system);
         DocumentService<? extends BaobabDocument> service = documents(type);
         List<? extends BaobabDocument> records = BaobabPages.page((where, order, n) -> service.getList(type, where, order, n, 0),

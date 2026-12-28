@@ -43,7 +43,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public class NotificationRules {
     private static final Logger log = LoggerFactory.getLogger(NotificationRules.class);
     private static final Duration CACHE = Duration.ofSeconds(30);
-    private static final int DATED_PAGE = 200;
 
     private final NotificationRuleService rules;
     private final NotificationService notifications;
@@ -220,7 +219,7 @@ public class NotificationRules {
                 LocalDate target = before ? today.plusDays(days) : today.minusDays(days);
                 // Every record dated that day, a page at a time: none is left without its notice.
                 com.baobab.core.persistence.BaobabPages.each((filters, order, size) -> documents.getList(rule.getDocumentType(), filters, order, size, 0),
-                        dated(rule, target), DATED_PAGE, page -> {
+                        dated(rule, target), com.baobab.core.persistence.BaobabPages.defaultSize(), page -> {
                             for (BaobabDocument document : page) {
                                 if (!matches(rules.conditions(rule), document)) continue;
                                 send(rule, document, "rule:" + rule.getRuleName() + ":" + document.getName() + ":" + target);

@@ -131,7 +131,7 @@ public class NotificationController {
         // Every unread notice, a page at a time, however many there are.
         Instant now = Instant.now();
         long changed = com.baobab.core.persistence.BaobabPages.each(
-                (where, order, size) -> inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, where, order, size, 0), filters, 200,
+                (where, order, size) -> inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, where, order, size, 0), filters, com.baobab.core.persistence.BaobabPages.defaultSize(),
                 page -> page.forEach(item -> {
                     item.setRead(true);
                     item.setReadAt(now);
