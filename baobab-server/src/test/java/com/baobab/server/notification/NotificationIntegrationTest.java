@@ -308,6 +308,37 @@ class NotificationIntegrationTest {
     }
 
     @Test
+    void aPacedChannelsBacklogDrainsByItselfAndNeverHoldsTheInbox() throws Exception {
+        String suffix = suffix();
+        String url = "http://127.0.0.1:" + hookServer.getAddress().getPort() + "/hook";
+        NotificationChannel paced = channel("Paced-" + suffix, "webhook", "http", "{\"url\": \"" + url + "\"}", "paced-secret");
+        paced.setIsDefault(false);
+        paced.getData().put("sends_per_second", 20);
+        system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL, paced));
+        int before = dispatcher.laneCapacity;
+        dispatcher.laneCapacity = 2;   // a lane far smaller than its backlog, as 3,000 SMS against 1,000 places
+        try {
+            for (int i = 0; i < 12; i++) {
+                int n = i;
+                system(() -> notifications.notify("order.paid").via("Paced-" + suffix).subject("Paid " + n).send());
+            }
+            // The inbox is sent at once, though the paced lane is full and its rest waits saved.
+            String subject = "Inbox " + suffix;
+            system(() -> notifications.notify("order.paid").to(Recipient.user(ADMIN)).channels("system").subject(subject).send());
+            long deadline = System.currentTimeMillis() + 5_000;
+            while (jdbc.queryForObject("SELECT COUNT(*) FROM tabUserNotification WHERE title = ?", Long.class, subject) < 1
+                    && System.currentTimeMillis() < deadline) Thread.sleep(50);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tabUserNotification WHERE title = ?", Long.class, subject)).isEqualTo(1);
+            // No sweep runs here (an hour apart): the lane reads its next deliveries each time it empties.
+            deadline = System.currentTimeMillis() + 15_000;
+            while (HOOKS.size() < 12 && System.currentTimeMillis() < deadline) Thread.sleep(100);
+            assertThat(HOOKS).hasSize(12);
+        } finally {
+            dispatcher.laneCapacity = before;
+        }
+    }
+
+    @Test
     void aWebhookIsSignedAndRetriedUntilItGivesUp() throws Exception {
         String suffix = suffix();
         String url = "http://127.0.0.1:" + hookServer.getAddress().getPort() + "/hook";

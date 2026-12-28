@@ -103,6 +103,7 @@ public class BaobabBatches {
         private boolean system;
         private String referenceType;
         private String referenceName;
+        private String whenFailed;
 
         private Batch(String type, List<FilterCriterion> filters, String source) {
             this.type = type;
@@ -164,9 +165,24 @@ public class BaobabBatches {
             return this;
         }
 
+        /**
+         * A method on the handler's bean, {@code method(Map<String, Object> arguments, String reason)}, called once when
+         * the batch gives up: a page, its read or its count failed on every try. Use it to settle what the batch was
+         * doing, such as marking a send as partly done, so nothing waits for a batch that has stopped.
+         * <pre>{@code
+         * Baobab.batches().over("Invoice", filters).whenFailed("importStopped").run("invoiceImport", "page", args);
+         * public void importStopped(Map<String, Object> arguments, String reason) { ... }
+         * }</pre>
+         */
+        public Batch whenFailed(String method) {
+            this.whenFailed = method;
+            return this;
+        }
+
         /** Starts the batch; returns its background job. {@code bean.method(BatchPage)} handles each page. */
         public String run(String bean, String method, Map<String, Object> arguments) {
             handler(bean, method);
+            if (whenFailed != null) failedHandler(bean, whenFailed);
             TenantExecution caller = TenantContext.requireCurrent();
             Map<String, Object> args = new LinkedHashMap<>();
             if (type != null) {
@@ -177,6 +193,7 @@ public class BaobabBatches {
             }
             args.put("bean", bean);
             args.put("method", method);
+            if (whenFailed != null) args.put("when_failed", whenFailed);
             args.put("arguments", arguments == null ? Map.of() : arguments);
             args.put("size", BaobabPages.size(size));
             if (!fields.isEmpty()) args.put("select", fields);
@@ -205,18 +222,24 @@ public class BaobabBatches {
         boolean system = Boolean.TRUE.equals(args.get("system"));
         String user = (String) args.get("user");
 
-        Page page = as(job.tenant(), user, system, () -> {
-            if (at.get("total") == null) at.put("total", count(args, handlerArguments, system));
-            return read(args, handlerArguments, after, size, system);
-        });
         // The last page reaches the handler even when it is empty, so work that settles at the end always runs.
         int attempt = ((Number) at.getOrDefault("attempt", 0)).intValue() + 1;
         BatchOutcome outcome;
+        Page page;
         try {
-            outcome = page.items().isEmpty() && page.next() != null ? BatchOutcome.done(0)
-                    : as(job.tenant(), user, system, () -> handle(args, new BatchPage(number, page.items(), handlerArguments, job.name(), page.next() == null, attempt)));
+            // The count and the read are retried like the page: a dropped connection while reading is no different.
+            page = as(job.tenant(), user, system, () -> {
+                if (at.get("total") == null) at.put("total", count(args, handlerArguments, system));
+                return read(args, handlerArguments, after, size, system);
+            });
+            Page read = page;
+            outcome = read.items().isEmpty() && read.next() != null ? BatchOutcome.done(0)
+                    : as(job.tenant(), user, system, () -> handle(args, new BatchPage(number, read.items(), handlerArguments, job.name(), read.next() == null, attempt)));
         } catch (RuntimeException failed) {
-            if (attempt >= BatchPage.MAX_ATTEMPTS) throw failed;
+            if (attempt >= BatchPage.MAX_ATTEMPTS) {
+                failedCallback(job.tenant(), user, system, args, handlerArguments, failed);
+                throw failed;
+            }
             // A deadlock, a failover or a busy service: the same page runs again after a short wait, from where it
             // started. Handlers keep pages safe to run twice. Waits 1, 2, 4 and 8 seconds between tries.
             LOG.warn("Batch {} page {} failed (try {} of {}), trying it again: {}", job.name(), number, attempt, BatchPage.MAX_ATTEMPTS, failed.getMessage());
@@ -327,6 +350,38 @@ public class BaobabBatches {
         } catch (IllegalAccessException closed) {
             throw new IllegalStateException(closed);
         }
+    }
+
+    /** Tells the handler's when-failed method that the batch gave up; its own failure is logged, not thrown. */
+    private void failedCallback(String tenant, String user, boolean system, Map<String, Object> args,
+                                Map<String, Object> handlerArguments, RuntimeException failed) {
+        Object name = args.get("when_failed");
+        if (name == null) return;
+        String reason = failed.getMessage() == null ? failed.getClass().getSimpleName() : failed.getMessage();
+        try {
+            Object bean = context.getBean((String) args.get("bean"));
+            Method method = failedHandler((String) args.get("bean"), String.valueOf(name));
+            as(tenant, user, system, () -> {
+                try {
+                    method.invoke(bean, handlerArguments, reason);
+                } catch (InvocationTargetException | IllegalAccessException broken) {
+                    throw new IllegalStateException(broken.getCause() == null ? broken : broken.getCause());
+                }
+                return null;
+            });
+        } catch (RuntimeException notTold) {
+            LOG.warn("Batch {}: its when-failed method {} failed too: {}", args.get("bean"), name, notTold.getMessage(), notTold);
+        }
+    }
+
+    /** The when-failed method {@code bean.method(Map, String)}; refused at start when it doesn't exist. */
+    private Method failedHandler(String bean, String method) {
+        Class<?> type = org.springframework.util.ClassUtils.getUserClass(context.getBean(bean));
+        for (Method candidate : type.getMethods()) {
+            if (candidate.getName().equals(method) && candidate.getParameterCount() == 2
+                    && Map.class.isAssignableFrom(candidate.getParameterTypes()[0]) && candidate.getParameterTypes()[1] == String.class) return candidate;
+        }
+        throw new BaobabValidationException(bean + " has no public method " + method + "(Map<String, Object>, String).");
     }
 
     /** The handler {@code bean.method(BatchPage)}; refused when it doesn't exist, so a batch never starts to fail later. */

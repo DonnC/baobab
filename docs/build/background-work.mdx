@@ -266,7 +266,19 @@ public class InvoiceReminders {
 - **Tries a failed page again.** A page whose method throws (a deadlock, a failover, a busy service) runs again after
   1, 2, 4 and 8 seconds, up to five tries (`BatchPage.MAX_ATTEMPTS`), before the batch fails. `page.attempt()` says
   which try this is, and `page.lastAttempt()` is true on the last one, so your method can record what the run did not
-  reach before it rethrows. Retrying the failed job later carries on from that page.
+  reach before it rethrows. Reading the page and counting the records are tried the same way. Retrying the failed job
+  later carries on from that page.
+- **When it gives up.** `.whenFailed("method")` names a method on the same bean, `method(Map<String, Object> arguments,
+  String reason)`, called once when a page, its read or its count has failed on every try. Use it to settle what the
+  batch was doing, so nothing waits for a batch that has stopped:
+
+  ```java
+  Baobab.batches().over("Invoice", filters).whenFailed("importStopped").run("invoiceImport", "page", args);
+
+  public void importStopped(Map<String, Object> arguments, String reason) {
+      // mark the import as stopped, say how far it got
+  }
+  ```
 - **Who reads.** By default pages are read as the person who started the batch: their record limits apply and
   fields hidden from them are left out. `.asSystem()` reads everything, for trusted framework or app work.
 - **Your own source.** `Baobab.batches().from("beanName")` reads pages from a bean that implements

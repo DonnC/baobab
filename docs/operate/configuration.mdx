@@ -36,6 +36,7 @@ The settings an operator usually changes have short environment variables, with 
 | `BAOBAB_ASYNC_QUEUE_WAIT_SECONDS` | `30` | `baobab.async.queue-wait-seconds` (a name whose oldest waiting task has waited this long counts as full) |
 | `BAOBAB_PAGES_SIZE` | `200` | `baobab.pages.size` (records per page when the framework reads all that match: audiences, rules, sweeps, batches; 1 to 1000; set it to 2 in tests to cross every page boundary) |
 | `BAOBAB_NOTIFICATIONS_INLINE_RECIPIENTS` | `100` | `baobab.notifications.inline-recipients` (past this, the audience is written in the background; there is no cap) |
+| `BAOBAB_NOTIFICATIONS_SWEEP_INTERVAL_MS` | `60000` | `baobab.notifications.sweep-interval-ms` (how often waiting deliveries are looked for; an emptied queue or lane reads its next ones at once) |
 | `BAOBAB_REPORTS_CONCURRENT_PAGES` | `6` | `baobab.reports.concurrent-pages` (report pages, queries and previews at once on a server) |
 | `BAOBAB_REPORTS_KEEP_FILES_DAYS` | `30` | `baobab.reports.keep-files-days` |
 | `BAOBAB_REPORTS_SCHEDULE_CRON` | `0 * * * * *` | `baobab.reports.schedule-cron` (when due report schedules are looked for) |

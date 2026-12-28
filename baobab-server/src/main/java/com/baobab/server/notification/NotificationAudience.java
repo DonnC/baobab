@@ -42,8 +42,7 @@ public class NotificationAudience implements BaobabBatchSource {
 
     /**
      * Writes this page's deliveries; after the last page the notification's status settles. A page that fails is tried
-     * again (each person written once however often it runs); on its last try the notification settles on what was
-     * written and says how many people it did not reach.
+     * again (each person written once however often it runs); when the batch gives up, {@link #stopped} settles it.
      */
     public BatchOutcome deliver(BatchPage page) {
         Map<String, Object> args = page.arguments();
@@ -51,14 +50,18 @@ public class NotificationAudience implements BaobabBatchSource {
         List<ResolvedRecipient> people = page.items(ResolvedRecipient.class);
         NotificationRequest request = BaobabJsonUtils.convert(args.get("request"), NotificationRequest.class);
         String sender = args.get("sender") == null ? null : String.valueOf(args.get("sender"));
-        try {
-            notifications.deliverPage(notification, request, people, sender);
-        } catch (RuntimeException failed) {
-            if (page.lastAttempt()) notifications.audienceFailed(notification, reached(notification), failed.getMessage());
-            throw failed;
-        }
+        notifications.deliverPage(notification, request, people, sender);
         if (page.last()) notifications.audienceWritten(notification);
         return BatchOutcome.done(people.size());
+    }
+
+    /**
+     * The batch gave up (a page, reading the people or counting them failed on every try): the notification settles on
+     * what was written and says how many people it did not reach, and its staged addresses are removed.
+     */
+    public void stopped(Map<String, Object> arguments, String reason) {
+        String notification = String.valueOf(arguments.get("notification"));
+        notifications.audienceFailed(notification, reached(notification), reason);
     }
 
     private long reached(String notification) {

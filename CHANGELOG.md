@@ -4,6 +4,25 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Fixed: paced channels, schedule rights and failed sends
+
+- A channel with Sends per second no longer stalls other notifications when its backlog is larger than its queue. The
+  sweep leaves paced channels out; each channel's lane reads only as many waiting deliveries as it has room for, and
+  reads again when it empties. Before, 3,000 waiting webhooks at one a second held up a 2,000-person inbox notice for
+  minutes and sent the database about 260,000 statements in 30 seconds.
+- Lanes and send rates are kept per workspace, so two workspaces with a channel of the same name never share one.
+- A report schedule that runs as the workspace checks the Run as workspace right again at every run. Someone who lost
+  the right, or was disabled, no longer keeps receiving every record. The activity record of a run says `run_scope`.
+- A REST or Java send is one transaction: if any part fails, nothing is kept Queued.
+- Reading a large audience's people is retried like its pages; when it still fails, the notification settles instead
+  of staying Queued. Batches gain `whenFailed(method)`, called once when a batch gives up.
+- The staging table and the delivery and inbox indexes are made when the server starts, not by the first request.
+  An inbox gets one item per notification and person, even after a crash.
+- A failure reason stored on a notification is a short message; SQL and database errors go to the server log.
+- Mistyped named users are counted in `named_not_users`. Deleting a notification removes its staged people.
+- The notification sweep runs every minute (`baobab.notifications.sweep-interval-ms`, was 15 seconds); a queue or lane
+  that empties still reads its next deliveries at once.
+
 ### Fixed: large notifications
 
 - A large notification sent by a person (REST or Desk) is filled in with only what that person may see of the record,

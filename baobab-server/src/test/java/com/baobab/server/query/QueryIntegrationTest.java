@@ -413,9 +413,9 @@ class QueryIntegrationTest {
                 .content("{\"role\": \"" + role + "\", \"document_type\": \"Report\", \"has_read\": true}")).andExpect(status().isCreated());
         as(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"role\": \"" + role + "\", \"document_type\": \"QueryInvoice\", \"has_read\": true, \"actions\": \"export\"}")).andExpect(status().isCreated());
-        as(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON)
+        String schedulePermission = com.jayway.jsonpath.JsonPath.read(as(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"role\": \"" + role + "\", \"document_type\": \"ReportSchedule\", \"has_read\": true, \"has_write\": true, \"has_create\": true}"))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.name");
         String scheduler = "scheduler-" + suffix + "@example.org";
         as(post("/api/document/User").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\": \"" + scheduler + "\", \"first_name\": \"Scheduler\", \"primary_role\": \"" + role + "\"}"))
@@ -444,6 +444,25 @@ class QueryIntegrationTest {
                 .andExpect(jsonPath("$.last_status").value("Sent to " + ACTOR + " (no Notification Rule)"));
         as(get("/api/core/files/" + result.name() + "/content")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("INV-1")));
+
+        // Given the right, the scheduler saves one; the right is checked again at each run, so taking it away stops it.
+        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/document/RolePermission/" + schedulePermission)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"actions\": \"run_as_workspace\"}")).andExpect(status().isOk());
+        String theirs = mvc.perform(post("/api/document/ReportSchedule").contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(suffix + " theirs", report, "The workspace"))
+                        .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", scheduler))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String theirSchedule = com.jayway.jsonpath.JsonPath.read(theirs, "$.name");
+        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/document/RolePermission/" + schedulePermission)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"actions\": \"\"}")).andExpect(status().isOk());
+        String started = as(post("/api/reports/schedules/" + theirSchedule + "/run")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String job = com.jayway.jsonpath.JsonPath.read(started, "$.job");
+        com.baobab.core.security.TenantContext.callAs(com.baobab.core.security.TenantContext.system(TENANT), () -> {
+            for (int i = 0; i < 30 && worker.runNext(); i++) { }
+            return null;
+        });
+        as(get("/api/document/ReportSchedule/" + theirSchedule)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.last_status", containsString("no longer has the Run as workspace right")));
     }
 
     @Test

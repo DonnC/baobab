@@ -176,7 +176,7 @@ public class NotificationDispatcher {
     }
 
     /** Picks up due retries, deliveries the queue could not take, and sends interrupted by a stopped server. */
-    @Scheduled(fixedDelayString = "${baobab.notifications.sweep-interval-ms:15000}", initialDelayString = "${baobab.notifications.sweep-interval-ms:15000}")
+    @Scheduled(fixedDelayString = "${baobab.notifications.sweep-interval-ms:60000}", initialDelayString = "${baobab.notifications.sweep-interval-ms:60000}")
     public void sweep() {
         // One sweep at a time on this server: the schedule and a refill after the queue drains may both ask.
         if (!sweeping.compareAndSet(false, true)) return;
@@ -194,7 +194,58 @@ public class NotificationDispatcher {
      * runs again as soon as the queue has drained, not only on the next interval.
      */
     private void sweepOnce() {
-        ensureOpenIndex();
+        List<Paced> paced = pacedAccounts();
+        sweepShared(paced);
+        for (Paced account : paced) feedLane(account);
+    }
+
+    /** A channel with Sends per second, in its workspace: its deliveries go to its own lane, never the shared sweep. */
+    record Paced(String tenant, String channel) {
+        String key() {
+            return laneKey(tenant, channel);
+        }
+    }
+
+    /** Lanes and send rates are kept per workspace: two workspaces may each have a channel of the same name. */
+    static String laneKey(String tenant, String channel) {
+        return tenant + "/" + channel;
+    }
+
+    /** Channels with Sends per second, in every workspace; channels are few, and at most this many are read. */
+    private static final int MOST_PACED = 1000;
+
+    private List<Paced> pacedAccounts() {
+        List<Paced> paced = new java.util.ArrayList<>();
+        try {
+            jdbc.query("SELECT tenant_id, name, additional_data FROM " + db.table(BaobabConstants.Resources.NOTIFICATION_CHANNEL)
+                    + " ORDER BY tenant_id, name FETCH FIRST " + MOST_PACED + " ROWS ONLY", row -> {
+                Object data = row.getObject(3);
+                if (data == null) return;
+                Object rate;
+                try {
+                    rate = com.baobab.core.utils.BaobabJsonUtils.toMap(data.toString()).get("sends_per_second");
+                } catch (RuntimeException notJson) {
+                    return;
+                }
+                if (rate == null || rate.toString().isBlank()) return;
+                try {
+                    if (Double.parseDouble(rate.toString()) >= 1) paced.add(new Paced(row.getString(1), row.getString(2)));
+                } catch (NumberFormatException notANumber) {
+                    // not paced
+                }
+            });
+        } catch (org.springframework.dao.DataAccessException notReady) {
+            // the table is created by schema sync
+        }
+        return paced;
+    }
+
+    /** Paced channels named in the shared sweep's SQL; past this many they are skipped as rows are read. */
+    private static final int MOST_PACED_IN_SQL = 100;
+
+    private void sweepShared(List<Paced> paced) {
+        java.util.Set<String> pacedKeys = new java.util.HashSet<>();
+        for (Paced account : paced) pacedKeys.add(account.key());
         int page = com.baobab.core.persistence.BaobabPages.defaultSize();
         Instant now = Instant.now();
         java.sql.Timestamp at = java.sql.Timestamp.from(now);
@@ -209,11 +260,22 @@ public class NotificationDispatcher {
                 List<Object> args = new java.util.ArrayList<>(List.of(NotificationStatus.QUEUED, NotificationStatus.RETRYING, NotificationStatus.SENDING,
                         NotificationStatus.QUEUED, NotificationStatus.RETRYING, at, NotificationStatus.SENDING, at));
                 String after = "";
+                // Paced channels have their own lanes, fed below: their waiting deliveries never fill the shared queue.
+                if (!paced.isEmpty() && paced.size() <= MOST_PACED_IN_SQL) {
+                    StringBuilder skip = new StringBuilder(" AND (channel IS NULL OR NOT (");
+                    for (int i = 0; i < paced.size(); i++) {
+                        if (i > 0) skip.append(" OR ");
+                        skip.append("(tenant_id = ? AND channel = ?)");
+                        args.add(paced.get(i).tenant());
+                        args.add(paced.get(i).channel());
+                    }
+                    after += skip.append("))");
+                }
                 if (afterName != null) {
                     after = " AND (next_attempt_at > ? OR (next_attempt_at = ? AND name > ?))";
                     args.addAll(List.of(afterTime, afterTime, afterName));
                 }
-                due = jdbc.queryForList("SELECT name, tenant_id, next_attempt_at FROM " + table + open + after
+                due = jdbc.queryForList("SELECT name, tenant_id, channel, next_attempt_at FROM " + table + open + after
                         + " ORDER BY next_attempt_at, name FETCH FIRST " + page + " ROWS ONLY", args.toArray());
             } catch (org.springframework.dao.DataAccessException notReady) {
                 return;   // the table is created by schema sync; nothing to send before that
@@ -223,7 +285,9 @@ public class NotificationDispatcher {
                     backlog.set(true);
                     return;
                 }
-                submit(String.valueOf(row.get("tenant_id")), List.of(String.valueOf(row.get("name"))));
+                String tenant = String.valueOf(row.get("tenant_id"));
+                if (row.get("channel") != null && pacedKeys.contains(laneKey(tenant, String.valueOf(row.get("channel"))))) continue;
+                submit(tenant, List.of(String.valueOf(row.get("name"))));
             }
             if (due.size() < page) return;
             Map<String, Object> last = due.get(due.size() - 1);
@@ -256,25 +320,47 @@ public class NotificationDispatcher {
         }
     }
 
-    private volatile boolean openIndexReady;
+
+    /** Lanes being fed now, so a lane that drains while it is fed is not fed twice at once. */
+    private final java.util.Set<String> feeding = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /**
-     * The sweep looks across workspaces for waiting deliveries; this index holds only those, so it reads a page however
-     * long the delivery history grows. Tried each sweep until it is there and valid (PostgreSQL; others use the scan).
+     * Gives one paced channel's lane the deliveries it has room for, oldest first: one query of at most its free room,
+     * on the (workspace, channel, next attempt) index of waiting deliveries. A full lane takes nothing and asks for no
+     * sweep; it is fed again when it drains. So a backlog of any size costs one small read per lane refill.
      */
-    private void ensureOpenIndex() {
-        if (openIndexReady) return;
+    private void feedLane(Paced account) {
+        java.util.concurrent.ThreadPoolExecutor lane = lane(account.key());
+        int room = lane.getQueue().remainingCapacity();
+        if (room <= 0 || !feeding.add(account.key())) return;
         try {
-            openIndexReady = new com.baobab.core.generator.BaobabMigrationService(jdbc.getDataSource()).ensureIndex("idx_delivery_open",
-                    "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_delivery_open ON " + db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY)
-                            + " (next_attempt_at, name) WHERE status IN ('" + NotificationStatus.QUEUED + "','"
-                            + NotificationStatus.RETRYING + "','" + NotificationStatus.SENDING + "')");
-        } catch (RuntimeException notYet) {
-            // tried again on the next sweep
+            java.sql.Timestamp at = java.sql.Timestamp.from(Instant.now());
+            // Those already in the lane come first in this order, so read past them.
+            int read = room + lane.getQueue().size() + 1;
+            List<String> due;
+            try {
+                due = jdbc.queryForList("SELECT name FROM " + db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY)
+                                + " WHERE tenant_id = ? AND channel = ? AND status IN (?, ?, ?)"
+                                + " AND ((status IN (?, ?) AND next_attempt_at <= ?) OR (status = ? AND lease_until < ?))"
+                                + " ORDER BY next_attempt_at, name FETCH FIRST " + read + " ROWS ONLY", String.class,
+                        account.tenant(), account.channel(), NotificationStatus.QUEUED, NotificationStatus.RETRYING, NotificationStatus.SENDING,
+                        NotificationStatus.QUEUED, NotificationStatus.RETRYING, at, NotificationStatus.SENDING, at);
+            } catch (org.springframework.dao.DataAccessException notReady) {
+                return;
+            }
+            int given = 0;
+            for (String name : due) {
+                if (given >= room) break;
+                if (inLane.contains(name)) continue;
+                if (!onLane(account.tenant(), account.channel(), name)) break;   // full after all
+                given++;
+            }
+        } finally {
+            feeding.remove(account.key());
         }
     }
 
-    /** When each paced channel may send next, on this server. */
+    /** When each paced channel may send next, on this server, by workspace and channel. */
     private final Map<String, java.util.concurrent.atomic.AtomicLong> nextSend = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
@@ -287,7 +373,7 @@ public class NotificationDispatcher {
         if (perSecond <= 0) return;
         long gap = 1_000_000_000L / perSecond;
         long now = System.nanoTime();
-        long slot = nextSend.computeIfAbsent(account.getName(), ignored -> new java.util.concurrent.atomic.AtomicLong(now))
+        long slot = nextSend.computeIfAbsent(laneKey(account.getTenantId() == null ? TenantContext.requireTenantId() : account.getTenantId(), account.getName()), ignored -> new java.util.concurrent.atomic.AtomicLong(now))
                 .getAndAccumulate(gap, (next, step) -> Math.max(next, now) + step);
         long wait = Math.max(slot, now) - now;
         if (wait > 0) java.util.concurrent.locks.LockSupport.parkNanos(wait);
@@ -304,6 +390,8 @@ public class NotificationDispatcher {
 
     /** Deliveries one paced channel's lane holds before the rest wait in the database. */
     static final int LANE_CAPACITY = 1000;
+    /** Shortened by tests, before a lane is first used. */
+    int laneCapacity = LANE_CAPACITY;
     /** One thread per paced channel on this server: its sends wait for their slot there, not on the shared workers. */
     private final Map<String, java.util.concurrent.ThreadPoolExecutor> lanes = new java.util.concurrent.ConcurrentHashMap<>();
     /** Deliveries waiting in a lane, so a sweep never adds one twice. */
@@ -312,7 +400,7 @@ public class NotificationDispatcher {
     private java.util.concurrent.ThreadPoolExecutor lane(String account) {
         return lanes.computeIfAbsent(account, name -> {
             java.util.concurrent.ThreadPoolExecutor pool = new java.util.concurrent.ThreadPoolExecutor(1, 1, 60, java.util.concurrent.TimeUnit.SECONDS,
-                    new java.util.concurrent.LinkedBlockingQueue<>(LANE_CAPACITY), task -> {
+                    new java.util.concurrent.LinkedBlockingQueue<>(laneCapacity), task -> {
                 Thread thread = new Thread(task, "BaobabNotifyPaced-" + name);
                 thread.setDaemon(true);
                 return thread;
@@ -331,10 +419,18 @@ public class NotificationDispatcher {
         NotificationChannel account = channelRecords.getDocument(BaobabConstants.Resources.NOTIFICATION_CHANNEL, delivery.getChannel()).orElse(null);
         if (sendsPerSecond(account) <= 0) return false;
         String name = delivery.getName();
+        if (inLane.contains(name)) return true;
+        // A full lane leaves it saved: the lane is fed again when it drains, and no sweep is asked for.
+        onLane(TenantContext.requireTenantId(), delivery.getChannel(), name);
+        return true;
+    }
+
+    /** Puts a delivery in its channel's lane; false when the lane is full (it waits saved) or already has it. */
+    private boolean onLane(String tenant, String channel, String name) {
         if (!inLane.add(name)) return true;
-        String tenant = TenantContext.requireTenantId();
+        String key = laneKey(tenant, channel);
         try {
-            lane(delivery.getChannel()).execute(() -> {
+            lane(key).execute(() -> {
                 try {
                     TenantContext.runAs(TenantContext.system(tenant), () -> {
                         try {
@@ -345,14 +441,24 @@ public class NotificationDispatcher {
                     });
                 } finally {
                     inLane.remove(name);
-                    if (lane(delivery.getChannel()).getQueue().isEmpty()) refillWhenDrained();
+                    if (lane(key).getQueue().isEmpty()) feedWhenDrained(new Paced(tenant, channel));
                 }
             });
+            return true;
         } catch (java.util.concurrent.RejectedExecutionException full) {
             inLane.remove(name);
-            backlog.set(true);
+            return false;
         }
-        return true;
+    }
+
+    /** A lane that has emptied reads its next deliveries, on the refill thread, never the sending thread. */
+    private void feedWhenDrained(Paced account) {
+        if (feeding.contains(account.key())) return;
+        try {
+            refills.execute(() -> feedLane(account));
+        } catch (java.util.concurrent.RejectedExecutionException stopping) {
+            // the server is stopping; the next start sweeps
+        }
     }
 
     /** Whether the workers' queue can take more now. */

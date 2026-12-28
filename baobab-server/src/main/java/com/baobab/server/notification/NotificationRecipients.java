@@ -126,6 +126,12 @@ public class NotificationRecipients {
                 if (!roles.contains(id)) roles.add(id);
                 continue;
             }
+            // A named user stays a name: the database reads only enabled users of the workspace, so a mistyped or
+            // disabled one is counted as not reached instead of disappearing here.
+            if (Recipient.USER.equals(recipient.kind())) {
+                if (recipient.value() != null && !recipient.value().isBlank()) users.add(recipient.value().trim().toLowerCase());
+                continue;
+            }
             for (ResolvedRecipient person : resolve(recipient, document)) {
                 if (person.user() != null && !person.user().isBlank()) users.add(person.user().toLowerCase());
                 else outside.putIfAbsent(person.key(), person);
@@ -224,11 +230,36 @@ public class NotificationRecipients {
     static final String STAGED = "baobab_notification_audience";
     private volatile boolean stagingReady;
 
+    /**
+     * Made at start ({@link NotificationTables}); here only if that failed. Made in its own change, so a send's change
+     * that rolls back never takes the table with it, and a race with another server that made it first is fine.
+     */
     private void ensureStaging() {
         if (stagingReady) return;
-        jdbc.execute("CREATE TABLE IF NOT EXISTS " + STAGED + " (tenant_id VARCHAR(64) NOT NULL, notification VARCHAR(64) NOT NULL,"
+        ensureStagingTable();
+    }
+
+    synchronized void ensureStagingTable() {
+        if (stagingReady) return;
+        Runnable create = () -> jdbc.execute("CREATE TABLE IF NOT EXISTS " + STAGED + " (tenant_id VARCHAR(64) NOT NULL, notification VARCHAR(64) NOT NULL,"
                 + " email VARCHAR(320) NOT NULL, PRIMARY KEY (tenant_id, notification, email))");
+        try {
+            if (ownChange == null) create.run();
+            else ownChange.executeWithoutResult(status -> create.run());
+        } catch (RuntimeException raced) {
+            // Another server, or another send, made it at the same moment: fine if it is there now.
+            if (ownChange == null) jdbc.queryForList("SELECT 1 FROM " + STAGED + " WHERE 1 = 0");
+            else ownChange.executeWithoutResult(status -> jdbc.queryForList("SELECT 1 FROM " + STAGED + " WHERE 1 = 0"));
+        }
         stagingReady = true;
+    }
+
+    private org.springframework.transaction.support.TransactionTemplate ownChange;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setOwnChange(org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        ownChange = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        ownChange.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     /** Keeps these emails for a large notification, in the sending change, a page of inserts at a time. */

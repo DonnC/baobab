@@ -308,6 +308,12 @@ public class ReportSchedules {
                     reportTitle[0] = asRun.title().isEmpty() ? "Report" : asRun.title();
                 });
             };
+            // The right is checked again on every run, as the person in Saved by: someone who lost it, or was disabled,
+            // stops the schedule instead of receiving every record. callAsUser refuses a disabled person.
+            if (asWorkspace && !security.callAsUser(context.tenant(), runAs,
+                    () -> security.hasDocumentPermission(TYPE, RUN_AS_WORKSPACE)))
+                throw new com.baobab.core.exception.BaobabPermissionDeniedException(runAs + " no longer has the Run as workspace right on Report Schedule,"
+                        + " so this schedule did not run. Give the right back, or have someone who holds it save the schedule.");
             // As the workspace: every record, as the framework reads; otherwise as the person in Saved by.
             JobResult result = asWorkspace
                     ? security.callAsWorkspace(context.tenant(), export)
@@ -324,7 +330,7 @@ public class ReportSchedules {
             Baobab.asSystem(() -> {
                 Baobab.activity().event("report.schedule.ran").about(schedule).label(text(schedule.fieldValue("title")) + ": " + outcome)
                         .detail("rows", file.rows()).detail("file", file.file().toString())
-                        .detail("run_as", runAs).record();
+                        .detail("run_as", runAs).detail("run_scope", asWorkspace ? "workspace" : "person").record();
                 return null;
             });
             return result;
@@ -335,7 +341,6 @@ public class ReportSchedules {
         }
     }
 
-    /** Shares the file with each recipient for as long as exports are kept, then tells them, once each. */
     /**
      * Sends the run through each matching Report sent rule, after sharing the file with the people its recipients reach;
      * with no rule, tells the person it runs as. Returns the Last result words.

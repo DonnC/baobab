@@ -62,10 +62,11 @@ class LargeAudienceIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private NotificationService notifications;
     @Autowired private JobWorker worker;
-    @Autowired private JobManager jobs;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean private JobManager jobs;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private Pages pages;
     @Autowired private Flaky flaky;
+    @Autowired private org.springframework.context.ApplicationContext context;
     @Autowired private NotificationRecipients recipients;
 
     private String tellers;
@@ -82,6 +83,11 @@ class LargeAudienceIntegrationTest {
         @Bean("flakyPages")
         Flaky flakyPages() {
             return new Flaky();
+        }
+
+        @Bean("brokenSource")
+        Broken brokenSource() {
+            return new Broken();
         }
 
         /** People (not the system) see a Role's description as ****: what a large send must keep hidden too. */
@@ -105,6 +111,25 @@ class LargeAudienceIntegrationTest {
             if (page.attempt() == 1) throw new IllegalStateException("deadlock detected");
             done.add(page.items().size());
             return BatchOutcome.done(page.items().size());
+        }
+    }
+
+    /** A source whose read always fails, as a database that keeps dropping the connection; records the give-up call. */
+    public static class Broken implements com.baobab.core.batch.BaobabBatchSource {
+        final List<String> stopped = Collections.synchronizedList(new ArrayList<>());
+        final java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
+
+        @Override public Slice next(Map<String, Object> arguments, String after, int size) {
+            reads.incrementAndGet();
+            throw new IllegalStateException("terminating connection due to administrator command");
+        }
+
+        public BatchOutcome handle(BatchPage page) {
+            return BatchOutcome.done(page.items().size());
+        }
+
+        public void gaveUp(Map<String, Object> arguments, String reason) {
+            stopped.add(arguments.get("tag") + ": " + reason);
         }
     }
 
@@ -250,6 +275,50 @@ class LargeAudienceIntegrationTest {
     }
 
     @Test
+    void aReadThatAlwaysFailsIsTriedAgainThenTellsTheWhenFailedMethod() {
+        Broken broken = brokenBean();
+        broken.stopped.clear();
+        broken.reads.set(0);
+        system(() -> Baobab.batches().from("brokenSource").asSystem().whenFailed("gaveUp")
+                .run("brokenSource", "handle", Map.of("tag", "sync")));
+        runJobs();
+        assertThat(broken.reads.get()).isEqualTo(com.baobab.core.batch.BatchPage.MAX_ATTEMPTS);
+        assertThat(broken.stopped).containsExactly("sync: terminating connection due to administrator command");
+    }
+
+    @Test
+    void aSendThatFailsSavesNothing() {
+        String subject = "Atomic " + UUID.randomUUID();
+        org.mockito.Mockito.doThrow(new IllegalStateException("the job table is unavailable")).doCallRealMethod()
+                .when(jobs).enqueue(org.mockito.ArgumentMatchers.eq("baobabBatches"), org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.anyMap(), org.mockito.ArgumentMatchers.any(com.baobab.core.job.JobOptions.class));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> system(() -> notifications.send(Baobab.notify("branch.closing")
+                        .to(Recipient.role(tellers), Recipient.user(jdbc.queryForObject("SELECT email FROM tabUser WHERE primary_role = ? ORDER BY email LIMIT 1",
+                                String.class, UUID.fromString(tellersId)))).channels("system").subject(subject).request())))
+                .hasMessageContaining("the job table is unavailable");
+        // Neither the notification nor its staged people were kept: nothing waits Queued for ever, and sending again is safe.
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tabNotification WHERE subject = ?", Long.class, subject)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + NotificationRecipients.STAGED + " s WHERE NOT EXISTS"
+                + " (SELECT 1 FROM tabNotification n WHERE n.name = s.notification)", Long.class)).isZero();
+    }
+
+    @Test
+    void aMistypedNamedPersonIsCountedAsNotReached() {
+        String subject = "Typo " + UUID.randomUUID();
+        String name = system(() -> notifications.send(Baobab.notify("branch.closing")
+                .to(Recipient.role(auditors), Recipient.user("nobody@x.test"), Recipient.user("TYPO@x.test"))
+                .channels("system").subject(subject).request()));
+        assertThat(data(name)).contains("\"named_not_users\":2");
+    }
+
+    @Test
+    void aDatabaseErrorIsNotShownToPeopleReadingTheNotification() {
+        assertThat(NotificationService.shortReason("PreparedStatementCallback; SQL [SELECT email FROM \"tabUser\"]; terminating connection"))
+                .isEqualTo("A database error stopped writing the deliveries. The server log has the details.");
+        assertThat(NotificationService.shortReason("The channel is disabled.")).isEqualTo("The channel is disabled.");
+    }
+
+    @Test
     void aPlaceholderThatCanOnlyBeEmptyIsRefused() throws Exception {
         mvc.perform(post("/api/document/NotificationTemplate").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"template_name\": \"Wrong " + UUID.randomUUID() + "\", \"subject\": \"Task {{ name }} is done\"}")
@@ -257,6 +326,10 @@ class LargeAudienceIntegrationTest {
                 .andExpect(status().is4xxClientError())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(
                         org.hamcrest.Matchers.containsString("{{ doc.name }}")));
+    }
+
+    private Broken brokenBean() {
+        return context.getBean("brokenSource", Broken.class);
     }
 
     private void runJobs() {

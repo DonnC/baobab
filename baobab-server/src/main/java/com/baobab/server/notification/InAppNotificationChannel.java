@@ -52,7 +52,17 @@ public class InAppNotificationChannel implements BaobabNotificationChannel {
         item.setPriority(message.priority());
         item.setRead(false);
         item.setDismissed(false);
-        UserNotification saved = inbox.insert(BaobabConstants.Resources.USER_NOTIFICATION, item);
+        UserNotification saved;
+        try {
+            saved = inbox.insert(BaobabConstants.Resources.USER_NOTIFICATION, item);
+        } catch (org.springframework.dao.DuplicateKeyException alreadyThere) {
+            // A send repeated after a crash: the person already has this notification (idx_inbox_once), so it counts as sent.
+            return inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, java.util.List.of(
+                            new com.baobab.core.persistence.FilterCriterion("notification", com.baobab.core.persistence.SqlFilterOperator.EQ, message.notification()),
+                            new com.baobab.core.persistence.FilterCriterion("owner", com.baobab.core.persistence.SqlFilterOperator.EQ, user)), 1, 0)
+                    .stream().findFirst().map(existing -> DeliveryResult.sent(existing.getName()))
+                    .orElseThrow(() -> alreadyThere);
+        }
         RealtimeService service = realtime.getIfAvailable();
         if (service != null) {
             service.publish(RealtimeDispatchRequest.builder().userId(user).category("notification")

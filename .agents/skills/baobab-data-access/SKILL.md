@@ -236,7 +236,7 @@ List<Map<String, Object>> rows = Baobab.sql(
   Select), File, Send (Only when it has rows), Filter values JSON (left-out filters take their default each run). Runs as
   (`run_scope`): "The person who saves it" (default; `run_as`, server-kept with `next_run_at`/`last_*`; saving checks they
   may run and export it) or "The workspace" (every record, via `BaobabSecurityService.callAsWorkspace`; any save needs
-  the `run_as_workspace` right on Report Schedule; with no rule the file is shared with `run_as`). A minute sweep (`baobab.reports.schedule-cron`) claims due rows with `updateIf`; job `baobabReportSchedules.run` on
+  the `run_as_workspace` right on Report Schedule, rechecked as `run_as` at every run; with no rule the file is shared with `run_as`; audit detail `run_scope`). A minute sweep (`baobab.reports.schedule-cron`) claims due rows with `updateIf`; job `baobabReportSchedules.run` on
   the reports queue exports via `ReportExports.exportReport`. Delivery is Notification Rules on Report Schedule with the
   `Report sent` trigger (`NotificationRules.reportSent`): recipients they resolve get a Read share of the file until files
   are purged; templates may use `{{ data.report|schedule|rows|format }}` and `{{ link }}`; with no rule, Runs as gets

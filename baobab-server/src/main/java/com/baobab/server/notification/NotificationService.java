@@ -95,6 +95,13 @@ public class NotificationService implements BaobabNotifications {
      * The request's document type and name still identify it.
      */
     public String send(NotificationRequest request, BaobabDocument about) {
+        // One change: the notification, its deliveries, staged people and the background job are all saved or none is,
+        // so a failure leaves nothing Queued for ever. Joins the caller's change when there is one.
+        if (transactions == null) return sendInChange(request, about);
+        return transactions.execute(status -> sendInChange(request, about));
+    }
+
+    private String sendInChange(NotificationRequest request, BaobabDocument about) {
         Recorded recorded = record(request, about);
         // A scheduled notification waits for the sweeper; the rest go to the workers once the change commits.
         if (scheduled(request)) return recorded.notification().getName();
@@ -116,7 +123,7 @@ public class NotificationService implements BaobabNotifications {
                     "sendNow() sends immediately; use send() for a scheduled notification.");
         // Any size: the first part is sent here and waited for; a large audience's rest is written in the
         // background, and the outcome says Queued with how many are still waiting.
-        Recorded recorded = record(request, null);
+        Recorded recorded = transactions == null ? record(request, null) : transactions.execute(status -> record(request, null));
         for (String delivery : recorded.queued()) dispatcher.dispatch(delivery);
         return outcome(recorded.notification().getName());
     }
@@ -373,6 +380,7 @@ public class NotificationService implements BaobabNotifications {
         batches.from(NotificationAudience.BEAN).asSystem()
                 .queue(com.baobab.core.job.JobQueues.SHORT).label("Notification to many: " + saved.getName())
                 .about(BaobabConstants.Resources.NOTIFICATION, saved.getName())
+                .whenFailed("stopped")
                 .run(NotificationAudience.BEAN, "deliver", args);
     }
 
@@ -454,10 +462,26 @@ public class NotificationService implements BaobabNotifications {
             long size = data.get(AUDIENCE_SIZE) instanceof Number number ? number.longValue() : 0;
             markAudiencePending(saved, false, 0);
             note(saved, NOT_REACHED, Math.max(0, size - reached));
-            note(saved, NOT_REACHED_BECAUSE, reason == null ? "" : truncate(reason, 500));
+            note(saved, NOT_REACHED_BECAUSE, shortReason(reason));
             Notification stored = notifications.save(saved);
             dispatcher.settle(stored);
         });
+    }
+
+    /**
+     * What a person reading the notification is told: never SQL or a database's own message, which the server log
+     * keeps. A short plain message from the framework is kept as it is.
+     */
+    static String shortReason(String reason) {
+        if (reason == null || reason.isBlank()) return "Writing the deliveries stopped.";
+        String lower = reason.toLowerCase(java.util.Locale.ROOT);
+        boolean database = lower.contains("sql") || lower.contains("select ") || lower.contains("insert ") || lower.contains("update ")
+                || lower.contains("jdbc") || lower.contains("connection") || lower.contains("statement") || lower.contains("terminating");
+        if (database) {
+            org.slf4j.LoggerFactory.getLogger(NotificationService.class).warn("A large notification stopped being written: {}", reason);
+            return "A database error stopped writing the deliveries. The server log has the details.";
+        }
+        return truncate(reason, 200);
     }
 
     /** Kept on a notification: named people who are not enabled workspace users, so nobody was reached for them. */

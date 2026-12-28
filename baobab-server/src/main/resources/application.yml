@@ -123,6 +123,9 @@ baobab:
     # People reached in the change that sends it; a larger audience is written in the background, a page at a time.
     # There is no cap on the audience.
     inline-recipients: ${BAOBAB_NOTIFICATIONS_INLINE_RECIPIENTS:100}
+    # How often waiting deliveries are looked for: retries, scheduled sends and sends a restart interrupted. A queue or
+    # a paced channel's lane that empties reads its next deliveries at once, without waiting for this.
+    sweep-interval-ms: ${BAOBAB_NOTIFICATIONS_SWEEP_INTERVAL_MS:60000}
   reports:
     concurrent-pages: ${BAOBAB_REPORTS_CONCURRENT_PAGES:6}
     keep-files-days: ${BAOBAB_REPORTS_KEEP_FILES_DAYS:30}

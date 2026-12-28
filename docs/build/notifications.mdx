@@ -108,12 +108,16 @@ written in the background by a batch (see [Work over many records](/build/backgr
    the whole page at once, and each page's deliveries are written in one transaction and handed to the workers.
 3. The batch keeps its place, so a restart carries on from the next page. A page that runs again (after a stop, or a
    retry) skips the people it already wrote, so nobody gets the notice twice. A page that fails is tried up to five
-   times; if it still fails, the notification settles on what was written (Partly sent or Failed) and its data says
-   how many people it did not reach (`audience_not_reached`) and why. Until the last page is written, the notification
+   times, and so is reading its people; if it still fails, the notification settles on what was written (Partly sent
+   or Failed) and its data says how many people it did not reach (`audience_not_reached`) and why, in a short message
+   (a database error's details stay in the server log). Until the last page is written, the notification
    stays Queued; then its status settles from all its deliveries, counted in the database.
 4. A large notice sent by a person (REST or Desk) is filled in, on every page, with only what that person may see of
-   the record, as a small one is. Named people who are not enabled users of the workspace reach nobody; their count is
-   kept as `named_not_users`.
+   the record, as a small one is. Named people who are not enabled users of the workspace, mistyped
+   ones included, reach nobody; their count is kept as `named_not_users`.
+5. Sending is one change: the notification, its deliveries, the staged people and the background job are all saved, or
+   none is. A send that fails leaves nothing Queued, so sending again is safe. Each person has one inbox item per
+   notification, even when a send is repeated after a crash. Deleting a notification removes its staged people.
 
 There is no cap on the audience: its size only decides whether it is written with the change or in the background,
 and memory holds one page. One request may name at most 1,000 recipients (people, addresses, fields); that limits the
@@ -244,7 +248,7 @@ Change rules run inside the save, so the notification commits with the change. A
 
 ## Channels
 
-System notifications (the Desk inbox) need no setup. Other channels are configured in Desk under **Settings > Notification Channels**. Each record has a type, a provider, settings as JSON and an optional secret. A type sends through its default channel, or through its only enabled channel; marking one default clears the others. **Sends per second** caps how fast a channel sends on each server, for a provider with a rate limit, such as an SMS gateway that takes 10 a second; empty means no cap. Messages past it wait their turn on the workers; none is dropped. Type and Provider list what this server has installed, and Settings shows the chosen provider's example.
+System notifications (the Desk inbox) need no setup. Other channels are configured in Desk under **Settings > Notification Channels**. Each record has a type, a provider, settings as JSON and an optional secret. A type sends through its default channel, or through its only enabled channel; marking one default clears the others. **Sends per second** caps how fast a channel sends on each server, for a provider with a rate limit, such as an SMS gateway that takes 10 a second; empty means no cap. Messages past it wait saved in the database and are sent in their turn; none is dropped. Lanes and rates are kept per workspace, so two workspaces with a channel of the same name never share one. Type and Provider list what this server has installed, and Settings shows the chosen provider's example.
 
 Only the provider reads the settings:
 
@@ -399,7 +403,7 @@ Without it, emails have no button, and a logo uploaded to Baobab shows as the pr
 
 ## Delivery and retries
 
-Deliveries are sent on a bounded worker pool, never on the request thread. A failed delivery is retried after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, up to `max-attempts`, then marked Failed. A sweeper picks up due retries, deliveries the queue could not take and sends interrupted by a restart. It runs every 15 seconds and again as soon as the workers' queue has emptied while deliveries wait, reads them 200 at a time in due order, each page after the last, and hands them over while the workers have room, so a backlog clears as fast as the workers send. Only waiting deliveries are indexed for it, so it reads a page however long the delivery history grows. A channel with **Sends per second** sends from its own lane on each server, one at a time at its rate, so a slow provider never holds the workers that send the Desk inbox and other channels. A server holds a delivery for two minutes at a time and renews that while it sends, so a slow provider does not cause a second send, and only the server holding it saves the result. A send that stops mid-way, or runs longer than about 15 minutes, can still be sent twice.
+Deliveries are sent on a bounded worker pool, never on the request thread. A failed delivery is retried after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, up to `max-attempts`, then marked Failed. A sweeper picks up due retries, deliveries the queue could not take and sends interrupted by a restart. It runs every minute and again as soon as the workers' queue has emptied while deliveries wait, reads them 200 at a time in due order, each page after the last, and hands them over while the workers have room, so a backlog clears as fast as the workers send. Only waiting deliveries are indexed for it, so it reads a page however long the delivery history grows; the indexes are built when the server starts, without blocking writes. A channel with **Sends per second** sends from its own lane on each server, one at a time at its rate, so a slow provider never holds the workers that send the Desk inbox and other channels. The sweep leaves those channels out: each lane reads only as many waiting deliveries as it has room for, and reads again when it empties, so a backlog of 100,000 SMS costs one small query per refill and never delays other notifications. A server holds a delivery for two minutes at a time and renews that while it sends, so a slow provider does not cause a second send, and only the server holding it saves the result. A send that stops mid-way, or runs longer than about 15 minutes, can still be sent twice.
 
 A notification's status follows its deliveries: Sent, Partly sent or Failed once each delivery has finished, or Suppressed when every one was skipped (muted, or no address). The status is counted only once no delivery is waiting.
 
@@ -412,7 +416,7 @@ baobab:
     queue-capacity: 1000
     max-attempts: 5
     rate-limit-per-minute: 30
-    sweep-interval-ms: 15000   # and again whenever the queue empties with deliveries waiting
+    sweep-interval-ms: 60000   # and again whenever the queue empties with deliveries waiting
     inline-recipients: 100     # past this, written in the background; no cap
     site-url: ""
     http:
