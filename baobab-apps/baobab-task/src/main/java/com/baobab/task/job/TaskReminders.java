@@ -1,31 +1,33 @@
 package com.baobab.task.job;
 
+import com.baobab.core.Baobab;
+import com.baobab.core.batch.BatchOutcome;
+import com.baobab.core.batch.BatchPage;
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.job.BaobabJob;
 import com.baobab.core.job.JobResult;
 import com.baobab.core.notification.BaobabNotifications;
 import com.baobab.core.notification.Recipient;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
-import com.baobab.task.document.Task;
 import com.baobab.task.notification.TaskNotifications;
-import com.baobab.task.service.TaskService;
+import org.springframework.stereotype.Component;
+
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
-import org.springframework.stereotype.Component;
 
-/** Recurring work. Administrators can pause it or change its schedule under Scheduled Jobs in Desk. */
-@Component
+/**
+ * Recurring work. Administrators can pause it or change its schedule under Scheduled Jobs in Desk. The reminders go out
+ * as a batch: a page of overdue tasks at a time, each page committed and counted, so a restart carries on where it
+ * stopped and the job shows how many were reminded.
+ */
+@Component("taskReminders")
 public class TaskReminders {
-
-    private static final int PAGE = 200;
-
-    private final TaskService tasks;
     private final BaobabNotifications notifications;
 
-    public TaskReminders(TaskService tasks, BaobabNotifications notifications) {
-        this.tasks = tasks;
+    public TaskReminders(BaobabNotifications notifications) {
         this.notifications = notifications;
     }
 
@@ -36,22 +38,22 @@ public class TaskReminders {
                 new FilterCriterion("status", SqlFilterOperator.NE, "Done"),
                 new FilterCriterion("due_date", SqlFilterOperator.LT, LocalDate.now()),
                 new FilterCriterion("assigned_to", SqlFilterOperator.NE, null));
-        int reminded = 0;
-        List<Task> page;
-        do {
-            page = tasks.getList("Task", overdue, PAGE, reminded);
-            page.forEach(this::remind);
-            reminded += page.size();
-        } while (page.size() == PAGE);
-        return JobResult.json(Map.of("reminded", reminded));
+        // A schedule has no person behind it, so the batch reads every overdue task.
+        String batch = Baobab.batches().over("Task", overdue).asSystem().label("Overdue task reminders")
+                .run("taskReminders", "remindPage", Map.of());
+        return JobResult.json(Map.of("batch", batch));
     }
 
-    /** The key keeps a second run on the same day from reminding anyone twice. */
-    private void remind(Task task) {
-        notifications.notify(TaskNotifications.OVERDUE)
-                .document(task)
-                .to(Recipient.field("assigned_to"))
-                .key(TaskNotifications.OVERDUE + ":" + task.getName(), Duration.ofHours(20))
-                .send();
+    /** One page of overdue tasks. The key keeps a second run on the same day from reminding anyone twice. */
+    public BatchOutcome remindPage(BatchPage page) {
+        List<BaobabDocument> tasks = page.items(BaobabDocument.class);
+        for (BaobabDocument task : tasks) {
+            notifications.notify(TaskNotifications.OVERDUE)
+                    .document(task)
+                    .to(Recipient.field("assigned_to"))
+                    .key(TaskNotifications.OVERDUE + ":" + task.getName(), Duration.ofHours(20))
+                    .send();
+        }
+        return BatchOutcome.done(tasks.size());
     }
 }

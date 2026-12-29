@@ -20,6 +20,10 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   the record by its id. On PostgreSQL with 50,000 shares, a check for someone with no part in the record went from about
   5 ms to 0.1 ms, and a list of the records shared with one person from 18 ms to 6.5 ms.
 - Desk's Share panel shows a relation as its label, without access or stop controls.
+- The Task example shows them and other recent features. A project's **Sponsor** may activate that project. When a
+  project becomes active, Task prints its brief, with the letterhead and a QR code, and attaches it. Its assistant reads
+  one project's progress with `Baobab.query` in an `async` group, behind `@BaobabCan`. The Project form has a Help tab,
+  and the overdue reminders run as a batch.
 
 ### Report schedules show who gets them
 

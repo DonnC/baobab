@@ -2,35 +2,47 @@ package com.baobab.task.service;
 
 import com.baobab.core.Baobab;
 import com.baobab.core.controller.BaobabMethod;
+import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.notification.DeskLinks;
+import com.baobab.core.notification.Recipient;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.realtime.RealtimeDispatchRequest;
 import com.baobab.core.realtime.RealtimeService;
+import com.baobab.core.security.BaobabCan;
 import com.baobab.core.service.DocumentService;
 import com.baobab.task.document.Project;
 import com.baobab.task.document.Task;
-import java.util.Map;
+import com.baobab.task.notification.TaskNotifications;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+
+import java.time.Duration;
+import java.util.Map;
 
 @Service
 public class ProjectService extends DocumentService<Project> {
 
     private final TaskService taskService;
     private final RealtimeService realtimeService;
+    private final ProjectBriefs briefs;
 
     public ProjectService(
             BaobabDB baobabDB,
             BResourceRegistry resourceRegistry,
             TaskService taskService,
-            RealtimeService realtimeService) {
+            RealtimeService realtimeService,
+            ProjectBriefs briefs) {
         super(baobabDB, resourceRegistry, Project.class);
         this.taskService = taskService;
         this.realtimeService = realtimeService;
+        this.briefs = briefs;
     }
 
-    /** The Activate action in Desk, for roles granted {@code activate}. Everything in it is saved together or not at all. */
+    /**
+     * The Activate action in Desk, for roles granted {@code activate}, and for the project's sponsor through their
+     * Sponsor relation to this project. Everything in it is saved together or not at all.
+     */
     @BaobabMethod(permission = "activate")
     @org.springframework.transaction.annotation.Transactional
     public Map<String, Object> activate(Project project, Map<String, Object> args) {
@@ -55,6 +67,12 @@ public class ProjectService extends DocumentService<Project> {
             project.setTaskDoc(kickoff);
         }
         Project saved = save(project);
+        briefs.afterActivation(saved.getName());
+        String sponsor = saved.fieldValue("sponsor", String.class);
+        if (sponsor != null && !sponsor.isBlank()) {
+            // Recorded with this save and sent once it commits.
+            Baobab.notify(TaskNotifications.PROJECT_ACTIVATED).document(saved).to(Recipient.field("sponsor")).send();
+        }
         realtimeService.publish(RealtimeDispatchRequest.builder()
                 .document(saved)
                 .category("project.activated")
@@ -64,5 +82,31 @@ public class ProjectService extends DocumentService<Project> {
                 .payload(Map.of("status", saved.getStatus()))
                 .build());
         return saved;
+    }
+
+    /** How far a project has got, for the assistant: its tasks by status and the hours logged on it. */
+    public record Progress(String project, Map<String, Long> tasksByStatus, double hoursLogged) {}
+
+    /**
+     * The project's progress, for someone who may read it: {@code @BaobabCan} checks this project, with its record
+     * scopes, shares and relations, before the method runs. Both totals are counted in the database, at the same time.
+     * They are counted as the framework, since only totals leave: a sponsor sees how far their project has got without
+     * a right to read every task and timesheet in it.
+     */
+    @BaobabCan(document = "Project", action = "READ", record = "#name")
+    public Progress progress(String name) {
+        Project project = Baobab.get("Project", name).map(Project.class::cast)
+                .orElseThrow(() -> new BaobabNotFoundException("Project", name));
+        String id = project.getId().toString();
+        try (var both = Baobab.async().name("task.project-progress").within(Duration.ofSeconds(5)).group()) {
+            var byStatus = both.fork(() -> Baobab.asSystem(() -> Baobab.query("Task").where("project", "=", id).groupBy("status").count("tasks").rows()));
+            var hours = both.fork(() -> Baobab.asSystem(() -> Baobab.query("Timesheet").where("project", "=", id).sum("hours", "hours").rows()));
+            both.join();
+            Map<String, Long> tasks = new java.util.LinkedHashMap<>();
+            for (Map<String, Object> row : byStatus.get())
+                tasks.put(String.valueOf(row.get("status")), ((Number) row.get("tasks")).longValue());
+            Object logged = hours.get().isEmpty() ? null : hours.get().getFirst().get("hours");
+            return new Progress(project.getName(), tasks, logged instanceof Number number ? number.doubleValue() : 0);
+        }
     }
 }

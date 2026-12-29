@@ -4,183 +4,18 @@
   "description" : "Project",
   "version" : "1",
   "is_child_table" : false,
-  "is_stepper" : false,
+  "is_stepper" : true,
   "show_section_navigator" : false,
   "intro_color" : "blue",
   "metadata" : {
-    "resource_label": "Project",
+    "resource_label" : "Project",
     "resource_type" : "document",
     "tenant_scoped" : true,
     "track_changes" : true,
     "table_name" : "tabProject",
     "autoname" : "field:project_name"
   },
-  "sections" : [ {
-    "id" : "generated_main",
-    "label" : "Main",
-    "description" : "",
-    "columns_count" : 2,
-    "columns" : [ {
-      "id" : "generated_left",
-      "fields" : [ {
-        "id" : "project-name",
-        "fieldname" : "project_name",
-        "fieldtype" : "Data",
-        "label" : "Project Name",
-        "mandatory" : true,
-        "indexed" : true,
-        "in_list_view" : true
-      }, {
-        "id" : "project-end-date",
-        "fieldname" : "end_date",
-        "fieldtype" : "Date",
-        "label" : "End Date",
-        "indexed" : true,
-        "in_list_view" : true
-      }, {
-        "id" : "project-description",
-        "fieldname" : "description",
-        "fieldtype" : "Text",
-        "label" : "Description",
-        "virtual" : true
-      } ]
-    }, {
-      "id" : "generated_right",
-      "fields" : [ {
-        "id" : "project-status",
-        "fieldname" : "status",
-        "fieldtype" : "Select",
-        "label" : "Status",
-        "mandatory" : true,
-        "default" : "Planning",
-        "indexed" : true,
-        "in_list_view" : true,
-        "options" : "Draft\nPlanning\nActive\nDone"
-      }, {
-        "id" : "project-category",
-        "fieldname" : "category",
-        "fieldtype" : "Link",
-        "label" : "Category",
-        "indexed" : true,
-        "in_list_view" : true,
-        "options" : "ProjectCategory",
-        "link_config" : {
-          "method" : "GET",
-          "cache" : true,
-          "min_query_length" : 0,
-          "page_size" : 20,
-          "search_param" : "q",
-          "limit_param" : "limit",
-          "data_source" : "baobab://document/ProjectCategory",
-          "mapping" : {
-            "id" : "id",
-            "title" : "title",
-            "description" : "description"
-          },
-          "results_path" : "items",
-          "filters" : {
-            "is_group" : 0
-          }
-        },
-        "baobab" : {
-          "virtual" : false,
-          "index" : true
-        }
-      }, {
-        "id" : "project-start-date",
-        "fieldname" : "start_date",
-        "fieldtype" : "Date",
-        "label" : "Start Date",
-        "mandatory" : true,
-        "indexed" : true,
-        "in_list_view" : true
-      }, {
-        "id" : "project-task",
-        "fieldname" : "task",
-        "fieldtype" : "Link",
-        "label" : "Primary Task",
-        "indexed" : true,
-        "in_list_view" : true,
-        "options" : "Task",
-        "link_config" : {
-          "method" : "GET",
-          "cache" : true,
-          "min_query_length" : 0,
-          "page_size" : 20,
-          "search_param" : "q",
-          "limit_param" : "limit",
-          "data_source" : "baobab://document/Task",
-          "mapping" : {
-            "id" : "id",
-            "title" : "title",
-            "description" : "description"
-          },
-          "results_path" : "items"
-        },
-        "baobab" : {
-          "virtual" : false,
-          "index" : true
-        }
-      } ]
-    } ]
-  }, {
-    "id" : "id_1_61mik",
-    "label" : "Delivery",
-    "columns" : [ {
-      "id" : "id_2_5j5y7",
-      "fields" : [ {
-        "id" : "id_4_q1ydw",
-        "fieldname" : "ops_terminal",
-        "fieldtype" : "Html",
-        "label" : "Tasks at a glance",
-        "hidden" : false,
-        "read_only" : false,
-        "mandatory" : false,
-        "indexed" : false,
-        "in_list_view" : false,
-        "virtual" : true,
-        "unique" : false
-      } ]
-    } ],
-    "columns_count" : 1,
-    "collapsible" : true  }, {
-    "id" : "id_1_nhdpz",
-    "label" : "Media",
-    "columns" : [ {
-      "id" : "id_2_aqlmg",
-      "fields" : [ {
-        "id" : "id_4_lphqi",
-        "fieldname" : "sign_off",
-        "fieldtype" : "Signature",
-        "label" : "Sign Off",
-        "hidden" : false,
-        "read_only" : false,
-        "mandatory" : false,
-        "indexed" : false,
-        "in_list_view" : false,
-        "virtual" : false,
-        "unique" : false
-      } ]
-    }, {
-      "id" : "id_3_9l3de",
-      "fields" : [ {
-        "id" : "id_5_ffb23",
-        "fieldname" : "brd",
-        "fieldtype" : "Attach",
-        "label" : "BRD",
-        "hidden" : false,
-        "read_only" : false,
-        "mandatory" : false,
-        "indexed" : false,
-        "in_list_view" : false,
-        "virtual" : false,
-        "unique" : false
-      } ]
-    } ],
-    "description" : "",
-    "collapsible" : true
-
-  } ],
+  "sections" : [ ],
   "actions" : {
     "save" : {
       "label" : "Save Draft",
@@ -193,5 +28,224 @@
       "type" : "primary"
     }
   },
-  "track_changes" : true
+  "track_changes" : true,
+  "is_tabbed" : true,
+  "steps" : [ {
+    "id" : "project-tab-main",
+    "title" : "Project",
+    "sections" : [ {
+      "id" : "generated_main",
+      "label" : "Main",
+      "description" : "",
+      "columns_count" : 2,
+      "columns" : [ {
+        "id" : "generated_left",
+        "fields" : [ {
+          "id" : "project-name",
+          "fieldname" : "project_name",
+          "fieldtype" : "Data",
+          "label" : "Project Name",
+          "mandatory" : true,
+          "indexed" : true,
+          "in_list_view" : true
+        }, {
+          "id" : "project-end-date",
+          "fieldname" : "end_date",
+          "fieldtype" : "Date",
+          "label" : "End Date",
+          "indexed" : true,
+          "in_list_view" : true
+        }, {
+          "id" : "project-description",
+          "fieldname" : "description",
+          "fieldtype" : "Text",
+          "label" : "Description",
+          "virtual" : true
+        } ]
+      }, {
+        "id" : "generated_right",
+        "fields" : [ {
+          "id" : "project-status",
+          "fieldname" : "status",
+          "fieldtype" : "Select",
+          "label" : "Status",
+          "mandatory" : true,
+          "default" : "Planning",
+          "indexed" : true,
+          "in_list_view" : true,
+          "options" : "Draft\nPlanning\nActive\nDone"
+        }, {
+          "id" : "project-category",
+          "fieldname" : "category",
+          "fieldtype" : "Link",
+          "label" : "Category",
+          "indexed" : true,
+          "in_list_view" : true,
+          "options" : "ProjectCategory",
+          "link_config" : {
+            "method" : "GET",
+            "cache" : true,
+            "min_query_length" : 0,
+            "page_size" : 20,
+            "search_param" : "q",
+            "limit_param" : "limit",
+            "data_source" : "baobab://document/ProjectCategory",
+            "mapping" : {
+              "id" : "id",
+              "title" : "title",
+              "description" : "description"
+            },
+            "results_path" : "items",
+            "filters" : {
+              "is_group" : 0
+            }
+          },
+          "baobab" : {
+            "virtual" : false,
+            "index" : true
+          }
+        }, {
+          "id" : "project-sponsor",
+          "fieldname" : "sponsor",
+          "fieldtype" : "Link",
+          "label" : "Sponsor",
+          "indexed" : true,
+          "in_list_view" : false,
+          "options" : "User",
+          "link_config" : {
+            "method" : "GET",
+            "cache" : true,
+            "min_query_length" : 0,
+            "page_size" : 20,
+            "search_param" : "q",
+            "limit_param" : "limit",
+            "data_source" : "baobab://document/User",
+            "mapping" : {
+              "id" : "id",
+              "title" : "title",
+              "description" : "description"
+            },
+            "results_path" : "items"
+          },
+          "baobab" : {
+            "virtual" : false,
+            "index" : true
+          }
+        }, {
+          "id" : "project-start-date",
+          "fieldname" : "start_date",
+          "fieldtype" : "Date",
+          "label" : "Start Date",
+          "mandatory" : true,
+          "indexed" : true,
+          "in_list_view" : true
+        }, {
+          "id" : "project-task",
+          "fieldname" : "task",
+          "fieldtype" : "Link",
+          "label" : "Primary Task",
+          "indexed" : true,
+          "in_list_view" : true,
+          "options" : "Task",
+          "link_config" : {
+            "method" : "GET",
+            "cache" : true,
+            "min_query_length" : 0,
+            "page_size" : 20,
+            "search_param" : "q",
+            "limit_param" : "limit",
+            "data_source" : "baobab://document/Task",
+            "mapping" : {
+              "id" : "id",
+              "title" : "title",
+              "description" : "description"
+            },
+            "results_path" : "items"
+          },
+          "baobab" : {
+            "virtual" : false,
+            "index" : true
+          }
+        } ]
+      } ]
+    }, {
+      "id" : "id_1_61mik",
+      "label" : "Delivery",
+      "columns" : [ {
+        "id" : "id_2_5j5y7",
+        "fields" : [ {
+          "id" : "id_4_q1ydw",
+          "fieldname" : "ops_terminal",
+          "fieldtype" : "Html",
+          "label" : "Tasks at a glance",
+          "hidden" : false,
+          "read_only" : false,
+          "mandatory" : false,
+          "indexed" : false,
+          "in_list_view" : false,
+          "virtual" : true,
+          "unique" : false
+        } ]
+      } ],
+      "columns_count" : 1,
+      "collapsible" : true
+    }, {
+      "id" : "id_1_nhdpz",
+      "label" : "Media",
+      "columns" : [ {
+        "id" : "id_2_aqlmg",
+        "fields" : [ {
+          "id" : "id_4_lphqi",
+          "fieldname" : "sign_off",
+          "fieldtype" : "Signature",
+          "label" : "Sign Off",
+          "hidden" : false,
+          "read_only" : false,
+          "mandatory" : false,
+          "indexed" : false,
+          "in_list_view" : false,
+          "virtual" : false,
+          "unique" : false
+        } ]
+      }, {
+        "id" : "id_3_9l3de",
+        "fields" : [ {
+          "id" : "id_5_ffb23",
+          "fieldname" : "brd",
+          "fieldtype" : "Attach",
+          "label" : "BRD",
+          "hidden" : false,
+          "read_only" : false,
+          "mandatory" : false,
+          "indexed" : false,
+          "in_list_view" : false,
+          "virtual" : false,
+          "unique" : false
+        } ]
+      } ],
+      "description" : "",
+      "collapsible" : true
+    } ]
+  }, {
+    "id" : "project-tab-help",
+    "title" : "Help",
+    "sections" : [ {
+      "id" : "project_help",
+      "label" : "Help",
+      "description" : "",
+      "collapsible" : false,
+      "collapsed" : false,
+      "columns_count" : 1,
+      "columns" : [ {
+        "id" : "project_help_0",
+        "fields" : [ {
+          "id" : "project-help",
+          "fieldname" : "help",
+          "fieldtype" : "Html",
+          "label" : "",
+          "options" : "<h4>Projects</h4>\n<p>A project groups tasks toward one result. <b>Activate</b> makes it active and gives it a first task when it has none.</p>\n<h4>Sponsor</h4>\n<p>The person who answers for this project. They may activate it, even without the Project Lead role, but only this project. Changing the sponsor moves that right to the new person. They see the project in their lists, and the Share panel shows them as Sponsor.</p>\n<h4>Project brief</h4>\n<p>When a project becomes active, Task prints its brief, with the letterhead and a QR code of its reference, and attaches it to the project. Print it again any time with <b>Print</b> and the <i>Project brief</i> layout.</p>\n<h4>Category</h4>\n<p>Categories form a tree. A project goes in a category that is not a group.</p>"
+        } ]
+      } ]
+    } ]
+  } ]
 }

@@ -428,7 +428,7 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
 
     /**
      * Records of a tree document type as the current user may read them:
-     * {@code Baobab.tree("Account").children("Assets", 50, 0)}, {@code ancestors}, {@code descendants}, {@code move}.
+     * {@code Baobab.tree("Account").children("Assets", 50, 0)}, {@code roots}, {@code ancestors}, {@code descendants}, {@code isUnder}.
      */
     public static com.baobab.core.tree.BaobabTrees.Tree tree(String documentType) {
         return getInstance(com.baobab.core.tree.BaobabTrees.class).of(documentType);

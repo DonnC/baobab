@@ -566,6 +566,8 @@ Set<String> mine = Baobab.sharing().myRelations(request);   // what the signed-i
 
 Holders find the record in lists, counts and link pickers, as with a share. Calling a document method (`POST /api/document/{type}/{name}/method/{method}`), `Baobab.can(record, "endorse")` and the checks below allow the action when the caller's role holds it, or when a relation they hold to this record allows it now. A relation never allows the action on another record, and record scopes still apply: a relation given by a person does not cross a boundary scope, one given by the app with `asSystem` does, as for the framework's own shares.
 
+The [Task example](https://github.com/DonnC/baobab/tree/main/baobab-apps/baobab-task) shows one: a project's Sponsor field gives that person the `sponsor` relation, which lets them activate that project only.
+
 ### Checking one record in code
 
 Ask about the record, not only its type, wherever code acts on one record:
