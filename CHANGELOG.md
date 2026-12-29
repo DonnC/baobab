@@ -21,6 +21,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   change is recorded with who made it.
 
 ### Fixes
+
+- An app report's form no longer shows an empty Definition section; its columns and filters come from the app's code.
 - Printing a project's brief again replaces the earlier copy instead of adding another. `Baobab.files()` stores with
   `Options...attachTo(type, name).replacing()` to replace the file of the same name on that record.
 - Task's and Organization's app homes list their reports; a report in a home's list opens to its results.
