@@ -50,7 +50,7 @@ curl $AUTH -F "file=@spec.pdf" -F "documentType=Task" -F "documentId=<record id>
   $BASE/api/core/files/upload
 ```
 
-`GET /api/core/files/{fileId}` returns its metadata, and `/content` or `/download` returns the bytes. `GET /api/core/files/metadata?ids=a,b,c` returns the metadata of up to 100 files at once, as `{ files: { id: metadata }, missing: [ids] }`; a file you may not read, or that no longer exists, is in `missing`.
+`GET /api/core/files/{fileId}` returns its metadata, and `/content` or `/download` returns the bytes. `GET /api/core/files/folder?path=reports&page=1` returns a folder: the folders in it and a page of its files (see [Files from code](/build/security#files-from-code)). `GET /api/core/files/metadata?ids=a,b,c` returns the metadata of up to 100 files at once, as `{ files: { id: metadata }, missing: [ids] }`; a file you may not read, or that no longer exists, is in `missing`.
 
 ## Server-owned fields and concurrent edits
 

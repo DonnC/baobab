@@ -221,6 +221,22 @@ class PrintIntegrationTest {
     }
 
     @Test
+    void anHtmlBlockPrintsATemplateBesideOtherBlocksAndAnUnsafeOneIsRefused() throws Exception {
+        create("Html claim", "75", "internal only", "<p>ok</p>");
+        designLayout("Html design", "{\"body\": [{\"type\": \"heading\", \"text\": \"Claim\"},"
+                + " {\"type\": \"html\", \"html\": \"<p class='own'>${doc.title} for <#if doc.title?length gt 3>a lot<#else>a little</#if></p>\"}]}")
+                .andExpect(status().isCreated());
+        as(get("/api/print/PrintNote/Html claim").param("layout", "Html design")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("<h2>Claim</h2>")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("<p class='own'>Html claim for a lot</p>")));
+        designLayout("Html unsafe", "{\"body\": [{\"type\": \"html\", \"html\": \"<#assign x = 'freemarker.template.utility.Execute'?new()>${x('id')}\"}]}")
+                .andExpect(status().isBadRequest());
+        designLayout("Html empty", "{\"body\": [{\"type\": \"html\", \"html\": \" \"}]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("write the HTML it prints")));
+    }
+
+    @Test
     void aDesignWithAPasswordOrAnUnknownFieldIsRefused() throws Exception {
         designLayout("Pin", "{\"body\": [{\"type\": \"field\", \"field\": \"pin\"}]}").andExpect(status().isBadRequest())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("is a password and never prints")));

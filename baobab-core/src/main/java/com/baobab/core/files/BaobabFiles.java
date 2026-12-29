@@ -2,6 +2,7 @@ package com.baobab.core.files;
 
 import java.io.InputStream;
 import java.nio.file.Path;
+import java.util.List;
 
 import org.jspecify.annotations.Nullable;
 
@@ -73,5 +74,66 @@ public interface BaobabFiles {
     /** {@link #store(String, Path, Options)} with {@link Options#none()}. */
     default Stored store(String fileName, Path content) {
         return store(fileName, content, Options.none());
+    }
+
+    /**
+     * One file in a folder, as a file browser shows it. The storage path and the store that holds it stay on the server.
+     */
+    record Entry(String id, String name, String fileName, @Nullable String contentType, long size, boolean privateFile,
+                 @Nullable String owner, java.time.@Nullable Instant modifiedAt, @Nullable String url,
+                 @Nullable String attachedToType, @Nullable String attachedToId) {
+    }
+
+    /**
+     * What to show of a folder: files whose name contains {@code search} (all when empty), newest first or by name, one
+     * page of {@code size} (up to 200).
+     */
+    record Browse(@Nullable String search, boolean byName, int page, int size) {
+        /** The first 50 files, newest first. */
+        public static Browse first() {
+            return new Browse(null, false, 1, 50);
+        }
+
+        public Browse search(String text) {
+            return new Browse(text, byName, page, size);
+        }
+
+        public Browse sortedByName() {
+            return new Browse(search, true, page, size);
+        }
+
+        public Browse page(int number) {
+            return new Browse(search, byName, number, size);
+        }
+    }
+
+    /**
+     * A folder: its path ({@code ""} for the top), the names of the folders directly in it, and one page of its files,
+     * with how many there are in all. {@code moreFolders} is true when it holds more folders than the
+     * {@value #FOLDER_SCAN} paths a read looks at; the names shown are then a part of them.
+     */
+    record Folder(String path, List<String> folders, boolean moreFolders, List<Entry> files, long total, int page, int size) {
+    }
+
+    /** How many distinct folder paths one read of a folder looks at. */
+    int FOLDER_SCAN = 2000;
+
+    /**
+     * A folder as the caller may see it: only files they can read count, for its subfolders and its files. A folder is a
+     * path such as {@code "reports/2026"}; leading and trailing slashes are ignored, and {@code ""} or null is the top.
+     *
+     * <pre>{@code
+     * BaobabFiles.Folder briefs = Baobab.files().folder("project-briefs", BaobabFiles.Browse.first());
+     * briefs.folders();   // ["2026", ...]
+     * briefs.files();     // the newest 50 briefs; briefs.total() says how many there are
+     * }</pre>
+     */
+    Folder folder(@Nullable String path, Browse browse);
+
+    /** A folder path as stored: slashes trimmed, repeated ones joined; {@code ""} for the top. */
+    static String folderPath(@Nullable String path) {
+        if (path == null) return "";
+        String normal = path.replace('\\', '/').trim().replaceAll("/+", "/");
+        return normal.replaceAll("^/+", "").replaceAll("/+$", "");
     }
 }

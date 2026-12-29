@@ -27,7 +27,7 @@ import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, CUSTOMIZE_ROUTE, DEFAULT_DOCUMENT_VIEW
 import { DEFAULT_LIST_PAGE_SIZE } from '../../utils/constants/ui-shell.const';
 import { AppHomeService } from '../module-home/app-home.service';
 import { ShellStateService } from '../shell/shell-state.service';
-import { FileBrowserComponent } from './file-browser.component';
+import { FileBrowserComponent } from './files/file-browser.component';
 import { TreeViewComponent } from './tree-view.component';
 import { ListViewFacade } from './list-view.facade';
 

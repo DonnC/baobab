@@ -187,6 +187,10 @@ The first page's top and every page's bottom come from the layout's [letterhead]
 A design can still hold `header` and `footer` blocks, written as JSON on the layout's form or by an app; they replace
 the letterhead's header and footer.
 
+A layout written as an HTML template opens in the builder as one **HTML** block holding its Body template, so you see it
+and can change it there, or add blocks above and below it. Saving keeps it as a block; the Body template on the form is
+left as it was.
+
 **Start from the form** fills the body from the form's sections. **Save** keeps only the Design; the layout's paper, margins and templates stay on its form.
 The JSON below is what the builder saves, for apps and integrations that write designs themselves.
 
@@ -214,6 +218,7 @@ The JSON below is what the builder saves, for apps and integrations that write d
 | `barcode` | A QR code or barcode of a field or of text | `format` (`qr` by default), `field` or `text` (with placeholders), `size` and `height` in mm, `show_value` |
 | `approvals` | The record's workflow decisions: step, who, decision, reason and when | `history` (all rounds; off: since it was last sent back) |
 | `signoff` | Lines to sign on, side by side, each with its label | `lines` (one label per line, up to 6), `date` (default on) |
+| `html` | A template, written like a layout's Body: `${doc.field}`, `<#if>`, `<#list>` and the other print helpers | `html` (up to 100,000 characters), checked like a template when saved |
 | `divider`, `spacer`, `page_break` | A line, a gap (`height` in mm), a new page | |
 
 Every block can also have:

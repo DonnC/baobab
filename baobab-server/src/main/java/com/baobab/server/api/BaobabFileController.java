@@ -108,6 +108,22 @@ public class BaobabFileController {
         return ResponseEntity.ok(java.util.Map.of("files", found, "missing", missing));
     }
 
+    /**
+     * One folder for a file browser: the folders directly in it and a page of its files the user may read, newest
+     * first or by name ({@code sort=name}). {@code path} is empty for the top; {@code size} is up to 200.
+     */
+    @GetMapping("/api/core/files/folder")
+    @PreAuthorize("hasPermission('File', 'READ_RECORDS')")
+    public ResponseEntity<com.baobab.core.files.BaobabFiles.Folder> folder(
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String path,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String search,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String sort,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "1") int page,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "50") int size) {
+        return ResponseEntity.ok(fileService.folder(path,
+                new com.baobab.core.files.BaobabFiles.Browse(search, "name".equalsIgnoreCase(sort), page, size)));
+    }
+
     @GetMapping("/api/core/files/{fileId}")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<BaobabStoredMediaResponse> metadata(@PathVariable UUID fileId) {

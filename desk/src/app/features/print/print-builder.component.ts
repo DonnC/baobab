@@ -54,10 +54,9 @@ const PREVIEW_DELAY = 600;
     @if (ready()) {
     <div class="flex min-h-0 flex-1">
       <section class="min-w-0 flex-1 overflow-y-auto p-4" aria-label="Printout">
-        @if (fromTemplate() && !count('body')) {
-          <div class="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100" role="note">
-            This layout prints from its HTML template, which the preview shows. Blocks you add here replace the template's body.
-            <a [routerLink]="formLink()" class="underline">Open the template</a> or start from the form.
+        @if (fromTemplate()) {
+          <div class="mb-3 rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground" role="note">
+            This layout was written as an HTML template. It is in the HTML block below: change it there, or add blocks around it.
           </div>
         }
         @if (count('header') || count('footer')) {
@@ -184,8 +183,12 @@ export class PrintBuilderComponent {
       this.offered = this.blocks.types.map(type => type.type);
       this.presets.set(fieldPresets(printable));
       const saved = this.parse(this.layout['design']);
-      this.fromTemplate.set(!!String(this.layout['body'] ?? '').trim() && !(saved.body ?? []).length);
-      this.pages.set({ header: toPage('header', saved.header), body: toPage('body', saved.body), footer: toPage('footer', saved.footer) });
+      // A layout written as an HTML template opens as one HTML block holding that template, so it can be seen and
+      // changed here, and blocks added around it. Saving keeps it; the Body template stays as it was.
+      const template = String(this.layout['body'] ?? '').trim();
+      this.fromTemplate.set(!!template && !(saved.body ?? []).length);
+      const body = this.fromTemplate() ? [{ type: 'html', width: 'full', html: template }] : saved.body;
+      this.pages.set({ header: toPage('header', saved.header), body: toPage('body', body), footer: toPage('footer', saved.footer) });
       const newest = await firstValueFrom(this.http.get<{ items?: Array<Record<string, unknown>> }>(
         `${API_BASE_URL}/api/core/document/${encodeURIComponent(this.documentType())}/options`, { params: { q: '', limit: 20 } }));
       this.records.set((newest?.items ?? []).map(item => ({ id: String(item['id'] ?? ''), title: String(item['title'] ?? item['id'] ?? '') }))

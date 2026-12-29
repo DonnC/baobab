@@ -263,7 +263,8 @@ receipt. Table rows in templates are `tables.<field>.rows`. A Float with `precis
 `POST /api/print/letterhead-preview` show one on a sample page.
 - A Print Layout's `design` (JSON) holds blocks in `header`, `body` and `footer` zones: `field`, `fields`, `table`,
   `text` and `heading` (with `{field}` placeholders), `image`, `approvals` (workflow decisions), `signoff` (signature
-  lines), `divider`, `spacer`, `page_break`; each with `width` (full, three_quarters, two_thirds, half, third,
+  lines), `html` (a FreeMarker template like a Body, checked the same way; the builder opens a template-only layout as
+  one html block), `divider`, `spacer`, `page_break`; each with `width` (full, three_quarters, two_thirds, half, third,
   quarter), `align`, `label`, `hide_empty`, `boxed` and a server-checked
   `print_if` {field, op, value}. A zone with blocks replaces its template. Passwords and unknown fields are refused
   on save. `Baobab.print().designFromForm(type)` / `GET /api/print/{type}/design-from-form` gives a starter design. In Desk,

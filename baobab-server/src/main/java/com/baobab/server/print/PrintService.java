@@ -143,6 +143,7 @@ public class PrintService implements BaobabPrinting {
         requireReadable(documentType);
         check(draft.header(), draft.body(), draft.footer());
         designs.check(documentType, draft.design());
+        checkDesign(draft.design());
         return render(documentType, name, draft);
     }
 
@@ -420,6 +421,11 @@ public class PrintService implements BaobabPrinting {
             String template = switch (zone) { case "header" -> settings.header(); case "footer" -> settings.footer(); default -> settings.body(); };
             return run(template, safe, zone);
         }
+        for (List<Map<String, Object>> row : rows) {
+            for (Map<String, Object> block : row) {
+                if (block.get("template") instanceof String template) block.put("html", run(template, safe, zone));
+            }
+        }
         Map<String, Object> zoneModel = new LinkedHashMap<>(model);
         zoneModel.put("rows", rows);
         Capped out = new Capped();
@@ -434,9 +440,20 @@ public class PrintService implements BaobabPrinting {
         }
     }
 
+    /** Checks the HTML blocks of a design as the templates are checked. */
+    void checkDesign(String design) {
+        PrintDesign.templates(design).forEach((where, template) -> checkTemplate(template, where));
+    }
+
     /** Checks a layout's templates against a model without data, for saving: syntax and unknown directives. */
     void check(String header, String body, String footer) {
-        for (String[] part : new String[][] {{header, "header"}, {body, "body"}, {footer, "footer"}}) {
+        checkTemplate(header, "header");
+        checkTemplate(body, "body");
+        checkTemplate(footer, "footer");
+    }
+
+    private void checkTemplate(String source, String where) {
+        for (String[] part : new String[][] {{source, where}}) {
             if (part[0] == null || part[0].isBlank()) continue;
             try {
                 Template template = new Template(part[1], new StringReader(part[0]), sandbox);

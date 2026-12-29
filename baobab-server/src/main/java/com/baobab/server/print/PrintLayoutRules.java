@@ -68,6 +68,7 @@ class PrintLayoutRules {
         if (text(layout, "design").length() > MAX_PART) throw new BaobabValidationException("Design is longer than " + MAX_PART + " characters.");
         try {
             design.check(type, text(layout, "design"));
+            printing.checkDesign(text(layout, "design"));
         } catch (com.baobab.core.exception.BaobabPrintException wrong) {
             throw new BaobabValidationException("Design: " + wrong.getMessage());
         }

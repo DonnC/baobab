@@ -50,6 +50,12 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
     private final BaobabFileStorageProperties properties;
 
     private com.baobab.core.security.BaobabSecurityService securityService;
+    private final FileFolders folders = new FileFolders();
+
+    @Override
+    public Folder folder(String path, Browse browse) {
+        return folders.folder(path, browse == null ? Browse.first() : browse);
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     void setSecurityService(@org.springframework.context.annotation.Lazy com.baobab.core.security.BaobabSecurityService securityService) {
@@ -533,7 +539,8 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
         document.getData().put(BaobabConstants.FileFields.STORAGE_PATH, storedFile.storagePath());
         document.getData().put(BaobabConstants.FileFields.CONTENT_TYPE, storedFile.contentType());
         document.getData().put(BaobabConstants.FileFields.FILE_SIZE, storedFile.size());
-        document.getData().put(BaobabConstants.FileFields.FOLDER_PATH, command.folderPath());
+        String folder = com.baobab.core.files.BaobabFiles.folderPath(command.folderPath());
+        document.getData().put(BaobabConstants.FileFields.FOLDER_PATH, folder.isEmpty() ? null : folder);
         document.getData().put(BaobabConstants.FileFields.ORIGINAL_FILE_NAME, originalFileName);
         if (command.attachmentDraftId() != null && !command.attachmentDraftId().isBlank()) {
             document.getData().put(BaobabConstants.FileFields.ATTACHMENT_DRAFT_ID, command.attachmentDraftId());

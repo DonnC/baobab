@@ -43,7 +43,7 @@ class PrintDesign {
 
     static final List<String> ZONES = List.of("header", "body", "footer");
     static final Set<String> TYPES = Set.of("field", "fields", "table", "text", "image", "heading", "divider", "spacer", "page_break",
-            "approvals", "signoff", "barcode");
+            "approvals", "signoff", "barcode", "html");
     static final Set<String> OPERATORS = Set.of("=", "!=", ">", ">=", "<", "<=", "is set", "is not set");
     private static final Map<String, Double> WIDTHS = Map.of("full", 1.0, "three_quarters", 0.75, "two_thirds", 2.0 / 3,
             "half", 0.5, "third", 1.0 / 3, "quarter", 0.25);
@@ -51,6 +51,8 @@ class PrintDesign {
     private static final int MAX_FIELDS = 40;
     private static final int MAX_COLUMNS = 20;
     private static final int MAX_TEXT = 20_000;
+    /** An HTML block holds a whole template body, such as one moved over from the layout's Body. */
+    static final int MAX_HTML = 100_000;
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{\\s*([a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*){0,3})\\s*}}");
 
     private final BResourceRegistry registry;
@@ -59,6 +61,22 @@ class PrintDesign {
     PrintDesign(BResourceRegistry registry, BaobabDocumentAuthoringService authoring) {
         this.registry = registry;
         this.authoring = authoring;
+    }
+
+    /** The HTML blocks' templates in {@code design}, by where they are, for checking them as templates are checked. */
+    static Map<String, String> templates(String design) {
+        Map<String, String> found = new LinkedHashMap<>();
+        if (design == null || design.isBlank()) return found;
+        Map<String, Object> parsed = parse(design);
+        for (String zone : ZONES) {
+            List<Map<String, Object>> blocks = blocks(parsed, zone);
+            for (int i = 0; i < blocks.size(); i++) {
+                if ("html".equals(text(blocks.get(i), "type")) && !text(blocks.get(i), "html").isBlank()) {
+                    found.put(capital(zone) + " block " + (i + 1), text(blocks.get(i), "html"));
+                }
+            }
+        }
+        return found;
     }
 
     /** True when {@code design} has at least one block in any zone. */
@@ -110,6 +128,10 @@ class PrintDesign {
             }
             case "signoff" -> {
                 if (text(block, "lines").lines().count() > 6) throw invalid(where + ": sign-off has at most 6 lines.");
+            }
+            case "html" -> {
+                if (text(block, "html").isBlank()) throw invalid(where + ": write the HTML it prints.");
+                if (text(block, "html").length() > MAX_HTML) throw invalid(where + ": HTML is longer than " + MAX_HTML + " characters.");
             }
             case "barcode" -> {
                 try {
@@ -247,6 +269,8 @@ class PrintDesign {
                 view.put("totals", !Boolean.FALSE.equals(block.get("totals")));
             }
             case "text" -> view.put("html", PrintModel.clean(fill(text(block, "text"), model)));
+            // Printed by the layout's template engine, with the same model and limits as the Body template.
+            case "html" -> view.put("template", text(block, "html"));
             case "heading" -> {
                 view.put("text", plain(fill(text(block, "text"), model)));
                 view.put("level", Math.max(1, Math.min(3, block.get("level") instanceof Number n ? n.intValue() : 2)));

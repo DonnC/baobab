@@ -725,6 +725,22 @@ Baobab.files().store("contract.pdf", inputStream,
         BaobabFiles.Options.in("contracts").attachTo("Customer", customerName)); // on a customer's form
 ```
 
+To show a folder, as Desk's Files screen does, read it with `folder`: the folders directly in it and one page of its
+files, newest first or by name, counted in the database and limited to files the caller may read. A folder is a path
+such as `reports/2026`; slashes at either end don't matter, and `""` is the top.
+
+```java
+BaobabFiles.Folder briefs = Baobab.files().folder("project-briefs", BaobabFiles.Browse.first());
+briefs.folders();  // the folders in it, by name
+briefs.files();    // the newest 50; briefs.total() is how many there are
+Baobab.files().folder("project-briefs", BaobabFiles.Browse.first().search("AML").sortedByName().page(2));
+```
+
+Over REST it is `GET /api/core/files/folder?path=project-briefs&search=&sort=name&page=1&size=50` (size up to 200).
+Each file comes with its id, name, type, size, whether it is private, who stored it, when it changed and its link;
+where and how it is stored stays on the server. A read looks at up to 2,000 folder paths under a folder; past that,
+`moreFolders` is true and searching finds the files.
+
 Report exports keep their own folder, `exports`, which the report cleanup empties after
 `baobab.reports.keep-files-days` (30); keep app files out of it.
 

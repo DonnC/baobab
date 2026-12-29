@@ -18,6 +18,16 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   Task's Activate, emptied them.
 - On a form with a workflow, the Approval section holding the state field is hidden; the banner and buttons above the
   form show the state. The form builder still shows the section, locked.
+- Desk's Files screen is a real file browser. Before, it built its folders from the 20 files the list happened to load,
+  and every file sat in the top folder because the folder never reached the browser. Now each folder is read from the
+  server, with its subfolders and its files a page at a time, searchable and sorted by date or name; the folder tree
+  opens level by level. Files stored by the framework show System as their owner.
+- `Baobab.files().folder(path, browse)` and `GET /api/core/files/folder` read one folder, limited to files the caller
+  may read. The File form now shows a file's folder, type, size and original name; where it is stored stays on the
+  server.
+- The print builder no longer shows an empty page for a layout written as an HTML template. A new **HTML** block holds
+  template code, printed with the same rules as a layout's Body, and such a layout opens as one HTML block holding its
+  template, to change or to add blocks around.
 
 ### A part in one record, and checks on one record
 

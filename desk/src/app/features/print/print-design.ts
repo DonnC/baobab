@@ -106,6 +106,9 @@ export function printBlockTypes(fields: PrintableField[]): VfPageBlockType[] {
     { ...card, type: 'signoff', label: 'Sign-off lines', width: 'full', settings: [
       setting('lines', 'Text', 'Lines', { placeholder: 'Prepared by\nApproved by', description: 'One per line, up to 6, printed side by side.' }),
       setting('date', 'Check', 'A date under each', { default: 1 }), ...condition] },
+    { ...card, type: 'html', label: 'HTML', width: 'full', settings: [
+      setting('html', 'Code', 'HTML', { mandatory: true, options: 'html', description: 'A template, as in a layout\'s Body: ${doc.customer}, <#list> and the other print helpers.' }),
+      ...condition] },
     { ...card, type: 'divider', label: 'Line', width: 'full', settings: [...condition] },
     { ...card, type: 'spacer', label: 'Space', width: 'full', settings: [setting('height', 'Int', 'Height (mm)', { default: 6 })] },
     { ...card, type: 'page_break', label: 'New page', width: 'full', settings: [] },
@@ -192,6 +195,10 @@ export class PrintBlockCard {
       case 'divider': return '―――';
       case 'page_break': return 'Starts a new page';
       case 'approvals': return s['history'] ? 'Every decision, all rounds' : 'Who decided, and when';
+      case 'html': {
+        const text = String(s['html'] || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+        return text ? (text.length > 80 ? text.slice(0, 80) + '…' : text) : 'Write the HTML it prints';
+      }
       case 'signoff': return String(s['lines'] || 'Signed').split('\n').filter(Boolean).join(' · ');
       default: return s['field'] ? this.label(s['field']) : 'Choose a field';
     }
