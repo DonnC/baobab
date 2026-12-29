@@ -109,8 +109,9 @@ Put the file in your app at `src/main/resources/baobab/workflows/<name>.workflow
 ```
 
 The document needs no extra field. The workflow adds its state field, `workflow_state` by default, to the document
-and keeps it in the record's JSON data, so adding a workflow never changes a table or the app's files. It shows it in a read-only **Approval** section at the top of the form. That
-section belongs to the workflow: the form builder shows it locked, and a design save leaves it out of the app's
+and keeps it in the record's JSON data, so adding a workflow never changes a table or the app's files. People filling
+in the form don't see the field: the banner and buttons above the form show where the request is. The form builder
+shows it in a locked **Approval** section at the top, and a design save leaves that section out of the app's
 files, so nobody can move, rename or remove it. The field can be a list column, a filter and a List block filter
 like any other. `GET /api/core/document` marks each document type a workflow governs with `"workflow": true`. A normal save that tries to change it is refused.
 
@@ -322,7 +323,7 @@ Administrators and managers can set up workflows on a running Baobab, on any app
    one and publish this, and does both in one step; records already on the old one finish on it. Publish, Disable and
    Enable act at once and reload the form, so its status, version and buttons show what was saved. Apps and scripts
    do the same with `POST /api/workflow/editor/{name}/status` and `{"status": "Published", "replace": true}`.
-3. New records of the document start it straight away; the form shows the Approval section and button. The form's
+3. New records of the document start it straight away; the form shows the workflow's banner and buttons. The form's
    own button, which only saves, reads **Save** unless the form's designer named it, so nobody sees two Submit buttons.
 
 Over REST, send `steps`, `approvers` and `moves` rows, or a `definition` alone, which keeps the JSON editor. Each table

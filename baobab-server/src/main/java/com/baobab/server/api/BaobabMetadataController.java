@@ -75,7 +75,7 @@ public class BaobabMetadataController {
 
     private BaobabDocumentAuthoringRecord withWorkflowParts(BaobabDocumentAuthoringRecord record) {
         if (workflowForm == null || record == null) return record;
-        return new BaobabDocumentAuthoringRecord(record.documentType(), workflowForm.present(record.documentType(), record.vantSchema()),
+        return new BaobabDocumentAuthoringRecord(record.documentType(), workflowForm.presentToBuilder(record.documentType(), record.vantSchema()),
                 record.extractedSchema(), record.clientScript());
     }
 

@@ -27,8 +27,21 @@ public class WorkflowForm {
         return catalog.involves(documentType);
     }
 
-    /** The form as people see it: tracking on, and the Approval section first. Unchanged without a workflow. */
+    /**
+     * The form as people fill it in: tracking on, and the Approval section first but hidden, since the banner and the
+     * buttons above the form already say where the request is. Scripts and lists still read the state field.
+     * Unchanged without a workflow.
+     */
     public JsonNode present(String documentType, JsonNode schema) {
+        return present(documentType, schema, false);
+    }
+
+    /** The form in the builder: the same, with the Approval section shown, locked, so designers see the state field. */
+    public JsonNode presentToBuilder(String documentType, JsonNode schema) {
+        return present(documentType, schema, true);
+    }
+
+    private JsonNode present(String documentType, JsonNode schema, boolean builder) {
         Optional<String> stateField = catalog.stateField(documentType);
         if (stateField.isEmpty() || !(schema instanceof ObjectNode object)) return schema;
         ObjectNode copy = object.deepCopy();
@@ -38,7 +51,7 @@ public class WorkflowForm {
         settings.put("track_changes", true);
         settings.put("track_views", true);
         ArrayNode sections = firstSections(copy);
-        if (sections != null) sections.insert(0, section(copy, stateField.get()));
+        if (sections != null) sections.insert(0, section(copy, stateField.get(), builder));
         saveNotSubmit(copy);
         return copy;
     }
@@ -71,11 +84,15 @@ public class WorkflowForm {
         return contract.withFields(contract.fields().stream().filter(field -> !stateField.get().equals(field.fieldname())).toList());
     }
 
-    private static ObjectNode section(ObjectNode form, String stateField) {
+    private static ObjectNode section(ObjectNode form, String stateField, boolean builder) {
         ObjectNode section = form.objectNode();
         section.put("id", SECTION);
         section.put("label", WorkflowFields.LABEL);
-        section.put("description", "Set by the workflow. Use the buttons above the form to move this request on.");
+        if (builder) {
+            section.put("description", "Kept by the workflow and hidden on the form, where the banner shows the state.");
+        } else {
+            section.put("hidden", true);
+        }
         section.put("columns_count", 1);
         section.put("locked", true);
         ObjectNode column = section.putArray("columns").addObject();

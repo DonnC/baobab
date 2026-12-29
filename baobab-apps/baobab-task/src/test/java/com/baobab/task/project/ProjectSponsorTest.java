@@ -41,6 +41,8 @@ class ProjectSponsorTest {
         client.as(sponsorEmail).post("/api/document/Project/" + notTheirs + "/method/activate", "{}").andExpect(status().is4xxClientError());
         client.as(sponsorEmail).post("/api/document/Project/" + theirs + "/method/activate", "{}")
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("Active"));
+        // Activating keeps every other field, including ones the Java class has no property for.
+        client.asAdmin().get("/api/document/Project/" + theirs).andExpect(jsonPath("$.sponsor").value(sponsor));
         // Sponsoring never gives editing.
         client.as(sponsorEmail).put("/api/document/Project/" + theirs, "{\"description\": \"changed\"}").andExpect(status().is4xxClientError());
 

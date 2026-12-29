@@ -11,6 +11,14 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Their scenarios now include business-data reconciliation, unsaved-input recovery, session/request races and bounded
   failure recovery. Repeated findings retain evidence links, and database cost estimates distinguish resource use from billing.
 
+### Fixes
+
+- Loading a record into its Java class now keeps columns the class has no property for, such as a field added after
+  the class was generated. Before, they were dropped, so a document method that loaded and saved the record, like
+  Task's Activate, emptied them.
+- On a form with a workflow, the Approval section holding the state field is hidden; the banner and buttons above the
+  form show the state. The form builder still shows the section, locked.
+
 ### A part in one record, and checks on one record
 
 - A document can declare **relations** in `baobab/relations/<Document>.relations.json`: named parts in one record, such

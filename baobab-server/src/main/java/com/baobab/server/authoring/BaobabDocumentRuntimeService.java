@@ -78,7 +78,7 @@ public class BaobabDocumentRuntimeService {
         return copy;
     }
 
-    /** A form with a workflow shows its Approval section and its change history, as the server keeps them. */
+    /** A form with a workflow keeps its state field, hidden, and its change history, as the server keeps them. */
     private JsonNode tracked(String documentType, JsonNode schema) {
         WorkflowForm form = workflowForm.getIfAvailable();
         return form == null ? schema : form.present(documentType, schema);

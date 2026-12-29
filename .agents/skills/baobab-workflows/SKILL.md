@@ -42,7 +42,8 @@ person confirms; returns the route and problems; never publishes).
 
 1. Add no field: the workflow adds `workflow_state` (or its `state_field`) to the document, kept in the record's JSON
    data (no table change), and
-   shows it in a locked **Approval** section at the top of the form. Design saves drop that section and field, so do
+   hides it on the form (the banner and buttons show the state); the builder shows it in a locked **Approval** section
+   at the top. Design saves drop that section and field, so do
    not add them to the document's files.
 2. Write `src/main/resources/baobab/workflows/<name>.workflow.json`: `workflow`, `document`, `states`, `transitions`.
 3. Make each approving committee a role in the app's `baobab/roles/`. Approvers need no extra permission: while a step

@@ -29,6 +29,9 @@ class WorkflowFormTest {
         JsonNode shown = form.present("Loan", BaobabJsonUtils.fromJson(DESIGN, JsonNode.class));
         assertEquals("baobab_workflow", shown.path("sections").get(0).path("id").asString());
         assertTrue(shown.path("sections").get(0).path("locked").asBoolean());
+        assertTrue(shown.path("sections").get(0).path("hidden").asBoolean(), "people see the banner, not the section");
+        JsonNode inBuilder = form.presentToBuilder("Loan", BaobabJsonUtils.fromJson(DESIGN, JsonNode.class));
+        assertFalse(inBuilder.path("sections").get(0).path("hidden").asBoolean(), "designers see the state field");
         assertTrue(shown.path("metadata").path("track_changes").asBoolean());
         assertEquals(1, shown.path("sections").get(1).path("columns").get(0).path("fields").size(), "the state field is only in its section");
     }
