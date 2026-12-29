@@ -723,7 +723,12 @@ BaobabFiles.Stored statement = Baobab.files().store("statement-2026-12.pdf", pdf
         BaobabFiles.Options.in("statements/2026-12"));                       // private, in a folder
 Baobab.files().store("contract.pdf", inputStream,
         BaobabFiles.Options.in("contracts").attachTo("Customer", customerName)); // on a customer's form
+Baobab.files().store(name + "-brief.pdf", pdf,
+        BaobabFiles.Options.in("briefs").attachTo("Project", name).replacing());  // replaces the earlier brief
 ```
+
+`replacing()` stores the new file, then deletes the files of the same name attached to the same record in the same
+folder, with their content, so printing a document again leaves one copy.
 
 To show a folder, as Desk's Files screen does, read it with `folder`: the folders directly in it and one page of its
 files, newest first or by name, counted in the database and limited to files the caller may read. A folder is a path

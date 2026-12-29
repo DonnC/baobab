@@ -32,7 +32,7 @@ public class ProjectBriefs {
                 pdf = Baobab.print().pdf("Project", project, "form");
             }
             return Baobab.files().store(project + "-brief.pdf", new ByteArrayInputStream(pdf),
-                    BaobabFiles.Options.in(FOLDER).attachTo("Project", project).contentType("application/pdf"));
+                    BaobabFiles.Options.in(FOLDER).attachTo("Project", project).contentType("application/pdf").replacing());
         });
     }
 }

@@ -20,6 +20,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   change is recorded with who made it.
 
 ### Fixes
+- Printing a project's brief again replaces the earlier copy instead of adding another. `Baobab.files()` stores with
+  `Options...attachTo(type, name).replacing()` to replace the file of the same name on that record.
+- Task's and Organization's app homes list their reports; a report in a home's list opens to its results.
 
 - Loading a record into its Java class now keeps columns the class has no property for, such as a field added after
   the class was generated. Before, they were dropped, so a document method that loaded and saved the record, like

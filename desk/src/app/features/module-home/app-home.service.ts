@@ -125,11 +125,15 @@ function withTargets(block: VfPageBlock, answer: { value?: unknown; error?: stri
   if (answer.error !== undefined) return { error: answer.error };
   const target = block.settings?.['target'] || recordsTarget(block);
   if (block.type !== 'List') return { value: { value: answer.value, target } };
-  const rows = (answer.value as Array<Record<string, string>>).map(row => ({
-    ...row, target: `${documentTarget(block)}/${encodeURIComponent(row['name'])}`
-  }));
+  const rows = (answer.value as Array<Record<string, string>>).map(row => ({ ...row, target: rowTarget(block, row['name']) }));
   return { value: { rows, target } };
 }
+
+/** A record of the list; a report opens to its results, as from Desk's report list. */
+const rowTarget = (block: VfPageBlock, name: string): string =>
+  block.settings?.['document'] === REPORT ? `/${DESK_ROUTE}/reports/${encodeURIComponent(name)}` : `${documentTarget(block)}/${encodeURIComponent(name)}`;
+
+const REPORT = 'Report';
 
 const documentTarget = (block: VfPageBlock): string =>
   `/${DESK_ROUTE}/${APP_ROUTE}/${encodeURIComponent(String(block.settings?.['document']))}`;

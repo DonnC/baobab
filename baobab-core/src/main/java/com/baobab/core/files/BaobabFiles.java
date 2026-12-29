@@ -37,7 +37,12 @@ public interface BaobabFiles {
      * characters; it is made when first used.
      */
     record Options(@Nullable String folder, boolean privateFile, @Nullable String attachToType,
-                   @Nullable String attachToName, @Nullable String contentType) {
+                   @Nullable String attachToName, @Nullable String contentType, boolean replace) {
+
+        public Options(@Nullable String folder, boolean privateFile, @Nullable String attachToType,
+                       @Nullable String attachToName, @Nullable String contentType) {
+            this(folder, privateFile, attachToType, attachToName, contentType, false);
+        }
 
         /** Private, in no folder, attached to nothing. */
         public static Options none() {
@@ -51,19 +56,28 @@ public interface BaobabFiles {
 
         /** Attached to one record, which the caller must be allowed to change (within their record scope, or by an Edit share). */
         public Options attachTo(String documentType, String name) {
-            return new Options(folder, privateFile, documentType, name, contentType);
+            return new Options(folder, privateFile, documentType, name, contentType, replace);
         }
 
         /** Anyone with the address may open it, as with a public upload; needs File's publish right, as uploads do. */
         public Options publicFile() {
-            return new Options(folder, false, attachToType, attachToName, contentType);
+            return new Options(folder, false, attachToType, attachToName, contentType, replace);
         }
 
         /** The content type, when the file name's extension does not say it (otherwise worked out from the name). */
         public Options contentType(String type) {
-            return new Options(folder, privateFile, attachToType, attachToName, type);
+            return new Options(folder, privateFile, attachToType, attachToName, type, replace);
+        }
+
+        /**
+         * Replaces the file of the same name attached to the same record in the same folder, such as a brief printed
+         * again: the new file is stored, then the older ones are deleted with their content. Needs {@link #attachTo}.
+         */
+        public Options replacing() {
+            return new Options(folder, privateFile, attachToType, attachToName, contentType, true);
         }
     }
+
 
     /** Stores the file at {@code content} under {@code fileName}. */
     Stored store(String fileName, Path content, Options options);

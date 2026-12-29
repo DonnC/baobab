@@ -29,6 +29,7 @@ import java.io.InputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,11 +51,17 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
     private final BaobabFileStorageProperties properties;
 
     private com.baobab.core.security.BaobabSecurityService securityService;
+    private com.baobab.core.service.DocumentService<BaobabDocument> documents;
     private final FileFolders folders = new FileFolders();
 
     @Override
     public Folder folder(String path, Browse browse) {
         return folders.folder(path, browse == null ? Browse.first() : browse);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setDocuments(@org.springframework.context.annotation.Lazy com.baobab.core.service.DocumentService<BaobabDocument> documents) {
+        this.documents = documents;
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -176,10 +183,34 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
             documentType = given.attachToType();
             documentId = record.getId() == null ? record.getName() : record.getId().toString();
         }
+        if (given.replace() && documentId == null) throw new BaobabValidationException("Replacing a file needs the record it is attached to.");
         BaobabStoredMediaResponse stored = storeFile(documentType, documentId, null, given.privateFile(), given.folder(), null,
                 fileName, fileName, type, new PathContentSource(content, fileName, type));
+        if (given.replace()) replaceOlder(documentType, documentId, given.folder(), fileName, stored.fileId());
         return new Stored(stored.fileId(), stored.name(), given.folder(), stored.size() == null ? 0 : stored.size(), type,
                 stored.downloadUrl() == null ? stored.url() : stored.downloadUrl());
+    }
+
+    /**
+     * Deletes the files named {@code fileName} attached to the record in the folder, other than {@code keep}. The
+     * caller was already allowed to attach to the record; deleting what it replaces runs as the server, so the content
+     * goes with each record when the delete commits. At most 100 a time, as a record rarely holds more copies.
+     */
+    private void replaceOlder(String documentType, String documentId, String folder, String fileName, String keep) {
+        String place = com.baobab.core.files.BaobabFiles.folderPath(folder);
+        List<FilterCriterion> filters = new ArrayList<>(List.of(
+                new FilterCriterion(BaobabConstants.FileFields.FILE_NAME, SqlFilterOperator.EQ, fileName),
+                new FilterCriterion(BaobabConstants.FileFields.ATTACHED_TO_TYPE, SqlFilterOperator.EQ, documentType),
+                new FilterCriterion(BaobabConstants.FileFields.ATTACHED_TO_ID, SqlFilterOperator.EQ, documentId)));
+        com.baobab.core.Baobab.asSystem(() -> {
+            for (BaobabDocument old : documents.getList(BaobabConstants.Resources.FILE, filters, 100, 0)) {
+                if (old.getId() == null || old.getId().toString().equals(keep)) continue;
+                Object at = old.fieldValue(BaobabConstants.FileFields.FOLDER_PATH);
+                if (!com.baobab.core.files.BaobabFiles.folderPath(at == null ? null : at.toString()).equals(place)) continue;
+                documents.delete(old);
+            }
+            return null;
+        });
     }
 
     @Override

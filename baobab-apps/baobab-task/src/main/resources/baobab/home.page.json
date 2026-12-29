@@ -99,24 +99,6 @@
       }
     },
     {
-      "id": "reports",
-      "fieldname": "reports",
-      "type": "Shortcut",
-      "label": "Reports",
-      "width": "quarter",
-      "description": "Task reports: status counts, overdue work and hours logged",
-      "settings": {
-        "document": "Report",
-        "filters": [
-          {
-            "field": "report_key",
-            "op": "like",
-            "value": "task.%"
-          }
-        ]
-      }
-    },
-    {
       "id": "room",
       "fieldname": "room",
       "type": "Spacer",
@@ -257,6 +239,33 @@
         ],
         "target": "/desk/approvals",
         "empty": "No timesheets are waiting."
+      }
+    },
+    {
+      "id": "reports",
+      "fieldname": "reports",
+      "type": "List",
+      "label": "Reports",
+      "width": "full",
+      "settings": {
+        "document": "Report",
+        "show": "description",
+        "order_by": "title",
+        "order": "asc",
+        "limit": "10",
+        "filters": [
+          {
+            "field": "report_key",
+            "op": "like",
+            "value": "task.%"
+          },
+          {
+            "field": "enabled",
+            "op": "=",
+            "value": 1
+          }
+        ],
+        "empty": "No reports yet."
       }
     }
   ]

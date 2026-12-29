@@ -63,6 +63,20 @@ class BaobabFilesIntegrationTest {
                 new ByteArrayInputStream("hello".getBytes(StandardCharsets.UTF_8)), BaobabFiles.Options.in("notes").attachTo("Role", role)));
         assertThat(jdbc.queryForObject("SELECT attached_to_type FROM " + com.baobab.core.persistence.BaobabSqlDialect.H2.tableName("tabFile") + " WHERE id = ?", String.class, UUID.fromString(attached.id()))).isEqualTo("Role");
 
+        // Stored again with replacing(): one copy stays, the new one; another name on the record is kept.
+        String table = com.baobab.core.persistence.BaobabSqlDialect.H2.tableName("tabFile");
+        String countSql = "SELECT COUNT(*) FROM " + table + " WHERE attached_to_type = 'Role' AND file_name = 'note.txt' AND attached_to_id = ?";
+        String roleId = jdbc.queryForObject("SELECT attached_to_id FROM " + table + " WHERE id = ?", String.class, UUID.fromString(attached.id()));
+        security.callAsUser(TENANT, ADMIN, () -> Baobab.files().store("note.txt", new ByteArrayInputStream("again".getBytes(StandardCharsets.UTF_8)),
+                BaobabFiles.Options.in("notes").attachTo("Role", role)));
+        assertThat(jdbc.queryForObject(countSql, Long.class, roleId)).isEqualTo(2L);
+        BaobabFiles.Stored latest = security.callAsUser(TENANT, ADMIN, () -> Baobab.files().store("note.txt",
+                new ByteArrayInputStream("latest".getBytes(StandardCharsets.UTF_8)), BaobabFiles.Options.in("notes").attachTo("Role", role).replacing()));
+        assertThat(jdbc.queryForList("SELECT CAST(id AS VARCHAR) FROM " + table + " WHERE attached_to_type = 'Role' AND file_name = 'note.txt' AND attached_to_id = ?",
+                String.class, roleId)).containsExactly(latest.id());
+        assertThatThrownBy(() -> security.callAsUser(TENANT, ADMIN, () -> Baobab.files().store("x.txt", made, BaobabFiles.Options.in("notes").replacing())))
+                .isInstanceOf(BaobabValidationException.class).hasMessageContaining("record it is attached to");
+
         // Someone who may not change the record can't attach to it; a bad folder is refused before anything is stored.
         String reader = "reader-" + UUID.randomUUID().toString().substring(0, 6) + "@example.org";
         mvc.perform(post("/api/document/User").contentType(MediaType.APPLICATION_JSON).content("{\"email\": \"" + reader + "\", \"first_name\": \"Reader\"}")

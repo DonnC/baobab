@@ -175,6 +175,33 @@
         "limit": "5",
         "empty": "No units yet."
       }
+    },
+    {
+      "id": "reports",
+      "fieldname": "reports",
+      "type": "List",
+      "label": "Reports",
+      "width": "full",
+      "settings": {
+        "document": "Report",
+        "show": "description",
+        "order_by": "title",
+        "order": "asc",
+        "limit": "10",
+        "filters": [
+          {
+            "field": "report_key",
+            "op": "like",
+            "value": "organization.%"
+          },
+          {
+            "field": "enabled",
+            "op": "=",
+            "value": 1
+          }
+        ],
+        "empty": "No reports yet."
+      }
     }
   ]
 }
