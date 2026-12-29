@@ -1,0 +1,8 @@
+{
+  "report_key": "organization.units-without-a-head",
+  "title": "Units without a head",
+  "source": "App",
+  "app_report": "organization.units-without-a-head",
+  "document_type": "OrganizationUnit",
+  "description": "Active units where nobody holds a responsibility that leads a unit, such as Manager, on a day."
+}

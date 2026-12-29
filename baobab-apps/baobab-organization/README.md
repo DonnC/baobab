@@ -93,6 +93,24 @@ It browses the unit tree with the framework's `browse_tree` tool, which works fo
 Another app can filter its own records by unit with the framework's tree filter, for example
 `new FilterCriterion("branch", SqlFilterOperator.DESCENDANT_OF_OR_SELF, regionId)`.
 
+## Reports and printouts
+
+The app ships these, as Report and Print Layout records you can change, copy or turn off in Desk:
+
+| Name | Kind | What it shows |
+|---|---|---|
+| **People per unit** | Report | Each unit's people and assignments on a day, largest first |
+| **Units without a head** | Report | Active units where nobody holds a responsibility that leads a unit (Manager, or one ticked **Leads the unit**) on a day |
+| **Acting and temporary assignments** | Report | Who is acting, or holds an assignment with an end date, on a day: soonest to end first |
+| **Who reports to whom** | Report | Each person's primary assignment and their superior, found as approvals find it (see [Superiors](#superiors)), with how |
+| **Assignment letter** | Printout of an Assignment | The person, responsibility, unit, dates, Reports To and approval limit, with signature lines and a QR code of the reference |
+| **Unit profile** | Printout of a unit | A design (blocks): the unit's details, its parent and a QR code, to change in the print builder |
+
+Each report has an **On** date (today unless you choose) and a **Unit and below** filter. They are Java report
+sources in `report/`, read through `Baobab.query`, so a person sees only the units and assignments they may read.
+**Who reports to whom** looks up each person's superior, a few small reads a person; **Units without a head** reads
+units 500 at a time. Both are fine for thousands of people and units.
+
 ## Sample data
 
 `baobab app install organization --sample-data` loads **Example Bank**: 13 units (head office, two regions, branches and

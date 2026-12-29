@@ -1,0 +1,8 @@
+{
+  "report_key": "organization.acting-and-temporary",
+  "title": "Acting and temporary assignments",
+  "source": "App",
+  "app_report": "organization.acting-and-temporary",
+  "document_type": "Assignment",
+  "description": "Who is acting somewhere, or holds an assignment with an end date, on a day: soonest to end first."
+}

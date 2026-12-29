@@ -1,0 +1,8 @@
+{
+  "report_key": "organization.who-reports-to-whom",
+  "title": "Who reports to whom",
+  "source": "App",
+  "app_report": "organization.who-reports-to-whom",
+  "document_type": "Assignment",
+  "description": "Each person's primary assignment and who they report to, found the way approvals and escalations find it, with how it was found."
+}

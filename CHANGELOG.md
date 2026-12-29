@@ -28,6 +28,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - The print builder no longer shows an empty page for a layout written as an HTML template. A new **HTML** block holds
   template code, printed with the same rules as a layout's Body, and such a layout opens as one HTML block holding its
   template, to change or to add blocks around.
+- The Organization app ships four reports (People per unit, Units without a head, Acting and temporary assignments,
+  Who reports to whom) as Java report sources using its own directory, and two printouts: an Assignment letter and a
+  Unit profile design.
 
 ### A part in one record, and checks on one record
 

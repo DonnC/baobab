@@ -1,0 +1,8 @@
+{
+  "report_key": "organization.people-per-unit",
+  "title": "People per unit",
+  "source": "App",
+  "app_report": "organization.people-per-unit",
+  "document_type": "Assignment",
+  "description": "How many people each unit has on a day, and how many assignments, largest first. Pick a unit to count it and the units below it."
+}

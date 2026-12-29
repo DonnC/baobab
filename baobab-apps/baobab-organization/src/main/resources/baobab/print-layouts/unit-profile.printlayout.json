@@ -1,0 +1,12 @@
+{
+  "layout_key": "organization.unit-profile",
+  "title": "Unit profile",
+  "document_type": "OrganizationUnit",
+  "module": "organization",
+  "enabled": true,
+  "is_default": false,
+  "paper": "A4",
+  "orientation": "Portrait",
+  "margin_mm": 15,
+  "design": "{\"body\": [{\"type\": \"heading\", \"text\": \"{{ unit_name }}\", \"level\": 1, \"width\": \"two_thirds\"}, {\"type\": \"barcode\", \"format\": \"qr\", \"text\": \"{{ document.name }}\", \"size\": 22, \"width\": \"third\", \"align\": \"right\"}, {\"type\": \"fields\", \"fields\": [\"code\", \"unit_type\", \"parent_unit\", \"is_group\", \"is_active\"], \"columns\": 2, \"boxed\": true}, {\"type\": \"text\", \"text\": \"Part of {{ parent_unit }}.\", \"print_if\": {\"field\": \"parent_unit\", \"op\": \"is set\"}}, {\"type\": \"spacer\", \"height\": 10}, {\"type\": \"signoff\", \"lines\": \"Prepared by\\nApproved by\"}]}"
+}
