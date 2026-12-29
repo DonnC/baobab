@@ -68,6 +68,12 @@ import java.util.stream.Stream;
 @EnableWebSecurity
 @EnableMethodSecurity
 public class BaobabSecurityConfiguration {
+    /** Lets {@code @BaobabCan(document, action, record)} and annotations built on it fill their placeholders. */
+    @Bean
+    static org.springframework.security.core.annotation.AnnotationTemplateExpressionDefaults baobabAnnotationTemplates() {
+        return new org.springframework.security.core.annotation.AnnotationTemplateExpressionDefaults();
+    }
+
 
     private static final Set<String> SIGN_IN_PATHS = Set.of("/api/auth/login", "/api/auth/register",
             "/api/auth/verification/start", "/api/auth/verification/complete",

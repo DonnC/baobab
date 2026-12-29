@@ -239,8 +239,7 @@ public class RecordTools {
                 writer.requireClientMutation(type);
                 requireAssistantMethod(documents, type, method);
                 requirePinned(writer, type, name, input);
-                BaobabDocument document = writer.requireDirect(type, name);
-                Baobab.requirePermission(type, documents.requiredMethodPermission(type, method));
+                BaobabDocument document = writer.requireAction(type, name, documents.requiredMethodPermission(type, method));
                 Object result = documents.callWhitelistedMethod(method, document, map(input, "args"));
                 return Map.of("result", result == null ? "done" : result);
             }

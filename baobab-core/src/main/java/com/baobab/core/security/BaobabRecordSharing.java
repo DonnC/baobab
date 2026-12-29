@@ -16,9 +16,25 @@ import java.util.List;
  */
 public interface BaobabRecordSharing {
 
-    /** Shares a saved record, or changes the recipient's existing share of it. */
+    /**
+     * Shares a saved record, or changes the recipient's existing share of it. With {@link RecordGrant#as} it gives them
+     * a relation to the record instead, kept apart from their plain share: one person can be reviewer and auditor.
+     */
     RecordShare share(BaobabDocument record, RecordGrant grant);
 
+    /**
+     * Ends a relation a user or role (email, name or id) has to the record, such as reviewer. False when there was
+     * none. Their plain share, and their other relations, are untouched.
+     */
+    boolean endRelation(BaobabDocument record, String userOrRole, String relation);
+    /**
+     * Moves a user or role from one relation to another in one step, such as an actioner who has decided becoming a
+     * reviewer: {@code moveRelation(request, ann, "actioner", "reviewer")}. The new relation keeps the old one's end
+     * date and reason. Fails when they did not hold {@code from}.
+     */
+    RecordShare moveRelation(BaobabDocument record, String userOrRole, String from, String to);
+    /** The relations the current user, or a role they hold, has to this record now. */
+    java.util.Set<String> myRelations(BaobabDocument record);
     /** Ends the share a user (email or id) has of the record. False when there was none; role shares are untouched. */
     boolean stopSharingWithUser(BaobabDocument record, String user);
 

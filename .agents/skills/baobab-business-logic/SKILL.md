@@ -208,7 +208,7 @@ public class ExpenseCommands {
 }
 ```
 
-`hasPermission('<Document>', 'READ|CREATE|WRITE|DELETE')` is the framework's evaluator. The request filter supplies tenant and actor.
+`hasPermission('<Document>', 'READ|CREATE|WRITE|DELETE')` is the framework's evaluator for the type. To check the one record the method acts on, use `hasPermission(#name, '<Document>', 'WRITE')` or `@BaobabCan(document = "<Document>", action = "submit", record = "#name")`: they apply its record scopes, shares and relations, and refuse a missing record. The request filter supplies tenant and actor.
 
 Trusted changes the user may not make directly, such as a total on a parent:
 

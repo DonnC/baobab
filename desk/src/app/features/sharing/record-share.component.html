@@ -69,7 +69,10 @@
             {{ share.expired ? 'Ended' : 'Until' }} {{ share.expiresAt | date: 'mediumDate' }}</span>
           }
         </span>
-        @if (share.expired) {
+        @if (share.relation) {
+        <!-- A part in the record is given and ended by the app's own steps, not here. -->
+        <span class="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground" [title]="'Given by ' + share.sharedBy">{{ share.relationLabel || share.relation }}</span>
+        } @else if (share.expired) {
         <span class="text-xs text-muted-foreground">No access</span>
         } @else {
         <select [attr.aria-label]="'Access for ' + share.recipient" [value]="share.access" [disabled]="busy()"
@@ -79,10 +82,12 @@
           @if (canEdit() || share.access === 'Edit') { <option value="Edit" [selected]="share.access === 'Edit'">Can edit</option> }
         </select>
         }
+        @if (!share.relation) {
         <button type="button" (click)="revoke(share)" [disabled]="busy()" title="Stop sharing" [attr.aria-label]="'Stop sharing with ' + share.recipient"
           class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-destructive disabled:opacity-50">
           <bb-icon name="x" [size]="14"></bb-icon>
         </button>
+        }
       </li>
       }
     </ul>

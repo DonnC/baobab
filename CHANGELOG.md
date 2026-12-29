@@ -4,6 +4,23 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### A part in one record, and checks on one record
+
+- A document can declare **relations** in `baobab/relations/<Document>.relations.json`: named parts in one record, such
+  as reviewer or auditor, with the document's own actions each may take, by workflow state or kind. The app gives them
+  with `RecordGrant.as("reviewer")`, moves them with `Baobab.sharing().moveRelation(...)`, ends them with `endRelation`
+  and reads them with `myRelations`. Holders open the record, as with a share, and may run those actions on it only;
+  a relation never gives write or delete, and the reserved actions are refused when the server starts.
+- Calling a document method allows its action from a relation to that record as well as from a role.
+- `hasPermission(#id, 'Document', 'action')` now answers for that record: its role, record scopes, shares and relations.
+  Before, it asked about the document type only, so a record outside the caller's scopes was allowed.
+- `@BaobabCan(document, action, record)` guards a method with the same check, and apps can put it on their own
+  annotations.
+- Share lookups by recipient use a new index on Record Share (recipient, type, record), and single-record checks find
+  the record by its id. On PostgreSQL with 50,000 shares, a check for someone with no part in the record went from about
+  5 ms to 0.1 ms, and a list of the records shared with one person from 18 ms to 6.5 ms.
+- Desk's Share panel shows a relation as its label, without access or stop controls.
+
 ### Report schedules show who gets them
 
 - A Report Schedule has a **Delivery** tab: the Notification Rules that send it, and its last runs with their result,

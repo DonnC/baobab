@@ -22,4 +22,5 @@ public abstract class _RecordShare extends BaobabDocument {
     private java.time.Instant expiresAt;
     private String sharedBy;
     private String reason;
+    private String relation;
 }

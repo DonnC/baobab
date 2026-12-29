@@ -89,6 +89,18 @@ public class AuthorizedDocumentWriter {
         return found;
     }
 
+    /**
+     * A record the user may run {@code action} on, such as a document method's approve: by role, as
+     * {@link #requireDirect}, or through a relation to this record that allows it at the record's current stage.
+     * Someone who can open the record but not do this is refused; a record out of their reach is missing.
+     */
+    public BaobabDocument requireAction(String type, String key, String action) {
+        if (security.hasDocumentPermission(type, action)) return requireDirect(type, key);
+        BaobabDocument record = find(type, key).orElseThrow(() -> new BaobabNotFoundException(type, key));
+        if (access.relationAllows(type, action, record)) return record;
+        throw new BaobabPermissionDeniedException("Not permitted to " + action.toLowerCase(Locale.ROOT) + " this " + type + ".");
+    }
+
     /** A record the user's role and scopes reach, for actions a share never allows, such as deleting it or calling its methods. */
     public BaobabDocument requireDirect(String type, String key) {
         return require(type, key, BaobabRecordAccess.DIRECT, "This " + type + " is shared with you, so you can open it but not do this.");

@@ -505,7 +505,7 @@ POST /api/shares/Task/TSK-2026-00001
 
 Sharing needs the document type's **share** action, granted to a role like any other action. The person sharing must reach the record through their own role and scopes, so nobody passes on a record that was shared with them, and an Edit share needs their own permission to change it.
 
-The recipient finds the record in lists, counts, link pickers, `Baobab.get` and by its address, even without a role for that document type, and can read the files attached to it. With an Edit share they can also attach files. They do not get its linked records, so a link to one they cannot open shows its stored value. A share never allows creating, deleting, calling the document's methods or sharing again, and Desk hides those commands. Field policies still apply.
+The recipient finds the record in lists, counts, link pickers, `Baobab.get` and by its address, even without a role for that document type, and can read the files attached to it. With an Edit share they can also attach files. They do not get its linked records, so a link to one they cannot open shows its stored value. A share never allows creating, deleting, calling the document's methods or sharing again, and Desk hides those commands; a relation (below) allows the document's own actions the app declares for it. Field policies still apply.
 
 By default a record scope is a boundary that a share does not cross. Where a scope only says which records are someone's own work, let shares add to it:
 
@@ -528,6 +528,71 @@ Baobab.asSystem(() -> Baobab.sharing().share(application,
 Without `asSystem`, the call follows the same rules as REST for the signed-in user. `RecordGrant.role(...)` shares with a role, and `stopSharingWithUser`, `stopSharingWithRole` and `shares` end and list shares. `recipients` and `sharedWithMe` give an app's own screens the same lists Desk and REST use. Everything commits or rolls back with the surrounding transaction.
 
 The recipient gets the `baobab.record.shared` notification, in Desk and by email when an email channel is set up. Sharing, changing and ending a share are recorded in the audit log. Deleting the record, user or role removes its shares.
+
+### A part in one record
+
+Some people act on one record because of the part they hold in it, not because of their role: the reviewer of this request, the auditor of that loan, the person who must activate one project. Roles cannot say "only this record", and a share only opens it. A **relation** is a share with a name, and the app declares what each name may do, at each stage of the record's workflow.
+
+An app declares a document's relations in `src/main/resources/baobab/relations/<Document>.relations.json`:
+
+```json
+{
+  "document": "PurchaseRequest",
+  "relations": {
+    "reviewer": { "label": "Reviewer", "can": ["comment"], "at": { "review": ["comment", "endorse"], "final": [] } },
+    "auditor":  { "label": "Auditor", "at": { "final": ["audit"] } }
+  }
+}
+```
+
+- `can` lists the actions the relation gives when no stage matches. `at` gives them by stage: a state's name (`Manager Approval`) or a state's kind (`draft`, `review`, `corrections`, `final`). A state's name wins over its kind. A document without a workflow uses `can`.
+- Actions are the document's own, such as `approve` or `activate`, the same names its `@BaobabMethod` and `@BaobabActions` declare. `read`, `write`, `create`, `delete`, `share`, `export`, `design` and `access` cannot be given by a relation: holders can always open the record, and changing or deleting it still needs a role or an Edit share. A file that names them, or a relation name that is not lowercase letters, digits and `_`, stops the server from starting, with every problem listed.
+- A document has at most 20 relations, each with at most 50 actions.
+
+The app gives and ends them from code, usually as one step of its own process:
+
+```java
+Baobab.asSystem(() -> Baobab.sharing().share(request, RecordGrant.user("ana@example.org").as("reviewer")));
+// Once Ana has decided, she audits instead.
+Baobab.asSystem(() -> Baobab.sharing().moveRelation(request, "ana@example.org", "reviewer", "auditor"));
+Baobab.asSystem(() -> Baobab.sharing().endRelation(request, "ana@example.org", "auditor"));
+Set<String> mine = Baobab.sharing().myRelations(request);   // what the signed-in user holds
+```
+
+- A relation is kept apart from a plain share, so one person can hold a share and several relations. Ending a share leaves their relations, and `endRelation` leaves their share. `moveRelation` keeps the end date and reason.
+- `RecordGrant.role(...).as("reviewer")` gives it to everyone in a role. `.until(end)` ends it on a date, as for a share. `POST /api/shares/{type}/{name}` takes the same `relation` field, with the same checks as sharing.
+- A relation must be declared for the document; any other name is refused.
+- In Desk's Share panel a relation shows as its label, without access or stop controls, since the app's own steps give and end it.
+
+Holders find the record in lists, counts and link pickers, as with a share. Calling a document method (`POST /api/document/{type}/{name}/method/{method}`), `Baobab.can(record, "endorse")` and the checks below allow the action when the caller's role holds it, or when a relation they hold to this record allows it now. A relation never allows the action on another record, and record scopes still apply: a relation given by a person does not cross a boundary scope, one given by the app with `asSystem` does, as for the framework's own shares.
+
+### Checking one record in code
+
+Ask about the record, not only its type, wherever code acts on one record:
+
+```java
+Baobab.can(request, "endorse");                                         // role, scopes, shares and relations
+
+@PreAuthorize("hasPermission(#name, 'PurchaseRequest', 'endorse')")    // the same check, before a method runs
+public void endorse(String name) { ... }
+
+@BaobabCan(document = "PurchaseRequest", action = "endorse", record = "#name")
+public void endorse(String name) { ... }
+```
+
+`hasPermission(#nameOrId, 'Document', 'action')` and `@BaobabCan` answer for that record: a missing record, or one out of reach, is refused, so a caller learns nothing about it. `READ_RECORDS` and `WRITE_RECORDS` mean `READ` and `WRITE` there. `@BaobabCan` can be put on an app's own annotation, so a team writes `@CanEndorse` once:
+
+```java
+@Retention(RetentionPolicy.RUNTIME)
+@BaobabCan(document = "PurchaseRequest", action = "endorse", record = "#name")
+public @interface CanEndorse {}
+```
+
+The type-only form, `hasPermission('Task', 'READ')`, still asks about the document type.
+
+#### What a check costs
+
+A relation check is made only for documents that declare relations, and only when the caller's role does not already hold the action. It reads the caller's relations to that one record, through an index on the share's recipient, type and record, and at most 20 of them. Measured on PostgreSQL 18 with 10,000 records and 50,000 shares and relations: about 0.3 ms per check, and 6.5 ms for a list of the 21 records one person holds a part in.
 
 ## Secret fields
 

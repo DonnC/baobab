@@ -185,7 +185,7 @@ User write is not escalation: anyone except a System Manager or Developer gives 
 - System Manager and Developer can author any document. Developer is granted every registered document at startup. Give business users their own roles.
 - Changes apply to open sessions on their next request. Each server caches for `baobab.security.permission-cache-seconds` (default 30, `0` disables). Servers sharing a database sync through `baobab.security.permission-sync-seconds` (default 5): the counter is read before a cached permission is used, at most that often, never while idle.
 
-Desk has a role permissions grid. In code: `Baobab.can`, `Baobab.requirePermission`, and `@PreAuthorize("hasPermission('Task', 'READ')")`.
+Desk has a role permissions grid. In code: `Baobab.can`, `Baobab.requirePermission`, and `@PreAuthorize("hasPermission('Task', 'READ')")` for the type. For one record: `Baobab.can(record, "approve")`, `@PreAuthorize("hasPermission(#name, 'Task', 'WRITE')")` or `@BaobabCan(document = "Task", action = "approve", record = "#name")`, which apps may put on their own annotations. Those answer for that record (role, scopes, shares, relations); a missing or unreachable record is refused. `READ_RECORDS`/`WRITE_RECORDS` mean READ/WRITE there.
 
 ### Document actions
 
@@ -197,7 +197,7 @@ public Map<String, Object> approve(PurchaseOrder order, Map<String, Object> args
 ```
 
 - The default is `write`. Give each decision its own lowercase action so administrators choose who holds it.
-- Calling the method needs `read` on the document plus the action; the record must also be in the caller's scope. Others get 403.
+- Calling the method needs the action from a role, with the record in the caller's scope, or a relation the caller holds to that record that allows the action at its current stage. Others get 403.
 - Roles hold actions in the rule's `actions` field, one per line. The Desk grid shows an Actions column for documents that declare any. Granting an action also grants `read`.
 - Desk shows a record's Actions menu with only the actions the user holds. `GET /api/core/document/{document}/actions` lists them with `allowed`.
 - System Manager and Developer hold every action (`*`).
@@ -259,6 +259,22 @@ All scopes must hold. For "sent by or received by my branch", return one `Filter
 - An Edit share allows changing the record and attaching files to it. A share never allows create, delete, document methods or sharing again, and never opens linked records.
 - In app code that changes a record, check `Baobab.can(record, "WRITE")`, not `Baobab.can("Task", "WRITE")`: the record may be shared to read only. For actions a share must not allow, check `Baobab.can(record, BaobabRecordAccess.DIRECT)` and the role's action.
 - Comments and versions follow their source record. Do not write shares through the document API; `RecordShare` is read-only there.
+
+### Relations: a part in one record
+
+For "the reviewer of this request may endorse it", not a role. Declare in `src/main/resources/baobab/relations/<Document>.relations.json`:
+
+```json
+{ "document": "PurchaseRequest",
+  "relations": { "reviewer": { "label": "Reviewer", "can": ["comment"], "at": { "review": ["comment", "endorse"], "final": [] } } } }
+```
+
+- `at` keys are a workflow state's name or kind (`draft`, `review`, `corrections`, `final`); the name wins; `can` applies otherwise and to documents without a workflow.
+- Only the document's own actions. `read`, `write`, `create`, `delete`, `share`, `export`, `design`, `access` are refused at start; holders always read the record through its share. At most 20 relations, 50 actions each; names are lowercase letters, digits, `_`.
+- Give from code: `Baobab.asSystem(() -> Baobab.sharing().share(record, RecordGrant.user(email).as("reviewer")))`; `moveRelation(record, who, from, to)`, `endRelation(record, who, relation)`, `myRelations(record)`. REST: `relation` on `POST /api/shares/{type}/{name}`. Undeclared names are refused.
+- A relation is its own share row: plain stop-sharing leaves it, `endRelation` leaves the plain share. Desk's Share panel shows its label, without controls.
+- Holders get the declared actions on that record only (methods, `Baobab.can`, `hasPermission`, `@BaobabCan`), never write or delete, and never on other records. App-given relations (`asSystem`) cross boundary scopes as framework shares do; person-given ones do not.
+- Cost: one indexed read (recipient, type, record), only for documents that declare relations and only when no role holds the action.
 
 ### Mentions
 

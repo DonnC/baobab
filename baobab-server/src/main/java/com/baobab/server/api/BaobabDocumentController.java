@@ -201,16 +201,16 @@ public class BaobabDocumentController {
     }
 
     @PostMapping("/{documentType}/{name}/method/{method}")
-    @PreAuthorize("hasPermission(#documentType, 'READ')")
+    @PreAuthorize("hasPermission(#documentType, 'READ_RECORDS')")
     public ResponseEntity<?> callMethod(@PathVariable String documentType,
             @PathVariable String name,
             @PathVariable String method,
             @RequestBody(required = false) Map<String, Object> args) {
         return withTenant(documentType, "write", () -> {
             writer.requireClientMutation(documentType);
-            BaobabDocument doc = writer.requireDirect(documentType, name);
-            // The method names the action it needs (write by default, or its own, such as approve).
-            com.baobab.core.Baobab.requirePermission(documentType, documentService.requiredMethodPermission(documentType, method));
+            // The method names the action it needs (write by default, or its own, such as approve): from a role, or a
+            // relation to this record that allows it now.
+            BaobabDocument doc = writer.requireAction(documentType, name, documentService.requiredMethodPermission(documentType, method));
             Object result = documentService.callWhitelistedMethod(method, doc, args != null ? args : Map.of());
             return ResponseEntity.ok(result);
         });

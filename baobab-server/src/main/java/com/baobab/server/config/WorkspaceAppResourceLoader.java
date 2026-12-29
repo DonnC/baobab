@@ -42,6 +42,8 @@ public class WorkspaceAppResourceLoader {
     private static final String DEPLOYED_ROLE_DIRECTORY = "baobab/roles";
     private static final String WORKFLOW_DIRECTORY = "src/main/resources/baobab/workflows";
     private static final String DEPLOYED_WORKFLOW_DIRECTORY = "baobab/workflows";
+    private static final String RELATION_DIRECTORY = "src/main/resources/baobab/relations";
+    private static final String DEPLOYED_RELATION_DIRECTORY = "baobab/relations";
     private static final String CHANGELOG_DIRECTORY = "src/main/resources/db/changelog/updates";
     private static final String DEPLOYED_CHANGELOG_DIRECTORY = "db/changelog/updates";
 
@@ -149,6 +151,16 @@ public class WorkspaceAppResourceLoader {
     }
 
     public record AppRoleFile(String appId, String fileName, JsonNode role) {
+    }
+
+    /** Relation files of installed app folders ({@code baobab/relations/*.relations.json}). */
+    public List<AppRoleFile> loadInstalledAppRelations() {
+        return installedAppModules().stream()
+                .flatMap(module -> resourceFiles(firstExistingDirectory(
+                        module.moduleDir().resolve(RELATION_DIRECTORY),
+                        module.moduleDir().resolve(DEPLOYED_RELATION_DIRECTORY)), ".relations.json").stream()
+                        .map(path -> new AppRoleFile(module.manifest().appId(), path.getFileName().toString(), readJson(path))))
+                .toList();
     }
 
     /** Workflow files of installed app folders ({@code baobab/workflows/*.workflow.json}). */

@@ -14,7 +14,16 @@
     "track_changes": false,
     "table_name": "tabRecordShare",
     "autoname": "UUID",
-    "user_cannot_create": true
+    "user_cannot_create": true,
+    "indexes": [
+      {
+        "fields": [
+          "recipient_id",
+          "ref_type",
+          "ref_id"
+        ]
+      }
+    ]
   },
   "sections": [
     {
@@ -99,6 +108,12 @@
               "fieldname": "reason",
               "fieldtype": "Data",
               "label": "Reason"
+            },
+            {
+              "id": "record-share-relation",
+              "fieldname": "relation",
+              "fieldtype": "Data",
+              "label": "Relation"
             }
           ]
         }

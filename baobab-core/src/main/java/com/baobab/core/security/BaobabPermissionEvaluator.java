@@ -47,10 +47,40 @@ public class BaobabPermissionEvaluator implements PermissionEvaluator {
         return evaluatePermission(documentType, action);
     }
 
+    /**
+     * One record, by name or id: {@code hasPermission(#id, 'Invoice', 'approve')} answers for that record, with its
+     * record scopes, shares and the caller's relations to it. A record that does not exist, or is out of reach, is
+     * not allowed. {@code READ_RECORDS} and {@code WRITE_RECORDS} mean READ and WRITE here.
+     */
     @Override
     public boolean hasPermission(Authentication authentication, Serializable targetId, String targetType,
             Object permission) {
-        return evaluatePermission(targetType, permission.toString());
+        if (targetId == null || targetType == null || permission == null) {
+            return false;
+        }
+        TenantExecution execution = TenantContext.current().orElse(null);
+        if (execution != null && execution.systemMode()) {
+            return true;
+        }
+        if (registry != null && registry.isTableRows(targetType)) {
+            return false;
+        }
+        String upper = permission.toString().trim().toUpperCase(Locale.ROOT);
+        String action = switch (upper) {
+            case ACTION_READ_RECORDS, "READ" -> BaobabRecordAccess.READ;
+            case ACTION_WRITE_RECORDS, "WRITE" -> BaobabRecordAccess.WRITE;
+            case ACTION_SCHEMA, "DESIGN" -> null;
+            default -> permission.toString().trim();
+        };
+        if (action == null) {
+            return evaluatePermission(targetType, upper);
+        }
+        boolean allowed = recordAccess.allows(targetType, action, targetId.toString());
+        if (!allowed) {
+            log.warn("Access Denied: DocumentType={}, Record={}, Action={}, User={}", targetType, targetId, action,
+                    BaobabLocal.get().getUserEmail());
+        }
+        return allowed;
     }
 
     private boolean evaluatePermission(String documentType, String action) {

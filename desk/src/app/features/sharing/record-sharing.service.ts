@@ -26,6 +26,9 @@ export interface RecordShare {
   expired: boolean;
   sharedBy: string;
   reason: string | null;
+  /** Set when the person holds a part in the record, such as reviewer, given by the app; empty for a plain share. */
+  relation?: string | null;
+  relationLabel?: string | null;
 }
 
 export interface ShareRecipient {
