@@ -179,7 +179,8 @@ public class AppHomes extends DocumentService<AppHome> implements BaobabAppHomes
     private void requireOpen(String appId) {
         // Everyone who signs in sees the built-in homes; each block still shows only what they may read.
         if (!builtIn(appId) && !security.hasModuleAccess(appId)) {
-            throw new BaobabPermissionDeniedException("Not permitted to open " + appId);
+            throw new BaobabPermissionDeniedException(com.baobab.core.module.AppsTurnedOff.app(appId)
+                    ? com.baobab.core.module.AppsTurnedOff.refusal(appId) : "Not permitted to open " + appId);
         }
     }
 

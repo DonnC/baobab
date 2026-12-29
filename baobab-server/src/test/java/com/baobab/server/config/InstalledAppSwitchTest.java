@@ -26,12 +26,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Turning apps off and on: the state file, a server folder's launch arguments, dependants, who may, and the record. */
+/** Turning apps off and on: the state file, applying it at once, dependants, who may, and the record. */
 class InstalledAppSwitchTest {
     @TempDir Path root;
     private final WorkspaceAppResourceLoader loader = mock(WorkspaceAppResourceLoader.class);
     private final InstalledAppStatePersistenceBootstrapper records = mock(InstalledAppStatePersistenceBootstrapper.class);
     private final BaobabSecurityService security = mock(BaobabSecurityService.class);
+    private final AppSwitchboard switchboard = mock(AppSwitchboard.class);
     private InstalledAppSwitch apps;
 
     @BeforeEach
@@ -46,7 +47,7 @@ class InstalledAppSwitchTest {
             Files.createDirectories(root.resolve("baobab-apps/" + artifact + "/lib"));
             Files.writeString(root.resolve("baobab-apps/" + artifact + "/lib/" + artifact + "-1.0.jar"), "");
         }
-        apps = new InstalledAppSwitch(locator, loader, records, security);
+        apps = new InstalledAppSwitch(locator, loader, records, security, switchboard);
         modules(true, true, List.of());
     }
 
@@ -75,12 +76,13 @@ class InstalledAppSwitchTest {
         var change = apps.disable("loans");
         assertThat(change.changed()).isTrue();
         assertThat(change.enabled()).isFalse();
-        assertThat(change.message()).isEqualTo("Loans is turned off. Restart Baobab to finish.");
+        assertThat(change.message()).isEqualTo("Loans is turned off.");
         assertThat(read().apps()).filteredOn(entry -> entry.appId().equals("loans")).singleElement()
                 .satisfies(entry -> assertThat(entry.enabled()).isFalse());
         assertThat(read().apps()).filteredOn(entry -> entry.appId().equals("task")).singleElement()
                 .satisfies(entry -> assertThat(entry.enabled()).isTrue());
         verify(records).record(argThat(app -> app.manifest().appId().equals("loans") && !app.entry().enabled()), eq("running-server"));
+        verify(switchboard).turned("loans", false);
 
         modules(true, false, List.of());
         assertThat(apps.disable("loans").changed()).isFalse();
@@ -98,28 +100,6 @@ class InstalledAppSwitchTest {
         assertThatThrownBy(() -> apps.enable("loans")).isInstanceOf(BaobabValidationException.class)
                 .hasMessageContaining("Turn on the apps Loans needs first");
         verify(records, never()).record(argThat(app -> true), eq("running-server"));
-    }
-
-    @Test
-    void onAServerFolderTheNextStartLeavesTheJarOutAndPutsItBack() throws Exception {
-        Path args = root.resolve("runtime/launch.args");
-        Files.createDirectories(args.getParent());
-        Files.write(args, List.of("-Dbaobab.bootstrap.workspaceRoot=.",
-                "-Dloader.path=baobab-apps/baobab-task/lib/baobab-task-1.0.jar,baobab-apps/baobab-loans/lib/baobab-loans-1.0.jar,baobab-apps/baobab-loans/lib/extra-2.0.jar",
-                "-cp", "baobab-server/server.jar", "org.springframework.boot.loader.launch.PropertiesLauncher", "--baobab.runtime.desk-path=desk/browser"));
-        apps.disable("loans");
-        assertThat(Files.readAllLines(args)).contains("-Dloader.path=baobab-apps/baobab-task/lib/baobab-task-1.0.jar,baobab-apps/baobab-loans/lib/extra-2.0.jar");
-
-        modules(true, false, List.of());
-        apps.disable("task");
-        assertThat(Files.readAllLines(args)).contains("-Dloader.path=baobab-apps/baobab-loans/lib/extra-2.0.jar");
-
-        Files.write(args, List.of("-Dbaobab.bootstrap.workspaceRoot=.", "-jar", "baobab-server/server.jar", "--baobab.runtime.desk-path=desk/browser"));
-        modules(false, false, List.of());
-        apps.enable("task");
-        assertThat(Files.readAllLines(args)).containsExactly("-Dbaobab.bootstrap.workspaceRoot=.",
-                "-Dloader.path=baobab-apps/baobab-task/lib/baobab-task-1.0.jar", "-cp", "baobab-server/server.jar",
-                "org.springframework.boot.loader.launch.PropertiesLauncher", "--baobab.runtime.desk-path=desk/browser");
     }
 
     @Test

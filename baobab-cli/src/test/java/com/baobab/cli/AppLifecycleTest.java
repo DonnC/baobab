@@ -89,7 +89,8 @@ class AppLifecycleTest {
         Path visits = template("Customer Visits", List.of()).write(workspace);
         Apps.install(workspace, Apps.read(visits), true);
         assertThat(Apps.setEnabled(workspace, "customer-visits", false)).isTrue();
-        assertThat(workspace.loadedApps()).isEmpty();
+        // It stays loaded, so turning it on again needs no restart; the server keeps it closed while it is off.
+        assertThat(workspace.loadedApps()).extracting(InstalledAppEntry::appId).containsExactly("customer-visits");
         assertThat(Apps.state(workspace).apps()).singleElement().satisfies(entry -> {
             assertThat(entry.installed()).isTrue();
             assertThat(entry.enabled()).isFalse();

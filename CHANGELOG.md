@@ -15,8 +15,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 - An installed app can be turned off and on again without uninstalling it: `baobab app disable` and `enable`, **Turn off**
   and **Turn on** on its Installed App form for System Managers of the main workspace (password asked), `Baobab.apps()`
-  and `POST /api/system/apps/{app}/disable|enable`. Nothing is deleted; from the next start its screens, document types,
-  jobs, hooks and workflows are gone until it is turned on again. Refused while another app that is on needs it; each
+  and `POST /api/system/apps/{app}/disable|enable`. Nothing is deleted and nothing restarts: at once its screens, document
+  types, REST, portals, reports, jobs, schedules, hooks and assistant tools are closed to everyone until it is turned on
+  again (within 30 seconds on other servers of a site, and after `baobab app disable`). Refused while another app that is on needs it; each
   change is recorded with who made it.
 
 ### Fixes

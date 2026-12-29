@@ -194,8 +194,10 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
     /**
      * Deletes the files named {@code fileName} attached to the record in the folder, other than {@code keep}. The
      * caller was already allowed to attach to the record; deleting what it replaces runs as the server, so the content
-     * goes with each record when the delete commits. At most 100 a time, as a record rarely holds more copies.
+     * goes with each record when the delete commits. It reads them a page at a time until none are left.
      */
+    private static final int REPLACE_PAGE = 100;
+
     private void replaceOlder(String documentType, String documentId, String folder, String fileName, String keep) {
         String place = com.baobab.core.files.BaobabFiles.folderPath(folder);
         List<FilterCriterion> filters = new ArrayList<>(List.of(
@@ -203,13 +205,21 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
                 new FilterCriterion(BaobabConstants.FileFields.ATTACHED_TO_TYPE, SqlFilterOperator.EQ, documentType),
                 new FilterCriterion(BaobabConstants.FileFields.ATTACHED_TO_ID, SqlFilterOperator.EQ, documentId)));
         com.baobab.core.Baobab.asSystem(() -> {
-            for (BaobabDocument old : documents.getList(BaobabConstants.Resources.FILE, filters, 100, 0)) {
-                if (old.getId() == null || old.getId().toString().equals(keep)) continue;
-                Object at = old.fieldValue(BaobabConstants.FileFields.FOLDER_PATH);
-                if (!com.baobab.core.files.BaobabFiles.folderPath(at == null ? null : at.toString()).equals(place)) continue;
-                documents.delete(old);
+            // A page at a time until none are left: deleted copies leave the list, the ones kept move the page on.
+            int kept = 0;
+            while (true) {
+                List<? extends BaobabDocument> page = documents.getList(BaobabConstants.Resources.FILE, filters, REPLACE_PAGE, kept);
+                for (BaobabDocument old : page) {
+                    Object at = old.fieldValue(BaobabConstants.FileFields.FOLDER_PATH);
+                    if (old.getId() == null || old.getId().toString().equals(keep)
+                            || !com.baobab.core.files.BaobabFiles.folderPath(at == null ? null : at.toString()).equals(place)) {
+                        kept++;
+                    } else {
+                        documents.delete(old);
+                    }
+                }
+                if (page.size() < REPLACE_PAGE) return null;
             }
-            return null;
         });
     }
 

@@ -100,6 +100,7 @@ public class HookManager {
         List<HookRegistration> asyncRegistrations = new ArrayList<>();
 
         for (HookRegistration registration : registrations) {
+            if (turnedOff(registration)) continue;
             if (registration.executionMode() == HookExecutionMode.ASYNC) {
                 asyncRegistrations.add(registration);
                 continue;
@@ -125,6 +126,12 @@ public class HookManager {
                         exception);
             }
         }
+    }
+
+    /** A hook of an app that is turned off does not run; its description starts with its class name. */
+    private static boolean turnedOff(HookRegistration registration) {
+        return com.baobab.core.module.AppsTurnedOff.any() && registration.description() != null
+                && com.baobab.core.module.AppsTurnedOff.appOfCode(registration.description()).isPresent();
     }
 
     public void fire(String documentType, HookEvent event, BaobabDocument document, HookContext context) {

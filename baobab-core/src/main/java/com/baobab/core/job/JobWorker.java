@@ -188,6 +188,8 @@ public class JobWorker {
         Observation.Scope scope = observation.openScope();
         try {
             Object bean = context.getBean(job.getJobClass());
+            java.util.Optional<String> off = com.baobab.core.module.AppsTurnedOff.appOfCode(ClassUtils.getUserClass(bean).getName());
+            if (off.isPresent()) throw new BaobabJobException(INVALID_HANDLER, com.baobab.core.module.AppsTurnedOff.refusal(off.get()));
             Method method = JobMethods.find(bean, job.getMethodName());
             BaobabJob contract = AnnotatedElementUtils.findMergedAnnotation(method, BaobabJob.class);
             if (recovered && !contract.resumable()) throw new BaobabJobException(INTERRUPTED, "Interrupted ordinary job; reconcile its effects before queuing it again");

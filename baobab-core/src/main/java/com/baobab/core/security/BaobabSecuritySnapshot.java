@@ -26,6 +26,7 @@ public record BaobabSecuritySnapshot(
     }
 
     public boolean canAccessModule(String moduleId) {
+        if (com.baobab.core.module.AppsTurnedOff.app(moduleId)) return false; // an app turned off is closed to everyone
         if (systemMode) {
             return true;
         }
@@ -34,6 +35,7 @@ public record BaobabSecuritySnapshot(
     }
 
     public boolean canDesignModule(String moduleId) {
+        if (com.baobab.core.module.AppsTurnedOff.app(moduleId)) return false;
         if (systemMode) {
             return true;
         }
@@ -42,6 +44,7 @@ public record BaobabSecuritySnapshot(
     }
 
     public boolean canAccessDocument(String documentType, String action) {
+        if (com.baobab.core.module.AppsTurnedOff.document(documentType)) return false;
         if (systemMode) {
             return true;
         }
@@ -52,6 +55,7 @@ public record BaobabSecuritySnapshot(
     public Set<String> visibleDocuments() {
         return documents.entrySet().stream()
                 .filter(entry -> entry.getValue() != null && entry.getValue().access())
+                .filter(entry -> !com.baobab.core.module.AppsTurnedOff.document(entry.getKey()))
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toUnmodifiableSet());
     }

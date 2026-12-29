@@ -107,6 +107,11 @@ public class ScheduledJobRunner {
         if (next.isAfter(now)) {
             return false;
         }
+        if (jobManager.turnedOff((String) row.get("bean_name"))) {
+            // Its app is turned off: the schedule moves on without a job, so nothing piles up to run when it is back.
+            baobabDB.updateIf(definition, name, expected(storedNext), Map.of("next_run_at", scheduledNext));
+            return false;
+        }
         boolean claimed = baobabDB.updateIf(definition, name, expected(storedNext), Map.of(
                 "next_run_at", scheduledNext,
                 "last_run_at", now,

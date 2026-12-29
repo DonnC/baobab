@@ -218,10 +218,9 @@ final class AppCommands {
                     Terminal.say(app.appLabel() + " is already turned " + (on ? "on." : "off."));
                     return 0;
                 }
-                if (workspace.isServer()) RuntimeLayout.writeArguments(workspace);
-                String restart = workspace.isServer() ? " Restart the Baobab service to finish."
-                        : LocalServer.serving(workspace) ? " Run baobab up to finish." : " It takes effect when Baobab starts.";
-                Terminal.ok(app.appLabel() + " is turned " + (on ? "on" : "off") + "." + restart);
+                String when = workspace.isServer() || LocalServer.serving(workspace)
+                        ? " A running Baobab applies it within 30 seconds, without a restart." : "";
+                Terminal.ok(app.appLabel() + " is turned " + (on ? "on" : "off") + "." + when);
                 return 0;
             });
         }

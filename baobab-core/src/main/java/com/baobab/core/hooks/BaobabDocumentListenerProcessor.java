@@ -67,7 +67,7 @@ public class BaobabDocumentListenerProcessor implements BeanPostProcessor {
                 event,
                 order,
                 (document, context) -> invocation.invoke(context),
-                targetClass.getSimpleName() + "#" + methodName);
+                targetClass.getName() + "#" + methodName);
     }
 
     private boolean overridesMethod(Class<?> targetClass, String methodName) {

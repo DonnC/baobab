@@ -372,7 +372,9 @@ public class ReportService implements BaobabReporting {
 
     @Override
     public Map<String, String> sources() {
-        return sources.orderedStream().collect(Collectors.toMap(BaobabReportSource::key, BaobabReportSource::title,
+        return sources.orderedStream()
+                .filter(source -> !com.baobab.core.module.AppsTurnedOff.code(org.springframework.aop.support.AopUtils.getTargetClass(source)))
+                .collect(Collectors.toMap(BaobabReportSource::key, BaobabReportSource::title,
                 (first, second) -> first, TreeMap::new));
     }
 
@@ -608,8 +610,11 @@ public class ReportService implements BaobabReporting {
     }
 
     private BaobabReportSource source(ReportDefinition definition) {
-        return sources.orderedStream().filter(source -> source.key().equals(definition.appReport())).findFirst()
+        BaobabReportSource found = sources.orderedStream().filter(source -> source.key().equals(definition.appReport())).findFirst()
                 .orElseThrow(() -> new BaobabValidationException("No app report \"" + definition.appReport() + "\" on this server."));
+        com.baobab.core.module.AppsTurnedOff.appOfCode(org.springframework.aop.support.AopUtils.getTargetClass(found).getName())
+                .ifPresent(app -> { throw new com.baobab.core.exception.BaobabPermissionDeniedException(com.baobab.core.module.AppsTurnedOff.refusal(app)); });
+        return found;
     }
 
     static List<String> names(BaobabQuery.Spec spec) {

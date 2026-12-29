@@ -91,6 +91,9 @@ baobab:
     # User identities are always seeded; this controls known demo machine credentials only.
     seed-demo-users: false
     heavy-requests-per-minute: ${BAOBAB_HEAVY_REQUESTS_PER_MINUTE:30}
+  apps:
+    # How often, in milliseconds, a server reads which apps are turned off, to follow other servers and the CLI.
+    refresh-interval: ${BAOBAB_APPS_REFRESH_INTERVAL:30000}
   logging:
     root-path: ${BAOBAB_LOG_PATH:.baobab/logs}
   runtime:

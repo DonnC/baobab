@@ -156,8 +156,10 @@ Check `pom.xml` in the repository root for the framework's managed versions. Avo
 ## Turn an app off
 
 `baobab app disable expenses` (or Desk's **Turn off** on the Installed App form, or `Baobab.apps().disable("expenses")`)
-keeps every record and file; from the next start the app's code, screens, document types, jobs, hooks and workflows are
-not loaded. `enable` brings it back as it was; scheduled jobs resume at their next time without catching up. Main
+keeps every record and file and needs no restart: at once on that server (within 30 seconds on others, and for the CLI's
+file change) its screens, document types, REST, portals, reports, jobs, schedules, hooks, listeners and assistant tools
+are closed to everyone. Its code stays loaded; `com.baobab.core.module.AppsTurnedOff` is what the framework checks.
+`enable` brings it back as it was; scheduled jobs resume at their next time without catching up. Main
 workspace System Managers only; each change is an Installed App Event with who made it. See `docs/operate/apps.mdx`.
 
 ## Remove an app locally

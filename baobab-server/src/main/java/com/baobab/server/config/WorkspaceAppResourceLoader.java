@@ -341,8 +341,8 @@ public class WorkspaceAppResourceLoader {
 
     public List<InstalledAppModule> installedAppModules() {
         return configuredAppModules().stream()
+                // Apps turned off load too, so turning one on needs no restart; AppsTurnedOff closes them meanwhile.
                 .filter(configured -> configured.entry().installed())
-                .filter(configured -> configured.entry().enabled())
                 .map(configured -> new InstalledAppModule(
                         configured.manifest(),
                         configured.moduleDir(),

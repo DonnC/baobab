@@ -159,6 +159,7 @@ public final class BaobabConstants {
         public static final String SOURCE_SERVER_BOOTSTRAP = "server-bootstrap";
         /** Turned off or on while Baobab ran, through {@code Baobab.apps()}, REST or Desk. */
         public static final String SOURCE_RUNNING_SERVER = "running-server";
+        public static final String SOURCE_CLI = "cli";
 
         private InstalledAppEvents() {
         }

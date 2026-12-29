@@ -53,10 +53,11 @@ class WorkspaceAndBuildsTest {
     }
 
     @Test
-    void loadsOnlyAppsThatAreOn() throws IOException {
+    void loadsInstalledAppsWhetherOnOrOff() throws IOException {
         Workspace workspace = newClone();
         installApp("task", false);
-        assertThat(workspace.loadedApps()).isEmpty();
+        // An app turned off still loads, so it can be turned on without a restart.
+        assertThat(workspace.loadedApps()).extracting(app -> app.appId()).containsExactly("task");
         installApp("task", true);
         assertThat(workspace.loadedApps()).extracting(app -> app.appId()).containsExactly("task");
     }

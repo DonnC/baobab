@@ -27,6 +27,13 @@ public class JobManager {
 
     public String enqueue(String beanName, String methodName) { return enqueue(beanName, methodName, Map.of()); }
 
+    /** Whether the job bean belongs to an app that is turned off; its schedules then wait without queueing. */
+    public boolean turnedOff(String beanName) {
+        if (!com.baobab.core.module.AppsTurnedOff.any() || beanName == null || !context.containsBean(beanName)) return false;
+        Class<?> type = context.getType(beanName);
+        return type != null && com.baobab.core.module.AppsTurnedOff.code(org.springframework.util.ClassUtils.getUserClass(type));
+    }
+
     public String enqueue(String beanName, String methodName, Map<String, Object> args) {
         var method = JobMethods.find(context, beanName, methodName);
         var contract = org.springframework.core.annotation.AnnotatedElementUtils.findMergedAnnotation(method, BaobabJob.class);

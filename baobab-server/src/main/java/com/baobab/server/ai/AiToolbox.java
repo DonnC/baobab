@@ -56,6 +56,8 @@ class AiToolbox {
     private final List<ToolCallbackProvider> providers;
     /** Tools marked as reading records, with the words their card shows. */
     private final Map<String, String> readTools = new java.util.HashMap<>();
+    /** Each own tool's class, so the tools of an app that is turned off are left out. */
+    private final Map<String, String> owners = new java.util.HashMap<>();
     private final AiGuard guard;
     private final AuditRecorder audit;
     private final ObjectProvider<ObservationRegistry> observations;
@@ -64,10 +66,13 @@ class AiToolbox {
     AiToolbox(ListableBeanFactory beans, List<ToolCallback> tools, ObjectProvider<ToolCallbackProvider> providers,
               AiGuard guard, AuditRecorder audit, ObjectProvider<ObservationRegistry> observations,
               ObjectProvider<com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument>> documents) {
-        tools.forEach(tool -> add(own, tool));
+        tools.forEach(tool -> { add(own, tool); owners.put(name(tool), org.springframework.aop.support.AopUtils.getTargetClass(tool).getName()); });
         Collection<Object> annotated = beans.getBeansWithAnnotation(BaobabAiTools.class).values();
         for (Object bean : annotated) {
-            for (ToolCallback tool : MethodToolCallbackProvider.builder().toolObjects(bean).build().getToolCallbacks()) add(own, tool);
+            for (ToolCallback tool : MethodToolCallbackProvider.builder().toolObjects(bean).build().getToolCallbacks()) {
+                add(own, tool);
+                owners.put(name(tool), org.springframework.aop.support.AopUtils.getTargetClass(bean).getName());
+            }
             for (java.lang.reflect.Method method : org.springframework.aop.support.AopUtils.getTargetClass(bean).getMethods()) {
                 com.baobab.core.ai.BaobabAiReadsRecords reads = method.getAnnotation(com.baobab.core.ai.BaobabAiReadsRecords.class);
                 org.springframework.ai.tool.annotation.Tool tool = method.getAnnotation(org.springframework.ai.tool.annotation.Tool.class);
@@ -99,6 +104,9 @@ class AiToolbox {
             for (ToolCallback tool : provider.getToolCallbacks()) usable.putIfAbsent(name(tool), tool);
         }
         usable.values().removeIf(tool -> tool instanceof BaobabAiTool ours && !ours.available(context));
+        if (com.baobab.core.module.AppsTurnedOff.any()) {
+            usable.keySet().removeIf(tool -> com.baobab.core.module.AppsTurnedOff.appOfCode(owners.get(tool)).isPresent());
+        }
         return usable;
     }
 

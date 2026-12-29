@@ -1,5 +1,5 @@
 // Ships with Baobab; only contributor mode can change it.
-// System Managers get Turn off or Turn on: the app stays installed with all its records, and the change takes effect at the next start.
+// System Managers get Turn off or Turn on: the app stays installed with all its records, and the change applies at once.
 
 frm.on('refresh', async (_value, frm) => {
   if (frm.is_new() || !frm.get_value('installed')) return;
@@ -13,8 +13,8 @@ frm.on('refresh', async (_value, frm) => {
     const answer = await frm.prompt([{
       id: 'password', fieldname: 'password', label: 'Your password', fieldtype: 'Password', mandatory: true,
       description: on
-        ? `${label} stops at the next start. Its records stay, and turning it on brings it back as it was.`
-        : `${label} comes back at the next start, as it was.`
+        ? `${label} stops at once for everyone. Its records stay, and turning it on brings it back as it was.`
+        : `${label} comes back at once, as it was.`
     }], undefined, (on ? 'Turn off ' : 'Turn on ') + label);
     if (!answer) return false;
     const response = await frm.call({ method: `/api/system/apps/${encodeURIComponent(app)}/${on ? 'disable' : 'enable'}`, args: { password: answer.password } });
