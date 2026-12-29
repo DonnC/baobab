@@ -19,7 +19,7 @@ import java.util.stream.Collectors;
 
 /** The apps of a workspace. */
 @Command(name = "app", description = "The apps in this workspace.", subcommands = {AppCommands.ListApps.class,
-        AppCommands.Create.class, AppCommands.Build.class, AppCommands.Install.class, AppCommands.Uninstall.class, AppDataExport.class})
+        AppCommands.Create.class, AppCommands.Build.class, AppCommands.Install.class, AppCommands.Disable.class, AppCommands.Enable.class, AppCommands.Uninstall.class, AppDataExport.class})
 final class AppCommands {
 
     static final String LOAD_HINT = "Run `baobab up` to load it.";
@@ -177,6 +177,51 @@ final class AppCommands {
                 if (workspace.isServer()) RuntimeLayout.writeArguments(workspace);
                 Terminal.ok("Uninstalled " + app.appLabel() + ": " + AppPurge.describe(removed) + ". Its "
                         + (workspace.isServer() ? "files stay" : "source stays") + " in " + workspace.root().relativize(found.getKey()) + ".");
+                return 0;
+            });
+        }
+    }
+
+    @Command(name = "disable", description = {"Turn an app off without removing it: its records, files and settings stay.",
+            "Its screens, document types, jobs, hooks and workflows are gone from the next start. Refused while an app that is on needs it."})
+    static final class Disable implements Callable<Integer> {
+        @Parameters(paramLabel = "APP", description = "The app to turn off.")
+        String name;
+
+        @Override
+        public Integer call() {
+            return Switch.turn(name, false);
+        }
+    }
+
+    @Command(name = "enable", description = {"Turn an app that was turned off on again, as it was.",
+            "Its scheduled jobs run again from their next time, without catching up the runs missed."})
+    static final class Enable implements Callable<Integer> {
+        @Parameters(paramLabel = "APP", description = "The app to turn on.")
+        String name;
+
+        @Override
+        public Integer call() {
+            return Switch.turn(name, true);
+        }
+    }
+
+    private static final class Switch {
+        static int turn(String name, boolean on) {
+            Workspace workspace = Workspace.current();
+            return workspace.exclusively(() -> {
+                BaobabAppManifest app = Apps.find(workspace, name).getValue();
+                List<BaobabAppManifest> enabled = Apps.enabled(workspace);
+                if (on) Apps.requireDependencies(Apps.with(enabled, app), "Turn on the apps " + app.appLabel() + " needs first.");
+                else Apps.requireDependencies(Apps.without(enabled, app.appId()), "Turn off the apps that need " + app.appLabel() + " first.");
+                if (!Apps.setEnabled(workspace, app.appId(), on)) {
+                    Terminal.say(app.appLabel() + " is already turned " + (on ? "on." : "off."));
+                    return 0;
+                }
+                if (workspace.isServer()) RuntimeLayout.writeArguments(workspace);
+                String restart = workspace.isServer() ? " Restart the Baobab service to finish."
+                        : LocalServer.serving(workspace) ? " Run baobab up to finish." : " It takes effect when Baobab starts.";
+                Terminal.ok(app.appLabel() + " is turned " + (on ? "on" : "off") + "." + restart);
                 return 0;
             });
         }

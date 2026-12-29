@@ -157,6 +157,8 @@ public final class BaobabConstants {
         public static final String SEED_DATA = "SEED_DATA";
         public static final String SAMPLE_DATA = "SAMPLE_DATA";
         public static final String SOURCE_SERVER_BOOTSTRAP = "server-bootstrap";
+        /** Turned off or on while Baobab ran, through {@code Baobab.apps()}, REST or Desk. */
+        public static final String SOURCE_RUNNING_SERVER = "running-server";
 
         private InstalledAppEvents() {
         }

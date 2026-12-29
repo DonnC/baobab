@@ -11,6 +11,14 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Their scenarios now include business-data reconciliation, unsaved-input recovery, session/request races and bounded
   failure recovery. Repeated findings retain evidence links, and database cost estimates distinguish resource use from billing.
 
+### Turning apps off
+
+- An installed app can be turned off and on again without uninstalling it: `baobab app disable` and `enable`, **Turn off**
+  and **Turn on** on its Installed App form for System Managers of the main workspace (password asked), `Baobab.apps()`
+  and `POST /api/system/apps/{app}/disable|enable`. Nothing is deleted; from the next start its screens, document types,
+  jobs, hooks and workflows are gone until it is turned on again. Refused while another app that is on needs it; each
+  change is recorded with who made it.
+
 ### Fixes
 
 - Loading a record into its Java class now keeps columns the class has no property for, such as a field added after

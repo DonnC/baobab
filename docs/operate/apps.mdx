@@ -23,6 +23,31 @@ To update an app, pull its repository and run `baobab up`. Migrations run when t
 
 <Image zoom src="/assets/screens/desk-installed-apps.png" alt="The Installed App list in Desk" caption="Desk lists installed apps under Installed App." />
 
+## Turn an app off
+
+To stop using an app for a while without losing anything, turn it off. In Desk, open **Apps**, the app, and **Turn off**
+(System Managers of the main workspace, who are asked for their password). Or from the terminal:
+
+```bash
+baobab app disable expenses
+baobab app enable expenses
+```
+
+The change takes effect when Baobab next starts: `baobab up` restarts a running server in a clone; restart the service
+on a server. While the app is off:
+
+- Its records, files, settings and custom fields stay in the database, untouched.
+- Its app home, menus, document types, portals and print layouts are gone from Desk and the API.
+- Its jobs, schedules, hooks, notification rules, workflows and assistant tools don't run.
+
+Turning it on brings it all back as it was. Scheduled jobs run again from their next time; runs missed while it was off
+are not caught up.
+
+Turning an app off is refused while an app that is on needs it, and turning one on is refused until the apps it needs
+are on. Each change is recorded as an **Installed App Event**, with who made it. Apps serve every workspace of the site,
+so only the main workspace's System Managers can turn them off. From code, `Baobab.apps().disable("expenses")`; over
+REST, `POST /api/system/apps/expenses/disable` with `{"password": "…"}` (and `/enable`).
+
 ## Remove an app
 
 ```bash

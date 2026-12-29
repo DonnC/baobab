@@ -138,6 +138,7 @@ A dependency is an app id or artifact id, optionally followed by comma-separated
 | Build | Dependency modules build first |
 | `app install` | Refused until each dependency is installed and in range |
 | `app uninstall` | Refused while an installed app depends on it |
+| `app disable` / `Baobab.apps().disable` | Refused while an app that is on depends on it; `enable` until its dependencies are on |
 | Server start | Refused if an installed app's dependency is missing or out of range; update related apps together |
 
 Treat a shared app's services as a public API. Keep breaking changes behind a new major version.
@@ -151,6 +152,13 @@ Add any Java library to the app's `pom.xml` as usual. The app's build copies run
 **All apps share one classloader, so only one version of each library can load**, and the framework's own version always wins. `baobab up` refuses to start an app that brings a different version of a framework library or of another app's library. To resolve a conflict, align the versions, or move the library into a shared app that others depend on.
 
 Check `pom.xml` in the repository root for the framework's managed versions. Avoid libraries that bring their own Spring or Jackson. Baobab uses Jackson 3: import `tools.jackson.databind` (annotations stay in `com.fasterxml.jackson.annotation`), and prefer `BaobabJsonUtils` for common JSON work.
+
+## Turn an app off
+
+`baobab app disable expenses` (or Desk's **Turn off** on the Installed App form, or `Baobab.apps().disable("expenses")`)
+keeps every record and file; from the next start the app's code, screens, document types, jobs, hooks and workflows are
+not loaded. `enable` brings it back as it was; scheduled jobs resume at their next time without catching up. Main
+workspace System Managers only; each change is an Installed App Event with who made it. See `docs/operate/apps.mdx`.
 
 ## Remove an app locally
 

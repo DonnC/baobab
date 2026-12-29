@@ -307,6 +307,14 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(com.baobab.core.files.BaobabFiles.class);
     }
 
+    /**
+     * Turning installed apps off and on, without uninstalling them; takes effect at the next start. See
+     * {@link com.baobab.core.module.BaobabApps}.
+     */
+    public static com.baobab.core.module.BaobabApps apps() {
+        return getInstance(com.baobab.core.module.BaobabApps.class);
+    }
+
     /** A query from its plain-data form, as a saved report or REST holds it. */
     public static com.baobab.core.query.BaobabQuery query(com.baobab.core.query.BaobabQuery.Spec spec) {
         return getInstance(com.baobab.core.query.BaobabQueries.class).query(spec);
