@@ -44,6 +44,16 @@ Generated code is rewritten, so do not test its internals.
 
 For portals: `npm test` in the portal's folder. `baobab up` builds it and refuses a build made for the wrong base href.
 
+## Persona assessments
+
+The framework clone's eleven assessment definitions in `.claude/agents/` run **individually**, following `.claude/persona-guide.md`.
+Choose the persona matching the question; do not launch the whole set. Use a small scenario ledger with expected/actual
+results, role and evidence, distinguishing pass, fail, blocked and not tested. Use real restricted-user sessions for
+business journeys; setup actor headers do not prove session enforcement. Keep browser/API/isolated/source-only evidence
+separate, and preserve services already running. Each run writes new private artifacts and a timestamped report; security
+and database personas use their private indexes. A finding is a proposal for a fix, not permission to implement one.
+See `CONTRIBUTING.md` (Tester personas) for the inventory and `.claude/persona-guide.md` for reporting and budget rules.
+
 ## Diagnose
 
 Start with state, then logs.

@@ -30,7 +30,20 @@ For documentation changes, run `npx --yes '@docs.page/cli@2.2.0' check --externa
 
 ## Tester personas
 
-`.claude/agents/` holds tester personas for Claude Code: a newcomer, an app builder, an integrator, an RPA engineer, an operator, a security reviewer, a Desk user, a critic and a project developer. Most try one part of Baobab as if for the first time; the project developer delivers a whole brief through the CLI and Desk. Each logs the gaps it finds to `.baobab/issues.md` as it works and writes a short report to `.baobab/persona-reports/`. Run one at a time, for example "use the baobab-newcomer agent", and turn its findings into issues or fixes.
+Run one persona at a time, for example "use the baobab-newcomer agent". The eleven definitions in
+[`.claude/agents/`](.claude/agents/) cover onboarding, app construction, integrations, automation, daily Desk use,
+operations, adoption review, BRD delivery, workflow administration, security and PostgreSQL. They assess by default;
+they do not fix the framework or launch other personas.
+
+Each reads the [shared persona guide](.claude/persona-guide.md), chooses a small set of scenarios and records expected
+and actual outcomes as pass, fail, blocked or not tested. Business journeys use ordinary-role sign-ins. Browser, API,
+isolated-test and source-only evidence remain distinct; passing setup or a dry run is not proof of end-to-end delivery.
+
+Run artifacts stay in `.baobab/persona-scratch/<run-id>/`; timestamped reports go under `.baobab/persona-reports/`,
+with security reports in `.baobab/security/` and database reports in `.baobab/database/`. Findings retain evidence links
+and distinguish duplicates from regressions. Existing services and data are preserved; cleanup affects only resources
+created by that run. See each persona for its scope, budget and continuation rules. None of these private artifacts
+belong in a commit or public issue without review; security details remain private.
 
 ## Submit a pull request
 

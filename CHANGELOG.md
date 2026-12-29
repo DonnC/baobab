@@ -4,6 +4,13 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Tester persona assessments
+
+- The eleven tester personas share evidence and reporting rules for individual runs, with explicit blocked and untested
+  coverage, ordinary-user journeys, timestamped reports and cleanup limited to resources they created.
+- Their scenarios now include business-data reconciliation, unsaved-input recovery, session/request races and bounded
+  failure recovery. Repeated findings retain evidence links, and database cost estimates distinguish resource use from billing.
+
 ### A part in one record, and checks on one record
 
 - A document can declare **relations** in `baobab/relations/<Document>.relations.json`: named parts in one record, such
