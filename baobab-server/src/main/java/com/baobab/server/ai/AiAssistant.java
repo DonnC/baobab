@@ -127,6 +127,11 @@ public class AiAssistant {
     /** One of the user's own conversations that is not archived. */
     public AiConversation conversation(String id) { return chats.conversation(id); }
 
+    /** One page of the conversation for showing it, newest last. */
+    public AiChats.Page page(AiConversation conversation, java.time.Instant before) {
+        return chats.page(conversation, before, AiChats.RECENT);
+    }
+
     public List<AiMessage> messages(AiConversation conversation) { return chats.messages(conversation); }
 
     /**

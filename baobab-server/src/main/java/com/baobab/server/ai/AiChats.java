@@ -14,6 +14,7 @@ import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -55,12 +56,34 @@ class AiChats {
                 .orElseThrow(() -> new BaobabNotFoundException(BaobabConstants.Resources.AI_CONVERSATION, id));
     }
 
+    /** Messages read for one turn: the newest, enough for the model's memory, the waiting call and the last seq. */
+    static final int RECENT = 200;
+
+    /** The conversation's newest {@link #RECENT} messages, oldest first, starting at a question so calls keep their results. */
     List<AiMessage> messages(AiConversation conversation) {
+        return page(conversation, null, RECENT).messages();
+    }
+
+    /** One page of a conversation, newest last; {@code before} (a created_at) continues to earlier messages. */
+    record Page(List<AiMessage> messages, boolean earlier) {
+    }
+
+    Page page(AiConversation conversation, @Nullable Instant before, int size) {
         List<FilterCriterion> filters = new ArrayList<>(own());
         filters.add(new FilterCriterion("conversation", SqlFilterOperator.EQ, conversation.getName()));
-        List<AiMessage> found = new ArrayList<>(messages.getList(BaobabConstants.Resources.AI_MESSAGE, filters, 2_000, 0));
+        if (before != null) filters.add(new FilterCriterion("created_at", SqlFilterOperator.LT, before));
+        List<AiMessage> found = new ArrayList<>(messages.getList(BaobabConstants.Resources.AI_MESSAGE, filters,
+                com.baobab.core.persistence.ListOrder.descending("created_at"), size + 1, 0));
+        boolean earlier = found.size() > size;
+        if (earlier) found = new ArrayList<>(found.subList(0, size));
         found.sort(Comparator.comparingInt(AiTranscript::seq));
-        return found;
+        // A window cut mid-turn would start with tool results whose calls it left out; start at the first question.
+        if (earlier) {
+            int first = 0;
+            while (first < found.size() && !"user".equals(found.get(first).getRole())) first++;
+            if (first < found.size()) found = new ArrayList<>(found.subList(first, found.size()));
+        }
+        return new Page(found, earlier);
     }
 
     AiConversation create(AiConversation conversation) {

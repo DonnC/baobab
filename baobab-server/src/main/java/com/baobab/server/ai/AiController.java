@@ -88,13 +88,21 @@ public class AiController {
         return assistant.list(blank(documentType), blank(recordName)).stream().map(AiController::summary).toList();
     }
 
+    /**
+     * The conversation with its newest messages, at most 200. {@code earlier} says older ones exist; pass the
+     * {@code before} it gives to read the page before.
+     */
     @GetMapping("/conversations/{id}")
-    public Map<String, Object> conversation(@PathVariable String id) {
+    public Map<String, Object> conversation(@PathVariable String id,
+                                            @RequestParam(name = "before", required = false) java.time.Instant before) {
         AiConversation conversation = assistant.conversation(id);
+        AiChats.Page page = assistant.page(conversation, before);
         List<Map<String, Object>> shown = new ArrayList<>();
-        for (AiMessage message : assistant.messages(conversation)) shown.addAll(view(message));
+        for (AiMessage message : page.messages()) shown.addAll(view(message));
         Map<String, Object> result = new LinkedHashMap<>(summary(conversation));
         result.put("messages", shown);
+        result.put("earlier", page.earlier());
+        if (page.earlier() && !page.messages().isEmpty()) result.put("before", page.messages().getFirst().getCreatedAt());
         result.put("allowed_reads", assistant.allowedReads(id));
         return result;
     }

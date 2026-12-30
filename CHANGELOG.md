@@ -14,6 +14,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   document types allowed for the chat with a way to take each back, and shows what the last answer used.
 - Each model step keeps its provider, model, the model that answered, and input, output and cached tokens; a step
   stopped after it was sent keeps its estimated size.
+- A chat reads its newest 200 messages, with **Show earlier messages** for the rest, instead of up to 2,000 on every
+  question; monthly usage per person is added up by the database instead of read message by message.
 ### Assistant tools say what they read, and agents name their tools
 
 - An app's assistant tool is treated as reading records unless it is marked `@BaobabAiNoRecords` (or its

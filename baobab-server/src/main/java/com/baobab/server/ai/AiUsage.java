@@ -95,8 +95,14 @@ public class AiUsage {
     /** Tokens per user this month, for administrators. */
     public Map<String, Long> byUserThisMonth(String workspace) {
         Map<String, Long> totals = new TreeMap<>();
-        stored(workspace, monthStart(), null, page -> {
-            for (AiMessage message : page) totals.merge(Objects.toString(message.getOwner(), ""), tokens(message), Long::sum);
+        // One row per person, a page at a time: a workspace of thousands of people never loads into one list.
+        TenantContext.runAs(TenantContext.system(workspace), () -> {
+            for (int offset = 0; ; offset += USAGE_PAGE) {
+                List<Map<String, Object>> page = stored(monthStart(), null).groupBy("owner").orderBy("owner")
+                        .limit(USAGE_PAGE).offset(offset).rows();
+                for (Map<String, Object> row : page) totals.merge(Objects.toString(row.get("owner"), ""), number(row.get("input")) + number(row.get("output")), Long::sum);
+                if (page.size() < USAGE_PAGE) break;
+            }
         });
         return totals;
     }
@@ -163,23 +169,22 @@ public class AiUsage {
 
     private Instant monthStart() { return YearMonth.now(clock).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC); }
 
-    /** Every assistant message since {@code since}, a page at a time: a busy month holds far more than one page. */
-    private void stored(String workspace, Instant since, String owner, java.util.function.Consumer<List<AiMessage>> work) {
-        List<FilterCriterion> filters = new ArrayList<>();
-        filters.add(new FilterCriterion("created_at", SqlFilterOperator.GTE, since));
-        if (owner != null) filters.add(new FilterCriterion("owner", SqlFilterOperator.EQ, owner));
-        filters.add(new FilterCriterion("role", SqlFilterOperator.EQ, "assistant"));
-        TenantContext.callAs(TenantContext.system(workspace), () -> com.baobab.core.persistence.BaobabPages.each((paged, order, size) ->
-                messages.getList(BaobabConstants.Resources.AI_MESSAGE, paged, order, size, 0), filters, com.baobab.core.persistence.BaobabPages.defaultSize(), work));
+    /** The tokens of assistant messages since {@code since}, totalled by the database rather than read row by row. */
+    private static com.baobab.core.query.BaobabQuery stored(Instant since, String owner) {
+        com.baobab.core.query.BaobabQuery query = com.baobab.core.Baobab.query(BaobabConstants.Resources.AI_MESSAGE)
+                .where("created_at", ">=", since).where("role", "=", "assistant")
+                .sum("input_tokens", "input").sum("output_tokens", "output");
+        return owner == null ? query : query.where("owner", "=", owner);
     }
 
     private long sum(String workspace, Instant since, String owner) {
-        long[] total = {0};
-        stored(workspace, since, owner, page -> total[0] += page.stream().mapToLong(AiUsage::tokens).sum());
-        return total[0];
+        return TenantContext.callAs(TenantContext.system(workspace), () -> stored(since, owner).first()
+                .map(row -> number(row.get("input")) + number(row.get("output"))).orElse(0L));
     }
 
-    private static long tokens(AiMessage message) {
-        return (message.getInputTokens() == null ? 0 : message.getInputTokens()) + (message.getOutputTokens() == null ? 0 : message.getOutputTokens());
+    private static final int USAGE_PAGE = 500;
+
+    private static long number(Object value) {
+        return value instanceof Number number ? number.longValue() : 0;
     }
 }

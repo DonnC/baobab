@@ -37,6 +37,9 @@ export interface AssistantConversation {
   messages?: AssistantItem[];
   /** Document types the user allowed reading for the whole chat. */
   allowed_reads?: string[];
+  /** Older messages exist; `before` reads the page before these. */
+  earlier?: boolean;
+  before?: string;
 }
 
 /** A data action the assistant asked to run as the user. */
@@ -117,8 +120,10 @@ export class AssistantService {
     return this.http.get<AssistantConversation[]>('/api/ai/conversations', { params });
   }
 
-  conversation(id: string): Observable<AssistantConversation> {
-    return this.http.get<AssistantConversation>(`/api/ai/conversations/${encodeURIComponent(id)}`);
+  /** The conversation's newest messages, or with `before` the page before them. */
+  conversation(id: string, before?: string): Observable<AssistantConversation> {
+    return this.http.get<AssistantConversation>(`/api/ai/conversations/${encodeURIComponent(id)}`,
+      before ? { params: { before } } : {});
   }
 
   /** Remembers that suggested values were applied, so the chat shows them as applied when reopened. */

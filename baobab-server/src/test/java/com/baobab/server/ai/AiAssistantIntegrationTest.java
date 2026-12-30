@@ -325,6 +325,36 @@ class AiAssistantIntegrationTest {
     }
 
     @Test
+    void aLongConversationIsReadAPageAtATimeAndUsageIsTotalledByTheDatabase(@Autowired AiChats chats,
+            @Autowired AiUsage usage) throws Exception {
+        // Three turns: a question, a call with its result, and an answer each.
+        fake.script.add(request -> call("p1", "leaveBalance", Map.of("employee", "Ama")));
+        fake.script.add(request -> text("Twelve."));
+        String id = conversationId(chat(null, "Ama's leave?"));
+        for (int turn = 0; turn < 2; turn++) {
+            fake.script.add(request -> call("p" + System.nanoTime(), "leaveBalance", Map.of("employee", "Kofi")));
+            fake.script.add(request -> text("Also twelve."));
+            chat(id, "And Kofi's?");
+        }
+        String shown = as(get("/api/ai/conversations/" + id), ADMIN).andReturn().getResponse().getContentAsString();
+        assertThat(shown).contains("\"earlier\":false");
+
+        AiChats.Page[] pages = new AiChats.Page[1];
+        TenantExecution admin = new TenantExecution(WORKSPACE, ADMIN, Set.of(), false);
+        TenantContext.runAs(admin, () -> pages[0] = chats.page(chats.conversation(id), null, 5));
+        // The newest five, cut to start at a question so no result is left without its call.
+        assertThat(pages[0].earlier()).isTrue();
+        assertThat(pages[0].messages()).isNotEmpty();
+        assertThat(pages[0].messages().getFirst().getRole()).isEqualTo("user");
+        TenantContext.runAs(admin, () -> {
+            AiChats.Page before = chats.page(chats.conversation(id), pages[0].messages().getFirst().getCreatedAt(), 50);
+            assertThat(before.earlier()).isFalse();
+            assertThat(before.messages()).isNotEmpty();
+        });
+        assertThat(usage.byUserThisMonth(WORKSPACE).get(ADMIN)).isPositive();
+    }
+
+    @Test
     void aNewQuestionLeavesWaitingCallsUnrun() throws Exception {
         LeaveTools.BOOKED.clear();
         fake.script.add(request -> call("b1", "bookLeave", Map.of("employee", "Ama", "days", 2)));

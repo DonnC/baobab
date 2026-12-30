@@ -49,6 +49,8 @@ export class AssistantChatComponent {
   /** Document types allowed for the whole chat, and the tokens the last answer used. */
   readonly allowed = signal<string[]>([]);
   readonly lastTokens = signal<number | null>(null);
+  /** Where earlier messages continue from, when there are any. */
+  readonly earlierBefore = signal<string | null>(null);
   protected readonly processing = () => this.assistant.status()?.processing ?? null;
   readonly busy = signal(false);
   readonly loading = signal(false);
@@ -117,6 +119,17 @@ export class AssistantChatComponent {
     if (conversation && item.id) this.assistant.applied(conversation, item.id).subscribe({ error: () => undefined });
   }
 
+  /** Adds the page of messages before those shown. */
+  showEarlier(): void {
+    const id = this.conversation();
+    const before = this.earlierBefore();
+    if (!id || !before) return;
+    this.assistant.conversation(id, before).subscribe(page => {
+      this.items.update(items => [...(page.messages ?? []), ...items]);
+      this.earlierBefore.set(page.earlier ? page.before ?? null : null);
+    });
+  }
+
   /** Takes back "allow for this chat" for a document type. */
   revoke(documentType: string): void {
     const id = this.conversation();
@@ -145,12 +158,14 @@ export class AssistantChatComponent {
     this.items.set([]);
     this.allowed.set([]);
     this.lastTokens.set(null);
+    this.earlierBefore.set(null);
     if (!id) return;
     this.loading.set(true);
     this.assistant.conversation(id).subscribe({
       next: conversation => {
         this.items.set(conversation.messages ?? []);
         this.allowed.set(conversation.allowed_reads ?? []);
+        this.earlierBefore.set(conversation.earlier ? conversation.before ?? null : null);
         this.loading.set(false);
         this.scroll();
       },

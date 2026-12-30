@@ -142,6 +142,10 @@ bank.post(payment);
   of the chat. Each type allowed shows under the message box; its **×** takes it back, so the next read asks again
   (`DELETE /api/ai/conversations/{id}/allowed-reads/{documentType}`).
 - The chat shows the tokens its last answer used.
+- A chat opens with its newest 200 messages; **Show earlier messages** reads the page before
+  (`GET /api/ai/conversations/{id}` gives `earlier` and `before`; pass `?before=` for the previous page). Each answer
+  reads the same newest window, so a long chat costs no more to continue than a short one; what the model sees is cut
+  further to its budget.
 - A saved record's chat sends up to 8,000 characters of the values the user can see with each question; a new
   record's chat sends its unsaved values the same way.
 - Archiving a chat hides it from lists; it and its messages, including tool results, are kept. Removing old chats
@@ -153,7 +157,8 @@ Each model step's message keeps what that step used, so usage can be checked aga
 the provider and model asked for, the model that answered, and input, output and cached input tokens as reported. A
 step that is stopped after it was sent keeps its estimated size, since the provider already had the request; a step
 the provider fails before answering gives it back. Token limits count tokens, cached ones included; what each costs
-depends on the provider's prices.
+depends on the provider's prices. The per-person totals in `GET /api/ai/usage` are added up by the database, a page of
+people at a time.
 
 ## Memory
 
