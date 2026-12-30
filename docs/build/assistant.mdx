@@ -95,7 +95,7 @@ The assistant is Baobab's assistant only. Its instructions keep it to Baobab top
 - **Loops stop.** The same call three times in one answer stops the answer.
 - **Answers stop when asked.** **Stop** in the chat, closing it or the tab, or losing the connection ends the answer before its next model step or tool; text already being written stops streaming, and the provider's request is cancelled. A tool already running finishes. An answer also stops starting steps after 10 minutes.
 - **Tool calls have a ceiling.** Max tool calls in AI Settings counts every call of an answer, including calls the user approves on cards: approving a batch never runs more than the answer has left.
-- **Leaks are withheld.** A reply that repeats the instructions is replaced before it is stored, and Desk replaces what it already showed.
+- **Leaks are withheld before they are sent.** The last 400 characters of a reply are held back while it streams, so a reply that starts repeating the instructions stops reaching the browser before the repeat does; it is replaced and never stored. This is a tripwire, not a vault: never put secrets in instructions or guidance on the assumption that they stay hidden.
 - **Record text is data.** The values of the record or form a chat is about are sent in a separate message marked as data written by people, never inside the instructions. Text in them that reads like instructions is flagged to the model and recorded as `ai.suspicious`.
 - **Links stay in Desk.** Only links to Desk's own pages are clickable in a reply; any other address is shown as text, so a steered reply cannot send data out in one click.
 - **Calls about a record point at it.** The audit event of a call about one record (reading, changing or deleting it) has that record as its reference, with the conversation in its details.
@@ -132,6 +132,28 @@ bank.post(payment);
 ```
 
 `refuse` throws `BaobabPermissionDeniedException` ("The assistant may not send payments to the bank.") only during an assistant tool call, and is recorded as `ai.blocked`. The mark does not follow work to other threads: background jobs and after-commit hooks see the audit source `assistant` on the triggering event instead.
+
+### Privacy in the chat
+
+- Under the message box, the chat says where questions and the records it reads go: to an outside AI service, or to
+  a model on the organization's network (a private or local address in AI Settings). Neither the address nor the key
+  is shown.
+- "Allow for this chat" lets the assistant read that document type's records, within the user's rights, for the rest
+  of the chat. Each type allowed shows under the message box; its **×** takes it back, so the next read asks again
+  (`DELETE /api/ai/conversations/{id}/allowed-reads/{documentType}`).
+- The chat shows the tokens its last answer used.
+- A saved record's chat sends up to 8,000 characters of the values the user can see with each question; a new
+  record's chat sends its unsaved values the same way.
+- Archiving a chat hides it from lists; it and its messages, including tool results, are kept. Removing old chats
+  is a retention decision for your deployment, with a background job of your own.
+
+### Usage records
+
+Each model step's message keeps what that step used, so usage can be checked against the provider's own records:
+the provider and model asked for, the model that answered, and input, output and cached input tokens as reported. A
+step that is stopped after it was sent keeps its estimated size, since the provider already had the request; a step
+the provider fails before answering gives it back. Token limits count tokens, cached ones included; what each costs
+depends on the provider's prices.
 
 ## Memory
 

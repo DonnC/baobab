@@ -5,6 +5,7 @@ import { form, FormField, maxLength } from '@angular/forms/signals';
 import { Subscription } from 'rxjs';
 import { BbIcon } from '@baobab/ui-angular';
 import { renderAssistantMarkdown } from './assistant-markdown';
+import { AssistantChatInfoComponent } from './assistant-chat-info.component';
 import {
   ApprovalDecision, AssistantApproval, AssistantEvent, AssistantItem, AssistantService
 } from './assistant.service';
@@ -21,7 +22,7 @@ const KIND_LABELS: Record<string, string> = { READ: 'Read data', WRITE: 'Change 
  */
 @Component({
   selector: 'app-assistant-chat',
-  imports: [FormField, BbIcon],
+  imports: [FormField, BbIcon, AssistantChatInfoComponent],
   templateUrl: './assistant-chat.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 flex-col' }
@@ -45,6 +46,10 @@ export class AssistantChatComponent {
   readonly changed = output<void>();
 
   readonly items = signal<AssistantItem[]>([]);
+  /** Document types allowed for the whole chat, and the tokens the last answer used. */
+  readonly allowed = signal<string[]>([]);
+  readonly lastTokens = signal<number | null>(null);
+  protected readonly processing = () => this.assistant.status()?.processing ?? null;
   readonly busy = signal(false);
   readonly loading = signal(false);
   readonly draft = signal('');
@@ -98,6 +103,9 @@ export class AssistantChatComponent {
     if (!id || this.busy()) return;
     const status = decision === 'deny' ? 'denied' : decision === 'allow_chat' ? 'allowed_for_chat' : 'allowed';
     this.items.update(items => items.map(entry => entry.role === 'approval' && entry.call_id === item.call_id ? { ...entry, status } : entry));
+    if (decision === 'allow_chat' && item.document_type && !this.allowed().includes(item.document_type)) {
+      this.allowed.update(types => [...types, item.document_type as string].sort());
+    }
     this.run(this.assistant.decide(id, item.call_id, decision));
   }
 
@@ -107,6 +115,13 @@ export class AssistantChatComponent {
     this.items.update(items => items.map(other => other === item ? { ...item, applied: true } : other));
     const conversation = this.conversation();
     if (conversation && item.id) this.assistant.applied(conversation, item.id).subscribe({ error: () => undefined });
+  }
+
+  /** Takes back "allow for this chat" for a document type. */
+  revoke(documentType: string): void {
+    const id = this.conversation();
+    if (!id) return;
+    this.assistant.revokeReads(id, documentType).subscribe(result => this.allowed.set(result.allowed_reads ?? []));
   }
 
   /** Ends the answer: closing its request stops the server before the next model step or tool, and the provider's stream. */
@@ -128,11 +143,14 @@ export class AssistantChatComponent {
     this.busy.set(false);
     this.created = null;
     this.items.set([]);
+    this.allowed.set([]);
+    this.lastTokens.set(null);
     if (!id) return;
     this.loading.set(true);
     this.assistant.conversation(id).subscribe({
       next: conversation => {
         this.items.set(conversation.messages ?? []);
+        this.allowed.set(conversation.allowed_reads ?? []);
         this.loading.set(false);
         this.scroll();
       },
@@ -191,8 +209,12 @@ export class AssistantChatComponent {
       case 'error':
         this.items.update(items => [...items, { role: 'error', code: event.data.code, message: event.data.message }]);
         break;
-      case 'done':
+      case 'done': {
+        const usage = event.data.usage ?? {};
+        const total = (usage['input_tokens'] ?? 0) + (usage['output_tokens'] ?? 0);
+        if (total > 0) this.lastTokens.set(total);
         break;
+      }
     }
     this.scroll();
   }

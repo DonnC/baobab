@@ -134,6 +134,14 @@ class AiChats {
         conversations.save(conversation);
     }
 
+    /** Takes back "allow for this chat" for {@code documentType}: reading its records asks again. */
+    void revokeReads(AiConversation conversation, String documentType) {
+        Set<String> allowed = new TreeSet<>(allowedReads(conversation));
+        if (!allowed.remove(documentType)) return;
+        conversation.setAllowedReads(String.join("\n", allowed));
+        conversations.save(conversation);
+    }
+
     private List<FilterCriterion> own() {
         return List.of(new FilterCriterion("owner", SqlFilterOperator.EQ, TenantContext.requireCurrent().userId()));
     }

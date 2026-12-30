@@ -19,6 +19,8 @@ export interface AssistantStatus {
   model?: string | null;
   key_from_server?: boolean;
   knowledge_files: number;
+  /** Where questions go: `network` (a model on the organization's network) or `outside` (an AI service). */
+  processing?: 'network' | 'outside';
   providers?: { id: string; label: string; requires_api_key: boolean }[];
 }
 
@@ -33,6 +35,8 @@ export interface AssistantConversation {
   input_tokens?: number;
   output_tokens?: number;
   messages?: AssistantItem[];
+  /** Document types the user allowed reading for the whole chat. */
+  allowed_reads?: string[];
 }
 
 /** A data action the assistant asked to run as the user. */
@@ -130,6 +134,12 @@ export class AssistantService {
   }
 
   /** Removes a chat from the user's lists. The server keeps it and its messages. */
+  /** Takes back "allow for this chat" for a document type; returns the types still allowed. */
+  revokeReads(id: string, documentType: string): Observable<{ allowed_reads: string[] }> {
+    return this.http.delete<{ allowed_reads: string[] }>(
+      `/api/ai/conversations/${encodeURIComponent(id)}/allowed-reads/${encodeURIComponent(documentType)}`);
+  }
+
   archive(id: string): Observable<void> {
     return this.http.post<void>(`/api/ai/conversations/${encodeURIComponent(id)}/archive`, {});
   }

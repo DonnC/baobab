@@ -95,12 +95,18 @@ final class AiAnswer implements ToolCallingManager {
             now.events().done(used(), false);
             return;
         } catch (AiStopped stopped) {
-            // What was used so far is counted; the rest of the answer never starts.
+            // What was used so far is counted; the rest of the answer never starts. The provider already had the stopped
+            // step's request, so its estimate stays counted rather than being given back.
+            if (reserved != 0) {
+                chats.count(now.conversation(), now.config(), reserved, 0);
+                inputTokens += reserved;
+                reserved = 0;
+            }
             now.events().text(stopped.timeLimit ? "\n\n(Stopped: this answer reached its time limit.)" : "\n\n(Stopped.)");
             now.events().done(used(), false);
             return;
         } finally {
-            // A step that failed or was stopped before answering gives back what it reserved.
+            // A step the provider failed before answering gives back what it reserved.
             if (reserved != 0) {
                 usage.add(workspace, user, -reserved);
                 reserved = 0;
@@ -159,7 +165,9 @@ final class AiAnswer implements ToolCallingManager {
             Generation first = said.getResult();
             AssistantMessage reply = first == null ? new AssistantMessage("") : first.getOutput();
             AssistantMessage kept = withoutLeaks(reply);
-            chats.append(now.conversation(), ++seq, "assistant", "done", AiTranscript.of(kept.getParts()), said.getMetadata().getUsage());
+            Map<String, Object> content = AiTranscript.of(kept.getParts());
+            content.put("usage", stepUsage(said));
+            chats.append(now.conversation(), ++seq, "assistant", "done", content, said.getMetadata().getUsage());
             if (reply.hasToolCalls() && is(said, FinishReasonCategory.FILTERED)) {
                 // The provider refuses a conversation with unanswered calls, so each still gets a result.
                 save(reply.getToolCalls().stream().map(call -> AiToolbox.result(call.id(), call.name(), DECLINED, true)).toList());
@@ -167,6 +175,23 @@ final class AiAnswer implements ToolCallingManager {
             return kept == reply ? response : response.mutate().chatResponse(ChatResponse.builder().from(said)
                     .generations(List.of(new Generation(kept, first.getMetadata()))).build()).build();
         }
+    }
+
+    /**
+     * What one model step used, kept on its message so usage can be checked against the provider's own records: the
+     * provider and model asked for, the model that answered, and input, output and cached input tokens as reported.
+     */
+    private Map<String, Object> stepUsage(ChatResponse said) {
+        Usage used = said.getMetadata().getUsage();
+        Map<String, Object> step = new java.util.LinkedHashMap<>();
+        step.put("provider", now.config().provider());
+        step.put("model", now.config().model());
+        if (said.getMetadata().getModel() != null && !said.getMetadata().getModel().isBlank()) step.put("answered_by", said.getMetadata().getModel());
+        step.put("input_tokens", used == null || used.getPromptTokens() == null ? 0 : used.getPromptTokens());
+        step.put("output_tokens", used == null || used.getCompletionTokens() == null ? 0 : used.getCompletionTokens());
+        step.put("cached_input_tokens", used == null || used.getCacheReadInputTokens() == null ? 0 : used.getCacheReadInputTokens());
+        step.put("reported", used != null && used.getTotalTokens() != null && used.getTotalTokens() > 0);
+        return step;
     }
 
     private void count(Usage used) {

@@ -126,7 +126,8 @@
   <ng-content select="[assistantNotice]">{{ text }}</ng-content>
 </div>
 } @else {
-<form class="border-t border-border bg-card p-3" (submit)="$event.preventDefault(); send()">
+<div class="border-t border-border bg-card">
+<form class="p-3 pb-2" (submit)="$event.preventDefault(); send()">
   <div class="mx-auto flex max-w-3xl items-end gap-2">
     <label class="sr-only" for="assistant-message">Message</label>
     <textarea id="assistant-message" rows="2" [formField]="message"
@@ -146,4 +147,6 @@
     }
   </div>
 </form>
+<app-assistant-chat-info [processing]="processing()" [allowed]="allowed()" [tokens]="lastTokens()" (revoke)="revoke($event)" />
+</div>
 }

@@ -95,7 +95,14 @@ public class AiController {
         for (AiMessage message : assistant.messages(conversation)) shown.addAll(view(message));
         Map<String, Object> result = new LinkedHashMap<>(summary(conversation));
         result.put("messages", shown);
+        result.put("allowed_reads", assistant.allowedReads(id));
         return result;
+    }
+
+    /** Takes back "allow for this chat" for one document type; reading its records asks again. */
+    @DeleteMapping("/conversations/{id}/allowed-reads/{documentType}")
+    public Map<String, Object> revokeReads(@PathVariable String id, @PathVariable String documentType) {
+        return Map.of("allowed_reads", assistant.revokeReads(id, documentType));
     }
 
     /** Removes a conversation from the user's lists. It and its messages are kept. */

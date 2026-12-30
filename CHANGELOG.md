@@ -5,6 +5,15 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 ## Unreleased
 
 
+
+### Assistant privacy and usage
+
+- A reply that repeats the assistant's instructions is stopped before it reaches the browser: the stream holds back
+  its last 400 characters, instead of replacing what was already shown.
+- The chat says where questions go (an outside AI service or a model on the organization's network), lists the
+  document types allowed for the chat with a way to take each back, and shows what the last answer used.
+- Each model step keeps its provider, model, the model that answered, and input, output and cached tokens; a step
+  stopped after it was sent keeps its estimated size.
 ### Assistant tools say what they read, and agents name their tools
 
 - An app's assistant tool is treated as reading records unless it is marked `@BaobabAiNoRecords` (or its

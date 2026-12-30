@@ -97,6 +97,8 @@ public class AiAssistant {
         // True only when the SQL tool can really run for this person here, not merely when the right is granted.
         status.put("can_run_sql", toolbox.usable(global).containsKey("run_sql_query"));
         status.put("knowledge_files", knowledge.size());
+        // Where questions and the records the assistant reads are sent, in words; never the address or key.
+        status.put("processing", AiProcessing.of(config));
         if (canConfigure) {
             // Which provider, model and key source are in use is configuration detail, for the people who configure it.
             status.put("provider", config.provider());
@@ -131,6 +133,18 @@ public class AiAssistant {
      * Removes a conversation from the user's lists. Nothing is deleted: the conversation and its messages are kept,
      * so retention stays with the deployment's own policy, and the user can no longer open or continue it.
      */
+    /** The document types the user allowed reading for the whole of conversation {@code id}. */
+    public Set<String> allowedReads(String id) {
+        return chats.allowedReads(conversation(id));
+    }
+
+    /** Takes back an "allow for this chat": reading that type's records asks again in conversation {@code id}. */
+    public Set<String> revokeReads(String id, String documentType) {
+        AiConversation conversation = conversation(id);
+        chats.revokeReads(conversation, documentType);
+        return chats.allowedReads(conversation);
+    }
+
     public void archive(String id) {
         AiConversation conversation = conversation(id);
         chats.closePending(conversation);
@@ -271,8 +285,9 @@ public class AiAssistant {
     private void respond(AiConversation conversation, AiConfig config, Map<String, Object> draft, AiEvents events) {
         BaobabAiProvider provider = models.provider(config);
         List<AiMessage> history = messages(conversation);
+        LeakGate gate = new LeakGate(guard, prompts.rules(), events::text);
         answer(conversation, config, events, AiChats.lastSeq(history)).run(
-                new StreamedReplies(models.model(config), provider::explain, events::text, events::stopped),
+                new StreamedReplies(models.model(config), provider::explain, gate, events::stopped, gate::finish),
                 observations.getIfAvailable(() -> ObservationRegistry.NOOP),
                 prompts.messages(conversation, context(conversation), config, draft, history));
     }

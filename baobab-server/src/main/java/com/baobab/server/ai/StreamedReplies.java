@@ -20,10 +20,15 @@ import java.util.function.UnaryOperator;
  * their permissions.
  */
 record StreamedReplies(ChatModel model, UnaryOperator<RuntimeException> explain, Consumer<String> onText,
-                       java.util.function.BooleanSupplier stop) implements ChatModel {
+                       java.util.function.BooleanSupplier stop, Runnable finished) implements ChatModel {
 
     StreamedReplies(ChatModel model, UnaryOperator<RuntimeException> explain, Consumer<String> onText) {
-        this(model, explain, onText, () -> false);
+        this(model, explain, onText, () -> false, () -> {});
+    }
+
+    StreamedReplies(ChatModel model, UnaryOperator<RuntimeException> explain, Consumer<String> onText,
+                    java.util.function.BooleanSupplier stop) {
+        this(model, explain, onText, stop, () -> {});
     }
 
     @Override
@@ -47,6 +52,7 @@ record StreamedReplies(ChatModel model, UnaryOperator<RuntimeException> explain,
             throw explain.apply(failure);
         }
         if (stopped) throw new AiStopped(false);
+        finished.run();
         ChatResponse reply = whole.get();
         if (reply == null) {
             throw new BaobabAiException(BaobabAiException.Reason.PROVIDER_FAILED, "The model sent an empty answer. Try again.");
