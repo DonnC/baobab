@@ -77,6 +77,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   change is recorded with who made it.
 
 ### Fixes
+- A database that already held the same notice twice for a person now gets its one-notice-per-person index: the extra copies are removed once, before the index is built, instead of the build failing at every start.
+- The REST notification example shows outside addresses as `{"kind": "email", ...}`; a plain string is a workspace person.
 
 - `baobab app list` shows a turned-off app as off again; it showed every installed app as on.
 - An app report's form no longer shows an empty Definition section; its columns and filters come from the app's code.

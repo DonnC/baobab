@@ -442,9 +442,11 @@ Portals use the same endpoints, or `@baobab/web`'s `inbox()`, `markNotificationR
 ```http
 POST /api/notifications
 {"subject": "Stock is low", "body": "<p>Reorder {{ doc.item_name }}</p>",
- "recipients": ["buyer@example.org", {"kind": "role", "value": "Stock Manager"}],
+ "recipients": ["ann@example.org", {"kind": "role", "value": "Stock Manager"}, {"kind": "email", "value": "buyer@supplier.example"}],
  "document_type": "Item", "document": "ITEM-0042"}
 ```
+
+A plain string is a person in the workspace, by email. Someone outside the workspace is `{"kind": "email", "value": ...}` or `{"kind": "phone", "value": ...}`; a plain string that is no one's sign-in reaches nobody.
 
 Add `"send_at": "2026-12-11T08:00:00Z"` to send later, `"template"` to use a Notification Template, `"link"` for a link and `"mandatory": true` to ignore preferences. The answer is `202 Accepted` with the notification's name.
 

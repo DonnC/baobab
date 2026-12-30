@@ -59,13 +59,21 @@ public class NotificationTables {
                 + " (next_attempt_at, name)" + waiting);
         build(migrations, "idx_delivery_lane", "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_delivery_lane ON " + deliveries
                 + " (tenant_id, channel, next_attempt_at, name)" + waiting);
+        String inbox = db.table(BaobabConstants.Resources.USER_NOTIFICATION);
+        // A database from before the index may hold the same notice twice for a person; one copy is kept.
         build(migrations, "idx_inbox_once", "CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS idx_inbox_once ON "
-                + db.table(BaobabConstants.Resources.USER_NOTIFICATION) + " (tenant_id, notification, owner) WHERE notification IS NOT NULL");
+                + inbox + " (tenant_id, notification, owner) WHERE notification IS NOT NULL",
+                "DELETE FROM " + inbox + " a USING " + inbox + " b WHERE a.notification IS NOT NULL AND a.tenant_id = b.tenant_id"
+                        + " AND a.notification = b.notification AND a.owner = b.owner AND a.id > b.id");
     }
 
     private static void build(BaobabMigrationService migrations, String name, String sql) {
+        build(migrations, name, sql, null);
+    }
+
+    private static void build(BaobabMigrationService migrations, String name, String sql, String prepareSql) {
         try {
-            if (!migrations.ensureIndex(name, sql)) log.warn("The index {} is not built yet; it is tried again at the next start", name);
+            if (!migrations.ensureIndex(name, sql, prepareSql)) log.warn("The index {} is not built yet; it is tried again at the next start", name);
         } catch (RuntimeException failed) {
             log.warn("The index {} could not be built: {}", name, failed.getMessage());
         }

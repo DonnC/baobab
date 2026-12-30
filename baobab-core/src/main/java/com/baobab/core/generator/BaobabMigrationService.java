@@ -440,6 +440,14 @@ public class BaobabMigrationService {
      * so the caller tries again later when not; always true on other databases.
      */
     public boolean ensureIndex(String indexName, String createSql) {
+        return ensureIndex(indexName, createSql, null);
+    }
+
+    /**
+     * As {@link #ensureIndex(String, String)}, running {@code prepareSql} first only when the index must be built, such
+     * as removing duplicate rows a unique index would refuse. A built index never runs it again.
+     */
+    public boolean ensureIndex(String indexName, String createSql, String prepareSql) {
         if (!isPostgres()) return true;
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(true);
@@ -456,6 +464,10 @@ public class BaobabMigrationService {
                     if (valid != null) {
                         statement.execute("DROP INDEX CONCURRENTLY IF EXISTS " + indexName);
                         log.warn("Dropped the unfinished index {}; it is built again now", indexName);
+                    }
+                    if (prepareSql != null) {
+                        int removed = statement.executeUpdate(prepareSql);
+                        if (removed > 0) log.warn("Removed {} rows before building {}", removed, indexName);
                     }
                     statement.execute(createSql);
                 }
