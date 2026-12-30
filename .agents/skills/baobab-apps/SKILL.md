@@ -145,6 +145,17 @@ Treat a shared app's services as a public API. Keep breaking changes behind a ne
 
 An app can also react to another app's documents with no compile dependency: take `BaobabDocument` in a hook and read fields by name. See `baobab-business-logic`.
 
+## Extend another app, catalogs, versions
+
+Extend without editing it: custom fields your app owns; hooks on its document types by name; `resource = "*"` (ASYNC,
+AFTER_SAVE/AFTER_DELETE) for every type; extension points: the offering app publishes a Java interface and injects
+`List<TheInterface>` (ordered by `@Order`), dependent apps implement it as beans. Turned-off apps' extension beans stay
+loaded, so callers check `Baobab.apps()`. Install by name: `baobab app install NAME[@VERSION]`, catalog JSON
+`{"apps":[{"name","label","description","author","versions":[{"version","git","tag","path"} | {"version","zip","sha256"},"baobab"]}]}`;
+list with `baobab app list --catalog`. Versions: major.minor.patch, the same in manifest and pom; major for breaking a
+service, extension point, field or REST response. Publish: tag `vX.Y.Z`, attach the `app build` zip, add to a catalog.
+See `docs/build/documents.mdx`.
+
 ## Libraries
 
 Add any Java library to the app's `pom.xml` as usual. The app's build copies runtime dependencies into `target/runtime-lib/`, leaving out JARs the framework provides and JARs of apps you depend on; `baobab up` and the Docker image load them in Boot's launch classloader before auto-configuration runs. Do not work around a missing app dependency by adding it to the framework POM.

@@ -4,8 +4,21 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Codex persona launch policy
+
+- Persona runs have explicit model/reasoning allocations, small initial contexts and a bounded targeted-escalation policy.
+  Claude Code model settings remain separate.
 
 
+
+
+### Apps by name, and extending apps
+
+- `baobab app install task` or `task@0.1.0` installs from an app catalog: `--catalog URL_OR_FILE`, `BAOBAB_APP_CATALOG`,
+  or Baobab's `catalog/apps.json`. A version comes from a git tag (and a folder, for repositories holding several apps)
+  or from a zip whose SHA-256 must match. `baobab app list --catalog` lists them.
+- The documentation shows how one app extends another (custom fields, hooks, every-type hooks and Java extension
+  points) and how to name, version and publish an app.
 ### Security monitoring from apps
 
 - Apps watch sign-ins: each outcome (succeeded, failed with its reason, locked, signed out, sessions ended) is published
@@ -39,6 +52,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ### Fixes
 
+- `baobab app list` shows a turned-off app as off again; it showed every installed app as on.
 - An app report's form no longer shows an empty Definition section; its columns and filters come from the app's code.
 - Printing a project's brief again replaces the earlier copy instead of adding another. `Baobab.files()` stores with
   `Options...attachTo(type, name).replacing()` to replace the file of the same name on that record.

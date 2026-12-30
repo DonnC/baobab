@@ -28,6 +28,8 @@ final class AppSources {
 
     private static final Pattern GIT = Pattern.compile("^(https?|ssh|git|file)://.*|^[\\w.-]+@[\\w.-]+:.*|.*\\.git$");
 
+    private static final long MAX_DOWNLOAD = 500L * 1024 * 1024;
+
     private AppSources() {
     }
 
@@ -38,9 +40,94 @@ final class AppSources {
         if (Files.isRegularFile(path) && path.toString().toLowerCase().endsWith(".zip")) return unzipped(workspace, path);
         if (Files.isDirectory(path)) return copied(workspace, path);
         // An app already in baobab-apps, installed again after an uninstall.
+        var named = AppCatalog.named(source);
+        boolean present = Apps.present(workspace).values().stream()
+                .anyMatch(app -> source.equals(app.appId()) || source.equals(app.artifactId()));
+        if (named.isPresent() && !present) return fromCatalog(workspace, named.get()[0], named.get()[1], null);
         Path module = Apps.find(workspace, source).getKey();
         accept(workspace, module, module);
         return module;
+    }
+
+    /** Installs {@code name}, at {@code version} or its latest, from the catalog at {@code catalogLocation} (or the default). */
+    static Path fromCatalog(Workspace workspace, String name, String version, String catalogLocation) {
+        String location = AppCatalog.location(catalogLocation);
+        AppCatalog.Release release = AppCatalog.load(location).find(name, version);
+        Terminal.say("Installing " + name + " " + release.version() + " from the catalog at " + location + " ...");
+        if (release.git() != null && !release.git().isBlank()) {
+            return release.path() == null || release.path().isBlank()
+                    ? cloned(workspace, release.git(), release.tag())
+                    : clonedFolder(workspace, release.git(), release.tag(), release.path());
+        }
+        if (release.zip() != null && !release.zip().isBlank()) {
+            Path zip = downloaded(workspace, release);
+            try {
+                return unzipped(workspace, zip);
+            } finally {
+                delete(zip);
+            }
+        }
+        throw new BaobabValidationException(name + " " + release.version() + " has neither a git repository nor a zip in the catalog.");
+    }
+
+    /** Clones a repository holding several apps and takes the one in {@code folder}. */
+    private static Path clonedFolder(Workspace workspace, String url, String tag, String folder) {
+        Shell.require("git", "Install git to install apps from a repository.");
+        Path staging = workspace.dataDir().resolve("staging/clone-" + UUID.randomUUID().toString().substring(0, 8));
+        Path log = workspace.log("app-install");
+        List<String> command = new java.util.ArrayList<>(List.of("git", "clone", "--quiet", "--depth", "1"));
+        if (tag != null && !tag.isBlank()) command.addAll(List.of("--branch", tag));
+        command.addAll(List.of(url, staging.toString()));
+        try {
+            mkdirs(staging.getParent());
+            if (Shell.run(command, workspace.root(), log) != 0) throw new BaobabConfigurationException("git could not clone " + url + ". See " + log);
+            Path app = staging.resolve(folder).normalize();
+            if (!app.startsWith(staging) || !Files.isRegularFile(Apps.manifestPath(app))) {
+                throw new BaobabValidationException("There is no app in " + folder + " of " + url + ".");
+            }
+            Path target = accept(workspace, app, null);
+            copyTree(app, target);
+            return target;
+        } finally {
+            delete(staging);
+        }
+    }
+
+    /** Downloads a catalog zip, at most 500 MB, and refuses it unless its SHA-256 matches the catalog. */
+    private static Path downloaded(Workspace workspace, AppCatalog.Release release) {
+        if (release.sha256() == null || !release.sha256().matches("(?i)[0-9a-f]{64}")) {
+            throw new BaobabValidationException("The catalog gives no SHA-256 for " + release.zip() + ", so it can't be checked.");
+        }
+        Path file = workspace.dataDir().resolve("staging/download-" + UUID.randomUUID().toString().substring(0, 8) + ".zip");
+        try {
+            mkdirs(file.getParent());
+            var client = java.net.http.HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(10))
+                    .followRedirects(java.net.http.HttpClient.Redirect.NORMAL).build();
+            var response = client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(release.zip())).GET().build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofInputStream());
+            if (response.statusCode() != 200) throw new BaobabConfigurationException(release.zip() + " answered " + response.statusCode() + ".");
+            var digest = java.security.MessageDigest.getInstance("SHA-256");
+            long size = 0;
+            try (InputStream in = response.body(); var out = Files.newOutputStream(file)) {
+                byte[] buffer = new byte[64 * 1024];
+                for (int read = in.read(buffer); read >= 0; read = in.read(buffer)) {
+                    size += read;
+                    if (size > MAX_DOWNLOAD) throw new BaobabValidationException(release.zip() + " is over 500 MB.");
+                    digest.update(buffer, 0, read);
+                    out.write(buffer, 0, read);
+                }
+            }
+            String actual = java.util.HexFormat.of().formatHex(digest.digest());
+            if (!actual.equalsIgnoreCase(release.sha256())) {
+                throw new BaobabValidationException(release.zip() + " does not match the catalog's SHA-256, so it was not installed.");
+            }
+            return file;
+        } catch (IOException | java.security.NoSuchAlgorithmException error) {
+            throw new BaobabConfigurationException("Could not download " + release.zip() + ": " + error.getMessage(), error);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new BaobabConfigurationException("Downloading " + release.zip() + " was interrupted.", interrupted);
+        }
     }
 
     private static Path cloned(Workspace workspace, String url, String branch) {

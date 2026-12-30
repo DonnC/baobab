@@ -49,12 +49,14 @@ Each log entry names the app whose request or job wrote it, so `logs APP` shows 
 baobab app create "Customer Visits" --needs customer   # A new app, already its own git repository
 baobab app install https://github.com/team/baobab-expenses.git
 baobab app install ../baobab-expenses                   # Copy a local folder
+baobab app install task@0.1.0                           # By name from the app catalog
 baobab app list
+baobab app list --catalog                               # The apps you can install by name
 baobab app uninstall expenses       # With Baobab stopped: back up, then remove all its data; the source stays
 baobab app export-data task         # Records from a running Baobab into the app, as its sample data
 ```
 
-`app create` asks for the app's author and email, suggesting your git name and email. `app install` refuses an app whose required apps or versions are missing. Apps load with the next `baobab up`. See [app repositories](/build/documents#work-with-app-repositories) and [app data](/build/app-data).
+`app create` asks for the app's author and email, suggesting your git name and email. `app install` refuses an app whose required apps or versions are missing. A name, or `name@version`, installs from the [app catalog](/build/documents#find-and-install-apps-by-name): `--catalog URL_OR_FILE`, else `BAOBAB_APP_CATALOG`, else Baobab's. Apps load with the next `baobab up`. See [app repositories](/build/documents#work-with-app-repositories) and [app data](/build/app-data).
 
 ### Build an app for servers
 

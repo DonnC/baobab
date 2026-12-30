@@ -138,6 +138,41 @@ class AppLifecycleTest {
     }
 
     @Test
+    void anAppInstallsByNameFromACatalogAtTheVersionAsked() throws Exception {
+        Workspace workspace = workspace();
+        Path elsewhere = Files.createDirectories(root.resolve("elsewhere"));
+        Files.writeString(elsewhere.resolve("pom.xml"), Files.readString(root.resolve("pom.xml")));
+        Path customer = template("Customer", List.of()).write(new Workspace(elsewhere));
+        // A repository holding several apps, the customer app in apps/customer, tagged v1.
+        Path repository = Files.createDirectories(root.resolve("suite"));
+        AppSources.copyTree(customer, Files.createDirectories(repository.resolve("apps/customer")));
+        AppSources.delete(repository.resolve("apps/customer/.git"));
+        for (List<String> command : List.of(List.of("git", "init", "-q"), List.of("git", "add", "."),
+                List.of("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "apps"), List.of("git", "tag", "v1"))) {
+            assertThat(new ProcessBuilder(command).directory(repository.toFile()).inheritIO().start().waitFor()).isZero();
+        }
+        Path catalog = Files.writeString(root.resolve("catalog.json"), """
+                {"apps": [{"name": "customer", "label": "Customer", "versions": [
+                  {"version": "0.1.0", "git": "%s", "tag": "v1", "path": "apps/customer"},
+                  {"version": "0.0.9", "zip": "https://example.com/customer-0.0.9.zip"}]}]}
+                """.formatted(repository.toUri()));
+
+        assertThatThrownBy(() -> AppSources.fromCatalog(workspace, "customer", "2.0.0", catalog.toString()))
+                .hasMessageContaining("has no version 2.0.0").hasMessageContaining("0.1.0, 0.0.9");
+        assertThatThrownBy(() -> AppSources.fromCatalog(workspace, "customer", "0.0.9", catalog.toString()))
+                .hasMessageContaining("no SHA-256");
+        assertThatThrownBy(() -> AppSources.fromCatalog(workspace, "billing", null, catalog.toString()))
+                .hasMessageContaining("no app named billing");
+
+        Path installed = AppSources.fromCatalog(workspace, "customer", null, catalog.toString());
+        assertThat(installed).isEqualTo(workspace.apps().resolve("baobab-customer"));
+        assertThat(Apps.read(installed).appId()).isEqualTo("customer");
+        assertThat(AppCatalog.named("customer@0.1.0").orElseThrow()).containsExactly("customer", "0.1.0");
+        assertThat(AppCatalog.named("./customer")).isEmpty();
+        assertThat(AppCatalog.compareVersions("1.10.0", "1.9.2")).isPositive();
+    }
+
+    @Test
     void aZipCannotWriteOutsideItsFolder() throws IOException {
         Path zip = root.resolve("evil.zip");
         try (OutputStream out = Files.newOutputStream(zip); ZipOutputStream archive = new ZipOutputStream(out)) {

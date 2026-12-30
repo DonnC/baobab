@@ -264,6 +264,116 @@ Each document type belongs to one app. If a second app defines a type with the s
 
 Treat a shared app's services as a public API. Keep breaking changes behind a new major version, and let dependent apps choose when to move by updating their constraint.
 
+## Extend another app
+
+A large optional app, such as HR on top of an Organization app, adds to another app in four ways. None of them edits
+the other app's code.
+
+| To | Use |
+| --- | --- |
+| Add fields to its documents | [Custom fields](/build/customization) that your app owns. They stay when the other app updates and leave with yours. |
+| React to its records | A hook on its document type, by name: `@BaobabHook(resource = "Unit", event = HookEvent.AFTER_SAVE)`. Read fields with `record.fieldValue("name", Type.class)`; no compile dependency is needed. See [Listen to another app's documents](/build/lifecycle#listen-to-another-apps-documents). |
+| Watch every document type | `@BaobabHook(resource = "*", ..., mode = ASYNC)`, as [Every document type](/build/lifecycle#every-document-type) shows. |
+| Plug your logic into its rules | An extension point: a Java interface the other app publishes and calls, which your app implements as a bean. |
+
+An extension point is plain Spring. The app that offers it publishes an interface and calls every implementation it
+finds, in order:
+
+```java
+// In the Organization app: its public API.
+public interface ApprovalLimitSource {
+    /** The most this person may approve in this unit, or empty when this source has no opinion. */
+    Optional<BigDecimal> limit(String userEmail, String unitId);
+}
+
+@Service
+class ApprovalLimits {
+    private final List<ApprovalLimitSource> sources;   // Every app's implementation, in @Order
+
+    ApprovalLimits(List<ApprovalLimitSource> sources) {
+        this.sources = sources;
+    }
+
+    BigDecimal limitFor(String userEmail, String unitId) {
+        return sources.stream().map(source -> source.limit(userEmail, unitId)).flatMap(Optional::stream)
+                .findFirst().orElse(BigDecimal.ZERO);
+    }
+}
+```
+
+An app that depends on it (`--needs organization`) implements the interface:
+
+```java
+@Component
+@Order(100)
+class GradeLimits implements ApprovalLimitSource {
+    public Optional<BigDecimal> limit(String userEmail, String unitId) {
+        return grades.limitOf(userEmail);
+    }
+}
+```
+
+When an app is turned off, Baobab skips its hooks, jobs and assistant tools. Its extension point beans stay loaded,
+so a caller that must ignore turned-off apps checks `Baobab.apps()` before using one. Keep extension point
+interfaces small and stable: they are the offering app's public API, versioned like its services.
+
+## Find and install apps by name
+
+A catalog lists apps that can be installed by name, with each version's source:
+
+```bash
+baobab app list --catalog                    # The apps in Baobab's catalog
+baobab app install task                      # Its latest version
+baobab app install task@0.1.0                # One version
+baobab app install expenses --catalog https://apps.example.com/catalog.json
+```
+
+`--catalog` takes a URL or a file. Without it, `BAOBAB_APP_CATALOG` is used, and then Baobab's own catalog
+(`catalog/apps.json` in the Baobab repository). A name that is already an app in `baobab-apps` installs that app
+again, as before. A team can keep its own catalog for its private apps; it is one JSON file:
+
+```json
+{
+  "apps": [
+    {
+      "name": "expenses",
+      "label": "Expenses",
+      "description": "Claims and their approval",
+      "author": "Team",
+      "versions": [
+        {"version": "1.2.0", "git": "https://github.com/team/baobab-expenses.git", "tag": "v1.2.0", "baobab": "0.3.0"},
+        {"version": "1.1.0", "zip": "https://apps.example.com/expenses-1.1.0.zip", "sha256": "9f2c..."}
+      ]
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `name` | What people type: the app id. |
+| `git`, `tag`, `path` | A repository and tag. `path` is the app's folder when the repository holds several apps. |
+| `zip`, `sha256` | A package from `baobab app build`. The download is refused unless it matches the SHA-256; zips are limited to 500 MB. |
+| `baobab` | The Baobab version it was built with. Informational, as in the package; installing on a later Baobab is allowed. |
+
+The latest version is the highest number (1.10.0 is after 1.9.2). Installing from a catalog checks the apps it needs
+exactly as any other install does. A catalog is read once per command, and at most 1 MB.
+
+## Name, version and publish an app
+
+- **Name.** The app id is short, lowercase, with hyphens (`expenses`, `fixed-assets`): it is what people type, and it
+  is used in routes, permissions and logs. The artifact is `baobab-<id>`, and the Java package your organization's
+  (`com.team.expenses`). Don't use a name another public app already has; `baobab app list --catalog` shows them.
+- **Version.** Use major.minor.patch in `baobab-app.json` and `pom.xml`, kept the same. Raise the patch for fixes,
+  the minor for additions, and the major when you remove or change something other apps use: a service method, an
+  extension point, a document field, a REST response. Dependent apps state the range they accept
+  (`organization >=1.2.0,<2.0.0`) and move when they choose.
+- **Change records safely.** Schema changes are made by Baobab from your definitions; data changes go in your app's
+  [changelogs](/build/schema-changes). An update must work on records made by every earlier version.
+- **Publish.** Tag the release in your repository (`v1.2.0`). For servers, attach the package `baobab app build`
+  makes to the release. To let people install by name, add the version to a catalog: your team's, or Baobab's by a
+  pull request to `catalog/apps.json`.
+
 ## Generation and installation
 
 Authoring/generation aligns metadata, Java artifacts and schema resources. App startup registers installed resources and executes migrations. Treat generated migrations as code requiring review: inspect the SQL and exercise it against an isolated database before it reaches a server.
