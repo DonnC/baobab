@@ -44,6 +44,7 @@ The settings an operator usually changes have short environment variables, with 
 | `BAOBAB_SESSION_TIMEOUT` | `15m` | `spring.session.timeout` |
 | `BAOBAB_MAX_FILE_SIZE` | `20MB` | `spring.servlet.multipart.max-file-size` |
 | `BAOBAB_MAX_UPLOAD_REQUEST_SIZE` | `22MB` | `spring.servlet.multipart.max-request-size` |
+| `BAOBAB_API_IDEMPOTENCY_HOURS` | `24` | `baobab.api.idempotency-hours`: how long a REST change sent with an `Idempotency-Key` keeps its answer for a retry (1 to 168) |
 | `BAOBAB_HEAVY_REQUESTS_PER_MINUTE` | `30` | `baobab.security.heavy-requests-per-minute` |
 | `BAOBAB_EXCEPTION_RETENTION_DAYS` | `14` | `baobab.exceptions.retention-days` |
 | `BAOBAB_ASYNC_BACKGROUND_LIMIT` | `5000` | `baobab.async.background-limit` (background tasks waiting or running on a server) |

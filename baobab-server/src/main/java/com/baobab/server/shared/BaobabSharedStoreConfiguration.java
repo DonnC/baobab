@@ -71,6 +71,23 @@ public class BaobabSharedStoreConfiguration {
     }
 
     @Bean
+    public com.baobab.core.idempotency.BaobabIdempotencies baobabIdempotencies(BaobabSharedStore store, SharedLimits limits) {
+        return new com.baobab.core.idempotency.BaobabIdempotencies(store, limits);
+    }
+
+    /** After Spring Security (order -100), so the person and workspace are known. */
+    @Bean
+    public org.springframework.boot.web.servlet.FilterRegistrationBean<IdempotencyFilter> baobabIdempotencyFilter(
+            com.baobab.core.idempotency.BaobabIdempotencies idempotencies,
+            @org.springframework.beans.factory.annotation.Value("${baobab.api.idempotency-hours:24}") long hours) {
+        var registration = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(
+                new IdempotencyFilter(idempotencies, java.time.Duration.ofHours(Math.max(1, Math.min(hours, 168)))));
+        registration.addUrlPatterns("/api/*");
+        registration.setOrder(-90);
+        return registration;
+    }
+
+    @Bean
     public com.baobab.core.limit.BaobabLimits baobabLimits(BaobabSharedStore store) {
         return new com.baobab.core.limit.BaobabLimits(store);
     }

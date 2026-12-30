@@ -25,6 +25,8 @@ public final class BaobabErrors {
     public static final ErrorCode NOT_FOUND = of(31, "NOT_FOUND", 404, "It does not exist, or you may not see it.", "Check the name or link.");
     public static final ErrorCode CHANGED = of(32, "CHANGED", 409, "Someone else changed the record first.", "Load the latest version and make your change again.");
     public static final ErrorCode ALREADY_EXISTS = of(33, "ALREADY_EXISTS", 409, "Another record already has this value.", "Use another value, or open the existing record.");
+    public static final ErrorCode KEY_REUSED = of(35, "KEY_REUSED", 422, "This Idempotency-Key was used for a different request.", "Use a new key for each new request; reuse it only to retry the same one.");
+    public static final ErrorCode STILL_RUNNING = of(36, "STILL_RUNNING", 409, "The same request is still being handled.", "Wait a moment and send it again with the same key.");
     public static final ErrorCode IN_USE = of(34, "IN_USE", 409, "It is linked to other records.", "Remove or change the records that use it first.");
 
     public static final ErrorCode FILE_TOO_LARGE = of(40, "FILE_TOO_LARGE", 413, "The file is too large.", "Use a smaller file.");

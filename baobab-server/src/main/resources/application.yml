@@ -139,6 +139,9 @@ baobab:
     max-value-size: ${BAOBAB_REDIS_MAX_VALUE_SIZE:1MB}
     max-ttl: ${BAOBAB_REDIS_MAX_TTL:7d}
     memory-max-entries: ${BAOBAB_REDIS_MEMORY_MAX_ENTRIES:100000}
+  api:
+    # How long a REST change sent with an Idempotency-Key keeps its answer for a retry (1 to 168 hours).
+    idempotency-hours: ${BAOBAB_API_IDEMPOTENCY_HOURS:24}
   pdf:
     # A folder of .ttf fonts for PDFs; each file's name is its CSS font-family. Empty: built-in Latin fonts only.
     fonts: ${BAOBAB_PDF_FONTS:}

@@ -131,6 +131,7 @@ Baobab.cache("billing.rates").get(key, Rates.class, Duration.ofMinutes(10), this
 Baobab.locks().withLock("task.totals." + id, Duration.ofSeconds(30), () -> recalc(id));    // Across servers, with a lease
 Baobab.siteEvents().publish("billing.rates-changed", Map.of("pair", pair));                // Every server hears it at once
 Baobab.limits().rate("billing.quote", 100, Duration.ofMinutes(1)).require(customerId);      // 429 BB-19 across servers
+Baobab.idempotent("billing.charge", Duration.ofHours(24)).run(paymentId, Charge.class, () -> charge()); // once per key
 
 Baobab.asSystem(() -> projectService.save(project));        // Trusted work in this tenant
 Baobab.tree("Account").children("Assets", 50, 0);           // Tree types, as the user: roots, descendants, ancestors, paths, rebuild

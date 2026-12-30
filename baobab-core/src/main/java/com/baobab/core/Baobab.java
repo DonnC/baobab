@@ -315,6 +315,15 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
+     * Work done at most once for a key, whatever the retries: {@code Baobab.idempotent("billing.charge",
+     * Duration.ofHours(24)).run(paymentId, Charge.class, () -> gateway.charge(...))} returns the first answer to every
+     * repeat, on any server. See {@link com.baobab.core.idempotency.BaobabIdempotency}.
+     */
+    public static com.baobab.core.idempotency.BaobabIdempotency idempotent(String name, java.time.Duration kept) {
+        return getInstance(com.baobab.core.idempotency.BaobabIdempotencies.class).named(name, kept);
+    }
+
+    /**
      * Limits counted on every server of the site: {@code Baobab.limits().rate("billing.quote", 100,
      * Duration.ofMinutes(1)).require(customerId)} refuses with 429 once used up; {@code attempts(...)} locks after
      * too many tries. See {@link com.baobab.core.limit.BaobabLimits}.

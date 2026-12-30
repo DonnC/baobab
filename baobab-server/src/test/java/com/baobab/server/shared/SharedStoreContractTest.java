@@ -220,6 +220,37 @@ class SharedStoreContractTest {
         assertThatThrownBy(() -> limits.rate("bad name", 1, java.time.Duration.ofSeconds(1))).isInstanceOf(BaobabValidationException.class);
     }
 
+    @ParameterizedTest
+    @MethodSource("stores")
+    void idempotentWorkRunsOnceWhateverTheRetriesAndAFailureMayRunAgain(BaobabSharedStore store) throws Exception {
+        com.baobab.core.idempotency.BaobabIdempotency charges = new com.baobab.core.idempotency.BaobabIdempotencies(store,
+                new SharedLimits(1_000_000, java.time.Duration.ofDays(7))).named("test.charge", java.time.Duration.ofHours(1));
+        java.util.concurrent.atomic.AtomicInteger charged = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.List<java.util.concurrent.Future<String>> answers = new ArrayList<>();
+        try (var threads = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < 20; i++) answers.add(threads.submit(() -> charges.run("payment-1", String.class, () -> {
+                pause(100);
+                return "receipt-" + charged.incrementAndGet();
+            })));
+        }
+        for (var answer : answers) assertThat(answer.get()).isEqualTo("receipt-1");
+        assertThat(charged.get()).isEqualTo(1);
+
+        assertThatThrownBy(() -> charges.run("payment-2", String.class, () -> { throw new IllegalStateException("gateway down"); }))
+                .hasMessage("gateway down");
+        assertThat(charges.run("payment-2", String.class, () -> "receipt-2")).as("a failure keeps nothing").isEqualTo("receipt-2");
+
+        var claim = charges.claim("request-1", "fingerprint-a");
+        assertThat(claim.outcome()).isEqualTo(com.baobab.core.idempotency.BaobabIdempotency.Outcome.FIRST);
+        assertThat(charges.claim("request-1", "fingerprint-a").outcome()).isEqualTo(com.baobab.core.idempotency.BaobabIdempotency.Outcome.RUNNING);
+        assertThat(charges.claim("request-1", "fingerprint-b").outcome()).isEqualTo(com.baobab.core.idempotency.BaobabIdempotency.Outcome.DIFFERENT_REQUEST);
+        assertThat(charges.complete("request-1", "not-the-token", "{}")).isFalse();
+        assertThat(charges.complete("request-1", claim.token(), "{\"ok\":true}")).isTrue();
+        var done = charges.claim("request-1", "fingerprint-a");
+        assertThat(done.outcome()).isEqualTo(com.baobab.core.idempotency.BaobabIdempotency.Outcome.DONE);
+        assertThat(done.answer()).isEqualTo("{\"ok\":true}");
+    }
+
     @Test
     void aServerSetToUseRedisRefusesToStartWithoutIt() {
         BaobabSharedStoreConfiguration.WithRedis config = new BaobabSharedStoreConfiguration.WithRedis();

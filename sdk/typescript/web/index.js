@@ -257,6 +257,18 @@ export class BaobabApi {
     return this.request(`/api/document/${encodeURIComponent(document)}/${encodeURIComponent(name)}`);
   }
 
+  /**
+   * Creates a record. Pass an `idempotencyKey` (say `crypto.randomUUID()`, made once per thing the person creates) and
+   * send it again when retrying after a timeout: the server makes one record and answers the retry with the first
+   * answer. Without a key a retry may create a second record.
+   */
+  createDocument(document, data, { idempotencyKey } = {}) {
+    return this.request(`/api/document/${encodeURIComponent(document)}`, {
+      method: 'POST', body: JSON.stringify(data),
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
+  }
+
   saveDocument(document, name, data) {
     return this.request(`/api/document/${encodeURIComponent(document)}/${encodeURIComponent(name)}`, {
       method: 'PUT', body: JSON.stringify(data),

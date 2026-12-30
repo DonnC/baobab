@@ -148,7 +148,7 @@ Give each integration its own `User` with a machine client and narrow roles (`ba
 - Version a changed endpoint with `@GetMapping(version = "2")`. Callers send `X-Baobab-Api-Version`; without it they get version 1.
 - Bound request sizes and paginate reads.
 - Define timeouts and retries.
-- Design idempotency where a repeat could create a duplicate. Generic CRUD provides none.
+- Send `Idempotency-Key` on any POST/PUT/PATCH/DELETE a retry could repeat: the same person and key within `baobab.api.idempotency-hours` (24) gets the first answer with `Idempotency-Replayed: true`, on any server; another request with that key is 422 BB-35, a repeat while the first runs is 409 BB-36. 5xx answers are not kept. In Java, `Baobab.idempotent(name, ttl).run(key, Type.class, work)` does work once for a key (charges, outbound orders).
 - Send `version` on updates to detect conflicts.
 - Large imports use a job with per-row outcomes, not one huge HTTP transaction.
 

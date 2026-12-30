@@ -44,6 +44,8 @@ export class BaobabApi {
   clearSession(): void;
   request<T>(path: string, options?: RequestInit): Promise<T>;
   getDocument<T>(document: string, name: string): Promise<T>;
+  /** Creates a record; send the same `idempotencyKey` when retrying so the server makes it once. */
+  createDocument<T>(document: string, data: Record<string, unknown>, options?: { idempotencyKey?: string }): Promise<T>;
   saveDocument<T>(document: string, name: string, data: Record<string, unknown>): Promise<T>;
   workflowStatus(document: string, name: string): Promise<BaobabWorkflowStatus | null>;
   workflowAct(document: string, name: string, action: string,

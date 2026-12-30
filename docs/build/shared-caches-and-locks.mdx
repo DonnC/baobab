@@ -103,6 +103,20 @@ a refusal is 429 with `Retry-After`. The framework itself runs unlimited: jobs, 
 
 The framework counts with the same limits: wrong passwords and secrets at sign-in, heavy requests (the assistant, MCP, imports, reports and queries, `baobab.security.heavy-requests-per-minute` together a person) and notification sends.
 
+## Doing work once
+
+Work that must not happen twice when a caller retries, such as charging a card or sending an order to a supplier,
+runs once for a key. Every repeat gets the first answer, on any server, for the period you give:
+
+```java
+Charge charge = Baobab.idempotent("billing.charge", Duration.ofHours(24))
+        .run(paymentId, Charge.class, () -> gateway.charge(paymentId, amount));
+```
+
+A repeat that comes while the first still runs waits for it (up to 30 seconds, `waitingAtMost(...)` changes that),
+then gets its answer. If the work throws, nothing is kept and the next call runs it. The answer is kept as JSON, up
+to the shared store's value size. REST callers get the same with an [`Idempotency-Key`](/build/document-api#retrying-safely) header.
+
 ## Site events
 
 A site event is a short message every server receives at once: "this changed, drop what you hold".

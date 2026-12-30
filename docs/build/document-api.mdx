@@ -43,6 +43,24 @@ curl $AUTH -X PUT -H "Content-Type: application/json" \
 curl $AUTH -X DELETE $BASE/api/document/Task/TSK-2026-00001
 ```
 
+### Retrying safely
+
+A create whose answer got lost (a timeout, a dropped connection) is safe to send again only with an
+`Idempotency-Key`. Make a new key for each new thing, such as a UUID, and send the same key when retrying:
+
+```bash
+curl $AUTH -H "Content-Type: application/json" -H "Idempotency-Key: 4f9c1d2e-onboarding" \
+  -d '{"subject": "Prepare onboarding pack"}' $BASE/api/document/Task
+```
+
+The first request is handled; a repeat by the same person with the same key, on any server, gets that first answer
+(with `Idempotency-Replayed: true`) without doing it again. It works on every POST, PUT, PATCH and DELETE under `/api/`.
+
+- The answer is kept for `baobab.api.idempotency-hours` (24 by default), refusals included. Server failures (5xx) are not kept, so their retry runs again.
+- The same key with a different request is refused with 422 (`BB-35`); a repeat while the first is still being handled is 409 (`BB-36`): wait and send it again.
+- Keys have 1 to 255 visible characters and belong to the person who sent them.
+- [Workflow actions](/build/workflows) keep their keys with the action, for good, and answer a repeat with "Already done." instead.
+
 Attach a file to a record with a multipart upload. Files are private unless `isPrivate=false`:
 
 ```bash
@@ -152,6 +170,8 @@ A code is short enough to read out. The first digit is the area: 1 signing in, 2
 | `BB-22` | 501 | This is not available here. |
 | `BB-30` | 400 | Something is missing or not filled in correctly. |
 | `BB-31` | 404 | It does not exist, or you may not see it. |
+| `BB-35` | 422 | This Idempotency-Key was used for a different request. |
+| `BB-36` | 409 | The same request is still being handled. |
 | `BB-32` | 409 | Someone else changed the record first. |
 | `BB-33` | 409 | Another record already has this value. |
 | `BB-34` | 409 | It is linked to other records. |

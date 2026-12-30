@@ -25,6 +25,12 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - **Sign-in sessions live in Redis**, indexed by person, so ending someone's sessions still ends them on every server,
   and the database no longer takes a session write on every request. Without Redis they stay in the database. Moving to
   Redis signs everyone out once. No Redis settings are changed (managed Redis services refuse `CONFIG`).
+- **Retries no longer create duplicates.** Send `Idempotency-Key` with any REST change: a repeat by the same person
+  gets the first answer (`Idempotency-Replayed: true`) instead of a second record, on any server, for
+  `baobab.api.idempotency-hours` (24). A key reused for another request is 422 (`BB-35`); a repeat while the first
+  runs is 409 (`BB-36`). `Baobab.idempotent(name, ttl).run(key, Type.class, work)` does the same for work in Java,
+  and the web SDK's new `createDocument(type, data, { idempotencyKey })` sends the header.
+  [Retrying safely](docs/build/document-api.mdx#retrying-safely)
 - **Rate limits for apps, counted on every server.** `Baobab.limits().rate(name, max, window)` (a sliding window)
   and `.attempts(name, max, window)` (a lockout from the first try) count in Redis, so ten servers do not mean ten
   times the allowance. `@BaobabRateLimit` limits a REST method or document method per person, workspace or address;

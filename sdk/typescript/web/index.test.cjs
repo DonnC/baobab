@@ -322,3 +322,15 @@ test('a change that needs confirming says so, and confirmIdentity opens the page
     assert.equal(opened, '/desk-ui/confirm?back=' + encodeURIComponent('/portal/'));
   } finally { delete global.location; }
 });
+
+test('a create sends its idempotency key so a retry makes one record', async () => {
+  const seen = [];
+  global.fetch = async (url, options) => {
+    seen.push([url, options.method, new Headers(options.headers).get('Idempotency-Key')]);
+    return new Response(JSON.stringify({ name: 'T-1' }), { status: 201 });
+  };
+  const api = new BaobabApi('default', '');
+  await api.createDocument('Task', { subject: 'x' }, { idempotencyKey: 'k-1' });
+  await api.createDocument('Task', { subject: 'x' });
+  assert.deepEqual(seen, [['/api/document/Task', 'POST', 'k-1'], ['/api/document/Task', 'POST', null]]);
+});
