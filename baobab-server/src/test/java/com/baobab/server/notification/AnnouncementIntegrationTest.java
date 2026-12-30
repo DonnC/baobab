@@ -165,10 +165,22 @@ class AnnouncementIntegrationTest {
     }
 
     @Test
-    void aDraftNeedsSomeoneToSendTo() throws Exception {
-        as(post("/api/document/Announcement").contentType(MediaType.APPLICATION_JSON).content("""
-                {"subject": "Nobody", "recipients": [], "show_until": "%s"}""".formatted(Instant.now().plus(1, ChronoUnit.DAYS))), ADMIN)
-                .andExpect(status().is4xxClientError());
+    void aNewAnnouncementIsForEveryoneForAWeekUnlessToldOtherwise() throws Exception {
+        String created = as(post("/api/document/Announcement").contentType(MediaType.APPLICATION_JSON).content("""
+                {"subject": "Defaults", "recipients": []}"""), ADMIN).andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<List<String>>read(created, "$.recipients")).containsExactly("everyone");
+        Instant until = Instant.parse(JsonPath.read(created, "$.show_until"));
+        assertThat(until).isBetween(Instant.now().plus(6, ChronoUnit.DAYS), Instant.now().plus(8, ChronoUnit.DAYS));
+    }
+
+    @Test
+    void aDateAndTimeFromTheFormsPickerIsTheWorkspacesLocalTime() throws Exception {
+        String created = as(post("/api/document/Announcement").contentType(MediaType.APPLICATION_JSON).content("""
+                {"subject": "Picker", "recipients": ["everyone"], "show_until": "2027-01-01T17:42"}"""), ADMIN)
+                .andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString();
+        java.time.ZoneId zone = TenantContext.callAs(TenantContext.system("default"), () -> com.baobab.core.Baobab.settings().regional().timeZone());
+        assertThat(Instant.parse(JsonPath.read(created, "$.show_until")))
+                .isEqualTo(java.time.LocalDateTime.of(2027, 1, 1, 17, 42).atZone(zone).toInstant());
     }
 
     private String dialogs() throws Exception {

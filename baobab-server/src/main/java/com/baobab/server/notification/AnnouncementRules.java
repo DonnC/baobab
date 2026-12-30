@@ -15,6 +15,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class AnnouncementRules {
 
+    /** The same defaults as the form, for announcements made through the API: everyone, for a week. */
+    @BaobabHook(resource = BaobabConstants.Resources.ANNOUNCEMENT, event = HookEvent.BEFORE_VALIDATE)
+    public void defaults(HookContext context) {
+        if (!(context.document() instanceof Announcement announcement) || context.oldDocument() != null) return;
+        if (announcement.getRecipients().isEmpty()) announcement.setRecipients(java.util.List.of(com.baobab.core.notification.Recipient.EVERYONE));
+        if (announcement.getShowUntil() == null) announcement.setShowUntil(java.time.Instant.now().plus(java.time.Duration.ofDays(7)));
+    }
+
     @BaobabHook(resource = BaobabConstants.Resources.ANNOUNCEMENT, event = HookEvent.BEFORE_SAVE)
     public void check(HookContext context) {
         if (context.document() == null || context.systemMode()) return;

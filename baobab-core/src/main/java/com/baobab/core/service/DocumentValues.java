@@ -100,6 +100,10 @@ final class DocumentValues {
         if (value instanceof String textValue && textValue.isBlank() && targetType != String.class) {
             return null;
         }
+        // A form's date-and-time picker sends local time without a zone ("2027-01-01T17:42"): it is the workspace's time.
+        if (targetType == java.time.Instant.class && value instanceof String textValue) {
+            return localInstant(textValue.strip());
+        }
         if (service.objectMapper != null) {
             try {
                 return service.objectMapper.convertValue(value, targetType);
@@ -108,6 +112,31 @@ final class DocumentValues {
             }
         }
         return value;
+    }
+
+    /** An instant with a zone or offset as written; one without, in the workspace's time zone (System Settings → Regional). */
+    private static java.time.Instant localInstant(String text) {
+        try {
+            return java.time.OffsetDateTime.parse(text).toInstant();
+        } catch (java.time.format.DateTimeParseException noOffset) {
+            try {
+                return java.time.Instant.parse(text);
+            } catch (java.time.format.DateTimeParseException noZone) {
+                java.time.LocalDateTime local;
+                try {
+                    local = java.time.LocalDateTime.parse(text.replace(' ', 'T'));
+                } catch (java.time.format.DateTimeParseException unreadable) {
+                    throw new IllegalArgumentException("\"" + text + "\" is not a valid date and time.", unreadable);
+                }
+                java.time.ZoneId zone;
+                try {
+                    zone = com.baobab.core.Baobab.settings().regional().timeZone();
+                } catch (RuntimeException notStarted) {
+                    zone = java.time.ZoneOffset.UTC;
+                }
+                return local.atZone(zone).toInstant();
+            }
+        }
     }
 
     @SuppressWarnings("unchecked")

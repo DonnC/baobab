@@ -16,8 +16,12 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   cleaned up nightly after 90 days (`BAOBAB_NOTIFICATIONS_READ_RETENTION_DAYS`).
 - `Baobab.settings()` in Java and `GET /api/system/settings` for screens.
 
+### Dates and times
+- A date and time without a zone, as a form's date-and-time picker sends it (`2027-01-01T17:42`), is read in the workspace's time zone (System Settings → Regional) instead of being refused.
+
 ### Announcements
 - **Announcement** (Notifications in Desk) sends a notice to everyone, roles or people that shows as a banner at the top
+- A new Announcement starts for everyone, shown for a week; both can be changed before it is sent. The API applies the same defaults.
   of Desk until they close it or it ends. It stays in their notifications, and the list of Announcements is the history.
   A sent one cannot be edited; Withdraw stops it for everyone. It can use a notification template.
 - Any notification can be a banner from code: `.banner(Duration)` on the builder. `Recipient.everyone()` reaches every

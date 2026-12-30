@@ -146,7 +146,7 @@ The Organization app's Assignment uses this one. A unit can collect years of pas
 
 `required: true` (the builder's **Mandatory / Required** switch) refuses a save without a value, from forms, REST, imports and code alike, after hooks have run, so a hook may fill it. Columns of child tables count too. A record whose field was already empty can still be saved. The server leaves the check to the form when the field, its section or its step is hidden or has a condition, or when the form script hides the field or makes it optional; check those in a [hook](/build/lifecycle).
 
-A field's default fills new records; existing ones stay as they are. A design whose default does not suit its field, such as `Pending` on a Date, is refused on save, naming the field. A Date field may default to `Today`, and a Datetime field to `Now`, or to `Today` for midnight. Forms fill these in with the person's own date and time when they open; records created through REST, code or imports get the server's.
+A field's default fills new records; existing ones stay as they are. A design whose default does not suit its field, such as `Pending` on a Date, is refused on save, naming the field. A Date field may default to `Today`, and a Datetime field to `Now`, or to `Today` for midnight. Forms fill these in with the person's own date and time when they open; records created through REST, code or imports get the server's. A Datetime value sent without a zone, such as `2027-01-01T17:42` from a form's picker, is read in the workspace's time zone (System Settings → Regional); one with a zone or `Z` is kept as written.
 
 <Tabs>
   <TabItem label="1. Create the document" value="create">
