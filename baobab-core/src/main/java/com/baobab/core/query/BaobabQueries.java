@@ -187,6 +187,16 @@ public class BaobabQueries {
         private final String tenantId;
         private final Map<String, Join> joins = new LinkedHashMap<>();
         private final Map<String, Set<String>> hidden = new HashMap<>();
+        /**
+         * Each document type's read conditions, worked out once per plan: two links to the same type (a transfer's
+         * From and To branch) ask an app's record scope once. Only within this plan, where the person and workspace
+         * can't change; every join still gets its own condition.
+         */
+        private final Map<String, List<FilterCriterion>> limits = new HashMap<>();
+
+        private List<FilterCriterion> limits(String type) {
+            return limits.computeIfAbsent(type, read -> access.conditions(read, BaobabRecordAccess.READ));
+        }
 
         Planner(Spec spec) {
             if (spec.documentType() == null || spec.documentType().isBlank()) throw new BaobabValidationException("A query needs a document type.");
@@ -336,9 +346,9 @@ public class BaobabQueries {
                 sql.append(" AND ").append(alias).append(".tenant_id = ?");
                 parameters.add(TenantContext.requireTenantId());
             }
-            List<FilterCriterion> limits = access.conditions(target.resourceName(), BaobabRecordAccess.READ);
-            if (!limits.isEmpty()) {
-                ListQueryPlan ids = planner.planIdQuery(target, limits, target.tenantScoped() ? TenantContext.requireTenantId() : null);
+            List<FilterCriterion> targetLimits = limits(target.resourceName());
+            if (!targetLimits.isEmpty()) {
+                ListQueryPlan ids = planner.planIdQuery(target, targetLimits, target.tenantScoped() ? TenantContext.requireTenantId() : null);
                 sql.append(" AND ").append(alias).append(".id IN (").append(ids.sql()).append(")");
                 parameters.addAll(ids.parameters());
             }
@@ -350,7 +360,7 @@ public class BaobabQueries {
         /** The records within reach that match the filters, as the derived table {@code t}, then the joins. */
         private String from(List<Object> parameters) {
             checkFilters(spec.where());
-            List<FilterCriterion> filters = new ArrayList<>(access.conditions(root.resourceName(), BaobabRecordAccess.READ));
+            List<FilterCriterion> filters = new ArrayList<>(limits(root.resourceName()));
             filters.addAll(spec.where());
             ListQueryPlan base = planner.planIdQuery(root, filters, tenantId);
             if (!base.sql().startsWith("SELECT id FROM ")) throw new IllegalStateException("Unexpected id query: " + base.sql());

@@ -147,6 +147,21 @@ public class BaobabDB {
         return sqlDialect.tableName(metadata().getRequired(documentType).tableName());
     }
 
+    /**
+     * Locks one record until the current transaction ends, so two commands on the same record run one after the
+     * other while commands on other records go on. Read-only {@link com.baobab.core.Baobab#sql} can't lock; this is
+     * the supported way, written for whichever database runs. True when the record exists in this workspace.
+     */
+    public boolean lock(String documentType, String name) {
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new com.baobab.core.exception.BaobabPersistenceException("A record lock lasts until its transaction ends, so lock "
+                    + documentType + " inside one: Baobab.transaction(() -> ...) or a @Transactional method.");
+        }
+        List<Object> found = jdbcTemplate.queryForList("SELECT id FROM " + table(documentType)
+                + " WHERE tenant_id = ? AND name = ? FOR UPDATE", Object.class, TenantContext.requireTenantId(), name);
+        return !found.isEmpty();
+    }
+
     public BaobabDocument save(BResourceDefinition definition, BaobabDocument resource) {
         return save(definition, resource, SaveOptions.defaultSave());
     }

@@ -137,6 +137,36 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return db().sql(null, query, params, com.baobab.core.persistence.RawSqlMode.TENANT_SCOPED);
     }
 
+    /**
+     * Runs {@code work} in one database transaction: everything it saves is kept together, or nothing is when it
+     * throws. Joins a transaction already running.
+     */
+    public static <T> T transaction(Supplier<T> work) {
+        var template = new org.springframework.transaction.support.TransactionTemplate(
+                getInstance(org.springframework.transaction.PlatformTransactionManager.class));
+        return template.execute(status -> work.get());
+    }
+
+    /**
+     * Locks one record until the current transaction ends: a second command on the same record waits for the first,
+     * and commands on other records go on. Use it to keep a rule that reads then writes, such as a balance or stock
+     * count, from being broken by two requests at once. Call it inside {@link #transaction(Supplier)}; false when the
+     * record isn't there. Lock records in one order (by name, say) when a command locks several.
+     * <pre>{@code
+     * Baobab.transaction(() -> {
+     *     Baobab.lock("Branch", branch);          // other requests for this branch wait here
+     *     long onHand = countOnHand(branch);      // read...
+     *     if (onHand < quantity) throw new BaobabValidationException("Only " + onHand + " in stock.");
+     *     issue(branch, quantity);                // ...and write, with nobody in between
+     *     return null;
+     * });
+     * }</pre>
+     * There is no REST form: a lock lasts one transaction, which a single request already is.
+     */
+    public static boolean lock(String documentType, String name) {
+        return db().lock(documentType, name);
+    }
+
     /** Read-only SQL across every tenant, for framework and operator work. Never pass it user input. */
     public static List<Map<String, @Nullable Object>> sqlAcrossTenants(String query, List<?> params) {
         return db().sql(null, query, params, com.baobab.core.persistence.RawSqlMode.PRIVILEGED);

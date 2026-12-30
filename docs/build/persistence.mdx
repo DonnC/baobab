@@ -91,6 +91,31 @@ Raw SQL is read-only. A query must be a single `SELECT` or `WITH` statement, and
 
 Always bind values as parameters and never build SQL from request text.
 
+### Locking a record
+
+Some rules read and then write: a stock count, a balance, the next number in a series. Two requests at once can both
+read the same value and both write, breaking the rule. Lock the record that guards it, inside one transaction:
+
+```java
+Baobab.transaction(() -> {
+    Baobab.lock("Branch", branch);        // a second request for this branch waits here
+    long onHand = countOnHand(branch);    // read...
+    if (onHand < quantity) throw new BaobabValidationException("Only " + onHand + " in stock.");
+    issue(branch, quantity);              // ...and write, with nobody in between
+    return null;
+});
+```
+
+- `Baobab.transaction(work)` runs `work` in one transaction (joining one already running): all of it is kept, or none
+  when it throws.
+- `Baobab.lock(type, name)` holds the record's row until that transaction ends; requests for other records go on. It
+  returns false when the record isn't there, and refuses to run outside a transaction, where it would hold nothing.
+- It writes the SQL for whichever database runs, so the table name is never written by hand (PostgreSQL needs it
+  quoted). For SQL of your own, `baobabDB.table("Task")` gives the table name as the database needs it.
+- When a command locks several records, lock them in one order, such as by name, so two commands can't wait on each
+  other. Keep the work inside short: everything else for that record waits.
+- There is no REST form: a lock lasts one transaction, and one request is already one.
+
 ### Acting for the user
 
 REST requests are checked against the caller's permissions before any code runs. Code inside your app is trusted, so decide whose rights it uses:

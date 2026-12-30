@@ -7,6 +7,10 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 
 
+### Locking a record
+- `Baobab.lock(type, name)` holds one record until its transaction ends, so a rule that reads then writes, such as a stock count or a balance, isn't broken by two requests at once; other records go on. `Baobab.transaction(work)` runs work in one transaction. The lock writes the SQL for the running database, so apps don't hand-write table names that PostgreSQL needs quoted. Java only: a lock lasts one transaction.
+- A query asks an app's record scope once per linked document type, however many links reach it (a transfer's From and To branch).
+
 ### Either-or filters; Organization Query reports
 - List, report and REST filters take `["any of", [[...], [...]]]`, which holds when at least one of its conditions does (up to 20).
 - The Organization app's People per unit and Acting and temporary assignments are Query reports, open in the report builder; Who reports to whom and Units without a head stay Java app reports, as the example of an app supplying a report.

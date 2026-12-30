@@ -200,6 +200,7 @@ List<Map<String, Object>> rows = Baobab.sql(
 - `Baobab.sqlAcrossTenants` is the explicit cross-tenant read. Require a reason and a permission check.
 - `baobabDB.sql(definition, query, params, RawSqlMode.TENANT_SCOPED)` is the longer form; `PRIVILEGED` is for framework-internal reads.
 - Raw SQL skips the document cache, record scopes, shares and field policies. Never expose an unrestricted SQL endpoint.
+- A rule that reads then writes (stock, a balance, a counter) locks its record: `Baobab.transaction(() -> { Baobab.lock("Branch", name); ...; return null; })`. `lock` holds the row until the transaction ends, writes the SQL for the running database (never hand-write a table name; `baobabDB.table(type)` gives it quoted for PostgreSQL), and refuses outside a transaction. Lock several records in one fixed order.
 - For a few fields of linked records, use `Baobab.linked("Task", task, "project.client", "project.client.city")`
   (REST: `GET /api/document/{type}/{name}/linked?paths=...`): up to 50 paths of up to 3 Links, the user's access
   applies, secrets and tables are refused, and records load batched per type. Do not load whole records for this.
