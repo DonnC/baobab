@@ -291,11 +291,15 @@ export class ClientScriptStudioComponent {
   protected readonly childTarget = computed(() =>
     this.documents().find(document => document.isChild && document.documentType === this.selectedDocumentType()) ?? null
   );
-  protected readonly normalDocuments = computed(() =>
-    this.documents().filter(
-      document => !document.isChild && document.module !== 'core' && document.documentType !== 'ClientScript'
-    )
-  );
+  // Core document types are not offered for new scripts, but a core script already open (such as System Settings')
+  // still shows its own target.
+  protected readonly normalDocuments = computed(() => {
+    const selected = this.selectedDocumentType();
+    return this.documents().filter(
+      document => document.documentType === selected
+        || (!document.isChild && document.module !== 'core' && document.documentType !== 'ClientScript')
+    );
+  });
   private readonly currentScript = toSignal(
     toObservable(this.selectedDocumentType).pipe(
       switchMap(documentType => {

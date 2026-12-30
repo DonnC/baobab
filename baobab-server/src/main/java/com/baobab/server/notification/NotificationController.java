@@ -44,6 +44,7 @@ import java.util.Map;
 @RequestMapping("/api/notifications")
 public class NotificationController {
     private static final int MAX_INBOX_PAGE = 100;
+    static final int BANNERS_SHOWN = 3;
     private static final String ROLE_PREFIX = Recipient.ROLE + ":";
 
     private final NotificationService notifications;
@@ -95,10 +96,13 @@ public class NotificationController {
     /** Your in-app notifications, newest first, with the unread count. */
     @GetMapping("/inbox")
     public Map<String, Object> inbox(@RequestParam(defaultValue = "false") boolean unread,
+                                     @RequestParam(defaultValue = "false") boolean announcements,
                                      @RequestParam(defaultValue = "30") int limit,
                                      @RequestParam(defaultValue = "0") int offset) {
         List<FilterCriterion> filters = new ArrayList<>(mine());
         if (unread) filters.add(new FilterCriterion("read", SqlFilterOperator.EQ, false));
+        // Announcements only: the notices that showed, or still show, as banners.
+        if (announcements) filters.add(new FilterCriterion("display", SqlFilterOperator.EQ, com.baobab.core.notification.NotificationBuilder.BANNER));
         List<Map<String, Object>> items = new ArrayList<>();
         for (UserNotification item : inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, filters,
                 ListOrder.descending("created_at"), Math.max(1, Math.min(limit, MAX_INBOX_PAGE)), Math.max(0, offset))) {
@@ -111,6 +115,28 @@ public class NotificationController {
         page.put("items", items);
         page.put("unread", unreadCount);
         return page;
+    }
+
+    /**
+     * The banners to show at the top of your Desk: the newest {@value #BANNERS_SHOWN}, Warning (high priority) first,
+     * and how many there are in all. Closing one marks it read; it stays in the bell.
+     */
+    @GetMapping("/banners")
+    public Map<String, Object> banners() {
+        List<FilterCriterion> filters = new ArrayList<>(mine());
+        filters.add(new FilterCriterion("display", SqlFilterOperator.EQ, com.baobab.core.notification.NotificationBuilder.BANNER));
+        filters.add(new FilterCriterion("read", SqlFilterOperator.EQ, false));
+        filters.add(new FilterCriterion("show_until", SqlFilterOperator.GT, Instant.now()));
+        long count = inbox.count(BaobabConstants.Resources.USER_NOTIFICATION, filters).orElse(0);
+        List<Map<String, Object>> items = new ArrayList<>();
+        if (count > 0) {
+            List<UserNotification> newest = inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, filters,
+                    ListOrder.descending("created_at"), BANNERS_SHOWN * 4, 0);
+            newest.stream()
+                    .sorted(java.util.Comparator.comparing((UserNotification item) -> !"HIGH".equalsIgnoreCase(item.getPriority())))
+                    .limit(BANNERS_SHOWN).forEach(item -> items.add(view(item)));
+        }
+        return Map.of("items", items, "count", count);
     }
 
     @PostMapping("/inbox/{name}/read")
@@ -334,6 +360,8 @@ public class NotificationController {
         List<Map<String, String>> items = new ArrayList<>();
         for (BaobabDocument user : people.search(query, size))
             items.add(Map.of("id", People.email(user), "title", People.label(user), "description", People.email(user)));
+        if (query == null || query.isBlank() || "everyone".startsWith(query.trim().toLowerCase()))
+            items.add(Map.of("id", Recipient.EVERYONE, "title", "Everyone", "description", "Every enabled user of this workspace"));
         for (BaobabDocument role : people.roles(query, size)) {
             String name = String.valueOf(role.fieldValue("role_name"));
             items.add(Map.of("id", ROLE_PREFIX + name, "title", name, "description", "Role"));
@@ -376,6 +404,10 @@ public class NotificationController {
         view.put("document_type", item.getReferenceType());
         view.put("document", item.getReferenceName());
         view.put("category", item.getCategory());
+        if (item.getDisplay() != null) {
+            view.put("display", item.getDisplay());
+            view.put("show_until", item.getShowUntil());
+        }
         view.put("priority", item.getPriority());
         view.put("read", Boolean.TRUE.equals(item.getRead()));
         view.put("created_at", item.getCreatedAt());
@@ -384,6 +416,7 @@ public class NotificationController {
 
     /** {@code role:Stock Manager}, or a user's email. */
     private static Recipient recipient(String text) {
+        if (Recipient.EVERYONE.equalsIgnoreCase(text.trim())) return Recipient.everyone();
         return text.startsWith(ROLE_PREFIX) ? Recipient.role(text.substring(ROLE_PREFIX.length()).trim()) : Recipient.user(text);
     }
 

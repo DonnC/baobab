@@ -45,14 +45,15 @@ public class WorkspaceSettings implements BaobabSettingsProvider {
                              @Value("${baobab.jobs.completed-retention-days:7}") int finishedJobDays,
                              @Value("${baobab.jobs.failed-retention-days:30}") int failedJobDays,
                              @Value("${baobab.reports.keep-files-days:30}") int reportFileDays,
-                             @Value("${baobab.notifications.read-retention-days:90}") int readNotificationDays) {
+                             @Value("${baobab.notifications.read-retention-days:90}") int readNotificationDays,
+                             @Value("${baobab.notifications.banner-retention-days:14}") int endedBannerDays) {
         this.limits = new Limits(
                 environment.getProperty("spring.session.timeout", Duration.class, Duration.ofMinutes(15)),
                 sessions.maxLifetime(),
                 Math.max(8, environment.getProperty("baobab.security.password.min-length", Integer.class, 12)),
                 environment.getProperty("baobab.security.login-rate-limit.account-attempts", Integer.class, 10),
                 environment.getProperty("spring.servlet.multipart.max-file-size", DataSize.class, DataSize.ofMegabytes(20)).toBytes(),
-                exceptions.getRetentionDays(), finishedJobDays, failedJobDays, reportFileDays, readNotificationDays);
+                exceptions.getRetentionDays(), finishedJobDays, failedJobDays, reportFileDays, readNotificationDays, endedBannerDays);
     }
 
     /** What the server allows, before any workspace setting. */
@@ -128,12 +129,9 @@ public class WorkspaceSettings implements BaobabSettingsProvider {
                 days(values, "finished_job_days", limits.finishedJobDays()),
                 days(values, "failed_job_days", limits.failedJobDays()),
                 days(values, "report_file_days", limits.reportFileDays()),
-                days(values, "read_notification_days", limits.readNotificationDays()));
-        String message = text(values, "announcement_message");
+                days(values, "read_notification_days", limits.readNotificationDays()),
+                days(values, "ended_banner_days", limits.endedBannerDays()));
         BaobabSettings.Notice notice = new BaobabSettings.Notice(
-                message.isEmpty() ? Optional.empty() : Optional.of(new BaobabSettings.Announcement(message,
-                        "Warning".equals(text(values, "announcement_level")) ? "Warning" : "Info",
-                        instant(values.get("announcement_from")), instant(values.get("announcement_until")))),
                 Boolean.TRUE.equals(flag(values.get("maintenance"))),
                 text(values, "maintenance_message"));
         return new BaobabSettings(regional, security, files, housekeeping, notice);
@@ -142,7 +140,7 @@ public class WorkspaceSettings implements BaobabSettingsProvider {
     /** The server's own limits, from its configuration. */
     public record Limits(Duration idleTimeout, Duration sessionLifetime, int passwordMinLength, int signInAttempts,
                          long maxUploadBytes, int exceptionLogDays, int finishedJobDays, int failedJobDays,
-                         int reportFileDays, int readNotificationDays) {
+                         int reportFileDays, int readNotificationDays, int endedBannerDays) {
     }
 
     private record Cached(BaobabSettings settings, Instant until) {

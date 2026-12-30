@@ -1,0 +1,30 @@
+package com.baobab.server.notification;
+
+import com.baobab.core.document.Announcement;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.hooks.BaobabHook;
+import com.baobab.core.hooks.HookContext;
+import com.baobab.core.hooks.HookEvent;
+import com.baobab.core.utils.BaobabConstants;
+import org.springframework.stereotype.Component;
+
+/**
+ * A sent announcement is a record of what people were told: only Send and Withdraw change it. A new one always
+ * starts as a draft, whatever the request says.
+ */
+@Component
+public class AnnouncementRules {
+
+    @BaobabHook(resource = BaobabConstants.Resources.ANNOUNCEMENT, event = HookEvent.BEFORE_SAVE)
+    public void check(HookContext context) {
+        if (context.document() == null || context.systemMode()) return;
+        Object stored = context.oldDocument() == null ? null : context.oldDocument().fieldValue("status");
+        if (stored != null && !Announcement.DRAFT.equals(String.valueOf(stored)) && !String.valueOf(stored).isBlank())
+            throw new BaobabValidationException("A sent announcement cannot be changed. Withdraw it, or duplicate it to send a changed one.");
+        var data = context.document().getData();
+        data.put("status", Announcement.DRAFT);
+        data.put("sent_at", null);
+        data.put("notification", null);
+        data.put("reached", null);
+    }
+}

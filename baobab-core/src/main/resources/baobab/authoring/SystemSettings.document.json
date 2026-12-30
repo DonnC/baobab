@@ -182,6 +182,40 @@
               ]
             }
           ]
+        },
+        {
+          "id": "system_settings_maintenance",
+          "label": "Maintenance",
+          "description": "",
+          "columns_count": 2,
+          "columns": [
+            {
+              "id": "system_settings_maintenance_left",
+              "fields": [
+                {
+                  "id": "system-settings-maintenance",
+                  "fieldname": "maintenance",
+                  "fieldtype": "Check",
+                  "label": "Maintenance: pause changes",
+                  "default": false,
+                  "virtual": true
+                }
+              ]
+            },
+            {
+              "id": "system_settings_maintenance_right",
+              "fields": [
+                {
+                  "id": "system-settings-maintenance-message",
+                  "fieldname": "maintenance_message",
+                  "fieldtype": "Text",
+                  "label": "Maintenance message",
+                  "depends_on": "doc.maintenance",
+                  "virtual": true
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -270,6 +304,14 @@
                   "label": "Keep read notifications (days)",
                   "placeholder": "90",
                   "virtual": true
+                },
+                {
+                  "id": "system-settings-ended-banner-days",
+                  "fieldname": "ended_banner_days",
+                  "fieldtype": "Int",
+                  "label": "Keep ended announcements (days)",
+                  "placeholder": "90",
+                  "virtual": true
                 }
               ]
             },
@@ -299,76 +341,6 @@
       ]
     },
     {
-      "id": "system-settings-tab-announcement",
-      "title": "Announcement",
-      "sections": [
-        {
-          "id": "system_settings_announcement",
-          "label": "Announcement",
-          "description": "",
-          "columns_count": 2,
-          "columns": [
-            {
-              "id": "system_settings_announcement_0",
-              "fields": [
-                {
-                  "id": "system-settings-announcement-message",
-                  "fieldname": "announcement_message",
-                  "fieldtype": "Text",
-                  "label": "Message for everyone",
-                  "virtual": true
-                },
-                {
-                  "id": "system-settings-announcement-from",
-                  "fieldname": "announcement_from",
-                  "fieldtype": "Datetime",
-                  "label": "Show from",
-                  "virtual": true
-                },
-                {
-                  "id": "system-settings-maintenance",
-                  "fieldname": "maintenance",
-                  "fieldtype": "Check",
-                  "label": "Maintenance: pause changes",
-                  "default": false,
-                  "virtual": true
-                },
-                {
-                  "id": "system-settings-maintenance-message",
-                  "fieldname": "maintenance_message",
-                  "fieldtype": "Text",
-                  "label": "Maintenance message",
-                  "depends_on": "doc.maintenance",
-                  "virtual": true
-                }
-              ]
-            },
-            {
-              "id": "system_settings_announcement_1",
-              "fields": [
-                {
-                  "id": "system-settings-announcement-level",
-                  "fieldname": "announcement_level",
-                  "fieldtype": "Select",
-                  "label": "Shown as",
-                  "options": "Info\nWarning",
-                  "default": "Info",
-                  "virtual": true
-                },
-                {
-                  "id": "system-settings-announcement-until",
-                  "fieldname": "announcement_until",
-                  "fieldtype": "Datetime",
-                  "label": "Show until",
-                  "virtual": true
-                }
-              ]
-            }
-          ]
-        }
-      ]
-    },
-    {
       "id": "system-settings-tab-help",
       "title": "Help",
       "sections": [
@@ -388,7 +360,7 @@
                   "fieldname": "help",
                   "fieldtype": "Html",
                   "label": "",
-                  "options": "<h4>Regional</h4>\n<p>How Desk, reports, printouts and notifications write dates, times and numbers, and which day counts as today, for example in report filters such as <code>@today</code> or in a new record's Today default. Without a time zone, Baobab uses the server's.</p>\n<h4>Security</h4>\n<p>Empty means the server's own setting. These can only be stricter than the server allows: a shorter idle time or session, a longer shortest password, fewer wrong passwords before signing in pauses for a minute. Saving a looser value is refused with the server's limit.</p>\n<p><b>Confirmation lasts</b>: some changes, such as turning an app off or rotating the site key, ask people to enter their password again on Baobab's own confirmation page, where no form script runs. After that they are not asked again for these minutes.</p>\n<h4>Files</h4>\n<p>The largest upload can only be smaller than the server allows. Files with a blocked type are refused, whatever their content. With <b>Remove location from photos</b>, Baobab removes where a JPEG or PNG photo was taken when it is uploaded; the rest, such as which way up it is, stays.</p>\n<h4>Housekeeping</h4>\n<p>How long Baobab keeps its own working records before deleting them. They apply to the whole site, so only the main workspace's values count. Activity, versions and your documents are never deleted here.</p>\n<h4>Announcement</h4>\n<p>The message shows at the top of Desk for everyone between the two times (either can be empty). <b>Maintenance</b> pauses changes for everyone except System Managers, for example during an upgrade; people can still read.</p>\n<h4>For developers</h4>\n<p>Java: <code>Baobab.settings()</code>, for example <code>Baobab.settings().today()</code> or <code>Baobab.settings().regional().amount(total)</code>. REST: <code>GET /api/system/settings</code> returns what every signed-in person needs. Confirmation: <code>Baobab.requireConfirmed()</code>.</p>"
+                  "options": "<h4>Regional</h4>\n<p>How Desk, reports, printouts and notifications write dates, times and numbers, and which day counts as today, for example in report filters such as <code>@today</code> or in a new record's Today default. Without a time zone, Baobab uses the server's.</p>\n<h4>Security</h4>\n<p>Empty means the server's own setting. These can only be stricter than the server allows: a shorter idle time or session, a longer shortest password, fewer wrong passwords before signing in pauses for a minute. Saving a looser value is refused with the server's limit.</p>\n<p><b>Confirmation lasts</b>: some changes, such as turning an app off or rotating the site key, ask people to enter their password again on Baobab's own confirmation page, where no form script runs. After that they are not asked again for these minutes.</p>\n<h4>Files</h4>\n<p>The largest upload can only be smaller than the server allows. Files with a blocked type are refused, whatever their content. With <b>Remove location from photos</b>, Baobab removes where a JPEG or PNG photo was taken when it is uploaded; the rest, such as which way up it is, stays.</p>\n<h4>Housekeeping</h4>\n<p>How long Baobab keeps its own working records before deleting them. They apply to the whole site, so only the main workspace's values count. Activity, versions and your documents are never deleted here.</p>\n<h4>Maintenance</h4><p>On the Security tab. <b>Maintenance</b> pauses changes for everyone but System Managers: people can still open and read records, and signing in and out still works. To tell people something, send an <b>Announcement</b> (Notifications): it shows as a banner at the top of Desk for the people you choose.</p>\n<h4>For developers</h4>\n<p>Java: <code>Baobab.settings()</code>, for example <code>Baobab.settings().today()</code> or <code>Baobab.settings().regional().amount(total)</code>. REST: <code>GET /api/system/settings</code> returns what every signed-in person needs. Confirmation: <code>Baobab.requireConfirmed()</code>.</p>"
                 }
               ]
             }

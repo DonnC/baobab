@@ -41,13 +41,6 @@ public class SystemSettingsController {
                 "currency", regional.currency(),
                 "currency_precision", regional.currencyPrecision()));
         Map<String, Object> notice = new LinkedHashMap<>();
-        current.notice().showingAt(Instant.now()).ifPresent(announcement -> {
-            Map<String, Object> shown = new LinkedHashMap<>();
-            shown.put("message", announcement.message());
-            shown.put("level", announcement.level());
-            shown.put("until", announcement.until() == null ? null : announcement.until().toString());
-            notice.put("announcement", shown);
-        });
         notice.put("maintenance", current.notice().maintenance());
         notice.put("maintenance_message", current.notice().maintenance() ? current.notice().maintenanceMessage() : "");
         view.put("notice", notice);

@@ -90,6 +90,7 @@ be attached" and the delivery record says why. The server needs the PDF module (
 | --- | --- |
 | `Recipient.user(email)` | A workspace user |
 | `Recipient.role(name)` | Enabled users holding the role, as primary or assigned role |
+| `Recipient.everyone()` | Every enabled user of the workspace, written a page at a time like a role |
 | `Recipient.owner()` | The owner of the `document(...)` record |
 | `Recipient.field("approver")` | The user, email or phone in a field of the record |
 | `Recipient.email(address)` / `Recipient.phone(number)` | Someone outside the workspace |
@@ -434,8 +435,40 @@ System notifications appear in the Desk bell with an unread count. Opening one m
 | `POST /api/notifications/inbox/{name}/read` | Mark one read |
 | `POST /api/notifications/inbox/read-all` | Mark all read |
 | `POST /api/notifications/inbox/{name}/dismiss` | Remove from your inbox; the log keeps it |
+| `GET /api/notifications/inbox?announcements=true` | Only your announcements (banners), showing and ended |
+| `GET /api/notifications/banners` | The banners to show now: the newest three, warnings first, and how many in all |
 
 Portals use the same endpoints, or `@baobab/web`'s `inbox()`, `markNotificationRead()`, `markAllNotificationsRead()`, `dismissNotification()`, `notificationPreferences()` and `saveNotificationPreferences()`.
+
+## Announcements
+
+An announcement is a notification that also shows as a **banner** across the top of Desk until the person closes it
+or its end time passes. It stays in their bell like any notification, and closing the banner marks it read.
+
+From Desk, open **Notifications → Announcements**, write a title and message, choose **To** (Everyone, roles or
+people), **Show from** (empty means now) and **Show until**, save, and press **Send**. The list of Announcements is
+the history of what was sent, to whom and when. A sent announcement cannot be edited: **Withdraw** stops it showing
+for everyone at once, and Duplicate starts a corrected one. Sending needs the **send** right on Notification.
+
+The message can be formatted text; links and scripts are removed. Choose a **Notification template** to word it from a
+shared template instead: it can use `{{ data.subject }}`, `{{ data.message }}` (as plain text) and
+`{{ recipient.full_name }}`. The event is `baobab.announcement`.
+
+From code, any notification can be a banner:
+
+```java
+Baobab.notify("stock.low")
+    .to(Recipient.role("Store Keeper"))
+    .subject("Stock below minimum")
+    .text("Order paper before Friday.")
+    .banner(Duration.ofDays(2))   // or .banner(instant)
+    .send();
+```
+
+Desk shows the newest three banners, warnings (`HIGH` priority) first, and a count that opens the person's
+**Announcements** page (`/desk/announcements`). Each person's copy of an ended banner is deleted 14 days after it
+stopped showing (`baobab.notifications.banner-retention-days`, or System Settings → Housekeeping). The Announcement
+record stays.
 
 ## Send through REST
 

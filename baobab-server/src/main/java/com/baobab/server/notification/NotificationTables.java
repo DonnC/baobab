@@ -60,6 +60,9 @@ public class NotificationTables {
         build(migrations, "idx_delivery_lane", "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_delivery_lane ON " + deliveries
                 + " (tenant_id, channel, next_attempt_at, name)" + waiting);
         String inbox = db.table(BaobabConstants.Resources.USER_NOTIFICATION);
+        // A person's banners still to close: Desk asks for the newest three and how many there are on each page load.
+        build(migrations, "idx_inbox_banner", "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_inbox_banner ON "
+                + inbox + " (tenant_id, owner, show_until) WHERE display = 'banner' AND read = false AND dismissed = false");
         // A database from before the index may hold the same notice twice for a person; one copy is kept.
         build(migrations, "idx_inbox_once", "CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS idx_inbox_once ON "
                 + inbox + " (tenant_id, notification, owner) WHERE notification IS NOT NULL",

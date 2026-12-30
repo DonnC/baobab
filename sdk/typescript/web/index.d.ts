@@ -52,7 +52,9 @@ export class BaobabApi {
   workflowPreview(document: string, values?: Record<string, unknown>): Promise<Record<string, unknown>>;
   workflowPending(filter?: { document?: string; overdue?: boolean; limit?: number; offset?: number }): Promise<Record<string, unknown>[]>;
   workflowDecided(filter?: { limit?: number; offset?: number }): Promise<Record<string, unknown>[]>;
-  inbox(filter?: { unread?: boolean; limit?: number; offset?: number }): Promise<BaobabInbox>;
+  inbox(filter?: { unread?: boolean; announcements?: boolean; limit?: number; offset?: number }): Promise<BaobabInbox>;
+  /** Announcements to show now as banners: the newest three, warnings first, and how many in all. */
+  banners(): Promise<{ items: BaobabInboxItem[]; count: number }>;
   markNotificationRead(name: string): Promise<BaobabInboxItem>;
   markAllNotificationsRead(): Promise<{ marked: number }>;
   dismissNotification(name: string): Promise<void>;
@@ -83,6 +85,8 @@ export interface BaobabInboxItem {
   name: string; title: string | null; message: string | null; link: string | null;
   document_type: string | null; document: string | null; category: string | null; priority: string | null;
   read: boolean; created_at: string;
+  /** "banner" for an announcement, which shows until show_until. */
+  display?: string; show_until?: string;
 }
 export interface BaobabInbox { items: BaobabInboxItem[]; unread: number; }
 /** An empty event means every event; an empty channel type, every channel. */

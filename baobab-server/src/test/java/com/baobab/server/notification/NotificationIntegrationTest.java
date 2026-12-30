@@ -259,17 +259,17 @@ class NotificationIntegrationTest {
         system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL, channel(name, "email", "http", "{\"url\": \"https://texts.example.org/send\"}", null)));
         String custom = "Gateway " + suffix();
         system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL, channel(custom, "email", "http", "{\"url\": \"https://texts.example.org/send\"}", null)));
-        jdbc.update("UPDATE tabNotificationChannel SET channel_type = 'whatsapp', is_default = FALSE WHERE channel_name = ?", name);
-        jdbc.update("UPDATE tabNotificationChannel SET channel_type = 'sms-gateway', is_default = FALSE WHERE channel_name = ?", custom);
+        jdbc.update("UPDATE " + db.table("NotificationChannel") + " SET channel_type = 'whatsapp', is_default = FALSE WHERE channel_name = ?", name);
+        jdbc.update("UPDATE " + db.table("NotificationChannel") + " SET channel_type = 'sms-gateway', is_default = FALSE WHERE channel_name = ?", custom);
         phoneUpgrade.move();
-        assertThat(jdbc.queryForObject("SELECT channel_type FROM tabNotificationChannel WHERE channel_name = ?", String.class, name)).isEqualTo("phone");
+        assertThat(jdbc.queryForObject("SELECT channel_type FROM " + db.table("NotificationChannel") + " WHERE channel_name = ?", String.class, name)).isEqualTo("phone");
         // Only whole names move; a custom type that merely contains "sms" is kept.
-        assertThat(jdbc.queryForObject("SELECT channel_type FROM tabNotificationChannel WHERE channel_name = ?", String.class, custom)).isEqualTo("sms-gateway");
+        assertThat(jdbc.queryForObject("SELECT channel_type FROM " + db.table("NotificationChannel") + " WHERE channel_name = ?", String.class, custom)).isEqualTo("sms-gateway");
         // Startup already recorded the move, so running it again at a later start changes nothing.
-        jdbc.update("UPDATE tabNotificationChannel SET channel_type = 'sms' WHERE channel_name = ?", name);
+        jdbc.update("UPDATE " + db.table("NotificationChannel") + " SET channel_type = 'sms' WHERE channel_name = ?", name);
         phoneUpgrade.run();
-        assertThat(jdbc.queryForObject("SELECT channel_type FROM tabNotificationChannel WHERE channel_name = ?", String.class, name)).isEqualTo("sms");
-        jdbc.update("DELETE FROM tabNotificationChannel WHERE channel_name IN (?, ?)", name, custom);
+        assertThat(jdbc.queryForObject("SELECT channel_type FROM " + db.table("NotificationChannel") + " WHERE channel_name = ?", String.class, name)).isEqualTo("sms");
+        jdbc.update("DELETE FROM " + db.table("NotificationChannel") + " WHERE channel_name IN (?, ?)", name, custom);
     }
 
     @Test
@@ -326,9 +326,9 @@ class NotificationIntegrationTest {
             String subject = "Inbox " + suffix;
             system(() -> notifications.notify("order.paid").to(Recipient.user(ADMIN)).channels("system").subject(subject).send());
             long deadline = System.currentTimeMillis() + 5_000;
-            while (jdbc.queryForObject("SELECT COUNT(*) FROM tabUserNotification WHERE title = ?", Long.class, subject) < 1
+            while (jdbc.queryForObject("SELECT COUNT(*) FROM " + db.table("UserNotification") + " WHERE title = ?", Long.class, subject) < 1
                     && System.currentTimeMillis() < deadline) Thread.sleep(50);
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tabUserNotification WHERE title = ?", Long.class, subject)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + db.table("UserNotification") + " WHERE title = ?", Long.class, subject)).isEqualTo(1);
             // No sweep runs here (an hour apart): the lane reads its next deliveries each time it empties.
             deadline = System.currentTimeMillis() + 15_000;
             while (HOOKS.size() < 12 && System.currentTimeMillis() < deadline) Thread.sleep(100);

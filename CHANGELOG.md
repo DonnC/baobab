@@ -5,17 +5,25 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 ## Unreleased
 
 ### System Settings
-- **System Settings** has tabs for Regional, Security, Files, Housekeeping and Announcement. Every field may stay empty
+- **System Settings** has tabs for Regional, Security, Files and Housekeeping. Every field may stay empty
   to keep the server's setting, and a workspace can only make the server's limits stricter.
 - Regional: the time zone sets what today is for `@today`, Today defaults, report schedules, deadlines, printouts and
   the assistant. The date, time and number formats and the currency's decimals apply to Desk lists, printouts and messages.
-- Security: shorter sessions, longer passwords and fewer wrong passwords per workspace, next to Confirmation lasts.
+- Security: shorter sessions, longer passwords and fewer wrong passwords per workspace, next to Confirmation lasts,
+  and Maintenance, which pauses changes for everyone but System Managers (`423`, code `MAINTENANCE`).
 - Files: a smaller upload limit, blocked file types (programs such as .exe and .msi by default; web pages can be added), and photo locations removed on upload.
-- Housekeeping: the days exception logs, jobs, report files and read notifications are kept. Read notifications are now
+- Housekeeping: the days exception logs, jobs, report files, read notifications and ended announcements are kept. Read notifications are now
   cleaned up nightly after 90 days (`BAOBAB_NOTIFICATIONS_READ_RETENTION_DAYS`).
-- Announcement: a banner at the top of Desk, and Maintenance, which pauses changes for everyone but System Managers
-  (`423`, code `MAINTENANCE`).
 - `Baobab.settings()` in Java and `GET /api/system/settings` for screens.
+
+### Announcements
+- **Announcement** (Notifications in Desk) sends a notice to everyone, roles or people that shows as a banner at the top
+  of Desk until they close it or it ends. It stays in their notifications, and the list of Announcements is the history.
+  A sent one cannot be edited; Withdraw stops it for everyone. It can use a notification template.
+- Any notification can be a banner from code: `.banner(Duration)` on the builder. `Recipient.everyone()` reaches every
+  enabled user, written a page at a time.
+- Desk shows the newest three banners, warnings first, and a count that opens the person's Announcements page.
+- Ended banners are deleted 14 days later (`BAOBAB_NOTIFICATIONS_BANNER_RETENTION_DAYS`, or System Settings → Housekeeping).
 
 
 

@@ -1,0 +1,135 @@
+{
+  "resource_name": "Announcement",
+  "resource_label": "Announcement",
+  "module": "core",
+  "table_name": "tabAnnouncement",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": true,
+  "user_cannot_create": false,
+  "virtual_document": false,
+  "authoring_editable": false,
+  "core_document": true,
+  "fields": [
+    {
+      "field_id": "announcement-subject",
+      "fieldname": "subject",
+      "label": "Title",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "announcement-level",
+      "fieldname": "level",
+      "label": "Shown as",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true,
+      "default_value": "Info",
+      "options": "Info\nWarning"
+    },
+    {
+      "field_id": "announcement-message",
+      "fieldname": "message",
+      "label": "Message",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "announcement-template",
+      "fieldname": "template",
+      "label": "Notification template",
+      "fieldtype": "link",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "NotificationTemplate"
+    },
+    {
+      "field_id": "announcement-recipients",
+      "fieldname": "recipients",
+      "label": "To",
+      "fieldtype": "multiselect",
+      "storage": "jsonb",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "announcement-show-from",
+      "fieldname": "show_from",
+      "label": "Show from",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "announcement-show-until",
+      "fieldname": "show_until",
+      "label": "Show until",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "announcement-status",
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true,
+      "default_value": "Draft",
+      "read_only": true,
+      "options": "Draft\nSent\nWithdrawn"
+    },
+    {
+      "field_id": "announcement-sent-at",
+      "fieldname": "sent_at",
+      "label": "Sent",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true,
+      "read_only": true
+    },
+    {
+      "field_id": "announcement-reached",
+      "fieldname": "reached",
+      "label": "People reached",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "read_only": true
+    },
+    {
+      "field_id": "announcement-notification",
+      "fieldname": "notification",
+      "label": "Notification",
+      "fieldtype": "link",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "read_only": true,
+      "options": "Notification"
+    }
+  ]
+}

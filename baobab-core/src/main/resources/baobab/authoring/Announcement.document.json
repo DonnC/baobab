@@ -1,0 +1,222 @@
+{
+  "name": "Announcement",
+  "module": "core",
+  "description": "A notice shown as a banner at the top of Desk for the people chosen.",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": true,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Announcement",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "table_name": "tabAnnouncement",
+    "autoname": "UUID",
+    "user_cannot_create": false
+  },
+  "sections": [],
+  "is_tabbed": true,
+  "steps": [
+    {
+      "id": "announcement-tab-main",
+      "title": "Announcement",
+      "sections": [
+        {
+          "id": "announcement_main",
+          "label": "Announcement",
+          "description": "",
+          "columns_count": 2,
+          "columns": [
+            {
+              "id": "announcement_main_left",
+              "fields": [
+                {
+                  "id": "announcement-subject",
+                  "fieldname": "subject",
+                  "fieldtype": "Data",
+                  "label": "Title",
+                  "mandatory": true,
+                  "in_list_view": true,
+                  "placeholder": "Systems upgrade on Friday from 6 pm"
+                },
+                {
+                  "id": "announcement-message",
+                  "fieldname": "message",
+                  "fieldtype": "Text Editor",
+                  "label": "Message"
+                }
+              ]
+            },
+            {
+              "id": "announcement_main_right",
+              "fields": [
+                {
+                  "id": "announcement-level",
+                  "fieldname": "level",
+                  "fieldtype": "Select",
+                  "label": "Shown as",
+                  "default": "Info",
+                  "in_list_view": true,
+                  "options": "Info\nWarning"
+                },
+                {
+                  "id": "announcement-template",
+                  "fieldname": "template",
+                  "fieldtype": "Link",
+                  "label": "Notification template",
+                  "options": "NotificationTemplate"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "announcement-tab-audience",
+      "title": "Who and when",
+      "sections": [
+        {
+          "id": "announcement_audience",
+          "label": "Who and when",
+          "description": "",
+          "columns_count": 2,
+          "columns": [
+            {
+              "id": "announcement_audience_left",
+              "fields": [
+                {
+                  "id": "announcement-recipients",
+                  "fieldname": "recipients",
+                  "fieldtype": "MultiSelect",
+                  "label": "To",
+                  "mandatory": true,
+                  "link_config": {
+                    "data_source": "/api/notifications/recipients",
+                    "mapping": {
+                      "id": "id",
+                      "title": "title",
+                      "description": "description"
+                    },
+                    "method": "GET",
+                    "search_param": "q",
+                    "limit_param": "limit",
+                    "results_path": "items",
+                    "cache": true,
+                    "min_query_length": 0,
+                    "page_size": 20
+                  }
+                }
+              ]
+            },
+            {
+              "id": "announcement_audience_right",
+              "fields": [
+                {
+                  "id": "announcement-show-from",
+                  "fieldname": "show_from",
+                  "fieldtype": "Datetime",
+                  "label": "Show from"
+                },
+                {
+                  "id": "announcement-show-until",
+                  "fieldname": "show_until",
+                  "fieldtype": "Datetime",
+                  "label": "Show until",
+                  "mandatory": true,
+                  "in_list_view": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "announcement-tab-sent",
+      "title": "Sent",
+      "sections": [
+        {
+          "id": "announcement_sent",
+          "label": "Sent",
+          "description": "",
+          "columns_count": 2,
+          "columns": [
+            {
+              "id": "announcement_sent_left",
+              "fields": [
+                {
+                  "id": "announcement-status",
+                  "fieldname": "status",
+                  "fieldtype": "Select",
+                  "label": "Status",
+                  "default": "Draft",
+                  "in_list_view": true,
+                  "read_only": true,
+                  "options": "Draft\nSent\nWithdrawn"
+                },
+                {
+                  "id": "announcement-sent-at",
+                  "fieldname": "sent_at",
+                  "fieldtype": "Datetime",
+                  "label": "Sent",
+                  "read_only": true,
+                  "in_list_view": true
+                }
+              ]
+            },
+            {
+              "id": "announcement_sent_right",
+              "fields": [
+                {
+                  "id": "announcement-reached",
+                  "fieldname": "reached",
+                  "fieldtype": "Int",
+                  "label": "People reached",
+                  "read_only": true
+                },
+                {
+                  "id": "announcement-notification",
+                  "fieldname": "notification",
+                  "fieldtype": "Link",
+                  "label": "Notification",
+                  "read_only": true,
+                  "options": "Notification"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "announcement-tab-help",
+      "title": "Help",
+      "sections": [
+        {
+          "id": "announcement_help",
+          "label": "Help",
+          "description": "",
+          "columns_count": 1,
+          "columns": [
+            {
+              "id": "announcement_help_col",
+              "fields": [
+                {
+                  "id": "announcement-help",
+                  "fieldname": "help",
+                  "fieldtype": "Html",
+                  "label": "Help",
+                  "virtual": true,
+                  "options": "<h4>What an announcement is</h4>\n<p>A notice that shows as a banner across the top of Desk for the people you choose, and stays in their notifications (the bell). Each person closes it when they have read it; it stops showing for everyone at <b>Show until</b>.</p>\n<h4>Sending</h4>\n<p>Save, then press <b>Send</b>. With <b>Show from</b> in the future, it is sent at that time. <b>To</b> takes Everyone, roles and people. A sent announcement cannot be changed: <b>Withdraw</b> stops it showing, and you can duplicate it to send a corrected one.</p>\n<h4>Message and templates</h4>\n<p>The banner shows the title; the message shows when the person opens it from the bell or the Announcements page. Choose a <b>Notification template</b> to word it from a shared template instead; the template can use <code>{{ data.subject }}</code>, <code>{{ data.message }}</code> and <code>{{ recipient.full_name }}</code>.</p>\n<h4>Many at once</h4>\n<p>Desk shows the newest three, warnings first, and a count that opens the full list.</p>\n<h4>From code</h4>\n<pre>Baobab.notify(\"stock.low\").to(Recipient.role(\"Store Keeper\"))\n    .subject(\"Stock below minimum\").banner(Duration.ofDays(2)).send();</pre>\n<p>Sending needs the <b>send</b> right on Notification. Banners are removed 14 days after they stop showing (System Settings, Housekeeping).</p>\n<p>Read more: <a href=\"https://docs.page/DonnC/baobab/build/notifications#announcements\" target=\"_blank\" rel=\"noopener\">Announcements</a></p>"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

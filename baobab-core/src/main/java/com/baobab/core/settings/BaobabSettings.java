@@ -142,22 +142,13 @@ public record BaobabSettings(Regional regional, Security security, Files files, 
 
     /** How long the framework keeps its own working records. The main workspace's values apply to the whole site. */
     public record Housekeeping(int exceptionLogDays, int finishedJobDays, int failedJobDays, int reportFileDays,
-                               int readNotificationDays) {
+                               int readNotificationDays, int endedBannerDays) {
     }
 
-    /** A message for everyone in Desk, and whether changes are paused for maintenance. */
-    public record Notice(Optional<Announcement> announcement, boolean maintenance, String maintenanceMessage) {
-
-        /** The announcement, if it shows at this moment. */
-        public Optional<Announcement> showingAt(Instant now) {
-            return announcement.filter(value -> value.showingAt(now));
-        }
-    }
-
-    /** {@code level} is {@code Info} or {@code Warning}; {@code from} and {@code until} may be empty. */
-    public record Announcement(String message, String level, Instant from, Instant until) {
-        public boolean showingAt(Instant now) {
-            return message != null && !message.isBlank() && (from == null || !now.isBefore(from)) && (until == null || now.isBefore(until));
-        }
+    /**
+     * Whether changes are paused for maintenance, and the message people see. Announcements for everyone are
+     * notifications: see the Announcement document and {@code NotificationBuilder.banner}.
+     */
+    public record Notice(boolean maintenance, String maintenanceMessage) {
     }
 }

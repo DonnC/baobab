@@ -49,17 +49,12 @@ public class SystemSettingsRules {
                     + limits.passwordMinLength() + ".");
         int attempts = WorkspaceSettings.number(values, "sign_in_attempts");
         if (attempts != 0 && attempts < 3) problems.add("Wrong passwords before a pause: at least 3, so a typing slip does not lock people out.");
-        for (String field : List.of("exception_log_days", "finished_job_days", "failed_job_days", "report_file_days", "read_notification_days")) {
+        for (String field : List.of("exception_log_days", "finished_job_days", "failed_job_days", "report_file_days", "read_notification_days", "ended_banner_days")) {
             int days = WorkspaceSettings.number(values, field);
             if (days < 0 || days > 3650) problems.add(label(field) + ": between 1 and 3650 days, or empty for the server's setting.");
         }
-        if (WorkspaceSettings.text(values, "announcement_message").length() > LONGEST_MESSAGE)
-            problems.add("Message for everyone: at most " + LONGEST_MESSAGE + " characters.");
         if (WorkspaceSettings.text(values, "maintenance_message").length() > LONGEST_MESSAGE)
             problems.add("Maintenance message: at most " + LONGEST_MESSAGE + " characters.");
-        Instant from = instant(values.get("announcement_from"));
-        Instant until = instant(values.get("announcement_until"));
-        if (from != null && until != null && !until.isAfter(from)) problems.add("Show until must be after Show from.");
         if (!problems.isEmpty()) throw new BaobabValidationException(String.join(" ", problems));
     }
 

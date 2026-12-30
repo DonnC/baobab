@@ -15,6 +15,7 @@ export const TIMELINE_ROUTE = 'timeline';
 export const ASSISTANT_ROUTE = 'assistant';
 export const DEFAULT_DOCUMENT_VIEW_DATA_KEY = 'defaultDocumentView';
 export const SHARED_ROUTE = 'shared';
+export const ANNOUNCEMENTS_ROUTE = 'announcements';
 export const APPROVALS_ROUTE = 'approvals';
 export const WORKFLOWS_ROUTE = 'workflows';
 export const USERS_ROUTE = 'users';

@@ -23,6 +23,9 @@ public final class SystemEvents {
     /** Someone was mentioned, in a comment or an app's own text; sent to them when they can open the record. */
     public static final String MENTIONED = "baobab.mention";
 
+    /** An Announcement sent from Desk; shown as a banner until its end time. */
+    public static final String ANNOUNCEMENT = "baobab.announcement";
+
     /** A workflow request is waiting for a decision; sent to the step's approvers and their delegates. */
     public static final String WORKFLOW_WAITING = "baobab.workflow.waiting";
     /** A request was returned to its maker; sent to the maker with the reason. */

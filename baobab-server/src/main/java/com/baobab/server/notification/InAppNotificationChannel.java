@@ -52,6 +52,11 @@ public class InAppNotificationChannel implements BaobabNotificationChannel {
         item.setPriority(message.priority());
         item.setRead(false);
         item.setDismissed(false);
+        // A banner also shows across the top of the person's Desk until they close it or its time passes.
+        if (com.baobab.core.notification.NotificationBuilder.BANNER.equals(message.data().get(com.baobab.core.notification.NotificationBuilder.DISPLAY))) {
+            item.setDisplay(com.baobab.core.notification.NotificationBuilder.BANNER);
+            item.setShowUntil(com.baobab.core.utils.BaobabTimeUtils.toInstant(message.data().get(com.baobab.core.notification.NotificationBuilder.SHOW_UNTIL)));
+        }
         UserNotification saved;
         try {
             saved = inbox.insert(BaobabConstants.Resources.USER_NOTIFICATION, item);

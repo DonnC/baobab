@@ -54,6 +54,10 @@ public class NotificationEvents {
                 .describe("Sent from a record's Print dialog. Emails carry its PDF for people who may read the record.")
                 .subject("{{ data.sent_by }} sent you {{ data.record }}")
                 .body("<p>{{ data.sent_by }} sent you the {{ data.document_type }} {{ data.record }}.</p>"));
+        register(NotificationEvent.of(SystemEvents.ANNOUNCEMENT, "Announcement").channels("system")
+                .describe("An Announcement sent from Desk, shown as a banner at the top of Desk until it ends.")
+                .subject("{{ data.subject }}")
+                .body("<p>{{ data.message }}</p>"));
         register(NotificationEvent.of(SystemEvents.MENTIONED, "Someone mentioned you").channels("system", "email")
                 .describe("Sent to the people a comment mentions, when they can open the record.")
                 .subject("{{ data.mentioned_by }} mentioned you on {{ data.record }}")

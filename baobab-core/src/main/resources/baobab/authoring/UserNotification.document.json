@@ -102,6 +102,18 @@
               "fieldtype": "Check",
               "label": "Dismissed",
               "default": "0"
+            },
+            {
+              "id": "user-notification-display",
+              "fieldname": "display",
+              "fieldtype": "Data",
+              "label": "Display"
+            },
+            {
+              "id": "user-notification-show-until",
+              "fieldname": "show_until",
+              "fieldtype": "Datetime",
+              "label": "Show Until"
             }
           ]
         }

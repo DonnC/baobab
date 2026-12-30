@@ -166,13 +166,15 @@ public class BaobabSecurityService {
     }
 
     private static final Set<String> CHANGES = Set.of("CREATE", "WRITE", "DELETE", "DESIGN");
-    private volatile java.util.function.BiConsumer<String, String> changeGuard;
+    private volatile java.util.function.BiPredicate<String, String> changeGuard;
 
     /**
-     * Installs a check run before a person is allowed to create, change, delete or design a record: it may throw to
-     * refuse with its own message, such as maintenance. The framework's own trusted work never reaches it.
+     * Installs a check asked before a person may create, change, delete or design a record. When it answers true the
+     * change is paused (maintenance, for one): the permission question answers no, so screens hide their Save and a
+     * real change is refused. Asking never throws, because reads ask these questions too (a form's buttons, a list's
+     * rows). The framework's own trusted work never reaches it.
      */
-    public void guardChanges(java.util.function.BiConsumer<String, String> guard) {
+    public void guardChanges(java.util.function.BiPredicate<String, String> guard) {
         this.changeGuard = guard;
     }
 
@@ -181,8 +183,9 @@ public class BaobabSecurityService {
         if (execution != null && execution.systemMode()) {
             return true;
         }
-        java.util.function.BiConsumer<String, String> guard = changeGuard;
-        if (guard != null && action != null && CHANGES.contains(action.toUpperCase(java.util.Locale.ROOT))) guard.accept(documentType, action);
+        java.util.function.BiPredicate<String, String> guard = changeGuard;
+        if (guard != null && action != null && CHANGES.contains(action.toUpperCase(java.util.Locale.ROOT))
+                && guard.test(documentType, action)) return false;
         return currentSnapshot().canAccessDocument(documentType, action);
     }
 

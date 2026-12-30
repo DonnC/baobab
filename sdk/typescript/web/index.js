@@ -276,8 +276,13 @@ export class BaobabApi {
   }
 
   /** The signed-in user's in-app notifications, newest first, with the unread count. Experimental. */
-  inbox({ unread, limit, offset } = {}) {
-    return this.request('/api/notifications/inbox' + query({ unread, limit, offset }));
+  inbox({ unread, announcements, limit, offset } = {}) {
+    return this.request('/api/notifications/inbox' + query({ unread, announcements, limit, offset }));
+  }
+
+  /** The announcements to show now as banners: the newest three, warnings first, and how many in all. Close one with markNotificationRead. */
+  banners() {
+    return this.request('/api/notifications/banners');
   }
 
   markNotificationRead(name) {

@@ -43,6 +43,16 @@
       }
     },
     {
+      "id": "announcements",
+      "fieldname": "announcements",
+      "type": "Shortcut",
+      "label": "Announcements",
+      "width": "quarter",
+      "settings": {
+        "document": "Announcement"
+      }
+    },
+    {
       "id": "sent",
       "fieldname": "sent",
       "type": "Shortcut",

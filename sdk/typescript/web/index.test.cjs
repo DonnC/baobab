@@ -96,11 +96,15 @@ test('inbox and notification preferences use the notification endpoints', async 
   await api.markNotificationRead('n2');
   assert.equal(await api.dismissNotification('n1'), undefined);
   await api.saveNotificationPreferences([{ event: '', channel_type: 'email' }]);
+  await api.banners();
+  await api.inbox({ announcements: true });
   assert.deepEqual(calls, [
     ['/api/notifications/inbox?unread=true&limit=10', 'GET', undefined],
     ['/api/notifications/inbox/n2/read', 'POST', '{}'],
     ['/api/notifications/inbox/n1/dismiss', 'POST', '{}'],
     ['/api/notifications/preferences', 'PUT', '{"muted":[{"event":"","channel_type":"email"}]}'],
+    ['/api/notifications/banners', 'GET', undefined],
+    ['/api/notifications/inbox?announcements=true', 'GET', undefined],
   ]);
 });
 

@@ -5,6 +5,12 @@ package com.baobab.core.exception;
  * it ends. Reading still works.
  */
 public class BaobabMaintenanceException extends BaobabException {
+    /**
+     * Set on a request whose change was paused for maintenance, holding the message to show: a refusal that follows
+     * from it is answered as maintenance rather than as a missing permission.
+     */
+    public static final String REQUEST_ATTRIBUTE = "baobab.maintenance";
+
 
     public BaobabMaintenanceException(String message) {
         super(message);

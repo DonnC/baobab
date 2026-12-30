@@ -59,6 +59,7 @@ public class NotificationRecipients {
             case Recipient.EMAIL -> List.of(ResolvedRecipient.ofEmail(recipient.value()));
             case Recipient.PHONE -> List.of(ResolvedRecipient.ofPhone(recipient.value()));
             case Recipient.ROLE -> role(recipient.value());
+            case Recipient.EVERYONE -> everyone(new Audience(List.of(EVERYONE), List.of(), List.of()));
             case Recipient.OWNER -> document == null ? List.of() : user(document.getOwner()).map(List::of).orElseGet(List::of);
             case Recipient.FIELD -> field(recipient.value(), document);
             default -> {
@@ -121,6 +122,10 @@ public class NotificationRecipients {
         java.util.Set<String> users = new java.util.LinkedHashSet<>();
         Map<String, ResolvedRecipient> outside = new LinkedHashMap<>();
         for (Recipient recipient : recipients) {
+            if (Recipient.EVERYONE.equals(recipient.kind())) {
+                if (!roles.contains(EVERYONE)) roles.add(EVERYONE);
+                continue;
+            }
             if (Recipient.ROLE.equals(recipient.kind())) {
                 Object id = roleId(recipient.value());
                 if (!roles.contains(id)) roles.add(id);
@@ -190,9 +195,21 @@ public class NotificationRecipients {
         }
     }
 
+    /**
+     * Stands for every enabled user among an audience's roles, so "everyone" is paged, counted and written in the
+     * background exactly like a role, without listing anyone.
+     */
+    public static final String EVERYONE = "*";
+
+    private static List<Object> realRoles(List<Object> roles) {
+        return roles.stream().filter(role -> !EVERYONE.equals(String.valueOf(role))).toList();
+    }
+
     /** The active people holding any of these roles (primary or added) or named by email, each once. */
-    private String membersWhere(int roles, Named users) {
+    private String membersWhere(List<Object> audienceRoles, Named users) {
         List<String> any = new ArrayList<>();
+        if (audienceRoles.size() > realRoles(audienceRoles).size()) any.add("1 = 1");
+        int roles = realRoles(audienceRoles).size();
         if (roles > 0) {
             String marks = String.join(", ", java.util.Collections.nCopies(roles, "?"));
             any.add("primary_role IN (" + marks + ") OR id IN (SELECT parent_id FROM " + db.table(BaobabConstants.Resources.USER_ROLE_ASSIGNMENT)
@@ -207,8 +224,8 @@ public class NotificationRecipients {
     private static List<Object> membersArgs(List<Object> roles, Named users) {
         String tenant = TenantContext.requireTenantId();
         List<Object> args = new ArrayList<>(List.of(tenant, true));
-        args.addAll(roles);
-        args.addAll(roles);
+        args.addAll(realRoles(roles));
+        args.addAll(realRoles(roles));
         if (users.staged() != null) args.addAll(List.of(tenant, users.staged()));
         else if (!users.listed().isEmpty()) args.add(users.listed().toArray(String[]::new));
         return args;
@@ -221,7 +238,7 @@ public class NotificationRecipients {
 
     public long countMembers(List<Object> roles, Named users) {
         if (roles.isEmpty() && users.none()) return 0;
-        Long count = jdbc.queryForObject("SELECT COUNT(*)" + membersWhere(roles.size(), users), Long.class,
+        Long count = jdbc.queryForObject("SELECT COUNT(*)" + membersWhere(roles, users), Long.class,
                 membersArgs(roles, users).toArray());
         return count == null ? 0 : count;
     }
@@ -300,7 +317,7 @@ public class NotificationRecipients {
         if (roles.isEmpty() && users.none()) return new Members(List.of(), null, false);
         int page = BaobabPages.size(size);
         List<Object> args = membersArgs(roles, users);
-        String sql = "SELECT email" + membersWhere(roles.size(), users);
+        String sql = "SELECT email" + membersWhere(roles, users);
         if (afterEmail != null) {
             sql += " AND email > ?";
             args.add(afterEmail);

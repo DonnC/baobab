@@ -22,6 +22,10 @@ public abstract class _UserNotification extends BaobabDocument {
     private Boolean read;
     private java.time.Instant readAt;
     private Boolean dismissed;
+    /** {@code banner} when the notice also shows across the top of Desk; empty for the bell only. */
+    private String display;
+    /** When a banner stops showing. */
+    private java.time.Instant showUntil;
 
     public String getMessage() { Object value = getData().get("message"); return value == null ? null : value.toString(); }
     public void setMessage(String value) { putDataValue("message", value); }

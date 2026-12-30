@@ -177,7 +177,7 @@
       "indexed": false,
       "in_list_view": false,
       "options": "exe\nbat\ncmd\ncom\nmsi\nps1\nvbs\nscr\ndll\njar\nsh\njs\nmjs\nhtml\nhtm\nxhtml\nsvg\nphp\njsp\napk\ndmg\niso",
-      "default_value": "exe\nbat\ncmd\ncom\nmsi\nps1\nvbs\nscr\ndll\njar\nsh\njs\nmjs\nhtml\nhtm\nxhtml"
+      "default_value": "exe\nbat\ncmd\ncom\nmsi\nps1\nvbs\nscr\ndll\njar\nsh"
     },
     {
       "field_id": "system-settings-exception-log-days",
@@ -230,42 +230,10 @@
       "in_list_view": false
     },
     {
-      "field_id": "system-settings-announcement-message",
-      "fieldname": "announcement_message",
-      "label": "Message for everyone",
-      "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
-    },
-    {
-      "field_id": "system-settings-announcement-level",
-      "fieldname": "announcement_level",
-      "label": "Shown as",
-      "fieldtype": "select",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
-      "options": "Info\nWarning",
-      "default_value": "Info"
-    },
-    {
-      "field_id": "system-settings-announcement-from",
-      "fieldname": "announcement_from",
-      "label": "Show from",
-      "fieldtype": "datetime",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
-    },
-    {
-      "field_id": "system-settings-announcement-until",
-      "fieldname": "announcement_until",
-      "label": "Show until",
-      "fieldtype": "datetime",
+      "field_id": "system-settings-ended-banner-days",
+      "fieldname": "ended_banner_days",
+      "label": "Keep ended announcements (days)",
+      "fieldtype": "int",
       "storage": "jsonb",
       "required": false,
       "indexed": false,

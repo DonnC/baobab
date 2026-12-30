@@ -47,6 +47,9 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
             BaobabException exception,
             WebRequest request,
             HttpServletRequest servletRequest) {
+        if (exception instanceof com.baobab.core.exception.BaobabPermissionDeniedException && paused(servletRequest) != null) {
+            return BaobabProblem.response(new com.baobab.core.exception.BaobabMaintenanceException(paused(servletRequest)), paused(servletRequest));
+        }
         if (exception instanceof BaobabHookInvocationException
                 && exception.getCause() instanceof com.baobab.core.automation.AutomationException automation) {
             return handleAutomationException(automation, request);
@@ -151,7 +154,9 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler({ AccessDeniedException.class, AuthorizationDeniedException.class })
-    public ResponseEntity<ProblemDetail> handleAccessDenied(Exception exception, WebRequest request) {
+    public ResponseEntity<ProblemDetail> handleAccessDenied(Exception exception, WebRequest request, HttpServletRequest servletRequest) {
+        String maintenance = paused(servletRequest);
+        if (maintenance != null) return BaobabProblem.response(new com.baobab.core.exception.BaobabMaintenanceException(maintenance), maintenance);
         String message = exception.getMessage() != null && !exception.getMessage().isBlank()
                 ? exception.getMessage()
                 : "You are not allowed to perform this action.";
@@ -226,6 +231,12 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
             if (cause instanceof com.baobab.core.exception.BaobabConflictException conflict) return conflict;
         }
         return null;
+    }
+
+    /** The maintenance message when this request's change was paused, else null. */
+    private static String paused(HttpServletRequest request) {
+        return request != null && request.getAttribute(com.baobab.core.exception.BaobabMaintenanceException.REQUEST_ATTRIBUTE) instanceof String message
+                ? message : null;
     }
 
     private static boolean lockConflict(Throwable error) {

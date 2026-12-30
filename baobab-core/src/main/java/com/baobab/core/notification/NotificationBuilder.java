@@ -1,6 +1,7 @@
 package com.baobab.core.notification;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabNotificationException;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -78,6 +79,33 @@ public final class NotificationBuilder {
         this.referenceType = documentType;
         this.referenceName = name;
         return this;
+    }
+
+    /** Shown as a banner across the top of Desk, besides the bell, until it is closed or this time passes. */
+    public static final String BANNER = "banner";
+    /** Where {@link #banner} keeps its display and end time in the notification's values. */
+    public static final String DISPLAY = "display";
+    public static final String SHOW_UNTIL = "show_until";
+
+    /**
+     * Also shows the notice as a banner at the top of each recipient's Desk until they close it or {@code until}
+     * passes; it stays in their bell like any notice. Banners need the {@code system} channel, which is the default.
+     *
+     * <pre>{@code
+     * Baobab.notify("stock.low").to(Recipient.role("Store Keeper"))
+     *     .subject("Stock below minimum").banner(Duration.ofDays(2)).send();
+     * }</pre>
+     */
+    public NotificationBuilder banner(java.time.Instant until) {
+        if (until == null) throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST, "A banner needs a time to stop showing.");
+        data.put(DISPLAY, BANNER);
+        data.put(SHOW_UNTIL, until.toString());
+        return this;
+    }
+
+    /** {@link #banner(java.time.Instant)} for this long from now. */
+    public NotificationBuilder banner(Duration showFor) {
+        return banner(java.time.Instant.now().plus(showFor == null ? Duration.ofDays(1) : showFor));
     }
 
     /** Values for {@code {{ data.* }}}, also passed to webhooks and app channels. */

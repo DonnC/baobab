@@ -11,7 +11,7 @@ import { DEFAULT_REGIONAL_FORMAT, setRegionalFormat } from '../../utils/helpers/
 export interface WorkspaceSettingsView {
   regional: { time_zone: string; date_format: string; date_pattern: string; time_pattern: string; first_day_of_week: number;
     number_format: string; currency: string; currency_precision: number };
-  notice: { announcement?: { message: string; level: 'Info' | 'Warning'; until: string | null }; maintenance: boolean; maintenance_message: string };
+  notice: { maintenance: boolean; maintenance_message: string };
   files: { max_upload_bytes: number; blocked_types: string[] };
 }
 
@@ -24,6 +24,7 @@ export class WorkspaceSettingsService {
   private readonly http = inject(HttpClient);
   private readonly realtime = inject(RealtimeService);
   readonly settings = signal<WorkspaceSettingsView | null>(null);
+  // Announcements are notifications: see BannerService.
   readonly notice = computed(() => this.settings()?.notice ?? null);
   readonly timeZone = computed(() => this.settings()?.regional.time_zone || undefined);
 
