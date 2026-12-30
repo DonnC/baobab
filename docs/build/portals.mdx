@@ -67,7 +67,7 @@ const api = new BaobabApi('default', undefined, { session: 'cookie' });
 const user = await api.resume();   // the session the browser still has, or null: then show the sign-in page
 ```
 
-It signs in with the same HttpOnly session cookie as Desk, sends Spring's CSRF token on changes, and never gives the credential to scripts. Signing in or out of the portal does the same in Desk, as they share the session. Without the option, the token stays in the page's memory and a reload signs in again: the choice for a portal on another site.
+It signs in with the same HttpOnly session cookie as Desk, sends Spring's CSRF token on changes, and never gives the credential to scripts. A sign-in that answers after the person signed out, or after a newer sign-in, never signs them back in, and the session the server made for it is ended. Signing in or out of the portal does the same in Desk, as they share the session. Without the option, the token stays in the page's memory and a reload signs in again: the choice for a portal on another site.
 
 Workflow calls (`workflowStatus`, `workflowAct`, `workflowJourney`, `workflowPreview`, `workflowPending`, `workflowDecided`) let a portal show where a request is and let its user decide, through the same checks as Desk. See [Workflows](/build/workflows#in-portals).
 

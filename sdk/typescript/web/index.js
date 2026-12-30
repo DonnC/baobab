@@ -66,8 +66,12 @@ export class BaobabApi {
     if (result.user?.tenantId !== this.tenant || (!this.#cookie && (!result.accessToken || !Number.isFinite(expiry) || expiry <= Date.now()))) {
       throw new Error('Invalid Baobab authentication response');
     }
-    // Signed out, or signed in again, while this answer was on its way: it must not bring this sign-in back.
-    if (generation !== this.#generation) throw new Error('The sign-in was replaced before it finished');
+    // Signed out, or signed in again, while this answer was on its way: it must not bring this sign-in back,
+    // and the session the server just made for it is ended rather than left valid until it expires.
+    if (generation !== this.#generation) {
+      await this.#endReplaced(result);
+      throw new Error('The sign-in was replaced before it finished');
+    }
     this.#generation++;
     // With the session cookie the server keeps the session alive while it is used, and answers 401 when it ends.
     if (!this.#cookie) {
@@ -182,6 +186,26 @@ export class BaobabApi {
       } else if ((this.#token || this.#cookie) && !this.#single) await this.request('/api/auth/logout', { method: 'POST' });
     }
     finally { this.clearSession(); }
+  }
+
+  /**
+   * Ends the session of a sign-in that answered after it was replaced. A token is ended with that token only, never
+   * the current one. A session cookie is ended only when nobody is signed in here now, since the cookie the browser
+   * holds may belong to a newer sign-in. Waits at most five seconds and never changes who is signed in.
+   */
+  async #endReplaced(result) {
+    if (!this.#cookie && !result.accessToken) return;
+    if (this.#cookie && this.#identity) return;
+    const headers = new Headers({ 'X-Baobab-Tenant': this.tenant });
+    if (!this.#cookie) headers.set('Authorization', `Bearer ${result.accessToken}`);
+    else {
+      const csrf = typeof document === 'undefined' ? '' : document.cookie.split('; ').find(item => item.startsWith('XSRF-TOKEN='));
+      if (csrf) headers.set('X-XSRF-TOKEN', decodeURIComponent(csrf.slice('XSRF-TOKEN='.length)));
+    }
+    try {
+      await fetch(this.baseUrl.replace(/\/$/, '') + '/api/auth/logout', { method: 'POST', headers,
+        credentials: this.#cookie ? 'same-origin' : 'omit', signal: AbortSignal.timeout(5000) });
+    } catch { /* The session still ends at its expiry. */ }
   }
 
   clearSession() {

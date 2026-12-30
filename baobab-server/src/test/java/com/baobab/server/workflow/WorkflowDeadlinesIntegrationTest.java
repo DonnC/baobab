@@ -120,8 +120,16 @@ class WorkflowDeadlinesIntegrationTest {
         as(get("/api/workflow/pending").param("q", "desks " + suffix), manager)
                 .andExpect(jsonPath("$[*].name", contains(desks)))
                 .andExpect(jsonPath("$[0].summary.*", org.hamcrest.Matchers.hasSize(2)));
+        // A linked record the approver may not read leaves only its value out; the list still shows.
+        String chairs = JsonPath.read(as(post("/api/document/" + TYPE).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\": \"Chairs " + suffix + "\", \"amount\": 300, \"cost_centre\": \"" + purchaser + "\"}"), ADMIN)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.name");
+        act(chairs, "Submit", null, ADMIN).andExpect(status().isOk());
+        as(get("/api/workflow/pending").param("q", "chairs " + suffix), manager).andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].name", contains(chairs)))
+                .andExpect(jsonPath("$[0].summary['Cost Centre']").doesNotExist());
         as(get("/api/workflow/pending").param("state", "Committee").param("q", suffix), manager).andExpect(jsonPath("$").isEmpty());
-        as(get("/api/workflow/pending").param("state", "Manager Approval").param("q", suffix), manager).andExpect(jsonPath("$.length()").value(2));
+        as(get("/api/workflow/pending").param("state", "Manager Approval").param("q", suffix), manager).andExpect(jsonPath("$.length()").value(3));
 
         act(desks, "Hold", "Waiting for quotes", ADMIN).andExpect(status().isOk());
         as(get("/api/workflow/requests").param("problem", "held").param("document", TYPE), ADMIN)

@@ -115,10 +115,49 @@ public final class ListCursor {
             // Empty values sort last: after an empty one come only empty ones further on.
             return List.of(new FilterCriterion(field, SqlFilterOperator.EQ, null), tie);
         }
-        return List.of(FilterCriterion.anyOf(
-                List.of(new FilterCriterion(field, descending ? SqlFilterOperator.LT : SqlFilterOperator.GT, value)),
-                List.of(new FilterCriterion(field, SqlFilterOperator.EQ, value), tie),
-                List.of(new FilterCriterion(field, SqlFilterOperator.EQ, null))));
+        // Only rows that have a value: the leading bound lets the field's index start at the cursor instead of reading
+        // and filtering every earlier entry. The empty values that sort after them are read by emptyAfter when these run out.
+        return List.of(new FilterCriterion(field, descending ? SqlFilterOperator.LTE : SqlFilterOperator.GTE, value),
+                FilterCriterion.anyOf(
+                        List.of(new FilterCriterion(field, descending ? SqlFilterOperator.LT : SqlFilterOperator.GT, value)),
+                        List.of(new FilterCriterion(field, SqlFilterOperator.EQ, value), tie)));
+    }
+
+    /**
+     * The rows that follow once those of {@link #conditions} run out: for a cursor on a row with a value, in an order by
+     * a field, every row whose value is empty (they sort last). Null when nothing follows them.
+     */
+    public static List<FilterCriterion> emptyAfter(ListOrder order, String cursor) {
+        if (order == null || cursor == null || cursor.isBlank()) return null;
+        conditions(order, cursor);
+        Map<String, Object> at = BaobabJsonUtils.toMap(new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8));
+        return at.get("v") == null ? null : List.of(new FilterCriterion(order.field(), SqlFilterOperator.EQ, null));
+    }
+
+    /** Reads a page of rows matching some conditions, at most a number of them. */
+    @FunctionalInterface
+    public interface Reader<T> {
+        List<T> read(List<FilterCriterion> conditions, int limit);
+    }
+
+    /**
+     * One page after the cursor (or the first page, without one): the list's filters plus {@link #conditions}, then,
+     * when that page is short, the empty values that sort after them ({@link #emptyAfter}). Every page reader uses this,
+     * so a deep page of a list ordered by a field costs what an early one does.
+     */
+    public static <T> List<T> page(List<FilterCriterion> filters, ListOrder order, String cursor, int limit, Reader<T> reader) {
+        List<FilterCriterion> base = filters == null ? List.of() : filters;
+        if (cursor == null || cursor.isBlank()) return reader.read(base, limit);
+        List<FilterCriterion> after = new ArrayList<>(base);
+        after.addAll(conditions(order, cursor));
+        List<T> rows = reader.read(after, limit);
+        List<FilterCriterion> empty = rows.size() < limit ? emptyAfter(order, cursor) : null;
+        if (empty == null) return rows;
+        List<FilterCriterion> tail = new ArrayList<>(base);
+        tail.addAll(empty);
+        List<T> page = new ArrayList<>(rows);
+        page.addAll(reader.read(tail, limit - rows.size()));
+        return page;
     }
 
     private static Object plain(Object value) {

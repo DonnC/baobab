@@ -38,6 +38,17 @@
       "required": false,
       "indexed": false,
       "in_list_view": false
+    },
+    {
+      "fieldname": "cost_centre",
+      "label": "Cost Centre",
+      "fieldtype": "link",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true,
+      "options": "Role",
+      "field_id": "purchase-request-cost-centre"
     }
   ]
 }

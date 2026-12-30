@@ -48,6 +48,7 @@ class BaobabListFiltersIntegrationTest {
     private static final String ADMIN = BaobabSecurityService.ADMIN_EMAIL;
 
     @Autowired private MockMvc mvc;
+    @Autowired private com.baobab.core.service.GenericDocumentService genericDocuments;
 
     private String suffix;
     private String northOneId;
@@ -131,6 +132,42 @@ class BaobabListFiltersIntegrationTest {
                 org.assertj.core.api.Assertions.assertThat(byCursor).as(order + fields).containsExactlyElementsOf(byOffset);
             }
         }
+        // Repeated and empty values at every page size: no row is skipped or read twice when pages cross from one value
+        // to the next or from the values into the empty ones.
+        for (String[] extra : List.of(new String[]{"Dup a", "2026-01-10"}, new String[]{"Dup b", "2026-01-10"}, new String[]{"Dup c", "2026-02-10"},
+                new String[]{"Empty a", null}, new String[]{"Empty b", null}))
+            createTask(extra[0] + " " + suffix, extra[1], "Low");
+        for (String order : List.of("&order_by=due_date", "&order_by=due_date&order=desc", "&order_by=subject"))
+            for (int size : List.of(1, 2, 3)) {
+                List<String> all = com.jayway.jsonpath.JsonPath.read(list(mine + order + "&limit=50", ADMIN).andReturn().getResponse().getContentAsString(), "$[*].subject");
+                org.assertj.core.api.Assertions.assertThat(all).hasSize(9);
+                List<String> byCursor = new java.util.ArrayList<>();
+                String after = null;
+                for (int page = 0; page < 20; page++) {
+                    var response = list(mine + order + "&fields=subject&count=false&limit=" + size + (after == null ? "" : "&after=" + after), ADMIN)
+                            .andExpect(status().isOk()).andReturn().getResponse();
+                    byCursor.addAll(com.jayway.jsonpath.JsonPath.read(response.getContentAsString(), "$[*].subject"));
+                    after = response.getHeader(BaobabDocumentController.NEXT_CURSOR_HEADER);
+                    if (after == null) break;
+                }
+                org.assertj.core.api.Assertions.assertThat(byCursor).as(order + " by " + size).containsExactlyElementsOf(all);
+            }
+        // The Java reader pages the same way.
+        com.baobab.core.persistence.ListOrder byDue = com.baobab.core.persistence.ListOrder.ascending("due_date");
+        List<String> javaPages = new java.util.ArrayList<>();
+        List<FilterCriterion> javaFilter = List.of(new FilterCriterion("subject", SqlFilterOperator.LIKE, "%" + suffix));
+        com.baobab.core.security.TenantContext.runAs(new com.baobab.core.security.TenantExecution(TENANT, ADMIN,
+                java.util.Set.of(BaobabSecurityService.ROLE_SYSTEM_MANAGER), true), () -> {
+            String next = null;
+            do {
+                var page = genericDocuments.getPage("Task", javaFilter, byDue, next, 2);
+                page.records().forEach(task -> javaPages.add(String.valueOf(task.fieldValue("subject"))));
+                next = page.next();
+            } while (next != null);
+        });
+        List<String> ascending = com.jayway.jsonpath.JsonPath.read(list(mine + "&order_by=due_date&limit=50", ADMIN).andReturn().getResponse().getContentAsString(), "$[*].subject");
+        org.assertj.core.api.Assertions.assertThat(javaPages).containsExactlyElementsOf(ascending);
+
         // A cursor belongs to its order.
         String first = list(mine + "&limit=1", ADMIN).andReturn().getResponse().getHeader(BaobabDocumentController.NEXT_CURSOR_HEADER);
         list(mine + "&limit=1&order_by=subject&after=" + first, ADMIN).andExpect(status().isBadRequest());

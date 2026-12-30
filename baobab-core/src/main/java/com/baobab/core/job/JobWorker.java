@@ -42,6 +42,7 @@ public class JobWorker {
     private final BackgroundJobQueue queue;
     private final ExecutorService executor;
     private final java.util.Map<String, Semaphore> slots = new java.util.LinkedHashMap<>();
+    private final java.util.Map<String, Integer> queueWorkers = new java.util.LinkedHashMap<>();
     private final ScheduledExecutorService timeouts = Executors.newSingleThreadScheduledExecutor(task -> { Thread thread = new Thread(task, "baobab-job-timeouts"); thread.setDaemon(true); return thread; });
     private final int workerLimit;
     /** Jobs running at once over all queues. */
@@ -60,7 +61,7 @@ public class JobWorker {
         this.context = context; this.json = json; this.queue = queue;
         Integer poolSize = JobCapacity.poolSize(dataSource);
         JobCapacity capacity = JobCapacity.fit(queues.workers(), poolSize);
-        capacity.workers().forEach((name, count) -> slots.put(name, new Semaphore(count)));
+        capacity.workers().forEach((name, count) -> { slots.put(name, new Semaphore(count)); queueWorkers.put(name, count); });
         this.workerLimit = capacity.limit();
         this.running = new Semaphore(workerLimit);
         int configured = queues.workers().values().stream().mapToInt(Integer::intValue).sum();
@@ -253,6 +254,18 @@ public class JobWorker {
         } catch (RuntimeException notifying) { LOG.warn("Could not notify {} that job {} failed: {}", owner, job.getName(), notifying.getMessage()); }
     }
     public int activeWorkers() { return workerLimit - running.availablePermits(); }
+
+    /** Workers this server runs for one queue, after fitting them to the connection pool; 0 for a queue it has none for. */
+    public int workers(String queue) { return queueWorkers.getOrDefault(queue, 0); }
+
+    /** Busy workers of one queue on this server, at most {@link #workers(String)}. */
+    public int activeWorkers(String queue) {
+        Semaphore free = slots.get(queue);
+        return free == null ? 0 : workers(queue) - free.availablePermits();
+    }
+
+    /** Workers this server runs across all queues. */
+    public int workerLimit() { return workerLimit; }
     @PreDestroy public void close() {
         ready = false;
         timeouts.shutdownNow();

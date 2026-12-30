@@ -276,7 +276,11 @@ class WorkflowQueries {
         Map<String, Map<String, String>> titles = new java.util.HashMap<>();
         wanted.forEach((target, ids) -> registry.find(target).ifPresent(definition -> {
             Map<String, String> found = new java.util.HashMap<>();
-            readable.of(target).load(ids).forEach((id, payload) -> found.put(id.toString(), RecordTitle.of(definition, payload)));
+            try {
+                readable.of(target).load(ids).forEach((id, payload) -> found.put(id.toString(), RecordTitle.of(definition, payload)));
+            } catch (com.baobab.core.exception.BaobabPermissionDeniedException mayNotRead) {
+                // The approver may not read the linked type: that value is left out and the rest of the list still shows.
+            }
             titles.put(target, found);
         }));
         List<BaobabWorkflows.Task> named = new ArrayList<>(tasks.size());

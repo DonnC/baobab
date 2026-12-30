@@ -4,6 +4,18 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Fixes from the persona reports
+- Deep pages of a list ordered by a field read only what they show: the next page starts at the cursor through the
+  field's index, and empty values, which sort last, are read once the others run out. On PostgreSQL with 20,000
+  rows, page 195 went from filtering 19,499 rows (3.7 ms) to none (0.4 ms). The cursor format is unchanged.
+- My approvals no longer fails when an approver may not read a record the request links to: that one value is left
+  out and the request still shows.
+- In the portal SDK, a sign-in that answers after a sign-out or a newer sign-in ends the session the server made for
+  it, with its own token, instead of leaving it valid until it expires.
+- `JobWorker.workers(queue)`, `activeWorkers(queue)` and `workerLimit()` report a queue's workers and how many are
+  busy. The import performance test compares the import queue with its own count, and reports the database version it
+  ran on.
+
 ### Backups for large databases and file stores
 - **Automatic backups.** A running server backs the site up every day as a background job on the long queue,
   set in **System Settings → Backups** (main workspace): on by default at 01:00 in the site's time zone,

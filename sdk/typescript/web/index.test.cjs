@@ -268,13 +268,45 @@ test('late answers only affect the session they were sent in', async () => {
   await assert.rejects(old, error => error.status === 401);
   assert.equal(api.user.id, 'b');
 
-  // A sign-in that answers after a sign-out must not sign the person back in.
-  global.fetch = () => new Promise(resolve => { release = () => resolve(signedIn(a)); });
+  // A sign-in that answers after a sign-out must not sign the person back in, and its session is ended with its own token.
+  const ended = [];
+  global.fetch = (url, init) => url === '/api/auth/logout'
+    ? (ended.push(init.headers.get('Authorization')), Promise.resolve(new Response(null, { status: 204 })))
+    : new Promise(resolve => { release = () => resolve(signedIn({ ...a, id: 'late-token' })); });
   const late = api.login('a', 'password');
   await new Promise(resolve => setImmediate(resolve));
   api.clearSession();
   release();
   await assert.rejects(late);
+  assert.equal(api.user, null);
+  assert.deepEqual(ended, ['Bearer late-token']);
+
+  // Replaced by a newer sign-in: the late one ends only its own token, and the newer one stays.
+  ended.length = 0;
+  global.fetch = (url, init) => url === '/api/auth/logout'
+    ? (ended.push(init.headers.get('Authorization')), Promise.resolve(new Response(null, { status: 204 })))
+    : new Promise(resolve => { release = () => resolve(signedIn({ ...a, id: 'older-token' })); });
+  const older = api.login('a', 'password');
+  await new Promise(resolve => setImmediate(resolve));
+  const releaseOlder = release;
+  global.fetch = (url, init) => url === '/api/auth/logout'
+    ? (ended.push(init.headers.get('Authorization')), Promise.resolve(new Response(null, { status: 204 })))
+    : Promise.resolve(signedIn(b));
+  await api.login('b', 'password');
+  releaseOlder();
+  await assert.rejects(older);
+  assert.equal(api.user.id, 'b');
+  assert.deepEqual(ended, ['Bearer older-token']);
+
+  // Ending it may fail: the person stays signed out, and the error is the replaced sign-in, not the network.
+  api.clearSession();
+  global.fetch = url => url === '/api/auth/logout' ? Promise.reject(new Error('offline'))
+    : new Promise(resolve => { release = () => resolve(signedIn(a)); });
+  const offline = api.login('a', 'password');
+  await new Promise(resolve => setImmediate(resolve));
+  api.clearSession();
+  release();
+  await assert.rejects(offline, /replaced/);
   assert.equal(api.user, null);
 });
 

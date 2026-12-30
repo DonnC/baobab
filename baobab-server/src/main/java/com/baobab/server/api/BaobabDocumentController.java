@@ -86,20 +86,17 @@ public class BaobabDocumentController {
             }
             ListOrder listOrder = listFilters.order(documentType, orderBy, order);
             filterCriteria.addAll(writer.conditions(documentType, filterCriteria));
-            // A cursor page starts right after the last row of the page before (X-Next-Cursor), so a deep page is as
-            // cheap as the first; an offset reads and skips every row before it. The count ignores where the page starts.
+            // A cursor page starts right after the last row of the page before (X-Next-Cursor) through the order's index,
+            // so a deep page costs about what an early one does; an offset reads and skips every row before it. The count
+            // ignores where the page starts.
             boolean cursor = after != null && !after.isBlank();
-            List<FilterCriterion> pageCriteria = filterCriteria;
-            if (cursor) {
-                pageCriteria = new ArrayList<>(filterCriteria);
-                pageCriteria.addAll(com.baobab.core.persistence.ListCursor.conditions(listOrder, after));
-            }
             int pageSize = Math.min(limit, MAX_LIST_LIMIT);
             int pageOffset = cursor ? 0 : offset;
             String projected = fields == null ? null : withCursorFields(fields, listOrder);
-            List<?> documents = fields == null ? documentService.getList(
-                    documentType, pageCriteria, listOrder, pageSize, pageOffset)
-                    : projection.read(documentType, projected, pageCriteria, listOrder, pageSize, pageOffset);
+            List<?> documents = com.baobab.core.persistence.ListCursor.page(filterCriteria, listOrder, cursor ? after : null, pageSize,
+                    (conditions, rows) -> fields == null
+                            ? new ArrayList<Object>(documentService.getList(documentType, conditions, listOrder, rows, pageOffset))
+                            : new ArrayList<Object>(projection.read(documentType, projected, conditions, listOrder, rows, pageOffset)));
             // Same filters and record scopes as the page, so the total never reveals records out of reach.
             java.util.OptionalLong total = count ? documentService.countUpTo(documentType, filterCriteria, TOTAL_COUNT_CAP + 1)
                     : java.util.OptionalLong.empty();

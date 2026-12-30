@@ -327,9 +327,8 @@ public abstract class DocumentService<T extends BaobabDocument> {
     public com.baobab.core.persistence.ListCursor.Page<T> getPage(String documentType, List<FilterCriterion> filters,
             com.baobab.core.persistence.ListOrder order, String after, int size) {
         int limit = com.baobab.core.persistence.BaobabPages.size(size);
-        List<FilterCriterion> all = new java.util.ArrayList<>(filters == null ? List.of() : filters);
-        if (after != null && !after.isBlank()) all.addAll(com.baobab.core.persistence.ListCursor.conditions(order, after));
-        List<T> records = getList(documentType, all, order, limit, 0);
+        List<T> records = com.baobab.core.persistence.ListCursor.page(filters, order, after, limit,
+                (conditions, rows) -> getList(documentType, conditions, order, rows, 0));
         String next = records.size() < limit ? null
                 : com.baobab.core.persistence.ListCursor.after(order, records.get(records.size() - 1));
         return new com.baobab.core.persistence.ListCursor.Page<>(records, next);
