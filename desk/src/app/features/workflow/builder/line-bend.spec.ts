@@ -16,16 +16,6 @@ describe('line bending', () => {
   });
 });
 
-import { typed } from './workflow-builder.component';
-
-describe('Try it values', () => {
-  it('keep their field type', () => {
-    expect(typed('currency', '75000')).toBe(75000);
-    expect(typed('data', '007')).toBe('007');
-    expect(typed('check', 'yes')).toBe(1);
-  });
-});
-
 describe('handlesOf', () => {
   it('marks the middle of each straight run and each turn', () => {
     const samples = [] as { x: number; y: number }[];

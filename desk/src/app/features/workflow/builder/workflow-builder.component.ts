@@ -20,7 +20,6 @@ import { WorkflowCanvasTheme } from './workflow-canvas-theme.component';
 interface EditorOptions { roles: string[]; fields: { fieldname: string; label: string; fieldtype: string; options: string | null }[];
   rules: Record<string, string[]>; rule_help?: Record<string, { label: string; description: string }>; }
 interface Choice { value: string; label: string; }
-interface Route { steps: { state: string }[] }
 
 const KINDS = ['Draft', 'Review', 'Corrections', 'Final'];
 const OPERATORS = ['=', '!=', '>', '>=', '<', '<=', 'like', 'in', 'is'];
@@ -76,8 +75,6 @@ export class WorkflowBuilderComponent {
   protected readonly positions = signal<Positions>({});
   /** Lines someone bent or moved to another side of a card; saved with the places in the Layout field. */
   protected readonly bends = signal<Bends>({});
-  protected readonly path = signal<ReadonlySet<string>>(new Set());
-  protected readonly tryValues = signal<Record<string, string> | null>(null);
   private readonly options = signal<EditorOptions | null>(null);
 
   protected readonly kinds = KINDS;
@@ -94,16 +91,20 @@ export class WorkflowBuilderComponent {
   protected readonly howMany = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'all', '51%', '67%', '75%'];
   protected readonly right = EFConnectableSide.RIGHT;
 
+  /** What only the JSON editor can show, when this workflow's JSON cannot become guided rows; empty otherwise. */
+  protected readonly jsonOnly = signal<string[]>([]);
   protected readonly readOnly = computed(() => {
     const record = this.record();
-    return !record || record['status'] !== 'Draft' || !!record['app'] || record['editor'] === 'JSON';
+    return !record || record['status'] !== 'Draft' || !!record['app'] || this.jsonOnly().length > 0;
   });
+  /** The settings only the JSON editor holds, for the note's tooltip. */
+  protected readonly jsonOnlyList = computed(() => this.jsonOnly().join('\n'));
   protected readonly readOnlyReason = computed(() => {
     const record = this.record();
     if (!record) return '';
     if (record['app']) return 'Shipped by an app: use Edit a copy to change it.';
     if (record['status'] !== 'Draft') return `${record['status']}: use Edit a copy to change it.`;
-    if (record['editor'] === 'JSON') return 'Edited as JSON: switch the form to Guided to build it here.';
+    if (this.jsonOnly().length) return `View only: ${this.jsonOnly().length === 1 ? 'one setting' : this.jsonOnly().length + ' settings'} here need the JSON editor, so change it in the form.`;
     return '';
   });
   /** Published, disabled and shipped workflows change through a draft copy. */
@@ -189,11 +190,6 @@ export class WorkflowBuilderComponent {
     return (options?.rules[kind] ?? []).map(rule => ({ value: rule, label: options?.rule_help?.[rule]?.label || rule }));
   }
 
-  /** The fields Try it asks for: those the moves' conditions test. */
-  protected readonly tryFields = computed(() => [...new Set(this.tables().moves
-    .flatMap(move => ['', '_2', '_3'].map(suffix => move[`when_field${suffix}`] as string | undefined)).filter((name): name is string => !!name))]
-    .map(name => ({ name, label: this.options()?.fields.find(field => field.fieldname === name)?.label ?? name })));
-
   constructor() {
     void this.load();
     // Capturing, so a press on a line bends it before the canvas reads it as a pan.
@@ -224,13 +220,32 @@ export class WorkflowBuilderComponent {
     const saved = parseLayout(record['layout']);
     this.positions.set(saved.steps);
     this.bends.set(saved.lines);
-    this.tables.set({
-      steps: cleanRows<StepRow>(record['steps'], STEP_KEYS),
-      approvers: cleanRows<ApproverRow>(record['approvers'], APPROVER_KEYS),
-      moves: cleanRows<MoveRow>(record['moves'], MOVE_KEYS)
-    });
+    this.tables.set(await this.rowsOf(record));
     this.saved.set(this.snapshot());
     void this.namePeople();
+  }
+
+  /**
+   * The guided rows of a workflow. One written as JSON (a copy of a shipped one, or edited in the JSON editor) is turned
+   * into rows the way the form's Guided switch does, so every card shows its details and a draft can be built here;
+   * saving from the builder keeps it Guided. Parts the rows cannot hold leave it as JSON, named in the header.
+   */
+  private async rowsOf(record: Record<string, unknown>): Promise<Tables> {
+    const rows = { steps: cleanRows<StepRow>(record['steps'], STEP_KEYS), approvers: cleanRows<ApproverRow>(record['approvers'], APPROVER_KEYS),
+      moves: cleanRows<MoveRow>(record['moves'], MOVE_KEYS) };
+    this.jsonOnly.set([]);
+    const definition = record['editor'] === 'JSON' || !rows.steps.length ? parseJson(record['definition']) : null;
+    if (!definition) return rows;
+    try {
+      const converted = await firstValueFrom(this.http.post<Tables & { unsupported?: string[] }>('/api/workflow/editor/tables', { definition }));
+      // The rows still show every card's details; a part they cannot hold keeps the workflow read-only here.
+      this.jsonOnly.set(converted.unsupported ?? []);
+      return { steps: cleanRows<StepRow>(converted.steps, STEP_KEYS), approvers: cleanRows<ApproverRow>(converted.approvers, APPROVER_KEYS),
+        moves: cleanRows<MoveRow>(converted.moves, MOVE_KEYS) };
+    } catch {
+      this.jsonOnly.set(['its definition']);
+      return rows;
+    }
   }
 
   /** People saved from the form are kept by their user id; show their names instead, in one request. */
@@ -279,7 +294,6 @@ export class WorkflowBuilderComponent {
     if (this.readOnly()) return;
     this.remember();
     this.tables.update(change);
-    this.path.set(new Set());
   }
 
   protected select(node: GraphNode): void {
@@ -659,32 +673,6 @@ export class WorkflowBuilderComponent {
     }
   }
 
-  protected startTry(): void {
-    this.tryValues.set(Object.fromEntries(this.tryFields().map(field => [field.name, ''])));
-  }
-
-  protected setTryValue(name: string, value: string): void {
-    this.tryValues.update(values => ({ ...(values ?? {}), [name]: value }));
-  }
-
-  /** Walks the workflow as it is on screen, saved or not, with the given values and lights the path. Saves nothing. */
-  protected async runTry(): Promise<void> {
-    const values = Object.fromEntries(Object.entries(this.tryValues() ?? {}).filter(([, value]) => value !== '')
-      .map(([key, value]) => [key, typed(this.options()?.fields.find(field => field.fieldname === key)?.fieldtype, value)]));
-    const record = this.record()!;
-    const given = this.readOnly() ? parseJson(record['definition']) : null;
-    try {
-      const route = await firstValueFrom(this.http.post<Route>('/api/workflow/editor/try', {
-        workflow_name: record['workflow_name'], document_type: record['document_type'], description: record['description'],
-        ...(given ? { definition: given } : this.tables()), values
-      }));
-      this.path.set(new Set(route.steps.map(step => step.state)));
-      this.tryValues.set(null);
-    } catch {
-      // The request interceptor already said why.
-    }
-  }
-
   protected badgeIcon(decision: string): string {
     return decision === 'reject' ? '✕' : decision === 'return' ? '↩' : '→';
   }
@@ -704,14 +692,6 @@ export class WorkflowBuilderComponent {
   protected value(event: Event): string {
     return (event.target as HTMLInputElement).value;
   }
-}
-
-/** A Try it value as its field's type: numbers stay numbers, a code like 007 stays text, a tick is 1 or 0. */
-export function typed(fieldtype: string | undefined, value: string): unknown {
-  const type = (fieldtype ?? '').toLowerCase();
-  if (['int', 'float', 'currency', 'percent'].includes(type) && value.trim() !== '' && !Number.isNaN(Number(value))) return Number(value);
-  if (type === 'check' || type === 'checkbox') return ['1', 'true', 'yes'].includes(value.trim().toLowerCase()) ? 1 : 0;
-  return value;
 }
 
 /** The Layout field: { steps, lines } now; an older plain map of step places still reads. */

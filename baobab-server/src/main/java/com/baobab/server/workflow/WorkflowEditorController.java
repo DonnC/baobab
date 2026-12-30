@@ -135,43 +135,4 @@ class WorkflowEditorController {
         return setup.compile(request.workflow_name(), request.document_type(), request.description(), request.steps(), request.approvers(),
                 request.moves(), request.definition());
     }
-
-    record TryRequest(String workflow_name, String document_type, String description, Object steps, Object approvers, Object moves,
-            tools.jackson.databind.JsonNode definition, Map<String, Object> values) {}
-
-    /**
-     * The path a record with these values would take through unsaved tables (or a given definition), so trying a
-     * change never saves it.
-     */
-    @PostMapping("/try")
-    BaobabWorkflows.Route tryUnsaved(@RequestBody TryRequest request) {
-        if (!security.hasDocumentPermission(BaobabConstants.Resources.WORKFLOW, "read"))
-            throw new BaobabPermissionDeniedException("You may not set up workflows.");
-        if (request.document_type() == null || !security.hasDocumentPermission(request.document_type(), "read"))
-            throw new BaobabPermissionDeniedException("You may not read " + request.document_type() + ".");
-        WorkflowSetup.Compiled compiled = setup.compile(request.workflow_name(), request.document_type(), request.description(), request.steps(),
-                request.approvers(), request.moves(), request.definition());
-        if (compiled.definition() == null || !compiled.problems().isEmpty())
-            throw new BaobabValidationException("Fix these first: " + String.join("; ", compiled.problems()) + ".");
-        WorkflowDefinition definition = catalog.parse(compiled.definition().toString());
-        return queries.preview(definition, definition.document(), request.values() == null ? Map.of() : request.values());
-    }
-
-    /** The path a record with these values would take through this saved workflow, draft or not. */
-    @PostMapping("/{name}/try")
-    BaobabWorkflows.Route tryIt(@PathVariable String name, @RequestBody(required = false) Map<String, Object> values) {
-        if (!security.hasDocumentPermission(BaobabConstants.Resources.WORKFLOW, "read"))
-            throw new BaobabPermissionDeniedException("You may not set up workflows.");
-        Workflow row = workflows.getList(BaobabConstants.Resources.WORKFLOW,
-                List.of(new FilterCriterion("name", SqlFilterOperator.EQ, name)), 1, 0).stream().findFirst()
-                .orElseThrow(() -> new BaobabValidationException("Workflow " + name + " does not exist."));
-        if (row.getDefinition() == null || row.getDefinition().isBlank())
-            throw new BaobabValidationException("Save the workflow first.");
-        if (!security.hasDocumentPermission(row.getDocumentType(), "read"))
-            throw new BaobabPermissionDeniedException("You may not read " + row.getDocumentType() + ".");
-        List<String> problems = catalog.validate(com.baobab.core.utils.BaobabJsonUtils.fromJson(row.getDefinition(), tools.jackson.databind.JsonNode.class));
-        if (!problems.isEmpty()) throw new BaobabValidationException("Fix these first: " + String.join("; ", WorkflowWords.plain(problems)) + ".");
-        WorkflowDefinition definition = catalog.parse(row.getDefinition());
-        return queries.preview(definition, definition.document(), values == null ? Map.of() : values);
-    }
 }

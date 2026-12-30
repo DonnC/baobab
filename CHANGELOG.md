@@ -16,6 +16,11 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   cleaned up nightly after 90 days (`BAOBAB_NOTIFICATIONS_READ_RETENTION_DAYS`).
 - `Baobab.settings()` in Java and `GET /api/system/settings` for screens.
 
+### Workflows
+- **Test route** is gone from the workflow form and builder, with `POST /api/workflow/editor/try` and `/editor/{name}/try`. The path a record would take through a published workflow is still `Baobab.workflow().preview(...)` and `POST /api/workflow/{type}/preview`, which the assistant uses.
+- A record under a workflow opens with its **Approval** panel already open, not only when it waits for you.
+- The builder shows every detail of a workflow saved as JSON, such as a copy of a shipped one, and a JSON draft can be built there; saving keeps it guided.
+
 ### Activity panel
 - A record's field changes from one save show as one card, a row per field with the old value struck through beside the new one. Dates and times read in local time, check boxes as Yes or No, and rich text as its words. The open tab now uses the panel's full height.
 

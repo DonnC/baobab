@@ -1,10 +1,9 @@
 // Ships with Baobab; only contributor mode can change it.
 // The guided editor: dropdowns from one narrow read (/api/workflow/editor/options), step names from the Steps table,
-// the route drawn from the saved definition, Test route on the saved draft, Edit a copy of a live one, and Publish, Disable and Enable.
+// the route drawn from the saved definition, Edit a copy of a live one, and Publish, Disable and Enable.
 
 const lines = items => items.map(item => item.value === item.label ? item.value : `${item.value} | ${item.label}`).join('\n');
 const escape = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const NUMBERS = ['int', 'float', 'currency', 'percent'];
 let options = { document_types: [], roles: [], fields: [], rules: {} };
 
 // Publish, Disable and Enable act on the saved workflow straight away, then reload it so the status, version and
@@ -130,7 +129,7 @@ function showOverdueButtons(frm) {
  * The workflow in plain words, as the server wrote it on save: each step with what happens there, its buttons as
  * "When ... , it moves to ...", then the things worth checking. One source for the form, the builder and the assistant.
  */
-function showRoute(frm, tried = '') {
+function showRoute(frm) {
   const lines = String(frm.get_value('route') ?? '').split('\n').filter(line => line.trim());
   if (!lines.length) { frm.set_df_property('route_view', 'options', '<p>Add steps and buttons, then save to see the workflow in words.</p>'); return; }
   const checks = lines.filter(line => line.startsWith('Check: ')).map(line => `<li>${escape(line.slice(7))}</li>`).join('');
@@ -143,7 +142,7 @@ function showRoute(frm, tried = '') {
   }
   html += `${open ? '</ul>' : ''}</li>`;
   const warn = checks ? `<div style="margin-top:.75rem;padding:.5rem .75rem;border:1px solid #fde68a;border-radius:.5rem;background:#fffbeb"><b>Worth checking</b> (these do not stop publishing):<ul>${checks}</ul></div>` : '';
-  frm.set_df_property('route_view', 'options', `${tried}<ol>${html}</ol>${warn}`);
+  frm.set_df_property('route_view', 'options', `<ol>${html}</ol>${warn}`);
 }
 
 /**
@@ -209,35 +208,6 @@ async function editCopy(frm) {
   window.baobab?.go_to(`/desk/app/Workflow/${encodeURIComponent(copy.name ?? copy.id)}`);
 }
 
-async function tryIt(frm) {
-  const names = [...new Set((frm.get_value('moves') ?? []).flatMap(row => CONDITIONS.map(suffix => row[`when_field${suffix}`])).filter(Boolean))];
-  const fields = names.map(name => {
-    const field = options.fields.find(entry => entry.fieldname === name);
-    return { fieldname: name, label: field?.label ?? name, fieldtype: NUMBERS.includes(field?.fieldtype) ? 'Float' : 'Data' };
-  });
-  const run = async values => {
-    // Tries what is on the form now, saved or not; saves nothing.
-    const json = frm.get_value('editor') === 'JSON';
-    let definition = null;
-    try { definition = json ? JSON.parse(frm.get_value('definition') || 'null') : null; } catch { definition = null; }
-    const response = await frm.call({ method: '/api/workflow/editor/try', type: 'POST', args: {
-      workflow_name: frm.get_value('workflow_name'), document_type: frm.get_value('document_type'), description: frm.get_value('description'),
-      ...(json ? { definition } : { steps: frm.get_value('steps') ?? [], approvers: frm.get_value('approvers') ?? [], moves: frm.get_value('moves') ?? [] }),
-      values: values ?? {}
-    } });
-    if (!response.success) {
-      frm.msgprint(response.details?.detail ?? response.error ?? 'Testing the route failed.', 'error');
-      return;
-    }
-    const steps = response.message.steps.map(step => `<li><b>${escape(step.state)}</b>${step.approvers ? ' · ' + escape(step.approvers) : ''}${step.due ? ' · ' + escape(step.due) : ''}${step.note ? ` <i>${escape(step.note)}</i>` : ''}</li>`).join('');
-    const given = Object.entries(values ?? {}).filter(([, value]) => value !== '' && value != null).map(([key, value]) => `${escape(key)} = ${escape(value)}`).join(', ');
-    showRoute(frm, `<p><b>Test route${given ? ` (${given})` : ''}:</b> a record goes</p><ol>${steps}</ol><hr>`);
-    frm.msgprint('The path is shown under Route.', 'info');
-  };
-  if (!fields.length) return run({});
-  frm.prompt(fields, run, 'Test the route with these values');
-}
-
 frm.on('refresh', async (_value, frm) => {
   frm.clear_custom_buttons();
   showRoute(frm);
@@ -266,7 +236,6 @@ frm.on('refresh', async (_value, frm) => {
   frm.set_df_property('workflow_name', 'description', frm.get_value('editor') === 'JSON'
     ? 'In the JSON editor the name comes from the definition.' : 'Copies keep this name so a published copy becomes its next version.');
   if (!frm.is_new()) {
-    if (frm.get_value('definition')) frm.add_custom_button('Test route', () => { tryIt(frm); return false; }, 'secondary', false);
     if (status === 'Draft') {
       frm.add_custom_button('Publish', () => { publish(frm); return false; }, 'primary', false);
     } else if (status === 'Published') {

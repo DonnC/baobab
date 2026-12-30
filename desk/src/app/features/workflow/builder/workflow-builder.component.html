@@ -8,7 +8,7 @@
       <h1>{{ record()?.['workflow_name'] || 'Workflow' }}</h1>
       <span>{{ record()?.['document_type'] }} · {{ record()?.['status'] }}</span>
     </div>
-    @if (readOnly() && record()) { <span class="wb-note">{{ readOnlyReason() }}</span> }
+    @if (readOnly() && record()) { <span class="wb-note" [title]="jsonOnlyList()">{{ readOnlyReason() }}</span> }
     <span class="wb-grow"></span>
     @if (problems().length) {
       <span class="bb-badge bb-badge-danger" [title]="problems().join('\n')">{{ problems().length }} to fix</span>
@@ -22,8 +22,6 @@
       <button type="button" class="bb-btn bb-btn-ghost" (click)="redo()" [disabled]="!canRedo()" title="Redo (Ctrl+Shift+Z)">Redo</button>
     }
     <button type="button" class="bb-btn" (click)="tidy()" title="Lay the steps out again, with lines routed around the cards">Tidy up</button>
-    <button type="button" class="bb-btn" (click)="startTry()" [disabled]="!record()"
-      title="Enter example values and see which steps a request would go through. Saves nothing.">Test route</button>
     @if (canCopy()) {
       <button type="button" class="bb-btn bb-btn-primary" (click)="editCopy()" [disabled]="copying()"
         title="Make a draft copy to change. It replaces the live version when you publish it; requests already running finish on the old one.">Edit a copy</button>
@@ -33,17 +31,6 @@
     }
   </header>
 
-  @if (tryValues(); as values) {
-    <div class="wb-try">
-      @for (field of tryFields(); track field.name) {
-        <label class="mb-2 flex flex-col gap-1 text-xs text-muted-foreground"><span>{{ field.label }}</span>
-          <input class="bb-input" [value]="values[field.name] ?? ''" (input)="setTryValue(field.name, value($event))" />
-        </label>
-      } @empty { <span class="wb-muted">No conditions to fill in.</span> }
-      <button type="button" class="bb-btn bb-btn-primary" (click)="runTry()">Show the path</button>
-      <button type="button" class="bb-btn bb-btn-ghost" (click)="tryValues.set(null)">Cancel</button>
-    </div>
-  }
   @if (problems().length) {
     <ul class="wb-problems">@for (problem of problems(); track problem) { <li>{{ problem }}</li> }</ul>
   }
@@ -75,8 +62,7 @@
         <ng-container ngProjectAs="[fConnections]">
           @for (edge of graph().edges; track edge.id) {
             <f-connection [fConnectionId]="edge.id" [fSourceId]="edge.source" [fTargetId]="edge.target" [fType]="lineType" [class.wb-line-back]="edge.kind === 'back'" [class.wb-line-reject]="edge.kind === 'reject'"
-                          fBehavior="fixed" [fReassignDisabled]="readOnly()" [fReassignableStart]="!readOnly()" [fRadius]="10" [class.wb-line-picked]="selectedLine()?.id === edge.id"
-                          [class.wb-line-on-path]="path().has(edge.fromStep) && path().has(edge.toStep)">
+                          fBehavior="fixed" [fReassignDisabled]="readOnly()" [fReassignableStart]="!readOnly()" [fRadius]="10" [class.wb-line-picked]="selectedLine()?.id === edge.id">
               <f-connection-marker-arrow type="f-connection-marker-end-all-states"></f-connection-marker-arrow>
               <f-connection-waypoints [waypoints]="edge.waypoints" [visibility]="false"></f-connection-waypoints>
               <div fConnectionContent [position]="edge.kind === 'back' ? 0.22 : 0.5" class="wb-line-label">
@@ -90,7 +76,6 @@
             <div fNode fDragHandle [fNodeId]="node.id" [fNodePosition]="{ x: node.x, y: node.y }"
                  class="wb-card" [class.wb-final]="node.kind === 'final'" [class.wb-rejected]="node.outcome === 'rejected'"
                  [class.wb-corrections]="node.kind === 'corrections'" [class.wb-selected]="selected() === node.name"
-                 [class.wb-on-path]="path().has(node.name)" [class.wb-off-path]="path().size > 0 && !path().has(node.name)"
                  [class.wb-has-problem]="node.problems.length > 0" [style.width.px]="cardWidth"
                  role="button" tabindex="0" [attr.aria-label]="node.name" (click)="select(node)" (keydown.enter)="select(node)">
               <div fConnector [fConnectorId]="node.id + '-in'" fConnectorType="target" [fConnectorConnectableSide]="top" class="wb-port wb-port-in"></div>

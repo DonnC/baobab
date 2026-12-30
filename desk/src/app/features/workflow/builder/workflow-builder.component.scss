@@ -5,7 +5,6 @@ app-workflow-builder { display: flex; flex: 1; min-height: 0; }
 .wb-title h1 { font-size: 1rem; font-weight: 600; line-height: 1.2; }
 .wb-title span, .wb-note, .wb-muted { font-size: .75rem; color: var(--color-muted-foreground, #64748b); }
 .wb-grow { flex: 1; }
-.wb-try { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; padding: .6rem 1rem; border-bottom: 1px solid var(--color-border, #e5e7eb); background: var(--color-background, #fff); }
 .wb-problems { margin: 0; padding: .5rem 1rem .5rem 2rem; list-style: disc; font-size: .8rem; color: #b91c1c; background: #fef2f2; border-bottom: 1px solid #fecaca; }
 .wb-body { position: relative; display: flex; flex: 1; min-height: 0; }
 .wb-flow { display: block; flex: 1; height: 100%; min-height: 480px; }
@@ -20,8 +19,6 @@ app-workflow-builder { display: flex; flex: 1; min-height: 0; }
 .wb-card.wb-corrections { border-left-color: #f59e0b; border-style: dashed; border-left-style: solid; }
 .wb-card.wb-selected { box-shadow: 0 0 0 2px #2563eb; }
 .wb-card.wb-has-problem { border-color: #fca5a5; }
-.wb-card.wb-on-path { box-shadow: 0 0 0 3px #16a34a; }
-.wb-card.wb-off-path { opacity: .45; }
 .wb-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; margin-bottom: .3rem; }
 .wb-card-head strong { font-size: .9rem; }
 .wb-kind { font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: var(--color-muted-foreground, #64748b); }

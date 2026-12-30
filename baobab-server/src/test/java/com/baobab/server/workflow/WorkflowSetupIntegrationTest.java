@@ -134,15 +134,13 @@ class WorkflowSetupIntegrationTest {
                 .andExpect(jsonPath("$.definition", containsString("\"reason\" : true"))));
         as(get("/api/document/Workflow/" + guided), ADMIN).andExpect(jsonPath("$.editor").value("Guided"))
                 .andExpect(jsonPath("$.steps[1].step_name").value("Review"));
-        // The dropdowns come from one narrow read; Try it walks the saved draft without touching a record.
+        // The dropdowns come from one narrow read.
         as(get("/api/workflow/editor/options").param("document", "Project"), ADMIN).andExpect(status().isOk())
                 .andExpect(jsonPath("$.document_types[*].name", org.hamcrest.Matchers.hasItem("Project")))
                 .andExpect(jsonPath("$.document_types[*].name", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("User"))))
                 .andExpect(jsonPath("$.roles", org.hamcrest.Matchers.hasItem("Leads " + suffix)))
                 .andExpect(jsonPath("$.fields[*].fieldname", org.hamcrest.Matchers.hasItem("project_name")))
                 .andExpect(jsonPath("$.rules.approvers").isArray());
-        as(post("/api/workflow/editor/" + guided + "/try").contentType(MediaType.APPLICATION_JSON).content("{}"), ADMIN)
-                .andExpect(status().isOk()).andExpect(jsonPath("$.steps[*].state", contains("Draft", "Review", "Approved")));
         as(put("/api/document/Workflow/" + guided).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Published\"}"), ADMIN)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.workflow_version").value(1));
         // A published workflow's tables cannot change in place, from the form or REST; a copy is made instead.
@@ -209,9 +207,6 @@ class WorkflowSetupIntegrationTest {
         as(post("/api/workflow/editor/compile").contentType(MediaType.APPLICATION_JSON).content(given), ADMIN)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.problems").isEmpty())
                 .andExpect(jsonPath("$.lines[?(@.action == 'Submit')].decision").value(org.hamcrest.Matchers.hasItem("move")));
-        // Trying unsaved tables walks them without saving anything.
-        as(post("/api/workflow/editor/try").contentType(MediaType.APPLICATION_JSON).content(tables.substring(0, tables.length() - 1) + ", \"values\": {}}"), ADMIN)
-                .andExpect(status().isOk()).andExpect(jsonPath("$.steps[*].state", contains("Draft", "Review", "Approved")));
         // A broken table comes back as problems, not an error.
         String broken = tables.replace("\"to_step\": \"Approved\"", "\"to_step\": \"Nowhere\"");
         as(post("/api/workflow/editor/compile").contentType(MediaType.APPLICATION_JSON).content(broken), ADMIN)

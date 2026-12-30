@@ -177,8 +177,12 @@ export class DocumentViewComponent {
   private readonly workflows = inject(WorkflowService);
   private workflowButtons = new Set<string>();
   protected readonly workflowStatus = signal<WorkflowStatus | null>(null);
-  /** Opens on its own when the record waits for this person; stays as they leave it after that. */
-  protected readonly approvalOpen = linkedSignal<WorkflowStatus | null, boolean>({ source: this.workflowStatus, computation: (status, previous) => previous?.value || status?.my_part === 'approver' });
+  /**
+   * Opens on its own when a record under a workflow opens, so its approval is one look away; after that it stays as the
+   * person leaves it until they open another record.
+   */
+  protected readonly approvalOpen = linkedSignal<WorkflowStatus | null, boolean>({ source: this.workflowStatus,
+    computation: (status, previous) => previous?.source ? previous.value : !!status });
   /** The record chat panel beside the form, opened from the Assistant button next to Activity. */
   protected readonly assistantOpen = signal(false);
   /** `?assistant=<conversation>` opens the record chat on that conversation, as links from the Assistant page do. */

@@ -74,7 +74,8 @@ never changes requests already under way.
   approves two levels of the same revision. For the same reason a button on a maker's step (draft or corrections)
   cannot end the request as approved: publishing refuses it, and sends you to point that button at a review step.
 - **History.** A document with a workflow always records field changes and views, whatever its own settings, so the
-  journey has the Activity history beside it.
+  journey has the Activity history beside it. The Approval panel opens by itself whenever a record under a workflow
+  opens; once closed it stays closed for that record.
 - **Locked fields.** In review and final states, a record's fields cannot be edited, except fields a state lists as
   `editable`, and only by the people reviewing that step: not the maker, and not others who may write the document.
   At such a step the reviewers may save the record even without write rights on the document; the lock keeps them to
@@ -304,10 +305,7 @@ Administrators and managers can set up workflows on a running Baobab, on any app
    document no role may create yet, or that only the roles designing it may create, so nobody else could start the
    workflow.
    These never stop publishing; problems that would break the workflow do. The visual builder and the assistant use the
-   same sentences and warnings. **Test route** asks for the values the conditions use,
-   such as an amount, and shows the path such a record would take. It tries the tables as they are on screen and saves
-   nothing, neither the workflow nor any record. Numbers are read as numbers only for number fields, so a code like
-   007 stays as typed.
+   same sentences and warnings.
 
    The tables also cover the rules a developer installed, picked by their label: on an approver line, **Only those
    responsible** limits a role to the people a scope rule names, such as the request's branch; on a button, up to
@@ -331,9 +329,7 @@ Over REST, send `steps`, `approvers` and `moves` rows, or a `definition` alone, 
 holds at most 100 lines. An approver row's `who` is `role:Name`, `field:fieldname` or `rule:name` (a bare name is a
 role), or set `person` to a User. `GET /api/workflow/editor/options?document=Loan` gives the choices the form offers:
 the document types you may set up workflows for, role names (at most 500), the document's fields and the server's app
-rules. `POST /api/workflow/editor/try` takes the same body as `/compile` plus `values`, such as
-`{"amount": 2000000}`, and returns the path through those unsaved tables; `POST /api/workflow/editor/{name}/try` does
-the same for a saved workflow. Neither saves anything.
+rules.
 
 The assistant can draft one from a conversation: describe the approval ("loans over 1M also need the board") and it
 lists the choices, fills the tables in a Draft and shows the route. It asks before saving and never publishes; a person
@@ -382,8 +378,9 @@ tables, the JSON editor, an app's file or the assistant.
 - The panel and each button show the same plain sentences as the form's Route. Problems that would break the
   workflow are red, above the diagram and on their card; **Worth checking** warnings are amber and never block. On a
   card a warning is a small ⚠; point at it to read it. A new button starts with no name, so you choose its words.
-- **Test route** asks for the values the conditions use and lights the path a record would take, using what is on screen;
-  it saves nothing. Leaving the builder with unsaved changes asks first, and Undo back to the saved workflow clears
+- A workflow saved as JSON, such as a copy of a shipped one, opens as cards with all their details, the same as a
+  guided one; saving from the builder keeps it guided. Only a part the guided tables cannot hold, named above the
+  diagram, keeps it to the JSON editor. Leaving the builder with unsaved changes asks first, and Undo back to the saved workflow clears
   **Unsaved changes**. Zoom with the buttons at
   the bottom left or the mouse wheel; the grid button fits the whole workflow on screen, and the minimap at the bottom
   right shows where you are in a large workflow and moves the view when you drag in it.

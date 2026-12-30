@@ -31,7 +31,6 @@ app-workflow-builder .f-connection .f-connection-path { stroke-dasharray: 6 5; a
 app-workflow-builder .f-connection.wb-line-picked .f-connection-path, app-workflow-builder .f-connection.f-selected .f-connection-path { stroke: #2563eb; stroke-width: 2.5px; }
 app-workflow-builder .wb-line-back { --ff-connection-color: #d97706; }
 app-workflow-builder .wb-line-reject { --ff-connection-color: #dc2626; }
-app-workflow-builder .f-connection.wb-line-on-path .f-connection-path { stroke: #16a34a; stroke-width: 2.5px; }
 @keyframes wb-flow { to { stroke-dashoffset: -22; } }
 @media (prefers-reduced-motion: reduce) { app-workflow-builder .f-connection .f-connection-path { animation: none; } }
 
