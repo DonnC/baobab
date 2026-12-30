@@ -627,7 +627,7 @@ public class ReportService implements BaobabReporting {
         if (value instanceof String text) {
             Matcher day = DAY.matcher(text.trim());
             if (day.matches()) {
-                return LocalDate.now().plusDays(day.group(1) == null ? 0 : Integer.parseInt(day.group(1))).toString();
+                return com.baobab.core.Baobab.settings().today().plusDays(day.group(1) == null ? 0 : Integer.parseInt(day.group(1))).toString();
             }
             if ("@me".equals(text.trim())) return TenantContext.current().map(execution -> execution.userId()).orElse(null);
         }

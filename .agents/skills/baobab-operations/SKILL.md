@@ -69,6 +69,10 @@ Useful settings:
 
 Never enable the H2 console on a server.
 
+## System Settings
+
+One record per workspace (Settings → System Settings), tabs Regional, Security, Files, Housekeeping, Announcement. Empty fields keep the server's setting; workspaces can only tighten server limits. Regional sets the time zone `@today`, Today defaults, report schedules, deadlines and printouts use, and how Desk lists and printouts write dates and numbers. Files: smaller upload limit, blocked extensions, photo location removed on upload. Housekeeping (main workspace only, site-wide clean-up): days kept for exception logs, finished/failed jobs, report files and read notifications (`baobab.notifications.read-retention-days`, 90). Announcement: a banner for everyone, and Maintenance, which pauses changes for all but System Managers. Code reads `Baobab.settings()`; Desk reads `GET /api/system/settings` (regional, notice, file rules only). Other servers pick a change up within 30 seconds. See docs/operate/system-settings.mdx.
+
 ## Branding
 
 Site defaults come from `baobab.branding.*` (`product-name`, `brand-color`, `sidebar-color`, `logo-url`, `logo-dark-url`, `favicon-url`, `support-url`, `show-powered-by`). A System Manager overrides them per workspace in Desk: Settings → Branding, one record always named `Branding`, with public PNG/JPEG/WebP uploads (ICO also for the favicon), `#RRGGBB` colours and http(s) links only. The sign-in page shows the workspace named by `baobab.branding.workspace` (default `default`); signed-in users see their own. `GET /api/branding` is public and returns the resolved values; signed out it ignores workspace headers. Portals can use it to match Desk. Do not add product names to UI strings; read them from `BrandingService` in Desk.

@@ -77,13 +77,7 @@ public class IdentityConfirmation implements BaobabConfirmations {
 
     /** The minutes a confirmation lasts: System Settings, from 1 to 15, 5 when unset. */
     int minutes() {
-        Object value = Baobab.single(BaobabConstants.Resources.SYSTEM_SETTINGS).fieldValue(MINUTES_FIELD);
-        try {
-            int minutes = value == null ? DEFAULT_MINUTES : Integer.parseInt(value.toString().trim());
-            return Math.max(1, Math.min(MOST_MINUTES, minutes));
-        } catch (NumberFormatException wrong) {
-            return DEFAULT_MINUTES;
-        }
+        return (int) Baobab.settings().security().confirmation().toMinutes();
     }
 
     /** The signed-in browser session; programs signed in with a key or token have none and cannot confirm. */

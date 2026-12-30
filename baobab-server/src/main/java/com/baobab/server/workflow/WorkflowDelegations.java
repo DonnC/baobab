@@ -55,7 +55,7 @@ class WorkflowDelegations {
 
         /** When access given for it ends: the start of the day after {@code ends}. */
         Instant until() {
-            return ends.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant();
+            return ends.plusDays(1).atStartOfDay(com.baobab.core.Baobab.settings().regional().timeZone()).toInstant();
         }
     }
 
@@ -91,7 +91,7 @@ class WorkflowDelegations {
         Cached cached = byTenant.get(tenant);
         long now = System.currentTimeMillis();
         if (cached != null && now - cached.at() < CACHE_MILLIS && cached.generation() == generation.get()) return cached.active();
-        LocalDate today = LocalDate.now(ZoneId.systemDefault());
+        LocalDate today = com.baobab.core.Baobab.settings().today();
         // Every active delegation, a page at a time: one left out would quietly stop a delegate deciding.
         List<WorkflowDelegation> rows = com.baobab.core.persistence.BaobabPages.all((filters, order, size) ->
                 delegations.getList(BaobabConstants.Resources.WORKFLOW_DELEGATION, filters, order, size, 0), List.of(
@@ -166,7 +166,7 @@ class WorkflowDelegations {
     private void afterSave(Document document, HookContext context) {
         if (!(document instanceof WorkflowDelegation row) || !BaobabConstants.Resources.WORKFLOW_DELEGATION.equals(context.documentType())) return;
         generation.incrementAndGet();
-        LocalDate today = LocalDate.now(ZoneId.systemDefault());
+        LocalDate today = com.baobab.core.Baobab.settings().today();
         if (!Boolean.TRUE.equals(row.getEnabled()) || row.getStartsOn() == null || row.getStartsOn().isAfter(today) || row.getEndsOn().isBefore(today)) return;
         active().stream().filter(a -> a.ends().equals(row.getEndsOn()) && emails(List.of(row.getDelegate())).containsValue(a.delegate()))
                 .filter(a -> emails(List.of(row.getDelegator())).containsValue(a.delegator()))

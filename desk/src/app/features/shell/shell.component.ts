@@ -8,11 +8,13 @@ import { RecordPasteService } from '../document-view/record-paste.service';
 import { SidebarComponent } from './sidebar/sidebar.component';
 import { ShellStateService } from './shell-state.service';
 import { TopbarComponent } from './topbar/topbar.component';
+import { NoticeBannerComponent } from './notice-banner.component';
+import { WorkspaceSettingsService } from '../../core/settings/workspace-settings.service';
 import { isWorkspaceBuilder } from '../../utils/helpers/workspace-catalog.helper';
 
 @Component({
   selector: 'app-shell',
-  imports: [AsyncPipe, RouterOutlet, BbOverlayOutlet, SidebarComponent, TopbarComponent, BbBrokenPart],
+  imports: [AsyncPipe, RouterOutlet, BbOverlayOutlet, SidebarComponent, TopbarComponent, BbBrokenPart, NoticeBannerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:paste)': 'records.paste($event)' },
   templateUrl: './shell.component.html'
@@ -22,6 +24,7 @@ export class ShellComponent {
   protected readonly records = inject(RecordPasteService);
 
   private readonly overlay = inject(BbOverlay);
+  private readonly settings = inject(WorkspaceSettingsService);
 
   constructor() {
     // Back from the confirmation page: the change it was asked for is done again by the person, not replayed.
@@ -32,6 +35,8 @@ export class ShellComponent {
     effect(() => {
       this.state.context();
       this.state.connectRealtime();
+      // Each workspace has its own System Settings: dates, numbers, the announcement and maintenance.
+      void this.settings.load();
     });
   }
 

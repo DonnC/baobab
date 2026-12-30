@@ -53,6 +53,8 @@ class IdentityConfirmationIntegrationTest {
             if (!RIGHT.equals(request.password())) throw new BadCredentialsException("wrong");
             return new BaobabAuthenticatedUser(ADMIN, ADMIN, ADMIN, "Admin", "default", Set.of(BaobabSecurityService.ROLE_SYSTEM_MANAGER), Map.of());
         });
+        // System Settings' announcement may be internal: nobody signed out reads it.
+        mvc.perform(get("/api/system/settings")).andExpect(status().isUnauthorized());
         Cookie session = mvc.perform(post("/api/auth/login").contentType("application/json")
                         .content("{\"username\":\"" + ADMIN + "\",\"password\":\"" + RIGHT + "\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getCookie("baobab_session");

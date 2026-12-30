@@ -24,13 +24,19 @@ public class ReportFileRetention {
     private final ExpiredDocumentPurger purger;
     private final int keepDays;
 
-    public ReportFileRetention(ExpiredDocumentPurger purger, @Value("${baobab.reports.keep-files-days:30}") int keepDays) {
+    private final org.springframework.beans.factory.ObjectProvider<com.baobab.core.settings.BaobabSettingsProvider> settings;
+
+    public ReportFileRetention(ExpiredDocumentPurger purger, @Value("${baobab.reports.keep-files-days:30}") int keepDays,
+                               org.springframework.beans.factory.ObjectProvider<com.baobab.core.settings.BaobabSettingsProvider> settings) {
         this.purger = purger;
         this.keepDays = keepDays;
+        this.settings = settings;
     }
 
-    @BaobabJob(schedule = "0 30 3 * * *", description = "Deletes export files older than baobab.reports.keep-files-days (default 30).")
+    @BaobabJob(schedule = "0 30 3 * * *", description = "Deletes export files older than System Settings → Housekeeping says (default 30 days, baobab.reports.keep-files-days).")
     public void purgeOldExports() {
+        var chosen = settings.getIfAvailable();
+        int keepDays = chosen == null ? this.keepDays : chosen.of(BaobabConstants.DEFAULT_TENANT).housekeeping().reportFileDays();
         if (keepDays <= 0) return;
         int purged = purgeOlderThan(LocalDateTime.now().minusDays(keepDays));
         if (purged > 0) LOG.info("Deleted {} export file(s) older than {} day(s)", purged, keepDays);

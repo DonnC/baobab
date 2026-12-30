@@ -132,6 +132,9 @@ baobab:
     # How often waiting deliveries are looked for: retries, scheduled sends and sends a restart interrupted. A queue or
     # a paced channel's lane that empties reads its next deliveries at once, without waiting for this.
     sweep-interval-ms: ${BAOBAB_NOTIFICATIONS_SWEEP_INTERVAL_MS:60000}
+    # Days a notification someone has read stays in their bell before the nightly clean-up deletes it. System Settings
+    # → Housekeeping in the main workspace overrides it.
+    read-retention-days: ${BAOBAB_NOTIFICATIONS_READ_RETENTION_DAYS:90}
   reports:
     concurrent-pages: ${BAOBAB_REPORTS_CONCURRENT_PAGES:6}
     keep-files-days: ${BAOBAB_REPORTS_KEEP_FILES_DAYS:30}

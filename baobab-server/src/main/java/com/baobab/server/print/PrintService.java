@@ -65,7 +65,6 @@ public class PrintService implements BaobabPrinting {
         };
     }
 
-    private static final DateTimeFormatter PRINTED = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", Locale.ENGLISH);
 
     private final AuthorizedDocumentWriter writer;
     private final DocumentService<BaobabDocument> documents;
@@ -228,7 +227,7 @@ public class PrintService implements BaobabPrinting {
                 String.join("\n", settings.design(), settings.header(), settings.body(), settings.footer()));
         if (!linkedValues.isEmpty()) model.put("linked", linkedValues);
         model.put("branding", brand(letterheads.resolve(settings.letterhead())));
-        model.put("printed", Map.of("at", ZonedDateTime.now().format(PRINTED), "by", userName()));
+        model.put("printed", Map.of("at", com.baobab.core.Baobab.settings().regional().dateTime(java.time.Instant.now()), "by", userName()));
         // Who decided what, read only when the layout prints it: the journey checks the person may read the record.
         if (String.join("", settings.design(), settings.header(), settings.body(), settings.footer()).contains("approvals")) {
             model.put("approvals", approvals(documentType, name));
@@ -257,7 +256,7 @@ public class PrintService implements BaobabPrinting {
         Map<String, Object> pageModel = new LinkedHashMap<>();
         pageModel.put("branding", brand(Letterheads.parts(header, footer)));
         pageModel.put("document", Map.of("label", "Letterhead", "name", "preview", "title", "Sample printout"));
-        pageModel.put("printed", Map.of("at", ZonedDateTime.now().format(PRINTED), "by", userName()));
+        pageModel.put("printed", Map.of("at", com.baobab.core.Baobab.settings().regional().dateTime(java.time.Instant.now()), "by", userName()));
         pageModel.put("page", Map.of("paper", "A4", "orientation", "portrait", "margin", 15));
         pageModel.put("header", "");
         pageModel.put("footer", "");
@@ -372,7 +371,7 @@ public class PrintService implements BaobabPrinting {
         Map<String, Object> pageModel = new LinkedHashMap<>();
         pageModel.put("branding", brand(letterheads.resolve(null)));
         pageModel.put("document", Map.of("label", "Report", "name", title, "title", title));
-        pageModel.put("printed", Map.of("at", ZonedDateTime.now().format(PRINTED), "by", userName()));
+        pageModel.put("printed", Map.of("at", com.baobab.core.Baobab.settings().regional().dateTime(java.time.Instant.now()), "by", userName()));
         pageModel.put("page", Map.of("paper", "A4", "orientation", columns.size() > 6 ? "landscape" : "portrait", "margin", 12));
         pageModel.put("header", "");
         pageModel.put("footer", "");
@@ -410,7 +409,7 @@ public class PrintService implements BaobabPrinting {
                 row.put("by", decision.name() == null || decision.name().isBlank() ? decision.by() : decision.name());
                 row.put("action", decision.action() == null || decision.action().isBlank() ? decision.decision() : decision.action());
                 row.put("reason", decision.reason() == null ? "" : decision.reason());
-                row.put("at", decision.at() == null ? "" : decision.at().atZone(java.time.ZoneId.systemDefault()).format(PRINTED));
+                row.put("at", decision.at() == null ? "" : com.baobab.core.Baobab.settings().regional().dateTime(decision.at()));
                 row.put("revision", step.revision());
                 rows.add(row);
             }

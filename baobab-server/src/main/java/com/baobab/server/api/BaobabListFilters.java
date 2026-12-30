@@ -351,7 +351,7 @@ public class BaobabListFilters {
         }
         Matcher day = field.fieldtype() == BFieldType.DATE || field.fieldtype() == BFieldType.DATETIME ? DAY.matcher(value) : null;
         if (day != null && day.matches()) {
-            return LocalDate.now().plusDays(day.group(1) == null ? 0 : Long.parseLong(day.group(1))).toString();
+            return com.baobab.core.Baobab.settings().today().plusDays(day.group(1) == null ? 0 : Long.parseLong(day.group(1))).toString();
         }
         return value;
     }

@@ -205,7 +205,7 @@ public class NotificationRules {
         }
         for (Map<String, Object> row : due) {
             String tenant = String.valueOf(row.get("tenant_id"));
-            TenantContext.runAs(TenantContext.system(tenant), () -> runDateRules(LocalDate.now(ZoneId.systemDefault())));
+            TenantContext.runAs(TenantContext.system(tenant), () -> runDateRules(com.baobab.core.Baobab.settings().today()));
         }
     }
 
@@ -245,7 +245,7 @@ public class NotificationRules {
         if (type == BFieldType.DATE) {
             filters.add(new FilterCriterion(rule.getField(), SqlFilterOperator.EQ, day));
         } else {
-            ZoneId zone = ZoneId.systemDefault();
+            ZoneId zone = com.baobab.core.Baobab.settings().regional().timeZone();
             filters.add(new FilterCriterion(rule.getField(), SqlFilterOperator.GTE, day.atStartOfDay(zone).toInstant()));
             filters.add(new FilterCriterion(rule.getField(), SqlFilterOperator.LT, day.plusDays(1).atStartOfDay(zone).toInstant()));
         }

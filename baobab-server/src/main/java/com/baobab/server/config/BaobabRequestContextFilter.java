@@ -58,9 +58,21 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
     /** Desk's and the portals' own files, which need no sign-in: the page that changes the password is one of them. */
     private final RequestMatcher publicPages;
     private final RequestMatcher skipped;
+    private final com.baobab.core.settings.BaobabSettingsProvider settings;
 
     BaobabRequestContextFilter(BaobabSecurityService security, ObjectMapper mapper, Duration maxSessionLifetime,
             boolean developmentActorEnabled, RequestMatcher signInRequests, RequestMatcher publicPages, RequestMatcher skipped) {
+        this(security, mapper, maxSessionLifetime, developmentActorEnabled, signInRequests, publicPages, skipped, null);
+    }
+
+    /**
+     * With {@code settings}, a workspace's System Settings may shorten sessions: how long one lasts without use and
+     * how long it lasts at most. They never lengthen them past the server's own limits.
+     */
+    BaobabRequestContextFilter(BaobabSecurityService security, ObjectMapper mapper, Duration maxSessionLifetime,
+            boolean developmentActorEnabled, RequestMatcher signInRequests, RequestMatcher publicPages, RequestMatcher skipped,
+            com.baobab.core.settings.BaobabSettingsProvider settings) {
+        this.settings = settings;
         this.security = security;
         this.mapper = mapper;
         this.maxSessionLifetime = maxSessionLifetime;
@@ -105,7 +117,15 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
             HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
         HttpSession session = request.getSession(false);
         String named = BaobabRequestTenant.named(request);
-        boolean expired = session != null && session.getCreationTime() + maxSessionLifetime.toMillis() <= Instant.now().toEpochMilli();
+        Duration lifetime = maxSessionLifetime;
+        if (session != null && settings != null) {
+            var chosen = settings.of(user.tenantId()).security();
+            if (chosen.sessionLifetime().compareTo(lifetime) < 0) lifetime = chosen.sessionLifetime();
+            // How long it may sit unused, from this request on; the server's own idle time stays the longest.
+            int idle = (int) Math.min(Integer.MAX_VALUE, chosen.idleTimeout().toSeconds());
+            if (idle > 0 && (session.getMaxInactiveInterval() <= 0 || idle < session.getMaxInactiveInterval())) session.setMaxInactiveInterval(idle);
+        }
+        boolean expired = session != null && session.getCreationTime() + lifetime.toMillis() <= Instant.now().toEpochMilli();
         BaobabSecuritySnapshot snapshot = expired ? null : security.resolveAuthenticatedUserSnapshot(user);
         boolean active = !expired && BaobabSecurityService.isActiveUser(snapshot)
                 && (session == null || security.isInteractiveLoginEnabled(user));

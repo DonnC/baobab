@@ -79,6 +79,10 @@ Services run in `@Transactional`. Calling `this.save(...)` from the same class d
 Baobab.requirePermission("Expense", "WRITE");
 ```
 
+## Workspace settings
+
+`Baobab.settings()` returns the workspace's System Settings with server defaults filled in: `today()` (workspace time zone), `regional().date(..)`, `dateTime(..)`, `amount(..)`, `number(..)`, `security()`, `files().blocked(name)`, `notice().maintenance()`. Use `today()` rather than `LocalDate.now()` so dates follow the workspace. `BaobabSettingsProvider.of(tenantId)` reads another workspace in trusted code.
+
 ## Exceptions
 
 `com.baobab.core.exception`:

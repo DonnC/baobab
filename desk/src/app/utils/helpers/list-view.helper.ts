@@ -1,7 +1,5 @@
-import { formatDate } from '@angular/common';
-
 import { BaobabDisplayAwareDocument, BaobabDocument, BaobabResourceDefinition } from '../../data-access/models/baobab-api.models';
-import { SYSTEM_DATE_FORMAT, SYSTEM_DATE_TIME_FORMAT } from '../constants/ui-shell.const';
+import { formatDay, formatMoment, formatNumber, regionalFormat } from './regional-format';
 
 export interface ListViewColumn {
   key: string;
@@ -17,6 +15,7 @@ export interface ListCellDisplay {
   tone: 'default' | 'muted' | 'success';
 }
 
+const NUMBER_FIELD_TYPES = new Set(['int', 'float', 'currency', 'percent']);
 const NON_EXPORTABLE_FIELD_TYPES = new Set(['attach', 'attachment', 'signature', 'table', 'childtable', 'jsontable']);
 
 const DEFAULT_COLUMNS: ListViewColumn[] = [
@@ -105,7 +104,16 @@ export const buildCellDisplay = (
     // A date field, or a value with no time of day, has no time worth showing.
     const dateOnly = normalizedFieldType === 'date' || (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value));
     return {
-      text: formatDate(value, dateOnly ? SYSTEM_DATE_FORMAT : SYSTEM_DATE_TIME_FORMAT, 'en-GB'),
+      text: dateOnly ? formatDay(value as string) : formatMoment(value as string),
+      icon: null,
+      tone: 'default'
+    };
+  }
+
+  if (NUMBER_FIELD_TYPES.has(normalizedFieldType ?? '') && (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))))) {
+    // Amounts keep the workspace's currency places; other numbers keep the decimals they have.
+    return {
+      text: formatNumber(value, normalizedFieldType === 'currency' ? regionalFormat().currencyPrecision : undefined),
       icon: null,
       tone: 'default'
     };

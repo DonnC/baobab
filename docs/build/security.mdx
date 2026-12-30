@@ -405,7 +405,7 @@ The password is never typed into a dialog on the page that asked, because a form
 Desk opens **Baobab's own confirmation page** instead, as a new page load: nothing running on the page before carries
 over, no form script runs there, and it refuses to work inside a frame or in a window another page opened. The password
 is checked like a sign-in, with the same limit on attempts. The person's session then counts as confirmed for the
-minutes set in **System Settings** (1, 2, 5, 10 or 15; 5 by default; a shorter setting applies at once). Only the server
+minutes set in **System Settings** (1, 2, 5, 10 or 15; 5 by default; a shorter setting applies at once). The same record lets a workspace shorten sessions, require longer passwords and allow fewer wrong passwords than the server does; see [System Settings](/operate/system-settings). Only the server
 knows: the time is kept with the session, and the browser holds nothing new. Back on their page, the person does the
 change again. Each confirmation is recorded under Activity as `identity.confirmed`.
 

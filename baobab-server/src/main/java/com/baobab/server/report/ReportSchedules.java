@@ -87,6 +87,19 @@ public class ReportSchedules {
     private final com.baobab.server.notification.NotificationRules rules;
     private final com.baobab.server.notification.NotificationRecipients people;
     private final ObjectMapper json;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.baobab.core.settings.BaobabSettingsProvider settings;
+
+    /** The current workspace's time zone, in which schedules' times are read. */
+    private java.time.ZoneId zone() {
+        return settings == null ? java.time.ZoneId.systemDefault() : settings.current().regional().timeZone();
+    }
+
+    /** How long sent report files are kept: System Settings → Housekeeping in the main workspace, or the server's. */
+    private int keepDays() {
+        return settings == null ? keepDays : settings.of(BaobabConstants.DEFAULT_TENANT).housekeeping().reportFileDays();
+    }
+
     private final int keepDays;
 
     @Value("${baobab.bootstrap.workspaceRoot:}")
@@ -139,7 +152,7 @@ public class ReportSchedules {
         reports.checked(definition, values(schedule.fieldValue("filter_values")));
         format(data.get("format"));
         String cron = cron(data);
-        Instant next = ScheduledJobService.nextRun(cron, Instant.now());
+        Instant next = ScheduledJobService.nextRun(cron, Instant.now(), zone());
         String scope = text(data.get("run_scope"));
         if (scope.isEmpty()) data.put("run_scope", scope = AS_PERSON);
         if (!AS_PERSON.equals(scope) && !AS_WORKSPACE.equals(scope))
@@ -154,7 +167,7 @@ public class ReportSchedules {
         data.put("next_run_at", enabled(data.get("enabled")) ? next : null);
     }
 
-    /** The cron expression a schedule's choices make, in the server's time zone. */
+    /** The cron expression a schedule's choices make, read in the workspace's time zone. */
     static String cron(Map<String, Object> data) {
         String frequency = text(data.get("frequency"));
         if ("Custom".equals(frequency)) {
@@ -231,7 +244,7 @@ public class ReportSchedules {
             Object stored = row.get("next_run_at");
             Instant following;
             try {
-                following = ScheduledJobService.nextRun(cron(row), now);
+                following = ScheduledJobService.nextRun(cron(row), now, zone());
             } catch (BaobabValidationException broken) {
                 // Saved before a rule changed: stop it, and say why on the schedule.
                 db.updateIf(definition, name, Map.of(), Map.of("enabled", false, "last_status", "Stopped: " + broken.getMessage()));
@@ -404,7 +417,7 @@ public class ReportSchedules {
         if (matched.isEmpty()) {
             // A run as the workspace wrote the file as the framework; the person in Saved by is given it to open.
             if (AS_WORKSPACE.equals(text(schedule.fieldValue("run_scope")))) {
-                Instant kept = Instant.now().plus(Duration.ofDays(keepDays));
+                Instant kept = Instant.now().plus(Duration.ofDays(keepDays()));
                 Baobab.asSystem(() -> {
                     Baobab.get(BaobabConstants.Resources.FILE, file.file().toString()).ifPresent(stored ->
                             Baobab.sharing().share(stored, RecordGrant.user(runAs).until(kept).because("Scheduled report " + text(schedule.fieldValue("title")))));
@@ -419,7 +432,7 @@ public class ReportSchedules {
         data.put("schedule", text(schedule.fieldValue("title")));
         data.put("format", formatLabel(file.format()));
         data.put("rows", file.rows());
-        Instant until = Instant.now().plus(Duration.ofDays(keepDays));
+        Instant until = Instant.now().plus(Duration.ofDays(keepDays()));
         Set<String> users = new LinkedHashSet<>();
         Set<Object> roles = new LinkedHashSet<>();
         int sent = 0;

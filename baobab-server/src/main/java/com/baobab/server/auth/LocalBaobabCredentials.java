@@ -31,6 +31,23 @@ public final class LocalBaobabCredentials implements BaobabCredentialManager {
     private final ObjectMapper mapper;
     private final String dummyHash;
     private final int minimumLength;
+    private com.baobab.core.settings.BaobabSettingsProvider settings;
+
+    /** Lets a workspace's System Settings ask for longer passwords than the server does. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void useSettings(com.baobab.core.settings.BaobabSettingsProvider settings) {
+        this.settings = settings;
+    }
+
+    /** The shortest password this workspace accepts: the server's, or longer when System Settings ask. */
+    int minimumLength(String tenant) {
+        if (settings == null) return minimumLength;
+        try {
+            return Math.max(minimumLength, settings.of(tenant).security().passwordMinLength());
+        } catch (RuntimeException unreadable) {
+            return minimumLength;
+        }
+    }
     private volatile Path initialPasswordsFile;
 
     public LocalBaobabCredentials(JdbcTemplate jdbc, PasswordEncoder encoder,
@@ -127,7 +144,7 @@ public final class LocalBaobabCredentials implements BaobabCredentialManager {
     }
 
     private void store(String tenant, String name, String password, boolean mustChange) {
-        requireStrong(name, password);
+        requireStrong(tenant, name, password);
         String hash = encoder.encode(password);
         database.locked(1, () -> {
             database.jdbc.update("DELETE FROM baobab_auth_credentials WHERE tenant_id = ? AND user_name = ?", tenant, name);
@@ -222,9 +239,10 @@ public final class LocalBaobabCredentials implements BaobabCredentialManager {
         }
     }
 
-    private void requireStrong(String name, String password) {
-        if (password == null || password.length() < minimumLength)
-            throw new BaobabValidationException("Use at least " + minimumLength + " characters");
+    private void requireStrong(String tenant, String name, String password) {
+        int shortest = minimumLength(tenant);
+        if (password == null || password.length() < shortest)
+            throw new BaobabValidationException("Use at least " + shortest + " characters");
         if (password.getBytes(StandardCharsets.UTF_8).length > 72)
             throw new BaobabValidationException("Use at most 72 bytes; long passphrases are cut off beyond that");
         String localPart = name.split("@")[0];

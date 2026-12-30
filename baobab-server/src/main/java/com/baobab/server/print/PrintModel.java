@@ -59,8 +59,6 @@ class PrintModel {
 
     private static final Set<String> SKIPPED = Set.of("button", "password", "html");
     private static final Set<String> TABLES = Set.of("table", "childtable", "jsontable");
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
-    private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", Locale.ENGLISH);
     private static final Safelist RICH_TEXT = Safelist.relaxed().removeProtocols("img", "src", "http", "https")
             .addProtocols("img", "src", "data").removeTags("a").addTags("span", "s", "u", "hr")
             .addAttributes("img", "data-barcode", "data-value", "data-size", "data-height", "data-color", "data-label");
@@ -342,9 +340,7 @@ class PrintModel {
         }
         int places = Math.max(0, Math.min(9, field.path("precision").asInt()));
         try {
-            DecimalFormat format = new DecimalFormat(places == 0 ? "#,##0" : "#,##0." + "0".repeat(places), DecimalFormatSymbols.getInstance(Locale.ENGLISH));
-            format.setRoundingMode(java.math.RoundingMode.HALF_UP);
-            return Optional.of(format.format(new BigDecimal(String.valueOf(value).trim())));
+            return Optional.of(regional().number(new BigDecimal(String.valueOf(value).trim()), places));
         } catch (NumberFormatException notANumber) {
             return Optional.empty();
         }
@@ -353,7 +349,7 @@ class PrintModel {
     private static String number(Object value, boolean decimals) {
         try {
             BigDecimal number = new BigDecimal(String.valueOf(value).trim());
-            DecimalFormat format = new DecimalFormat(decimals ? "#,##0.##########" : "#,##0", DecimalFormatSymbols.getInstance(Locale.ENGLISH));
+            DecimalFormat format = new DecimalFormat(decimals ? "#,##0.##########" : "#,##0", regional().symbols());
             if (decimals && number.scale() > 0) format.setMinimumFractionDigits(Math.min(number.stripTrailingZeros().scale(), 10));
             return format.format(number);
         } catch (NumberFormatException notANumber) {
@@ -361,14 +357,24 @@ class PrintModel {
         }
     }
 
+    /** The workspace's formats (System Settings → Regional), or Baobab's own outside a running application. */
+    private static com.baobab.core.settings.BaobabSettings.Regional regional() {
+        try {
+            return com.baobab.core.Baobab.settings().regional();
+        } catch (RuntimeException notRunning) {
+            return com.baobab.core.settings.BaobabSettings.Regional.defaults();
+        }
+    }
+
     private static String date(Object value, boolean withTime) {
         String text = String.valueOf(value);
+        var regional = regional();
         try {
-            if (!withTime) return LocalDate.parse(text.length() >= 10 ? text.substring(0, 10) : text).format(DATE);
+            if (!withTime) return regional.date(LocalDate.parse(text.length() >= 10 ? text.substring(0, 10) : text));
             try {
-                return OffsetDateTime.parse(text).toLocalDateTime().format(DATE_TIME);
+                return regional.dateTime(OffsetDateTime.parse(text).toInstant());
             } catch (RuntimeException local) {
-                return LocalDateTime.parse(text.replace(' ', 'T')).format(DATE_TIME);
+                return regional.dateTime(LocalDateTime.parse(text.replace(' ', 'T')));
             }
         } catch (RuntimeException notADate) {
             return text;

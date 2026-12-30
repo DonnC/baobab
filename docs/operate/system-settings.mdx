@@ -1,0 +1,70 @@
+---
+title: System Settings
+description: How a workspace writes dates and numbers, tightens sign-in and upload rules, keeps housekeeping and tells everyone something.
+---
+
+**System Settings** (Settings → System Settings in Desk) is one record per workspace, changed by its System Managers. It
+has five tabs and a Help tab. Every field may be left empty: an empty field keeps the server's setting.
+
+The server's own settings, in `application.yml` or environment variables, stay the outer limit. A workspace can make
+its rules **stricter, never looser**: a shorter session, a longer password, a smaller upload. A looser value is refused
+when saving, with the server's limit in the message.
+
+## The tabs
+
+| Tab | Field | What it changes |
+| --- | --- | --- |
+| **Regional** | Time zone | What "today" and "now" are: `@today` in filters and reports, Today defaults, report schedules, deadlines, printouts, the assistant. Empty means the server's zone |
+| | Date format, Time format | How Desk lists, printouts and messages write dates and times (`15 Jan 2026`, `15/01/2026`, `2026-01-15`, …; 12 or 24 hour) |
+| | First day of the week | Given to apps and portals in `Baobab.settings()` and over REST, for calendars and weekly figures they build |
+| | Number format, Currency, Currency places | Separators (`1,234.56`, `1.234,56`, `1 234,56`, `1'234.56`), the workspace's currency and how many decimals amounts show |
+| **Security** | Idle minutes, Longest session | When a quiet session ends, and when any session ends |
+| | Shortest password | Applies to passwords set from now on (up to 72 characters) |
+| | Wrong passwords before a pause | Per account, at least 3 |
+| | Confirmation lasts | How long [confirming it is you](/build/security#confirming-it-is-you) counts (1 to 15 minutes) |
+| **Files** | Largest upload | In MB, at most the server's `spring.servlet.multipart.max-file-size` |
+| | Blocked file types | Extensions refused on upload; programs and scripts such as .exe, .msi, .bat, .ps1 and .sh by default |
+| | Remove photo location | Removes where a JPEG or PNG photo was taken (GPS and XMP) on upload; the rest, such as which way up it is, stays |
+| **Housekeeping** | Exception logs, finished jobs, failed jobs, report files, read notifications | Days each is kept before the nightly clean-up removes it. Only the main workspace has this tab: the clean-up runs once for the site |
+| **Announcement** | Message, level, from, until | A line at the top of Desk for everyone, between the two times. People can close it until the message changes |
+| | Maintenance, message | Pauses changes: people can still open and read records, but saving, creating and deleting are refused with the message (`423`, code `MAINTENANCE`). System Managers keep working, and signing in and out still works |
+
+Activity and audit records are not cleaned up here; keeping them is your organisation's policy (see
+[activity and audit](/build/activity-audit)).
+
+## Changes apply
+
+A saved change applies on that server at once. Other servers read it within 30 seconds. Open Desk screens get the new
+formats and announcement without reloading. Forms' own date pickers keep the browser's format.
+
+## In your code
+
+`Baobab.settings()` gives the current workspace's settings, read from a cache, with every empty field already filled
+from the server's setting:
+
+```java
+BaobabSettings settings = Baobab.settings();
+LocalDate today = settings.today();                                       // in the workspace's time zone
+String when = settings.regional().dateTime(Instant.now());                // "15 Jan 2026 14:30"
+String total = settings.regional().amount(new BigDecimal("1234.5"));      // "1,234.50"
+Duration idle = settings.security().idleTimeout();
+boolean refused = settings.files().blocked("setup.exe");
+boolean paused = settings.notice().maintenance();
+```
+
+`BaobabSettingsProvider.of(tenantId)` reads another workspace's settings in trusted code, such as a background job.
+
+Over REST, `GET /api/system/settings` returns what every signed-in person's screens need: the regional formats, the
+announcement while it shows, maintenance, and the upload rules. Security and housekeeping values are not sent. The
+record itself is the `SystemSettings` document.
+
+## Server settings
+
+| Property | Default | Used for |
+| --- | --- | --- |
+| `spring.session.timeout` | `15m` | Idle minutes' limit |
+| `baobab.security.sessions.max-lifetime` | | Longest session's limit |
+| `baobab.security.password.min-length` | `12` | Shortest password's floor |
+| `baobab.security.login-rate-limit.account-attempts` | `10` | Wrong passwords' limit |
+| `spring.servlet.multipart.max-file-size` | `20MB` | Largest upload's limit |
+| `baobab.exceptions.retention-days`, `baobab.jobs.retention.*`, `baobab.reports.keep-files-days`, `baobab.notifications.read-retention-days` | `14`, `7`/`30`, `30`, `90` | Housekeeping when the field is empty |

@@ -12,6 +12,23 @@ public class LoginRateLimiter {
     private final long windowMillis;
     private final SharedAuthenticationDatabase database;
     private final Map<String, Bucket> buckets = new HashMap<>();
+    private volatile java.util.function.ToIntFunction<String> workspaceLimit = tenant -> Integer.MAX_VALUE;
+
+    /**
+     * Lets each workspace allow fewer wrong passwords per account than the server does (System Settings). It never
+     * allows more; a failure to read it keeps the server's limit.
+     */
+    public void limitAccountsBy(java.util.function.ToIntFunction<String> limit) {
+        this.workspaceLimit = limit == null ? tenant -> Integer.MAX_VALUE : limit;
+    }
+
+    private int accountLimit(String tenant) {
+        try {
+            return Math.max(1, Math.min(accountLimit, workspaceLimit.applyAsInt(tenant)));
+        } catch (RuntimeException unreadable) {
+            return accountLimit;
+        }
+    }
     public LoginRateLimiter(Clock clock, int accountLimit, int addressLimit, long seconds, SharedAuthenticationDatabase database) {
         this(clock, accountLimit, addressLimit, seconds, database, 10000);
     }
@@ -22,18 +39,18 @@ public class LoginRateLimiter {
         this.windowMillis = seconds * 1000; this.database = database; this.capacity = capacity;
     }
     public Decision account(String tenant, String username) {
-        return consume("account/" + tenant.length() + ":" + tenant + "/" + username.trim().toLowerCase(Locale.ROOT), accountLimit);
+        return consume("account/" + tenant.length() + ":" + tenant + "/" + username.trim().toLowerCase(Locale.ROOT), accountLimit(tenant));
     }
     /**
      * A signed-in person confirming their password or changing it. Its own counters, so nobody else's sign-in or
      * verification attempts can stop someone changing a leaked password.
      */
     public Decision passwordCheck(String tenant, String username) {
-        return consume("password/" + tenant.length() + ":" + tenant + "/" + username.trim().toLowerCase(Locale.ROOT), accountLimit);
+        return consume("password/" + tenant.length() + ":" + tenant + "/" + username.trim().toLowerCase(Locale.ROOT), accountLimit(tenant));
     }
     /** Starting or completing a sign-in verification or enrolment for an address someone typed: its own counters. */
     public Decision verification(String tenant, String username) {
-        return consume("verify/" + tenant.length() + ":" + tenant + "/" + username.trim().toLowerCase(Locale.ROOT), accountLimit);
+        return consume("verify/" + tenant.length() + ":" + tenant + "/" + username.trim().toLowerCase(Locale.ROOT), accountLimit(tenant));
     }
     public Decision address(String address) { return consume("address/" + address, addressLimit); }
     /**
@@ -42,9 +59,10 @@ public class LoginRateLimiter {
      */
     public Decision signIn(String tenant, String username, String address) {
         String account = tenant.length() + ":" + tenant + "/" + username.trim().toLowerCase(Locale.ROOT);
-        Decision near = consume("account-from/" + account + "/" + address, accountLimit);
+        int limit = accountLimit(tenant);
+        Decision near = consume("account-from/" + account + "/" + address, limit);
         if (!near.allowed()) return near;
-        return consume("account/" + account, accountLimit * 10);
+        return consume("account/" + account, limit * 10);
     }
     /**
      * A wrong API or connected-app secret, counted per address only: a client id is whatever the caller typed, so

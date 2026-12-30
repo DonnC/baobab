@@ -60,7 +60,8 @@ describe('AssistantChatComponent', () => {
   const service = {
     ask: vi.fn().mockName('ask').mockImplementation(() => stream),
     decide: vi.fn().mockName('decide').mockImplementation(() => stream),
-    conversation: vi.fn().mockName('conversation')
+    conversation: vi.fn().mockName('conversation'),
+    status: () => null
   };
 
   beforeEach(() => {

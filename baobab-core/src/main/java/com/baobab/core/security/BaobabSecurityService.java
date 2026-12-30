@@ -165,11 +165,24 @@ public class BaobabSecurityService {
         return user != null && user.enabled() && "Active".equals(user.status());
     }
 
+    private static final Set<String> CHANGES = Set.of("CREATE", "WRITE", "DELETE", "DESIGN");
+    private volatile java.util.function.BiConsumer<String, String> changeGuard;
+
+    /**
+     * Installs a check run before a person is allowed to create, change, delete or design a record: it may throw to
+     * refuse with its own message, such as maintenance. The framework's own trusted work never reaches it.
+     */
+    public void guardChanges(java.util.function.BiConsumer<String, String> guard) {
+        this.changeGuard = guard;
+    }
+
     public boolean hasDocumentPermission(String documentType, String action) {
         TenantExecution execution = TenantContext.current().orElse(null);
         if (execution != null && execution.systemMode()) {
             return true;
         }
+        java.util.function.BiConsumer<String, String> guard = changeGuard;
+        if (guard != null && action != null && CHANGES.contains(action.toUpperCase(java.util.Locale.ROOT))) guard.accept(documentType, action);
         return currentSnapshot().canAccessDocument(documentType, action);
     }
 

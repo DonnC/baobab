@@ -254,8 +254,7 @@ class HomeData {
     private static String readableTime(String value) {
         if (value.length() < 16) return value;
         try {
-            return java.time.OffsetDateTime.parse(value).atZoneSameInstant(java.time.ZoneId.systemDefault()).format(
-                    java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", java.util.Locale.ENGLISH));
+            return com.baobab.core.Baobab.settings().regional().dateTime(java.time.OffsetDateTime.parse(value).toInstant());
         } catch (java.time.format.DateTimeParseException notATime) {
             return value;
         }

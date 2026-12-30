@@ -141,10 +141,11 @@ public class BaobabSecurityConfiguration {
     BaobabRequestContextFilter baobabRequestContextFilter(BaobabSecurityService security, ObjectMapper mapper,
             BaobabSessionProperties sessions, PortalRegistry portals,
             @Value("${baobab.security.development-actor-auth-enabled:false}") boolean developmentActorEnabled,
-            org.springframework.core.env.Environment environment) {
+            org.springframework.core.env.Environment environment,
+            com.baobab.core.settings.BaobabSettingsProvider settings) {
         requireLoopbackForDevelopmentSwitches(environment, developmentActorEnabled);
         return new BaobabRequestContextFilter(security, mapper, sessions.maxLifetime(), developmentActorEnabled,
-                SIGN_IN_REQUESTS, portals, new OrRequestMatcher(HEALTH, H2_CONSOLE, SSO_PAGES));
+                SIGN_IN_REQUESTS, portals, new OrRequestMatcher(HEALTH, H2_CONSOLE, SSO_PAGES), settings);
     }
 
     /**

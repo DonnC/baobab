@@ -20,7 +20,6 @@ import java.util.Map;
 /** Sends the workflow's notification events once the transaction commits, to pool keys (role:X, user:x) and people. */
 @Component
 class WorkflowNotices {
-    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("d MMM HH:mm").withZone(ZoneId.systemDefault());
 
     private final Notices notices;
     private final BResourceRegistry registry;
@@ -48,10 +47,10 @@ class WorkflowNotices {
     }
 
     static String dueText(Instant due) {
-        return due == null ? "" : " by " + WHEN.format(due);
+        return due == null ? "" : " by " + com.baobab.core.Baobab.settings().regional().dateTime(due);
     }
 
     static String when(Instant at) {
-        return at == null ? "" : WHEN.format(at);
+        return at == null ? "" : com.baobab.core.Baobab.settings().regional().dateTime(at);
     }
 }

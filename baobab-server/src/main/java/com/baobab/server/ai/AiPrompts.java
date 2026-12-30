@@ -147,7 +147,9 @@ class AiPrompts {
         StringBuilder text = new StringBuilder();
         var execution = TenantContext.requireCurrent();
         var user = com.baobab.core.Baobab.user();
-        text.append("Today is ").append(LocalDate.now(clock)).append(" (UTC). Workspace: ").append(execution.tenantId())
+        var regional = com.baobab.core.Baobab.settings().regional();
+        text.append("Today is ").append(LocalDate.now(clock.withZone(regional.timeZone()))).append(" (").append(regional.timeZone().getId())
+                .append("; write dates as ").append(regional.dateFormat()).append("). Workspace: ").append(execution.tenantId())
                 .append(". User: ").append(user == null ? execution.userId() : Objects.toString(user.getUserName(), "") + " <" + execution.userId() + ">")
                 .append(", roles: ").append(new TreeSet<>(execution.roles())).append(". Site mode: ")
                 .append(context.developerMode() ? "developer (source tools available)" : "live").append('.');

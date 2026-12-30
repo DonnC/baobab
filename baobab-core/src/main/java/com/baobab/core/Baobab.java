@@ -125,6 +125,19 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
+     * The current workspace's System Settings, as the framework applies them: regional formats and today's date,
+     * security limits, upload rules, retention and the Desk announcement.
+     *
+     * <pre>{@code
+     * LocalDate today = Baobab.settings().today();
+     * String total = Baobab.settings().regional().amount(invoice.getTotal());
+     * }</pre>
+     */
+    public static com.baobab.core.settings.BaobabSettings settings() {
+        return getInstance(com.baobab.core.settings.BaobabSettingsProvider.class).current();
+    }
+
+    /**
      * Refuses a sensitive change until the signed-in person has confirmed who they are, on Baobab's own confirmation
      * page, within the last few minutes (System Settings sets how many). Desk and the portal client send them to that
      * page when this refuses ({@code CONFIRM_FIRST}, 403); afterwards they do the change again. See

@@ -115,8 +115,33 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
     @org.springframework.beans.factory.annotation.Value("${baobab.files.max-unsaved-uploads:100}")
     private int maxUnsavedUploads = 100;
 
+    /** What System Settings allow people to upload; absent in tests that build the service by hand. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.baobab.core.settings.BaobabSettingsProvider settings;
+
+    /**
+     * The workspace's upload rules for a file a person sends: its size and type, refused with a clear message.
+     * Files the server makes itself, such as report exports, are not people's uploads and skip this.
+     */
+    private com.baobab.core.settings.BaobabSettings.Files checkUpload(String fileName, long size) {
+        if (settings == null) return null;
+        var rules = settings.current().files();
+        if (rules.blocked(fileName))
+            throw new BaobabValidationException("Files of this type can't be uploaded here: " + fileName + ". Ask a System Manager if you need to.");
+        if (size > rules.maxUploadBytes())
+            throw new BaobabValidationException("This file is larger than the " + Math.max(1, rules.maxUploadBytes() / (1024 * 1024)) + " MB allowed.");
+        return rules;
+    }
+
+    private static boolean photo(String contentType, String fileName) {
+        String type = contentType == null ? "" : contentType.toLowerCase(java.util.Locale.ROOT);
+        String name = fileName == null ? "" : fileName.toLowerCase(java.util.Locale.ROOT);
+        return type.equals("image/jpeg") || type.equals("image/png") || name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".png");
+    }
+
     public BaobabStoredMediaResponse upload(BaobabFileUploadCommand command, MultipartFile multipartFile) {
         validateUploadCommand(command, multipartFile);
+        var rules = checkUpload(multipartFile.getOriginalFilename(), multipartFile.getSize());
         if (command.attachmentDraftId() != null && !command.attachmentDraftId().isBlank()) {
             int waiting = baobabDB.getList(fileDefinition(), List.of(
                     new FilterCriterion(BaobabConstants.FileFields.ATTACHMENT_DRAFT_ID, SqlFilterOperator.NE, null),
@@ -137,7 +162,18 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
                 multipartFile.getOriginalFilename(),
                 multipartFile.getOriginalFilename(),
                 contentType,
-                new MultipartFileContentSource(multipartFile));
+                withoutLocation(rules, multipartFile, contentType));
+    }
+
+    /** The upload as stored: a photo's location removed when System Settings ask, otherwise the file as sent. */
+    private MultipartFile withoutLocation(com.baobab.core.settings.BaobabSettings.Files rules, MultipartFile file, String contentType) {
+        if (rules == null || !rules.removeImageLocation() || !photo(contentType, file.getOriginalFilename()))
+            return new MultipartFileContentSource(file);
+        try {
+            return new ByteArrayContentSource(ImageLocation.remove(file.getBytes()), file.getOriginalFilename(), contentType);
+        } catch (java.io.IOException unreadable) {
+            throw new BaobabValidationException("The file could not be read. Try uploading it again.");
+        }
     }
 
     /** Private source artifact owned only by its uploader; not a business-record attachment. */
@@ -264,6 +300,9 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
         String contentType = command.contentType() == null || command.contentType().isBlank()
                 ? MediaType.APPLICATION_OCTET_STREAM_VALUE
                 : command.contentType().trim();
+        var rules = checkUpload(fileName, command.content().length);
+        byte[] content = rules != null && rules.removeImageLocation() && photo(contentType, fileName)
+                ? ImageLocation.remove(command.content()) : command.content();
         return storeFile(
                 command.documentType(),
                 command.documentId(),
@@ -274,7 +313,7 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
                 fileName,
                 fileName,
                 contentType,
-                new ByteArrayContentSource(command.content(), fileName, contentType));
+                new ByteArrayContentSource(content, fileName, contentType));
     }
 
     /** What a file belongs to and who uploaded it, so callers can decide who may read it. */
