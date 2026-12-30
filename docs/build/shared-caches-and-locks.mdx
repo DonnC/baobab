@@ -99,7 +99,7 @@ baobab.redis.key-prefix=baobab                 # BAOBAB_REDIS_KEY_PREFIX, so sev
 
 - A server set to use Redis **does not start without it**, and says how to fix it. That way two servers never quietly keep separate caches and locks.
 - `GET /actuator/health` includes Redis.
-- `baobab up` uses your local Redis when one answers on `127.0.0.1:6379`. Without one it starts the server with `BAOBAB_REDIS_ENABLED=false` and says so: caches and locks then live in that one server's memory (at most `BAOBAB_REDIS_MEMORY_MAX_ENTRIES` values). Never run more than one server like that.
+- `baobab up` uses your local Redis when one answers (`baobab.redis.url` in `.baobab/local.properties`, or `127.0.0.1:6379`; see [the CLI](/reference/cli#develop)). Without one it starts the server with Redis off and says so: caches and locks then live in that one server's memory (at most `BAOBAB_REDIS_MEMORY_MAX_ENTRIES` values). Never run more than one server like that.
 - Tests (`baobab-test`) keep them in memory too, unless `BAOBAB_REDIS_ENABLED=true`.
 
 Big values are not what Redis is for: keep files in [file storage](/build/persistence) and large results in reports or background job results, and cache their ids.

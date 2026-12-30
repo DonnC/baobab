@@ -25,6 +25,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - **Sign-in sessions live in Redis**, indexed by person, so ending someone's sessions still ends them on every server,
   and the database no longer takes a session write on every request. Without Redis they stay in the database. Moving to
   Redis signs everyone out once. No Redis settings are changed (managed Redis services refuse `CONFIG`).
+- **`.baobab/local.properties`**: this computer's own server settings for `baobab up` (git ignores it), such as a
+  local Redis address, so every terminal starts the server the same way. `up` warns when others can read it.
 - `BaobabJsonUtils.tryFromJson` reads JSON that may not fit its type, without logging.
 - The framework's own caches stay in each server's memory (`spring.cache.type: caffeine`) until they move onto Redis
   with a local tier; Spring Boot no longer swaps them for Redis by itself when a Redis connection exists.

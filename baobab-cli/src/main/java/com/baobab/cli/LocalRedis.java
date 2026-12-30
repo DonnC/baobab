@@ -18,12 +18,12 @@ final class LocalRedis {
 
     /**
      * {@code READY} when Redis answers a PING, when the address carries a password (the server signs in itself), or when
-     * the developer set {@code BAOBAB_REDIS_ENABLED} themselves.
+     * the developer set {@code baobab.redis.enabled} themselves, in the environment or in {@code .baobab/local.properties}.
      */
-    static State state() {
-        if (System.getenv("BAOBAB_REDIS_ENABLED") != null) return State.READY;
+    static State state(LocalSettings settings) {
+        if (settings.has("baobab.redis.enabled", "BAOBAB_REDIS_ENABLED")) return State.READY;
         try {
-            URI uri = URI.create(url());
+            URI uri = URI.create(url(settings));
             if (uri.getUserInfo() != null && !uri.getUserInfo().isEmpty()) return State.READY;
             try (Socket socket = new Socket()) {
                 socket.connect(new InetSocketAddress(uri.getHost(), port(uri)), WAIT_MILLIS);
@@ -38,8 +38,8 @@ final class LocalRedis {
         }
     }
 
-    static String address() {
-        URI uri = URI.create(url());
+    static String address(LocalSettings settings) {
+        URI uri = URI.create(url(settings));
         return uri.getHost() + ":" + port(uri);
     }
 
@@ -53,8 +53,7 @@ final class LocalRedis {
         return uri.getPort() > 0 ? uri.getPort() : 6379;
     }
 
-    private static String url() {
-        String url = System.getenv("BAOBAB_REDIS_URL");
-        return url == null || url.isBlank() ? "redis://127.0.0.1:6379" : url;
+    private static String url(LocalSettings settings) {
+        return settings.get("baobab.redis.url", "BAOBAB_REDIS_URL", "redis://127.0.0.1:6379");
     }
 }

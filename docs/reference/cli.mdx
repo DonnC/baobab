@@ -26,7 +26,15 @@ baobab status
 baobab down              # Stop; data is kept
 ```
 
-`up` uses your local Redis when one answers at `BAOBAB_REDIS_URL` (default `127.0.0.1:6379`), as a real site does. Without one, or when it wants a password that `BAOBAB_REDIS_URL` does not carry (`redis://:PASSWORD@127.0.0.1:6379`), it starts the server with Redis off and says so: [shared caches and locks](/build/shared-caches-and-locks) then live in that server's memory. To run Redis locally: `docker run -d --name redis -p 127.0.0.1:6379:6379 redis:8`.
+`up` uses your local Redis when one answers, as a real site does. Without one, or when it wants a password the address does not carry, it starts the server with Redis off and says so: [sessions, caches and locks](/build/shared-caches-and-locks) then live in that server's memory.
+
+Settings for your own computer go in `.baobab/local.properties`, which git ignores. `up` hands the file to the server after its own settings, so any terminal starts it the same way; environment variables still win. Make it readable only by you (`chmod 600`); `up` warns when others can read it. A Redis of its own for Baobab, reachable only from your computer:
+
+```bash
+docker run -d --name baobab-redis --restart unless-stopped -p 127.0.0.1:6380:6379 redis:8 --appendonly yes
+echo 'baobab.redis.url=redis://127.0.0.1:6380' > .baobab/local.properties && chmod 600 .baobab/local.properties
+baobab down && baobab up    # up does not restart a running server whose code did not change
+```
 
 `up` and `build` decide what changed for each part on its own: the framework, each app, each app's portal and Desk; in a project, only the apps and their portals, since the rest comes built. After you change the version in a project's `baobab.json`, `up` backs up, moves the apps to that version, rebuilds and starts. Tests are skipped; run `./mvnw test` before you commit. With `--watch`, Ctrl+C stops watching and leaves Baobab running, and files that Desk's form builder writes do not trigger a rebuild.
 
