@@ -74,7 +74,6 @@ export class Session {
     }
   }
 
-  /** A page of Desk, where everything the portal leaves out is. */
   /** A link into Desk: the server says where Desk is (the site address, or Desk on this server). */
   deskUrl(path = ''): string {
     const desk = document.querySelector('meta[name="baobab-desk-url"]')?.getAttribute('content') || this.api.baseUrl + '/desk-ui';
