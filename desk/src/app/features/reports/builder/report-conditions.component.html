@@ -7,7 +7,7 @@
         @for (field of store.fields(); track field.fieldname) { <option [value]="field.fieldname" [selected]="field.fieldname === condition.field">{{ field.label }}</option> }
       </select>
       <select class="bb-select h-8 w-44" aria-label="Operator" (change)="store.editCondition(i, { op: $any($event.target).value })">
-        @for (op of operators; track op.value) { <option [value]="op.value" [selected]="op.value === condition.op">{{ op.label }}</option> }
+        @for (op of operatorsFor(condition.op); track op.value) { <option [value]="op.value" [selected]="op.value === condition.op">{{ op.label }}</option> }
       </select>
       @let field = fieldOf(condition.field);
       @if (condition.op === 'is') {
@@ -39,13 +39,19 @@
           }
         </span>
       } @else {
-        <input class="bb-input h-8 w-40" aria-label="Value" [type]="inputType(field?.fieldtype)" [value]="condition.value"
+        <input class="bb-input h-8 w-40" aria-label="Value" [type]="inputType(field?.fieldtype, condition.value)" [value]="condition.value"
+          [placeholder]="field?.fieldtype === 'Date' ? 'or @today' : ''"
           (change)="store.editCondition(i, { value: $any($event.target).value })">
       }
       <button type="button" class="text-muted-foreground hover:text-destructive" (click)="remove(i)" title="Remove" aria-label="Remove">
         <bb-icon name="trash" [size]="14"></bb-icon>
       </button>
     </div>
+  }
+  @if (store.draft().kept?.length; as kept) {
+    <p class="text-xs text-muted-foreground">
+      Also {{ kept === 1 ? '1 condition' : kept + ' conditions' }} written in the report's Columns JSON, such as "any of". Kept as written.
+    </p>
   }
   @if (store.documentType()) {
     <button type="button" class="text-xs font-medium text-brand hover:underline" (click)="store.addCondition()">+ Condition</button>

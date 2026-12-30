@@ -72,4 +72,29 @@ describe('report model', () => {
     expect(totalsFor(column({})).map(total => total.value)).not.toContain('sum');
     expect(totalsFor(column({ expression: 'hours', fieldtype: 'Float' })).map(total => total.value)).toContain('sum');
   });
+
+  it('keeps everything a saved query holds when the builder opens and saves it', () => {
+    const assignment: ReportField[] = [
+      { fieldname: 'person', label: 'Person', fieldtype: 'Link', options: 'User' },
+      { fieldname: 'unit', label: 'Unit', fieldtype: 'Link', options: 'OrganizationUnit' },
+      { fieldname: 'from_date', label: 'From', fieldtype: 'Date' }, { fieldname: 'to_date', label: 'To', fieldtype: 'Date' },
+      { fieldname: 'is_acting', label: 'Acting', fieldtype: 'Check' }
+    ];
+    const saved = {
+      columns: [{ as: 'unit', expression: 'unit.unit_name' }, { as: 'people', expression: 'person', aggregate: 'count_distinct' },
+        { as: 'assignments', aggregate: 'count' }],
+      group_by: ['unit'], order_by: [{ column: 'people', descending: true }],
+      filters: [['from_date', '<=', '@today'], ['to_date', 'empty or >', '@today'],
+        ['any of', [['is_acting', '=', true], ['to_date', 'is', 'set']]]]
+    };
+    const asks = [{ fieldname: 'unit', label: 'Unit and below', fieldtype: 'Link', options: 'OrganizationUnit', field: 'unit', operator: 'under or self' }];
+    const draft = fromSaved(saved, asks, assignment);
+    expect(draft.columns[1].aggregate).toBe('count_distinct');
+    expect(draft.conditions.map(condition => condition.op)).toEqual(['<=', 'empty or >']);
+    expect(draft.asks[0].operator).toBe('descendant of or self');
+    const written = toQuery(draft, assignment);
+    expect(written['filters']).toEqual(saved.filters);
+    expect((written['columns'] as unknown[])[1]).toEqual({ as: 'people', expression: 'person', aggregate: 'count_distinct' });
+    expect(toFilters(draft.asks)[0]).toMatchObject({ field: 'unit', operator: 'descendant of or self' });
+  });
 });

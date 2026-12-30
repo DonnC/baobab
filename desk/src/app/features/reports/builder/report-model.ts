@@ -12,7 +12,7 @@ export interface ReportField {
   options?: string | null;
 }
 
-export type Aggregate = '' | 'sum' | 'count' | 'avg' | 'min' | 'max';
+export type Aggregate = '' | 'sum' | 'count' | 'count_distinct' | 'avg' | 'min' | 'max';
 
 /** How a date column is shown: as it is, or as its year, month or day. */
 export type DatePart = '' | 'year' | 'month' | 'day';
@@ -61,19 +61,32 @@ export interface ReportDraft {
   order: ReportOrder | null;
   conditions: ReportCondition[];
   asks: ReportAsk[];
+  /** Saved conditions the builder doesn't edit, such as {@code ["any of", [...]]}: written back as they were. */
+  kept?: unknown[];
 }
 
 export const OPERATORS = [
   { value: '=', label: 'is' }, { value: '!=', label: 'is not' }, { value: '>', label: 'after / more than' },
   { value: '>=', label: 'on or after / at least' }, { value: '<', label: 'before / less than' },
   { value: '<=', label: 'on or before / at most' }, { value: 'like', label: 'contains' }, { value: 'in', label: 'is one of' },
-  { value: 'is', label: 'is set / not set' }, { value: 'empty or >=', label: 'empty, or on or after' }
+  { value: 'is', label: 'is set / not set' }, { value: 'empty or >', label: 'empty, or after' },
+  { value: 'empty or >=', label: 'empty, or on or after' }, { value: 'descendant of', label: 'under' },
+  { value: 'descendant of or self', label: 'under, or itself' }
 ];
+
+/** How queries and reports may also spell an operator, read as the builder's own. */
+const SPELLINGS: Record<string, string> = { 'under': 'descendant of', 'under or self': 'descendant of or self' };
+
+function operator(saved: unknown, fallback = '='): string {
+  const text = String(saved ?? '').trim().toLowerCase();
+  return SPELLINGS[text] ?? (text || fallback);
+}
 
 export const TOTALS: Array<{ value: Aggregate; label: string; numeric: boolean }> = [
   { value: '', label: 'No total', numeric: false }, { value: 'sum', label: 'Sum', numeric: true },
   { value: 'avg', label: 'Average', numeric: true }, { value: 'min', label: 'Lowest', numeric: false },
-  { value: 'max', label: 'Highest', numeric: false }, { value: 'count', label: 'Count', numeric: false }
+  { value: 'max', label: 'Highest', numeric: false }, { value: 'count', label: 'Count', numeric: false },
+  { value: 'count_distinct', label: 'Count different', numeric: false }
 ];
 
 export const DATE_PARTS: Array<{ value: DatePart; label: string }> = [
@@ -154,7 +167,8 @@ export function toQuery(draft: ReportDraft, fields: ReportField[]): Record<strin
   if (ordered >= 0) spec['order_by'] = [{ column: names[ordered], descending: draft.order!.descending }];
   const conditions = draft.conditions.filter(condition => condition.field && (condition.value !== '' || condition.op === 'is'))
     .map(condition => [condition.field, condition.op, condition.op === 'in' ? condition.value.split(',').map(part => part.trim()) : condition.value]);
-  if (conditions.length) spec['filters'] = conditions;
+  const all = [...conditions, ...(draft.kept ?? [])];
+  if (all.length) spec['filters'] = all;
   return spec;
 }
 
@@ -195,14 +209,17 @@ export function fromSaved(query: any, filters: any, fields: ReportField[]): Repo
   const savedOrder = (query?.order_by ?? [])[0];
   const orderAt = savedOrder?.column ? names.indexOf(String(savedOrder.column)) : -1;
   const order = orderAt >= 0 ? { column: columns[orderAt].id, descending: !!savedOrder.descending } : null;
-  const conditions = (Array.isArray(query?.filters) ? query.filters : []).filter((row: unknown) => Array.isArray(row))
-    .map((row: unknown[]) => ({ field: String(row[0] ?? ''), op: String(row[1] ?? '='), value: valueText(row[2]) }));
+  const saved: unknown[] = Array.isArray(query?.filters) ? query.filters : [];
+  const editable = (row: unknown): row is unknown[] => Array.isArray(row) && row.length === 3 && typeof row[0] === 'string';
+  const conditions = saved.filter(editable)
+    .map(row => ({ field: String(row[0] ?? ''), op: operator(row[1]), value: valueText(row[2]) }));
+  const kept = saved.filter(row => !editable(row));
   const asks = (Array.isArray(filters) ? filters : []).map((filter: any) => ({
     field: String(filter.field || filter.fieldname || ''), label: String(filter.label || humanize(String(filter.fieldname ?? ''))),
-    operator: String(filter.operator || '='), fieldtype: String(filter.fieldtype || 'Data'), options: String(filter.options ?? ''),
+    operator: operator(filter.operator), fieldtype: String(filter.fieldtype || 'Data'), options: String(filter.options ?? ''),
     required: !!filter.required, default: filter.default === undefined || filter.default === null ? '' : String(filter.default)
   }));
-  return { columns, order, conditions, asks };
+  return kept.length ? { columns, order, conditions, asks, kept } : { columns, order, conditions, asks };
 }
 
 export function parse(value: unknown): any {

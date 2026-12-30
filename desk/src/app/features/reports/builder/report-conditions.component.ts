@@ -21,6 +21,11 @@ export class ReportConditionsComponent {
   protected readonly store = inject(ReportDraftStore);
   private readonly links = inject(BaobabLinkDataSourceService);
   protected readonly operators = OPERATORS;
+
+  /** The operators, with one the builder doesn't list kept so a saved condition isn't changed by opening it. */
+  protected operatorsFor(op: string): Array<{ value: string; label: string }> {
+    return OPERATORS.some(known => known.value === op) ? OPERATORS : [...OPERATORS, { value: op, label: op }];
+  }
   protected readonly open = signal(-1);
   protected readonly options = signal<Array<{ id: string; title: string; name?: string }>>([]);
   /** Titles of picked records by condition; the condition itself keeps the id. */
@@ -37,7 +42,9 @@ export class ReportConditionsComponent {
     return String(options ?? '').split('\n').map(choice => choice.trim()).filter(Boolean);
   }
 
-  protected inputType(fieldtype: string | undefined): string {
+  /** A date can also be a day relative to today, such as @today or @today-30, typed as text. */
+  protected inputType(fieldtype: string | undefined, value = ''): string {
+    if (value.startsWith('@')) return 'text';
     return fieldtype === 'Date' ? 'date' : fieldtype === 'Datetime' ? 'datetime-local' : NUMERIC.includes(fieldtype ?? '') ? 'number' : 'text';
   }
 

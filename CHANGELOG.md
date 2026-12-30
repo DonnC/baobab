@@ -10,6 +10,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 ### Either-or filters; Organization Query reports
 - List, report and REST filters take `["any of", [[...], [...]]]`, which holds when at least one of its conditions does (up to 20).
 - The Organization app's People per unit and Acting and temporary assignments are Query reports, open in the report builder; Who reports to whom and Units without a head stay Java app reports, as the example of an app supplying a report.
+- The report builder keeps everything a saved query holds: **Count different** totals, the `empty or >` and `under` comparisons, `@today` dates, and "any of" conditions (shown as a note, written back unchanged).
 
 ### Connected Apps limited to some documents
 
