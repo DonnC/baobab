@@ -82,6 +82,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   change is recorded with who made it.
 
 ### Fixes
+- Desk and portals built for production are styled again behind Desk's security policy: the build loaded its stylesheet as print-only and switched it on with an inline script the policy blocks. Production builds now link the stylesheet normally, and `baobab portal create` sets new portals up the same way.
+- Saving a new record no longer asks "Leave without saving?" as the form opens the saved record.
 - A database that already held the same notice twice for a person now gets its one-notice-per-person index: the extra copies are removed once, before the index is built, instead of the build failing at every start.
 - The REST notification example shows outside addresses as `{"kind": "email", ...}`; a plain string is a workspace person.
 

@@ -512,8 +512,15 @@ export class DocumentViewComponent {
     this.draftSchema.set(document);
   }
 
+  /** Set while the form moves to the record it just saved (a new record's first save), which is nothing to leave. */
+  private openingSaved = false;
+
   /** Asked by the router before leaving the form: unsaved edits are kept unless the person chooses to drop them. */
   async canLeave(): Promise<boolean> {
+    if (this.openingSaved) {
+      this.openingSaved = false;
+      return true;
+    }
     if (this.saving() || this.readonly() || !this.hasUnsavedChanges()) return true;
     return firstValueFrom(this.overlay.confirm('Leave without saving? Your changes to this record will be lost.', 'Unsaved changes'));
   }
@@ -561,14 +568,18 @@ export class DocumentViewComponent {
           this.facade.primeDocument(current.documentType, saved);
           const path = ['/', this.deskRoute, this.appRoute, current.documentType, saved['name']];
           const chat = !current.documentName && this.assistantOpen() ? this.assistantChat() : null;
+          const open = (extras?: { queryParams: Record<string, string> }) => {
+            this.openingSaved = true;
+            void this.router.navigate(path, extras).finally(() => this.openingSaved = false);
+          };
           if (!chat) {
-            this.router.navigate(path);
+            open();
             return;
           }
           // The chat about the new record continues beside the saved record.
           this.assistant.attach(chat, saved['name']).subscribe({
-            next: () => this.router.navigate(path, { queryParams: { assistant: chat } }),
-            error: () => this.router.navigate(path)
+            next: () => open({ queryParams: { assistant: chat } }),
+            error: () => open()
           });
         }
       },

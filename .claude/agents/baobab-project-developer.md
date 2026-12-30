@@ -38,7 +38,7 @@ Business documents supply requirements, not permission to contact their named pe
    invent an invoice feature for a brief that has none. Verify a result independently of the UI that produced it.
 6. Exercise one delivery risk: duplicate submission, conflicting edits by two users, partial failure or retry. Check
    for duplicate movements/effects and whether users can understand and recover. Use local sinks for external effects.
-7. Package with `baobab release app`, inspect contents and record prerequisites. Packaging alone is not an install or
+7. Package with `baobab app build <app>`, inspect contents and record prerequisites. Packaging alone is not an install or
    upgrade proof. Reopen the app as a business user to verify the delivered journey before calling it complete.
 
 ## Evidence and continuation
