@@ -63,6 +63,9 @@ public class NotificationTables {
         // A person's banners still to close: Desk asks for the newest three and how many there are on each page load.
         build(migrations, "idx_inbox_banner", "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_inbox_banner ON "
                 + inbox + " (tenant_id, owner, show_until) WHERE display = 'banner' AND read = false AND dismissed = false");
+        // A person's pop-ups still to deal with, asked for each time Desk opens.
+        build(migrations, "idx_inbox_dialog", "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_inbox_dialog ON "
+                + inbox + " (tenant_id, owner, created_at) WHERE display = 'dialog' AND acknowledged_at IS NULL AND dismissed = false");
         // A database from before the index may hold the same notice twice for a person; one copy is kept.
         build(migrations, "idx_inbox_once", "CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS idx_inbox_once ON "
                 + inbox + " (tenant_id, notification, owner) WHERE notification IS NOT NULL",

@@ -6,4 +6,6 @@ public class Announcement extends _Announcement {
     public static final String SENT = "Sent";
     public static final String WITHDRAWN = "Withdrawn";
     public static final String WARNING = "Warning";
+    public static final String BANNER = "Banner";
+    public static final String POP_UP = "Pop-up";
 }

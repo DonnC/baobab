@@ -26,5 +26,6 @@ public class AnnouncementRules {
         data.put("sent_at", null);
         data.put("notification", null);
         data.put("reached", null);
+        data.put("acknowledged", null);
     }
 }

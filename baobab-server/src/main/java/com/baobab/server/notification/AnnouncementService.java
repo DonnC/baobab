@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Sends an Announcement as a notification that also shows as a banner, and withdraws it. The record keeps who it went
+ * Sends an Announcement as a notification that also shows as a banner or a pop-up, and withdraws it. The record keeps who it went
  * to and when, so the list of Announcements is the history.
  */
 @Service
@@ -62,6 +62,10 @@ public class AnnouncementService extends DocumentService<Announcement> {
         if (until == null || !until.isAfter(now)) throw new BaobabValidationException("Show until must be in the future.");
         if (from != null && !until.isAfter(from)) throw new BaobabValidationException("Show until must be after Show from.");
         List<Recipient> to = recipients(announcement.getRecipients());
+        boolean popUp = Announcement.POP_UP.equals(announcement.getShownAs());
+        String label = text(announcement.getActionLabel()), link = text(announcement.getActionLink());
+        if (popUp && !label.isEmpty() && (!link.startsWith("/") || link.startsWith("//")))
+            throw new BaobabValidationException("Button opens must be a page inside Baobab, starting with /, such as /desk/documents/Policy/LEAVE-2027.");
 
         String message = announcement.getMessage() == null ? "" : Jsoup.clean(announcement.getMessage(), Safelist.basic());
         String plain = SimpleTemplate.plainText(message);
@@ -71,7 +75,14 @@ public class AnnouncementService extends DocumentService<Announcement> {
                 // People who receive it may not read Announcement records: their copy opens their Announcements page.
                 .link(ANNOUNCEMENTS_PAGE)
                 .data("subject", announcement.getSubject()).data("message", plain).data("level", announcement.getLevel())
-                .source("announcement").banner(until);
+                .source("announcement");
+        if (popUp) {
+            notice.dialog(until);
+            if (Boolean.TRUE.equals(announcement.getNeedsAcknowledgement())) notice.acknowledge();
+            if (!label.isEmpty()) notice.action(label, link);
+        } else {
+            notice.banner(until);
+        }
         if (!message.isBlank()) notice.body(message);
         if (announcement.getTemplate() != null && !announcement.getTemplate().isBlank()) notice.template(announcement.getTemplate());
         if (from != null && from.isAfter(now)) notice.at(from);
@@ -99,8 +110,9 @@ public class AnnouncementService extends DocumentService<Announcement> {
         int stopped = 0;
         if (announcement.getNotification() != null) {
             stopped = jdbc.update("UPDATE " + db.table(BaobabConstants.Resources.USER_NOTIFICATION)
-                            + " SET show_until = ? WHERE tenant_id = ? AND notification = ? AND display = ? AND show_until > ?",
-                    java.sql.Timestamp.from(now), tenant, announcement.getNotification(), NotificationBuilder.BANNER, java.sql.Timestamp.from(now));
+                            + " SET show_until = ? WHERE tenant_id = ? AND notification = ? AND display IN (?, ?) AND show_until > ?",
+                    java.sql.Timestamp.from(now), tenant, announcement.getNotification(), NotificationBuilder.BANNER, NotificationBuilder.DIALOG,
+                    java.sql.Timestamp.from(now));
             // Copies written later (a scheduled send, or a large audience still being written) stop at once too.
             jdbc.update("UPDATE " + db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY)
                             + " SET status = ? WHERE tenant_id = ? AND notification = ? AND status IN (?, ?)",
@@ -116,6 +128,10 @@ public class AnnouncementService extends DocumentService<Announcement> {
     private void requireSendRight() {
         if (!security.hasDocumentPermission(BaobabConstants.Resources.NOTIFICATION, NotificationDocumentService.SEND))
             throw new BaobabPermissionDeniedException("Sending announcements needs the send right on Notification.");
+    }
+
+    private static String text(String value) {
+        return value == null ? "" : value.strip();
     }
 
     private static String statusOf(Announcement announcement) {

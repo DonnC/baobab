@@ -53,10 +53,19 @@
               "id": "announcement_main_right",
               "fields": [
                 {
+                  "id": "announcement-shown-as",
+                  "fieldname": "shown_as",
+                  "fieldtype": "Select",
+                  "label": "Shown as",
+                  "default": "Banner",
+                  "in_list_view": true,
+                  "options": "Banner\nPop-up"
+                },
+                {
                   "id": "announcement-level",
                   "fieldname": "level",
                   "fieldtype": "Select",
-                  "label": "Shown as",
+                  "label": "Level",
                   "default": "Info",
                   "in_list_view": true,
                   "options": "Info\nWarning"
@@ -67,6 +76,46 @@
                   "fieldtype": "Link",
                   "label": "Notification template",
                   "options": "NotificationTemplate"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "announcement_popup",
+          "label": "Pop-up",
+          "description": "",
+          "columns_count": 2,
+          "depends_on": "doc.shown_as === 'Pop-up'",
+          "columns": [
+            {
+              "id": "announcement_popup_left",
+              "fields": [
+                {
+                  "id": "announcement-needs-acknowledgement",
+                  "fieldname": "needs_acknowledgement",
+                  "fieldtype": "Check",
+                  "label": "Needs acknowledgement"
+                }
+              ]
+            },
+            {
+              "id": "announcement_popup_right",
+              "fields": [
+                {
+                  "id": "announcement-action-label",
+                  "fieldname": "action_label",
+                  "fieldtype": "Data",
+                  "label": "Button text",
+                  "placeholder": "Read the policy"
+                },
+                {
+                  "id": "announcement-action-link",
+                  "fieldname": "action_link",
+                  "fieldtype": "Data",
+                  "label": "Button opens",
+                  "placeholder": "/desk/documents/Policy/LEAVE-2027",
+                  "depends_on": "doc.action_label"
                 }
               ]
             }
@@ -178,6 +227,14 @@
                   "read_only": true
                 },
                 {
+                  "id": "announcement-acknowledged",
+                  "fieldname": "acknowledged",
+                  "fieldtype": "Int",
+                  "label": "Acknowledged",
+                  "read_only": true,
+                  "depends_on": "doc.needs_acknowledgement"
+                },
+                {
                   "id": "announcement-notification",
                   "fieldname": "notification",
                   "fieldtype": "Link",
@@ -210,7 +267,7 @@
                   "fieldtype": "Html",
                   "label": "Help",
                   "virtual": true,
-                  "options": "<h4>What an announcement is</h4>\n<p>A notice that shows as a banner across the top of Desk for the people you choose, and stays in their notifications (the bell). Each person closes it when they have read it; it stops showing for everyone at <b>Show until</b>.</p>\n<h4>Sending</h4>\n<p>Save, then press <b>Send</b>. With <b>Show from</b> in the future, it is sent at that time. <b>To</b> takes Everyone, roles and people. A sent announcement cannot be changed: <b>Withdraw</b> stops it showing, and you can duplicate it to send a corrected one.</p>\n<h4>Message and templates</h4>\n<p>The banner shows the title; the message shows when the person opens it from the bell or the Announcements page. Choose a <b>Notification template</b> to word it from a shared template instead; the template can use <code>{{ data.subject }}</code>, <code>{{ data.message }}</code> and <code>{{ recipient.full_name }}</code>.</p>\n<h4>Many at once</h4>\n<p>Desk shows the newest three, warnings first, and a count that opens the full list.</p>\n<h4>From code</h4>\n<pre>Baobab.notify(\"stock.low\").to(Recipient.role(\"Store Keeper\"))\n    .subject(\"Stock below minimum\").banner(Duration.ofDays(2)).send();</pre>\n<p>Sending needs the <b>send</b> right on Notification. Banners are removed 14 days after they stop showing (System Settings, Housekeeping).</p>\n<p>Read more: <a href=\"https://docs.page/DonnC/baobab/build/notifications#announcements\" target=\"_blank\" rel=\"noopener\">Announcements</a></p>"
+                  "options": "<h4>What an announcement is</h4>\n<p>A notice for the people you choose. It stays in their notifications (the bell), and stops showing for everyone at <b>Show until</b>. <b>Shown as</b> decides how it gets their attention:</p>\n<ul><li><b>Banner</b>: a strip across the top of Desk, closed with its X.</li>\n<li><b>Pop-up</b>: a window over Desk the next time they open it. They can close it, or choose <b>Remind me later</b> to see it again when they next sign in, or in 4 hours.</li></ul>\n<h4>Pop-ups that must be read</h4>\n<p>Tick <b>Needs acknowledgement</b> for a notice people must confirm, such as a policy change. The pop-up then has no Close, only <b>I've read this</b>, and keeps coming back until they confirm or it ends. <b>Acknowledged</b> on the Sent tab counts them; each confirmation is also kept in the audit trail. A button (<b>Button text</b> and <b>Button opens</b>, a page inside Desk starting with /) can take them to the document.</p>\n<h4>Sending</h4>\n<p>Save, then press <b>Send</b>. With <b>Show from</b> in the future, it is sent at that time. <b>To</b> takes Everyone, roles and people. A sent announcement cannot be changed: <b>Withdraw</b> stops it showing, and you can duplicate it to send a corrected one.</p>\n<h4>Message and templates</h4>\n<p>The banner shows the title; the message shows when the person opens it from the bell or the Announcements page. Choose a <b>Notification template</b> to word it from a shared template instead; the template can use <code>{{ data.subject }}</code>, <code>{{ data.message }}</code> and <code>{{ recipient.full_name }}</code>.</p>\n<h4>Many at once</h4>\n<p>Desk shows the newest three banners, warnings first, and a count that opens the full list. Pop-ups come one after another, at most three each time Desk opens.</p>\n<h4>From code</h4>\n<pre>Baobab.notify(\"stock.low\").to(Recipient.role(\"Store Keeper\"))\n    .subject(\"Stock below minimum\").banner(Duration.ofDays(2)).send();\n\nBaobab.notify(\"policy.changed\").to(Recipient.everyone())\n    .subject(\"New leave policy\").dialog(Duration.ofDays(14)).acknowledge()\n    .action(\"Read the policy\", \"/desk/documents/Policy/LEAVE-2027\").send();</pre>\n<p>Sending needs the <b>send</b> right on Notification. Banners and pop-ups are removed 14 days after they stop showing (System Settings, Housekeeping).</p>\n<p>Read more: <a href=\"https://docs.page/DonnC/baobab/build/notifications#announcements\" target=\"_blank\" rel=\"noopener\">Announcements</a></p>"
                 }
               ]
             }

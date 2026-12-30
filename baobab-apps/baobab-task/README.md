@@ -34,6 +34,7 @@ Without `--sample-data` the command asks on a terminal; `--no-sample-data` skips
 | Reports that come with the app | [`reports`](src/main/resources/baobab/reports) |
 | A Help tab on a form | the Project form's last tab, in [`Project.document.json`](src/main/resources/baobab/authoring/Project.document.json) |
 | Notifications people can mute and administrators can reword | [`TaskNotifications`](src/main/java/com/baobab/task/notification/TaskNotifications.java), sent from [`TaskHooks`](src/main/java/com/baobab/task/hooks/TaskHooks.java) and, to the sponsor on activation, from [`ProjectService`](src/main/java/com/baobab/task/service/ProjectService.java) |
+| A pop-up with a button, sent when something happens | Activating a project pops up "You're on …" with an **Open project** button for everyone with a task on it: `.dialog(...).action(...)` in [`ProjectService.activate`](src/main/java/com/baobab/task/service/ProjectService.java) |
 | Work on a schedule, done in batches | [`TaskReminders`](src/main/java/com/baobab/task/job/TaskReminders.java): each morning a batch reminds people of overdue tasks a page at a time, and carries on after a restart |
 | Steps in a record's timeline | `recordCompletion` in [`TaskHooks`](src/main/java/com/baobab/task/hooks/TaskHooks.java) |
 | Live updates to open screens | [`ProjectHooks`](src/main/java/com/baobab/task/hooks/ProjectHooks.java) |

@@ -24,6 +24,14 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   enabled user, written a page at a time.
 - Desk shows the newest three banners, warnings first, and a count that opens the person's Announcements page.
 - Ended banners are deleted 14 days later (`BAOBAB_NOTIFICATIONS_BANNER_RETENTION_DAYS`, or System Settings → Housekeeping).
+- An announcement can be a **pop-up** instead: a window over Desk the next time each person opens it, with Close and
+  Remind me later (until their next sign-in, or 4 hours). **Needs acknowledgement** makes them confirm with "I've read
+  this"; the announcement counts confirmations and each is kept in the audit trail. One button can open a Desk page.
+- From code: `.dialog(Duration)`, `.acknowledge()` and `.action(label, link)` on the notification builder. REST
+  `GET /api/notifications/dialogs`, `POST /api/notifications/inbox/{name}/remind-later` and `.../acknowledge`; the web
+  SDK has `dialogs()`, `remindLater()` and `acknowledgeNotification()`.
+- `BbDialog` takes `[closable]="false"` for a window that needs an answer.
+- The Task app sends a pop-up with an Open project button to everyone with a task on a project when it is activated.
 
 
 

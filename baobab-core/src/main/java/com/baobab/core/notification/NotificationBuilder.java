@@ -108,6 +108,61 @@ public final class NotificationBuilder {
         return banner(java.time.Instant.now().plus(showFor == null ? Duration.ofDays(1) : showFor));
     }
 
+    /** Shown as a pop-up over Desk when the person next opens it, besides the bell. */
+    public static final String DIALOG = "dialog";
+    /** Where {@link #acknowledge()} and {@link #action} keep their choice in the notification's values. */
+    public static final String NEEDS_ACKNOWLEDGEMENT = "needs_acknowledgement";
+    public static final String ACTION_LABEL = "action_label";
+
+    /**
+     * Also shows the notice as a pop-up when each recipient next opens Desk (after signing in, or on their next page
+     * load), until {@code until} passes. They can close it, which marks it read, or choose Remind me later (until
+     * their next sign-in, or a few hours). Add
+     * {@link #acknowledge()} when they must confirm they read it, and {@link #action} for one button. Pop-ups need the
+     * {@code system} channel, which is the default.
+     *
+     * <pre>{@code
+     * Baobab.notify("policy.changed").to(Recipient.everyone())
+     *     .subject("New leave policy").text("Please read the new leave policy before booking leave.")
+     *     .dialog(Duration.ofDays(14)).acknowledge()
+     *     .action("Read the policy", "/desk/documents/Policy/LEAVE-2027")
+     *     .send();
+     * }</pre>
+     */
+    public NotificationBuilder dialog(java.time.Instant until) {
+        if (until == null) throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST, "A pop-up needs a time to stop showing.");
+        data.put(DISPLAY, DIALOG);
+        data.put(SHOW_UNTIL, until.toString());
+        return this;
+    }
+
+    /** {@link #dialog(java.time.Instant)} for this long from now. */
+    public NotificationBuilder dialog(Duration showFor) {
+        return dialog(java.time.Instant.now().plus(showFor == null ? Duration.ofDays(1) : showFor));
+    }
+
+    /**
+     * The pop-up must be confirmed with "I've read this": it has no Close, and it keeps showing until confirmed or
+     * its time passes. Who confirmed and when is kept on each person's copy. Only for {@link #dialog} notices.
+     */
+    public NotificationBuilder acknowledge() {
+        data.put(NEEDS_ACKNOWLEDGEMENT, true);
+        return this;
+    }
+
+    /**
+     * One button on the pop-up or notice, opening a page inside Desk such as a record. The link must start with
+     * {@code /}; addresses outside Baobab are refused.
+     */
+    public NotificationBuilder action(String label, String link) {
+        if (label == null || label.isBlank() || link == null || !link.startsWith("/") || link.startsWith("//"))
+            throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST,
+                    "A button needs a label and a link inside Baobab that starts with /.");
+        data.put(ACTION_LABEL, label.strip());
+        this.actionUrl = link;
+        return this;
+    }
+
     /** Values for {@code {{ data.* }}}, also passed to webhooks and app channels. */
     public NotificationBuilder data(Map<String, ?> values) { data.putAll(values); return this; }
 

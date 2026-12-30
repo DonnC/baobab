@@ -9,12 +9,13 @@ import { SidebarComponent } from './sidebar/sidebar.component';
 import { ShellStateService } from './shell-state.service';
 import { TopbarComponent } from './topbar/topbar.component';
 import { NoticeBannerComponent } from './notice-banner.component';
+import { NoticePopupComponent } from './notice-popup.component';
 import { WorkspaceSettingsService } from '../../core/settings/workspace-settings.service';
 import { isWorkspaceBuilder } from '../../utils/helpers/workspace-catalog.helper';
 
 @Component({
   selector: 'app-shell',
-  imports: [AsyncPipe, RouterOutlet, BbOverlayOutlet, SidebarComponent, TopbarComponent, BbBrokenPart, NoticeBannerComponent],
+  imports: [AsyncPipe, RouterOutlet, BbOverlayOutlet, SidebarComponent, TopbarComponent, BbBrokenPart, NoticeBannerComponent, NoticePopupComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:paste)': 'records.paste($event)' },
   templateUrl: './shell.component.html'

@@ -55,6 +55,12 @@ export class BaobabApi {
   inbox(filter?: { unread?: boolean; announcements?: boolean; limit?: number; offset?: number }): Promise<BaobabInbox>;
   /** Announcements to show now as banners: the newest three, warnings first, and how many in all. */
   banners(): Promise<{ items: BaobabInboxItem[]; count: number }>;
+  /** Pop-ups to show now, one after another: up to three, warnings first. */
+  dialogs(): Promise<{ items: BaobabInboxItem[] }>;
+  /** Puts a pop-up off for a few hours. */
+  remindLater(name: string): Promise<BaobabInboxItem>;
+  /** Confirms the user read a pop-up that needs acknowledgement. */
+  acknowledgeNotification(name: string): Promise<BaobabInboxItem>;
   markNotificationRead(name: string): Promise<BaobabInboxItem>;
   markAllNotificationsRead(): Promise<{ marked: number }>;
   dismissNotification(name: string): Promise<void>;
@@ -85,8 +91,10 @@ export interface BaobabInboxItem {
   name: string; title: string | null; message: string | null; link: string | null;
   document_type: string | null; document: string | null; category: string | null; priority: string | null;
   read: boolean; created_at: string;
-  /** "banner" for an announcement, which shows until show_until. */
+  /** "banner" or "dialog" (a pop-up) for an announcement, which shows until show_until. */
   display?: string; show_until?: string;
+  /** A pop-up's formatted message (simple formatting only), its one button, and whether it must be confirmed. */
+  body?: string; action_label?: string; needs_acknowledgement?: boolean; acknowledged_at?: string | null; remind_at?: string;
 }
 export interface BaobabInbox { items: BaobabInboxItem[]; unread: number; }
 /** An empty event means every event; an empty channel type, every channel. */

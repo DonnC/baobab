@@ -53,10 +53,20 @@ public class InAppNotificationChannel implements BaobabNotificationChannel {
         item.setRead(false);
         item.setDismissed(false);
         // A banner also shows across the top of the person's Desk until they close it or its time passes.
-        if (com.baobab.core.notification.NotificationBuilder.BANNER.equals(message.data().get(com.baobab.core.notification.NotificationBuilder.DISPLAY))) {
-            item.setDisplay(com.baobab.core.notification.NotificationBuilder.BANNER);
+        // A pop-up shows over Desk when they next open it; it may need them to confirm they read it.
+        Object display = message.data().get(com.baobab.core.notification.NotificationBuilder.DISPLAY);
+        if (com.baobab.core.notification.NotificationBuilder.BANNER.equals(display) || com.baobab.core.notification.NotificationBuilder.DIALOG.equals(display)) {
+            item.setDisplay(display.toString());
             item.setShowUntil(com.baobab.core.utils.BaobabTimeUtils.toInstant(message.data().get(com.baobab.core.notification.NotificationBuilder.SHOW_UNTIL)));
         }
+        if (com.baobab.core.notification.NotificationBuilder.DIALOG.equals(display))
+            item.setNeedsAcknowledgement(Boolean.TRUE.equals(message.data().get(com.baobab.core.notification.NotificationBuilder.NEEDS_ACKNOWLEDGEMENT))
+                    || "true".equals(String.valueOf(message.data().get(com.baobab.core.notification.NotificationBuilder.NEEDS_ACKNOWLEDGEMENT))));
+        // The pop-up shows the formatted message; whatever sent it, only simple formatting is kept.
+        if (com.baobab.core.notification.NotificationBuilder.DIALOG.equals(display) && message.body() != null && !message.body().isBlank())
+            item.setBody(org.jsoup.Jsoup.clean(message.body(), org.jsoup.safety.Safelist.basic()));
+        if (message.data().get(com.baobab.core.notification.NotificationBuilder.ACTION_LABEL) instanceof String label && !label.isBlank())
+            item.setActionLabel(truncate(label, 80));
         UserNotification saved;
         try {
             saved = inbox.insert(BaobabConstants.Resources.USER_NOTIFICATION, item);

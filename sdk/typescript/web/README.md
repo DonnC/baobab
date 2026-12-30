@@ -46,6 +46,8 @@ const task = await api.getDocument<MyTask>('Task', reference);
 await api.saveDocument('Task', reference, {status: 'Done'});
 const { items, unread } = await api.inbox({ unread: true }); // in-app notifications (experimental)
 const { items: banners, count } = await api.banners();       // announcements to show at the top
+const { items: popups } = await api.dialogs();               // pop-ups to show, one after another
+await api.acknowledgeNotification(popups[0].name);           // or remindLater(name), markNotificationRead(name)
 const summary = await api.request<MySummary>('/api/my-app/summary');
 await api.logout();
 ```

@@ -285,6 +285,21 @@ export class BaobabApi {
     return this.request('/api/notifications/banners');
   }
 
+  /** Pop-ups to show now, one after another: up to three, warnings first. Close with markNotificationRead. */
+  dialogs() {
+    return this.request('/api/notifications/dialogs');
+  }
+
+  /** Puts a pop-up off for a few hours; it stays in the inbox. */
+  remindLater(name) {
+    return this.request(`/api/notifications/inbox/${encodeURIComponent(name)}/remind-later`, { method: 'POST', body: '{}' });
+  }
+
+  /** Confirms the user read a pop-up that needs acknowledgement. */
+  acknowledgeNotification(name) {
+    return this.request(`/api/notifications/inbox/${encodeURIComponent(name)}/acknowledge`, { method: 'POST', body: '{}' });
+  }
+
   markNotificationRead(name) {
     return this.request(`/api/notifications/inbox/${encodeURIComponent(name)}/read`, { method: 'POST', body: '{}' });
   }

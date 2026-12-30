@@ -278,6 +278,9 @@ public class NotificationService implements BaobabNotifications {
         List<String> queued = new ArrayList<>();
         int created = 0;
         int muted = 0;
+        // A pop-up shows the formatted message, even on the in-app channel, which otherwise keeps plain text.
+        boolean popUp = request.data() != null && com.baobab.core.notification.NotificationBuilder.DIALOG.equals(
+                request.data().get(com.baobab.core.notification.NotificationBuilder.DISPLAY));
         boolean mandatory = request.mandatory() || (request.event() != null
                 && events.find(request.event()).map(com.baobab.core.notification.NotificationEvent::mandatory).orElse(false));
         Map<String, java.util.Set<NotificationPreferenceService.Muted>> mutes = new java.util.HashMap<>(preferences.mutedFor(
@@ -320,7 +323,7 @@ public class NotificationService implements BaobabNotifications {
                     insertDelivery(saved, target, person, null, subject, null, NotificationStatus.SKIPPED, missing(target.channel().address()));
                 } else {
                     queued.add(insertDelivery(saved, target, person, address, subject,
-                            new String[]{target.channel().html() ? body : null, text}, NotificationStatus.QUEUED, null).getName());
+                            new String[]{target.channel().html() || popUp ? body : null, text}, NotificationStatus.QUEUED, null).getName());
                 }
                 created++;
             }

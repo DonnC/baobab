@@ -24,7 +24,7 @@
     {
       "field_id": "announcement-level",
       "fieldname": "level",
-      "label": "Shown as",
+      "label": "Level",
       "fieldtype": "select",
       "storage": "physical",
       "required": false,
@@ -32,6 +32,48 @@
       "in_list_view": true,
       "default_value": "Info",
       "options": "Info\nWarning"
+    },
+    {
+      "field_id": "announcement-shown-as",
+      "fieldname": "shown_as",
+      "label": "Shown as",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true,
+      "options": "Banner\nPop-up",
+      "default_value": "Banner"
+    },
+    {
+      "field_id": "announcement-needs-acknowledgement",
+      "fieldname": "needs_acknowledgement",
+      "label": "Needs acknowledgement",
+      "fieldtype": "check",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "announcement-action-label",
+      "fieldname": "action_label",
+      "label": "Button text",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "announcement-action-link",
+      "fieldname": "action_link",
+      "label": "Button opens",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
     },
     {
       "field_id": "announcement-message",
@@ -118,6 +160,16 @@
       "indexed": false,
       "in_list_view": false,
       "read_only": true
+    },
+    {
+      "field_id": "announcement-acknowledged",
+      "fieldname": "acknowledged",
+      "label": "Acknowledged",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
     },
     {
       "field_id": "announcement-notification",

@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 @Service
@@ -73,6 +74,14 @@ public class ProjectService extends DocumentService<Project> {
             // Recorded with this save and sent once it commits.
             Baobab.notify(TaskNotifications.PROJECT_ACTIVATED).document(saved).to(Recipient.field("sponsor")).send();
         }
+        // Everyone with a task on it sees a pop-up the next time they open Desk, with a button to the project.
+        List<Recipient> team = team(saved);
+        if (!team.isEmpty()) {
+            Baobab.notify(TaskNotifications.PROJECT_TEAM).document(saved).to(team)
+                    .dialog(Duration.ofDays(7))
+                    .action("Open project", DeskLinks.document(saved))
+                    .send();
+        }
         realtimeService.publish(RealtimeDispatchRequest.builder()
                 .document(saved)
                 .category("project.activated")
@@ -82,6 +91,23 @@ public class ProjectService extends DocumentService<Project> {
                 .payload(Map.of("status", saved.getStatus()))
                 .build());
         return saved;
+    }
+
+    /** Most people a project's start pop-up goes to; a bigger team is better reached through a role. */
+    static final int MOST_TEAM_PEOPLE = 200;
+
+    /** The people assigned a task on the project: two bounded queries, whatever the number of tasks. */
+    private List<Recipient> team(Project project) {
+        if (project.getId() == null) return List.of();
+        String id = project.getId().toString();
+        List<Object> people = Baobab.asSystem(() -> Baobab.query("Task").where("project", "=", id)
+                        .groupBy("assigned_to").count("tasks").limit(MOST_TEAM_PEOPLE).rows())
+                .stream().map(row -> row.get("assigned_to")).filter(java.util.Objects::nonNull).map(Object.class::cast).toList();
+        if (people.isEmpty()) return List.of();
+        // A User link keeps the user's id; a notice goes to their email.
+        return Baobab.asSystem(() -> Baobab.query("User").select("email").where("id", "in", people).limit(MOST_TEAM_PEOPLE).rows())
+                .stream().map(row -> row.get("email")).filter(email -> email instanceof String text && !text.isBlank())
+                .map(email -> Recipient.user((String) email)).toList();
     }
 
     /** How far a project has got, for the assistant: its tasks by status and the hours logged on it. */

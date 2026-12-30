@@ -452,6 +452,9 @@ class FailedSignIns {
 | `SIGNED_OUT` | One session signed out |
 | `SESSIONS_ENDED` | All of a user's sessions ended on purpose, as after a password change |
 
+Baobab listens to `SUCCEEDED` itself: a pop-up someone put off with Remind me later comes back at their next sign-in
+(see [Pop-ups](/build/notifications#pop-ups)). Do the same for anything that should happen when a person signs in.
+
 Each event has the workspace, the username (or what was typed, when it failed), the client address, the user agent,
 the method (`password` or `api-secret`) and the time. Programs sending a correct API secret are not published, since
 every request sends one.

@@ -22,11 +22,22 @@ public abstract class _UserNotification extends BaobabDocument {
     private Boolean read;
     private java.time.Instant readAt;
     private Boolean dismissed;
-    /** {@code banner} when the notice also shows across the top of Desk; empty for the bell only. */
+    /** {@code banner} or {@code dialog} when the notice also shows in Desk; empty for the bell only. */
     private String display;
-    /** When a banner stops showing. */
+    /** When a banner or pop-up stops showing. */
     private java.time.Instant showUntil;
+    /** A pop-up put off with Remind me later shows again from this time. */
+    private java.time.Instant remindAt;
+    /** A pop-up the person must confirm they have read; closing it is not enough. */
+    private Boolean needsAcknowledgement;
+    /** When the person confirmed they read it. */
+    private java.time.Instant acknowledgedAt;
+    /** The text of the pop-up's button, which opens {@code actionUrl}. */
+    private String actionLabel;
 
     public String getMessage() { Object value = getData().get("message"); return value == null ? null : value.toString(); }
     public void setMessage(String value) { putDataValue("message", value); }
+    /** A pop-up's formatted message, cleaned of anything but simple formatting; plain text stays in {@code message}. */
+    public String getBody() { Object value = getData().get("body"); return value == null ? null : value.toString(); }
+    public void setBody(String value) { putDataValue("body", value); }
 }

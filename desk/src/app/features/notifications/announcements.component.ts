@@ -4,6 +4,9 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { BbEmptyState, BbIcon } from '@baobab/ui-angular';
 
 import { BannerItem, BannerService } from '../../core/notifications/banner.service';
+import { PopupService } from '../../core/notifications/popup.service';
+
+type AnnouncementItem = BannerItem & { display?: string; needs_acknowledgement?: boolean; acknowledged_at?: string | null };
 
 const PAGE_SIZE = 30;
 
@@ -29,9 +32,12 @@ const PAGE_SIZE = 30;
                       <p class="mt-0.5 whitespace-pre-line text-sm text-muted-foreground">{{ item.message }}</p>
                     }
                     <p class="mt-1 text-xs text-muted-foreground">{{ item.created_at | date: 'medium' }}
-                      @if (showing(item)) { · showing until {{ item.show_until | date: 'medium' }} } @else { · ended }</p>
+                      @if (showing(item)) { · showing until {{ item.show_until | date: 'medium' }} } @else { · ended }
+                      @if (item.acknowledged_at) { · you confirmed you read it {{ item.acknowledged_at | date: 'medium' }} }</p>
                   </div>
-                  @if (showing(item) && !item.read) {
+                  @if (showing(item) && item.needs_acknowledgement && !item.acknowledged_at) {
+                    <button type="button" class="bb-btn bb-btn-primary" (click)="acknowledge(item)">I've read this</button>
+                  } @else if (showing(item) && !item.read) {
                     <button type="button" class="bb-btn" (click)="close(item)">Close</button>
                   }
                 </li>
@@ -51,7 +57,8 @@ const PAGE_SIZE = 30;
 export class AnnouncementsComponent {
   private readonly http = inject(HttpClient);
   private readonly banners = inject(BannerService);
-  protected readonly items = signal<BannerItem[] | null>(null);
+  private readonly popups = inject(PopupService);
+  protected readonly items = signal<AnnouncementItem[] | null>(null);
   protected readonly more = signal(false);
   protected readonly loading = signal(false);
   private offset = 0;
@@ -62,7 +69,7 @@ export class AnnouncementsComponent {
 
   protected load(): void {
     this.loading.set(true);
-    this.http.get<{ items: BannerItem[] }>('/api/notifications/inbox', {
+    this.http.get<{ items: AnnouncementItem[] }>('/api/notifications/inbox', {
       params: { announcements: true, limit: PAGE_SIZE, offset: this.offset }
     }).subscribe({
       next: page => {
@@ -81,6 +88,12 @@ export class AnnouncementsComponent {
 
   protected showing(item: BannerItem): boolean {
     return !!item.show_until && new Date(item.show_until).getTime() > Date.now();
+  }
+
+  protected async acknowledge(item: AnnouncementItem): Promise<void> {
+    await this.popups.acknowledge(item);
+    const now = new Date().toISOString();
+    this.items.update(list => (list ?? []).map(entry => entry.name === item.name ? { ...entry, read: true, acknowledged_at: now } : entry));
   }
 
   protected async close(item: BannerItem): Promise<void> {

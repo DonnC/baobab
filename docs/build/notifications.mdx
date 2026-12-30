@@ -435,8 +435,11 @@ System notifications appear in the Desk bell with an unread count. Opening one m
 | `POST /api/notifications/inbox/{name}/read` | Mark one read |
 | `POST /api/notifications/inbox/read-all` | Mark all read |
 | `POST /api/notifications/inbox/{name}/dismiss` | Remove from your inbox; the log keeps it |
-| `GET /api/notifications/inbox?announcements=true` | Only your announcements (banners), showing and ended |
+| `GET /api/notifications/inbox?announcements=true` | Only your announcements (banners and pop-ups), showing and ended |
 | `GET /api/notifications/banners` | The banners to show now: the newest three, warnings first, and how many in all |
+| `GET /api/notifications/dialogs` | The pop-ups to show now: up to three, warnings first, with `body`, `action_label`, `needs_acknowledgement` |
+| `POST /api/notifications/inbox/{name}/remind-later` | Put a pop-up off until the next sign-in, or for 4 hours |
+| `POST /api/notifications/inbox/{name}/acknowledge` | Confirm you read a pop-up that needs acknowledgement |
 
 Portals use the same endpoints, or `@baobab/web`'s `inbox()`, `markNotificationRead()`, `markAllNotificationsRead()`, `dismissNotification()`, `notificationPreferences()` and `saveNotificationPreferences()`.
 
@@ -466,9 +469,54 @@ Baobab.notify("stock.low")
 ```
 
 Desk shows the newest three banners, warnings (`HIGH` priority) first, and a count that opens the person's
-**Announcements** page (`/desk/announcements`). Each person's copy of an ended banner is deleted 14 days after it
-stopped showing (`baobab.notifications.banner-retention-days`, or System Settings → Housekeeping). The Announcement
+**Announcements** page (`/desk/announcements`). Each person's copy of an ended banner or pop-up is deleted 14 days after
+it stopped showing (`baobab.notifications.banner-retention-days`, or System Settings → Housekeeping). The Announcement
 record stays.
+
+### Pop-ups
+
+Set **Shown as** to **Pop-up** and the announcement opens as a window over Desk the next time each person opens it,
+one at a time, at most three each time, warnings first. They can **Close** it (it is read and does not come back) or
+choose **Remind me later**, which puts it off until they next sign in, or for 4 hours, whichever comes first.
+
+- **Needs acknowledgement**: the pop-up has no Close and ignores Escape. It ends with **I've read this**, and keeps
+  coming back until then or until it ends. Reading it in the bell does not count. The announcement's **Acknowledged**
+  counts the people who confirmed, and each confirmation is written to the audit trail as `notification.acknowledged`,
+  so it is kept after the notice is purged.
+- **Button text** and **Button opens** add one button that opens a page inside Desk, such as a record. The link must
+  start with `/`; outside addresses are refused.
+- The message keeps simple formatting (bold, lists, links); anything else is removed on the server.
+
+From code:
+
+```java
+Baobab.notify("policy.changed")
+    .to(Recipient.everyone())
+    .subject("New leave policy")
+    .body("<p>Please read the <b>new leave policy</b> before booking leave.</p>")
+    .dialog(Duration.ofDays(14))   // or .dialog(instant)
+    .acknowledge()                 // must be confirmed
+    .action("Read the policy", "/desk/documents/Policy/LEAVE-2027")
+    .send();
+```
+
+To act when someone confirms, add an after-save hook on `UserNotification` and check `acknowledged_at`:
+
+```java
+@BaobabHook(resource = "UserNotification", event = HookEvent.AFTER_SAVE)
+public void confirmed(HookContext context) {
+    if (context.document().fieldValue("acknowledged_at") != null
+            && (context.oldDocument() == null || context.oldDocument().fieldValue("acknowledged_at") == null)) {
+        // tick the person off a compliance checklist
+    }
+}
+```
+
+The Task example app sends a pop-up with an **Open project** button to everyone with a task on a project when it is
+activated (`ProjectService.activate`).
+
+Pop-ups are asked for once each time Desk opens, from the newest twelve of a person's waiting pop-ups (an index keeps
+that read small). Remind me later and sign-in are single-row and per-person updates.
 
 ## Send through REST
 

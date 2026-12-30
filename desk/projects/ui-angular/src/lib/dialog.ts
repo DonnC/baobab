@@ -6,7 +6,8 @@ let nextId = 0;
 
 /**
  * A window over the page, open for as long as it is in the template: `@if (open()) { <bb-dialog (closed)="open.set(false)"> }`.
- * Escape, the close button and `close()` end it. Content marked `bbDialogActions` goes in the footer. For a form, put
+ * Escape, the close button and `close()` end it; with `[closable]="false"` only `close()` does, for a window that
+ * needs an answer. Content marked `bbDialogActions` goes in the footer. For a form, put
  * the dialog inside the `<form>` so its submit button can be in the footer.
  */
 @Component({
@@ -27,10 +28,12 @@ let nextId = 0;
     footer:empty { display: none; }
   `,
   template: `
-    <dialog #dialog [class]="size()" [attr.aria-labelledby]="titleId" (close)="closed.emit()">
+    <dialog #dialog [class]="size()" [attr.aria-labelledby]="titleId" (close)="closed.emit()" (cancel)="closable() || $event.preventDefault()">
       <header>
         <h2 [id]="titleId">{{ title() }}</h2>
-        <button type="button" class="bb-btn bb-btn-ghost bb-btn-icon" aria-label="Close" title="Close" (click)="close()"><bb-icon name="x" [size]="16" /></button>
+        @if (closable()) {
+          <button type="button" class="bb-btn bb-btn-ghost bb-btn-icon" aria-label="Close" title="Close" (click)="close()"><bb-icon name="x" [size]="16" /></button>
+        }
       </header>
       <div class="body"><ng-content /></div>
       <footer><ng-content select="[bbDialogActions]" /></footer>
@@ -40,6 +43,8 @@ let nextId = 0;
 export class BbDialog {
   readonly title = input.required<string>();
   readonly size = input<'sm' | 'md' | 'lg'>('md');
+  /** False hides the close button and ignores Escape: the window ends only through its own buttons. */
+  readonly closable = input(true);
   readonly closed = output<void>();
   protected readonly titleId = `bb-dialog-${++nextId}`;
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');

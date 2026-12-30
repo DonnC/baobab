@@ -5,6 +5,7 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.NotificationChannel;
 import com.baobab.core.document.UserNotification;
 import com.baobab.core.exception.BaobabNotFoundException;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.exception.BaobabNotificationException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.notification.DeliveryResult;
@@ -45,6 +46,10 @@ import java.util.Map;
 public class NotificationController {
     private static final int MAX_INBOX_PAGE = 100;
     static final int BANNERS_SHOWN = 3;
+    /** Pop-ups shown one after another when Desk opens; the rest wait for the next time. */
+    static final int DIALOGS_SHOWN = 3;
+    /** How long Remind me later puts a pop-up off. */
+    static final java.time.Duration REMIND_LATER = java.time.Duration.ofHours(4);
     private static final String ROLE_PREFIX = Recipient.ROLE + ":";
 
     private final NotificationService notifications;
@@ -102,7 +107,8 @@ public class NotificationController {
         List<FilterCriterion> filters = new ArrayList<>(mine());
         if (unread) filters.add(new FilterCriterion("read", SqlFilterOperator.EQ, false));
         // Announcements only: the notices that showed, or still show, as banners.
-        if (announcements) filters.add(new FilterCriterion("display", SqlFilterOperator.EQ, com.baobab.core.notification.NotificationBuilder.BANNER));
+        if (announcements) filters.add(new FilterCriterion("display", SqlFilterOperator.IN, List.of(
+                com.baobab.core.notification.NotificationBuilder.BANNER, com.baobab.core.notification.NotificationBuilder.DIALOG)));
         List<Map<String, Object>> items = new ArrayList<>();
         for (UserNotification item : inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, filters,
                 ListOrder.descending("created_at"), Math.max(1, Math.min(limit, MAX_INBOX_PAGE)), Math.max(0, offset))) {
@@ -137,6 +143,56 @@ public class NotificationController {
                     .limit(BANNERS_SHOWN).forEach(item -> items.add(view(item)));
         }
         return Map.of("items", items, "count", count);
+    }
+
+    /**
+     * The pop-ups to show when your Desk opens: up to {@value #DIALOGS_SHOWN}, Warning (high priority) first. A pop-up
+     * shows until it is closed (read), or, when it needs acknowledgement, until it is acknowledged; Remind me later
+     * puts it off. Reading it in the bell does not count as acknowledging it.
+     */
+    @GetMapping("/dialogs")
+    public Map<String, Object> dialogs() {
+        List<FilterCriterion> filters = new ArrayList<>(mine());
+        filters.add(new FilterCriterion("display", SqlFilterOperator.EQ, com.baobab.core.notification.NotificationBuilder.DIALOG));
+        filters.add(new FilterCriterion("acknowledged_at", SqlFilterOperator.EQ, null));
+        filters.add(new FilterCriterion("show_until", SqlFilterOperator.GT, Instant.now()));
+        Instant now = Instant.now();
+        List<Map<String, Object>> items = new ArrayList<>();
+        // Bounded: the newest few are enough to choose from; older ones follow once these are dealt with.
+        inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, filters, ListOrder.descending("created_at"), DIALOGS_SHOWN * 4, 0)
+                .stream()
+                .filter(item -> Boolean.TRUE.equals(item.getNeedsAcknowledgement()) || !Boolean.TRUE.equals(item.getRead()))
+                .filter(item -> item.getRemindAt() == null || !item.getRemindAt().isAfter(now))
+                .sorted(java.util.Comparator.comparing((UserNotification item) -> !"HIGH".equalsIgnoreCase(item.getPriority())))
+                .limit(DIALOGS_SHOWN).forEach(item -> items.add(view(item)));
+        return Map.of("items", items);
+    }
+
+    /** Puts a pop-up off until your next sign-in, or for {@link #REMIND_LATER}; it stays in the bell. */
+    @PostMapping("/inbox/{name}/remind-later")
+    public Map<String, Object> remindLater(@PathVariable String name) {
+        UserNotification item = dialog(name);
+        item.setRemindAt(Instant.now().plus(REMIND_LATER));
+        return view(inbox.save(item));
+    }
+
+    /**
+     * Confirms you have read a pop-up that needs it. Kept on your copy with the time, and saved as a normal record
+     * change, so an app can react with a {@code UserNotification} after-save hook.
+     */
+    @PostMapping("/inbox/{name}/acknowledge")
+    public Map<String, Object> acknowledge(@PathVariable String name) {
+        UserNotification item = dialog(name);
+        if (!Boolean.TRUE.equals(item.getNeedsAcknowledgement()))
+            throw new BaobabValidationException("This notice does not need acknowledging; close it instead.");
+        if (item.getAcknowledgedAt() == null) {
+            Instant now = Instant.now();
+            item.setAcknowledgedAt(now);
+            item.setRead(true);
+            if (item.getReadAt() == null) item.setReadAt(now);
+            item = inbox.save(item);
+        }
+        return view(item);
     }
 
     @PostMapping("/inbox/{name}/read")
@@ -391,6 +447,13 @@ public class NotificationController {
                 .orElseThrow(() -> new BaobabNotFoundException(BaobabConstants.Resources.USER_NOTIFICATION, name));
     }
 
+    private UserNotification dialog(String name) {
+        UserNotification item = own(name);
+        if (!com.baobab.core.notification.NotificationBuilder.DIALOG.equals(item.getDisplay()))
+            throw new BaobabValidationException("This notice is not a pop-up.");
+        return item;
+    }
+
     private static String currentUser() {
         return TenantContext.current().map(execution -> execution.userId()).orElse("");
     }
@@ -408,6 +471,13 @@ public class NotificationController {
             view.put("display", item.getDisplay());
             view.put("show_until", item.getShowUntil());
         }
+        if (item.getActionLabel() != null) view.put("action_label", item.getActionLabel());
+        if (item.getBody() != null) view.put("body", item.getBody());
+        if (Boolean.TRUE.equals(item.getNeedsAcknowledgement())) {
+            view.put("needs_acknowledgement", true);
+            view.put("acknowledged_at", item.getAcknowledgedAt());
+        }
+        if (item.getRemindAt() != null) view.put("remind_at", item.getRemindAt());
         view.put("priority", item.getPriority());
         view.put("read", Boolean.TRUE.equals(item.getRead()));
         view.put("created_at", item.getCreatedAt());

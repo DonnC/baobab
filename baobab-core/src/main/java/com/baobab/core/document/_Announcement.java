@@ -16,12 +16,21 @@ public abstract class _Announcement extends BaobabDocument {
 
     private String subject;
     private String level;
+    /** {@code Banner} (the default) or {@code Pop-up}. */
+    private String shownAs;
+    /** A pop-up people must confirm with "I've read this". */
+    private Boolean needsAcknowledgement;
+    /** The pop-up's button text, and the Desk page it opens. */
+    private String actionLabel;
+    private String actionLink;
     private String template;
     private java.time.Instant showFrom;
     private java.time.Instant showUntil;
     private String status;
     private java.time.Instant sentAt;
     private Integer reached;
+    /** How many people confirmed a pop-up that needs acknowledgement. */
+    private Integer acknowledged;
     private String notification;
 
     public String getMessage() { Object value = getData().get("message"); return value == null ? null : value.toString(); }
