@@ -40,6 +40,11 @@ class AiAgents {
     /** The conversation's agent, refused when it is unknown or not for this user here. */
     BaobabAiAgent of(AiConversation conversation, BaobabAiToolContext context) {
         String id = conversation.getAgent() == null || conversation.getAgent().isBlank() ? BaobabAiAgent.DEFAULT : conversation.getAgent();
+        return find(id, context);
+    }
+
+    /** The agent {@code id}, refused when it is unknown or not for this user here. */
+    BaobabAiAgent find(String id, BaobabAiToolContext context) {
         BaobabAiAgent agent = beans.get(id);
         if (agent == null) {
             agent = catalogs.orderedStream().map(catalog -> catalog.find(id)).flatMap(Optional::stream).findFirst()

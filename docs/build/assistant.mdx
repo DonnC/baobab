@@ -88,10 +88,10 @@ The assistant is Baobab's assistant only. Its instructions keep it to Baobab top
 - **Tables:** changing a table replaces its rows. The assistant sees each row's id and keeps it for rows it changes; it cannot set cells hidden from it. Baobab puts back what the assistant was not shown in those rows (fields hidden in AI Settings, Secret columns, anything a field policy hides), and keeps rows a policy hides as they are. Rows sent without an id are new; rows left out are removed, which the card shows. Clearing a table removes only the rows the assistant could see, and a row holding values hidden from the assistant cannot be removed or replaced by it: such a change is refused before the card. Applying a suggested table on a form matches rows by id or row name, keeps the cells a suggested row does not mention, and never removes a row; people remove rows themselves. Applying a suggested table on a form keeps the cells a suggested row does not mention.
 - **Calls in one reply:** when a reply has a call that needs asking, the others are checked at the same moment. A call that could not run then (for example, about a record that did not exist yet) is never run when you answer; the assistant has to ask again.
 - **Turning it off:** the switch in AI Settings stops the chat and MCP alike.
-- **Tools in apps:** an app's assistant tool that returns record data is marked `@BaobabAiReadsRecords`, so it asks first and is audited like Baobab's own record reads.
+- **Tools in apps:** an app's assistant tool is treated as reading records unless it says otherwise, so it asks first and is audited like Baobab's own record reads; see [Add tools from an app](#add-tools-from-an-app). Its results are always checked for text that reads like instructions.
 - **Framework records are off limits.** It never creates, changes or deletes core documents: users, roles, permissions, settings, audit events, Version history, activity, background jobs, logs, installed apps or conversations. The one exception is a Draft Workflow it saves when you ask it to draft one, after you confirm; publishing stays with you in Desk. It cannot set system fields such as `owner`, `docstatus`, timestamps or `version`. SQL is read-only.
 - **Methods are opt-in.** It runs only document methods an app marks with `@BaobabMethod(assistant = true)`.
-- **Outside systems stay out of reach.** Code that calls payments, core banking, vendors, email or SMS should call `BaobabAiExecution.refuse(...)` first; see below.
+- **Outside systems stay out of reach, where the code says so.** Code that calls payments, core banking, vendors, email or SMS should call `BaobabAiExecution.refuse(...)` first; see below. This is a check your code makes, not a sandbox: a record the assistant saves still runs that document's hooks, notifications and workflow afterwards, as any save does.
 - **Loops stop.** The same call three times in one answer stops the answer.
 - **Answers stop when asked.** **Stop** in the chat, closing it or the tab, or losing the connection ends the answer before its next model step or tool; text already being written stops streaming, and the provider's request is cancelled. A tool already running finishes. An answer also stops starting steps after 10 minutes.
 - **Tool calls have a ceiling.** Max tool calls in AI Settings counts every call of an answer, including calls the user approves on cards: approving a batch never runs more than the answer has left.
@@ -156,12 +156,17 @@ class ClaimsAgent implements BaobabAiAgent {
     public String label() { return "Claims helper"; }
     public String description() { return "Answers questions about insurance claims."; }
     public String instructions() { return "Focus on Claim records. Quote the claim number in every answer."; }
-    public boolean offers(String tool) { return !tool.equals("run_sql_query"); }
+    public Set<String> tools() { return Set.of("search_records", "list_records", "get_record", "claim_summary"); }
 }
 ```
 
+An agent uses only the tools its `tools()` names, so a tool that Baobab or an app adds later never widens it.
+Baobab's own `assistant` is the one agent that offers every tool. `GET /api/ai/agents/{agent}/tools` lists what an
+agent can use for the person asking, by name and description; check it when you write `tools()` and after installing
+apps. Override `offers(tool)` instead for a rule, such as every tool whose name starts with `claim_`.
+
 - A chat names its agent when it starts (`"agent": "claims"` on `POST /api/ai/chat`) and keeps it. `GET /api/ai/status` lists the agents the user may use. It also says whether the user may use or configure the assistant, and whether the SQL tool can actually run for them. The provider, model and key source are included only for people who may configure the assistant.
-- Agent guidance, like Organization Instructions, sits below Baobab's rules and cannot override them. An agent can offer fewer tools, never more, and it still acts as the user with every approval.
+- Agent guidance, like Organization Instructions, sits below Baobab's rules and cannot override them. An agent offers only the tools it names, and it still acts as the user with every approval.
 - `available(context)` decides who may use an agent; `BaobabAiAgentCatalog` supplies agents that are not beans, such as agents administrators define as records. This is where user-built agents and sub-agents will plug in; Desk does not offer an agent picker yet.
 
 ## Knowledge
@@ -196,7 +201,17 @@ class LeaveTools {
 }
 ```
 
-Set `requiresConfirmation = true` on anything that changes data or shows something the user should decide about. The card then shows the method's name in plain words and its input, and the method runs once the user allows it. Methods run as the signed-in user. Use the document APIs in them, so permissions and field rules apply.
+Set `requiresConfirmation = true` on anything that changes data or shows something the user should decide about. The card then shows the method's name in plain words and its input, and the method runs once the user allows it. Methods run as the signed-in user. Use the document APIs in them, so permissions and field rules apply: a tool that reads with SQL or a service of its own must check access itself.
+
+Say what each tool reads. A tool with neither mark is treated as reading records:
+
+| Mark | The tool | The assistant |
+| --- | --- | --- |
+| `@BaobabAiReadsRecords("Read leave balances")` | Returns record data | Asks first, with these words on the card, and audits the read |
+| `@BaobabAiNoRecords` | Returns only guidance, metadata or a calculation from its input | Runs it without asking |
+| neither | Unknown | Asks first and audits it, as for `@BaobabAiReadsRecords` |
+
+An app's tool results are checked for text that reads like instructions whichever mark it has, since it may pass on what people wrote.
 
 Implement `BaobabAiTool` instead to word the question yourself, or to offer a tool only to some users or on some documents:
 
@@ -218,7 +233,7 @@ class LeaveBalanceTool implements BaobabAiTool {
 }
 ```
 
-Return `BaobabAiApproval.none("Looked up leave balances")` for a tool that needs no approval; Desk shows that text in the chat instead of the tool's name. Keep results small and free of secrets. Throw a Baobab exception to report a failure the model can read and recover from.
+A `BaobabAiTool` that keeps the default `approval` is treated as reading records. Return `BaobabAiApproval.none("Looked up leave balances")` for a tool that reads no record data and needs no approval; Desk shows that text in the chat instead of the tool's name. Keep results small and free of secrets. Throw a Baobab exception to report a failure the model can read and recover from.
 
 Spring AI's `ToolCallbackProvider` beans work too, such as the one its MCP client makes for the tools of another MCP server. Those always ask first.
 
@@ -237,6 +252,24 @@ Triage triage = Baobab.ai().client().prompt()
 ```
 
 `Baobab.ai().available()` says whether the workspace has the assistant turned on and set up. The tokens count towards the user's and the workspace's limits, and a call past a limit is refused. The daily and monthly allowances are counted in one table every server shares: each model step reserves its likely size before it is sent and settles what it really used after, so requests running at once, on any server, cannot all spend the same remaining allowance. A limit can be passed only by what the steps already running use. Tools you give this client yourself run without asking anyone. Ask for the client where you use it; it belongs to the current user and workspace.
+
+## What each way of using the model guarantees
+
+The chat in Desk, `Baobab.ai().client()` in your code and MCP clients use the same model settings, but not the same
+protections:
+
+| | Desk chat and `POST /api/ai/chat` | `Baobab.ai().client()` | MCP |
+| --- | --- | --- | --- |
+| Acts as | The signed-in user | The current user, when you ask for the client | The caller of the request |
+| Asks before reading records or changing data | Yes, on cards in the chat | No: tools you attach run without asking | No: changing tools and SQL are refused unless `allow-changes` is on, and then the client asks, not Baobab |
+| Tools | Baobab's and the apps', narrowed by the agent | Only those you attach | Baobab's and the apps' |
+| Guardrails on what it may change, loops, stop | Yes | Your code's | Yes, for Baobab's tools |
+| Token limits | Counted | Counted | Not counted: the client pays its own model |
+| Audit | Every tool call | What your code records | Every tool call |
+
+So `Baobab.ai().client()` is for trusted app code that decides for itself what is allowed; ask for it where you use it
+and don't keep it, since it carries the user and workspace of that moment. MCP is for clients you trust to ask their
+user, and `asked_by_client` on its audit events is what the client said, not something Baobab checked.
 
 ## Other AI clients
 

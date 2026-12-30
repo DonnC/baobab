@@ -76,7 +76,11 @@ class AiToolbox {
             for (java.lang.reflect.Method method : org.springframework.aop.support.AopUtils.getTargetClass(bean).getMethods()) {
                 com.baobab.core.ai.BaobabAiReadsRecords reads = method.getAnnotation(com.baobab.core.ai.BaobabAiReadsRecords.class);
                 org.springframework.ai.tool.annotation.Tool tool = method.getAnnotation(org.springframework.ai.tool.annotation.Tool.class);
-                if (reads != null && tool != null) readTools.put(tool.name().isBlank() ? method.getName() : tool.name(), reads.value());
+                if (tool == null) continue;
+                String name = tool.name().isBlank() ? method.getName() : tool.name();
+                if (reads != null) readTools.put(name, reads.value());
+                // An app's tool that doesn't say it reads nothing is treated as reading records.
+                else if (!framework(bean.getClass()) && !method.isAnnotationPresent(com.baobab.core.ai.BaobabAiNoRecords.class)) readTools.put(name, "");
             }
         }
         this.providers = providers.orderedStream().toList();
@@ -84,6 +88,21 @@ class AiToolbox {
         this.audit = audit;
         this.observations = observations;
         this.documents = documents;
+    }
+
+    /** Baobab's own code, as opposed to an app's. */
+    static boolean framework(Class<?> type) {
+        // A Spring proxy's class name starts with its target's, so proxies count as their target.
+        return type.getName().startsWith("com.baobab.server.") || type.getName().startsWith("com.baobab.core.");
+    }
+
+    /** Whether an app's {@link BaobabAiTool} keeps the default approval, which says nothing about what it reads. */
+    private static boolean unclassified(BaobabAiTool tool) {
+        try {
+            return tool.getClass().getMethod("approval", Map.class, BaobabAiToolContext.class).getDeclaringClass() == BaobabAiTool.class;
+        } catch (NoSuchMethodException impossible) {
+            return true;
+        }
     }
 
     private static void add(Map<String, ToolCallback> all, ToolCallback tool) {
@@ -189,6 +208,7 @@ class AiToolbox {
 
     private static BaobabAiApproval approval(ToolCallback tool, Map<String, Object> input, BaobabAiToolContext context, @Nullable String reads) {
         if (tool instanceof BaobabAiTool ours) {
+            if (!framework(tool.getClass()) && unclassified(ours)) return BaobabAiApproval.read(null, words(name(tool)));
             return Objects.requireNonNullElse(ours.approval(input, context), BaobabAiApproval.none());
         }
         if (reads != null) {
@@ -228,7 +248,9 @@ class AiToolbox {
             record(request, answer, AuditOutcome.COMPLETED, conversation, null);
             // Records and query results are written by people, so they may carry planted instructions. Framework
             // knowledge and source are not scanned: they describe the assistant and would match by design.
-            boolean trusted = request.tool() instanceof BaobabAiTool && request.approval().kind() == BaobabAiApproval.Kind.NONE;
+            // Only Baobab's own tools that read nothing are trusted; an app's tool may pass on text people wrote.
+            boolean trusted = request.tool() instanceof BaobabAiTool && framework(request.tool().getClass())
+                    && request.approval().kind() == BaobabAiApproval.Kind.NONE;
             String planted = trusted ? null : AiGuard.suspicious(output);
             if (planted != null) {
                 guard.alert("suspicious", conversation, AuditOutcome.CHALLENGED, Map.of("source", "tool:" + request.name(),

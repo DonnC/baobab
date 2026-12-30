@@ -70,13 +70,14 @@ class AiAssistantIntegrationTest {
     @TestConfiguration
     static class Fake {
         @Bean LeaveTools leaveTools() { return new LeaveTools(); }
+        @Bean com.example.aitools.ShiftTools shiftTools() { return new com.example.aitools.ShiftTools(); }
         @Bean FakeProvider fakeProvider() { return new FakeProvider(); }
         @Bean BaobabAiAgent claimsAgent() {
             return new BaobabAiAgent() {
                 public String id() { return "claims"; }
                 public String label() { return "Claims helper"; }
                 public String instructions() { return "Quote the claim number in every answer."; }
-                public boolean offers(String tool) { return !tool.equals("run_sql_query"); }
+                public java.util.Set<String> tools() { return java.util.Set.of("search_records", "leaveBalance"); }
             };
         }
     }
@@ -426,6 +427,21 @@ class AiAssistantIntegrationTest {
     }
 
     @Test
+    void anAppToolThatDoesNotSayItReadsNothingIsAskedAbout() throws Exception {
+        fake.script.add(request -> call("w1", "weekday", Map.of("date", "2026-12-30")));
+        fake.script.add(request -> text("Wednesday."));
+        Map<String, List<String>> marked = stream(post("/api/ai/chat").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"message\":\"What day is 30 December?\"}"));
+        assertThat(marked.get("approval")).isNullOrEmpty();
+        assertThat(textOf(marked)).isEqualTo("Wednesday.");
+
+        fake.script.add(request -> call("s1", "shiftsWorked", Map.of("employee", "Ama")));
+        Map<String, List<String>> unmarked = stream(post("/api/ai/chat").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"message\":\"How many shifts did Ama work?\"}"));
+        assertThat(unmarked.get("approval")).singleElement().asString().contains("\"call_id\":\"s1\"").contains("\"kind\":\"READ\"");
+    }
+
+    @Test
     void anAgentAddsItsGuidanceAndNarrowsTheTools() throws Exception {
         as(get("/api/ai/status"), ADMIN).andExpect(jsonPath("$.agents[*].id").value(org.hamcrest.Matchers.hasItems("assistant", "claims")));
 
@@ -435,13 +451,20 @@ class AiAssistantIntegrationTest {
         assertThat(textOf(events)).isEqualTo("Claim C-1.");
         Sent request = fake.requests.get(0);
         assertThat(request.turnContext()).contains("<agent_guidance>\nQuote the claim number in every answer.\n</agent_guidance>");
-        assertThat(request.tools()).contains("search_records").doesNotContain("run_sql_query");
+        // Only the tools it names: tools added later, by Baobab or an app, never widen it.
+        assertThat(request.tools()).containsExactlyInAnyOrder("search_records", "leaveBalance");
+        assertThat(request.tools()).doesNotContain("run_sql_query", "bookLeave", "shiftsWorked");
         assertThat(request.turnContext()).doesNotContain("run_sql_query");
 
         // Continuing the chat keeps its agent.
         fake.script.add(request2 -> text("Still claims."));
         chat(conversationId(events), "And?");
         assertThat(fake.requests.get(1).turnContext()).contains("<agent_guidance>");
+
+        as(get("/api/ai/agents/claims/tools"), ADMIN).andExpect(jsonPath("$.tools[*].name")
+                .value(org.hamcrest.Matchers.containsInAnyOrder("leaveBalance", "search_records")));
+        as(get("/api/ai/agents/assistant/tools"), ADMIN).andExpect(jsonPath("$.tools[*].name")
+                .value(org.hamcrest.Matchers.hasItems("search_records", "bookLeave", "shiftsWorked")));
 
         Map<String, List<String>> unknown = stream(post("/api/ai/chat").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"message\":\"Hi\",\"agent\":\"nobody\"}"));

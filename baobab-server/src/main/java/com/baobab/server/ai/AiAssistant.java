@@ -285,6 +285,16 @@ public class AiAssistant {
         return new AiAnswer(chats, prompts, toolbox, usage, guard, new AiAnswer.Setting(conversation, context, config, tools, events), lastSeq);
     }
 
+    /** The tools agent {@code id} can use for the person asking, by name and description, in name order. */
+    public List<Map<String, String>> agentTools(String id) {
+        BaobabAiToolContext context = contextFor(null, null);
+        BaobabAiAgent agent = agents.find(id, context);
+        return toolbox.usable(context).values().stream().filter(tool -> agent.offers(AiToolbox.name(tool)))
+                .map(tool -> Map.of("name", AiToolbox.name(tool), "description",
+                        java.util.Objects.requireNonNullElse(tool.getToolDefinition().description(), "")))
+                .toList();
+    }
+
     // ---- Helpers ----
 
     private void requireConfigure() {

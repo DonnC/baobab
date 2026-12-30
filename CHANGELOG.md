@@ -4,6 +4,16 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+
+### Assistant tools say what they read, and agents name their tools
+
+- An app's assistant tool is treated as reading records unless it is marked `@BaobabAiNoRecords` (or its
+  `BaobabAiTool.approval` says otherwise), so forgetting `@BaobabAiReadsRecords` no longer skips the question and the
+  audit. App tool results are always checked for text that reads like instructions.
+- An agent uses only the tools its `tools()` names; a tool added later by Baobab or an app never widens it. Baobab's own
+  assistant still offers every tool. `GET /api/ai/agents/{agent}/tools` lists what an agent can use for the person asking.
+- The assistant docs say what the Desk chat, `Baobab.ai().client()` and MCP each guarantee, and that work set off after
+  an assistant's save (hooks, notifications, workflows) runs as for any save.
 ### Codex persona launch policy
 
 - Persona runs have explicit model/reasoning allocations, small initial contexts and a bounded targeted-escalation policy.

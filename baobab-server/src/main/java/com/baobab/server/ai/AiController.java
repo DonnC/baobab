@@ -60,6 +60,12 @@ public class AiController {
         return assistant.status();
     }
 
+    /** The tools an agent can use for the person asking: what a chat with it may do on their behalf. */
+    @GetMapping("/agents/{agent}/tools")
+    public Map<String, Object> agentTools(@PathVariable String agent) {
+        return Map.of("agent", agent, "tools", assistant.agentTools(agent));
+    }
+
     /** Checks the saved provider settings by listing the models the key can use. Administrators only. */
     @PostMapping("/check")
     public Map<String, Object> check() {
