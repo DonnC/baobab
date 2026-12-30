@@ -189,6 +189,28 @@ class QueryIntegrationTest {
     }
 
     @Test
+    void shortNamesWorkAsTheLongOnes() throws Exception {
+        String report = report("""
+                {"title": "Invoiced by region, short", "source": "Query", "document_type": "QueryInvoice", "enabled": 1,
+                 "query": %s, "filters": %s}
+                """.formatted(quote("""
+                {"cols": [{"expr": "customer.region"}, {"as": "invoiced", "expr": "total", "aggr": "sum"},
+                          {"as": "invoices", "agg": "count"}],
+                 "group": ["customer.region"], "order": [{"col": "invoiced", "desc": true}]}
+                """), quote("""
+                [{"fn": "status", "label": "Status", "ft": "Select", "options": "Paid\\nDraft"},
+                 {"fn": "from_date", "label": "From", "type": "Date", "field": "posting_date", "op": ">=", "default": "@T-400"}]
+                """)));
+        as(get("/api/reports/" + report + "/filters")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[1].default").value(java.time.LocalDate.now().minusDays(400).toString()));
+        as(post("/api/reports/" + report + "/rows").contentType(MediaType.APPLICATION_JSON).content("{\"filters\": {\"status\": \"Paid\"}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rows[0]['customer.region']").value("North"))
+                .andExpect(jsonPath("$.rows[0].invoiced").value(150.5))
+                .andExpect(jsonPath("$.totals.invoices").value(3));
+    }
+
+    @Test
     void anSqlReportBindsItsFiltersAndKeepsToTheWorkspace() throws Exception {
         String report = report("""
                 {"title": "Paid list", "source": "SQL", "enabled": 1, "sql": %s,

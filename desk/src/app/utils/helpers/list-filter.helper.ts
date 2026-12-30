@@ -180,7 +180,7 @@ export const decodeFilters = (encoded: string | null): ListFilter[] => {
 
 /** `@me` and `@today-7` in words; the server knows who and when. */
 const meaning = (value: string): string => {
-  const days = /^@today([+-]\d{1,4})?$/.exec(value);
+  const days = /^@(?:today|T)([+-]\d{1,4})?$/.exec(value);
   if (value === '@me') return 'me';
   return days ? `today${days[1] ? ` ${days[1][0]} ${days[1].slice(1)} days` : ''}` : value;
 };

@@ -17,10 +17,11 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * @param operator     for a Query report: how it compares, {@code =} when empty ({@code >=} for a From date and so on)
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record ReportFilter(@JsonProperty("fieldname") String fieldname, @JsonProperty("label") String label,
-        @JsonProperty("fieldtype") String fieldtype, @JsonProperty("options") String options,
+public record ReportFilter(@JsonProperty("fieldname") @com.fasterxml.jackson.annotation.JsonAlias("fn") String fieldname,
+        @JsonProperty("label") String label,
+        @JsonProperty("fieldtype") @com.fasterxml.jackson.annotation.JsonAlias({"ft", "type"}) String fieldtype, @JsonProperty("options") String options,
         @JsonProperty("required") boolean required, @JsonProperty("default") Object defaultValue,
-        @JsonProperty("field") String field, @JsonProperty("operator") String operator) {
+        @JsonProperty("field") String field, @JsonProperty("operator") @com.fasterxml.jackson.annotation.JsonAlias("op") String operator) {
 
     public static ReportFilter of(String fieldname, String label, String fieldtype) {
         return new ReportFilter(fieldname, label, fieldtype, null, false, null, null, null);

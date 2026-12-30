@@ -187,15 +187,16 @@ export function toFilters(asks: ReportAsk[]): Array<Record<string, unknown>> {
 /** Reads a saved Columns JSON and Filters list back into a draft. */
 export function fromSaved(query: any, filters: any, fields: ReportField[]): ReportDraft {
   const byName = new Map(fields.map(field => [field.fieldname, field]));
-  const grouped = Array.isArray(query?.group_by) ? new Set<string>(query.group_by.map(String)) : null;
+  const groupBy = query?.group_by ?? query?.group;
+  const grouped = Array.isArray(groupBy) ? new Set<string>(groupBy.map(String)) : null;
   const names: string[] = [];
-  const columns: ReportColumn[] = (query?.columns ?? []).map((saved: any, index: number) => {
-    const read = String(saved.expression ?? '');
+  const columns: ReportColumn[] = (query?.columns ?? query?.cols ?? []).map((saved: any, index: number) => {
+    const read = String(saved.expression ?? saved.expr ?? '');
     const call = PART_CALL.exec(read);
     const expression = call ? call[2] : read;
     const part = (call ? call[1].toLowerCase() : '') as DatePart;
     const field = byName.get(expression);
-    const aggregate = String(saved.aggregate ?? '').toLowerCase() as Aggregate;
+    const aggregate = String(saved.aggregate ?? saved.aggr ?? saved.agg ?? '').toLowerCase() as Aggregate;
     const name = String(saved.as ?? read);
     names.push(name);
     return {
@@ -206,17 +207,18 @@ export function fromSaved(query: any, filters: any, fields: ReportField[]): Repo
       group: !aggregate && (grouped ? grouped.has(name) || grouped.has(read) : true)
     };
   });
-  const savedOrder = (query?.order_by ?? [])[0];
-  const orderAt = savedOrder?.column ? names.indexOf(String(savedOrder.column)) : -1;
-  const order = orderAt >= 0 ? { column: columns[orderAt].id, descending: !!savedOrder.descending } : null;
+  const savedOrder = (query?.order_by ?? query?.order ?? [])[0];
+  const orderColumn = savedOrder?.column ?? savedOrder?.col;
+  const orderAt = orderColumn ? names.indexOf(String(orderColumn)) : -1;
+  const order = orderAt >= 0 ? { column: columns[orderAt].id, descending: !!(savedOrder.descending ?? savedOrder.desc) } : null;
   const saved: unknown[] = Array.isArray(query?.filters) ? query.filters : [];
   const editable = (row: unknown): row is unknown[] => Array.isArray(row) && row.length === 3 && typeof row[0] === 'string';
   const conditions = saved.filter(editable)
     .map(row => ({ field: String(row[0] ?? ''), op: operator(row[1]), value: valueText(row[2]) }));
   const kept = saved.filter(row => !editable(row));
   const asks = (Array.isArray(filters) ? filters : []).map((filter: any) => ({
-    field: String(filter.field || filter.fieldname || ''), label: String(filter.label || humanize(String(filter.fieldname ?? ''))),
-    operator: operator(filter.operator), fieldtype: String(filter.fieldtype || 'Data'), options: String(filter.options ?? ''),
+    field: String(filter.field || filter.fieldname || filter.fn || ''), label: String(filter.label || humanize(String(filter.fieldname ?? filter.fn ?? ''))),
+    operator: operator(filter.operator ?? filter.op), fieldtype: String(filter.fieldtype || filter.ft || filter.type || 'Data'), options: String(filter.options ?? ''),
     required: !!filter.required, default: filter.default === undefined || filter.default === null ? '' : String(filter.default)
   }));
   return kept.length ? { columns, order, conditions, asks, kept } : { columns, order, conditions, asks };

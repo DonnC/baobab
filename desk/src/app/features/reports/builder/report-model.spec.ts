@@ -97,4 +97,12 @@ describe('report model', () => {
     expect((written['columns'] as unknown[])[1]).toEqual({ as: 'people', expression: 'person', aggregate: 'count_distinct' });
     expect(toFilters(draft.asks)[0]).toMatchObject({ field: 'unit', operator: 'descendant of or self' });
   });
+
+  it('reads the short names a saved query may use', () => {
+    const read = fromSaved({ cols: [{ expr: 'status' }, { as: 'total_hours', expr: 'hours', aggr: 'sum' }], group: ['status'],
+      order: [{ col: 'total_hours', desc: true }] }, [{ fn: 'from', label: 'From', ft: 'Date', field: 'due_date', op: '>=', default: '@T-7' }], fields);
+    expect(read.columns.map(column => [column.expression, column.aggregate])).toEqual([['status', ''], ['hours', 'sum']]);
+    expect(read.order).toEqual({ column: 'c2', descending: true });
+    expect(read.asks[0]).toMatchObject({ field: 'due_date', operator: '>=', fieldtype: 'Date', default: '@T-7' });
+  });
 });

@@ -67,18 +67,21 @@ public final class BaobabQuery {
      * formula) and how it is totalled, if at all.
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Column(@JsonProperty("as") String as, @JsonProperty("expression") String expression,
-            @JsonProperty("aggregate") Aggregate aggregate) {
+    public record Column(@JsonProperty("as") String as,
+            @JsonProperty("expression") @com.fasterxml.jackson.annotation.JsonAlias("expr") String expression,
+            @JsonProperty("aggregate") @com.fasterxml.jackson.annotation.JsonAlias({"aggr", "agg"}) Aggregate aggregate) {
     }
 
     /** Sorting by a column, named by its {@code as}. */
-    public record Order(@JsonProperty("column") String column, @JsonProperty("descending") boolean descending) {
+    public record Order(@JsonProperty("column") @com.fasterxml.jackson.annotation.JsonAlias("col") String column,
+            @JsonProperty("descending") @com.fasterxml.jackson.annotation.JsonAlias("desc") boolean descending) {
     }
 
     /** Everything a query asks for, as plain data: what a saved report, REST and the Java builder share. */
     public record Spec(@JsonProperty("document_type") String documentType, @JsonProperty("columns") List<Column> columns,
-            @JsonProperty("where") List<FilterCriterion> where, @JsonProperty("group_by") List<String> groupBy,
-            @JsonProperty("order_by") List<Order> orderBy, @JsonProperty("limit") int limit,
+            @JsonProperty("where") List<FilterCriterion> where,
+            @JsonProperty("group_by") @com.fasterxml.jackson.annotation.JsonAlias("group") List<String> groupBy,
+            @JsonProperty("order_by") @com.fasterxml.jackson.annotation.JsonAlias("order") List<Order> orderBy, @JsonProperty("limit") int limit,
             @JsonProperty("offset") int offset) {
         public Spec {
             columns = columns == null ? List.of() : List.copyOf(columns);

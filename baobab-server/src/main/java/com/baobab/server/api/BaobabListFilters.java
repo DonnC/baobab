@@ -61,7 +61,7 @@ public class BaobabListFilters {
 
     private static final Set<String> PERSON_FIELDS = Set.of("owner", "created_by", "modified_by");
     private static final int MAX_SEARCHED = 8;
-    private static final Pattern DAY = Pattern.compile("@today([+-]\\d{1,4})?");
+    private static final Pattern DAY = Pattern.compile("@(?:today|T)([+-]\\d{1,4})?");
 
     private final BResourceRegistry registry;
     private final BaobabFieldPolicies fieldPolicies;

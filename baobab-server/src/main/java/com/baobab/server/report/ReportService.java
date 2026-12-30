@@ -52,7 +52,7 @@ public class ReportService implements BaobabReporting {
     static final String RUN_SQL = "run_sql_reports";
     static final int PAGE_TIMEOUT_SECONDS = 30;
     static final int EXPORT_TIMEOUT_SECONDS = 600;
-    private static final Pattern DAY = Pattern.compile("@today([+-]\\d{1,4})?");
+    private static final Pattern DAY = Pattern.compile("@(?:today|T)([+-]\\d{1,4})?");
 
     private final DocumentService<BaobabDocument> documents;
     private final BaobabReadableRecords readable;

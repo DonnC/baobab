@@ -31,8 +31,9 @@ record ReportDefinition(String name, String title, String source, String documen
 
     /** A Query report's columns, groups, order and fixed filters, as written in its Columns field. */
     @JsonIgnoreProperties(ignoreUnknown = false)
-    record QueryPart(@JsonProperty("columns") List<BaobabQuery.Column> columns, @JsonProperty("group_by") List<String> groupBy,
-            @JsonProperty("order_by") List<BaobabQuery.Order> orderBy, @JsonProperty("filters") JsonNode filters) {
+    record QueryPart(@JsonProperty("columns") @com.fasterxml.jackson.annotation.JsonAlias("cols") List<BaobabQuery.Column> columns,
+            @JsonProperty("group_by") @com.fasterxml.jackson.annotation.JsonAlias("group") List<String> groupBy,
+            @JsonProperty("order_by") @com.fasterxml.jackson.annotation.JsonAlias("order") List<BaobabQuery.Order> orderBy, @JsonProperty("filters") JsonNode filters) {
     }
 
     static ReportDefinition of(BaobabDocument report, ObjectMapper json) {
