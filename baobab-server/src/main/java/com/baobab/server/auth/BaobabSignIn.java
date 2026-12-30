@@ -29,8 +29,12 @@ public class BaobabSignIn {
     private final ApplicationEventPublisher events;
     private final HttpSessionSecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
 
+    private final SignInEvents signInEvents;
+
     public BaobabSignIn(AuthenticationManager authentication, CsrfTokenRepository csrf,
-            FindByIndexNameSessionRepository<? extends Session> sessions, ApplicationEventPublisher events) {
+            FindByIndexNameSessionRepository<? extends Session> sessions, ApplicationEventPublisher events,
+            SignInEvents signInEvents) {
+        this.signInEvents = signInEvents;
         this.events = events;
         this.authentication = authentication;
         this.csrf = csrf;
@@ -59,7 +63,13 @@ public class BaobabSignIn {
     public void signOut(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         if (session != null) {
+            Object context = session.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
             session.invalidate();
+            if (signInEvents != null && context instanceof SecurityContext security && security.getAuthentication() != null
+                    && security.getAuthentication().getPrincipal() instanceof BaobabAuthenticatedUser user) {
+                signInEvents.publish(com.baobab.core.security.BaobabSignInEvent.Outcome.SIGNED_OUT, user.tenantId(),
+                        user.username(), com.baobab.core.security.BaobabSignInEvent.PASSWORD, "");
+            }
         }
     }
 
@@ -78,6 +88,10 @@ public class BaobabSignIn {
             }
         });
         events.publishEvent(new SessionsEnded(tenant, username));
+        if (signInEvents != null) {
+            signInEvents.publish(com.baobab.core.security.BaobabSignInEvent.Outcome.SESSIONS_ENDED, tenant, username,
+                    com.baobab.core.security.BaobabSignInEvent.PASSWORD, "");
+        }
     }
 
     private LoginSession start(Authentication authenticated, HttpServletRequest request, HttpServletResponse response) {

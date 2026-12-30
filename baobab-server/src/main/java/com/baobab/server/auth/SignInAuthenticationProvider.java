@@ -1,5 +1,7 @@
 package com.baobab.server.auth;
 
+import com.baobab.core.security.BaobabSignInEvent;
+
 import com.baobab.core.exception.BaobabAuthenticationException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.security.BaobabAuthenticatedUser;
@@ -31,9 +33,11 @@ public class SignInAuthenticationProvider implements AuthenticationProvider {
     private final LoginRateLimiter limits;
     private final BaobabSecurityService security;
     private final ObjectMapper mapper;
+    private final SignInEvents events;
 
     public SignInAuthenticationProvider(BaobabAuthenticationGateway gateway, LoginRateLimiter limits,
-            BaobabSecurityService security, ObjectMapper mapper) {
+            BaobabSecurityService security, ObjectMapper mapper, SignInEvents events) {
+        this.events = events;
         this.gateway = gateway;
         this.limits = limits;
         this.security = security;
@@ -57,31 +61,42 @@ public class SignInAuthenticationProvider implements AuthenticationProvider {
         try {
             LoginRateLimiter.Decision decision = limits.signIn(details.tenant(), username, clientAddress());
             if (!decision.allowed()) {
+                outcome(BaobabSignInEvent.Outcome.LOCKED, details, username, "too many attempts");
                 throw new TooManyAttemptsException(decision.retryAfterSeconds());
             }
             user = gateway.authenticate(new BaobabAuthenticationRequest(details.tenant(), username, password, details.factors()));
             if (user == null || !details.tenant().equals(user.tenantId()) || !security.isInteractiveLoginEnabled(user)) {
+                outcome(BaobabSignInEvent.Outcome.FAILED, details, username, "invalid credentials");
                 throw new BadCredentialsException("Invalid credentials or identity");
             }
         } catch (AuthenticationException | BaobabSignInChallenge refused) {
             throw refused;
         } catch (BaobabAuthenticationException refused) {
             if (refused.getReason() == BaobabAuthenticationException.Reason.INVALID_CREDENTIALS) {
+                outcome(BaobabSignInEvent.Outcome.FAILED, details, username, "invalid credentials");
                 throw new BadCredentialsException("Invalid credentials or identity");
             }
             if (refused.getReason() == BaobabAuthenticationException.Reason.ACCOUNT_BLOCKED) {
+                outcome(BaobabSignInEvent.Outcome.FAILED, details, username, "account blocked");
                 throw new AuthenticationServiceException(refused.getMessage(), refused);
             }
+            outcome(BaobabSignInEvent.Outcome.FAILED, details, username, "sign-in unavailable");
             if (refused.getReason() == BaobabAuthenticationException.Reason.UNAVAILABLE) {
                 throw new AuthenticationServiceException(refused.getMessage(), refused);
             }
             throw new AuthenticationServiceException("Authentication could not be completed", refused);
         } catch (RuntimeException failure) {
             // Not passed on as the cause: upstream messages can contain credentials or response bodies.
+            outcome(BaobabSignInEvent.Outcome.FAILED, details, username, "sign-in unavailable");
             throw new AuthenticationServiceException("Authentication is temporarily unavailable");
         }
+        outcome(BaobabSignInEvent.Outcome.SUCCEEDED, details, user.username(), "");
         return new UsernamePasswordAuthenticationToken(storable(user), null,
                 List.of(FactorGrantedAuthority.fromAuthority(FactorGrantedAuthority.PASSWORD_AUTHORITY)));
+    }
+
+    private void outcome(BaobabSignInEvent.Outcome outcome, SignInDetails details, String username, String reason) {
+        if (events != null) events.publish(outcome, details.tenant(), username, BaobabSignInEvent.PASSWORD, reason);
     }
 
     private boolean complete(String username, String password, String tenant) {

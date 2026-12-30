@@ -308,11 +308,20 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
-     * Turning installed apps off and on, without uninstalling them; takes effect at the next start. See
+     * Turning installed apps off and on, without uninstalling them and without a restart. See
      * {@link com.baobab.core.module.BaobabApps}.
      */
     public static com.baobab.core.module.BaobabApps apps() {
         return getInstance(com.baobab.core.module.BaobabApps.class);
+    }
+
+    /**
+     * How this workspace is protected: password length, sign-in limits, session length, directory sign-in, when the
+     * site key was rotated, how many System Managers and API secrets there are. Facts only, never secret values; for
+     * System Managers of the main workspace and server code. See {@link com.baobab.core.security.BaobabSecurityPosture}.
+     */
+    public static com.baobab.core.security.BaobabSecurityPosture securityPosture() {
+        return getInstance(com.baobab.core.security.BaobabSecurityPostureReader.class).read();
     }
 
     /** A query from its plain-data form, as a saved report or REST holds it. */

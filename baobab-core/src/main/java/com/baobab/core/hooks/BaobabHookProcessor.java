@@ -46,7 +46,12 @@ public class BaobabHookProcessor implements BeanPostProcessor {
             // Class and method: unique per hook, and the same on every server and after a restart.
             String key = org.springframework.util.ClassUtils.getUserClass(targetClass).getName() + "#" + method.getName();
 
-            if (annotation.mode() == HookExecutionMode.ASYNC) {
+            if ("*".equals(annotation.resource())) {
+                if (annotation.mode() != HookExecutionMode.ASYNC) {
+                    throw new IllegalStateException("A hook on every document type must run after the save: add mode = ASYNC to " + key + ".");
+                }
+                hookManager.registerEveryDocument(annotation.event(), annotation.order(), hook, key);
+            } else if (annotation.mode() == HookExecutionMode.ASYNC) {
                 hookManager.registerAsync(annotation.resource(), annotation.event(), annotation.order(), hook, key);
             } else {
                 hookManager.register(annotation.resource(), annotation.event(), annotation.order(), hook, key);

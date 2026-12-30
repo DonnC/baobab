@@ -88,6 +88,35 @@ public class HookManager {
         registerSystemHook(event, HookExecutionMode.ASYNC, 0, handler, "system." + event.name());
     }
 
+    /** Set while an app's hook on every document type runs, so what it saves does not call it again. */
+    private static final ThreadLocal<Boolean> IN_EVERY_DOCUMENT = new ThreadLocal<>();
+    private final java.util.Set<String> everyDocumentKeys = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * An app's hook on every document type, from {@code @BaobabHook(resource = "*", mode = ASYNC)}: after save or after
+     * delete only, always after commit on the bounded hook queue, so it never adds time to a save. Records it saves
+     * do not call it again.
+     */
+    public void registerEveryDocument(HookEvent event, int order, DocumentHook handler, String key) {
+        if (event != HookEvent.AFTER_SAVE && event != HookEvent.AFTER_DELETE) {
+            throw new IllegalStateException("A hook on every document type (" + key + ") can only be AFTER_SAVE or AFTER_DELETE.");
+        }
+        everyDocumentKeys.add(key);
+        DocumentHook guarded = (document, context) -> {
+            IN_EVERY_DOCUMENT.set(Boolean.TRUE);
+            try {
+                handler.run(document, context);
+            } finally {
+                IN_EVERY_DOCUMENT.remove();
+            }
+        };
+        registerSystemHook(event, HookExecutionMode.ASYNC, order, guarded, key);
+    }
+
+    private boolean selfCaused(HookRegistration registration) {
+        return Boolean.TRUE.equals(IN_EVERY_DOCUMENT.get()) && everyDocumentKeys.contains(registration.description());
+    }
+
     public void registerDocumentListener(String documentType, HookEvent event, int order, DocumentHook handler,
             String description) {
         register(documentType, event, HookSource.DOCUMENT_LISTENER, HookExecutionMode.SYNC, order, handler,
@@ -100,7 +129,7 @@ public class HookManager {
         List<HookRegistration> asyncRegistrations = new ArrayList<>();
 
         for (HookRegistration registration : registrations) {
-            if (turnedOff(registration)) continue;
+            if (turnedOff(registration) || selfCaused(registration)) continue;
             if (registration.executionMode() == HookExecutionMode.ASYNC) {
                 asyncRegistrations.add(registration);
                 continue;

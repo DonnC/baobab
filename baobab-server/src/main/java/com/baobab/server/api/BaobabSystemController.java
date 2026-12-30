@@ -39,6 +39,13 @@ public class BaobabSystemController {
     private final BaobabAppSummaryMapper appSummaryMapper;
     private final BaobabRuntimeModeGuard runtimeModeGuard;
     private final BaobabSecurityService securityService;
+    private final com.baobab.server.security.SecurityPosture securityPosture;
+
+    /** How the workspace is protected, without secret values; System Managers of the main workspace. */
+    @GetMapping("/security/posture")
+    public com.baobab.core.security.BaobabSecurityPosture securityPosture() {
+        return securityPosture.read();
+    }
 
     @GetMapping("/status")
     public Map<String, Object> status() {

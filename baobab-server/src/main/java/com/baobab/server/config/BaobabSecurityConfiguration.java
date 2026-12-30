@@ -99,6 +99,7 @@ public class BaobabSecurityConfiguration {
             BaobabSecurityService security,
             ObjectProvider<BaobabTokenAuthenticator> tokenAuthenticators,
             ObjectProvider<com.baobab.server.auth.LoginRateLimiter> limits,
+            ObjectProvider<com.baobab.server.auth.SignInEvents> signInEvents,
             BaobabRequestContextFilter requestContext,
             LoginRateLimiter loginRateLimiter,
             PortalRegistry portals,
@@ -127,7 +128,7 @@ public class BaobabSecurityConfiguration {
                 .logout(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)
                 .addFilterBefore(new LoginRateLimitFilter(loginRateLimiter, SIGN_IN_REQUESTS), SecurityContextHolderFilter.class)
-                .addFilterBefore(apiCredentialsFilter(security, tokenAuthenticators, mapper, limits.getIfAvailable()), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(apiCredentialsFilter(security, tokenAuthenticators, mapper, limits.getIfAvailable(), signInEvents.getIfAvailable()), UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(requestContext, AuthorizationFilter.class);
         return http.build();
     }
@@ -184,8 +185,10 @@ public class BaobabSecurityConfiguration {
     }
 
     private static AuthenticationFilter apiCredentialsFilter(BaobabSecurityService security,
-            ObjectProvider<BaobabTokenAuthenticator> tokenAuthenticators, ObjectMapper mapper, LoginRateLimiter limits) {
+            ObjectProvider<BaobabTokenAuthenticator> tokenAuthenticators, ObjectMapper mapper, LoginRateLimiter limits,
+            com.baobab.server.auth.SignInEvents signInEvents) {
         ApiCredentials credentials = new ApiCredentials(security, () -> tokenAuthenticators.orderedStream().toList(), limits);
+        credentials.events(signInEvents);
         AuthenticationFilter filter = new AuthenticationFilter(credentials, credentials);
         // A token sign-in returned names a session, which Spring Session has found by now.
         filter.setRequestMatcher(request -> BaobabSessionIdResolver.hasCredentials(request)
@@ -218,9 +221,15 @@ public class BaobabSecurityConfiguration {
     @Bean
     public BaobabSignIn baobabSignIn(BaobabAuthenticationGateway gateway, LoginRateLimiter limits, BaobabSecurityService security,
             ObjectMapper mapper, CookieCsrfTokenRepository csrfTokens, FindByIndexNameSessionRepository<? extends Session> sessions,
-            ApplicationEventPublisher events) {
-        AuthenticationManager people = new ProviderManager(new SignInAuthenticationProvider(gateway, limits, security, mapper));
-        return new BaobabSignIn(people, csrfTokens, sessions, events);
+            ApplicationEventPublisher events, com.baobab.server.auth.SignInEvents signInEvents) {
+        AuthenticationManager people = new ProviderManager(new SignInAuthenticationProvider(gateway, limits, security, mapper, signInEvents));
+        return new BaobabSignIn(people, csrfTokens, sessions, events, signInEvents);
+    }
+
+    @Bean
+    public com.baobab.server.auth.SignInEvents signInEvents(ApplicationEventPublisher events,
+            org.springframework.beans.factory.ObjectProvider<io.micrometer.core.instrument.MeterRegistry> meters) {
+        return new com.baobab.server.auth.SignInEvents(events, meters);
     }
 
     @Bean

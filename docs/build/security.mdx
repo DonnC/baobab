@@ -396,6 +396,47 @@ All servers must share the datasource and have synchronized clocks. Too many att
 
 To let people sign in to other applications with their Baobab account, see [Sign in with Baobab](/build/single-sign-on).
 
+### Watching sign-ins
+
+An app can watch sign-ins, for example to alert administrators about many failures from one address. Each outcome
+is published as a `BaobabSignInEvent`:
+
+```java
+@Component
+class FailedSignIns {
+    @EventListener
+    void on(BaobabSignInEvent event) {
+        if (event.outcome() == BaobabSignInEvent.Outcome.FAILED) {
+            failures.count(event.tenantId(), event.address(), event.username());
+        }
+    }
+}
+```
+
+| Outcome | When |
+|---|---|
+| `SUCCEEDED` | Someone signed in with a password, through Desk, the API or the sign-in page |
+| `FAILED` | Refused: `reason` is "invalid credentials", "account blocked", "sign-in unavailable" or, for programs, "invalid API secret" |
+| `LOCKED` | Refused before checking, because of too many recent attempts |
+| `SIGNED_OUT` | One session signed out |
+| `SESSIONS_ENDED` | All of a user's sessions ended on purpose, as after a password change |
+
+Each event has the workspace, the username (or what was typed, when it failed), the client address, the user agent,
+the method (`password` or `api-secret`) and the time. Programs sending a correct API secret are not published, since
+every request sends one.
+
+Events reach listeners on a Baobab thread after the outcome, so a listener can't slow sign-in or change its result.
+Up to 1,000 wait; beyond that, new events are dropped and counted in the `baobab.signin.events.dropped` metric.
+Passwords, one-time codes, session ids and tokens are never in an event.
+
+### Security posture
+
+`Baobab.securityPosture()` and `GET /api/system/security/posture` give the facts a security score needs, never secret
+values: the shortest password allowed, sign-in limits and their window, session lifetime, whether development
+sign-in or demo users are on, whether directory sign-in is on and uses LDAPS, when the site key was last rotated, and
+how many System Managers and API secrets the workspace has. They are site settings, so only System Managers of the
+main workspace (and server code) can read them.
+
 
 Sign-in limits never stop newcomers: when the table of counters is full, the counter that protects least is dropped. Wrong API and connected-app secrets are counted per address, never per client id a caller types. Confirming or changing your own password, starting a verification, and signing in each have their own counters, so nobody else's attempts can stop someone changing a leaked password.
 ## Machine clients

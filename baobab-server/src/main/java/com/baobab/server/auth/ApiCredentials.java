@@ -34,6 +34,12 @@ public class ApiCredentials implements AuthenticationConverter, AuthenticationMa
     private final Supplier<List<BaobabTokenAuthenticator>> tokenAuthenticators;
 
     private final LoginRateLimiter limits;
+    private SignInEvents events;
+
+    /** Publishes failed and blocked API secrets as sign-in events; accepted ones are not, as every request sends one. */
+    public void events(SignInEvents events) {
+        this.events = events;
+    }
 
     public ApiCredentials(BaobabSecurityService security, Supplier<List<BaobabTokenAuthenticator>> tokenAuthenticators) {
         this(security, tokenAuthenticators, null);
@@ -94,11 +100,16 @@ public class ApiCredentials implements AuthenticationConverter, AuthenticationMa
     private Authentication machineClient(String clientId, String secret, String tenant) {
         String address = clientAddress();
         // Guessing a secret stops after a few wrong tries from one address; the right secret is not counted.
-        if (limits != null && limits.clientBlocked(tenant, address))
+        if (limits != null && limits.clientBlocked(tenant, address)) {
+            if (events != null) events.publish(com.baobab.core.security.BaobabSignInEvent.Outcome.LOCKED, tenant, clientId,
+                    com.baobab.core.security.BaobabSignInEvent.API_SECRET, "too many wrong API secrets");
             throw new BadCredentialsException("Too many wrong API secrets. Wait a minute and try again.");
+        }
         var found = security.resolveMachineClientSnapshotCached(tenant, clientId, secret);
         if (found.isEmpty()) {
             if (limits != null) limits.clientFailure(tenant, address);
+            if (events != null) events.publish(com.baobab.core.security.BaobabSignInEvent.Outcome.FAILED, tenant, clientId,
+                    com.baobab.core.security.BaobabSignInEvent.API_SECRET, "invalid API secret");
             throw new BadCredentialsException("Machine-client credentials are invalid.");
         }
         var snapshot = found.get();

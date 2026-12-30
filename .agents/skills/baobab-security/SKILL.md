@@ -111,6 +111,17 @@ Browsers also get a `baobab_session` cookie: `HttpOnly`, `SameSite=Lax`, `Secure
 
 Spring Session keeps sessions in the database. Idle timeout `spring.session.timeout` (15m), longest life `baobab.security.sessions.max-lifetime` (12h). Disabling a user ends sessions on their next request; a new password ends the others at once. `baobab.security.login-rate-limit.*` has `account-attempts` (10), `address-attempts` (60) and `window-seconds` (60). Wrong passwords count per account and address (another address cannot lock the person out), with a cap of ten times `account-attempts` per account across addresses; wrong API secrets count per API key and address. The sign-in path is matched after decoding. Too many attempts return 429 with `Retry-After`. Servers must share the datasource and have synchronized clocks.
 
+## Watching sign-ins and the security posture
+
+Apps watch sign-ins with `@EventListener void on(BaobabSignInEvent event)`: outcomes `SUCCEEDED`, `FAILED` (with
+`reason`), `LOCKED`, `SIGNED_OUT`, `SESSIONS_ENDED`; workspace, username, client address, user agent, method
+(`password` or `api-secret`), time. Delivered off the request on one thread, at most 1,000 waiting (then dropped and
+counted in `baobab.signin.events.dropped`); never secrets. Accepted API secrets are not published. A hook on every
+document type is `@BaobabHook(resource = "*", event = AFTER_SAVE|AFTER_DELETE, mode = ASYNC)`; what it saves does not
+call it again. `Baobab.securityPosture()` / `GET /api/system/security/posture` (main-workspace System Managers): password
+minimum, sign-in limits, session lifetime, development sign-in, demo users, directory sign-in and LDAPS, site key
+rotated at, System Manager and API secret counts. See `docs/build/security.mdx`.
+
 ## Other applications signing people in through Baobab
 
 Baobab is an OpenID Connect provider (`baobab.security.sso.enabled=false` turns it off; set `baobab.security.sso.issuer` in production). An administrator adds a **Connected App** (exact return addresses, what it may see), and the application uses the standard code flow with PKCE against `/.well-known/openid-configuration`. Extra claims: a `BaobabSignInClaims` bean. Other pages: a `BaobabSignInPages` bean. **Connect** on its form, `GET /api/connected-apps/{name}/setup` and `Baobab.connectedApps().setup(name)` give the values, ready examples (Spring Boot, Node.js, Python with FastAPI and Authlib, a portal, plain values) and what is missing. The application keeps its own session; when it ends, it sends the person to `/oauth2/authorize` again, which passes straight through while their Baobab session lasts. Server applications refresh access tokens (1h) with refresh tokens (12h); `/userinfo` takes the access token and returns the ID token's claims for the allowed scopes; `/connect/logout` signs out of Baobab. Programs with no person use API credentials (`X-Baobab-Client-Id` / `X-Baobab-Client-Secret`, or Basic), not this. `Baobab.connectedApps()` also makes secrets and withdraws access. See `docs/build/single-sign-on.mdx`.

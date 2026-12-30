@@ -30,6 +30,7 @@ Delete has its own `beforeDelete` / `BEFORE_DELETE`, adapter delete, `afterDelet
 | Derived values before saving | Service `beforeValidate` or `beforeSave` |
 | Structured rules kept apart from the service | `BaobabDocumentListener` |
 | A reaction such as a notification | `@BaobabHook`, usually `ASYNC` |
+| Watching every document type (monitoring, counting) | `@BaobabHook(resource = "*", event = AFTER_SAVE or AFTER_DELETE, mode = ASYNC)`; what it saves does not call it again |
 | A named action on one record | `@BaobabMethod` in the service |
 | A multi-step operation with ownership checks | A `@RestController` command calling services |
 | Long or heavy work | A background job, see `baobab-background-work` |

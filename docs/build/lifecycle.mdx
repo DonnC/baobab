@@ -102,6 +102,23 @@ Read fields by their fieldname (`status`, `account_balance`), as in the form bui
 
 The contract is the document name and its field names. Declare the other app in your [dependencies](/build/documents#depend-on-another-app) when your app cannot work without it.
 
+### Every document type
+
+A hook can watch every document type, for monitoring or counting: a security app noticing one person deleting many
+records, or an index kept of all changes. Give `"*"` as the resource:
+
+```java
+@BaobabHook(resource = "*", event = HookEvent.AFTER_DELETE, mode = HookExecutionMode.ASYNC)
+public void anyDeleted(BaobabDocument record, HookContext context) {
+    deletions.count(context.documentType(), context.user());
+}
+```
+
+It must be `ASYNC`, and `AFTER_SAVE` or `AFTER_DELETE`: it runs after the save commits, on the bounded hook queue
+below, so it never adds time to anyone's save, and Baobab refuses to start with any other combination. What the hook
+itself saves does not call it again, so it can keep its own records without looping. Keep it quick, since it runs for
+every save on the site; move heavy work to a [background job](/build/background-work).
+
 ## Hook ordering and asynchronous work
 
 `HookManager` combines registered system hooks, document listeners and annotation-driven hooks for an event. Explicit lower order values run first. Synchronous registrations run in the immediate path; asynchronous registrations are collected for dispatch.

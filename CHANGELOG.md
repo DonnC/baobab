@@ -5,6 +5,16 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 ## Unreleased
 
 
+
+### Security monitoring from apps
+
+- Apps watch sign-ins: each outcome (succeeded, failed with its reason, locked, signed out, sessions ended) is published
+  as a `BaobabSignInEvent`, off the request and bounded, never with a secret.
+- `@BaobabHook(resource = "*")` watches every document type, after save or delete, asynchronously after commit; what it
+  saves does not call it again.
+- `Baobab.securityPosture()` and `GET /api/system/security/posture` give main-workspace System Managers how the site is
+  protected: password minimum, sign-in limits, session lifetime, development sign-in, directory sign-in and LDAPS, site
+  key rotation, System Manager and API secret counts.
 ### Printing: another record by name, amounts in words
 
 - Print templates read a record that no Link reaches by its exact name or id: `${record("Task", raw.task_ref).status}`.
