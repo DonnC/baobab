@@ -60,6 +60,14 @@ public record BaobabSecuritySnapshot(
                 .collect(Collectors.toUnmodifiableSet());
     }
 
+    /** This snapshot with only {@code types} left open: what a Connected App limited to those documents may reach. */
+    public BaobabSecuritySnapshot limitedTo(Set<String> types) {
+        Map<String, BaobabDocumentPermission> kept = new java.util.LinkedHashMap<>();
+        documents.forEach((type, permission) -> { if (types.contains(type)) kept.put(type, permission); });
+        // An administrator's snapshot opens everything at once; limited, it holds only these types' rights.
+        return new BaobabSecuritySnapshot(tenantId, false, currentUser, modules, Map.copyOf(kept), principals);
+    }
+
     public List<String> roles() {
         return currentUser == null ? List.of() : currentUser.roles();
     }

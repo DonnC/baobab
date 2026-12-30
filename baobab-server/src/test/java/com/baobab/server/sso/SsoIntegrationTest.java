@@ -442,6 +442,23 @@ class SsoIntegrationTest {
     }
 
     @Test
+    void anAppLimitedToSomeDocumentsReachesOnlyThoseWhateverItsUserMayDo() throws Exception {
+        ConnectedApp service = app(Map.of("scopes", java.util.List.of("api.read"), "service_user", adminId(), "redirect_uris", "",
+                "document_types", java.util.List.of("Role")));
+        String access = JsonPath.read(mvc.perform(token(service, secret(service)).param("grant_type", "client_credentials"))
+                .andReturn().getResponse().getContentAsString(), "$.access_token");
+        // The service user is an administrator, yet the token reaches Roles only.
+        mvc.perform(get("/api/resource/Role").header("Authorization", "Bearer " + access)).andExpect(status().isOk());
+        mvc.perform(get("/api/resource/PrintLayout").header("Authorization", "Bearer " + access)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/resource/WebPage").header("Authorization", "Bearer " + access)).andExpect(status().isForbidden());
+
+        assertThatThrownBy(() -> app(Map.of("scopes", java.util.List.of("api.read"), "service_user", adminId(), "redirect_uris", "",
+                "document_types", java.util.List.of("NoSuchThing")))).hasMessageContaining("no document type named NoSuchThing");
+        assertThatThrownBy(() -> app(Map.of("scopes", java.util.List.of("profile"), "document_types", java.util.List.of("Role"))))
+                .hasMessageContaining("Only These Documents needs API");
+    }
+
+    @Test
     void aServiceOnlyAppNeedsNoReturnAddressAndItsPreviousSecretWorksUntilItsTimeRunsOut() throws Exception {
         ConnectedApp service = app(Map.of("scopes", java.util.List.of("api.read"), "service_user", adminId(), "redirect_uris", ""));
         String first = secret(service), second = secret(service);

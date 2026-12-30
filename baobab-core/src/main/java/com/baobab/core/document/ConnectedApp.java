@@ -52,6 +52,12 @@ public class ConnectedApp extends _ConnectedApp {
         return value instanceof Iterable<?> items ? lines(String.join("\n", toText(items))) : lines(value == null ? null : value.toString());
     }
 
+    /** The document types its API tokens may reach, within the person's rights; empty for every type they may use. */
+    public List<String> documentTypes() {
+        Object value = getData().get("document_types");
+        return value instanceof Iterable<?> items ? lines(String.join("\n", toText(items))) : lines(value == null ? null : value.toString());
+    }
+
     private static List<String> toText(Iterable<?> items) {
         List<String> texts = new java.util.ArrayList<>();
         items.forEach(item -> texts.add(String.valueOf(item)));

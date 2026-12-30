@@ -73,6 +73,15 @@ public class ConnectedAppService extends DocumentService<ConnectedApp> implement
         if (app.getAppType() == null || app.getAppType().isBlank()) app.setAppType(ConnectedApp.SERVER);
     }
 
+    /** The document types an administrator can limit an app to: name and label, by label, never their definitions. */
+    public List<Map<String, String>> documentTypeChoices() {
+        return resourceRegistry.listAll().stream()
+                .map(definition -> Map.of("name", definition.resourceName(),
+                        "label", definition.resourceLabel() == null ? definition.resourceName() : definition.resourceLabel()))
+                .sorted(java.util.Comparator.comparing(choice -> choice.get("label")))
+                .toList();
+    }
+
     @Override
     protected void validate(ConnectedApp app) {
         if (app.getAppName() == null || app.getAppName().isBlank()) {
@@ -92,6 +101,12 @@ public class ConnectedAppService extends DocumentService<ConnectedApp> implement
         if (app.signOutNoticeAddress() != null) {
             if (app.publicClient()) throw new BaobabValidationException("A browser or mobile app cannot receive sign-out notices; leave Sign-out Notice Address empty.");
             checkAddress(app.signOutNoticeAddress(), false);
+        }
+        if (!app.documentTypes().isEmpty() && !usesApi(app)) {
+            throw new BaobabValidationException("Only These Documents needs API or Read-only API under May Use.");
+        }
+        for (String type : app.documentTypes()) {
+            if (resourceRegistry.find(type).isEmpty()) throw new BaobabValidationException("There is no document type named " + type + ".");
         }
         for (String scope : app.allowedScopes()) {
             if (!SCOPES.contains(scope)) {

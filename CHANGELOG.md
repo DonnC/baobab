@@ -6,6 +6,11 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 
 
+
+### Connected Apps limited to some documents
+
+- **Only These Documents** on a Connected App limits its tokens to those document types, whoever they act as: what
+  they may do with them is still the person's or service user's rights. Unknown types are refused when saving.
 ### Assistant privacy and usage
 
 - A reply that repeats the assistant's instructions is stopped before it reaches the browser: the stream holds back

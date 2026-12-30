@@ -96,6 +96,16 @@
       "options": "profile | Name\nemail | Email address\nroles | Roles\napi | Everything the person can, through the API\napi.read | Read what the person can see, through the API"
     },
     {
+      "field_id": "connected-app-document-types",
+      "fieldname": "document_types",
+      "label": "Only These Documents",
+      "fieldtype": "multiselect",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
       "field_id": "connected-app-role",
       "fieldname": "role",
       "label": "Only for Role",

@@ -83,6 +83,7 @@ class SsoAccessTokens implements BaobabTokenAuthenticator {
         metadata.put(BaobabAuthenticatedUser.CONNECTED_APP_NAME, app.getAppName());
         metadata.put(BaobabAuthenticatedUser.CONNECTED_APP_GRANT, grant);
         if (readOnly) metadata.put(BaobabAuthenticatedUser.CONNECTED_APP_READ_ONLY, true);
+        if (!app.documentTypes().isEmpty()) metadata.put(BaobabAuthenticatedUser.CONNECTED_APP_DOCUMENTS, java.util.List.copyOf(app.documentTypes()));
         return new BaobabAuthenticatedUser(user.id(), user.username(), user.email(), user.displayName(), user.tenantId(), user.roles(), metadata);
     }
 }

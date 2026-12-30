@@ -109,6 +109,13 @@
               "default": "profile\nemail"
             },
             {
+              "id": "connected-app-document-types",
+              "fieldname": "document_types",
+              "fieldtype": "MultiSelect",
+              "label": "Only These Documents",
+              "depends_on": "(doc.scopes || '').includes('api')"
+            },
+            {
               "id": "connected-app-role",
               "fieldname": "role",
               "fieldtype": "Link",

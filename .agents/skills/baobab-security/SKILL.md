@@ -129,6 +129,7 @@ Baobab is an OpenID Connect provider (`baobab.security.sso.enabled=false` turns 
 Service-to-service: a **Server** Connected App with **Acts As** (a User) and `api` or `api.read` in May Use gets tokens with `grant_type=client_credentials` at `/oauth2/token` (client id and secret, Basic or form). It may have no Return Address (service-only; nobody signs in through it). The access token (1 h, no refresh token; ask again) acts as that user on the API; app and user are rechecked on every call. `ConnectedApp.serviceUser()` reads it.
 
 - `api.read` tokens only read: anything but GET, HEAD and OPTIONS answers 403 (`BaobabAuthenticatedUser.isReadOnlyToken()`).
+- **Only These Documents** (`document_types` on Connected App): its tokens reach only those types, intersected with the user's rights, even for a System Manager (`BaobabSecuritySnapshot.limitedTo`, `BaobabAuthenticatedUser.connectedAppDocuments()`). Options from `GET /api/connected-apps/document-types`.
 - Access tokens carry `aud` = [client id, `baobab-api`] (`baobab.security.sso.api-audience`); Baobab refuses tokens without its audience.
 - **New secret** keeps the previous one working for `previous-secret-overlap` (24h).
 - `endSignIns(name)` (REST `POST /api/connected-apps/{name}/sign-ins/end`, form button **End all sign-ins**) ends every sign-in and token of the app.

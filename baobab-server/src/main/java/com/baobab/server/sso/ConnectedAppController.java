@@ -35,6 +35,13 @@ class ConnectedAppController {
     private final AuthorizedDocumentWriter writer;
     private final ObjectProvider<AppSignIns> signIns;
 
+    /** The document types an app can be limited to, for the form's Only These Documents. */
+    @GetMapping("/document-types")
+    List<Map<String, String>> documentTypes() {
+        writer.require(TYPE, "WRITE");
+        return apps.documentTypeChoices();
+    }
+
     /** The values to enter in the application, examples with them filled in, and what is still missing. */
     @GetMapping("/{name}/setup")
     BaobabConnectedApps.AppSetup setup(@PathVariable String name) {

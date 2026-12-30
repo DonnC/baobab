@@ -1,7 +1,17 @@
 // Ships with Baobab; only contributor mode can change it.
 // A saved app gets Connect, which shows what to enter in the application, and End all sign-ins; a server app gets New secret too.
+// Only These Documents lists the document types on the server.
+
+// Only These Documents lists the document types on this server.
+async function documentChoices(frm) {
+  const response = await frm.call({ method: '/api/connected-apps/document-types', type: 'GET' });
+  if (!response.success) return;
+  frm.set_df_property('document_types', 'options',
+    (response.message ?? []).map(type => type.name === type.label ? type.name : `${type.name} | ${type.label}`).join('\n'));
+}
 
 frm.on('refresh', async (_value, frm) => {
+  documentChoices(frm);
   if (frm.is_new()) return;
   const path = `/api/connected-apps/${encodeURIComponent(frm.metadata.document_name)}`;
   const server = frm.get_value('app_type') !== 'Browser or mobile';

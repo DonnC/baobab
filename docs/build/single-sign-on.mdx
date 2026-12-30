@@ -45,6 +45,7 @@ sequenceDiagram
 | **Sign-out Addresses** | Where people may be sent after signing out |
 | **Sign-out Notice Address** | Server apps, optional. Baobab posts a signed sign-out notice here when someone's sign-in to the app ends ([below](#sign-out-notices)). |
 | **May Use** | Name, email address, roles, **Everything the person can, through the API** (`api`), and **Read what the person can see, through the API** (`api.read`) |
+| **Only These Documents** | With `api` or `api.read`, optional. The application's tokens reach only these document types ([below](#only-some-documents)) |
 | **Only for Role** | Refuses everyone without that role |
 | **Ask People First** | Shows the page where people allow the application. Turn it off for your organisation's own applications. |
 
@@ -174,6 +175,14 @@ API credentials (a client id and secret on a user, sent on every call) still wor
 ### Read-only access
 
 `api.read` (**Read what the person can see, through the API**) gives a token that reads, with the person's or the service user's permissions, and nothing else: Baobab refuses every request other than `GET`, `HEAD` and `OPTIONS` with `403`, before it starts. Requests that read through `POST` (a report preview, the assistant) are refused too. Ask for `api.read` instead of `api` for dashboards, sync jobs that only copy data out, and anything you would rather not trust with changes.
+
+### Only some documents
+
+**Only These Documents** narrows what an application's tokens reach, whoever they act as: an invoicing service
+limited to **Sales Invoice** and **Customer** is refused every other document type, even when its token acts for a
+System Manager. What it may do with those types is still what the person (or the service user) may do; the two
+limits apply together. Leave it empty for every type they may use. This applies to tokens; people signed in to Desk
+are not affected.
 
 ### Your other services checking Baobab's tokens
 

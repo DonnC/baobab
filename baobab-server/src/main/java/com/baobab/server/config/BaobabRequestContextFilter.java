@@ -139,7 +139,9 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
         }
         BaobabAuthenticatedUser withCurrentRoles = new BaobabAuthenticatedUser(user.id(), user.username(), user.email(),
                 user.displayName(), user.tenantId(), Set.copyOf(snapshot.roles()), user.metadata());
-        run(user.username(), user.tenantId(), snapshot, user.isServiceCall() ? AuditActorKind.MACHINE : AuditActorKind.USER,
+        // A Connected App limited to some documents reaches only those, whatever else the person may do.
+        BaobabSecuritySnapshot allowed = user.connectedAppDocuments().map(snapshot::limitedTo).orElse(snapshot);
+        run(user.username(), user.tenantId(), allowed, user.isServiceCall() ? AuditActorKind.MACHINE : AuditActorKind.USER,
                 new UsernamePasswordAuthenticationToken(withCurrentRoles, null, current.getAuthorities()), request, response, chain);
     }
 
