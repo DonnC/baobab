@@ -7,6 +7,9 @@ spring:
       path: /h2-console
 
 baobab:
+  redis:
+    # Tests keep shared parts in memory; RedisSharedStoreTest checks Redis itself when BAOBAB_REDIS_TEST_URL is set.
+    enabled: false
   bootstrap:
     workspace: "baobab-server/target/test-runtime-schema/${random.uuid}"
     # Tests install only their own test app, whatever the developer's own .baobab state holds.

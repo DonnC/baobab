@@ -34,6 +34,7 @@ flowchart TD
     R --> V[Validate audience and shape message]
     V --> P[RealtimePublisher]
     P --> S[Spring STOMP messaging template]
+    P --> R[Site event through Redis to the other servers]
     S --> C[Connected subscribers]
     V --> E[Local published event]
     E --> L[Registered realtime listeners]
@@ -45,7 +46,7 @@ flowchart TD
 
 The Spring server exposes `/baobab-ws`, with `/topic` and `/queue` broker prefixes, `/app` application destinations and `/user` user routing. Add the deployment context when constructing a connection URL.
 
-The configured broker is Spring's in-process simple broker. It is not a distributed message broker: shared JDBC authentication sessions do not make subscriptions or broadcasts cluster-wide automatically.
+Each server runs Spring's in-process simple broker for its own connections. Every publication also goes to the site's other servers as a [site event](/build/shared-caches-and-locks#site-events) through Redis, and each of them delivers it to its own connections with its own permission checks. So a hint reaches people on any server; a server cut off from Redis at that moment misses it, and its pages refresh on their next read.
 
 Reverse proxies must forward WebSocket upgrades.
 

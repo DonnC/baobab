@@ -1,4 +1,8 @@
 spring:
+  cache:
+    # The framework's own caches stay in each server's memory (Caffeine) until they move onto Redis with a local tier;
+    # without this, Spring Boot would switch them to Redis on its own as soon as a Redis connection exists.
+    type: caffeine
   application:
     name: baobab-server
     # Filled in at build time; the start-up banner shows it.
@@ -124,6 +128,17 @@ baobab:
     full-every-days: ${BAOBAB_BACKUP_FULL_EVERY_DAYS:7}
     # How often each server looks for a backup that is due (Spring cron with seconds); one server runs it.
     check-cron: ${BAOBAB_BACKUP_CHECK_CRON:0 */5 * * * *}
+  redis:
+    # Redis beside the database: caches, locks and messages every server shares. A server set to use Redis does not
+    # start without it; false keeps those parts in memory, for one local server only (baobab up does this itself
+    # when no Redis answers).
+    enabled: ${BAOBAB_REDIS_ENABLED:true}
+    url: ${BAOBAB_REDIS_URL:redis://127.0.0.1:6379}
+    key-prefix: ${BAOBAB_REDIS_KEY_PREFIX:baobab}
+    timeout: ${BAOBAB_REDIS_TIMEOUT:2s}
+    max-value-size: ${BAOBAB_REDIS_MAX_VALUE_SIZE:1MB}
+    max-ttl: ${BAOBAB_REDIS_MAX_TTL:7d}
+    memory-max-entries: ${BAOBAB_REDIS_MEMORY_MAX_ENTRIES:100000}
   pdf:
     # A folder of .ttf fonts for PDFs; each file's name is its CSS font-family. Empty: built-in Latin fonts only.
     fonts: ${BAOBAB_PDF_FONTS:}

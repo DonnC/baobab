@@ -5,6 +5,9 @@ spring:
 server:
   address: 127.0.0.1
 baobab:
+  redis:
+    # A test server keeps shared caches and locks in memory; set BAOBAB_REDIS_ENABLED=true to test against Redis.
+    enabled: ${BAOBAB_REDIS_ENABLED:false}
   bootstrap:
     workspace: "target/baobab-test/runtime-schema/${random.uuid}"
     workspace-root: "target/baobab-test/workspace"

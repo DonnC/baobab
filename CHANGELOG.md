@@ -4,6 +4,31 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Redis beside the database: shared caches, locks and site events
+- **A site runs with Redis beside PostgreSQL.** Servers share short-lived values through it. Set `BAOBAB_REDIS_URL`
+  (default `redis://127.0.0.1:6379`, `rediss://` for TLS); `BAOBAB_REDIS_KEY_PREFIX` lets several sites share one Redis.
+  **Breaking:** a server set to use Redis (the default) does not start without it, and says how to fix it.
+  `BAOBAB_REDIS_ENABLED=false` keeps these parts in that server's memory, for one local server only. `baobab up`
+  does that by itself when no Redis answers, and Docker Compose now starts Redis. `/actuator/health` includes Redis.
+- **`Baobab.cache(name)`**: a cache every server shares, kept apart by workspace (`perUser()`, `siteWide()`). A missing
+  value is computed once for the whole site while other callers wait for it. Values are JSON with a required expiry;
+  values over `BAOBAB_REDIS_MAX_VALUE_SIZE` (1 MB) are not kept and expiries over `BAOBAB_REDIS_MAX_TTL` (7 days) are
+  shortened.
+- **`Baobab.locks()`**: locks across servers with a lease: `tryAcquire`, `acquire` (waits), `withLock` (renews while
+  the work runs) and `once` (at most once per period on any server).
+- **`Baobab.siteEvents()`**: short messages every server receives at once (`publish`, `publishSiteWide`, `subscribe`,
+  `@BaobabOnSiteEvent` on bean methods). Ids, not data, at most 16 KB; handlers run on virtual threads as the
+  framework in the sending workspace.
+- **Changes show on every server at once.** Dropping a cached record, form definition or script on one server drops
+  it on all of them, so another server no longer shows an old copy for up to five minutes.
+- **Live hints reach people on every server**, not only those connected to the server that made the change.
+- `BaobabJsonUtils.tryFromJson` reads JSON that may not fit its type, without logging.
+- The framework's own caches stay in each server's memory (`spring.cache.type: caffeine`) until they move onto Redis
+  with a local tier; Spring Boot no longer swaps them for Redis by itself when a Redis connection exists.
+- On H2, the notification sweep reads each channel's settings properly instead of logging an error for every channel
+  on every pass.
+- Docs: [Shared caches and locks](docs/build/shared-caches-and-locks.mdx).
+
 ### Fixes from the persona reports
 - Deep pages of a list ordered by a field read only what they show: the next page starts at the cursor through the
   field's index, and empty values, which sort last, are read once the others run out. On PostgreSQL with 20,000

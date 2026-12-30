@@ -21,6 +21,13 @@ The settings an operator usually changes have short environment variables, with 
 | `BAOBAB_CONTEXT_PATH` | empty | `server.servlet.context-path` |
 | `BAOBAB_FORWARD_HEADERS` | `none` | `server.forward-headers-strategy` (`native` behind a proxy) |
 | `BAOBAB_FILES_PATH` | `.baobab/files` | `baobab.files.root-path` |
+| `BAOBAB_REDIS_ENABLED` | `true` | `baobab.redis.enabled`: `false` keeps [shared caches and locks](/build/shared-caches-and-locks) in this server's memory, for one local server only |
+| `BAOBAB_REDIS_URL` | `redis://127.0.0.1:6379` | `baobab.redis.url`; `rediss://` for TLS |
+| `BAOBAB_REDIS_KEY_PREFIX` | `baobab` | `baobab.redis.key-prefix`, so several sites can share one Redis |
+| `BAOBAB_REDIS_TIMEOUT` | `2s` | `baobab.redis.timeout`: longest wait for one Redis command |
+| `BAOBAB_REDIS_MAX_VALUE_SIZE` | `1MB` | `baobab.redis.max-value-size`: larger values are not kept |
+| `BAOBAB_REDIS_MAX_TTL` | `7d` | `baobab.redis.max-ttl`: longer expiries are shortened |
+| `BAOBAB_REDIS_MEMORY_MAX_ENTRIES` | `100000` | `baobab.redis.memory-max-entries`: values kept in memory when Redis is off |
 | `BAOBAB_BACKUP_ENABLED` | `true` | `baobab.backup.enabled`: `false` stops this server making [automatic backups](/operate/system-settings#automatic-backups) |
 | `BAOBAB_BACKUP_FOLDER` | `.baobab/backups` | `baobab.backup.folder` |
 | `BAOBAB_BACKUP_DESTINATION` | `folder` | `baobab.backup.destination`: an app's backup destination bean |
@@ -228,7 +235,7 @@ baobab.cache.max-size=64MB
 baobab.cache.ttl=5m
 ```
 
-The size counts stored text, such as records. Lower both on a server with little memory. `ttl` is how long another server can show an old value after a change.
+The size counts stored text, such as records. Lower both on a server with little memory. When an entry is dropped or a cache cleared on one server, the site's other servers do the same at once through a [site event](/build/shared-caches-and-locks#site-events); `ttl` is how long a server that missed that event can show an old value.
 
 The caches are Spring's, so `spring.cache.*` works as in any Spring Boot application, and an app can use `@Cacheable`, `@CachePut` and `@CacheEvict` on its own methods. Entries are kept apart by workspace, whatever the key:
 
@@ -237,7 +244,7 @@ The caches are Spring's, so `spring.cache.*` works as in any Spring Boot applica
 public BigDecimal rate(String currency) { /* ... */ }
 ```
 
-To share entries between workspaces, name Spring's own cache manager: `@Cacheable(cacheNames = "exchange-rates", cacheManager = "cacheManager")`. Code that needs a cache directly uses `Baobab.cache().workspace("exchange-rates")` or `.shared("exchange-rates")`, both Spring `Cache` objects.
+To share entries between workspaces, name Spring's own cache manager: `@Cacheable(cacheNames = "exchange-rates", cacheManager = "cacheManager")`. Code that needs a cache directly uses `Baobab.cache().workspace("exchange-rates")` or `.shared("exchange-rates")`, both Spring `Cache` objects. These caches are in each server's memory; for one every server shares, see [Shared caches and locks](/build/shared-caches-and-locks).
 
 ## Metrics
 

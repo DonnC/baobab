@@ -1,0 +1,105 @@
+---
+title: Shared caches, locks and site events
+description: Keep computed values, hold locks and send messages across every server of a site with Redis, kept apart by workspace, with expiries and size caps.
+---
+
+A Baobab site runs on several servers with PostgreSQL and Redis beside them. The database keeps the truth. Redis keeps what is short-lived and shared by every server: cached answers, locks, and soon rate limits, live progress and messages between servers.
+
+Apps reach these through `Baobab`, never through Redis directly, so keys are always kept apart by workspace and every value expires.
+
+| You need | Use |
+| --- | --- |
+| A computed answer that is slow to get, shared by every server | `Baobab.cache(name)` |
+| Work that must not run on two servers at the same time | `Baobab.locks()` |
+| Work that must never happen twice, even after a crash (posting a payment) | A database claim or a [background job](/build/background-work), not a lock |
+| Every server to hear that something changed, at once | `Baobab.siteEvents()` |
+| Values cached in one server's memory with `@Cacheable` | `Baobab.cache()` (no name), see [Cache](/operate/configuration#cache); drops are repeated on every server |
+
+## Shared caches
+
+```java
+record Rates(String pair, BigDecimal buy, BigDecimal sell) {}
+
+// Computed once on a miss for the whole site, even when many requests ask at once; the others wait for that answer.
+Rates rates = Baobab.cache("billing.rates")
+        .get("USD-ZWG", Rates.class, Duration.ofMinutes(10), () -> bank.fetchRates("USD", "ZWG"));
+
+// Keep or drop values yourself.
+Baobab.cache("billing.rates").put("USD-ZWG", rates, Duration.ofMinutes(10));
+Baobab.cache("billing.rates").evict("USD-ZWG");     // after a change makes it wrong
+Baobab.cache("billing.rates").clear();              // every entry of this cache in this workspace
+
+// One set of entries per signed-in person, or one for the whole site.
+Baobab.cache("task.my-summary").perUser().put("today", summary, Duration.ofMinutes(2));
+Baobab.cache("billing.currencies").siteWide().get("all", Currencies.class, Duration.ofHours(1), this::load);
+```
+
+- **Names.** Start with your app, such as `billing.rates`; framework caches start with `baobab.`. Names use letters, digits, dots, dashes and underscores.
+- **Values** are stored as JSON with Baobab's shared mapper, so cache records, lists and maps of plain values, not live objects or entities.
+- **Every value expires.** An expiry longer than the site's cap (`BAOBAB_REDIS_MAX_TTL`, 7 days) is shortened to it.
+- **Size.** A value larger than the cap (`BAOBAB_REDIS_MAX_VALUE_SIZE`, 1 MB of JSON) is not kept: the next request computes it again, and the log says so once. Reaching the cap is not an error.
+- **A `null` result** is returned but not kept, so it is asked for again next time.
+- **After a deploy**, an entry written by older code that no longer fits its type counts as a miss and is dropped.
+- **Who may see it.** Entries are kept apart by workspace (and by person with `perUser()`), not by permission. Cache only what everyone who can reach the code may see, or use `perUser()`.
+
+## Locks
+
+```java
+// Only one server recalculates a project's totals at a time; the others skip (empty result).
+Optional<Totals> totals = Baobab.locks().withLock("task.totals." + project, Duration.ofSeconds(30), () -> recalculate(project));
+
+// Wait up to five seconds for the lock, then give up.
+try (BaobabLock lock = Baobab.locks().acquire("stock." + item, Duration.ofSeconds(10), Duration.ofSeconds(5))
+        .orElseThrow(() -> new BaobabConflictException("The item is being changed; try again."))) {
+    adjustStock(item);
+}
+
+// At most once per hour across all servers.
+Baobab.locks().once("billing.reminders", Duration.ofHours(1), this::sendReminders);
+
+// Outside any workspace, for site-wide work.
+Baobab.locks().siteWide().tryAcquire("my-app.nightly-sync", Duration.ofMinutes(5));
+```
+
+- **Leases.** Every lock has a lease, so a server that stops cannot hold it for ever. `withLock` renews the lease every third of it while the work runs; with `tryAcquire` and `acquire`, call `lock.renew()` during long work.
+- **Lost locks.** If a lease runs out (a long pause, a lost connection), another server may take the lock. `renew()` then returns false and `withLock` logs a warning. That is why work that must never happen twice needs a database claim as well.
+- **Releasing** only ever releases your own hold: closing a lock someone else has since taken leaves it with them.
+- `once` removes its mark when the action fails, so the next call tries again.
+
+## Site events
+
+A site event is a short message every server receives at once: "this changed, drop what you hold".
+
+```java
+// After rates change, on the server that changed them.
+Baobab.siteEvents().publish("billing.rates-changed", Map.of("pair", "USD-ZWG"));
+
+// On every server: a bean method...
+@BaobabOnSiteEvent("billing.rates-changed")
+void ratesChanged(SiteEvent event) {
+    localRates.remove(event.text("pair"));
+}
+
+// ...or a subscription in code; close it to stop.
+AutoCloseable subscription = Baobab.siteEvents().subscribe("billing.rates-changed", event -> refresh(event.text("pair")));
+```
+
+- **Send ids, not data.** At most 16,384 characters of JSON. Never put anything in an event that a person may not see: each server reads what it needs with its own checks.
+- **Where it runs.** Each handler runs on its own virtual thread, as the framework in the workspace the event came from (`event.workspace()`; `publishSiteWide` sends none). `event.fromHere()` is true on the sending server, which usually has nothing left to do.
+- **Not a queue.** A server that is cut off from Redis when an event is sent misses it. Use events to keep copies fresh, with an expiry as the safety net, and [background jobs](/build/background-work) for work that must happen.
+- **The framework uses them** to drop cached records, form definitions and scripts on every server when one changes (`baobab.cache-dropped`), and to deliver [live hints](/build/realtime) to people connected to any server (`baobab.realtime`).
+
+## Redis and local development
+
+```properties
+baobab.redis.enabled=true                      # BAOBAB_REDIS_ENABLED
+baobab.redis.url=redis://127.0.0.1:6379        # BAOBAB_REDIS_URL, rediss:// for TLS, redis://user:pass@host:port/db
+baobab.redis.key-prefix=baobab                 # BAOBAB_REDIS_KEY_PREFIX, so several sites can share one Redis
+```
+
+- A server set to use Redis **does not start without it**, and says how to fix it. That way two servers never quietly keep separate caches and locks.
+- `GET /actuator/health` includes Redis.
+- `baobab up` uses your local Redis when one answers on `127.0.0.1:6379`. Without one it starts the server with `BAOBAB_REDIS_ENABLED=false` and says so: caches and locks then live in that one server's memory (at most `BAOBAB_REDIS_MEMORY_MAX_ENTRIES` values). Never run more than one server like that.
+- Tests (`baobab-test`) keep them in memory too, unless `BAOBAB_REDIS_ENABLED=true`.
+
+Big values are not what Redis is for: keep files in [file storage](/build/persistence) and large results in reports or background job results, and cache their ids.

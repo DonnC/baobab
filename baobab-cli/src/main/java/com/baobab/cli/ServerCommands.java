@@ -133,6 +133,15 @@ final class ServerCommands {
             Path jar = workspace.serverJar();
             if (jar == null) throw new BaobabConfigurationException("The server was not built. Run baobab up again.");
             List<String> arguments = new java.util.ArrayList<>(AppLibraries.serverArguments(workspace, jar));
+            LocalRedis.State redis = LocalRedis.state();
+            if (redis != LocalRedis.State.READY) {
+                arguments.add("--baobab.redis.enabled=false");
+                Terminal.say(Terminal.dim(redis == LocalRedis.State.NEEDS_PASSWORD
+                        ? "Redis at " + LocalRedis.address() + " wants a password: set BAOBAB_REDIS_URL=redis://:PASSWORD@"
+                                + LocalRedis.address() + " to use it. Until then shared caches and locks stay in this server's memory."
+                        : "No Redis at " + LocalRedis.address() + ": shared caches and locks stay in this server's memory. "
+                                + "Start Redis (docker run -d -p 127.0.0.1:6379:6379 redis:8) to run as a real site does."));
+            }
             if (!deskDev) {
                 arguments.add("--baobab.runtime.desk-path=" + workspace.deskBrowser().toAbsolutePath());
                 arguments.add("--baobab.notifications.site-url=http://127.0.0.1:" + LocalServer.SERVER_PORT + "/desk-ui");

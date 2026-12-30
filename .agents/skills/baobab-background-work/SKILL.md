@@ -137,7 +137,7 @@ Limits:
 
 ## Realtime
 
-After a save or delete commits, Desk pages that show that document type are told its type and nothing else, and load again with each person's own permissions. Records changed with SQL need `Baobab.realtime().changed("Task")`. Every other message is published deliberately, by a hook or service:
+Hints reach people on every server: each publication is relayed to the other servers as a site event (`baobab.realtime`) and delivered there with their own checks. After a save or delete commits, Desk pages that show that document type are told its type and nothing else, and load again with each person's own permissions. Records changed with SQL need `Baobab.realtime().changed("Task")`. Every other message is published deliberately, by a hook or service:
 
 ```java
 realtimeService.publish(RealtimeDispatchRequest.builder()

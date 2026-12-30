@@ -157,4 +157,17 @@ public class BaobabJsonUtils {
             throw new BaobabPersistenceException("JSON deserialization error", e);
         }
     }
+
+    /**
+     * {@code json} read as {@code type}, or empty when it is blank or does not fit, without logging: for values that
+     * may have been written by older code, such as cache entries, where a misfit is expected and harmless.
+     */
+    public static <T> java.util.Optional<T> tryFromJson(String json, Class<T> type) {
+        if (json == null || json.isBlank()) return java.util.Optional.empty();
+        try {
+            return java.util.Optional.ofNullable(mapper.readValue(json, type));
+        } catch (Exception misfit) {
+            return java.util.Optional.empty();
+        }
+    }
 }

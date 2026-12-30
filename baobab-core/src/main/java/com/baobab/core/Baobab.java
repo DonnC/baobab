@@ -112,6 +112,10 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(HookManager.class);
     }
 
+    /**
+     * Spring's caches in this server's memory, kept apart by workspace (what {@code @Cacheable} uses). For a cache
+     * every server of the site shares, use {@link #cache(String)}.
+     */
     public static BaobabCaches cache() {
         return getInstance(BaobabCaches.class);
     }
@@ -281,6 +285,33 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      */
     public static com.baobab.core.async.AsyncRun async() {
         return getInstance(com.baobab.core.async.BaobabAsync.class).run();
+    }
+
+    /**
+     * A cache shared by every server of the site (Redis), kept apart for each workspace:
+     * {@code Baobab.cache("billing.rates").get(key, Rates.class, Duration.ofMinutes(10), this::fetch)} computes a
+     * missing value once for the whole site. See {@link com.baobab.core.cache.BaobabCache}.
+     */
+    public static com.baobab.core.cache.BaobabCache cache(String name) {
+        return getInstance(com.baobab.core.cache.BaobabSharedCaches.class).named(name);
+    }
+
+    /**
+     * Locks shared by every server of the site, with a lease: {@code tryAcquire}, {@code acquire} (waits),
+     * {@code withLock} (renews while the work runs) and {@code once} (at most once per period across servers). See
+     * {@link com.baobab.core.lock.BaobabLocks}.
+     */
+    public static com.baobab.core.lock.BaobabLocks locks() {
+        return getInstance(com.baobab.core.lock.BaobabLocks.class);
+    }
+
+    /**
+     * Messages every server of the site receives at once: {@code publish(topic, Map.of("id", id))}, then
+     * {@code subscribe(topic, handler)} or {@code @BaobabOnSiteEvent(topic)} on a bean method. Ids, not data. See
+     * {@link com.baobab.core.siteevent.BaobabSiteEvents}.
+     */
+    public static com.baobab.core.siteevent.BaobabSiteEvents siteEvents() {
+        return getInstance(com.baobab.core.siteevent.BaobabSiteEvents.class);
     }
 
     public static com.baobab.core.print.BaobabPrinting print() {

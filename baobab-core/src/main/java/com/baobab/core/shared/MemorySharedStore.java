@@ -1,0 +1,140 @@
+package com.baobab.core.shared;
+
+import java.time.Duration;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * The shared store kept in this server's memory, for a local server started without Redis. Other servers do not see
+ * it, so a site with several servers needs Redis. Holds at most {@code maxEntries}; when full, expired values go first,
+ * and a new value that still does not fit is not kept, as a cache miss.
+ */
+public final class MemorySharedStore implements BaobabSharedStore {
+
+    private static final Logger log = LoggerFactory.getLogger(MemorySharedStore.class);
+    private static final int SWEEP_EVERY = 1_000;
+
+    private record Entry(String value, long expiresAt) {
+        boolean expired(long now) {
+            return now - expiresAt >= 0;
+        }
+    }
+
+    private final Map<String, Entry> entries = new ConcurrentHashMap<>();
+    private final AtomicInteger writes = new AtomicInteger();
+    private final int maxEntries;
+    private volatile boolean warnedFull;
+
+    public MemorySharedStore(int maxEntries) {
+        if (maxEntries < 1) throw new IllegalArgumentException("maxEntries must be at least 1");
+        this.maxEntries = maxEntries;
+    }
+
+    @Override
+    public @Nullable String get(String key) {
+        Entry entry = live(key);
+        return entry == null ? null : entry.value();
+    }
+
+    @Override
+    public void set(String key, String value, Duration ttl) {
+        if (roomFor(key)) entries.put(key, new Entry(value, expiry(ttl)));
+    }
+
+    @Override
+    public boolean setIfAbsent(String key, String value, Duration ttl) {
+        if (!roomFor(key)) return false;
+        long now = System.nanoTime();
+        Entry created = new Entry(value, expiry(ttl));
+        Entry result = entries.compute(key, (k, old) -> old == null || old.expired(now) ? created : old);
+        return result == created;
+    }
+
+    @Override
+    public boolean delete(String key) {
+        Entry removed = entries.remove(key);
+        return removed != null && !removed.expired(System.nanoTime());
+    }
+
+    @Override
+    public boolean deleteIfEquals(String key, String expected) {
+        long now = System.nanoTime();
+        boolean[] done = {false};
+        entries.computeIfPresent(key, (k, old) -> {
+            if (old.expired(now)) return null;
+            if (!old.value().equals(expected)) return old;
+            done[0] = true;
+            return null;
+        });
+        return done[0];
+    }
+
+    @Override
+    public boolean expireIfEquals(String key, String expected, Duration ttl) {
+        long now = System.nanoTime();
+        boolean[] done = {false};
+        entries.computeIfPresent(key, (k, old) -> {
+            if (old.expired(now)) return null;
+            if (!old.value().equals(expected)) return old;
+            done[0] = true;
+            return new Entry(old.value(), expiry(ttl));
+        });
+        return done[0];
+    }
+
+    @Override
+    public long deleteByPrefix(String prefix) {
+        long now = System.nanoTime();
+        long deleted = 0;
+        for (Iterator<Map.Entry<String, Entry>> it = entries.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<String, Entry> entry = it.next();
+            if (entry.getKey().startsWith(prefix)) {
+                if (!entry.getValue().expired(now)) deleted++;
+                it.remove();
+            }
+        }
+        return deleted;
+    }
+
+    @Override
+    public boolean sharedBetweenServers() {
+        return false;
+    }
+
+    private @Nullable Entry live(String key) {
+        Entry entry = entries.get(key);
+        if (entry != null && entry.expired(System.nanoTime())) {
+            entries.remove(key, entry);
+            return null;
+        }
+        return entry;
+    }
+
+    private boolean roomFor(String key) {
+        if (writes.incrementAndGet() % SWEEP_EVERY == 0) sweep();
+        if (entries.size() < maxEntries || entries.containsKey(key)) return true;
+        sweep();
+        if (entries.size() < maxEntries) return true;
+        if (!warnedFull) {
+            warnedFull = true;
+            log.warn("The in-memory shared store is full ({} values); new values are not kept until some expire. "
+                    + "Use Redis (baobab.redis.*) for a real site.", maxEntries);
+        }
+        return false;
+    }
+
+    private void sweep() {
+        long now = System.nanoTime();
+        entries.entrySet().removeIf(entry -> entry.getValue().expired(now));
+    }
+
+    private static long expiry(Duration ttl) {
+        if (ttl == null || !ttl.isPositive()) throw new IllegalArgumentException("Every shared value needs a positive expiry.");
+        return System.nanoTime() + Math.min(ttl.toNanos(), Long.MAX_VALUE / 4);
+    }
+}

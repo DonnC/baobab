@@ -127,6 +127,9 @@ Baobab.user();                  // Current user: getUserEmail(), getUserName(), 
 Baobab.tenant();                // Current tenant id
 Baobab.realtime();              // RealtimeService
 Baobab.cache(); Baobab.hooks(); Baobab.metrics(); Baobab.registry();
+Baobab.cache("billing.rates").get(key, Rates.class, Duration.ofMinutes(10), this::fetch); // Shared by every server (Redis)
+Baobab.locks().withLock("task.totals." + id, Duration.ofSeconds(30), () -> recalc(id));    // Across servers, with a lease
+Baobab.siteEvents().publish("billing.rates-changed", Map.of("pair", pair));                // Every server hears it at once
 
 Baobab.asSystem(() -> projectService.save(project));        // Trusted work in this tenant
 Baobab.tree("Account").children("Assets", 50, 0);           // Tree types, as the user: roots, descendants, ancestors, paths, rebuild
@@ -274,9 +277,11 @@ BaobabExecution context = BaobabExecution.capture();
 executor.execute(() -> context.run(this::work));
 ```
 
-The document cache is per server. A direct write can leave it stale. Across several servers, it can lag by up to five minutes. Its size is limited by `baobab.cache.max-entries` and `baobab.cache.max-size`, and `baobab.cache.ttl` sets the lag.
+The document cache is per server; every eviction and clear is repeated on the other servers at once by a site event (`SiteWideCacheManager`, topic `baobab.cache-dropped`), so only a server cut off from Redis lags, up to `baobab.cache.ttl`. A direct SQL write can leave it stale. Its size is limited by `baobab.cache.max-entries` and `baobab.cache.max-size`, and `baobab.cache.ttl` sets the lag.
 
-Apps cache their own results with Spring: `@Cacheable("rates")` keeps entries apart by workspace. Add `cacheManager = "cacheManager"` to share them. `Baobab.cache().workspace(name)` and `.shared(name)` return Spring `Cache` objects.
+Apps cache their own results with Spring: `@Cacheable("rates")` keeps entries apart by workspace. Add `cacheManager = "cacheManager"` to share them. `Baobab.cache().workspace(name)` and `.shared(name)` return Spring `Cache` objects. Those are in each server's memory.
+
+For a cache every server shares, use `Baobab.cache(name)` (Redis, `docs/build/shared-caches-and-locks.mdx`): `get(key, Type.class, ttl, compute)` computes a miss once for the whole site, `put`, `evict`, `clear`, `perUser()`, `siteWide()`. Values are JSON with a required expiry; over 1 MB they are not kept, expiries over 7 days are shortened. Kept apart by workspace, not by permission: cache only what everyone reaching the code may see, or `perUser()`. `Baobab.locks()`: `tryAcquire(name, lease)`, `acquire(name, lease, waitUpTo)`, `withLock(name, lease, work)` (renews), `once(key, within, action)`, `siteWide()`. A lock stops work running at the same time; work that must never happen twice still needs a database claim. `Baobab.siteEvents()`: `publish(topic, Map)` (ids only, 16 KB), `publishSiteWide`, `subscribe(topic, handler)` or `@BaobabOnSiteEvent(topic)` on a bean method taking `SiteEvent`; handlers run on virtual threads as the framework in the event's workspace; not a queue (a cut-off server misses it). Names: letters, digits, `.`, `-`, `_`, starting with the app (`billing.rates`); `baobab.` is the framework's.
 
 ## Performance
 
