@@ -16,6 +16,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   cleaned up nightly after 90 days (`BAOBAB_NOTIFICATIONS_READ_RETENTION_DAYS`).
 - `Baobab.settings()` in Java and `GET /api/system/settings` for screens.
 
+### Activity panel
+- A record's field changes from one save show as one card, a row per field with the old value struck through beside the new one. Dates and times read in local time, check boxes as Yes or No, and rich text as its words. The open tab now uses the panel's full height.
+
 ### Dates and times
 - A date and time without a zone, as a form's date-and-time picker sends it (`2027-01-01T17:42`), is read in the workspace's time zone (System Settings → Regional) instead of being refused.
 

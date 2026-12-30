@@ -42,6 +42,11 @@ interface CommentRecord {
   }>;
 }
 
+/** A date and time as the server writes it: 2026-12-30T15:57:21.064227Z. */
+const ISO_MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
+
+type ActivityChange = VersionRecord['changes'][number];
+
 interface VersionRecord {
   id: string;
   changedBy: string;
@@ -397,10 +402,34 @@ export class ActivityPanelComponent {
     return documentTypeMatches && referenceMatches;
   }
 
-  /** A changed value as people know it: a linked record by its name rather than its id. */
+  /** A changed value as people know it: a linked record by its name, a moment in local time, rich text as its words. */
   protected display(field: string, value: string): string {
     const target = this.linkTargets()[field];
-    return (target && this.linkNames()[`${target}:${value}`]) || value;
+    const linked = target && this.linkNames()[`${target}:${value}`];
+    if (linked) return linked;
+    if (value === 'true' || value === 'false') return value === 'true' ? 'Yes' : 'No';
+    if (ISO_MOMENT.test(value)) {
+      const moment = new Date(value);
+      if (!Number.isNaN(moment.getTime())) return moment.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    }
+    if (/<[a-z][^>]*>/i.test(value)) {
+      const text = new DOMParser().parseFromString(value, 'text/html').body.textContent?.trim() ?? '';
+      return text.length > 160 ? `${text.slice(0, 160)}…` : text;
+    }
+    return value;
+  }
+
+  protected isEmpty(value: string | null | undefined): boolean {
+    return value === null || value === undefined || value === '' || value === 'empty';
+  }
+
+  /** The changes shown as rows of one card; code changes get their own diff below it. */
+  protected plainChanges(changes: ActivityChange[] | undefined): ActivityChange[] {
+    return (changes ?? []).filter(change => !change.codeDiff?.length);
+  }
+
+  protected codeChanges(changes: ActivityChange[] | undefined): ActivityChange[] {
+    return (changes ?? []).filter(change => change.codeDiff?.length);
   }
 
   private resolveLinkNames(): void {
