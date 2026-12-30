@@ -1,7 +1,7 @@
 package com.baobab.server.api;
 
 import com.baobab.core.security.BaobabKeyRotation;
-import com.baobab.server.auth.PasswordConfirmation;
+import com.baobab.core.security.BaobabConfirmations;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -15,15 +15,15 @@ import java.util.Map;
 
 /**
  * The site key: which keys the site holds, rotating to a new one and retiring old ones. System Managers of the main
- * workspace only; changing anything asks for the person's password again. Key ids only, never key material.
+ * workspace only; changing anything asks the person to confirm it is them first ({@code Baobab.requireConfirmed()}). Key ids only, never key material.
  */
 @RestController
 @RequestMapping("/api/system/secret-keys")
 public class SiteKeyController {
     private final BaobabKeyRotation rotation;
-    private final PasswordConfirmation confirmation;
+    private final BaobabConfirmations confirmation;
 
-    public SiteKeyController(BaobabKeyRotation rotation, PasswordConfirmation confirmation) {
+    public SiteKeyController(BaobabKeyRotation rotation, BaobabConfirmations confirmation) {
         this.rotation = rotation;
         this.confirmation = confirmation;
     }
@@ -35,13 +35,13 @@ public class SiteKeyController {
 
     @PostMapping("/rotate")
     public ResponseEntity<Map<String, Object>> rotate(@RequestBody(required = false) Map<String, String> input, Authentication authentication) {
-        confirmation.confirm(authentication, input == null ? null : input.get("password"));
+        confirmation.require();
         return ResponseEntity.accepted().body(Map.of("job", rotation.rotate()));
     }
 
     @PostMapping("/retire")
     public ResponseEntity<Map<String, Object>> retire(@RequestBody(required = false) Map<String, String> input, Authentication authentication) {
-        confirmation.confirm(authentication, input == null ? null : input.get("password"));
+        confirmation.require();
         return ResponseEntity.ok(Map.of("retired", rotation.retire()));
     }
 }

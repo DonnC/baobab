@@ -4,6 +4,7 @@ import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { DESK_ROUTE, USERS_ROUTE } from '../../utils/constants/routes.const';
+import { needsConfirmation } from '../../core/auth/identity-confirmation';
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
 
 interface KeyState { id: string; current: boolean; inUse: boolean }
@@ -40,8 +41,7 @@ interface Status {
             <p class="mt-3 text-sm text-muted-foreground">Last rotated {{ last.rotatedAt | date:'medium' }} by {{ last.by }}, from {{ last.fromKey }} to {{ last.toKey }}.</p>
           }
         </section>
-        <form (submit)="$event.preventDefault(); run(action(), password.value); password.value = ''" class="flex flex-wrap items-center gap-2">
-          <input #password type="password" autocomplete="current-password" aria-label="Your password" placeholder="Your password" class="bb-input w-64" [disabled]="busy()">
+        <form (submit)="$event.preventDefault(); run(action())" class="flex flex-wrap items-center gap-2">
           <button type="submit" class="bb-btn bb-btn-primary" [disabled]="busy()" (click)="action.set('rotate')">{{ s.rotatable ? 'Rotate key' : 'Encrypt with current key' }}</button>
           <button type="submit" class="bb-btn" [disabled]="busy() || !hasUnused()" (click)="action.set('retire')">Retire unused keys</button>
         </form>
@@ -74,19 +74,19 @@ export class SiteKeyComponent {
     }
   }
 
-  protected async run(action: 'rotate' | 'retire', password: string) {
+  protected async run(action: 'rotate' | 'retire') {
     this.error.set(''); this.notice.set('');
-    if (!password) { this.error.set('Enter your password to confirm.'); return; }
     this.busy.set(true);
     try {
-      const result = await firstValueFrom(this.http.post<{ job?: string; retired?: string[] }>(`/api/system/secret-keys/${action}`, { password }, { context: silentHttpContext() }));
+      const result = await firstValueFrom(this.http.post<{ job?: string; retired?: string[] }>(`/api/system/secret-keys/${action}`, {}, { context: silentHttpContext() }));
       this.notice.set(action === 'rotate'
         ? 'Rotated. Stored secrets are being encrypted with the new key in the background; you will get a notification when it finishes.'
         : (result.retired?.length ? `Retired ${result.retired.join(', ')}.` : 'No key could be retired: every key is still used.'));
       await this.load();
     } catch (failure: unknown) {
       const problem = failure as { status?: number; error?: { detail?: string } };
-      this.error.set(problem.status === 403 ? (problem.error?.detail ?? 'That password is not right.')
+      if (needsConfirmation(failure)) return;  // the confirmation page opens
+      this.error.set(problem.status === 403 ? (problem.error?.detail ?? 'Not allowed.')
         : problem.error?.detail ?? 'That did not work. The server log has the details.');
     } finally { this.busy.set(false); }
   }

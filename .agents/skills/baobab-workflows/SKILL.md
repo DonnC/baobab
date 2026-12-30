@@ -104,6 +104,10 @@ person confirms; returns the route and problems; never publishes).
 - Fixed rules: the maker never approves; one person never approves two levels of a revision; review and final states
   lock fields except `editable`, and those only for the step's reviewers (who get edit access to the record at that
   step); the document always records changes and views (no need to set `track_changes`); a normal save cannot change `workflow_state`; a draft-only record may be deleted.
+- `"revisable": true` adds **Revise** (in the status's `manage`) on an approved record for people who may edit it: back
+  to the first state, new revision, approved version kept in the journey. Default false: approved is final.
+- `WORKFLOW_TRANSITIONED` metadata: `workflow_from`, `workflow_to`, `workflow_action`, `workflow_decision`,
+  `workflow_outcome` (`approved`/`rejected` once final). Core documents take a workflow only with `allow_workflow`.
 
 ## Code and REST
 

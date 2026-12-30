@@ -1,4 +1,4 @@
-import { VF_HOST_SHOWS_CALL_ERRORS } from 'vant-flow/config';
+import { VF_HOST_SHOWS_CALL_ERRORS, VF_PROMPT_PASSWORDS } from 'vant-flow/config';
 import { provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
 import {
   ApplicationConfig,
@@ -24,6 +24,8 @@ export const appConfig: ApplicationConfig = {
   providers: [
     // Desk's HTTP interceptor already says when a request fails; form scripts' frm.call stays quiet.
     { provide: VF_HOST_SHOWS_CALL_ERRORS, useValue: true },
+    // Passwords are typed only on Baobab's own confirmation page, never in a dialog a form script opened.
+    { provide: VF_PROMPT_PASSWORDS, useValue: false },
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(withXhr(), withInterceptors([tenantInterceptor, authInterceptor, httpErrorInterceptor, deploymentInterceptor])),
     provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'top' }),

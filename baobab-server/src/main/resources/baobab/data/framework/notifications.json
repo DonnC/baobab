@@ -178,6 +178,38 @@
         "body": "<p>{{ doc.title }}</p><p>{{ doc.message }}</p><p>Repeats of the same error are counted on this log instead of notifying again.</p><p><a href=\"{{ link }}\">Open the log</a></p>",
         "enabled": true
       }
+    },
+    {
+      "key": "rule-client-script-changed",
+      "document": "NotificationRule",
+      "values": {
+        "rule_name": "Client script changed",
+        "document_type": "ClientScript",
+        "trigger_type": "Save",
+        "recipients": "role:System Manager",
+        "channels": [
+          "system"
+        ],
+        "enabled": true,
+        "subject": "Form script of {{ doc.document_type }} changed",
+        "body": "<p>{{ doc.modified_by }} changed the form script of {{ doc.document_type }}.</p><p><a href=\"{{ link }}\">Open it</a> and see the change under Activity.</p>"
+      }
+    },
+    {
+      "key": "rule-client-script-deleted",
+      "document": "NotificationRule",
+      "values": {
+        "rule_name": "Client script deleted",
+        "document_type": "ClientScript",
+        "trigger_type": "Delete",
+        "recipients": "role:System Manager",
+        "channels": [
+          "system"
+        ],
+        "enabled": true,
+        "subject": "Form script of {{ doc.document_type }} deleted",
+        "body": "<p>{{ doc.modified_by }} deleted the form script of {{ doc.document_type }}.</p>"
+      }
     }
   ]
 }

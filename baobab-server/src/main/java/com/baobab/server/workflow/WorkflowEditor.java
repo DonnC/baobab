@@ -30,7 +30,7 @@ class WorkflowEditor {
     /** The kinds of approver line, by the prefix a Who value carries, such as {@code role:Credit Committee}. */
     static final List<String> KINDS = List.of("role", "field", "rule", "user", "manager");
     private static final Map<String, String> THEN = Map.of("Back to whoever returned it", "back_to_returner", "Start approval again", "restart");
-    private static final Set<String> KEPT = Set.of("description", "applies_when", "visibility", "material_fields", "state_field");
+    private static final Set<String> KEPT = Set.of("description", "applies_when", "visibility", "material_fields", "state_field", "revisable");
     private static final Pattern NUMBER = Pattern.compile("-?\\d+(\\.\\d+)?");
     /** A move's field conditions in the tables, all of which must hold: the first, "_2" and "_3". */
     static final List<String> CONDITIONS = List.of("", "_2", "_3");

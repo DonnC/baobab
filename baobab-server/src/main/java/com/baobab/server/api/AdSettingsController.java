@@ -14,10 +14,10 @@ public class AdSettingsController {
     private final AdSettings settings;
     private final BaobabSecurityService security;
     private final com.baobab.server.auth.BaobabAuthenticationGateway gateway;
-    private final com.baobab.server.auth.PasswordConfirmation confirmation;
+    private final com.baobab.core.security.BaobabConfirmations confirmation;
     private final com.baobab.server.auth.DirectoryTrust trust;
     public AdSettingsController(AdSettings settings,BaobabSecurityService security,
-            com.baobab.server.auth.BaobabAuthenticationGateway gateway,com.baobab.server.auth.PasswordConfirmation confirmation,
+            com.baobab.server.auth.BaobabAuthenticationGateway gateway,com.baobab.core.security.BaobabConfirmations confirmation,
             com.baobab.server.auth.DirectoryTrust trust) {
         this.settings=settings;this.security=security;this.gateway=gateway;this.confirmation=confirmation;this.trust=trust;
         trust.apply(settings.running("certificate-name"));
@@ -49,8 +49,7 @@ public class AdSettingsController {
         return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(body);
     }
     /**
-     * Trusts the directory's certificate issuer for directory connections only, after the person enters their password
-     * again. The fingerprint must still match what they were shown. Optionally saves the certificate's name, used to
+     * Trusts the directory's certificate issuer for directory connections only, after the person confirms it is them. The fingerprint must still match what they were shown. Optionally saves the certificate's name, used to
      * check it when the directory is reached by IP address. Recorded as a security action.
      */
     @PostMapping("/trust")
@@ -58,7 +57,7 @@ public class AdSettingsController {
             org.springframework.security.core.Authentication authentication) {
         require();
         AuditExecutionContext.action(AuditFields.AUTHENTICATION_SETTINGS_UPDATE,AuditCategory.SECURITY);
-        confirmation.confirm(authentication,input==null?null:input.get("password"));
+        confirmation.require();
         String url=input.get("url")!=null && !input.get("url").isBlank()?input.get("url"):settings.saved("url");
         // The lookup password is only ever sent to the directory already configured, never to an address in the request.
         String known=settings.running("url").isBlank()?settings.saved("url"):settings.running("url");
@@ -81,15 +80,14 @@ public class AdSettingsController {
     }
 
     /**
-     * Puts the saved settings into use without a restart. The person enters their password again; wrong attempts count
-     * towards the sign-in limit, and applying is recorded. People already signed in stay signed in.
+     * Puts the saved settings into use without a restart. The person confirms it is them first, and applying is recorded. People already signed in stay signed in.
      */
     @PostMapping("/apply")
     public ResponseEntity<Map<String,Object>> apply(@RequestBody Map<String,String> input,
             org.springframework.security.core.Authentication authentication) {
         require();
         AuditExecutionContext.action(AuditFields.AUTHENTICATION_SETTINGS_APPLY,AuditCategory.SECURITY);
-        confirmation.confirm(authentication,input==null?null:input.get("password"));
+        confirmation.require();
         settings.reload();
         trust.apply(settings.running("certificate-name"));
         gateway.rebuild();

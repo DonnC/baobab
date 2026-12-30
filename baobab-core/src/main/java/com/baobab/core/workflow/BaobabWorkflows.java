@@ -130,6 +130,12 @@ public interface BaobabWorkflows {
     String RELEASE = "Release";
     /** Lets one more person decide the step, given with {@link Act#to}. Needs a reason. */
     String REASSIGN = "Reassign";
+    /**
+     * Sends an approved request back to its first step for a new approval, when its workflow says {@code "revisable": true}.
+     * Anyone who may change the record can; they become the maker of the new round, and the earlier approval stays in
+     * the journey. Done one request at a time.
+     */
+    String REVISE = "Revise";
 
     /** One requirement still to meet: "2 of Credit Committee, 1 done". */
     record Needed(String who, int need, int done) {}

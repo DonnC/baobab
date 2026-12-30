@@ -1,0 +1,29 @@
+{
+  "resource_name": "SystemSettings",
+  "resource_label": "System Settings",
+  "module": "core",
+  "table_name": "tabSystemSettings",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": true,
+  "user_cannot_create": false,
+  "virtual_document": false,
+  "single": true,
+  "fields": [
+    {
+      "field_id": "system-settings-confirmation-minutes",
+      "fieldname": "confirmation_minutes",
+      "label": "Confirmation lasts (minutes)",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": true,
+      "default_value": "5",
+      "indexed": false,
+      "in_list_view": true,
+      "options": "1\n2\n5\n10\n15"
+    }
+  ],
+  "authoring_editable": false,
+  "core_document": true,
+  "read_only": false
+}

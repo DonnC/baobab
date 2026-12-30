@@ -107,6 +107,17 @@ Returns `accessToken`, `tokenType: "Bearer"`, `expiresAt`, `user`. Send `Authori
 
 Browsers also get a `baobab_session` cookie: `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS. A state-changing request with only the cookie must repeat the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header, else 403 `BB-21`. Angular does this by itself; `@baobab/web` sends a token instead.
 
+## Confirming it is the person
+
+Sensitive changes call `Baobab.requireConfirmed()`: it throws `BaobabConfirmationRequiredException` (`CONFIRM_FIRST`,
+`BB-17`, 403) until the signed-in person has entered their password on Baobab's own page (`/desk-ui/confirm`, a full
+page load with no form scripts, refused in a frame or an opened window). `POST /api/auth/confirm` `{"password"}` confirms;
+`GET` returns `{"until"}`. The time lives in the server session only, for **System Settings → Confirmation lasts** (1 to
+15 minutes, default 5), and is recorded as `identity.confirmed`. Desk's error handler and `frm.call` open the page on
+`BB-17`; portals use `error.needsConfirmation` and `api.confirmIdentity()` from `@baobab/web`. Used by app on/off, site
+key rotate/retire and directory settings apply/trust, which no longer take a password in the body. API keys and tokens
+cannot confirm. Never ask for a password in `frm.prompt`: Desk refuses Password fields there.
+
 ## Sessions and limits
 
 Spring Session keeps sessions in the database. Idle timeout `spring.session.timeout` (15m), longest life `baobab.security.sessions.max-lifetime` (12h). Disabling a user ends sessions on their next request; a new password ends the others at once. `baobab.security.login-rate-limit.*` has `account-attempts` (10), `address-attempts` (60) and `window-seconds` (60). Wrong passwords count per account and address (another address cannot lock the person out), with a cap of ten times `account-attempts` per account across addresses; wrong API secrets count per API key and address. The sign-in path is matched after decoding. Too many attempts return 429 with `Retry-After`. Servers must share the datasource and have synchronized clocks.
@@ -430,8 +441,8 @@ confirmation text states immediate persistence; the one-time secret dialog ackno
 shows saved-result feedback. Native form callbacks return false to avoid an unintended generic Save.
 
 AD administration: settings live in private `.baobab/authentication-ad.properties`; a restart applies
-them, or `POST /api/authentication/ad-settings/apply` (Desk: Apply now) with the caller's password re-checked through
-PasswordConfirmation (sign-in rate limit, audit action security.authentication_settings.apply); the gateway then rebuilds
+them, or `POST /api/authentication/ad-settings/apply` (Desk: Apply now) after the caller confirmed it is them
+(`Baobab.requireConfirmed()`; audit action security.authentication_settings.apply); the gateway then rebuilds
 its provider and existing sessions stay. Deployment properties override the file. Optional Desk management
 requires ad.settings-enabled, ad.settings-tenant and User manage_authentication. Secrets never return in
 settings responses; blank preserves the password. Trust anchors stay operator-managed in the server JVM.

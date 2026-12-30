@@ -95,7 +95,7 @@ Handlers may be async, but do not depend on every dispatch awaiting them.
 | `frm.msgprint(text, indicator)` | Message |
 | `frm.confirm(text, onConfirm, onCancel)` | Confirmation |
 | `frm.throw(text)` | Stop with a message |
-| `frm.prompt(fields, callback, title, readOnly)` | Ask for values in a dialog |
+| `frm.prompt(fields, callback, title, readOnly)` | Ask for values in a dialog. Desk refuses Password fields; call a server method that uses `Baobab.requireConfirmed()` instead |
 | `frm.freeze(text)`, `frm.unfreeze()` | Block the form during work |
 | `frm.print()` | Opens the record's Print dialog in Desk (layouts, PDF); the browser prints the page elsewhere |
 | `frm.reset()` | Reset the form |
@@ -188,7 +188,12 @@ Choose by threat. For display tidiness, use a script. For a value the user must 
 
 ## Production changes
 
-Stored scripts can change after deployment where permissions allow, but this is not a promotion system. Approvals, versions, rollback and cache propagation need your own policy. The script editor in Desk lists these calls with snippets.
+In production Desk runs a script's `approved_script`, not `script`. The shipped **Client Script Approval** workflow
+(`revisable`) sends each change to System Manager; the writer can't approve; approval copies `script` into
+`approved_script`, which no one else can write; **Revise** opens the next change while the approved code keeps running.
+App-shipped scripts run as shipped; scripts with no `approved_script` yet (older ones) run as saved; builder mode runs
+them as saved; disabling the workflow runs them as saved. The shipped rules **Client script changed** and **Client
+script deleted** tell System Managers in the bell. The script editor in Desk lists these calls with snippets.
 
 ## Portals
 

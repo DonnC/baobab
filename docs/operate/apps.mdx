@@ -53,7 +53,8 @@ of the server, uninstall it.
 Turning an app off is refused while an app that is on needs it, and turning one on is refused until the apps it needs
 are on. Each change is recorded as an **Installed App Event**, with who made it. Apps serve every workspace of the site,
 so only the main workspace's System Managers can turn them off. From code, `Baobab.apps().disable("expenses")`; over
-REST, `POST /api/system/apps/expenses/disable` with `{"password": "…"}` (and `/enable`).
+REST, `POST /api/system/apps/expenses/disable` (and `/enable`). Both ask the person to confirm it is them first; see
+[Confirming it is you](/build/security#confirming-it-is-you).
 
 ## Remove an app
 

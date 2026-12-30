@@ -1,7 +1,8 @@
 import { AsyncPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-import { BbBrokenPart, BbOverlayOutlet } from '@baobab/ui-angular';
+import { BbBrokenPart, BbOverlay, BbOverlayOutlet } from '@baobab/ui-angular';
+import { CONFIRMED_FLAG } from '../../core/auth/identity-confirmation';
 
 import { RecordPasteService } from '../document-view/record-paste.service';
 import { SidebarComponent } from './sidebar/sidebar.component';
@@ -20,7 +21,14 @@ export class ShellComponent {
   protected readonly state = inject(ShellStateService);
   protected readonly records = inject(RecordPasteService);
 
+  private readonly overlay = inject(BbOverlay);
+
   constructor() {
+    // Back from the confirmation page: the change it was asked for is done again by the person, not replayed.
+    if (sessionStorage.getItem(CONFIRMED_FLAG)) {
+      sessionStorage.removeItem(CONFIRMED_FLAG);
+      this.overlay.showInfo('Confirmed', 'Do it again to finish.');
+    }
     effect(() => {
       this.state.context();
       this.state.connectRealtime();

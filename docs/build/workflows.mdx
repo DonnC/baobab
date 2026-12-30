@@ -126,6 +126,7 @@ like any other. `GET /api/core/document` marks each document type a workflow gov
 | `material_fields` | Fields whose change counts as a material change, so a `back_to_returner` return walks the levels again. |
 | `state_field` | The field holding the state. Default `workflow_state`. |
 | `visibility` | `participants` (default): a step's approvers get read access to the record while it waits for them. `everyone_in_workflow`: everyone who may act in any state does. |
+| `revisable` | `true` lets someone who may edit an approved record send it back to the first state with **Revise**, for a new approval of its next change. The approved version stays in the journey. Default `false`: an approved record is final. |
 | `notify` | `{"on_finish": "everyone"}` (default): when the request is finally approved or rejected, the maker and everyone who decided a step hear it. `"maker"`: only the maker does. |
 
 ### States
@@ -530,14 +531,16 @@ wf.act("Loan", name, BaobabWorkflows.REASSIGN, Act.reason("Branch manager on lea
 record, action, step or reason is refused. `actMany` checks each record against the step its caller saw (each task's
 `step`, or `Act.expectedStep()` for every name in the list form) and skips one that moved on; Hold, Release and
 Reassign are never done in bulk. Hooks can listen to `WORKFLOW_TRANSITION` (before a move; it may
-refuse) and `WORKFLOW_TRANSITIONED` (after).
+refuse) and `WORKFLOW_TRANSITIONED` (after). After a move the hook's metadata holds `workflow_from`, `workflow_to`,
+`workflow_action`, `workflow_decision` and `workflow_outcome` (`approved` or `rejected` once the request is final,
+otherwise empty).
 
 ## Over REST
 
 | Method and path | Does |
 | --- | --- |
 | `GET /api/workflow/{document}/{name}` | Status and your actions. 204 when the document has no workflow. |
-| `POST /api/workflow/{document}/{name}/actions` | `{"action": "Approve", "reason": null, "expected_step": "<step>"}`. Send `Idempotency-Key`. `Hold`, `Release` and `Reassign` (with `"to": "<email>"` and, on a step with several groups, `"group": <n>`, the group's place in the status's `needed`) work here too; the status lists them in `manage` for people who may use them. |
+| `POST /api/workflow/{document}/{name}/actions` | `{"action": "Approve", "reason": null, "expected_step": "<step>"}`. Send `Idempotency-Key`. `Hold`, `Release` and `Reassign` (with `"to": "<email>"` and, on a step with several groups, `"group": <n>`, the group's place in the status's `needed`) work here too; the status lists them in `manage` for people who may use them. `Revise`, on an approved record of a `revisable` workflow, is listed there too. |
 | `GET /api/workflow/{document}/{name}/journey?page=0` | The journey. |
 | `GET /api/workflow/{document}/{name}/reassign-to?q=` | Up to 20 people the caller may Reassign the waiting step to, by name or email; empty when they can't reassign it. |
 | `POST /api/workflow/{document}/preview` | Field values in, the route out. |

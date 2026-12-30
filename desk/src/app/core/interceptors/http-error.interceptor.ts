@@ -13,6 +13,7 @@ import { BrowserAuth } from '../auth/browser-auth';
 import { Router } from '@angular/router';
 import { BbOverlay } from '@baobab/ui-angular';
 import { apiPath } from './deployment.interceptor';
+import { needsConfirmation, sendToConfirm } from '../auth/identity-confirmation';
 
 const resolveMessage = (error: HttpErrorResponse): string => {
   if (typeof error.error?.detail === 'string') {
@@ -67,6 +68,11 @@ export const httpErrorInterceptor: HttpInterceptorFn = (request, next) => {
           && apiPath(url.pathname) !== '/api/auth/login' && auth.hasSession()) {
         auth.clear();
         void router.navigateByUrl('/login');
+      }
+      // A sensitive change: the person confirms on Baobab's own page, then does it again.
+      if (needsConfirmation(error) && url.origin === location.origin) {
+        sendToConfirm();
+        return throwError(() => error);
       }
       const handledByCaller = request.context.get(HANDLES_RECORD_CONFLICT) && isRecordConflict(error);
       if (!request.context.get(SILENT_HTTP_ERROR) && !handledByCaller) {

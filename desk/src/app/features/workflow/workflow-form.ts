@@ -63,11 +63,12 @@ export function shareWorkflowStatus(frm: VfFormContext, status: WorkflowStatus |
   frm.trigger('workflow', status);
 }
 
-/** What people who manage a document's workflows can do to a review step. */
+/** What people who manage a document's workflows can do to a review step, and Revise on an approved request. */
 const MANAGE: Record<string, WorkflowAction> = {
   Hold: { action: 'Hold', decision: 'move', reason: true, manage: true, help: null },
   Release: { action: 'Release', decision: 'move', reason: false, manage: true, help: null },
-  Reassign: { action: 'Reassign', decision: 'move', reason: true, manage: true, help: null }
+  Reassign: { action: 'Reassign', decision: 'move', reason: true, manage: true, help: null },
+  Revise: { action: 'Revise', decision: 'move', reason: false, manage: true, help: 'Back to the first step for a new approval. The approved version stays in the journey.' }
 };
 
 /**

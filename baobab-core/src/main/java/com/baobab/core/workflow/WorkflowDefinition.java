@@ -24,7 +24,8 @@ public record WorkflowDefinition(
         String stateField,
         List<State> states,
         List<Transition> transitions,
-        Notify notices) {
+        Notify notices,
+        boolean revisable) {
 
     public static final String DEFAULT_STATE_FIELD = "workflow_state";
 

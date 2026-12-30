@@ -1,0 +1,96 @@
+{
+  "name": "SystemSettings",
+  "module": "core",
+  "description": "System Settings",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": true,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "single": true,
+    "resource_label": "System Settings",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "table_name": "tabSystemSettings",
+    "autoname": "UUID"
+  },
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  },
+  "sections": [],
+  "is_tabbed": true,
+  "steps": [
+    {
+      "id": "system-settings-tab-security",
+      "title": "Security",
+      "sections": [
+        {
+          "id": "system_settings_security",
+          "label": "Security",
+          "description": "",
+          "columns_count": 2,
+          "columns": [
+            {
+              "id": "system_settings_security_0",
+              "fields": [
+                {
+                  "id": "system-settings-confirmation-minutes",
+                  "fieldname": "confirmation_minutes",
+                  "fieldtype": "Select",
+                  "label": "Confirmation lasts (minutes)",
+                  "options": "1\n2\n5\n10\n15",
+                  "default": "5",
+                  "mandatory": true,
+                  "in_list_view": true
+                }
+              ]
+            },
+            {
+              "id": "system_settings_security_1",
+              "fields": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "system-settings-tab-help",
+      "title": "Help",
+      "sections": [
+        {
+          "id": "system_settings_help",
+          "label": "Help",
+          "description": "",
+          "collapsible": false,
+          "collapsed": false,
+          "columns_count": 1,
+          "columns": [
+            {
+              "id": "system_settings_help_0",
+              "fields": [
+                {
+                  "id": "system-settings-help",
+                  "fieldname": "help",
+                  "fieldtype": "Html",
+                  "label": "",
+                  "options": "<h4>Confirming it is you</h4>\n<p>Some changes, such as turning an app off, changing directory sign-in or rotating the site key, ask people to enter their password again first. Baobab opens its own confirmation page for that, where no form script runs, so a script cannot read the password.</p>\n<p>After confirming, the person can make sensitive changes without being asked again for the minutes set here. Shorter is safer; asking again is cheaper than a stolen password.</p>\n<h4>For developers</h4>\n<p>Java: <code>Baobab.requireConfirmed()</code>. REST: <code>GET</code> and <code>POST /api/auth/confirm</code>. Portals: <code>confirmIdentity()</code> from <code>@baobab/web</code>.</p>"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

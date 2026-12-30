@@ -65,7 +65,8 @@ export class SidebarComponent {
         { label: 'Workflows', documentType: 'Workflow', icon: 'check-check', route: ['/', DESK_ROUTE, WORKFLOWS_ROUTE] },
         { label: 'Notifications', documentType: 'NotificationRule', icon: 'bell', route: ['/', DESK_ROUTE, NOTIFICATIONS_ROUTE] },
         { label: 'Branding', documentType: 'Branding', icon: 'palette' },
-        { label: 'AI Settings', documentType: 'AiSettings', icon: 'sparkles' }
+        { label: 'AI Settings', documentType: 'AiSettings', icon: 'sparkles' },
+        { label: 'System Settings', documentType: 'SystemSettings', icon: 'settings' }
       ]
     },
     {

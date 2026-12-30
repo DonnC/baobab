@@ -16,6 +16,7 @@ import {
   SHARED_ROUTE, APPROVALS_ROUTE, WORKFLOWS_ROUTE, USERS_ROUTE, NOTIFICATIONS_ROUTE, JOBS_ROUTE, LOGS_ROUTE, BUILD_ROUTE,
   SIGNUP_ROUTE,
   CHANGE_PASSWORD_ROUTE,
+  CONFIRM_ROUTE,
   RESET_PASSWORD_ROUTE
 } from './utils/constants/routes.const';
 
@@ -37,6 +38,11 @@ export const routes: Routes = [
     path: CHANGE_PASSWORD_ROUTE,
     canActivate: [signedInGuard],
     loadComponent: () => import('./features/auth/change-password.component').then(m => m.ChangePasswordComponent)
+  },
+  {
+    path: CONFIRM_ROUTE,
+    canActivate: [signedInGuard],
+    loadComponent: () => import('./features/auth/confirm-identity.component').then(m => m.ConfirmIdentityComponent)
   },
   {
     path: DESK_ROUTE,

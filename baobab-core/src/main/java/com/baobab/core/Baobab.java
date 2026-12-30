@@ -39,7 +39,8 @@ import java.util.function.Supplier;
  */
 @NullMarked
 @Component
-public class Baobab implements ApplicationContextAware, org.springframework.beans.factory.DisposableBean {
+public class Baobab implements ApplicationContextAware, org.springframework.beans.factory.DisposableBean,
+        org.springframework.context.ApplicationListener<org.springframework.context.event.ContextClosedEvent> {
 
     /**
      * Open application contexts, newest first. An application has one; tests may hold several, and when one
@@ -54,6 +55,15 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         own = applicationContext;
         CONTEXTS.push(applicationContext);
         Baobab.context = applicationContext;
+    }
+
+    /**
+     * A closing context leaves as soon as it starts closing, before its beans (its connection pool among them) are
+     * destroyed, so no static call reaches a context that is half closed.
+     */
+    @Override
+    public void onApplicationEvent(org.springframework.context.event.ContextClosedEvent event) {
+        if (event.getApplicationContext() == own) destroy();
     }
 
     @Override
@@ -112,6 +122,16 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
 
     public static RealtimeService realtime() {
         return getInstance(RealtimeService.class);
+    }
+
+    /**
+     * Refuses a sensitive change until the signed-in person has confirmed who they are, on Baobab's own confirmation
+     * page, within the last few minutes (System Settings sets how many). Desk and the portal client send them to that
+     * page when this refuses ({@code CONFIRM_FIRST}, 403); afterwards they do the change again. See
+     * {@link com.baobab.core.security.BaobabConfirmations}.
+     */
+    public static void requireConfirmed() {
+        getInstance(com.baobab.core.security.BaobabConfirmations.class).require();
     }
 
     /**

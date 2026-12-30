@@ -43,7 +43,7 @@ public class BaobabDocumentRuntimeService {
                     documentType,
                     tracked(documentType, ChildTableColumns.fill(documentDefinitionService.resolveForRuntime(documentType), this::childForm)),
                     documentDefinitionService.requireDefinition(documentType),
-                    clientScriptService.find(documentType)
+                    clientScriptService.runnable(documentType)
                             .orElse(BaobabClientScriptDefinition.disabled(documentType)),
                     new BaobabClientScriptEditorDescriptor(
                             com.baobab.core.utils.BaobabConstants.ClientScriptEditor.PROVIDER,

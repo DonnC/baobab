@@ -103,6 +103,7 @@ public final class BaobabConstants {
         public static final String NOTIFICATION_RULE = "NotificationRule";
         public static final String CONNECTED_APP = "ConnectedApp";
         public static final String EMAIL_LAYOUT = "EmailLayout";
+        public static final String SYSTEM_SETTINGS = "SystemSettings";
         public static final String NOTIFICATION_PREFERENCE = "NotificationPreference";
         public static final String EXCEPTION_LOG = "ExceptionLog";
         public static final String SCHEDULED_JOB = "ScheduledJob";

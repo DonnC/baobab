@@ -267,3 +267,16 @@ test('late answers only affect the session they were sent in', async () => {
   await assert.rejects(late);
   assert.equal(api.user, null);
 });
+
+test('a change that needs confirming says so, and confirmIdentity opens the page and comes back here', () => {
+  assert.equal(new BaobabApiError(403, { code: 'BB-17' }).needsConfirmation, true);
+  assert.equal(new BaobabApiError(403, { code: 'BB-20' }).needsConfirmation, false);
+  let opened = null;
+  global.location = { pathname: '/portal/', search: '?tab=2', hash: '#/apps', assign: url => { opened = url; } };
+  try {
+    new BaobabApi('default', '/baobab').confirmIdentity();
+    assert.equal(opened, '/baobab/desk-ui/confirm?back=' + encodeURIComponent('/portal/?tab=2#/apps'));
+    new BaobabApi('default', '').confirmIdentity({ returnTo: '//elsewhere.example/' });
+    assert.equal(opened, '/desk-ui/confirm?back=' + encodeURIComponent('/portal/'));
+  } finally { delete global.location; }
+});

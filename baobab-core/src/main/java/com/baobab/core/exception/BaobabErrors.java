@@ -12,6 +12,7 @@ public final class BaobabErrors {
     public static final ErrorCode SIGN_IN_DOWN = of(13, "SIGN_IN_DOWN", 503, "Signing in does not work right now.", "Try again later. If it goes on, tell support.");
     public static final ErrorCode ACCOUNT_BLOCKED = of(16, "ACCOUNT_BLOCKED", 403, "This account cannot sign in right now.", "The message says why. Ask your IT team if it does not clear.");
     public static final ErrorCode NEW_PASSWORD = of(14, "NEW_PASSWORD", 403, "A new password is needed first.", "Choose a new password to continue.");
+    public static final ErrorCode CONFIRM_FIRST = of(17, "CONFIRM_FIRST", 403, "Confirm it is you first.", "Enter your password on the page that opens, then do it again.");
     public static final ErrorCode NEXT_STEP = of(15, "NEXT_STEP", 401, "Signing in needs one more step.", "Enter the code you were sent.");
 
     public static final ErrorCode NOT_ALLOWED = of(20, "NOT_ALLOWED", 403, "You do not have permission for this.", "Ask an administrator for access.");
@@ -51,7 +52,7 @@ public final class BaobabErrors {
 
     public static final ErrorCode UPDATING = of(94, "UPDATING", 503, "Baobab is being updated.", "Wait a moment and try again.");
 
-    public static final List<ErrorCode> ALL = List.of(WRONG_SIGN_IN, SIGNED_OUT, TOO_MANY, SIGN_IN_DOWN, NEW_PASSWORD, NEXT_STEP, ACCOUNT_BLOCKED,
+    public static final List<ErrorCode> ALL = List.of(WRONG_SIGN_IN, SIGNED_OUT, TOO_MANY, SIGN_IN_DOWN, NEW_PASSWORD, NEXT_STEP, ACCOUNT_BLOCKED, CONFIRM_FIRST,
             NOT_ALLOWED, STALE_PAGE, NOT_OFFERED, INVALID, NOT_FOUND, CHANGED, ALREADY_EXISTS, IN_USE, FILE_TOO_LARGE,
             JOB_FAILED, JOB_TIMED_OUT, TOOK_TOO_LONG, BUSY, NOT_SENT, ASSISTANT_OFF, ASSISTANT_FAILED, ASSISTANT_LIMIT,
             WORKFLOW_NOT_YOURS, WORKFLOW_MOVED, WORKFLOW_REFUSED, WORKFLOW_LOCKED, WORKFLOW_SETUP, PRINT_FAILED, UNEXPECTED, DATABASE, SETUP, APP_STEP, UPDATING);

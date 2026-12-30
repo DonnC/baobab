@@ -7,6 +7,22 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 
 
+### Confirming it is you; approved form scripts
+- Turning an app off or on, rotating or retiring the site key, and trusting or applying directory sign-in settings now ask
+  the person to confirm who they are on Baobab's own confirmation page, instead of a password typed into the screen
+  that asked. A form script on that screen can no longer read it. The confirmation lasts the minutes set in the new
+  **System Settings** (1 to 15, default 5) and is known only to the server. These endpoints no longer take a
+  `password` in the body: a request without a recent confirmation gets `BB-17` (`CONFIRM_FIRST`).
+- Apps use the same check: `Baobab.requireConfirmed()`, `GET`/`POST /api/auth/confirm`, Desk opens the page by itself,
+  and portals use `error.needsConfirmation` and `api.confirmIdentity()` from `@baobab/web`.
+- `frm.prompt` refuses Password fields in Desk (vant-flow's `VF_PROMPT_PASSWORDS`).
+- In production, Desk runs a form script's approved code. The shipped **Client Script Approval** workflow sends each
+  change to a System Manager, and the writer cannot approve their own change. Scripts shipped by apps and scripts saved
+  earlier keep running as before. System Managers hear of every script change and delete in the bell.
+- Workflows take `"revisable": true`: **Revise** sends an approved record back for a new approval while its approved
+  version stays in the journey. `WORKFLOW_TRANSITIONED` metadata gains `workflow_outcome`.
+- Saving a form script now also refreshes the form description Desk loads, which could stay stale for five minutes.
+
 ### Locking a record
 - `Baobab.lock(type, name)` holds one record until its transaction ends, so a rule that reads then writes, such as a stock count or a balance, isn't broken by two requests at once; other records go on. `Baobab.transaction(work)` runs work in one transaction. The lock writes the SQL for the running database, so apps don't hand-write table names that PostgreSQL needs quoted. Java only: a lock lasts one transaction.
 - A query asks an app's record scope once per linked document type, however many links reach it (a transfer's From and To branch).

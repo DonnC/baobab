@@ -18,6 +18,11 @@ export class BaobabApiError extends Error {
     const d = this.details;
     return this.status === 401 && d && d.reason === 'NEXT_STEP' ? { challenge: d.challenge, details: d.details ?? {} } : null;
   }
+
+  /** The change needs the person to confirm who they are first: call `confirmIdentity()`, then let them do it again. */
+  get needsConfirmation() {
+    return this.status === 403 && this.details?.code === 'BB-17';
+  }
 }
 
 export class BaobabApi {
@@ -114,6 +119,16 @@ export class BaobabApi {
       returnTo: back, api: scope.split(/\s+/).includes('api') }));
     location.assign(this.baseUrl.replace(/\/$/, '') + '/oauth2/authorize' + query({ response_type: 'code', client_id: clientId,
       redirect_uri: redirectUri, scope, state, code_challenge: base64url(new Uint8Array(digest)), code_challenge_method: 'S256' }));
+  }
+
+  /**
+   * Sends the browser to Baobab's confirmation page, where the person enters their password away from the portal's
+   * own scripts, and back to `returnTo` (this page by default). Their session then counts as confirmed for the few
+   * minutes System Settings allows; they do the change again. Needs Desk's session: `session: 'cookie'`.
+   */
+  confirmIdentity({ returnTo = location.pathname + location.search + location.hash } = {}) {
+    const back = typeof returnTo === 'string' && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : location.pathname;
+    location.assign(this.baseUrl.replace(/\/$/, '') + '/desk-ui/confirm' + query({ back }));
   }
 
   /** Call when the portal opens: the user when it was opened by a finished sign-in, otherwise null. */

@@ -162,7 +162,9 @@ public class WorkflowEngine implements BaobabWorkflows {
         return joined(documentType, record).map(instance -> {
             WorkflowDefinition definition = catalog.version(instance.getWorkflow());
             WorkflowSteps.Situation now = steps.situation(instance, definition, record);
-            return steps.status(instance, definition, now, record, manage(instance, now));
+            List<String> manage = new ArrayList<>(manage(instance, now));
+            manage.addAll(revisable(instance, definition, record));
+            return steps.status(instance, definition, now, record, manage);
         });
     }
 
@@ -188,7 +190,7 @@ public class WorkflowEngine implements BaobabWorkflows {
     public List<Result> actMany(String documentType, Map<String, String> expectedSteps, String action, Act act) {
         if (expectedSteps.size() > MAX_BULK)
             throw new BaobabWorkflowException(BaobabWorkflowException.Reason.CHECK_FAILED, "Choose at most " + MAX_BULK + " records at a time.");
-        if (MANAGE.contains(action))
+        if (MANAGE.contains(action) || REVISE.equals(action))
             throw new BaobabWorkflowException(BaobabWorkflowException.Reason.CHECK_FAILED, action + " is done one request at a time.");
         List<Result> results = new ArrayList<>();
         for (Map.Entry<String, String> entry : expectedSteps.entrySet()) {
@@ -253,6 +255,7 @@ public class WorkflowEngine implements BaobabWorkflows {
             }
         }
         WorkflowInstance instance = store.reload(found);
+        if (REVISE.equals(action)) return revise(instance, record, act);
         if (WorkflowInstance.DONE.equals(instance.getStatus()))
             throw new BaobabWorkflowException(BaobabWorkflowException.Reason.STALE, name + " is already " + instance.getState() + ".");
         if (act.expectedStep() != null && !act.expectedStep().equals(instance.getCurrentStep()))
@@ -317,6 +320,7 @@ public class WorkflowEngine implements BaobabWorkflows {
         metadata.put("workflow_to", target);
         metadata.put("workflow_action", move.action());
         metadata.put("workflow_decision", decision.name().toLowerCase());
+        metadata.put("workflow_outcome", definition.requireState(target).outcome());
         hooks.fire(instance.getReferenceType(), HookEvent.WORKFLOW_TRANSITION, record, HookContext.fromTenantContext(record, null, HookEvent.WORKFLOW_TRANSITION, metadata));
 
         WorkflowDefinition.State next = definition.requireState(target);
@@ -388,6 +392,55 @@ public class WorkflowEngine implements BaobabWorkflows {
             if (before == null) WRITING.remove();
             else WRITING.set(before);
         }
+    }
+
+    // ---------------------------------------------------------------- revise
+
+    /** Revise, on an approved request whose workflow allows it, for people who may change the record. */
+    private List<String> revisable(WorkflowInstance instance, WorkflowDefinition definition, BaobabDocument record) {
+        if (!definition.revisable() || !WorkflowInstance.DONE.equals(instance.getStatus())) return List.of();
+        WorkflowDefinition.State state = definition.states().stream().filter(each -> each.name().equals(instance.getState())).findFirst().orElse(null);
+        if (state == null || !"approved".equals(state.outcome())) return List.of();
+        if (steps.me().isPresent() && !access.allows(instance.getReferenceType(), BaobabRecordAccess.WRITE, record)) return List.of();
+        return List.of(REVISE);
+    }
+
+    /** Starts a new round from the first step; the approval before it stays in the journey. */
+    private Result revise(WorkflowInstance instance, BaobabDocument record, Act act) {
+        WorkflowDefinition definition = catalog.version(instance.getWorkflow());
+        if (revisable(instance, definition, record).isEmpty())
+            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.NOT_ELIGIBLE, !definition.revisable()
+                    ? "This workflow does not allow revising an approved request."
+                    : "Only an approved request can be revised, by someone who may change it.");
+        String reason = act.reason() == null ? null : act.reason().trim();
+        if (reason != null && reason.length() > MAX_REASON) reason = reason.substring(0, MAX_REASON);
+        String from = instance.getState();
+        WorkflowDefinition.State first = definition.first();
+        steps.note(instance, record, REVISE, "revise", reason == null || reason.isEmpty() ? null : reason);
+        instance.setStatus(WorkflowInstance.ACTIVE);
+        instance.setOutcome(null);
+        instance.setFinishedAt(null);
+        instance.setState(first.name());
+        instance.setStateKind(kind(first));
+        instance.setRevision(instance.getRevision() + 1);
+        instance.setRound(1);
+        steps.me().ifPresent(me -> instance.setMaker(me.email()));
+        WorkflowStep step = steps.open(instance, definition, first, record);
+        instance.setCurrentStep(step.getName());
+        store.save(instance);
+        writeState(instance.getReferenceType(), record, definition, first.name());
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("document_type", instance.getReferenceType());
+        metadata.put("workflow", definition.name());
+        metadata.put("workflow_from", from);
+        metadata.put("workflow_to", first.name());
+        metadata.put("workflow_action", REVISE);
+        metadata.put("workflow_decision", "revise");
+        metadata.put("workflow_outcome", "");
+        hooks.fire(instance.getReferenceType(), HookEvent.WORKFLOW_TRANSITIONED, record,
+                HookContext.fromTenantContext(record, null, HookEvent.WORKFLOW_TRANSITIONED, metadata));
+        return new Result(instance.getReferenceType(), record.getName(), REVISE, true, true, first.name(), null,
+                "Back at " + first.name() + " for a new approval.");
     }
 
     // ---------------------------------------------------------------- manage: hold, release, reassign

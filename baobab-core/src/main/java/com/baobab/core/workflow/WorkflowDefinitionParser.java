@@ -32,7 +32,7 @@ public final class WorkflowDefinitionParser {
     private static final Set<String> OVERDUE_KEYS = Set.of("notify", "escalate_to", "action", "notify_superiors");
     private static final Set<String> MOVE_KEYS = Set.of("from", "action", "to", "when", "then", "reason", "check", "by", "help");
     private static final Set<String> TOP_KEYS = Set.of("workflow", "document", "description", "applies_when", "visibility", "material_fields",
-            "state_field", "states", "transitions", "notify");
+            "state_field", "states", "transitions", "notify", "revisable");
 
     private final List<String> problems = new ArrayList<>();
 
@@ -104,7 +104,7 @@ public final class WorkflowDefinitionParser {
         if (moves.isEmpty()) problems.add("\"transitions\" must list at least one move");
         WorkflowDefinition definition = new WorkflowDefinition(name, document, file.path("description").asString(""), appliesWhen,
                 visibility == null ? WorkflowDefinition.Visibility.PARTICIPANTS : visibility, material, stateField, List.copyOf(states), List.copyOf(moves),
-                notify(file.path("notify")));
+                notify(file.path("notify")), file.path("revisable").asBoolean(false));
         if (problems.isEmpty()) checkRoutes(definition);
         return definition;
     }

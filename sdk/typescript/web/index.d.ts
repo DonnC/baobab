@@ -13,6 +13,8 @@ export class BaobabApiError extends Error {
   readonly details: unknown;
   /** Set when signing in needs one more step; send `factors: { [challenge]: answer }` to `login` again. */
   readonly nextStep: { challenge: string; details: Record<string, unknown> } | null;
+  /** The change needs the person to confirm who they are first (code BB-17): call `confirmIdentity()`. */
+  readonly needsConfirmation: boolean;
   constructor(status: number, details: unknown);
 }
 export class BaobabApi {
@@ -26,6 +28,11 @@ export class BaobabApi {
   /** With `session: 'cookie'`: the user of the session the browser still has, in any workspace, otherwise null. */
   resume(): Promise<BaobabUser | null>;
   get user(): BaobabUser | null;
+  /**
+   * Sends the browser to Baobab's confirmation page and back to `returnTo` (this page by default). The session then
+   * counts as confirmed for a few minutes; the person does the change again. Needs `session: 'cookie'`.
+   */
+  confirmIdentity(options?: { returnTo?: string }): void;
   login(username: string, password: string, factors?: Record<string, string>): Promise<BaobabUser>;
   forgotPassword(email: string): Promise<void>;
   resetPassword(token: string, password: string): Promise<void>;

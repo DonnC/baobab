@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { DESK_ROUTE, USERS_ROUTE } from '../../utils/constants/routes.const';
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
+import { needsConfirmation } from '../../core/auth/identity-confirmation';
 
 const CONNECTION = [
   { key: 'url', label: 'Directory address', placeholder: 'ldaps://192.168.0.10:636' },
@@ -42,12 +43,11 @@ type SyncStatus = { supported: boolean; nextRun?: string; scheduled?: boolean;
     @if (error()) { <p role="alert" class="mb-5 rounded-lg border border-destructive/30 p-4 text-sm text-destructive">{{ error() }}</p> }
     @if (message()) { <p role="status" class="mb-5 rounded-lg border border-brand/30 bg-brand/5 p-4 text-sm">{{ message() }}</p> }
     @if (pending()) {
-      <form (submit)="$event.preventDefault(); applyNow(confirmInput.value); confirmInput.value = ''"
+      <form (submit)="$event.preventDefault(); applyNow()"
         class="mb-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm dark:border-amber-700 dark:bg-amber-950/40">
         <p class="font-medium">Saved settings are not in use yet.</p>
-        <p class="mt-1 text-muted-foreground">Apply them now, or restart the server. Enter your password to confirm; applying is recorded under Activity. People already signed in stay signed in.</p>
+        <p class="mt-1 text-muted-foreground">Apply them now, or restart the server. Applying is recorded under Activity. People already signed in stay signed in.</p>
         <div class="mt-3 flex flex-wrap items-center gap-2">
-          <input #confirmInput type="password" autocomplete="current-password" aria-label="Your password" placeholder="Your password" class="bb-input w-64" [disabled]="applying()" />
           <button type="submit" class="bb-btn bb-btn-primary" [disabled]="applying()">{{ applying() ? 'Applying…' : 'Apply now' }}</button>
         </div>
       </form>
@@ -75,7 +75,7 @@ type SyncStatus = { supported: boolean; nextRun?: string; scheduled?: boolean;
                   <dt>Fingerprint</dt><dd class="break-all font-mono text-xs">{{ c.fingerprint }}</dd>
                 </dl>
                 @if (!c.ready) {
-                  <form (submit)="$event.preventDefault(); confirmTrust(c, trustPassword.value); trustPassword.value = ''" class="mt-4 space-y-3">
+                  <form (submit)="$event.preventDefault(); confirmTrust(c)" class="mt-4 space-y-3">
                     @if (!c.issuerTrusted) {
                       <p>Trust this issuer for directory connections.</p>
                     }
@@ -89,7 +89,6 @@ type SyncStatus = { supported: boolean; nextRun?: string; scheduled?: boolean;
                         <span>Keep {{ c.host }}</span></label>
                     }
                     <div class="flex flex-wrap items-center gap-2">
-                      <input #trustPassword type="password" autocomplete="current-password" aria-label="Your password" placeholder="Your password" class="bb-input w-64" [disabled]="trusting()" />
                       <button type="submit" class="bb-btn bb-btn-primary" [disabled]="trusting()">{{ trusting() ? 'Confirming…' : 'Confirm' }}</button>
                     </div>
                   </form>
@@ -162,17 +161,16 @@ export class AdSettingsComponent {
     this.pending.set(!!result['restartRequired']);
   }
 
-  /** Puts the saved settings into use without a restart, after the person enters their password again. */
-  async applyNow(password: string) {
-    if (!password) { this.error.set('Enter your password to apply the settings.'); return; }
+  /** Puts the saved settings into use without a restart; the server first asks the person to confirm it is them. */
+  async applyNow() {
     this.error.set(''); this.message.set(''); this.applying.set(true);
     try {
-      this.apply(await firstValueFrom(this.http.post<Saved>('/api/authentication/ad-settings/apply', { password }, { context: silentHttpContext() })));
+      this.apply(await firstValueFrom(this.http.post<Saved>('/api/authentication/ad-settings/apply', {}, { context: silentHttpContext() })));
       this.message.set('Settings applied. Sign-ins from now on use them.');
     } catch (failure) {
       const status = (failure as { status?: number }).status;
       this.error.set(status === 429 ? 'Too many tries. Wait a little, then try again.'
-        : status === 403 ? 'That password is not right.' : 'Could not apply the settings. The server log has the details.');
+        : needsConfirmation(failure) ? '' : 'Could not apply the settings. The server log has the details.');
     } finally { this.applying.set(false); }
   }
 
@@ -216,13 +214,12 @@ export class AdSettingsComponent {
   }
 
   /** Trusts the issuer and, by the person's choice, uses the certificate's name or keeps the IP checked against it. */
-  async confirmTrust(c: Check, password: string) {
-    if (!password) { this.error.set('Enter your password to confirm.'); return; }
+  async confirmTrust(c: Check) {
     this.error.set(''); this.message.set(''); this.trusting.set(true);
     const switchUrl = !c.nameMatchesAddress && !!c.suggestedUrl && this.useName();
     try {
       const result = await firstValueFrom(this.http.post<Saved>('/api/authentication/ad-settings/trust', {
-        url: this.settings().url, fingerprint: c.fingerprint, password,
+        url: this.settings().url, fingerprint: c.fingerprint,
         certificateName: c.certificateName ?? '', address: switchUrl ? c.suggestedUrl : ''
       }, { context: silentHttpContext() }));
       this.apply(result);
@@ -231,7 +228,7 @@ export class AdSettingsComponent {
     } catch (failure) {
       const status = (failure as { status?: number }).status;
       this.error.set(status === 429 ? 'Too many tries. Wait a little, then try again.'
-        : status === 403 ? 'That password is not right.' : problemText(failure) ?? 'Could not trust the certificate. The server log has the details.');
+        : needsConfirmation(failure) ? '' : problemText(failure) ?? 'Could not trust the certificate. The server log has the details.');
     } finally { this.trusting.set(false); }
   }
 

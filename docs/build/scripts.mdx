@@ -132,6 +132,22 @@ Database-stored scripts can support controlled post-deployment UI changes where 
 
 The dedicated metadata script route and generic ClientScript document route are distinct permission paths. Do not assume they share one publishing guard simply because they change related state.
 
+### Approval before a script runs
+
+In production, Desk runs a script's **Approved code**, not what was last saved. Baobab ships the **Client Script
+Approval** workflow: each change goes to a System Manager, and the person who wrote it cannot approve it. On approval
+Baobab copies the script into Approved code, which nothing else can write. An approved script is locked; **Revise**
+sends it back to Draft for its next change while the approved code keeps running. Change the approvers in
+**Workflows**, or disable the workflow to run scripts as saved.
+
+Scripts an app ships run as shipped until someone edits them, and scripts saved before approval existed keep running
+as they were. In builder mode scripts run as saved. Every change and delete tells System Managers in Desk, through the
+shipped rules **Client script changed** and **Client script deleted**.
+
+A script cannot ask for a password: `frm.prompt` refuses Password fields in Desk. A server method that needs the person
+to prove who they are calls `Baobab.requireConfirmed()`, and Desk opens its own
+[confirmation page](/build/security#confirming-it-is-you).
+
 ## Server rules remain authoritative
 
 Hiding a field does not remove it from an API response. Making a form read-only does not reject an HTTP write. Browser scripts execute in the user's frontend context, not a sandbox that can be trusted for business authorization.

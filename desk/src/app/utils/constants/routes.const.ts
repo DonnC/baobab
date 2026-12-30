@@ -5,6 +5,8 @@ export const DEV_ROUTE = 'dev';
 export const LOGIN_ROUTE = 'login';
 export const SIGNUP_ROUTE = 'signup';
 export const CHANGE_PASSWORD_ROUTE = 'change-password';
+/** Baobab's own page for confirming who you are before a sensitive change; it runs no form scripts. */
+export const CONFIRM_ROUTE = 'confirm';
 export const RESET_PASSWORD_ROUTE = 'reset-password';
 export const CORE_DOCUMENTS_ROUTE = 'documents';
 export const CUSTOMIZE_ROUTE = 'customize';

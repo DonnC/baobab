@@ -199,7 +199,7 @@ certificate does not name. **Check connection** on the settings screen handles b
    same server; the screen shows the address before and after), or keep the IP and check the certificate against the
    name.
 
-Confirming asks for your password, saves the certificate's name (and the new address, if chosen) and puts them in use at once, and is recorded under Activity. The settings screen's **Sync** panel shows the last sync's result and the next scheduled one, with **Sync now** (`GET` and `POST /api/users/sync`). `POST /api/authentication/ad-settings/check`
+Confirming first asks you to [confirm it is you](#confirming-it-is-you), then saves the certificate's name (and the new address, if chosen) and puts them in use at once, and is recorded under Activity. The settings screen's **Sync** panel shows the last sync's result and the next scheduled one, with **Sync now** (`GET` and `POST /api/users/sync`). `POST /api/authentication/ad-settings/check`
 (`{"url": …}`) and `POST /api/authentication/ad-settings/trust` (`{"url", "fingerprint", "certificateName",
 "password", "address"}`) do the same from code. A certificate from a new issuer stops sign-ins with a message pointing to
 Check connection.
@@ -257,7 +257,7 @@ The screen is off until whoever runs the server turns it on with
 `BAOBAB_SECURITY_AUTHENTICATION_AD_SETTINGS_ENABLED=true`); `.settings-tenant` names the workspace it is managed from,
 `default` unless set. Access also requires the User `manage_authentication` action. While it is off, people who hold
 that action see a note on the Users home saying how to turn it on.
-Saved settings apply after a restart, or at once with **Apply now** on the same screen: it asks for your password again, counts wrong tries towards the sign-in limit, and is recorded under Activity as `security.authentication_settings.apply`. People already signed in stay signed in; keep a session open while you test new settings. `POST /api/authentication/ad-settings/apply` with `{"password": …}` does the same from code. API responses never return the lookup password; an empty password field
+Saved settings apply after a restart, or at once with **Apply now** on the same screen: it first asks you to [confirm it is you](#confirming-it-is-you), and is recorded under Activity as `security.authentication_settings.apply`. People already signed in stay signed in; keep a session open while you test new settings. `POST /api/authentication/ad-settings/apply` does the same from code. API responses never return the lookup password; an empty password field
 preserves it. Connection secrets are configuration, not User records or Version history. Deployment
 properties/environment variables override this private file; overridden values are identified in Desk.
 
@@ -395,6 +395,37 @@ limits apply to the sign-in path however it is written (encoded letters, doubled
 All servers must share the datasource and have synchronized clocks. Too many attempts return 429 with `Retry-After`. Database failures return 503. `X-Forwarded-For` is not trusted until you configure a trusted proxy boundary.
 
 To let people sign in to other applications with their Baobab account, see [Sign in with Baobab](/build/single-sign-on).
+
+### Confirming it is you
+
+Sensitive changes ask the signed-in person to confirm who they are first: turning an app off or on, rotating or
+retiring the site key, and trusting or applying directory sign-in settings. Your own code asks the same way.
+
+The password is never typed into a dialog on the page that asked, because a form script on that page could read it.
+Desk opens **Baobab's own confirmation page** instead, as a new page load: nothing running on the page before carries
+over, no form script runs there, and it refuses to work inside a frame or in a window another page opened. The password
+is checked like a sign-in, with the same limit on attempts. The person's session then counts as confirmed for the
+minutes set in **System Settings** (1, 2, 5, 10 or 15; 5 by default; a shorter setting applies at once). Only the server
+knows: the time is kept with the session, and the browser holds nothing new. Back on their page, the person does the
+change again. Each confirmation is recorded under Activity as `identity.confirmed`.
+
+| Where | How |
+| --- | --- |
+| Java | `Baobab.requireConfirmed()` refuses with `CONFIRM_FIRST` (`BB-17`, 403) until the person has confirmed; `BaobabConfirmations.until()` says until when. |
+| REST | `POST /api/auth/confirm` with `{"password": "…"}` confirms; `GET /api/auth/confirm` returns `{"until": …}`, null when not confirmed. |
+| Desk | Any request answered with `BB-17` opens the confirmation page and comes back to the same page. Form scripts need nothing: `frm.call` gets the same treatment. |
+| Portals | `error.needsConfirmation` on a `BaobabApiError`, then `api.confirmIdentity()` from `@baobab/web`. Needs Desk's session (`session: 'cookie'`). |
+
+```java
+@PostMapping("/api/payroll/{run}/release")
+public void release(@PathVariable String run) {
+    Baobab.requireConfirmed();
+    payroll.release(run);
+}
+```
+
+Limits: only someone signed in with a browser session can confirm, so programs using an API key or token cannot make
+these changes. People who sign in only through another provider have no Baobab password to enter yet.
 
 ### Watching sign-ins
 
@@ -696,7 +727,7 @@ Baobab records the id of every key that has encrypted a stored value. A server t
 
 ### Rotating the key
 
-A System Manager of the main workspace rotates the key from **Users → Site key** in Desk, after entering their password, or with `POST /api/system/secret-keys/rotate` (`{"password": "..."}`); `GET /api/system/secret-keys` lists the key ids and which are still used. Java code uses `Baobab.service(BaobabKeyRotation.class)`. Key material never leaves the server; only ids are shown.
+A System Manager of the main workspace rotates the key from **Users → Site key** in Desk, after [confirming it is them](#confirming-it-is-you), or with `POST /api/system/secret-keys/rotate`; `GET /api/system/secret-keys` lists the key ids and which are still used. Java code uses `Baobab.service(BaobabKeyRotation.class)`. Key material never leaves the server; only ids are shown.
 
 1. A new `site.key` is written and encrypts every new Secret value at once. The old key is kept as `<id>.key`, so stored values still open. Other servers sharing the key folder pick up the new key within 30 seconds.
 2. A background job, **Encrypt secrets with the new site key**, then opens every stored secret with the key that sealed it and seals it again with the new one: Secret fields in columns and in extra data, their table rows, and the sign-in signing keys, in every workspace, page by page. It changes a value only if nobody changed it meanwhile, and repeats until nothing uses an old key. Version history never holds secret values, so there is nothing to change there.
