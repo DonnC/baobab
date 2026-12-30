@@ -71,6 +71,7 @@ public class PrintService implements BaobabPrinting {
     private final DocumentService<BaobabDocument> documents;
     private final BaobabDocumentResponseFormatter formatter;
     private final PrintLinked linked;
+    private final PrintHelpers helpers;
     private final BaobabRecordAccess recordAccess;
     private final BResourceRegistry registry;
     private final PrintModel models;
@@ -88,8 +89,9 @@ public class PrintService implements BaobabPrinting {
             BaobabDocumentResponseFormatter formatter, BaobabRecordAccess recordAccess, BResourceRegistry registry,
             PrintModel models, PrintLayouts layouts, BrandingService branding, ObjectProvider<BaobabPdfRenderer> renderer,
             PrintDesign designs, ObjectProvider<com.baobab.core.workflow.BaobabWorkflows> workflows, Letterheads letterheads,
-            PrintLinked linked) {
+            PrintLinked linked, PrintHelpers helpers) {
         this.linked = linked;
+        this.helpers = helpers;
         this.letterheads = letterheads;
         this.designs = designs;
         this.workflows = workflows;
@@ -236,7 +238,8 @@ public class PrintService implements BaobabPrinting {
         pageModel.put("page", roll > 0
                 ? Map.of("paper", roll + "mm 297mm", "orientation", "", "margin", 3, "roll", true, "width", roll)
                 : Map.of("paper", settings.paper(), "orientation", settings.orientation(), "margin", settings.margin()));
-        Object safe = SandboxedTemplates.model(model);
+        Object safe = withHelpers(SandboxedTemplates.model(model),
+                String.join("\n", settings.design(), settings.header(), settings.body(), settings.footer()));
         // A design's zones replace the layout's templates; an empty zone falls back to its template, then to the form's.
         boolean designed = PrintDesign.present(settings.design());
         pageModel.put("header", designed ? zone(settings, "header", model, safe) : run(settings.header(), safe, "header"));
@@ -483,6 +486,14 @@ public class PrintService implements BaobabPrinting {
             throw new BaobabPrintException(BaobabPrintException.Reason.INVALID_LAYOUT,
                     "The layout's " + part + " could not be printed: " + SandboxedTemplates.firstLine(invalid.getMessage()), invalid);
         }
+    }
+
+    /** record() and amountInWords() beside the record's values; record() only when the layout calls it. */
+    @SuppressWarnings("unchecked")
+    private Object withHelpers(Object safe, String layoutText) {
+        Map<String, Object> withHelpers = new LinkedHashMap<>((Map<String, Object>) safe);
+        withHelpers.putAll(helpers.forPrintout(layoutText));
+        return withHelpers;
     }
 
     private void requireReadable(String documentType) {

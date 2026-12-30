@@ -135,6 +135,40 @@ record scopes, shares and field policies apply, so a field hidden from them prin
 read this way. Values print as the record's own fields do: dates formatted, Links by their titles. The same reads
 are open to code and other clients: see [Linked records from code](#linked-records-from-code).
 
+### Another record by its name
+
+When a field holds a record's name as plain text rather than a Link, a template reads that record with `record`:
+
+```html
+<#assign task = record("Task", raw.task_ref)>
+<p>Task ${task.title!} is ${task.status!}, due ${task.due_date!}</p>
+<p>Project lead: ${(record("Project", raw.project_code).project_lead)!"not set"}</p>
+```
+
+`record("Document type", name)` takes the record's exact name, or its id. It gives the record's fields formatted as a
+printout prints them: dates, numbers, ticks and Links by their titles. Passwords and tables are left out. It reads as
+the person printing: if they may not read that record, or a field is hidden from them, it prints empty, as `!` shows.
+A record that doesn't exist also prints empty.
+
+Each record is read once per printout, and a printout reads at most 20 other records this way, so a loop can't read a
+whole table. Prefer a Link field when you can: `${linked.task.status}` is read with the record, and the builder knows
+it. `record` works in templates and in a design's HTML blocks; a design's text and headings use Links only.
+
+### Amounts in words
+
+Invoices, receipts and cheques often write the total in words:
+
+| Write | Prints |
+|---|---|
+| `${amountInWords(raw.total, "USD")}` | One thousand two hundred and thirty-four US dollars and fifty cents |
+| `${amountInWords(raw.total, "ZWG")}` | One thousand two hundred and thirty-four ZiG and fifty cents |
+| `${amountInWords(raw.total, "rand", "cents")}` | One thousand two hundred and thirty-four rand and fifty cents |
+
+Use `raw.<field>`, the stored number. Known codes are USD, ZWG, ZAR, BWP, ZMW, KES, NGN, GBP, EUR, INR and CNY; any
+other code or name is used as given for the main unit, with cents. Cents are rounded to two places. Apps use the same
+words from Java: `BaobabAmountWords.amount(total, "USD")`, `BaobabAmountWords.whole(number)` and
+`BaobabAmountWords.words(12.05)` ("Twelve point zero five").
+
 ### Receipts
 
 The papers *Receipt 80mm* and *Receipt 58mm* are for till printers. A receipt prints in one narrow column with small

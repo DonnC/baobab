@@ -258,7 +258,10 @@ total row for amount-like number columns or ones with `print_total`. A **Letterh
 replaces it. Baobab ships two (`letterhead_key` baobab-simple, the default, and baobab-company), updated like shipped
 print layouts. Design text and headings use `{{ field }}` and `{{ document.title }}`. Fields of linked records print by
 path: `${linked.customer.tin}` in templates, `{{ customer.tin }}` in designs (only named paths are read, with the
-printing user's access; up to 3 Links). Papers `Receipt 80mm` and `Receipt 58mm` print one roll page as long as the
+printing user's access; up to 3 Links). A record not reached by a Link: `record("Task", raw.task_ref).status` in templates
+and HTML blocks (exact name or id, read as the printing user, at most 20 per printout, passwords and tables left out).
+Amounts in words: `${amountInWords(raw.total, "USD")}` or `amountInWords(raw.total, "rand", "cents")`; in Java
+`com.baobab.core.utils.BaobabAmountWords`. Papers `Receipt 80mm` and `Receipt 58mm` print one roll page as long as the
 receipt. Table rows in templates are `tables.<field>.rows`. A Float with `precision` prints all its decimals. `Baobab.print().previewLetterhead(header, footer)` /
 `POST /api/print/letterhead-preview` show one on a sample page.
 - A Print Layout's `design` (JSON) holds blocks in `header`, `body` and `footer` zones: `field`, `fields`, `table`,

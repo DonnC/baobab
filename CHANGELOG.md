@@ -4,6 +4,13 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+
+### Printing: another record by name, amounts in words
+
+- Print templates read a record that no Link reaches by its exact name or id: `${record("Task", raw.task_ref).status}`.
+  It reads as the person printing, formatted as a printout prints, without passwords or tables, at most 20 per printout.
+- `${amountInWords(raw.total, "USD")}` writes amounts in words for invoices, receipts and cheques; apps use
+  `BaobabAmountWords` from Java.
 ### Tester persona assessments
 
 - The eleven tester personas share evidence and reporting rules for individual runs, with explicit blocked and untested

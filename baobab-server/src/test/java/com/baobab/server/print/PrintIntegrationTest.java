@@ -288,6 +288,29 @@ class PrintIntegrationTest {
     }
 
     @Test
+    void aTemplateReadsAnotherRecordByNameAndWritesAmountsInWords() throws Exception {
+        create("Lookup source", "1234.5", "internal only", "<p>source</p>");
+        create("Lookup claim", "1234.5", "internal only", "<p>claim</p>");
+        layout("Lookup slip", "<p>From ${record(\"PrintNote\", \"Lookup source\").title} at ${record(\"PrintNote\", \"Lookup source\").amount}</p>"
+                + "<p>Missing: ${(record(\"PrintNote\", \"No such note\").title)!\"none\"}</p>"
+                + "<p>Pin: ${(record(\"PrintNote\", \"Lookup source\").pin)!\"never\"}</p>"
+                + "<p>${amountInWords(raw.amount, \"USD\")}</p><p>${amountInWords(raw.amount, \"rand\", \"cents\")}</p>", false)
+                .andExpect(status().isCreated());
+        String html = as(get("/api/print/PrintNote/Lookup claim").param("layout", "Lookup slip")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(html).contains("<p>From Lookup source at 1,234.5</p>", "<p>Missing: none</p>", "<p>Pin: never</p>",
+                "One thousand two hundred and thirty-four US dollars and fifty cents",
+                "One thousand two hundred and thirty-four rand and fifty cents").doesNotContain("4321-top");
+
+        // A printout reads at most 20 other records, so a loop can't read a whole table.
+        layout("Greedy slip", "<#list 1..21 as i>${(record(\"PrintNote\", \"Note \" + i).title)!}</#list>", false)
+                .andExpect(status().isCreated());
+        as(get("/api/print/PrintNote/Lookup claim").param("layout", "Greedy slip"))
+                .andExpect(status().is4xxClientError())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("at most 20 other records")));
+    }
+
+    @Test
     void aReceiptLayoutPrintsOnOneRollPageAsLongAsTheReceipt() throws Exception {
         create("Till slip", "12.5", "x", "<p>ok</p>");
         as(post("/api/document/PrintLayout").contentType(MediaType.APPLICATION_JSON).content(
