@@ -36,6 +36,9 @@ import java.util.stream.Collectors;
 @Component
 public class WorkspaceSettings implements BaobabSettingsProvider {
     static final Duration KEEP = Duration.ofSeconds(30);
+    /** Site event sent once saved System Settings commit: carries the workspace id only. */
+    public static final String TOPIC = "baobab.settings-changed";
+    private volatile com.baobab.core.siteevent.BaobabSiteEvents siteEvents;
     private static final int MAX_CACHED = 10_000;
 
     private final Map<String, Cached> cache = new ConcurrentHashMap<>();
@@ -78,9 +81,42 @@ public class WorkspaceSettings implements BaobabSettingsProvider {
         return settings;
     }
 
-    /** Drops a workspace's kept settings, after System Settings were saved. */
+    /** True while this server keeps a workspace's settings. */
+    boolean keeps(String tenantId) {
+        return cache.containsKey(tenantId);
+    }
+
+    /** Drops a workspace's kept settings on this server. */
     public void forget(String tenantId) {
         if (tenantId != null) cache.remove(tenantId);
+    }
+
+    /**
+     * System Settings were saved: drops this server's copy now and again once the save commits, and then tells the
+     * other servers (with Redis) to drop theirs, so they read the new settings at once instead of within {@link #KEEP}.
+     */
+    public void saved(String tenantId) {
+        forget(tenantId);
+        com.baobab.core.utils.CommittedEffects.run(() -> {
+            forget(tenantId);
+            var events = siteEvents;
+            if (events == null || !events.sharedBetweenServers() || tenantId == null) return;
+            try {
+                events.publishSiteWide(TOPIC, Map.of("workspace", tenantId));
+            } catch (RuntimeException failure) {
+                // The other servers read the new settings when their copy expires.
+            }
+        });
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void siteEvents(com.baobab.core.siteevent.BaobabSiteEvents siteEvents) {
+        this.siteEvents = siteEvents;
+    }
+
+    @com.baobab.core.siteevent.BaobabOnSiteEvent(TOPIC)
+    void savedElsewhere(com.baobab.core.siteevent.SiteEvent event) {
+        if (!event.fromHere()) forget(event.text("workspace"));
     }
 
     private static Map<String, Object> read(String tenant) {

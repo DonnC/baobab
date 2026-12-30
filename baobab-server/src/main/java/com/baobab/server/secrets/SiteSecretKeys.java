@@ -37,6 +37,9 @@ public class SiteSecretKeys implements BaobabSecretKeys {
     static final String RETIRED_FOLDER = "retired";
     /** How often a server looks whether another one rotated the key in the shared folder. */
     static final long RELOAD_MILLIS = 30_000;
+    /** Site event sent after this server rotates the key: carries nothing; the key never leaves the key folder. */
+    public static final String TOPIC = "baobab.site-key-rotated";
+    private volatile com.baobab.core.siteevent.BaobabSiteEvents siteEvents;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final Path directory;
@@ -106,7 +109,26 @@ public class SiteSecretKeys implements BaobabSecretKeys {
             throw new BaobabConfigurationException("Cannot write the new site key in " + directory, failure);
         }
         load();
+        var events = siteEvents;
+        if (events != null && events.sharedBetweenServers()) {
+            try {
+                events.publishSiteWide(TOPIC, Map.of());
+            } catch (RuntimeException failure) {
+                // The other servers still find the new key within RELOAD_MILLIS.
+            }
+        }
         return current.orElseThrow();
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void siteEvents(com.baobab.core.siteevent.BaobabSiteEvents siteEvents) {
+        this.siteEvents = siteEvents;
+    }
+
+    /** Another server rotated the key in the shared folder: look at the folder on the next use, not within 30 seconds. */
+    @com.baobab.core.siteevent.BaobabOnSiteEvent(TOPIC)
+    void rotatedElsewhere(com.baobab.core.siteevent.SiteEvent event) {
+        if (!event.fromHere()) checkedAt = 0;
     }
 
     /** Moves those keys' files to {@code retired/}, out of the folder servers load; running servers keep them until restarted. */

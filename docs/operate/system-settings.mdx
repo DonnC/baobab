@@ -81,7 +81,7 @@ Then set `baobab.backup.destination=object-store`. A restore reads files from a 
 
 ## Changes apply
 
-A saved change applies on that server at once. Other servers read it within 30 seconds. Open Desk screens get the new
+A saved change applies on every server at once, through [Redis](/build/shared-caches-and-locks#site-events) (a server that missed the message reads it within 30 seconds). Open Desk screens get the new
 formats and maintenance message without reloading. Forms' own date pickers keep the browser's format.
 
 ## In your code

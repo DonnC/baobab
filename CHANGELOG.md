@@ -25,6 +25,10 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - **Sign-in sessions live in Redis**, indexed by person, so ending someone's sessions still ends them on every server,
   and the database no longer takes a session write on every request. Without Redis they stay in the database. Moving to
   Redis signs everyone out once. No Redis settings are changed (managed Redis services refuse `CONFIG`).
+- **Changes apply on every server at once.** With Redis, a permission change, jobs added, an app turned off or on,
+  saved System Settings and a rotated site key reach the other servers as [site events](docs/build/shared-caches-and-locks.mdx)
+  instead of waiting for their next check (up to 5, 30 or 60 seconds). The checks stay underneath, for a server that
+  missed a message. Jobs added in bulk send one message per 100 milliseconds per server, not one per job.
 - **`.baobab/local.properties`**: this computer's own server settings for `baobab up` (git ignores it), such as a
   local Redis address, so every terminal starts the server the same way. `up` warns when others can read it.
 - `BaobabJsonUtils.tryFromJson` reads JSON that may not fit its type, without logging.

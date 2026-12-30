@@ -23,6 +23,9 @@ import java.util.concurrent.atomic.AtomicLong;
  * has not done so in the last {@code baobab.security.permission-sync-seconds} (default 5; 0 turns
  * syncing off) and clears its cache when it moved. So a disabled user or removed grant stops
  * working everywhere within that time, and an idle server sends the database nothing.
+ *
+ * <p>With Redis, a change is also sent as the site event {@value #TOPIC}, so the other servers drop
+ * their copies at once; the counter stays underneath for a server that missed the message.
  */
 @Component
 public class BaobabPermissionSync {
@@ -34,6 +37,9 @@ public class BaobabPermissionSync {
     private final BaobabCaches caches;
     private final long intervalNanos;
     private final AtomicLong seen = new AtomicLong(-1);
+    /** Site event sent after a permission change commits; carries nothing but the topic. */
+    public static final String TOPIC = "baobab.permissions-changed";
+    private volatile com.baobab.core.siteevent.BaobabSiteEvents siteEvents;
     private volatile long checkedAt;
     private volatile boolean ready;
 
@@ -48,6 +54,11 @@ public class BaobabPermissionSync {
         this.cache = cache;
         this.caches = caches;
         this.intervalNanos = Math.round(Math.max(0, intervalSeconds) * 1_000_000_000L);
+    }
+
+    @Autowired(required = false)
+    void siteEvents(com.baobab.core.siteevent.BaobabSiteEvents siteEvents) {
+        this.siteEvents = siteEvents;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -75,6 +86,30 @@ public class BaobabPermissionSync {
         } catch (DataAccessException failure) {
             // Other servers still catch up when their cache entries expire.
             log.warn("Could not announce a permission change to other servers: {}", failure.getMessage());
+        }
+        var events = siteEvents;
+        if (events != null && events.sharedBetweenServers()) {
+            try {
+                events.publishSiteWide(TOPIC, java.util.Map.of());
+            } catch (RuntimeException failure) {
+                // The counter still carries the change within the interval.
+                log.warn("Could not send a permission change to other servers at once: {}", failure.getMessage());
+            }
+        }
+    }
+
+    /** Another server changed permissions: drop this server's copies now, without waiting for the counter. */
+    @com.baobab.core.siteevent.BaobabOnSiteEvent(TOPIC)
+    void changedElsewhere(com.baobab.core.siteevent.SiteEvent event) {
+        if (event.fromHere() || intervalNanos == 0 || !ready) {
+            return;
+        }
+        clearLocal();
+        try {
+            // The counter has moved already (it moves before the message is sent); note it so it is not cleared twice.
+            seen.set(generation());
+        } catch (RuntimeException unreadable) {
+            // The next read checks the counter again.
         }
     }
 

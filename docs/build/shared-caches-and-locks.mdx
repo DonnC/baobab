@@ -87,7 +87,19 @@ AutoCloseable subscription = Baobab.siteEvents().subscribe("billing.rates-change
 - **Send ids, not data.** At most 16,384 characters of JSON. Never put anything in an event that a person may not see: each server reads what it needs with its own checks.
 - **Where it runs.** Each handler runs on its own virtual thread, as the framework in the workspace the event came from (`event.workspace()`; `publishSiteWide` sends none). `event.fromHere()` is true on the sending server, which usually has nothing left to do.
 - **Not a queue.** A server that is cut off from Redis when an event is sent misses it. Use events to keep copies fresh, with an expiry as the safety net, and [background jobs](/build/background-work) for work that must happen.
-- **The framework uses them** to drop cached records, form definitions and scripts on every server when one changes (`baobab.cache-dropped`), and to deliver [live hints](/build/realtime) to people connected to any server (`baobab.realtime`).
+- **The framework uses them** so a change on one server applies on every server at once. Each event carries ids at most; the database check each one replaces stays underneath for a server that missed the message.
+
+| Topic | Sent when | The other servers |
+| --- | --- | --- |
+| `baobab.cache-dropped` | A cached record, form definition or script changes | Drop their copy |
+| `baobab.realtime` | A [live hint](/build/realtime) is sent | Pass it to the people connected to them |
+| `baobab.permissions-changed` | A User, Role or Role Permission save commits | Drop cached permissions and those records (otherwise within `baobab.security.permission-sync-seconds`) |
+| `baobab.jobs-waiting` | [Jobs](/build/background-work) are added (one message per 100 ms however many) | Look for waiting jobs (otherwise within `baobab.jobs.idle-poll-max` when idle) |
+| `baobab.app-switched` | An [app is turned off or on](/operate/apps) | Read which apps are off (otherwise within `baobab.apps.refresh-interval`) |
+| `baobab.settings-changed` | [System Settings](/operate/system-settings) are saved | Drop that workspace's settings (otherwise within 30 seconds) |
+| `baobab.site-key-rotated` | The [site key](/build/security) is rotated | Read the key folder on next use (otherwise within 30 seconds) |
+
+Topics starting with `baobab.` belong to the framework; name your own after your app (`billing.rates-changed`).
 
 ## Redis and local development
 

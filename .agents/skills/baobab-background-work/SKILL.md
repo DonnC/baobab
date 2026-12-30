@@ -114,7 +114,7 @@ Built in:
 | Property | Default | Effect |
 | --- | --- | --- |
 | `baobab.jobs.poll-interval` | `10000` | Milliseconds between checks; a job added on this server starts once committed, without waiting. A check first asks once whether anything waits and backs off while idle |
-| `baobab.jobs.idle-poll-max` | `60000` | Longest idle wait; jobs added on other servers start within it |
+| `baobab.jobs.idle-poll-max` | `60000` | Longest idle wait, for a missed message only: jobs added on another server wake the others at once (`baobab.jobs-waiting` site event, one per 100 ms per server however many jobs; `JobWorker.wake()`) |
 | `baobab.jobs.queues` | `short:1,normal:2,long:1,reports:2` | Workers per queue (`reports`: report and list exports). A running job uses two pooled connections, so startup fits them into `baobab.datasource.maximum-pool-size` and warns when it lowers them |
 | `baobab.jobs.initial-delay` | `5000` | Before the first poll |
 | `baobab.scheduler.tick-interval` | `30000` | Between checks for due jobs |
