@@ -1,6 +1,5 @@
-package com.baobab.cli;
+package com.baobab.core.backup;
 
-import com.baobab.cli.support.Shell;
 import com.baobab.core.exception.BaobabConfigurationException;
 
 import java.io.IOException;
@@ -24,17 +23,17 @@ import java.util.regex.Pattern;
  * official {@code postgres} container of the server's version, so a database in a container, on another server or
  * with no client tools on this machine is still backed up. The password reaches the tools only through PGPASSWORD.
  */
-final class PostgresTools {
+public final class PostgresTools {
 
     private static final Pattern VERSION = Pattern.compile("(\\d+)(?:\\.\\d+)?");
 
-    private final Database database;
+    private final BackupDatabase database;
     private final int serverMajor;
     private final List<String> prefix;
     private final Set<Path> mounts = new LinkedHashSet<>();
     private final boolean inContainer;
 
-    private PostgresTools(Database database, int serverMajor, List<String> prefix, boolean inContainer) {
+    private PostgresTools(BackupDatabase database, int serverMajor, List<String> prefix, boolean inContainer) {
         this.database = database;
         this.serverMajor = serverMajor;
         this.prefix = prefix;
@@ -42,34 +41,34 @@ final class PostgresTools {
     }
 
     /** Picks the host's tools or a container for this database's server; says how to fix it when neither will do. */
-    static PostgresTools of(Database database) {
+    public static PostgresTools of(BackupDatabase database) {
         int major = serverMajor(database);
-        Optional<Path> host = Shell.find("pg_dump").filter(dump -> clientMajor(dump) >= major
-                && Shell.find("pg_restore").isPresent() && Shell.find("psql").isPresent());
+        Optional<Path> host = find("pg_dump").filter(dump -> clientMajor(dump) >= major
+                && find("pg_restore").isPresent() && find("psql").isPresent());
         if (host.isPresent()) return new PostgresTools(database, major, List.of(), false);
         if (dockerRunning()) {
             List<String> command = new ArrayList<>(List.of("docker", "run", "--rm", "-i", "-e", "PGPASSWORD"));
-            if (!Shell.isWindows() && isLinux()) {
+            if (!isWindows() && isLinux()) {
                 // On Linux the container shares the host's network, so localhost is the host, and writes as this user.
-                command.addAll(List.of("--network", "host", "--user", Shell.output("id", "-u").strip() + ":" + Shell.output("id", "-g").strip()));
+                command.addAll(List.of("--network", "host", "--user", output("id", "-u").strip() + ":" + output("id", "-g").strip()));
             }
             return new PostgresTools(database, major, command, true);
         }
-        String found = Shell.find("pg_dump").map(dump -> " The pg_dump here is version " + clientMajor(dump) + ".").orElse("");
+        String found = find("pg_dump").map(dump -> " The pg_dump here is version " + clientMajor(dump) + ".").orElse("");
         throw new BaobabConfigurationException("Backing up PostgreSQL " + major + " needs its client tools (pg_dump, pg_restore and psql) version "
                 + major + " or newer." + found + " Install them, or start Docker (or OrbStack) so Baobab runs them in a postgres:" + major + " container.");
     }
 
-    String username() {
+    public String username() {
         return database.username();
     }
 
-    int serverMajor() {
+    public int serverMajor() {
         return serverMajor;
     }
 
     /** True when the tools run in a container; their files are then shared with it by path. */
-    boolean inContainer() {
+    public boolean inContainer() {
         return inContainer;
     }
 
@@ -103,7 +102,8 @@ final class PostgresTools {
             for (Path mount : mounts) command.addAll(List.of("-v", mount + ":" + mount));
             command.add("postgres:" + serverMajor + "-alpine");
         } else {
-            tool = Shell.require(tool, "Install the PostgreSQL client tools.").toString();
+            String wanted = tool;
+            tool = find(wanted).orElseThrow(() -> new BaobabConfigurationException("Install the PostgreSQL client tools: " + wanted + " is not on PATH.")).toString();
         }
         command.add(tool);
         command.addAll(arguments);
@@ -153,7 +153,7 @@ final class PostgresTools {
             Files.createDirectories(log.getParent());
             if (!Files.exists(log)) Files.createFile(log);
             for (Process process : starter.start()) {
-                if (process.waitFor() != 0) throw new BaobabConfigurationException(tool + " failed: " + String.join("\n", Shell.tail(log, 8)));
+                if (process.waitFor() != 0) throw new BaobabConfigurationException(tool + " failed: " + String.join("\n", tail(log, 8)));
             }
         } catch (IOException error) {
             throw new BaobabConfigurationException("Cannot run " + tool + ": " + error.getMessage(), error);
@@ -166,15 +166,15 @@ final class PostgresTools {
     }
 
     /** The size of this database in bytes, as PostgreSQL counts it. */
-    static long size(Database database) {
+    public static long size(BackupDatabase database) {
         return number(database, "SELECT pg_database_size(current_database())");
     }
 
-    private static int serverMajor(Database database) {
+    private static int serverMajor(BackupDatabase database) {
         return (int) (number(database, "SHOW server_version_num") / 10000);
     }
 
-    private static long number(Database database, String query) {
+    private static long number(BackupDatabase database, String query) {
         try (Connection connection = database.connect(); Statement statement = connection.createStatement(); ResultSet row = statement.executeQuery(query)) {
             row.next();
             return Long.parseLong(row.getString(1).trim());
@@ -184,12 +184,12 @@ final class PostgresTools {
     }
 
     private static int clientMajor(Path tool) {
-        Matcher matcher = VERSION.matcher(Shell.output(tool.getFileName().toString(), "--version").replaceFirst("^\\D+", ""));
+        Matcher matcher = VERSION.matcher(output(tool.toString(), "--version").replaceFirst("^\\D+", ""));
         return matcher.find() ? Integer.parseInt(matcher.group(1)) : 0;
     }
 
     private static boolean dockerRunning() {
-        if (Shell.find("docker").isEmpty()) return false;
+        if (find("docker").isEmpty()) return false;
         try {
             Process info = new ProcessBuilder("docker", "info", "--format", "{{.ServerVersion}}").redirectErrorStream(true)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
@@ -200,6 +200,49 @@ final class PostgresTools {
             Thread.currentThread().interrupt();
             return false;
         }
+    }
+
+    /** {@code tool} on PATH, as Windows or other systems name it. */
+    static Optional<Path> find(String tool) {
+        String path = System.getenv("PATH");
+        if (path == null) return Optional.empty();
+        List<String> names = isWindows() ? List.of(tool + ".exe", tool + ".cmd", tool + ".bat", tool) : List.of(tool);
+        for (String folder : path.split(java.io.File.pathSeparator)) {
+            if (folder.isBlank()) continue;
+            for (String name : names) {
+                Path candidate = Path.of(folder).resolve(name);
+                if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) return Optional.of(candidate);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** What a short command prints, or nothing when it cannot run. */
+    private static String output(String... command) {
+        try {
+            Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+            String text = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            process.waitFor();
+            return text;
+        } catch (IOException unavailable) {
+            return "";
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return "";
+        }
+    }
+
+    private static List<String> tail(Path log, int lines) {
+        try {
+            List<String> all = Files.readAllLines(log);
+            return all.subList(Math.max(0, all.size() - lines), all.size());
+        } catch (IOException | java.io.UncheckedIOException unreadable) {
+            return List.of();
+        }
+    }
+
+    private static boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("windows");
     }
 
     private static boolean isLinux() {

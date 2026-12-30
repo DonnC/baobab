@@ -1,6 +1,5 @@
-package com.baobab.cli;
+package com.baobab.core.backup;
 
-import com.baobab.cli.support.Terminal;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabValidationException;
 
@@ -24,20 +23,20 @@ import java.util.List;
  * it is kept under another name to go back to. A database account that may not create databases restores in place
  * instead, in one transaction, as a slower but equally safe way.
  */
-final class PostgresBackup {
+public final class PostgresBackup {
 
-    static final int MOST_JOBS = 8;
-    static final String FOLDER = "postgres";
+    public static final int MOST_JOBS = 8;
+    public static final String FOLDER = "postgres";
 
     private PostgresBackup() {
     }
 
-    static int jobs() {
+    public static int jobs() {
         return Math.max(1, Math.min(MOST_JOBS, Runtime.getRuntime().availableProcessors()));
     }
 
     /** Dumps the database into {@code folder}, which must not exist yet. */
-    static void dump(PostgresTools tools, Path folder, Path log) {
+    public static void dump(PostgresTools tools, Path folder, Path log) {
         tools.sharing(folder.getParent());
         List<String> arguments = new ArrayList<>(List.of("--dbname=" + tools.address(tools.databaseName()), "--username=" + username(tools),
                 "--format=directory", "--jobs=" + jobs(), "--no-owner", "--no-privileges", "--file=" + folder));
@@ -50,21 +49,21 @@ final class PostgresBackup {
      * Loads the dump where it cannot harm the current data and returns the step that puts it in place, which is short.
      * {@code undo} receives the step that removes what was loaded, should something else in the restore fail.
      */
-    static Runnable stage(PostgresTools tools, Database database, Path dump, Path work, List<Runnable> undo) {
+    public static Runnable stage(PostgresTools tools, BackupDatabase database, Path dump, Path work, List<Runnable> undo, BackupLog log) {
         tools.sharing(dump).sharing(work);
         String current = tools.databaseName();
         String stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
         String loaded = shortened(current, "_restore_" + stamp);
         String kept = shortened(current, "_before_restore_" + stamp);
         try (Connection admin = maintenance(database)) {
-            if (!maySwap(admin, current)) return inPlace(tools, dump, work);
+            if (!maySwap(admin, current)) return inPlace(tools, dump, work, log);
             createLike(admin, current, loaded);
         } catch (SQLException error) {
             throw new BaobabConfigurationException("Cannot prepare the restore: " + error.getMessage(), error);
         }
-        Runnable drop = () -> dropQuietly(database, loaded);
+        Runnable drop = () -> dropQuietly(database, loaded, log);
         try {
-            Terminal.say("Loading the database into " + loaded + " with " + jobs() + " parallel jobs; " + current + " is not touched yet.");
+            log.say("Loading the database into " + loaded + " with " + jobs() + " parallel jobs; " + current + " is not touched yet.");
             tools.run("pg_restore", List.of("--dbname=" + tools.address(loaded), "--username=" + username(tools), "--jobs=" + jobs(),
                     "--no-owner", "--no-privileges", "--exit-on-error", dump.toString()), work.resolve("pg_restore.log"));
         } catch (RuntimeException failed) {
@@ -72,11 +71,11 @@ final class PostgresBackup {
             throw failed;
         }
         undo.add(drop);
-        return () -> swap(database, current, loaded, kept);
+        return () -> swap(database, current, loaded, kept, log);
     }
 
     /** Puts the loaded database in place under the current name, keeping the current one under {@code kept}. */
-    private static void swap(Database database, String current, String loaded, String kept) {
+    private static void swap(BackupDatabase database, String current, String loaded, String kept, BackupLog log) {
         try (Connection admin = maintenance(database)) {
             try (PreparedStatement others = admin.prepareStatement("SELECT COUNT(*) FROM pg_stat_activity WHERE datname = ? AND pid <> pg_backend_pid()")) {
                 others.setString(1, current);
@@ -100,13 +99,13 @@ final class PostgresBackup {
         } catch (SQLException error) {
             throw new BaobabConfigurationException("Putting the restored database in place failed, so nothing was changed: " + error.getMessage(), error);
         }
-        Terminal.say("The database as it was before the restore is kept as " + kept + ". Drop it when you no longer need it: DROP DATABASE "
+        log.say("The database as it was before the restore is kept as " + kept + ". Drop it when you no longer need it: DROP DATABASE "
                 + quoted(kept) + ";");
     }
 
     /** Replaces the tables in the current database in one transaction, for an account that may not create databases. */
-    private static Runnable inPlace(PostgresTools tools, Path dump, Path work) {
-        Terminal.warn("This database account may not create databases, so the restore replaces the tables in place, in one transaction "
+    private static Runnable inPlace(PostgresTools tools, Path dump, Path work, BackupLog log) {
+        log.warn("This database account may not create databases, so the restore replaces the tables in place, in one transaction "
                 + "and without parallel jobs. Allow it CREATEDB for faster restores that keep the old database.");
         String address = tools.address(tools.databaseName());
         // The public schema is dropped and made empty here; the dump's own entry for it is left out, since pg_dump
@@ -152,16 +151,16 @@ final class PostgresBackup {
         }
     }
 
-    private static void dropQuietly(Database database, String name) {
+    private static void dropQuietly(BackupDatabase database, String name, BackupLog log) {
         try (Connection admin = maintenance(database); Statement statement = admin.createStatement()) {
             statement.execute("DROP DATABASE IF EXISTS " + quoted(name));
         } catch (SQLException leftOver) {
-            Terminal.warn("Could not remove the half-loaded database " + name + ": drop it yourself. " + leftOver.getMessage());
+            log.warn("Could not remove the half-loaded database " + name + ": drop it yourself. " + leftOver.getMessage());
         }
     }
 
     /** A connection to the server's {@code postgres} database, from which databases are created and renamed. */
-    private static Connection maintenance(Database database) throws SQLException {
+    private static Connection maintenance(BackupDatabase database) throws SQLException {
         String url = database.url().replaceFirst("^(jdbc:postgresql://[^/?]+)/[^?]*", "$1/postgres");
         return DriverManager.getConnection(url, database.username(), database.password());
     }

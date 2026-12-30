@@ -27,12 +27,57 @@ when saving, with the server's limit in the message.
 | | Blocked file types | Extensions refused on upload; programs and scripts such as .exe, .msi, .bat, .ps1 and .sh by default |
 | | Remove photo location | Removes where a JPEG or PNG photo was taken (GPS and XMP) on upload; the rest, such as which way up it is, stays |
 | **Housekeeping** | Exception logs, finished jobs, failed jobs, report files, read notifications, ended announcements | Days each is kept before the nightly clean-up removes it. Only the main workspace has this tab: the clean-up runs once for the site |
+| **Backups** | Automatic backups, time of day, uploaded files, days kept, how many always kept | When the server backs the site up and how long backups are kept; the list of kept backups and **Back up now**. Only the main workspace has this tab. See [automatic backups](#automatic-backups) |
 
 To tell people something, send an [Announcement](/build/notifications#announcements): a notification that shows as a
 banner at the top of Desk.
 
 Activity and audit records are not cleaned up here; keeping them is your organisation's policy (see
 [activity and audit](/build/activity-audit)).
+
+## Automatic backups
+
+A running server backs up the site every day: the whole database, the uploaded files that are new or changed since the day before (every file once a week), and the site keys, in one file. The backup is a [background job](/build/background-work#background-jobs) on the long queue, so it shows in Background Jobs and does not hold up requests. When a site has several servers, one of them makes each day's backup.
+
+| Field | Default | What it does |
+| --- | --- | --- |
+| Automatic backups | On | Turn off when the database is backed up another way and files are kept elsewhere |
+| Time of day | 01:00 | In the workspace's time zone. A new site makes its first backup at the next time of day |
+| Include uploaded files | Yes | Leave off when the file store has its own backups |
+| Keep backups (days) | 30 | Older backups are removed after each backup, except those a kept backup reads files from |
+| Always keep at least | 3 | However old they are |
+
+When the backup folder runs short of room, the oldest backups that may go are removed first and System Managers are told. A backup that fails is recorded in the audit log and System Managers are notified in Desk and by email. **Back up now** queues one at once; it needs a System Manager who has [confirmed it is them](/build/security#confirming-it-is-you).
+
+Where backups go and whether they are encrypted are server settings, so that someone signed in to Desk cannot redirect or read them:
+
+| Setting | Default | |
+| --- | --- | --- |
+| `baobab.backup.enabled` (`BAOBAB_BACKUP_ENABLED`) | `true` | `false` turns automatic backups off on this server whatever the settings say |
+| `baobab.backup.folder` (`BAOBAB_BACKUP_FOLDER`) | `.baobab/backups` | Relative to the site folder. Put it on another disk or a mounted share |
+| `baobab.backup.destination` (`BAOBAB_BACKUP_DESTINATION`) | `folder` | The name of an app's `BaobabBackupDestination` bean to store backups elsewhere, such as object storage |
+| `baobab.backup.passphrase` (`BAOBAB_BACKUP_PASSPHRASE`) | | Encrypts every backup. Without it a backup cannot be restored |
+| `baobab.backup.full-every-days` (`BAOBAB_BACKUP_FULL_EVERY_DAYS`) | `7` | How often a backup holds every uploaded file |
+
+Restore a backup with [`baobab restore`](/reference/cli#back-up-and-restore), with the server stopped. Code reads the same through `Baobab.backups().status()` and asks for one with `Baobab.backups().backUpNow()`; REST has `GET /api/system/backups` and `POST /api/system/backups/run`.
+
+### Storing backups elsewhere
+
+An app stores backups outside the server by providing a `BaobabBackupDestination` bean: `begin(file)` returns an upload that is kept only when committed, plus `open`, `list` and `delete`. The backup is streamed to it as it is written, so nothing waits on the server's disk but the database dump.
+
+```java
+@Component
+public class ObjectStoreBackups implements BaobabBackupDestination {
+    public String name() { return "object-store"; }
+    public String describe() { return "bucket site-backups"; }
+    public Upload begin(String file) throws IOException { /* start a multipart upload */ }
+    public InputStream open(String file) throws IOException { /* read an object */ }
+    public List<Stored> list() throws IOException { /* list objects */ }
+    public void delete(String file) throws IOException { /* delete an object */ }
+}
+```
+
+Then set `baobab.backup.destination=object-store`. A restore reads files from a folder, so copy the backup and the ones it needs to the server first.
 
 ## Changes apply
 

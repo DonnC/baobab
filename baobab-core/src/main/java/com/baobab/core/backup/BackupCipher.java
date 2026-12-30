@@ -1,6 +1,5 @@
-package com.baobab.cli;
+package com.baobab.core.backup;
 
-import com.baobab.cli.support.Terminal;
 import com.baobab.core.exception.BaobabValidationException;
 
 import javax.crypto.AEADBadTagException;
@@ -30,10 +29,9 @@ import java.util.Arrays;
  * moved, dropped or cut off unnoticed; the key comes from the passphrase with PBKDF2-HMAC-SHA256. Large backups stream
  * without being held in memory. The passphrase comes from {@code BAOBAB_BACKUP_PASSPHRASE} or is asked for.
  */
-final class BackupCipher {
-    static final String ENVIRONMENT_VARIABLE = "BAOBAB_BACKUP_PASSPHRASE";
-    static final String EXTENSION = ".zip.enc";
-    static final int MIN_LENGTH = 12;
+public final class BackupCipher {
+    public static final String ENVIRONMENT_VARIABLE = "BAOBAB_BACKUP_PASSPHRASE";
+    public static final int MIN_LENGTH = 12;
     private static final byte[] MAGIC = "BAOBAB-BACKUP-1\n".getBytes(StandardCharsets.US_ASCII);
     private static final int ITERATIONS = 600_000;
     private static final int CHUNK = 1 << 20;
@@ -43,37 +41,19 @@ final class BackupCipher {
     private BackupCipher() { }
 
     /** The passphrase set for this machine, or null: then backups are written plain unless one is asked for. */
-    static char[] fromEnvironment() {
+    public static char[] fromEnvironment() {
         String value = System.getenv(ENVIRONMENT_VARIABLE);
         if (value == null || value.isEmpty()) return null;
         return checked(value.toCharArray());
     }
 
-    /** The environment's passphrase, else asks for one (twice when making a backup). */
-    static char[] passphrase(boolean confirm) {
-        char[] set = fromEnvironment();
-        if (set != null) return set;
-        if (System.console() == null) {
-            throw new BaobabValidationException("Set " + ENVIRONMENT_VARIABLE + " to the backup passphrase; there is no terminal to ask for it.");
-        }
-        char[] first = System.console().readPassword("Backup passphrase: ");
-        if (first == null) throw new BaobabValidationException("No passphrase was given.");
-        if (confirm) {
-            checked(first);
-            char[] again = System.console().readPassword("Again: ");
-            if (again == null || !Arrays.equals(first, again)) throw new BaobabValidationException("The two passphrases differ.");
-            Terminal.say("Keep this passphrase somewhere other than the server: without it the backup cannot be restored.");
-        }
-        return first;
-    }
-
     /** The size of a file of {@code plain} bytes once sealed: the header, then each chunk's length and tag. */
-    static long sealedSize(long plain) {
+    public static long sealedSize(long plain) {
         long chunks = Math.max(1, (plain + CHUNK - 1) / CHUNK);
         return MAGIC.length + 16 + 4 + 8 + plain + chunks * (4 + 16);
     }
 
-    static boolean isEncrypted(Path file) {
+    public static boolean isEncrypted(Path file) {
         try (InputStream in = Files.newInputStream(file)) {
             return Arrays.equals(in.readNBytes(MAGIC.length), MAGIC);
         } catch (IOException unreadable) {
@@ -86,7 +66,7 @@ final class BackupCipher {
      * files does not pay the slow key derivation for each. A later backup made with the same passphrase reuses the salt
      * ({@link #sealer(char[], String, String)}), so files it links from the earlier one open with the same key.
      */
-    static final class Sealer {
+    public static final class Sealer {
         private final byte[] salt;
         private final SecretKeySpec key;
 
@@ -96,12 +76,12 @@ final class BackupCipher {
         }
 
         /** The salt, for the backup's manifest. */
-        String salt() {
+        public String salt() {
             return java.util.Base64.getEncoder().encodeToString(salt);
         }
 
         /** Proves the passphrase without revealing it: a later backup compares it before linking files from this one. */
-        String check() {
+        public String check() {
             try {
                 javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
                 mac.init(key);
@@ -112,13 +92,13 @@ final class BackupCipher {
         }
     }
 
-    static Sealer sealer(char[] passphrase) {
+    public static Sealer sealer(char[] passphrase) {
         byte[] salt = random(16);
         return new Sealer(salt, derive(checked(passphrase), salt, ITERATIONS));
     }
 
     /** A sealer with an earlier backup's salt when the passphrase matches its check; otherwise null. */
-    static Sealer sealer(char[] passphrase, String salt, String check) {
+    public static Sealer sealer(char[] passphrase, String salt, String check) {
         if (salt == null || check == null) return null;
         byte[] bytes = java.util.Base64.getDecoder().decode(salt);
         Sealer same = new Sealer(bytes, derive(passphrase, bytes, ITERATIONS));
@@ -126,11 +106,11 @@ final class BackupCipher {
     }
 
     /** Opens the files of one backup, deriving each salt's key once. */
-    static final class Opener {
+    public static final class Opener {
         private final char[] passphrase;
         private final java.util.Map<String, SecretKeySpec> keys = new java.util.HashMap<>();
 
-        Opener(char[] passphrase) {
+        public Opener(char[] passphrase) {
             this.passphrase = passphrase;
         }
 
@@ -140,11 +120,11 @@ final class BackupCipher {
     }
 
     /** Wraps {@code out} so what is written to it is stored encrypted. Closing it writes the last chunk. */
-    static OutputStream encrypting(OutputStream out, char[] passphrase) throws IOException {
+    public static OutputStream encrypting(OutputStream out, char[] passphrase) throws IOException {
         return encrypting(out, sealer(passphrase));
     }
 
-    static OutputStream encrypting(OutputStream out, Sealer sealer) throws IOException {
+    public static OutputStream encrypting(OutputStream out, Sealer sealer) throws IOException {
         byte[] salt = sealer.salt, prefix = random(8);
         ByteBuffer header = ByteBuffer.allocate(MAGIC.length + 16 + 4 + 8).put(MAGIC).put(salt).putInt(ITERATIONS).put(prefix);
         byte[] head = header.array();
@@ -188,13 +168,22 @@ final class BackupCipher {
     }
 
     /** Writes the plain backup to {@code target}; refuses a wrong passphrase or a changed or cut-off file. */
-    static void decrypt(Path source, Path target, char[] passphrase) {
+    public static void decrypt(Path source, Path target, char[] passphrase) {
         decrypt(source, target, new Opener(passphrase));
     }
 
-    static void decrypt(Path source, Path target, Opener opener) {
-        try (DataInputStream in = new DataInputStream(new java.io.BufferedInputStream(Files.newInputStream(source)));
-             OutputStream out = Files.newOutputStream(target)) {
+    public static void decrypt(Path source, Path target, Opener opener) {
+        try (InputStream in = Files.newInputStream(source); OutputStream out = Files.newOutputStream(target)) {
+            decrypt(in, out, opener, source.toString());
+        } catch (IOException error) {
+            throw new java.io.UncheckedIOException(error);
+        }
+    }
+
+    /** Writes what {@code sealed} holds to {@code out}; {@code source} names it in errors. Leaves both streams open. */
+    public static void decrypt(InputStream from, OutputStream out, Opener opener, String source) {
+        try {
+            DataInputStream in = new DataInputStream(new java.io.BufferedInputStream(from, 1 << 16));
             byte[] head = in.readNBytes(MAGIC.length + 16 + 4 + 8);
             if (head.length < MAGIC.length + 28 || !Arrays.equals(Arrays.copyOf(head, MAGIC.length), MAGIC))
                 throw new BaobabValidationException(source + " is not an encrypted Baobab backup.");
@@ -220,7 +209,7 @@ final class BackupCipher {
                 try {
                     out.write(crypt(Cipher.DECRYPT_MODE, key, prefix, counter, last, head, sealed, 0, sealed.length));
                 } catch (IOException wrong) {
-                    throw new BaobabValidationException(counter == 0 ? "The passphrase is not right for " + source.getFileName() + "."
+                    throw new BaobabValidationException(counter == 0 ? "The passphrase is not right for " + java.nio.file.Path.of(source).getFileName() + "."
                             : source + " was changed after it was made.");
                 }
                 if (last) {
@@ -260,7 +249,7 @@ final class BackupCipher {
         }
     }
 
-    private static char[] checked(char[] passphrase) {
+    public static char[] checked(char[] passphrase) {
         if (passphrase.length < MIN_LENGTH) {
             throw new BaobabValidationException("A backup passphrase needs at least " + MIN_LENGTH + " characters.");
         }

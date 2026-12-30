@@ -1,4 +1,4 @@
-package com.baobab.cli;
+package com.baobab.core.backup;
 
 import com.baobab.core.exception.BaobabValidationException;
 import org.junit.jupiter.api.Test;

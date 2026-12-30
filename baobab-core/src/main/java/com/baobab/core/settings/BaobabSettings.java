@@ -27,7 +27,14 @@ import java.util.Set;
  * if (Baobab.settings().notice().maintenance()) { ... }             // changes are paused for an upgrade
  * }</pre>
  */
-public record BaobabSettings(Regional regional, Security security, Files files, Housekeeping housekeeping, Notice notice) {
+public record BaobabSettings(Regional regional, Security security, Files files, Housekeeping housekeeping, Notice notice,
+                             Backups backups) {
+
+    /** Settings without backup choices: the defaults apply. */
+    public BaobabSettings(Regional regional, Security security, Files files, Housekeeping housekeeping, Notice notice) {
+        this(regional, security, files, housekeeping, notice, Backups.defaults());
+    }
+
 
     /** Today's date in the workspace's time zone. */
     public LocalDate today() {
@@ -143,6 +150,17 @@ public record BaobabSettings(Regional regional, Security security, Files files, 
     /** How long the framework keeps its own working records. The main workspace's values apply to the whole site. */
     public record Housekeeping(int exceptionLogDays, int finishedJobDays, int failedJobDays, int reportFileDays,
                                int readNotificationDays, int endedBannerDays) {
+    }
+
+    /**
+     * The site's automatic backups, as the main workspace's System Settings choose them (other workspaces' values do
+     * not count: a backup holds every workspace). Where they go and their passphrase are the server's configuration,
+     * never a setting. A backup is kept {@code keepDays}, and the newest {@code keepAtLeast} always.
+     */
+    public record Backups(boolean enabled, java.time.LocalTime at, boolean files, int keepDays, int keepAtLeast) {
+        public static Backups defaults() {
+            return new Backups(true, java.time.LocalTime.of(1, 0), true, 30, 3);
+        }
     }
 
     /**

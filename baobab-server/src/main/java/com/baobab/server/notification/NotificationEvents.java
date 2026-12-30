@@ -46,6 +46,12 @@ public class NotificationEvents {
                 .body("<p>{{ data.message }}</p>")
                 .text("{{ data.message }}")
                 .asMandatory());
+        register(NotificationEvent.of(SystemEvents.BACKUP, "Backup").channels("system", "email")
+                .describe("Sent to System Managers when a backup fails, or when old backups had to be removed early for space.")
+                .subject("Backup: {{ data.step }}")
+                .body("<p>{{ data.message }}</p>")
+                .text("{{ data.message }}")
+                .asMandatory());
         register(NotificationEvent.of(SystemEvents.RECORD_SHARED, "Record shared with you").channels("system", "email")
                 .describe("Sent to the people a record is shared with. Not sent when a share is changed or removed.")
                 .subject("{{ data.shared_by }} shared {{ data.record }} with you")

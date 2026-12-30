@@ -5,20 +5,32 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 ## Unreleased
 
 ### Backups for large databases and file stores
-- A backup is now a folder with a `manifest.json`, written as `.partial` and renamed when complete. It checks
-  there is disk room before it starts.
-- PostgreSQL is dumped in up to 8 parallel jobs, compressed, while Baobab runs. A restore loads into a new
-  database beside the current one, in parallel, then swaps the names in one step and keeps the old database;
-  a role that may not create databases restores in place in one transaction. A restore refuses while other
-  connections are open.
+- **Automatic backups.** A running server backs the site up every day as a background job on the long queue,
+  set in **System Settings → Backups** (main workspace): on by default at 01:00 in the site's time zone,
+  uploaded files included, kept 30 days and at least 3. Old backups go after each backup, never one a kept
+  backup needs; when room runs short the oldest removable go first. **Back up now** needs a System Manager
+  who confirmed their identity. Each day is claimed once, so one server of a site makes it. Failures notify
+  System Managers (`baobab.backup`) and are audited. `Baobab.backups()`, `GET /api/system/backups` and
+  `POST /api/system/backups/run`.
+- Where backups go stays in server configuration: `baobab.backup.folder`, `baobab.backup.passphrase` and
+  `baobab.backup.destination`, which names an app's `BaobabBackupDestination` bean to store backups
+  elsewhere, such as object storage. `baobab.backup.enabled=false` turns them off on a server.
+- A backup is one `baobab-<time>.tar.zst` file with its manifest beside it, written as `.partial` and renamed
+  when complete, after checking there is room. The database is whole in every backup; uploaded files are held
+  only when new or changed since the previous backup, and every file again once a week
+  (`baobab.backup.full-every-days`) or with `baobab backup --full`. A restore reads each file from the backup
+  that holds it and refuses clearly when one it needs is missing.
+- An encrypted backup encrypts everything but its manifest, uploaded file names included.
+- PostgreSQL is dumped in up to 8 parallel jobs while Baobab runs. A restore loads into a new database beside
+  the current one, in parallel, then swaps the names in one step and keeps the old database; a role that may
+  not create databases restores in place in one transaction. A restore refuses while other connections are
+  open.
 - The PostgreSQL tools come from PATH when they match the server, else from the matching `postgres` image in
   Docker, so a database in Docker or OrbStack needs nothing installed.
-- Uploaded files unchanged since the newest backup are hard-linked instead of copied, encrypted backups with the
-  same passphrase included. Each backup stays complete on its own.
 - `baobab upgrade --no-backup` skips the backup before an upgrade when the database has its own, such as
   point-in-time recovery. The docs say when to add continuous WAL archiving.
-- Single-file `.zip` backups from earlier versions are no longer read: restore them with the version that made
-  them.
+- Backups from earlier versions (single `.zip` files) are no longer read: restore them with the version that
+  made them.
 
 ### System Settings
 - **System Settings** has tabs for Regional, Security, Files and Housekeeping. Every field may stay empty

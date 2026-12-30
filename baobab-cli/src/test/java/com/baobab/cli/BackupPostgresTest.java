@@ -51,8 +51,8 @@ class BackupPostgresTest {
 
     @Test
     void aBackupPutsTheDatabaseBackAsItWasAndKeepsTheReplacedOne() throws Exception {
-        Path backup = Backups.create(workspace, database, root.resolve("backups/pg"), true);
-        assertThat(backup.resolve("database/postgres/toc.dat")).exists();
+        Path backup = Backups.create(workspace, database, root.resolve("backups"), true);
+        assertThat(com.baobab.core.backup.BackupArchive.names(backup)).contains("database/postgres/toc.dat");
         sql(database, "UPDATE tabparent SET label = 'changed'", "DELETE FROM tabchild WHERE id > 10", "CREATE TABLE tablater (id INT)");
 
         Backups.restore(workspace, database, backup);
@@ -69,10 +69,7 @@ class BackupPostgresTest {
 
     @Test
     void aDumpThatFailsHalfwayChangesNothingAndLeavesNoHalfLoadedDatabase() throws Exception {
-        Path backup = Backups.create(workspace, database, root.resolve("backups/pg"), true);
-        try (Stream<Path> files = Files.list(backup.resolve("database/postgres"))) {
-            for (Path data : files.filter(file -> !file.endsWith("toc.dat")).toList()) Files.write(data, "not a table".getBytes());
-        }
+        Path backup = spoilTableData(Backups.create(workspace, database, root.resolve("backups"), true));
         sql(database, "CREATE TABLE tablater (id INT)");
 
         assertThatThrownBy(() -> Backups.restore(workspace, database, backup)).hasMessageContaining("pg_restore");
@@ -90,7 +87,7 @@ class BackupPostgresTest {
         try {
             Database owned = new Database(at(name).url(), "baobab_owner_only", "check");
             sql(owned, "DROP SCHEMA IF EXISTS public CASCADE", "CREATE SCHEMA public", "CREATE TABLE tabnote (id INT PRIMARY KEY)", "INSERT INTO tabnote VALUES (1)");
-            Path backup = Backups.create(workspace, owned, root.resolve("backups/owned"), true);
+            Path backup = Backups.create(workspace, owned, root.resolve("backups"), true);
             sql(owned, "INSERT INTO tabnote VALUES (2)", "CREATE TABLE tablater (id INT)");
 
             Backups.restore(workspace, owned, backup);
@@ -104,7 +101,7 @@ class BackupPostgresTest {
 
     @Test
     void aRestoreRefusesWhileSomethingIsStillConnected() throws Exception {
-        Path backup = Backups.create(workspace, database, root.resolve("backups/pg"), true);
+        Path backup = Backups.create(workspace, database, root.resolve("backups"), true);
         try (Connection stillOpen = database.connect()) {
             assertThatThrownBy(() -> Backups.restore(workspace, database, backup)).hasMessageContaining("other connection");
         }
@@ -115,13 +112,28 @@ class BackupPostgresTest {
     @Test
     void anEncryptedBackupRestoresWithItsPassphrase() throws Exception {
         char[] passphrase = "a long backup passphrase".toCharArray();
-        Path backup = Backups.create(workspace, database, root.resolve("backups/sealed"), true, passphrase);
-        try (Stream<Path> files = Files.walk(backup.resolve("database"))) {
-            assertThat(files.filter(Files::isRegularFile)).allMatch(file -> file.toString().endsWith(".enc"));
-        }
+        Path backup = Backups.create(workspace, database, root.resolve("backups"), true, passphrase);
+        assertThat(com.baobab.core.backup.BackupArchive.names(backup)).filteredOn(name -> name.startsWith("database/"))
+                .isNotEmpty().allMatch(name -> name.endsWith(".enc"));
         sql(database, "UPDATE tabparent SET label = 'changed'");
         Backups.restore(workspace, database, backup, passphrase);
         assertThat(value(database, "SELECT label FROM tabparent")).isEqualTo("kept");
+    }
+
+    /** A copy of {@code archive} whose table data files hold junk, so pg_restore fails part way. */
+    private Path spoilTableData(Path archive) throws Exception {
+        Path spoiled = archive.resolveSibling("spoiled-" + archive.getFileName());
+        try (var reader = new com.baobab.core.backup.BackupTar.Reader(new com.github.luben.zstd.ZstdInputStream(Files.newInputStream(archive)));
+             var writer = new com.baobab.core.backup.BackupTar.Writer(new com.github.luben.zstd.ZstdOutputStream(Files.newOutputStream(spoiled)))) {
+            for (var entry = reader.next(); entry != null; entry = reader.next()) {
+                byte[] bytes = entry.stream().readAllBytes();
+                if (entry.name().startsWith("database/postgres/") && !entry.name().endsWith("toc.dat")) bytes = "not a table".getBytes();
+                try (var out = writer.entry(entry.name(), bytes.length, entry.modifiedMillis())) {
+                    out.write(bytes);
+                }
+            }
+        }
+        return spoiled;
     }
 
     /** The same server, another database. */

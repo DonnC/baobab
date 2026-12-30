@@ -99,6 +99,11 @@ record Database(String url, String username, String password) {
         }
     }
 
+    /** The same settings, for the backup engine. */
+    com.baobab.core.backup.BackupDatabase forBackup() {
+        return new com.baobab.core.backup.BackupDatabase(url, username, password);
+    }
+
     /** The H2 database file, such as {@code .baobab/local-db/baobab.mv.db}. */
     Path h2File() {
         return Path.of(url.substring("jdbc:h2:file:".length()).split(";", 2)[0] + ".mv.db");

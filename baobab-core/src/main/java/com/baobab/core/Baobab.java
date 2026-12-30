@@ -138,6 +138,18 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
+     * The site's backups: what is kept, the next scheduled one, and {@code backUpNow()}. System Managers of the main
+     * workspace only. See {@link com.baobab.core.backup.BaobabBackups}.
+     *
+     * <pre>{@code
+     * String job = Baobab.backups().backUpNow();
+     * }</pre>
+     */
+    public static com.baobab.core.backup.BaobabBackups backups() {
+        return getInstance(com.baobab.core.backup.BaobabBackups.class);
+    }
+
+    /**
      * Refuses a sensitive change until the signed-in person has confirmed who they are, on Baobab's own confirmation
      * page, within the last few minutes (System Settings sets how many). Desk and the portal client send them to that
      * page when this refuses ({@code CONFIRM_FIRST}, 403); afterwards they do the change again. See

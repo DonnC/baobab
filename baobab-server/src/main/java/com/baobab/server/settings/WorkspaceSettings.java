@@ -134,7 +134,14 @@ public class WorkspaceSettings implements BaobabSettingsProvider {
         BaobabSettings.Notice notice = new BaobabSettings.Notice(
                 Boolean.TRUE.equals(flag(values.get("maintenance"))),
                 text(values, "maintenance_message"));
-        return new BaobabSettings(regional, security, files, housekeeping, notice);
+        BaobabSettings.Backups backupDefaults = BaobabSettings.Backups.defaults();
+        BaobabSettings.Backups backups = new BaobabSettings.Backups(
+                !Boolean.FALSE.equals(flag(values.get("backup_enabled"))),
+                time(text(values, "backup_time"), backupDefaults.at()),
+                !Boolean.FALSE.equals(flag(values.get("backup_files"))),
+                days(values, "backup_keep_days", backupDefaults.keepDays()),
+                number(values, "backup_keep_at_least") > 0 ? Math.min(number(values, "backup_keep_at_least"), 1000) : backupDefaults.keepAtLeast());
+        return new BaobabSettings(regional, security, files, housekeeping, notice, backups);
     }
 
     /** The server's own limits, from its configuration. */
@@ -173,6 +180,15 @@ public class WorkspaceSettings implements BaobabSettingsProvider {
 
     private static String choice(String value, Set<String> allowed, String otherwise) {
         return allowed.contains(value) ? value : otherwise;
+    }
+
+    /** A time of day such as 01:00; anything else is the default. */
+    private static java.time.LocalTime time(String value, java.time.LocalTime otherwise) {
+        try {
+            return value.isEmpty() ? otherwise : java.time.LocalTime.parse(value.length() == 4 ? "0" + value : value);
+        } catch (DateTimeException unreadable) {
+            return otherwise;
+        }
     }
 
     private static ZoneId zone(String value) {

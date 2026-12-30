@@ -341,6 +341,92 @@
       ]
     },
     {
+      "id": "system-settings-tab-backups",
+      "title": "Backups",
+      "sections": [
+        {
+          "id": "system_settings_backups",
+          "label": "Backups",
+          "description": "",
+          "columns_count": 2,
+          "columns": [
+            {
+              "id": "system_settings_backups_0",
+              "fields": [
+                {
+                  "id": "system-settings-backup-enabled",
+                  "fieldname": "backup_enabled",
+                  "fieldtype": "Check",
+                  "label": "Automatic backups",
+                  "default": true,
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-backup-time",
+                  "fieldname": "backup_time",
+                  "fieldtype": "Select",
+                  "label": "Time of day",
+                  "options": "00:00\n01:00\n02:00\n03:00\n04:00\n05:00\n06:00\n07:00\n08:00\n09:00\n10:00\n11:00\n12:00\n13:00\n14:00\n15:00\n16:00\n17:00\n18:00\n19:00\n20:00\n21:00\n22:00\n23:00",
+                  "default": "01:00",
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-backup-files",
+                  "fieldname": "backup_files",
+                  "fieldtype": "Check",
+                  "label": "Include uploaded files",
+                  "default": true,
+                  "virtual": true
+                }
+              ]
+            },
+            {
+              "id": "system_settings_backups_1",
+              "fields": [
+                {
+                  "id": "system-settings-backup-keep-days",
+                  "fieldname": "backup_keep_days",
+                  "fieldtype": "Int",
+                  "label": "Keep backups (days)",
+                  "placeholder": "30",
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-backup-keep-at-least",
+                  "fieldname": "backup_keep_at_least",
+                  "fieldtype": "Int",
+                  "label": "Always keep at least",
+                  "placeholder": "3",
+                  "virtual": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "system_settings_backups_kept",
+          "label": "Backups kept",
+          "description": "",
+          "columns_count": 1,
+          "columns": [
+            {
+              "id": "system_settings_backups_kept_0",
+              "fields": [
+                {
+                  "id": "system-settings-backup-status",
+                  "fieldname": "backup_status",
+                  "fieldtype": "Html",
+                  "label": "",
+                  "options": "",
+                  "virtual": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "system-settings-tab-help",
       "title": "Help",
       "sections": [
@@ -360,7 +446,7 @@
                   "fieldname": "help",
                   "fieldtype": "Html",
                   "label": "",
-                  "options": "<h4>Regional</h4>\n<p>How Desk, reports, printouts and notifications write dates, times and numbers, and which day counts as today, for example in report filters such as <code>@today</code> or in a new record's Today default. Without a time zone, Baobab uses the server's.</p>\n<h4>Security</h4>\n<p>Empty means the server's own setting. These can only be stricter than the server allows: a shorter idle time or session, a longer shortest password, fewer wrong passwords before signing in pauses for a minute. Saving a looser value is refused with the server's limit.</p>\n<p><b>Confirmation lasts</b>: some changes, such as turning an app off or rotating the site key, ask people to enter their password again on Baobab's own confirmation page, where no form script runs. After that they are not asked again for these minutes.</p>\n<h4>Files</h4>\n<p>The largest upload can only be smaller than the server allows. Files with a blocked type are refused, whatever their content. With <b>Remove location from photos</b>, Baobab removes where a JPEG or PNG photo was taken when it is uploaded; the rest, such as which way up it is, stays.</p>\n<h4>Housekeeping</h4>\n<p>How long Baobab keeps its own working records before deleting them. They apply to the whole site, so only the main workspace's values count. Activity, versions and your documents are never deleted here.</p>\n<h4>Maintenance</h4><p>On the Security tab. <b>Maintenance</b> pauses changes for everyone but System Managers: people can still open and read records, and signing in and out still works. To tell people something, send an <b>Announcement</b> (Notifications): it shows as a banner at the top of Desk for the people you choose.</p>\n<h4>For developers</h4>\n<p>Java: <code>Baobab.settings()</code>, for example <code>Baobab.settings().today()</code> or <code>Baobab.settings().regional().amount(total)</code>. REST: <code>GET /api/system/settings</code> returns what every signed-in person needs. Confirmation: <code>Baobab.requireConfirmed()</code>.</p>"
+                  "options": "<h4>Regional</h4>\n<p>How Desk, reports, printouts and notifications write dates, times and numbers, and which day counts as today, for example in report filters such as <code>@today</code> or in a new record's Today default. Without a time zone, Baobab uses the server's.</p>\n<h4>Security</h4>\n<p>Empty means the server's own setting. These can only be stricter than the server allows: a shorter idle time or session, a longer shortest password, fewer wrong passwords before signing in pauses for a minute. Saving a looser value is refused with the server's limit.</p>\n<p><b>Confirmation lasts</b>: some changes, such as turning an app off or rotating the site key, ask people to enter their password again on Baobab's own confirmation page, where no form script runs. After that they are not asked again for these minutes.</p>\n<h4>Files</h4>\n<p>The largest upload can only be smaller than the server allows. Files with a blocked type are refused, whatever their content. With <b>Remove location from photos</b>, Baobab removes where a JPEG or PNG photo was taken when it is uploaded; the rest, such as which way up it is, stays.</p>\n<h4>Housekeeping</h4>\n<p>How long Baobab keeps its own working records before deleting them. They apply to the whole site, so only the main workspace's values count. Activity, versions and your documents are never deleted here.</p>\n<h4>Backups</h4>\n<p>Baobab backs up the whole site every day at the time of day chosen, in the workspace's time zone: the database, the site keys and, unless turned off, the uploaded files, as one compressed file. Each backup holds the whole database. Uploaded files are all inside a backup once a week; on the other days a backup holds only the files that changed, and the rest stay in the earlier backups it needs. Backups are kept for the days chosen, and the newest few always; a backup that a kept one needs is kept too. When there is too little space, the oldest backups that may go are removed first. A failed backup tells System Managers.</p>\n<p>These settings apply to the whole site, so only the main workspace shows them. Where backups go and their passphrase are the server's configuration (<code>baobab.backup.folder</code>, <code>BAOBAB_BACKUP_PASSPHRASE</code>), never a setting here, and the server can turn automatic backups off. To restore one, stop Baobab and run <code>baobab restore</code> with the file.</p>\n<h4>Maintenance</h4><p>On the Security tab. <b>Maintenance</b> pauses changes for everyone but System Managers: people can still open and read records, and signing in and out still works. To tell people something, send an <b>Announcement</b> (Notifications): it shows as a banner at the top of Desk for the people you choose.</p>\n<h4>For developers</h4>\n<p>Java: <code>Baobab.settings()</code>, for example <code>Baobab.settings().today()</code> or <code>Baobab.settings().regional().amount(total)</code>. REST: <code>GET /api/system/settings</code> returns what every signed-in person needs. Backups: <code>Baobab.backups()</code>, REST <code>/api/system/backups</code>. Confirmation: <code>Baobab.requireConfirmed()</code>.</p>"
                 }
               ]
             }

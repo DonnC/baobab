@@ -259,6 +259,60 @@
       "required": false,
       "indexed": false,
       "in_list_view": false
+    },
+    {
+      "field_id": "system-settings-backup-enabled",
+      "fieldname": "backup_enabled",
+      "label": "Automatic backups",
+      "fieldtype": "boolean",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "default_value": true
+    },
+    {
+      "field_id": "system-settings-backup-time",
+      "fieldname": "backup_time",
+      "label": "Time of day",
+      "fieldtype": "select",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "00:00\n01:00\n02:00\n03:00\n04:00\n05:00\n06:00\n07:00\n08:00\n09:00\n10:00\n11:00\n12:00\n13:00\n14:00\n15:00\n16:00\n17:00\n18:00\n19:00\n20:00\n21:00\n22:00\n23:00",
+      "default_value": "01:00"
+    },
+    {
+      "field_id": "system-settings-backup-files",
+      "fieldname": "backup_files",
+      "label": "Include uploaded files",
+      "fieldtype": "boolean",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "default_value": true
+    },
+    {
+      "field_id": "system-settings-backup-keep-days",
+      "fieldname": "backup_keep_days",
+      "label": "Keep backups (days)",
+      "fieldtype": "int",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "system-settings-backup-keep-at-least",
+      "fieldname": "backup_keep_at_least",
+      "label": "Always keep at least",
+      "fieldtype": "int",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
     }
   ],
   "authoring_editable": false,

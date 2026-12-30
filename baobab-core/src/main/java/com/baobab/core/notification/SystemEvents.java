@@ -15,6 +15,9 @@ public final class SystemEvents {
     /** The site key was rotated, its stored secrets re-encrypted, or old keys retired; sent to System Managers and cannot be muted. */
     public static final String SITE_KEY = "baobab.site_key";
 
+    /** A backup failed, or there was too little space for one; sent to System Managers and cannot be muted. */
+    public static final String BACKUP = "baobab.backup";
+
     /** A record was shared with someone, or with a role they hold; sent to the people it was shared with. */
     public static final String RECORD_SHARED = "baobab.record.shared";
     /** A record's printout sent from its Print dialog or {@code Baobab.print().send}. */

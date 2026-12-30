@@ -109,6 +109,21 @@ baobab:
   files:
     root-path: ${BAOBAB_FILES_PATH:.baobab/files}
     public-base-url: ${BAOBAB_PUBLIC_URL:}
+  backup:
+    # Automatic backups of the whole site. System Settings → Backups in the main workspace chooses when, whether files
+    # are included and how long backups are kept; false turns them off for every workspace, as when the database
+    # has its own backups (snapshots or point-in-time recovery).
+    enabled: ${BAOBAB_BACKUP_ENABLED:true}
+    # Where backups go: folder, or the name of an app's backup destination (a BaobabBackupDestination bean).
+    destination: ${BAOBAB_BACKUP_DESTINATION:folder}
+    # The folder for the folder destination; relative to the site folder. A network share mounted here works too.
+    folder: ${BAOBAB_BACKUP_FOLDER:.baobab/backups}
+    # Encrypts every backup when set. Keep it away from the server: without it a backup cannot be restored.
+    passphrase: ${BAOBAB_BACKUP_PASSPHRASE:}
+    # Every this many days a backup holds all uploaded files; in between, only the files that changed.
+    full-every-days: ${BAOBAB_BACKUP_FULL_EVERY_DAYS:7}
+    # How often each server looks for a backup that is due (Spring cron with seconds); one server runs it.
+    check-cron: ${BAOBAB_BACKUP_CHECK_CRON:0 */5 * * * *}
   pdf:
     # A folder of .ttf fonts for PDFs; each file's name is its CSS font-family. Empty: built-in Latin fonts only.
     fonts: ${BAOBAB_PDF_FONTS:}
