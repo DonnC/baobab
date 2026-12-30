@@ -60,7 +60,7 @@ Every internal tool needs sign-in, permissions, data models, migrations, screens
     <td width="50%" valign="top">
       <img src="docs/assets/screens/desk-background-jobs.png" alt="Background jobs">
       <h3>Shared services</h3>
-      Sign-in providers, files, background and scheduled jobs, realtime updates, audit and error logs, ready for every app.
+      Sign-in providers, notifications and announcements, files, background and scheduled jobs, realtime updates, audit and error logs, ready for every app.
     </td>
     <td width="50%" valign="top">
       <img src="docs/assets/screens/desk-assistant-record.png" alt="The assistant beside a record">
@@ -68,9 +68,21 @@ Every internal tool needs sign-in, permissions, data models, migrations, screens
       Ask about Baobab or your records. It acts as the signed-in user, asks before it reads or changes data, and works with Claude or any OpenAI-compatible model. <a href="docs/build/assistant.mdx">Read more</a>.
     </td>
   </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screens/desk-workflow-builder.png" alt="The visual workflow builder">
+      <h3>Approval workflows</h3>
+      Route a document through review: one approver, 2 of 5 or a whole role, returns for corrections, conditions on amounts, deadlines with reminders and escalation. Build them in a form or a visual builder. <a href="docs/build/workflows.mdx">Read more</a>.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screens/desk-print-builder.png" alt="The print layout builder">
+      <h3>Printing and reports</h3>
+      Print any record to PDF from layouts built by drag and drop, with letterheads and QR codes. Reports group, total and filter on the server, and export to CSV, Excel or PDF. <a href="docs/build/printing.mdx">Printing</a> · <a href="docs/build/reports.mdx">Reports</a>.
+    </td>
+  </tr>
 </table>
 
-Also included: apps that depend on each other, sample data on install, data import, and one `baobab` command for development, releases, backups and upgrades.
+Also included: apps that depend on each other, sample data on install, data import, trees such as an organisation chart, single sign-on for your other apps, and one `baobab` command for development, releases, backups and upgrades.
 
 ## Quick start
 

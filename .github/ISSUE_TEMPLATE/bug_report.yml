@@ -10,21 +10,21 @@ body:
     attributes:
       label: Version
       description: The output of `baobab --version`, or the commit you run from.
-      placeholder: "0.1.0"
+      placeholder: "0.3.0"
     validations:
       required: true
   - type: dropdown
     id: area
     attributes:
       label: Area
-      options: [Desk, CLI, Documents and REST API, Apps and migrations, Portals and web pages, Automation (RPA), Installer and operations, Documentation, Other]
+      options: [Desk, CLI, Documents and REST API, Apps and migrations, Workflows, Printing and reports, Notifications, Portals and web pages, Automation (RPA), Installer and operations, Documentation, Other]
     validations:
       required: true
   - type: textarea
     id: environment
     attributes:
       label: Environment
-      description: OS; source checkout or installed server; Java, Python and Node versions; H2 or PostgreSQL.
+      description: OS; source checkout or installed server; Java and Node versions; H2 or PostgreSQL.
     validations:
       required: true
   - type: textarea
