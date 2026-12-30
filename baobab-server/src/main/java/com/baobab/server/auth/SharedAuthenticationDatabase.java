@@ -20,8 +20,8 @@ public final class SharedAuthenticationDatabase {
             try { jdbc.update("INSERT INTO baobab_auth_lock(id) VALUES (?)", id); }
             catch (DuplicateKeyException ignored) { /* another replica already initialized this lock */ }
         }
-        jdbc.execute("CREATE TABLE IF NOT EXISTS baobab_auth_rate_limits (bucket_hash VARCHAR(64) PRIMARY KEY, attempts INTEGER NOT NULL, expires_at BIGINT NOT NULL)");
-        jdbc.execute("CREATE INDEX IF NOT EXISTS baobab_auth_rate_expiry ON baobab_auth_rate_limits(expires_at)");
+        // Sign-in counts moved to Redis (Baobab.limits()); the old table holds nothing that matters.
+        jdbc.execute("DROP TABLE IF EXISTS baobab_auth_rate_limits");
     }
     <T> T locked(int lock, Supplier<T> action) {
         return transactions.execute(status -> {

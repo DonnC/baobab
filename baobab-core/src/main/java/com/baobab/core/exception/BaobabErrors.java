@@ -14,6 +14,7 @@ public final class BaobabErrors {
     public static final ErrorCode NEW_PASSWORD = of(14, "NEW_PASSWORD", 403, "A new password is needed first.", "Choose a new password to continue.");
     public static final ErrorCode MAINTENANCE = of(18, "MAINTENANCE", 423, "Changes are paused for maintenance.", "Try again when the maintenance message is gone.");
     public static final ErrorCode CONFIRM_FIRST = of(17, "CONFIRM_FIRST", 403, "Confirm it is you first.", "Enter your password on the page that opens, then do it again.");
+    public static final ErrorCode LIMIT_REACHED = of(19, "LIMIT_REACHED", 429, "Too many requests in a short time.", "Wait the time given and try again.");
     public static final ErrorCode NEXT_STEP = of(15, "NEXT_STEP", 401, "Signing in needs one more step.", "Enter the code you were sent.");
 
     public static final ErrorCode NOT_ALLOWED = of(20, "NOT_ALLOWED", 403, "You do not have permission for this.", "Ask an administrator for access.");

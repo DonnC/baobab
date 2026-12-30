@@ -314,6 +314,15 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(com.baobab.core.siteevent.BaobabSiteEvents.class);
     }
 
+    /**
+     * Limits counted on every server of the site: {@code Baobab.limits().rate("billing.quote", 100,
+     * Duration.ofMinutes(1)).require(customerId)} refuses with 429 once used up; {@code attempts(...)} locks after
+     * too many tries. See {@link com.baobab.core.limit.BaobabLimits}.
+     */
+    public static com.baobab.core.limit.BaobabLimits limits() {
+        return getInstance(com.baobab.core.limit.BaobabLimits.class);
+    }
+
     public static com.baobab.core.print.BaobabPrinting print() {
         return getInstance(com.baobab.core.print.BaobabPrinting.class);
     }

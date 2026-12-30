@@ -65,7 +65,7 @@ The settings an operator usually changes have short environment variables, with 
 
 Every other setting is still an environment variable by Spring's rule below.
 
-`baobab.security.heavy-requests-per-minute` limits each person, on each server, on requests that cost far more than a read: assistant answers and approvals, MCP calls, and import uploads, checks, starts and resumes. Over the limit they get 429 with `Retry-After`. Limit ordinary traffic per address at the HTTPS proxy, for example with Nginx `limit_req`.
+`baobab.security.heavy-requests-per-minute` limits each person, on all servers together, in any minute, on requests that cost far more than a read: assistant answers and approvals, MCP calls, import uploads, checks, starts and resumes, and report runs and queries. Answers carry `RateLimit-Remaining`; over the limit they get 429 (BB-19) with `Retry-After`. Limit ordinary traffic per address at the HTTPS proxy, for example with Nginx `limit_req`.
 
 ## Runtime configuration
 

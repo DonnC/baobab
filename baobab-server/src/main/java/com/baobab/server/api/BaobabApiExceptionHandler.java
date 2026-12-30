@@ -47,6 +47,14 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
             BaobabException exception,
             WebRequest request,
             HttpServletRequest servletRequest) {
+        if (exception instanceof com.baobab.core.exception.BaobabLimitReachedException limited) {
+            return ResponseEntity.status(429).headers(headers -> {
+                headers.set("Retry-After", Long.toString(limited.result().retryAfterSeconds()));
+                headers.set("RateLimit-Limit", Long.toString(limited.result().limit()));
+                headers.set("RateLimit-Remaining", "0");
+                headers.set("RateLimit-Reset", Long.toString(Math.max(1, (limited.result().resetAfter().toMillis() + 999) / 1000)));
+            }).body(BaobabProblem.response(exception, exception.getMessage()).getBody());
+        }
         if (exception instanceof com.baobab.core.exception.BaobabPermissionDeniedException && paused(servletRequest) != null) {
             return BaobabProblem.response(new com.baobab.core.exception.BaobabMaintenanceException(paused(servletRequest)), paused(servletRequest));
         }

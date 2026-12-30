@@ -21,6 +21,24 @@ public final class RedisSharedStore implements BaobabSharedStore {
             "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('pexpire', KEYS[1], ARGV[2]) else return 0 end",
             Long.class);
 
+    private static final RedisScript<Long> INCREMENT = new DefaultRedisScript<>(
+            "local v = redis.call('incrby', KEYS[1], ARGV[1]) "
+                    + "if redis.call('pttl', KEYS[1]) < 0 then redis.call('pexpire', KEYS[1], ARGV[2]) end return v", Long.class);
+    @SuppressWarnings("rawtypes")
+    private static final RedisScript<List> RATE_HIT = new DefaultRedisScript<>(
+            "local c = tonumber(redis.call('get', KEYS[1]) or '0') local p = tonumber(redis.call('get', KEYS[2]) or '0') "
+                    + "local cost = tonumber(ARGV[2]) "
+                    + "if p * tonumber(ARGV[3]) + c + cost > tonumber(ARGV[1]) then return {0, c, p} end "
+                    + "c = redis.call('incrby', KEYS[1], cost) "
+                    + "if redis.call('pttl', KEYS[1]) < 0 then redis.call('pexpire', KEYS[1], ARGV[4]) end return {1, c, p}", List.class);
+    @SuppressWarnings("rawtypes")
+    private static final RedisScript<List> ATTEMPT_HIT = new DefaultRedisScript<>(
+            "local c = tonumber(redis.call('get', KEYS[1]) or '0') "
+                    + "if c >= tonumber(ARGV[1]) then return {0, c, redis.call('pttl', KEYS[1])} end "
+                    + "c = redis.call('incrby', KEYS[1], ARGV[2]) "
+                    + "if redis.call('pttl', KEYS[1]) < 0 then redis.call('pexpire', KEYS[1], ARGV[3]) end "
+                    + "return {1, c, redis.call('pttl', KEYS[1])}", List.class);
+
     private final StringRedisTemplate redis;
     private final String prefix;
 
@@ -76,6 +94,48 @@ public final class RedisSharedStore implements BaobabSharedStore {
             }
         }
         return deleted + unlink(batch);
+    }
+
+    @Override
+    public List<@Nullable String> getAll(List<String> keys) {
+        if (keys.isEmpty()) return List.of();
+        List<String> values = redis.opsForValue().multiGet(keys.stream().map(key -> prefix + key).toList());
+        return values == null ? java.util.Collections.nCopies(keys.size(), null) : values;
+    }
+
+    @Override
+    public long increment(String key, long by, Duration ttl) {
+        Long value = redis.execute(INCREMENT, List.of(prefix + key), Long.toString(by), Long.toString(positive(ttl).toMillis()));
+        return value == null ? 0 : value;
+    }
+
+    @Override
+    public long[] rateHit(String current, String previous, long limit, long cost, double previousWeight, Duration ttl) {
+        return numbers(redis.execute(RATE_HIT, List.of(prefix + current, prefix + previous), Long.toString(limit),
+                Long.toString(cost), Double.toString(previousWeight), Long.toString(positive(ttl).toMillis())), 3);
+    }
+
+    @Override
+    public long[] attemptHit(String key, long limit, long cost, Duration window) {
+        long[] result = numbers(redis.execute(ATTEMPT_HIT, List.of(prefix + key), Long.toString(limit), Long.toString(cost),
+                Long.toString(positive(window).toMillis())), 3);
+        result[2] = Math.max(0, result[2]);
+        return result;
+    }
+
+    @Override
+    public long[] attemptPeek(String key) {
+        String value = redis.opsForValue().get(prefix + key);
+        if (value == null) return new long[] {0, 0};
+        Long left = redis.getExpire(prefix + key, java.util.concurrent.TimeUnit.MILLISECONDS);
+        return new long[] {Long.parseLong(value), left == null ? 0 : Math.max(0, left)};
+    }
+
+    private static long[] numbers(@Nullable List<?> values, int size) {
+        long[] out = new long[size];
+        if (values == null) return out;
+        for (int i = 0; i < size && i < values.size(); i++) out[i] = ((Number) values.get(i)).longValue();
+        return out;
     }
 
     @Override

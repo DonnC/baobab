@@ -66,6 +66,43 @@ Baobab.locks().siteWide().tryAcquire("my-app.nightly-sync", Duration.ofMinutes(5
 - **Releasing** only ever releases your own hold: closing a lock someone else has since taken leaves it with them.
 - `once` removes its mark when the action fails, so the next call tries again.
 
+## Rate limits
+
+A limit counts what someone does on every server of the site together, so ten servers do not mean ten times the
+allowance. Each one is kept apart for each workspace, or for the whole site with `siteWide()`.
+
+```java
+// At most 100 quotes a minute for each customer, in any minute.
+BaobabLimit quotes = Baobab.limits().rate("billing.quote", 100, Duration.ofMinutes(1));
+quotes.require(customerId);              // over the limit: 429 (BB-19) with Retry-After
+LimitResult result = quotes.hit(customerId, rows.size());   // or decide yourself; a hit may cost more than one
+if (!result.allowed()) return retryLater(result.retryAfter());
+
+// Five wrong PINs, then locked for 15 minutes from the first wrong one.
+BaobabLimit pins = Baobab.limits().attempts("teller.pin", 5, Duration.ofMinutes(15));
+if (pins.reached(cardId)) throw locked();
+if (pinIsRight) pins.reset(cardId); else pins.hit(cardId);
+```
+
+- **`rate`** is a sliding window: at most `max` in any window, without the doubled burst a fixed minute allows at its edges. Use it for APIs and costly work.
+- **`attempts`** counts from the first try and, once used up, refuses until the window after that first try ends. Use it for lockouts.
+- **A refused hit is not counted**, so retrying too early does not push the end further away.
+- **Subjects are hashed** before they are stored: a key never holds an email, an address or a customer number.
+- `peek(subject)` says where someone stands without counting; `allowing(n)` gives the same limit with another number, such as a workspace's own lower one.
+
+On a REST method or a [document method](/build/document-api#document-methods), `@BaobabRateLimit` does the same per person, per workspace or per address:
+
+```java
+@BaobabRateLimit(max = 10, seconds = 60)    // ten a minute for each person
+@BaobabMethod(permission = "submit")
+public Map<String, Object> requestQuote(Loan loan, Map<String, Object> args) { ... }
+```
+
+Every answer from a limited method carries `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (seconds);
+a refusal is 429 with `Retry-After`. The framework itself runs unlimited: jobs, hooks and code running as the system.
+
+The framework counts with the same limits: wrong passwords and secrets at sign-in, heavy requests (the assistant, MCP, imports, reports and queries, `baobab.security.heavy-requests-per-minute` together a person) and notification sends.
+
 ## Site events
 
 A site event is a short message every server receives at once: "this changed, drop what you hold".

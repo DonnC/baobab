@@ -25,6 +25,15 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - **Sign-in sessions live in Redis**, indexed by person, so ending someone's sessions still ends them on every server,
   and the database no longer takes a session write on every request. Without Redis they stay in the database. Moving to
   Redis signs everyone out once. No Redis settings are changed (managed Redis services refuse `CONFIG`).
+- **Rate limits for apps, counted on every server.** `Baobab.limits().rate(name, max, window)` (a sliding window)
+  and `.attempts(name, max, window)` (a lockout from the first try) count in Redis, so ten servers do not mean ten
+  times the allowance. `@BaobabRateLimit` limits a REST method or document method per person, workspace or address;
+  answers carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`, and a refusal is 429 (new code
+  `BB-19`) with `Retry-After`. [Rate limits](docs/build/shared-caches-and-locks.mdx#rate-limits)
+- **Sign-in limits, heavy requests and notification sends count across servers.** They used to count on each server
+  (heavy requests, notification sends) or in a locked database table on every sign-in (wrong passwords). They now use
+  the same limits, in Redis; the old `baobab_auth_rate_limits` table is dropped, and the unused
+  `baobab.security.login-rate-limit.storage` setting is gone.
 - **Changes apply on every server at once.** With Redis, a permission change, jobs added, an app turned off or on,
   saved System Settings and a rotated site key reach the other servers as [site events](docs/build/shared-caches-and-locks.mdx)
   instead of waiting for their next check (up to 5, 30 or 60 seconds). The checks stay underneath, for a server that

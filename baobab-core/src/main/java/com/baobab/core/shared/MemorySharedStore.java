@@ -102,6 +102,54 @@ public final class MemorySharedStore implements BaobabSharedStore {
     }
 
     @Override
+    public java.util.List<@Nullable String> getAll(java.util.List<String> keys) {
+        java.util.List<@Nullable String> values = new java.util.ArrayList<>(keys.size());
+        for (String key : keys) values.add(get(key));
+        return values;
+    }
+
+    @Override
+    public synchronized long increment(String key, long by, Duration ttl) {
+        Entry entry = live(key);
+        long value = (entry == null ? 0 : Long.parseLong(entry.value())) + by;
+        if (entry != null) entries.put(key, new Entry(Long.toString(value), entry.expiresAt()));
+        else if (roomFor(key)) entries.put(key, new Entry(Long.toString(value), expiry(ttl)));
+        return value;
+    }
+
+    @Override
+    public synchronized long[] rateHit(String current, String previous, long limit, long cost, double previousWeight, Duration ttl) {
+        long now = number(current);
+        long before = number(previous);
+        if (before * previousWeight + now + cost > limit) return new long[] {0, now, before};
+        return new long[] {1, increment(current, cost, ttl), before};
+    }
+
+    @Override
+    public synchronized long[] attemptHit(String key, long limit, long cost, Duration window) {
+        Entry entry = live(key);
+        long count = entry == null ? 0 : Long.parseLong(entry.value());
+        if (count >= limit) return new long[] {0, count, left(entry)};
+        long counted = increment(key, cost, window);
+        return new long[] {1, counted, left(live(key))};
+    }
+
+    @Override
+    public long[] attemptPeek(String key) {
+        Entry entry = live(key);
+        return entry == null ? new long[] {0, 0} : new long[] {Long.parseLong(entry.value()), left(entry)};
+    }
+
+    private long number(String key) {
+        Entry entry = live(key);
+        return entry == null ? 0 : Long.parseLong(entry.value());
+    }
+
+    private static long left(@Nullable Entry entry) {
+        return entry == null ? 0 : Math.max(1, (entry.expiresAt() - System.nanoTime()) / 1_000_000);
+    }
+
+    @Override
     public boolean sharedBetweenServers() {
         return false;
     }

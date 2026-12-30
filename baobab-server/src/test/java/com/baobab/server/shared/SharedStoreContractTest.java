@@ -8,6 +8,7 @@ import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.lock.BaobabLock;
 import com.baobab.core.lock.BaobabLocks;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.shared.BaobabSharedStore;
 import com.baobab.core.shared.MemorySharedStore;
@@ -134,6 +135,89 @@ class SharedStoreContractTest {
         })).contains(true);
         assertThat(locks.once("sweep", Duration.ofMinutes(1), () -> { })).isTrue();
         assertThat(locks.once("sweep", Duration.ofMinutes(1), () -> { })).isFalse();
+    }
+
+    /** A clock the test moves. */
+    static final class MovableClock extends java.time.Clock {
+        volatile long millis;
+        MovableClock(long millis) { this.millis = millis; }
+        @Override public java.time.ZoneId getZone() { return java.time.ZoneOffset.UTC; }
+        @Override public java.time.Clock withZone(java.time.ZoneId zone) { return this; }
+        @Override public java.time.Instant instant() { return java.time.Instant.ofEpochMilli(millis); }
+        @Override public long millis() { return millis; }
+    }
+
+    @ParameterizedTest
+    @MethodSource("stores")
+    void aRateSlidesItsWindowAndRefusedHitsAreNotCounted(BaobabSharedStore store) {
+        long hour = 3_600_000;
+        MovableClock clock = new MovableClock(1000 * hour);   // the start of a window
+        com.baobab.core.limit.BaobabLimit quotes = new com.baobab.core.limit.BaobabLimits(store, clock)
+                .rate("test.quotes", 3, java.time.Duration.ofHours(1));
+        for (int i = 0; i < 3; i++) assertThat(quotes.hit("customer-1").allowed()).isTrue();
+        com.baobab.core.limit.LimitResult refused = quotes.hit("customer-1");
+        assertThat(refused.allowed()).isFalse();
+        assertThat(refused.remaining()).isZero();
+        assertThat(refused.retryAfter()).isPositive();
+        assertThat(quotes.hit("customer-2").allowed()).as("each subject on its own").isTrue();
+
+        clock.millis += hour + hour / 2;   // half way through the next window: the last one counts as 1.5
+        assertThat(quotes.hit("customer-1").allowed()).isTrue();            // 1.5 + 1
+        assertThat(quotes.hit("customer-1").allowed()).as("1.5 + 2 > 3").isFalse();
+        assertThat(quotes.peek("customer-1").remaining()).isZero();
+
+        clock.millis += hour / 2;   // the start of the window after: the half window before counts whole, 1 hit (not 2)
+        assertThat(quotes.hit("customer-1", 2).allowed()).as("refused hits were not counted").isTrue();
+        assertThat(quotes.hit("customer-1").allowed()).isFalse();
+        quotes.reset("customer-1");
+        assertThat(quotes.peek("customer-1").remaining()).isEqualTo(3);
+    }
+
+    @ParameterizedTest
+    @MethodSource("stores")
+    void manyCallersAtOnceGetExactlyTheLimit(BaobabSharedStore store) throws Exception {
+        com.baobab.core.limit.BaobabLimit limit = new com.baobab.core.limit.BaobabLimits(store)
+                .rate("test.race", 10, java.time.Duration.ofMinutes(5));
+        java.util.concurrent.atomic.AtomicInteger allowed = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        try (var threads = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < 50; i++) threads.submit(() -> {
+                start.await();
+                if (limit.hit("shared").allowed()) allowed.incrementAndGet();
+                return null;
+            });
+            start.countDown();
+        }
+        assertThat(allowed.get()).isEqualTo(10);
+    }
+
+    @ParameterizedTest
+    @MethodSource("stores")
+    void attemptsLockFromTheFirstTryAndKeepWorkspacesApart(BaobabSharedStore store) throws Exception {
+        com.baobab.core.limit.BaobabLimits limits = new com.baobab.core.limit.BaobabLimits(store);
+        com.baobab.core.limit.BaobabLimit pins = limits.attempts("test.pins", 2, java.time.Duration.ofMillis(400));
+        TenantContext.setCurrent(TenantContext.system("alpha"));
+        assertThat(pins.hit("card-1").allowed()).isTrue();
+        assertThat(pins.reached("card-1")).isFalse();
+        assertThat(pins.hit("card-1").allowed()).isTrue();
+        com.baobab.core.limit.LimitResult locked = pins.hit("card-1");
+        assertThat(locked.allowed()).isFalse();
+        assertThat(locked.retryAfter()).isPositive().isLessThanOrEqualTo(java.time.Duration.ofMillis(400));
+        assertThat(pins.reached("card-1")).isTrue();
+        assertThatThrownBy(() -> pins.require("card-1")).isInstanceOf(com.baobab.core.exception.BaobabLimitReachedException.class)
+                .hasMessageContaining("Wait");
+
+        TenantContext.setCurrent(TenantContext.system("beta"));
+        assertThat(pins.hit("card-1").allowed()).as("another workspace counts apart").isTrue();
+        assertThat(pins.siteWide().hit("card-1").allowed()).isTrue();
+
+        TenantContext.setCurrent(TenantContext.system("alpha"));
+        pause(450);
+        assertThat(pins.hit("card-1").allowed()).as("the window ended").isTrue();
+        pins.reset("card-1");
+        assertThat(pins.peek("card-1").remaining()).isEqualTo(2);
+        assertThatThrownBy(() -> pins.hit("card-1", 3)).isInstanceOf(BaobabValidationException.class);
+        assertThatThrownBy(() -> limits.rate("bad name", 1, java.time.Duration.ofSeconds(1))).isInstanceOf(BaobabValidationException.class);
     }
 
     @Test

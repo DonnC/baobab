@@ -106,17 +106,11 @@ public class BaobabAuthenticationConfiguration {
         };
     }
     @Bean @ConditionalOnMissingBean(LoginRateLimiter.class)
-    public LoginRateLimiter loginRateLimiter(Clock clock, Environment environment,
-            ObjectProvider<org.springframework.jdbc.core.JdbcTemplate> templates) {
-        String storage = environment.getProperty("baobab.security.login-rate-limit.storage", "jdbc");
-        return new LoginRateLimiter(clock,
+    public LoginRateLimiter loginRateLimiter(Environment environment, com.baobab.core.limit.BaobabLimits limits) {
+        return new LoginRateLimiter(
                 environment.getProperty("baobab.security.login-rate-limit.account-attempts", Integer.class, 10),
                 environment.getProperty("baobab.security.login-rate-limit.address-attempts", Integer.class, 60),
                 environment.getProperty("baobab.security.login-rate-limit.window-seconds", Long.class, 60L),
-                jdbcStorage(storage) && templates.getIfAvailable() != null ? new SharedAuthenticationDatabase(templates.getObject()) : null);
-    }
-    private boolean jdbcStorage(String storage) {
-        if (!java.util.Set.of("memory", "jdbc").contains(storage)) throw new IllegalArgumentException("Authentication storage must be memory or jdbc");
-        return storage.equals("jdbc");
+                limits);
     }
 }

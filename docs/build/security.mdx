@@ -375,6 +375,11 @@ baobab:
       window-seconds: 60
 ```
 
+Wrong passwords are counted on every server of the site together, in Redis, per account from each address (so someone
+guessing cannot lock the real person out from elsewhere), per account overall at ten times that, and per address.
+Each count starts with the first wrong try and ends `window-seconds` later. Accounts and addresses are hashed before
+they are stored. A workspace can allow fewer wrong passwords in [System Settings](/operate/system-settings), never more.
+
 The session cookie cannot be read by page scripts (HttpOnly), is not sent with requests other sites start
 (SameSite=Lax), and gets a new id at every sign-in. It is marked Secure when the server sees HTTPS, so behind a proxy
 that ends HTTPS set `server.forward-headers-strategy=native` and list the proxy in `server.tomcat.remoteip.internal-proxies`, as the [configuration](/operate/configuration) and

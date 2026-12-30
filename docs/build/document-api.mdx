@@ -88,6 +88,7 @@ POST /api/document/Project/Office%20refit/method/activate
 ```
 
 The caller needs WRITE permission on the document. Only annotated methods are callable; this is not general reflection.
+Add `@BaobabRateLimit(max = 10, seconds = 60)` to limit how often each person may call it, counted on every server ([rate limits](/build/shared-caches-and-locks#rate-limits)).
 
 ## Request execution
 
@@ -145,6 +146,7 @@ A code is short enough to read out. The first digit is the area: 1 signing in, 2
 | `BB-13` | 503 | Signing in does not work right now. |
 | `BB-14` | 403 | A new password is needed first. |
 | `BB-15` | 401 | Signing in needs one more step. |
+| `BB-19` | 429 | Too many requests in a short time. The answer's `Retry-After` says how many seconds to wait. |
 | `BB-20` | 403 | You do not have permission for this. |
 | `BB-21` | 403 | The page is out of date. |
 | `BB-22` | 501 | This is not available here. |

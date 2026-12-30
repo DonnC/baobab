@@ -32,6 +32,29 @@ public interface BaobabSharedStore {
     /** Deletes every key starting with {@code prefix}, a batch at a time; the number deleted. */
     long deleteByPrefix(String prefix);
 
+    /** Several values in one round trip, in the order asked; null where a key is missing. */
+    java.util.List<@Nullable String> getAll(java.util.List<String> keys);
+
+    /** Adds {@code by} to a whole-number value (0 when missing) in one step; a new value expires after {@code ttl}. */
+    long increment(String key, long by, Duration ttl);
+
+    /**
+     * A sliding-window hit, in one step: counts {@code cost} in {@code current} unless
+     * {@code previous × previousWeight + current + cost} would pass {@code limit}. Returns
+     * {@code [1 allowed or 0, current count, previous count]}; a new current window expires after {@code ttl}.
+     */
+    long[] rateHit(String current, String previous, long limit, long cost, double previousWeight, Duration ttl);
+
+    /**
+     * A counted attempt, in one step: counts {@code cost} unless the count already reached {@code limit}. The count
+     * starts with the first attempt and ends {@code window} later. Returns
+     * {@code [1 allowed or 0, count, milliseconds until it ends]}.
+     */
+    long[] attemptHit(String key, long limit, long cost, Duration window);
+
+    /** {@code [count, milliseconds until it ends]} without counting; {@code [0, 0]} when nothing is counted. */
+    long[] attemptPeek(String key);
+
     /** True when other servers see the same values (Redis); false for memory on this server only. */
     boolean sharedBetweenServers();
 }

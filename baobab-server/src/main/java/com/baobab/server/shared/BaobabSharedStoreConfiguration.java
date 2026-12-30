@@ -71,6 +71,11 @@ public class BaobabSharedStoreConfiguration {
     }
 
     @Bean
+    public com.baobab.core.limit.BaobabLimits baobabLimits(BaobabSharedStore store) {
+        return new com.baobab.core.limit.BaobabLimits(store);
+    }
+
+    @Bean
     public BaobabLocks baobabLocks(BaobabSharedStore store, SharedLimits limits) {
         return new BaobabLocks(store, limits);
     }
