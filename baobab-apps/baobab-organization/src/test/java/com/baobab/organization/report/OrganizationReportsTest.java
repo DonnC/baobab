@@ -96,8 +96,14 @@ class OrganizationReportsTest {
         assertThat(tellerLine.get("reports_to")).isEqualTo("boss-" + tag + "@example.org");
         assertThat(String.valueOf(tellerLine.get("found_by"))).contains("Manager of Branch " + tag);
 
-        // An empty day before anyone started: nothing is current then.
-        assertThat(rows("people-per-unit", "{\"unit\":\"" + region + "\",\"on\":\"" + today.minusDays(60) + "\"}")).isEmpty();
+        // An assignment that ended is not counted, and a unit outside the chosen one is not either.
+        String former = person("former");
+        assign(former, counter, null, false, today.minusDays(1));
+        String other = unit("Other", null, false);
+        assign(person("elsewhere"), other, null, false, null);
+        assertThat(rows("people-per-unit", scope)).extracting(row -> ((Number) row.get("people")).intValue()).containsExactly(2, 1);
+        assertThat(rows("acting-and-temporary", scope)).extracting(row -> row.get("person"))
+                .containsExactly("relief-" + tag + "@example.org");
 
         String letter = client.asAdmin().get("/api/print/Assignment/" + acting + "?layout=Assignment letter")
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();

@@ -154,6 +154,9 @@ At most 20 filters. A filter that isn't sent takes its default. A filter sent em
 | `empty or >`, `empty or >=` | Empty, or later than the value. For "still current on this date": an end date that is empty or on or after it. |
 | `under`, `under or self` | Records below a record in a tree, such as every unit under a region. Also written `descendant of`, `descendant of or self`. |
 
+A fixed filter can also be `["any of", [[...], [...]]]`: it holds when at least one of its conditions does (up to 20),
+such as `["any of", [["is_acting", "=", true], ["to_date", "is", "set"]]]`. Lists and REST filters take it too.
+
 A Check filter shows **Any**, **Yes** and **No**. A Link filter searches the linked records as you type and keeps the one picked.
 
 ## Exports

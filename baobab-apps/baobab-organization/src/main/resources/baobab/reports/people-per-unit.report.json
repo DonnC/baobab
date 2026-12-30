@@ -1,8 +1,60 @@
 {
   "report_key": "organization.people-per-unit",
   "title": "People per unit",
-  "source": "App",
-  "app_report": "organization.people-per-unit",
+  "source": "Query",
   "document_type": "Assignment",
-  "description": "How many people each unit has on a day, and how many assignments, largest first. Pick a unit to count it and the units below it."
+  "description": "How many people each unit has today, and how many assignments, largest first. Pick a unit to count it and the units below it.",
+  "query": {
+    "columns": [
+      {
+        "as": "unit",
+        "expression": "unit.unit_name"
+      },
+      {
+        "as": "code",
+        "expression": "unit.code"
+      },
+      {
+        "as": "people",
+        "expression": "person",
+        "aggregate": "count_distinct"
+      },
+      {
+        "as": "assignments",
+        "aggregate": "count"
+      }
+    ],
+    "group_by": [
+      "unit",
+      "code"
+    ],
+    "order_by": [
+      {
+        "column": "people",
+        "descending": true
+      }
+    ],
+    "filters": [
+      [
+        "from_date",
+        "<=",
+        "@today"
+      ],
+      [
+        "to_date",
+        "empty or >",
+        "@today"
+      ]
+    ]
+  },
+  "filters": [
+    {
+      "fieldname": "unit",
+      "label": "Unit and below",
+      "fieldtype": "Link",
+      "options": "OrganizationUnit",
+      "field": "unit",
+      "operator": "descendant of or self"
+    }
+  ]
 }

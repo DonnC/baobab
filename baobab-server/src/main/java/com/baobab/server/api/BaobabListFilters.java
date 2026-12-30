@@ -37,7 +37,8 @@ import java.util.regex.Pattern;
  *
  * <p>{@code filters} is a JSON array of {@code [field, operator, value]} triples. Operators: {@code =},
  * {@code !=}, {@code >}, {@code >=}, {@code <}, {@code <=}, {@code like} (ignores case; {@code %} matches
- * anything), {@code in} (a list of values), and {@code is} with {@code "set"} or {@code "not set"}.</p>
+ * anything), {@code in} (a list of values), and {@code is} with {@code "set"} or {@code "not set"}.
+ * {@code ["any of", [[...], [...]]]} holds when at least one of its conditions does.</p>
  *
  * <p>{@code @me} stands for the signed-in person in a link to User, and in owner, created_by and modified_by.
  * {@code @today}, {@code @today+7} and {@code @today-30} stand for a day in a date field.</p>
@@ -95,14 +96,38 @@ public class BaobabListFilters {
         Fields fields = fields(documentType);
         List<FilterCriterion> criteria = new ArrayList<>();
         for (JsonNode triple : root) {
-            if (!triple.isArray() || triple.size() != 3 || !triple.get(0).isString() || !triple.get(1).isString()) {
-                throw new BaobabValidationException("Each filter must be [field, operator, value].");
+            if (triple.isArray() && triple.size() == 2 && ANY_OF.equals(triple.get(0).asString("")) && triple.get(1).isArray()) {
+                criteria.add(anyOf(fields, triple.get(1)));
+                continue;
             }
-            String fieldname = triple.get(0).asString("");
-            criteria.add(fieldname.contains(".") ? linked(fields, fieldname, triple.get(1).asString(""), triple.get(2))
-                    : criterion(fields, fieldname, triple.get(1).asString(""), triple.get(2)));
+            criteria.add(one(fields, triple));
         }
         return criteria;
+    }
+
+    /** {@code ["any of", [[field, operator, value], ...]]}: holds when at least one of the conditions does. */
+    static final String ANY_OF = "any of";
+    /** At most this many conditions in one "any of", so a filter stays something people can read. */
+    static final int MAX_ALTERNATIVES = 20;
+
+    private FilterCriterion anyOf(Fields fields, JsonNode alternatives) {
+        if (alternatives.isEmpty() || alternatives.size() > MAX_ALTERNATIVES) {
+            throw new BaobabValidationException("\"any of\" takes 1 to " + MAX_ALTERNATIVES + " conditions.");
+        }
+        List<List<FilterCriterion>> groups = new ArrayList<>();
+        for (JsonNode condition : alternatives) groups.add(List.of(one(fields, condition)));
+        @SuppressWarnings("unchecked")
+        List<FilterCriterion>[] array = groups.toArray(new List[0]);
+        return FilterCriterion.anyOf(array);
+    }
+
+    private FilterCriterion one(Fields fields, JsonNode triple) {
+        if (!triple.isArray() || triple.size() != 3 || !triple.get(0).isString() || !triple.get(1).isString()) {
+            throw new BaobabValidationException("Each filter must be [field, operator, value], or [\"any of\", [conditions]].");
+        }
+        String fieldname = triple.get(0).asString("");
+        return fieldname.contains(".") ? linked(fields, fieldname, triple.get(1).asString(""), triple.get(2))
+                : criterion(fields, fieldname, triple.get(1).asString(""), triple.get(2));
     }
 
     /**
