@@ -16,7 +16,7 @@ import org.springframework.session.web.http.HttpSessionIdResolver;
 
 import javax.sql.DataSource;
 
-/** Sessions are Spring's, kept in the database, so every server knows them and a restart does not end them. */
+/** Sessions are Spring's: in Redis when it is on ({@link RedisSessionConfiguration}), otherwise in the database, so every server knows them and a restart does not end them. */
 @Configuration
 @EnableConfigurationProperties(BaobabSessionProperties.class)
 @Slf4j

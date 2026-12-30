@@ -35,7 +35,7 @@ Unzip it, check its checksum against the `.sha256` file beside it on the release
   </TabItem>
 </Tabs>
 
-Redis keeps the caches, locks and messages every server shares; the server does not start without it. Any Redis 7 or later works, such as `redis:8` in a container or a managed Redis (`rediss://` for TLS). Nothing in it has to survive a restart: the database keeps the truth. See [Shared caches and locks](/build/shared-caches-and-locks).
+Redis keeps the sign-in sessions, caches, locks and messages every server shares; the server does not start without it. Any Redis 7 or later works, such as `redis:8` in a container or a managed Redis (`rediss://` for TLS). The database keeps the truth: if Redis loses its data, nothing is lost except that people sign in again, so turn on Redis's append-only file (`appendonly yes`) or use a managed Redis that keeps its data. Give it memory to spare: with `maxmemory-policy volatile-lru`, a full Redis drops the least used values first, sessions included. See [Shared caches, locks and site events](/build/shared-caches-and-locks).
 
 Desk opens at `http://127.0.0.1:8080/desk-ui/login`. The first start writes the passwords of `admin@baobab.local` and `developer@baobab.local` to `.baobab/initial-passwords.txt`; sign in to workspace `default` and change them.
 

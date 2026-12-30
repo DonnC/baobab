@@ -9,7 +9,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   (default `redis://127.0.0.1:6379`, `rediss://` for TLS); `BAOBAB_REDIS_KEY_PREFIX` lets several sites share one Redis.
   **Breaking:** a server set to use Redis (the default) does not start without it, and says how to fix it.
   `BAOBAB_REDIS_ENABLED=false` keeps these parts in that server's memory, for one local server only. `baobab up`
-  does that by itself when no Redis answers, and Docker Compose now starts Redis. `/actuator/health` includes Redis.
+  does that by itself when no Redis answers, and Docker Compose now starts Redis (append-only file on its own volume). `/actuator/health` includes Redis.
 - **`Baobab.cache(name)`**: a cache every server shares, kept apart by workspace (`perUser()`, `siteWide()`). A missing
   value is computed once for the whole site while other callers wait for it. Values are JSON with a required expiry;
   values over `BAOBAB_REDIS_MAX_VALUE_SIZE` (1 MB) are not kept and expiries over `BAOBAB_REDIS_MAX_TTL` (7 days) are
@@ -22,6 +22,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - **Changes show on every server at once.** Dropping a cached record, form definition or script on one server drops
   it on all of them, so another server no longer shows an old copy for up to five minutes.
 - **Live hints reach people on every server**, not only those connected to the server that made the change.
+- **Sign-in sessions live in Redis**, indexed by person, so ending someone's sessions still ends them on every server,
+  and the database no longer takes a session write on every request. Without Redis they stay in the database. Moving to
+  Redis signs everyone out once. No Redis settings are changed (managed Redis services refuse `CONFIG`).
 - `BaobabJsonUtils.tryFromJson` reads JSON that may not fit its type, without logging.
 - The framework's own caches stay in each server's memory (`spring.cache.type: caffeine`) until they move onto Redis
   with a local tier; Spring Boot no longer swaps them for Redis by itself when a Redis connection exists.

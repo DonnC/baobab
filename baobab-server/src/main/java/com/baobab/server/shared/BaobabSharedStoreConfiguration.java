@@ -125,7 +125,8 @@ public class BaobabSharedStoreConfiguration {
         }
 
         @Bean
-        public SiteEventTransport baobabSiteEventTransport(StringRedisTemplate redis, RedisMessageListenerContainer listeners,
+        public SiteEventTransport baobabSiteEventTransport(StringRedisTemplate redis,
+                @org.springframework.beans.factory.annotation.Qualifier("baobabRedisListeners") RedisMessageListenerContainer listeners,
                                                            BaobabRedisProperties properties) {
             return new RedisSiteEventTransport(redis, listeners, properties.keyPrefix());
         }

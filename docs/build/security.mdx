@@ -359,7 +359,7 @@ Browsers also get a `baobab_session` cookie: `HttpOnly`, so page scripts never s
 
 ## Sessions and sign-in limits
 
-Sessions are [Spring Session](https://docs.spring.io/spring-session/reference/)'s, kept in the database: a restart signs nobody out, and several servers share them. A session ends after 15 minutes without requests, and in any case 12 hours after sign-in. Disabling a user, or changing their status away from Active, ends their sessions on the next request. A new password ends the user's other sessions.
+Sessions are [Spring Session](https://docs.spring.io/spring-session/reference/)'s, kept in Redis (in the database on a server running without Redis): a restart signs nobody out, and several servers share them. They are indexed by person, so ending someone's sessions ends them on every server at once, and a session written by an older version that this one cannot read simply signs its person out. A session ends after 15 minutes without requests, and in any case 12 hours after sign-in. Disabling a user, or changing their status away from Active, ends their sessions on the next request. A new password ends the user's other sessions.
 
 ```yaml
 spring:

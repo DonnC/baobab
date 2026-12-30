@@ -3,7 +3,7 @@ title: Shared caches, locks and site events
 description: Keep computed values, hold locks and send messages across every server of a site with Redis, kept apart by workspace, with expiries and size caps.
 ---
 
-A Baobab site runs on several servers with PostgreSQL and Redis beside them. The database keeps the truth. Redis keeps what is short-lived and shared by every server: cached answers, locks, and soon rate limits, live progress and messages between servers.
+A Baobab site runs on several servers with PostgreSQL and Redis beside them. The database keeps the truth. Redis keeps what is short-lived and shared by every server: sign-in sessions, cached answers, locks and messages between servers, and soon rate limits and live progress.
 
 Apps reach these through `Baobab`, never through Redis directly, so keys are always kept apart by workspace and every value expires.
 

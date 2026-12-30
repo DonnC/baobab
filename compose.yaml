@@ -43,9 +43,13 @@ services:
       retries: 20
     restart: unless-stopped
   redis:
-    # Caches, locks and messages every Baobab server shares. Nothing here must survive: the database keeps the truth.
+    # Sessions, caches, locks and messages every Baobab server shares. The database keeps the truth; the append-only file
+    # keeps people signed in when Redis restarts.
     image: redis:8
-    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "512mb", "--maxmemory-policy", "volatile-lru"]
+    command: ["redis-server", "--save", "", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory", "512mb",
+              "--maxmemory-policy", "volatile-lru"]
+    volumes:
+      - redis:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -57,3 +61,4 @@ services:
 volumes:
   data:
   db:
+  redis:
