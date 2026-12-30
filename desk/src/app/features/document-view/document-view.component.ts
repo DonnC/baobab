@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { BehaviorSubject, catchError, combineLatest, firstValueFrom, forkJoin, map, of, switchMap } from 'rxjs';
-import { DocumentDefinition, VfFormContext, VfRendererButtonEvent, VfRendererChangeEvent, copyRecord, copyableValues } from 'vant-flow';
+import { BehaviorSubject, catchError, combineLatest, firstValueFrom, map, of, switchMap } from 'rxjs';
+import { DocumentDefinition, VfFormContext, VfRendererButtonEvent, VfRendererChangeEvent, copyableValues } from 'vant-flow';
 import { BbBrokenPart, BbEmptyState, BbIcon, BbMenu, BbOverlay, BbStatusBadge, MenuChoice } from '@baobab/ui-angular';
 import { BaobabDocumentAction, BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import {
@@ -36,7 +36,6 @@ import { DOCSTATUS_CANCELLED, DOCSTATUS_SUBMITTED } from '../../utils/constants/
 import { registerUserApiFormButtons } from '../users/user-api-form-buttons';
 import { actOnWorkflow, registerWorkflowButtons, shareWorkflowStatus } from '../workflow/workflow-form';
 import { WorkflowAction, WorkflowService, WorkflowStatus } from '../workflow/workflow.service';
-import { promptNotify } from '../notifications/notification-form-options';
 import { AssistantRecordPanelComponent } from '../assistant/assistant-record-panel.component';
 import { AI_SETTINGS_DOCUMENT_TYPE, AssistantService } from '../assistant/assistant.service';
 import { RecordShareComponent } from '../sharing/record-share.component';
@@ -50,17 +49,18 @@ import { ListPlaces } from '../../core/navigation/list-places.service';
 import { BaobabScriptBridgeService } from './baobab-script-bridge.service';
 import { ClientScriptStudioComponent } from './client-script-studio.component';
 import { DocumentDraftStateService } from './document-draft-state.service';
+import { RecordCommands, actionLabel } from './record-commands';
+import { documentChoices } from './document-choices';
 import { DocumentViewFacade } from './document-view.facade';
 import { SchemaNoticeComponent } from './schema-notice.component';
 import { RecordTitlePipe } from '../../shared/pipes/record-title.pipe';
 import { VantWrapperComponent } from './vant-wrapper/vant-wrapper.component';
 import { ShellStateService } from '../shell/shell-state.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
-import { WorkspaceDocumentSummary } from '../../data-access/models/baobab-api.models';
 import { updateSchemaDocumentMetadata } from '../../utils/helpers/vant-schema-runtime.helper';
 import { WebPageStudioComponent } from './web-page-studio.component';
 import { buildDocumentRecordFingerprint, normalizeDocumentRecordForForm } from '../../utils/helpers/document-record.helper';
-import { CLIENT_SCRIPT_DOCUMENT_TYPE, CLIENT_SCRIPT_SCRIPT_FIELD } from '../../utils/constants/document-fields.const';
+import { CLIENT_SCRIPT_SCRIPT_FIELD } from '../../utils/constants/document-fields.const';
 import { BaobabSecretsService } from './baobab-secrets.service';
 import { BRANDING_DOCUMENT_TYPE, BrandingService } from '../../core/branding/branding.service';
 import { WorkflowApprovalPanelComponent } from '../workflow/workflow-approval-panel.component';
@@ -234,47 +234,7 @@ export class DocumentViewComponent {
     this.route.queryParamMap.pipe(map(query => query.get('target'))),
     { initialValue: null }
   );
-  protected readonly documentChoices = toSignal(
-    combineLatest([this.shellState.status$, this.routeState$]).pipe(
-      switchMap(([status, routeState]) => {
-        const needsDocumentChoices = routeState.mode === DEV_MODE_VALUE || routeState.documentType === CLIENT_SCRIPT_DOCUMENT_TYPE;
-        if (!needsDocumentChoices || status.loaded_document_types.length === 0) {
-          return of([]);
-        }
-
-        return forkJoin(
-          status.loaded_document_types.map(documentType =>
-            combineLatest({
-              schema: this.schemaCache.getSchema(documentType).pipe(catchError(() => of(null))),
-              authoring: this.schemaCache.getAuthoring(documentType).pipe(catchError(() => of(null)))
-            })
-          )
-        ).pipe(
-          map(records =>
-            records
-              .filter(
-                (record): record is { schema: NonNullable<(typeof records)[number]['schema']>; authoring: (typeof records)[number]['authoring'] } =>
-                  record.schema !== null
-              )
-              .map(
-                ({ schema, authoring }) =>
-                  ({
-                    documentType: schema.resource_name,
-                    label: schema.resource_label,
-                    module: schema.module,
-                    description: schema.resource_label,
-                    icon: 'folder',
-                    accent: 'slate',
-                    isSystem: false,
-                    isChild: authoring?.extracted_schema?.is_child_table ?? false
-                  }) satisfies WorkspaceDocumentSummary
-              )
-          )
-        );
-      })
-    ),
-    { initialValue: [] }
-  );
+  protected readonly documentChoices = toSignal(documentChoices(this.shellState, this.schemaCache, this.routeState$), { initialValue: [] });
 
   protected readonly contractOpen = signal(false);
   protected readonly documentSettingsOpen = signal(false);
@@ -503,32 +463,23 @@ export class DocumentViewComponent {
     this.documentSettingsOpen.update(current => !current);
   }
 
-  /** {@code activateFromDesk} reads as "Activate from desk". */
-  protected actionLabel(action: BaobabDocumentAction): string {
-    const words = action.method.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').trim().toLowerCase();
-    return words.charAt(0).toUpperCase() + words.slice(1);
-  }
+  private readonly commands = new RecordCommands({
+    router: this.router, http: this.http, overlay: this.overlay, drafts: this.documentDraftState,
+    newRecordLink: type => ['/', this.deskRoute, this.appRoute, type, 'new'],
+    listLink: () => this.listRouteLink(),
+    reload: () => this.reload$.next(),
+    deleted: type => this.refreshWorkspaceForSecuritySensitiveChange(type)
+  });
 
   protected runAction(action: BaobabDocumentAction): void {
     const current = this.vm();
     if (!current?.documentName || this.runningAction()) return;
     this.runningAction.set(action.method);
-    this.http.callMethod(current.documentType, current.documentName, action.method, {}).subscribe({
-      next: result => {
-        this.runningAction.set(null);
-        const message = typeof (result as Record<string, unknown> | null)?.['message'] === 'string'
-          ? String((result as Record<string, unknown>)['message'])
-          : 'Done.';
-        this.overlay.showSuccess(this.actionLabel(action), message);
-        this.reload$.next();
-      },
-      // The error interceptor has already shown why.
-      error: () => this.runningAction.set(null)
-    });
+    this.commands.runAction(current, action, () => this.runningAction.set(null));
   }
 
   protected readonly actionChoices = computed<MenuChoice[]>(() => (this.runnableActions() ?? []).map(action =>
-    ({ label: this.actionLabel(action), icon: 'play', run: () => this.runAction(action) })));
+    ({ label: actionLabel(action), icon: 'play', run: () => this.runAction(action) })));
 
   protected readonly optionChoices = computed<MenuChoice[]>(() => {
     const current = this.vm();
@@ -536,94 +487,24 @@ export class DocumentViewComponent {
     const create = this.canCreateNewRecord();
     const single = this.isSingle();
     return [
-      { label: 'New Record', icon: 'plus', show: create, run: () => this.createNewRecord() },
-      { label: 'Duplicate', icon: 'layers', show: saved && create, run: () => this.duplicateRecord() },
-      { label: 'Copy', icon: 'copy', show: saved && !single, run: () => this.copyRecord() },
+      { label: 'New Record', icon: 'plus', show: create, run: () => current && this.commands.createNew(current) },
+      { label: 'Duplicate', icon: 'layers', show: saved && create, run: () => current && this.commands.duplicate(current) },
+      { label: 'Copy', icon: 'copy', show: saved && !single, run: () => current && this.commands.copy(current) },
       { label: 'Open List', icon: 'list', show: !single, run: () => this.router.navigate(this.listRouteLink(), { queryParams: this.listQuery() }) },
-      { label: 'Notify', icon: 'bell', show: saved && !single && this.notifyAccess().send, run: () => this.notifyAboutRecord() },
-      { label: 'Copy Link', icon: 'arrow-right', run: () => this.copyRecordLink() },
+      { label: 'Notify', icon: 'bell', show: saved && !single && this.notifyAccess().send,
+        run: () => current && this.commands.notify(this.nativeForm(), current, this.notifyAccess().external) },
+      { label: 'Copy Link', icon: 'arrow-right', run: () => this.commands.copyLink() },
       { label: 'Delete', icon: 'trash', danger: true, show: saved && !single && !this.readonly() && current?.access?.delete !== false,
-        run: () => this.deleteCurrentRecord() }
+        run: () => current && !this.readonly() && this.commands.delete(current) }
     ];
   });
 
   /** Whether this user may send notifications, and beyond the inbox; loaded once per view. */
   protected readonly notifyAccess = signal<{ send: boolean; external: boolean }>({ send: false, external: false });
 
-  protected async notifyAboutRecord(): Promise<void> {
-    const frm = this.nativeForm();
-    const current = this.vm();
-    if (!frm || !current?.documentName) return;
-    const title = String(current.record?.['subject'] ?? current.record?.['title'] ?? current.documentName);
-    const request = await promptNotify(frm, current.documentType, current.documentName, title, this.notifyAccess().external);
-    if (!request) return;
-    try {
-      await firstValueFrom(this.http.sendNotification(request));
-      this.overlay.showSuccess('Notification sent', `Sent to ${request.recipients.length === 1 ? '1 recipient' : request.recipients.length + ' recipients'}.`);
-    } catch {
-      // The HTTP interceptor already shows why it was refused.
-    }
-  }
-
-  protected copyRecordLink(): void {
-    void navigator.clipboard?.writeText(globalThis.location.href);
-    this.overlay.showSuccess('Link Copied', 'The record link was copied to your clipboard.');
-  }
-
   protected openWebPage(): void {
     const path = this.webPageOpenPath();
-    if (!path) {
-      return;
-    }
-    void this.router.navigateByUrl(path);
-  }
-
-  protected createNewRecord(): void {
-    const current = this.vm();
-    if (!current) {
-      return;
-    }
-    this.documentDraftState.clearDraft(current.documentType);
-    this.router.navigate(['/', this.deskRoute, this.appRoute, current.documentType, 'new']);
-  }
-
-  protected async copyRecord(): Promise<void> {
-    const current = this.vm();
-    if (!current?.record) return;
-    await copyRecord(current.schemaDocument, current.documentType, current.record);
-    this.overlay.showSuccess('Copied', 'Paste it on any Desk page to fill a new one.');
-  }
-
-  protected duplicateRecord(): void {
-    const current = this.vm();
-    if (!current?.record) {
-      return;
-    }
-
-    this.documentDraftState.setCopyDraft(current.documentType, current.record);
-    this.router.navigate(['/', this.deskRoute, this.appRoute, current.documentType, 'new']);
-  }
-
-  protected deleteCurrentRecord(): void {
-    const current = this.vm();
-    const documentName = current?.documentName;
-    if (!current || !documentName || this.readonly()) {
-      return;
-    }
-
-    this.overlay.confirm(`Delete ${current.resourceLabel} "${current.record?.['name'] ?? documentName}"?`).subscribe(confirmed => {
-      if (!confirmed) {
-        return;
-      }
-
-      this.http.deleteDocument(current.documentType, documentName).subscribe({
-        next: () => {
-          this.refreshWorkspaceForSecuritySensitiveChange(current.documentType);
-          this.overlay.showSuccess('Record Deleted', `${current.resourceLabel} was deleted.`);
-          this.router.navigate(this.listRouteLink());
-        }
-      });
-    });
+    if (path) void this.router.navigateByUrl(path);
   }
 
   protected onSchemaChange(document: DocumentDefinition): void {
