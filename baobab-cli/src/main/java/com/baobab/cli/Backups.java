@@ -5,8 +5,6 @@ import com.baobab.cli.support.Terminal;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.utils.BaobabJsonUtils;
-import org.h2.tools.RunScript;
-import org.h2.tools.Script;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
@@ -19,36 +17,41 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.sql.SQLException;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Enumeration;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
-import java.util.zip.ZipOutputStream;
 
 /**
- * One zip holds the database, the uploaded files and the site keys. A restore changes all three or none: everything
- * that can fail is prepared first, and the database is switched last, in one step.
+ * A backup is a folder: the database dump, the uploaded files and the site keys, with a manifest. It is written to a
+ * {@code .partial} folder and renamed when complete, so a backup that stopped halfway never looks finished. PostgreSQL
+ * is dumped in parallel and compressed, and files unchanged since the previous backup are linked rather than copied
+ * (see {@link PostgresBackup} and {@link BackupFiles}), so large databases and file stores stay practical to back up.
+ * A restore changes the database, the files and the keys together or not at all: everything slow or likely to fail is
+ * prepared first, and the database is switched last, in one step.
  */
 final class Backups {
 
-    private static final String SCOPE = "baobab-snapshot";
+    static final String SCOPE = "baobab-snapshot";
+    static final int FORMAT = 2;
+    static final String MANIFEST = "manifest.json";
+    private static final String PARTIAL = ".partial";
 
     private Backups() {
     }
 
-    @Command(name = "backup", description = "Save the database, uploaded files and site keys to one zip.")
+    @Command(name = "backup", description = "Save the database, uploaded files and site keys to a backup folder.")
     static final class Backup implements Callable<Integer> {
-        @Option(names = {"-o", "--output"}, description = "Where to write it (default: .baobab/backups/baobab-<time>.zip).")
+        @Option(names = {"-o", "--output"}, description = "The folder to write (default: .baobab/backups/baobab-<time>). Unchanged files are linked from the newest backup beside it.")
         Path output;
 
         @Option(names = "--no-files", description = "Leave the uploaded files out.")
@@ -61,16 +64,16 @@ final class Backups {
         public Integer call() {
             Workspace workspace = Workspace.current();
             char[] passphrase = encrypt ? BackupCipher.passphrase(true) : BackupCipher.fromEnvironment();
-            Path archive = workspace.exclusively(() -> create(workspace, Database.of(workspace), output, !noFiles, passphrase));
-            Terminal.ok("Backed up to " + archive);
+            Path folder = workspace.exclusively(() -> create(workspace, Database.of(workspace), output, !noFiles, passphrase));
+            Terminal.ok("Backed up to " + folder);
             return 0;
         }
     }
 
     @Command(name = "restore", description = "Put back a backup made with `baobab backup`, replacing the current data. Baobab must be stopped.")
     static final class Restore implements Callable<Integer> {
-        @Parameters(paramLabel = "FILE", description = "The backup zip.")
-        Path file;
+        @Parameters(paramLabel = "FOLDER", description = "The backup folder.")
+        Path folder;
 
         @Option(names = {"-y", "--yes"}, description = "Do not ask for confirmation.")
         boolean yes;
@@ -80,13 +83,13 @@ final class Backups {
             Workspace workspace = Workspace.current();
             return workspace.exclusively(() -> {
                 requireStopped(workspace, "restoring");
-                Path archive = file.toAbsolutePath().normalize();
-                if (!yes && !Terminal.confirm("Replace this workspace's data with " + archive.getFileName() + "?", false, "--yes")) {
+                Path backup = folder.toAbsolutePath().normalize();
+                if (!yes && !Terminal.confirm("Replace this workspace's data with " + backup.getFileName() + "?", false, "--yes")) {
                     Terminal.say("Nothing was changed.");
                     return 1;
                 }
-                restore(workspace, archive);
-                Terminal.ok("Restored " + archive.getFileName() + ".");
+                restore(workspace, backup);
+                Terminal.ok("Restored " + backup.getFileName() + ".");
                 return 0;
             });
         }
@@ -102,114 +105,130 @@ final class Backups {
     }
 
     static Path create(Workspace workspace, Database database, Path output, boolean withFiles, char[] passphrase) {
+        if (!database.isH2() && !database.isPostgres()) throw new BaobabConfigurationException("Only H2 files and PostgreSQL can be backed up.");
         if (database.isH2()) requireStopped(workspace, "backing up the local database");
-        String extension = passphrase == null ? ".zip" : BackupCipher.EXTENSION;
-        String stem = "baobab-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
-        Path archive = output != null ? output.toAbsolutePath().normalize() : unique(workspace.dataDir().resolve("backups/" + stem + extension));
-        stem = archive.getFileName().toString().replaceFirst("\\.zip(\\.enc)?$", "");
-        Path dump = workspace.dataDir().resolve("staging/" + stem + ".sql");
-        SiteKeys keys = new SiteKeys(workspace);
-        Map<String, Object> manifest = new LinkedHashMap<>();
-        manifest.put("scope", SCOPE);
-        manifest.put("created_at", OffsetDateTime.now().toString());
-        manifest.put("database", database.isH2() ? "h2" : "postgresql");
-        manifest.put("files_included", withFiles);
-        manifest.put("secret_key_id", keys.currentId());
-        manifest.put("encrypted", passphrase != null);
+        Instant started = Instant.now();
+        Path folder = output != null ? output.toAbsolutePath().normalize()
+                : unique(workspace.dataDir().resolve("backups/baobab-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))));
+        if (Files.exists(folder)) throw new BaobabValidationException(folder + " already exists: choose a new folder for the backup.");
+        Path partial = folder.resolveSibling(folder.getFileName() + PARTIAL);
+        Path staging = workspace.dataDir().resolve("staging/backup-" + UUID.randomUUID().toString().substring(0, 8));
+        Path files = workspace.dataDir().resolve("files");
         try {
-            Files.createDirectories(archive.getParent());
-            Files.createDirectories(dump.getParent());
-            ownerOnly(dump.getParent(), "rwx------");
-            if (output == null) ownerOnly(archive.getParent(), "rwx------");
-            dump(database, dump);
-            OutputStream target = Files.newOutputStream(archive);
-            ownerOnly(archive, "rw-------");
-            try (OutputStream out = passphrase == null ? target : BackupCipher.encrypting(target, passphrase);
-                 ZipOutputStream zip = new ZipOutputStream(out)) {
-                add(zip, stem + ".sql", Files.newInputStream(dump));
-                Path files = workspace.dataDir().resolve("files");
-                if (withFiles && Files.isDirectory(files)) {
-                    try (Stream<Path> walk = Files.walk(files)) {
-                        for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
-                            add(zip, ".baobab/files/" + files.relativize(file).toString().replace('\\', '/'), Files.newInputStream(file));
-                        }
-                    }
-                }
-                for (Map.Entry<String, String> key : keys.keyring().entrySet()) {
-                    add(zip, "keys/" + key.getKey() + ".key", stream(key.getValue() + "\n"));
-                }
-                add(zip, stem + ".json", stream(BaobabJsonUtils.toPrettyJson(manifest) + "\n"));
+            Files.createDirectories(folder.getParent());
+            if (output == null) ownerOnly(folder.getParent(), "rwx------");
+            Previous previous = withFiles ? Previous.newest(folder.getParent()) : null;
+            BackupCipher.Sealer sealer = sealer(passphrase, previous);
+            Path linkFrom = previous != null && previous.encrypted() == (sealer != null) && (sealer == null || sealer.salt().equals(previous.salt()))
+                    ? previous.folder().resolve(BackupFiles.FOLDER) : null;
+            PostgresTools tools = database.isPostgres() ? PostgresTools.of(database) : null;
+            long databaseBytes = database.isPostgres() ? PostgresTools.size(database) : Shell.size(database.h2File());
+            long fileBytes = withFiles ? BackupFiles.bytesToCopy(files, linkFrom, sealer) : 0;
+            requireSpace(folder.getParent(), databaseBytes, fileBytes, sealer != null);
+            Terminal.say("Backing up a " + human(databaseBytes) + " database" + (withFiles ? " and " + human(fileBytes) + " of new or changed files" : "")
+                    + (tools != null ? ", " + PostgresBackup.jobs() + " parallel jobs" + (tools.inContainer() ? " in a postgres:" + tools.serverMajor() + " container" : "") : "") + ".");
+
+            Files.createDirectories(partial);
+            ownerOnly(partial, "rwx------");
+            Map<String, Object> manifest = new LinkedHashMap<>();
+            manifest.put("scope", SCOPE);
+            manifest.put("format", FORMAT);
+            manifest.put("created_at", OffsetDateTime.now().toString());
+            manifest.put("database", database.isH2() ? "h2" : "postgresql");
+            if (tools != null) manifest.put("postgres_version", tools.serverMajor());
+            manifest.put("database_bytes", databaseBytes);
+            dumpDatabase(database, tools, partial.resolve("database"), staging, sealer);
+
+            SiteKeys keys = new SiteKeys(workspace);
+            manifest.put("secret_key_id", keys.currentId());
+            for (Map.Entry<String, String> key : keys.keyring().entrySet()) {
+                writeText(partial.resolve("keys/" + key.getKey() + ".key"), key.getValue() + "\n", sealer);
             }
-            if (archive.getFileSystem().supportedFileAttributeViews().contains("posix")) {
-                // It holds the database and the site keys.
-                Files.setPosixFilePermissions(archive, java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+            manifest.put("files_included", withFiles);
+            if (withFiles) {
+                BackupFiles.Result copied = BackupFiles.copy(files, partial.resolve(BackupFiles.FOLDER), linkFrom, sealer);
+                manifest.put("files_copied", copied.copied());
+                manifest.put("files_linked", copied.linked());
+                if (linkFrom != null) manifest.put("files_linked_from", previous.folder().getFileName().toString());
             }
-            return archive;
+            manifest.put("encrypted", sealer != null);
+            if (sealer != null) {
+                manifest.put("cipher_salt", sealer.salt());
+                manifest.put("cipher_check", sealer.check());
+            }
+            Files.writeString(partial.resolve(MANIFEST), BaobabJsonUtils.toPrettyJson(manifest) + "\n");
+            Files.move(partial, folder, StandardCopyOption.ATOMIC_MOVE);
+            Terminal.say("Done in " + took(started) + ".");
+            return folder;
         } catch (IOException error) {
             throw new UncheckedIOException(error);
         } finally {
-            dump.toFile().delete();
+            AppSources.delete(staging);
+            if (Files.exists(partial)) AppSources.delete(partial);
         }
     }
 
-    static void restore(Workspace workspace, Path archive) {
-        restore(workspace, Database.of(workspace), archive);
+    private static void dumpDatabase(Database database, PostgresTools tools, Path target, Path staging, BackupCipher.Sealer sealer) throws IOException {
+        Files.createDirectories(target);
+        // An encrypted backup is dumped to staging first, then sealed file by file into the backup.
+        Path into = sealer == null ? target : staging;
+        Files.createDirectories(into);
+        ownerOnly(into, "rwx------");
+        if (tools != null) PostgresBackup.dump(tools, into.resolve(PostgresBackup.FOLDER), staging.resolveSibling(staging.getFileName() + "-pg_dump.log"));
+        else H2Backup.dump(database, into.resolve(H2Backup.FILE));
+        if (sealer != null) BackupFiles.copy(staging, target, null, sealer);
     }
 
-    static void restore(Workspace workspace, Database database, Path archive) {
-        restore(workspace, database, archive, null);
+    static void restore(Workspace workspace, Path backup) {
+        restore(workspace, Database.of(workspace), backup);
+    }
+
+    static void restore(Workspace workspace, Database database, Path backup) {
+        restore(workspace, database, backup, null);
     }
 
     /** {@code passphrase} opens an encrypted backup; null asks for it (or reads BAOBAB_BACKUP_PASSPHRASE) when needed. */
-    static void restore(Workspace workspace, Database database, Path archive, char[] passphrase) {
-        if (BackupCipher.isEncrypted(archive)) {
-            // Opened into this account's own staging folder, used as a plain backup, then deleted.
-            Path plain = workspace.dataDir().resolve("staging/decrypted-" + UUID.randomUUID().toString().substring(0, 8) + ".zip");
-            try {
-                Files.createDirectories(plain.getParent());
-                ownerOnly(plain.getParent(), "rwx------");
-                Files.createFile(plain);
-                ownerOnly(plain, "rw-------");
-                BackupCipher.decrypt(archive, plain, passphrase != null ? passphrase : BackupCipher.passphrase(false));
-                restore(workspace, database, plain);
-            } catch (IOException error) {
-                throw new UncheckedIOException(error);
-            } finally {
-                plain.toFile().delete();
-            }
-            return;
+    static void restore(Workspace workspace, Database database, Path backup, char[] passphrase) {
+        Map<String, Object> manifest = manifest(backup);
+        boolean encrypted = Boolean.TRUE.equals(manifest.get("encrypted"));
+        BackupCipher.Opener opener = encrypted ? new BackupCipher.Opener(passphrase != null ? passphrase : BackupCipher.passphrase(false)) : null;
+        String kind = String.valueOf(manifest.get("database"));
+        if (database.isPostgres() != "postgresql".equals(kind)) {
+            throw new BaobabValidationException(backup.getFileName() + " holds a" + ("h2".equals(kind) ? "n H2" : " PostgreSQL") + " database, but this site uses "
+                    + (database.isPostgres() ? "PostgreSQL" : "H2") + ". Move the data with an export and import instead.");
         }
         SiteKeys keys = new SiteKeys(workspace);
         Path work = workspace.dataDir().resolve("staging/restore-" + UUID.randomUUID().toString().substring(0, 8));
+        Path files = workspace.dataDir().resolve("files");
+        Path restoredFiles = workspace.dataDir().resolve("restoring-files-" + work.getFileName());
         List<Runnable> undo = new ArrayList<>();
         boolean keep = false;
         try {
-            Map<String, Object> manifest = manifest(archive);
-            Map<String, String> carried = carriedKeys(archive);
-            String needed = manifest.get("secret_key_id") instanceof String id ? id : null;
-            keys.check(carried, needed);
             Files.createDirectories(work);
             ownerOnly(work.getParent(), "rwx------");
             ownerOnly(work, "rwx------");
-            AppSources.extract(archive, work);
-            Path dump;
-            try (Stream<Path> top = Files.list(work)) {
-                dump = top.filter(file -> file.toString().endsWith(".sql")).findFirst()
-                        .orElseThrow(() -> new BaobabValidationException(archive + " has no database dump."));
+            Map<String, String> carried = carriedKeys(backup.resolve("keys"), work, opener);
+            String needed = manifest.get("secret_key_id") instanceof String id ? id : null;
+            keys.check(carried, needed);
+            Path dump = backup.resolve("database");
+            if (encrypted) {
+                BackupFiles.restore(dump, work.resolve("database"), opener);
+                dump = work.resolve("database");
             }
             // Everything slow or likely to fail first. The database goes last: it changes in one step, or not at all.
-            Runnable switchDatabase = stage(database, dump, work);
-            Path files = workspace.dataDir().resolve("files");
-            Path restoredFiles = work.resolve(".baobab/files");
-            if (Boolean.TRUE.equals(manifest.getOrDefault("files_included", Files.isDirectory(restoredFiles)))) {
+            Runnable switchDatabase = database.isPostgres()
+                    ? PostgresBackup.stage(PostgresTools.of(database), database, dump.resolve(PostgresBackup.FOLDER), work, undo)
+                    : H2Backup.stage(database, dump.resolve(H2Backup.FILE), work);
+            if (Boolean.TRUE.equals(manifest.get("files_included"))) {
+                BackupFiles.restore(backup.resolve(BackupFiles.FOLDER), restoredFiles, opener);
+                Files.createDirectories(restoredFiles);
                 Path replaced = work.resolve("replaced-files");
                 if (Files.exists(files)) {
                     Files.move(files, replaced);
                     undo.add(() -> move(replaced, files));
                 }
                 Files.createDirectories(files.getParent());
-                if (Files.isDirectory(restoredFiles)) move(restoredFiles, files);
-                else Files.createDirectories(files);
+                move(restoredFiles, files);
                 undo.add(() -> AppSources.delete(files));
             }
             undo.add(keys.remember());
@@ -227,136 +246,107 @@ final class Backups {
             throw new UncheckedIOException((IOException) failure);
         } finally {
             if (!keep) AppSources.delete(work);
+            if (Files.exists(restoredFiles)) AppSources.delete(restoredFiles);
         }
     }
 
-    /** Loads the dump where it cannot harm the current data; returns the step that puts it in place. */
-    private static Runnable stage(Database database, Path dump, Path work) throws IOException {
-        if (database.isPostgres()) {
-            boolean createsPublic;
-            try (Stream<String> lines = Files.lines(dump, StandardCharsets.UTF_8)) {
-                createsPublic = lines.anyMatch(line -> line.equals("CREATE SCHEMA public;"));
-            }
-            // The dump replaces the database: drop the current tables in the same transaction, so a failure leaves it as it was.
-            String reset = "DROP SCHEMA IF EXISTS public CASCADE;\n" + (createsPublic ? "" : "CREATE SCHEMA public;\n")
-                    + "\\i '" + dump.toString().replace('\\', '/') + "'\n";
-            Path script = Files.writeString(work.resolve("restore.psql"), reset);
-            Path psql = Shell.require("psql", "Install the PostgreSQL client tools to restore a PostgreSQL database.");
-            return () -> postgres(database, List.of(psql.toString(), database.url().substring("jdbc:".length()), "--username=" + database.username(),
-                    "--set=ON_ERROR_STOP=1", "--single-transaction", "--quiet", "--file", script.toString()), work.resolve("psql.log"), "psql");
+    /** A backup's manifest; refuses anything else, including the single-file backups of earlier versions. */
+    static Map<String, Object> manifest(Path backup) {
+        Path file = backup.resolve(MANIFEST);
+        if (!Files.isDirectory(backup) || !Files.isRegularFile(file)) {
+            throw new BaobabValidationException(backup + " is not a Baobab backup folder." + (Files.isRegularFile(backup)
+                    ? " Single-file backups were made by an earlier Baobab: restore it with that version, then back up again." : ""));
         }
-        if (!database.isH2()) throw new BaobabConfigurationException("Only H2 files and PostgreSQL can be restored.");
-        Path target = database.h2File();
-        Files.createDirectories(target.getParent());
-        // Beside the current file, so that putting it in place is a rename.
-        Path staged = target.resolveSibling("restoring-" + work.getFileName());
-        String options = database.url().contains(";") ? database.url().substring(database.url().indexOf(';')) : "";
         try {
-            RunScript.execute("jdbc:h2:file:" + staged + options, database.username(), database.password(), dump.toString(), StandardCharsets.UTF_8, false);
-        } catch (SQLException error) {
-            clean(staged);
-            throw new BaobabValidationException("The backup's database could not be loaded: " + error.getMessage());
-        }
-        Path loaded = Path.of(staged + ".mv.db");
-        return () -> {
-            try {
-                if (Files.exists(target)) Files.move(target, work.resolve("replaced.mv.db"));
-                Files.move(loaded, target, StandardCopyOption.ATOMIC_MOVE);
-                clean(staged);
-            } catch (IOException error) {
-                throw new UncheckedIOException(error);
+            Map<String, Object> manifest = BaobabJsonUtils.toMap(Files.readString(file));
+            if (!SCOPE.equals(manifest.get("scope")) || !(manifest.get("format") instanceof Number format) || format.intValue() != FORMAT) {
+                throw new BaobabValidationException(backup + " is not a backup this version of Baobab can restore.");
             }
-        };
-    }
-
-    /** Removes the files H2 made for a staged database, such as its trace file. */
-    private static void clean(Path staged) {
-        try (Stream<Path> files = Files.list(staged.getParent())) {
-            for (Path file : files.filter(f -> f.getFileName().toString().startsWith(staged.getFileName() + ".")).toList()) Files.deleteIfExists(file);
-        } catch (IOException ignored) {
-            // Only leftovers; the restore itself is decided.
-        }
-    }
-
-    private static void dump(Database database, Path file) {
-        if (database.isH2()) {
-            try {
-                Script.process(database.url() + ";IFEXISTS=TRUE", database.username(), database.password(), file.toString(), "", "");
-            } catch (SQLException error) {
-                throw new BaobabConfigurationException("Reading the local database failed: " + error.getMessage(), error);
-            }
-        } else if (database.isPostgres()) {
-            Path pgDump = Shell.require("pg_dump", "Install the PostgreSQL client tools to back up a PostgreSQL database.");
-            postgres(database, List.of(pgDump.toString(), "--dbname=" + database.url().substring("jdbc:".length()), "--username=" + database.username(),
-                    "--format=plain", "--no-owner", "--no-privileges", "--file=" + file), file.resolveSibling(file.getFileName() + ".log"), "pg_dump");
-        } else {
-            throw new BaobabConfigurationException("Only H2 files and PostgreSQL can be backed up.");
-        }
-    }
-
-    private static void postgres(Database database, List<String> command, Path log, String tool) {
-        try {
-            Files.createDirectories(log.getParent());
-            ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile());
-            builder.environment().put("PGPASSWORD", database.password());
-            int exit = builder.start().waitFor();
-            if (exit != 0) throw new BaobabConfigurationException(tool + " failed: " + String.join("\n", Shell.tail(log, 8)));
-        } catch (IOException error) {
-            throw new BaobabConfigurationException("Cannot run " + tool + ": " + error.getMessage(), error);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new BaobabConfigurationException("Stopped while running " + tool + ".");
-        } finally {
-            log.toFile().delete();
-        }
-    }
-
-    /** The manifest inside a backup; empty for backups made without one. */
-    private static Map<String, Object> manifest(Path archive) {
-        try (ZipFile zip = new ZipFile(archive.toFile())) {
-            for (Enumeration<? extends ZipEntry> entries = zip.entries(); entries.hasMoreElements(); ) {
-                ZipEntry entry = entries.nextElement();
-                if (entry.getName().endsWith(".json") && !entry.getName().contains("/")) {
-                    Map<String, Object> manifest = BaobabJsonUtils.toMap(new String(zip.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8));
-                    if (SCOPE.equals(manifest.get("scope"))) return manifest;
-                }
-            }
-            return Map.of();
+            return manifest;
         } catch (IOException | RuntimeException unreadable) {
-            throw new BaobabValidationException(archive + " is not a readable Baobab backup.");
+            if (unreadable instanceof BaobabValidationException known) throw known;
+            throw new BaobabValidationException(backup + " has an unreadable manifest.");
         }
     }
 
-    private static Map<String, String> carriedKeys(Path archive) throws IOException {
+    /** The newest complete backup beside a new one, to link unchanged files from. */
+    private record Previous(Path folder, boolean encrypted, String salt, String check) {
+        static Previous newest(Path parent) throws IOException {
+            if (!Files.isDirectory(parent)) return null;
+            try (Stream<Path> folders = Files.list(parent)) {
+                return folders.filter(Files::isDirectory).filter(folder -> !folder.getFileName().toString().endsWith(PARTIAL))
+                        .map(folder -> {
+                            try {
+                                Map<String, Object> manifest = manifest(folder);
+                                if (!Boolean.TRUE.equals(manifest.get("files_included"))) return null;
+                                return Map.entry(String.valueOf(manifest.get("created_at")), new Previous(folder, Boolean.TRUE.equals(manifest.get("encrypted")),
+                                        (String) manifest.get("cipher_salt"), (String) manifest.get("cipher_check")));
+                            } catch (RuntimeException notABackup) {
+                                return null;
+                            }
+                        })
+                        .filter(java.util.Objects::nonNull)
+                        .max(Comparator.comparing(entry -> OffsetDateTime.parse(entry.getKey())))
+                        .map(Map.Entry::getValue).orElse(null);
+            }
+        }
+    }
+
+    /** The same key as the previous backup when the passphrase is the same, so its files can be linked; else a new one. */
+    private static BackupCipher.Sealer sealer(char[] passphrase, Previous previous) {
+        if (passphrase == null) return null;
+        BackupCipher.Sealer same = previous != null && previous.encrypted() ? BackupCipher.sealer(passphrase, previous.salt(), previous.check()) : null;
+        return same != null ? same : BackupCipher.sealer(passphrase);
+    }
+
+    /**
+     * Refuses to start without room for the backup: a compressed dump is rarely more than half the database, and an
+     * encrypted one is written twice (dumped, then sealed); new or changed files are copied whole.
+     */
+    private static void requireSpace(Path folder, long databaseBytes, long fileBytes, boolean encrypted) throws IOException {
+        long needed = databaseBytes / 2 * (encrypted ? 2 : 1) + fileBytes;
+        long free = Files.getFileStore(folder).getUsableSpace();
+        if (needed > free) {
+            throw new BaobabValidationException("Not enough disk space for the backup in " + folder + ": it needs about " + human(needed) + " and "
+                    + human(free) + " is free. Free some space, or write it elsewhere with --output.");
+        }
+    }
+
+    private static Map<String, String> carriedKeys(Path folder, Path work, BackupCipher.Opener opener) throws IOException {
         Map<String, String> keys = new LinkedHashMap<>();
-        try (ZipFile zip = new ZipFile(archive.toFile())) {
-            for (Enumeration<? extends ZipEntry> entries = zip.entries(); entries.hasMoreElements(); ) {
-                ZipEntry entry = entries.nextElement();
-                if (entry.getName().startsWith("keys/") && entry.getName().endsWith(".key")) {
-                    keys.put(entry.getName().substring(5, entry.getName().length() - 4),
-                            new String(zip.getInputStream(entry).readAllBytes(), StandardCharsets.US_ASCII).strip());
+        if (!Files.isDirectory(folder)) return keys;
+        try (Stream<Path> files = Files.list(folder)) {
+            for (Path file : files.sorted().toList()) {
+                String name = file.getFileName().toString();
+                boolean sealed = name.endsWith(BackupFiles.SEALED);
+                if (sealed) name = name.substring(0, name.length() - BackupFiles.SEALED.length());
+                if (!name.endsWith(".key")) continue;
+                Path plain = file;
+                if (sealed) {
+                    plain = work.resolve("key-" + UUID.randomUUID());
+                    BackupCipher.decrypt(file, plain, opener);
                 }
+                keys.put(name.substring(0, name.length() - 4), Files.readString(plain, StandardCharsets.US_ASCII).strip());
+                if (sealed) Files.delete(plain);
             }
         }
         return keys;
+    }
+
+    private static void writeText(Path file, String text, BackupCipher.Sealer sealer) throws IOException {
+        Files.createDirectories(file.getParent());
+        Path target = sealer == null ? file : file.resolveSibling(file.getFileName() + BackupFiles.SEALED);
+        try (OutputStream raw = Files.newOutputStream(target); OutputStream out = sealer == null ? raw : BackupCipher.encrypting(raw, sealer);
+             InputStream in = new java.io.ByteArrayInputStream(text.getBytes(StandardCharsets.US_ASCII))) {
+            in.transferTo(out);
+        }
+        ownerOnly(target, "rw-------");
     }
 
     private static void requireStopped(Workspace workspace, String what) {
         if (LocalServer.serving(workspace)) {
             throw new BaobabValidationException("Stop Baobab before " + what + ", so nothing writes meanwhile: baobab down");
         }
-    }
-
-    private static void add(ZipOutputStream zip, String name, InputStream content) throws IOException {
-        try (content) {
-            zip.putNextEntry(new ZipEntry(name));
-            content.transferTo(zip);
-            zip.closeEntry();
-        }
-    }
-
-    private static InputStream stream(String text) {
-        return new java.io.ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
     }
 
     private static void move(Path from, Path to) {
@@ -369,12 +359,21 @@ final class Backups {
 
     private static Path unique(Path path) {
         Path candidate = path;
-        for (int i = 1; Files.exists(candidate); i++) {
-            String name = path.getFileName().toString();
-            int dot = name.indexOf(".zip");
-            candidate = path.resolveSibling(name.substring(0, dot) + "_" + i + name.substring(dot));
+        for (int i = 1; Files.exists(candidate) || Files.exists(candidate.resolveSibling(candidate.getFileName() + PARTIAL)); i++) {
+            candidate = path.resolveSibling(path.getFileName() + "_" + i);
         }
         return candidate;
+    }
+
+    static String human(long bytes) {
+        if (bytes < 1024 * 1024) return Math.max(1, bytes / 1024) + " KB";
+        if (bytes < 1024L * 1024 * 1024) return String.format(java.util.Locale.ROOT, "%.1f MB", bytes / 1048576.0);
+        return String.format(java.util.Locale.ROOT, "%.1f GB", bytes / 1073741824.0);
+    }
+
+    private static String took(Instant started) {
+        Duration duration = Duration.between(started, Instant.now());
+        return duration.toMinutes() > 0 ? duration.toMinutes() + "m " + duration.toSecondsPart() + "s" : duration.toSeconds() + "." + duration.toMillisPart() / 100 + "s";
     }
 
     /** Backups and their staging dumps hold the whole database and the site keys: readable by this account only. */

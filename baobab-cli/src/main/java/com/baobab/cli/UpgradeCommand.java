@@ -36,6 +36,9 @@ final class UpgradeCommand implements Callable<Integer> {
     @Option(names = {"-y", "--yes"}, description = "Do not ask for confirmation.")
     boolean yes;
 
+    @Option(names = "--no-backup", description = "Skip the backup taken first: only when the database has its own backup taken just now, such as a snapshot or point-in-time recovery.")
+    boolean noBackup;
+
     @Override
     public Integer call() {
         Workspace server = Workspace.current();
@@ -45,7 +48,7 @@ final class UpgradeCommand implements Callable<Integer> {
         }
         return server.exclusively(() -> {
             try {
-                return upgrade(server, zip.toAbsolutePath().normalize(), yes);
+                return upgrade(server, zip.toAbsolutePath().normalize(), yes, noBackup);
             } catch (IOException error) {
                 throw new UncheckedIOException(error);
             }
@@ -53,6 +56,10 @@ final class UpgradeCommand implements Callable<Integer> {
     }
 
     static int upgrade(Workspace server, Path zip, boolean yes) throws IOException {
+        return upgrade(server, zip, yes, false);
+    }
+
+    static int upgrade(Workspace server, Path zip, boolean yes, boolean noBackup) throws IOException {
         if (!Files.isRegularFile(zip)) throw new BaobabValidationException("There is no file " + zip + ".");
         verify(zip);
         if (LocalServer.serving(server)) {
@@ -78,7 +85,9 @@ final class UpgradeCommand implements Callable<Integer> {
                 return 1;
             }
             Database database = Database.of(server);
-            if (database.isH2() && !Files.isDirectory(server.dataDir().resolve("local-db"))) {
+            if (noBackup) {
+                Terminal.warn("No backup was taken first (--no-backup). To go back, restore the database's own backup and start the kept folder.");
+            } else if (database.isH2() && !Files.isDirectory(server.dataDir().resolve("local-db"))) {
                 Terminal.say("The server has no database yet, so there is nothing to back up.");
             } else {
                 Terminal.ok("Backed up to " + Backups.create(server, database, null, true));

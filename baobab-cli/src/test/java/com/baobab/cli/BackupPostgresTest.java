@@ -1,28 +1,28 @@
 package com.baobab.cli;
 
-import com.baobab.cli.support.Shell;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Backup and restore against a real PostgreSQL, which they replace entirely: point BAOBAB_IMPORT_TEST_URL at a
- * throwaway database (with BAOBAB_IMPORT_TEST_USERNAME and _PASSWORD), with pg_dump and psql on PATH.
+ * throwaway database (with BAOBAB_IMPORT_TEST_USERNAME and _PASSWORD, a role that may create databases). The
+ * PostgreSQL tools are used from PATH when they match the server, otherwise from a postgres container.
  */
 @EnabledIfEnvironmentVariable(named = "BAOBAB_IMPORT_TEST_URL", matches = "jdbc:postgresql:.*")
 class BackupPostgresTest {
@@ -35,51 +35,126 @@ class BackupPostgresTest {
 
     @BeforeEach
     void throwawayDatabase() throws Exception {
-        assumeTrue(Shell.find("pg_dump").isPresent() && Shell.find("psql").isPresent(), "pg_dump and psql are needed");
         Files.writeString(root.resolve("pom.xml"), "<project/>");
         Files.createDirectories(root.resolve(".baobab"));
         workspace = new Workspace(root);
         database = new Database(System.getenv("BAOBAB_IMPORT_TEST_URL"), env("BAOBAB_IMPORT_TEST_USERNAME"), env("BAOBAB_IMPORT_TEST_PASSWORD"));
-        sql("DROP SCHEMA IF EXISTS public CASCADE", "CREATE SCHEMA public",
+        for (String left : databases("%\\_restore\\_%")) admin("DROP DATABASE IF EXISTS \"" + left + "\"");
+        for (String left : databases("%\\_before\\_restore\\_%")) admin("DROP DATABASE IF EXISTS \"" + left + "\"");
+        sql(database, "DROP SCHEMA IF EXISTS public CASCADE", "CREATE SCHEMA public",
                 "CREATE TABLE tabparent (id INT PRIMARY KEY, label TEXT)",
                 "CREATE TABLE tabchild (id INT PRIMARY KEY, parent INT REFERENCES tabparent(id))",
+                "CREATE INDEX tabchild_parent ON tabchild (parent)",
                 "INSERT INTO tabparent VALUES (1, 'kept')",
                 "INSERT INTO tabchild SELECT n, 1 FROM generate_series(1, 5000) n");
     }
 
     @Test
-    void aBackupPutsTheDatabaseBackAsItWas() throws Exception {
-        Path archive = Backups.create(workspace, database, root.resolve("pg.zip"), true);
-        sql("UPDATE tabparent SET label = 'changed'", "DELETE FROM tabchild WHERE id > 10", "CREATE TABLE tablater (id INT)");
+    void aBackupPutsTheDatabaseBackAsItWasAndKeepsTheReplacedOne() throws Exception {
+        Path backup = Backups.create(workspace, database, root.resolve("backups/pg"), true);
+        assertThat(backup.resolve("database/postgres/toc.dat")).exists();
+        sql(database, "UPDATE tabparent SET label = 'changed'", "DELETE FROM tabchild WHERE id > 10", "CREATE TABLE tablater (id INT)");
 
-        Backups.restore(workspace, database, archive);
+        Backups.restore(workspace, database, backup);
 
-        assertThat(value("SELECT label FROM tabparent")).isEqualTo("kept");
-        assertThat(value("SELECT COUNT(*) FROM tabchild")).isEqualTo("5000");
-        assertThat(value("SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'tablater'")).isEqualTo("0");
+        assertThat(value(database, "SELECT label FROM tabparent")).isEqualTo("kept");
+        assertThat(value(database, "SELECT COUNT(*) FROM tabchild")).isEqualTo("5000");
+        assertThat(value(database, "SELECT COUNT(*) FROM pg_indexes WHERE indexname = 'tabchild_parent'")).isEqualTo("1");
+        assertThat(value(database, "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'tablater'")).isEqualTo("0");
+        // The database it replaced is kept under another name until someone drops it.
+        List<String> kept = databases("%\\_before\\_restore\\_%");
+        assertThat(kept).hasSize(1);
+        assertThat(value(at(kept.getFirst()), "SELECT label FROM tabparent")).isEqualTo("changed");
     }
 
     @Test
-    void aDumpThatFailsHalfwayChangesNothing() throws Exception {
-        Path broken = root.resolve("broken.zip");
-        try (OutputStream out = Files.newOutputStream(broken); ZipOutputStream zip = new ZipOutputStream(out)) {
-            zip.putNextEntry(new ZipEntry("broken.sql"));
-            zip.write("CREATE TABLE tabnew (id INT);\nTHIS IS NOT SQL;\n".getBytes());
-            zip.closeEntry();
+    void aDumpThatFailsHalfwayChangesNothingAndLeavesNoHalfLoadedDatabase() throws Exception {
+        Path backup = Backups.create(workspace, database, root.resolve("backups/pg"), true);
+        try (Stream<Path> files = Files.list(backup.resolve("database/postgres"))) {
+            for (Path data : files.filter(file -> !file.endsWith("toc.dat")).toList()) Files.write(data, "not a table".getBytes());
         }
-        assertThatThrownBy(() -> Backups.restore(workspace, database, broken)).hasMessageContaining("psql failed");
-        assertThat(value("SELECT COUNT(*) FROM tabchild")).isEqualTo("5000");
-        assertThat(value("SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'tabnew'")).isEqualTo("0");
+        sql(database, "CREATE TABLE tablater (id INT)");
+
+        assertThatThrownBy(() -> Backups.restore(workspace, database, backup)).hasMessageContaining("pg_restore");
+
+        assertThat(value(database, "SELECT COUNT(*) FROM tabchild")).isEqualTo("5000");
+        assertThat(value(database, "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'tablater'")).isEqualTo("1");
+        assertThat(databases("%\\_restore\\_%")).isEmpty();
     }
 
-    private void sql(String... statements) throws SQLException {
-        try (Connection connection = database.connect(); Statement statement = connection.createStatement()) {
+    @Test
+    void aRoleThatMayNotCreateDatabasesRestoresInPlaceInOneTransaction() throws Exception {
+        String name = "baobab_owned_" + Long.toHexString(System.nanoTime());
+        admin("DROP ROLE IF EXISTS baobab_owner_only", "CREATE ROLE baobab_owner_only LOGIN PASSWORD 'check' NOCREATEDB NOSUPERUSER",
+                "CREATE DATABASE " + name + " OWNER baobab_owner_only");
+        try {
+            Database owned = new Database(at(name).url(), "baobab_owner_only", "check");
+            sql(owned, "DROP SCHEMA IF EXISTS public CASCADE", "CREATE SCHEMA public", "CREATE TABLE tabnote (id INT PRIMARY KEY)", "INSERT INTO tabnote VALUES (1)");
+            Path backup = Backups.create(workspace, owned, root.resolve("backups/owned"), true);
+            sql(owned, "INSERT INTO tabnote VALUES (2)", "CREATE TABLE tablater (id INT)");
+
+            Backups.restore(workspace, owned, backup);
+
+            assertThat(value(owned, "SELECT COUNT(*) FROM tabnote")).isEqualTo("1");
+            assertThat(value(owned, "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'tablater'")).isEqualTo("0");
+        } finally {
+            admin("DROP DATABASE IF EXISTS " + name + " WITH (FORCE)", "DROP ROLE IF EXISTS baobab_owner_only");
+        }
+    }
+
+    @Test
+    void aRestoreRefusesWhileSomethingIsStillConnected() throws Exception {
+        Path backup = Backups.create(workspace, database, root.resolve("backups/pg"), true);
+        try (Connection stillOpen = database.connect()) {
+            assertThatThrownBy(() -> Backups.restore(workspace, database, backup)).hasMessageContaining("other connection");
+        }
+        assertThat(value(database, "SELECT COUNT(*) FROM tabchild")).isEqualTo("5000");
+        assertThat(databases("%\\_restore\\_%")).isEmpty();
+    }
+
+    @Test
+    void anEncryptedBackupRestoresWithItsPassphrase() throws Exception {
+        char[] passphrase = "a long backup passphrase".toCharArray();
+        Path backup = Backups.create(workspace, database, root.resolve("backups/sealed"), true, passphrase);
+        try (Stream<Path> files = Files.walk(backup.resolve("database"))) {
+            assertThat(files.filter(Files::isRegularFile)).allMatch(file -> file.toString().endsWith(".enc"));
+        }
+        sql(database, "UPDATE tabparent SET label = 'changed'");
+        Backups.restore(workspace, database, backup, passphrase);
+        assertThat(value(database, "SELECT label FROM tabparent")).isEqualTo("kept");
+    }
+
+    /** The same server, another database. */
+    private Database at(String name) {
+        String url = database.url();
+        int slash = url.indexOf('/', "jdbc:postgresql://".length());
+        int query = url.indexOf('?', slash);
+        return new Database(url.substring(0, slash + 1) + name + (query < 0 ? "" : url.substring(query)), database.username(), database.password());
+    }
+
+    private void admin(String... statements) throws SQLException {
+        sql(at("postgres"), statements);
+    }
+
+    private List<String> databases(String like) throws SQLException {
+        List<String> names = new ArrayList<>();
+        try (Connection connection = at("postgres").connect(); Statement statement = connection.createStatement();
+             ResultSet rows = statement.executeQuery("SELECT datname FROM pg_database WHERE datname LIKE '" + like + "' ORDER BY datname")) {
+            while (rows.next()) names.add(rows.getString(1));
+        }
+        return names;
+    }
+
+    private static void sql(Database database, String... statements) throws SQLException {
+        try (Connection connection = DriverManager.getConnection(database.url(), database.username(), database.password());
+             Statement statement = connection.createStatement()) {
             for (String sql : statements) statement.execute(sql);
         }
     }
 
-    private String value(String query) throws SQLException {
-        try (Connection connection = database.connect(); Statement statement = connection.createStatement(); ResultSet rows = statement.executeQuery(query)) {
+    private static String value(Database database, String query) throws SQLException {
+        try (Connection connection = DriverManager.getConnection(database.url(), database.username(), database.password());
+             Statement statement = connection.createStatement(); ResultSet rows = statement.executeQuery(query)) {
             rows.next();
             return rows.getString(1);
         }

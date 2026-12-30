@@ -4,6 +4,22 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Backups for large databases and file stores
+- A backup is now a folder with a `manifest.json`, written as `.partial` and renamed when complete. It checks
+  there is disk room before it starts.
+- PostgreSQL is dumped in up to 8 parallel jobs, compressed, while Baobab runs. A restore loads into a new
+  database beside the current one, in parallel, then swaps the names in one step and keeps the old database;
+  a role that may not create databases restores in place in one transaction. A restore refuses while other
+  connections are open.
+- The PostgreSQL tools come from PATH when they match the server, else from the matching `postgres` image in
+  Docker, so a database in Docker or OrbStack needs nothing installed.
+- Uploaded files unchanged since the newest backup are hard-linked instead of copied, encrypted backups with the
+  same passphrase included. Each backup stays complete on its own.
+- `baobab upgrade --no-backup` skips the backup before an upgrade when the database has its own, such as
+  point-in-time recovery. The docs say when to add continuous WAL archiving.
+- Single-file `.zip` backups from earlier versions are no longer read: restore them with the version that made
+  them.
+
 ### System Settings
 - **System Settings** has tabs for Regional, Security, Files and Housekeeping. Every field may stay empty
   to keep the server's setting, and a workspace can only make the server's limits stricter.

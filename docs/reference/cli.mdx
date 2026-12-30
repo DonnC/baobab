@@ -89,12 +89,28 @@ See [documents](/build/documents#apply-a-layout-from-the-command-line) and [chec
 ## Back up and restore
 
 ```bash
-baobab backup                     # Database, uploaded files and site keys in one zip
+baobab backup                     # Database, uploaded files and site keys, in a folder under .baobab/backups
 baobab backup --encrypt           # The same, encrypted with a passphrase
-baobab restore .baobab/backups/baobab-20261219-101500.zip
+baobab backup -o /mnt/backups/baobab-monday
+baobab restore .baobab/backups/baobab-20261219-101500
 ```
 
-`backup` writes to `.baobab/backups`; `--no-files` leaves the uploaded files out. The local H2 database is backed up with Baobab stopped; PostgreSQL uses `pg_dump`. `restore` needs Baobab stopped and changes the database, files and keys together: a restore that fails changes nothing. Backups carry the site keys that encrypt [secret fields](/build/security#secret-fields), and a restore refuses data whose key it cannot supply. `--encrypt` asks for a passphrase and writes a `.zip.enc`; when `BAOBAB_BACKUP_PASSPHRASE` is set, every backup is encrypted with it, including the automatic ones before upgrades and uninstalls. `restore` recognises an encrypted backup and asks for its passphrase. See [rotating the site key](/build/security#rotating-the-key) and what to do if it is lost or stolen.
+A backup is a folder: `database/`, `files/`, `keys/` and a `manifest.json` saying what it holds. It is written as `<name>.partial` and renamed when complete, so a backup that stopped halfway never looks finished. `--no-files` leaves the uploaded files out. Before it starts, `backup` checks there is room and refuses with what it needs if not.
+
+- **PostgreSQL** is dumped with `pg_dump` while Baobab runs, in up to 8 parallel jobs (one per processor), compressed (zstd on PostgreSQL 16 and later, gzip before). The PostgreSQL tools come from PATH when their version is at least the server's; otherwise Baobab runs them from the matching `postgres` image in Docker, so a database in Docker or OrbStack needs nothing installed.
+- **H2**, the local database, is backed up with Baobab stopped, as compressed SQL.
+- **Uploaded files** that have not changed since the newest backup in the same folder are hard-linked to it, not copied: a daily backup of a large file store copies only the new and changed files and takes no more space for the rest. Each backup is still complete on its own: deleting an older one does not affect the newer ones.
+
+`restore` needs Baobab stopped. It prepares everything first and switches last, so a restore that fails changes nothing:
+
+- On PostgreSQL it loads the backup into a new database beside the current one, in parallel, then swaps the names in one step. The database it replaced is kept as `<name>_before_restore_<time>`; drop it once you have checked the restore. This needs room for a second copy of the database, and a role that may create databases. With a role that may not, the restore runs in place in one transaction instead, which takes longer and holds locks for its whole duration. A restore refuses while another connection is open to the database.
+- Files are restored beside the current ones and swapped in; the site keys are installed last.
+
+Backups carry the site keys that encrypt [secret fields](/build/security#secret-fields), and a restore refuses data whose key it cannot supply. `--encrypt` asks for a passphrase and encrypts every file in the backup; when `BAOBAB_BACKUP_PASSPHRASE` is set, every backup is encrypted with it, including the automatic ones before upgrades and uninstalls. Encrypted backups made with the same passphrase still link unchanged files. `restore` reads the manifest and asks for the passphrase when needed. Single-file backups from earlier versions are not read: restore them with the version that made them. See [rotating the site key](/build/security#rotating-the-key) and what to do if it is lost or stolen.
+
+### Large databases
+
+A `baobab backup` is a copy at one moment, as good as the last time it ran. For a database where losing the hours since then is not acceptable, use continuous archiving as well: PostgreSQL's write-ahead log archived with a tool such as pgBackRest or Barman, or your provider's point-in-time recovery, restores to any second. Keep `baobab backup` for the uploaded files and site keys, and for moving a site. `baobab upgrade --no-backup` skips the backup taken before an upgrade when the database has just been backed up that way.
 
 ## On a server
 
@@ -105,7 +121,7 @@ bin/baobab status                                  # Whether the server answers,
 bin/baobab app install baobab-expenses-0.1.0.zip   # With the server stopped; loaded at its next start
 bin/baobab app uninstall expenses
 bin/baobab backup
-bin/baobab upgrade baobab-runtime-0.4.0.zip        # With the server stopped; backs up first
+bin/baobab upgrade baobab-runtime-0.4.0.zip        # With the server stopped; backs up first (--no-backup skips)
 ```
 
 Commands for developing apps, such as `up`, `build` and `app create`, say so and do nothing there.

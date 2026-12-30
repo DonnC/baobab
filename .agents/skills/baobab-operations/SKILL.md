@@ -90,7 +90,7 @@ docker compose start baobab
 
 `docs/operate/docker.mdx` has the restore. Start Baobab only when every restore command succeeded. There is no automatic way back from a new version: restore the backup. A server refuses to start when the database uses a key it lacks; servers of one site share the key folder or set `BAOBAB_SECRET_KEY`.
 
-In a clone, `baobab backup` and `baobab restore FILE` do the same for H2 or PostgreSQL; restore changes the database, files and keys together or nothing.
+In a clone or runtime folder, `baobab backup` and `baobab restore FOLDER` do the same for H2 or PostgreSQL: a parallel compressed dump, files unchanged since the last backup hard-linked, and a restore that loads beside the current database and swaps in one step (the old one is kept). It changes the database, files and keys together or nothing. A backup is one moment: for large or busy databases add continuous WAL archiving (pgBackRest, Barman or the provider's point-in-time recovery); `baobab upgrade --no-backup` then skips the pre-upgrade backup.
 
 Backups hold sensitive data: keep them in protected off-host storage and rehearse recovery.
 

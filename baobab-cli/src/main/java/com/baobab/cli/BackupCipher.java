@@ -67,6 +67,12 @@ final class BackupCipher {
         return first;
     }
 
+    /** The size of a file of {@code plain} bytes once sealed: the header, then each chunk's length and tag. */
+    static long sealedSize(long plain) {
+        long chunks = Math.max(1, (plain + CHUNK - 1) / CHUNK);
+        return MAGIC.length + 16 + 4 + 8 + plain + chunks * (4 + 16);
+    }
+
     static boolean isEncrypted(Path file) {
         try (InputStream in = Files.newInputStream(file)) {
             return Arrays.equals(in.readNBytes(MAGIC.length), MAGIC);
@@ -75,13 +81,75 @@ final class BackupCipher {
         }
     }
 
+    /**
+     * One passphrase for the many files of a backup: the key is derived once, with one salt, so a backup of thousands of
+     * files does not pay the slow key derivation for each. A later backup made with the same passphrase reuses the salt
+     * ({@link #sealer(char[], String, String)}), so files it links from the earlier one open with the same key.
+     */
+    static final class Sealer {
+        private final byte[] salt;
+        private final SecretKeySpec key;
+
+        private Sealer(byte[] salt, SecretKeySpec key) {
+            this.salt = salt;
+            this.key = key;
+        }
+
+        /** The salt, for the backup's manifest. */
+        String salt() {
+            return java.util.Base64.getEncoder().encodeToString(salt);
+        }
+
+        /** Proves the passphrase without revealing it: a later backup compares it before linking files from this one. */
+        String check() {
+            try {
+                javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+                mac.init(key);
+                return java.util.Base64.getEncoder().encodeToString(mac.doFinal("baobab-backup-check".getBytes(StandardCharsets.US_ASCII)));
+            } catch (GeneralSecurityException failure) {
+                throw new IllegalStateException("Backup encryption failed", failure);
+            }
+        }
+    }
+
+    static Sealer sealer(char[] passphrase) {
+        byte[] salt = random(16);
+        return new Sealer(salt, derive(checked(passphrase), salt, ITERATIONS));
+    }
+
+    /** A sealer with an earlier backup's salt when the passphrase matches its check; otherwise null. */
+    static Sealer sealer(char[] passphrase, String salt, String check) {
+        if (salt == null || check == null) return null;
+        byte[] bytes = java.util.Base64.getDecoder().decode(salt);
+        Sealer same = new Sealer(bytes, derive(passphrase, bytes, ITERATIONS));
+        return java.security.MessageDigest.isEqual(same.check().getBytes(StandardCharsets.US_ASCII), check.getBytes(StandardCharsets.US_ASCII)) ? same : null;
+    }
+
+    /** Opens the files of one backup, deriving each salt's key once. */
+    static final class Opener {
+        private final char[] passphrase;
+        private final java.util.Map<String, SecretKeySpec> keys = new java.util.HashMap<>();
+
+        Opener(char[] passphrase) {
+            this.passphrase = passphrase;
+        }
+
+        private SecretKeySpec key(byte[] salt, int iterations) {
+            return keys.computeIfAbsent(java.util.Base64.getEncoder().encodeToString(salt) + ":" + iterations, ignored -> derive(passphrase, salt, iterations));
+        }
+    }
+
     /** Wraps {@code out} so what is written to it is stored encrypted. Closing it writes the last chunk. */
     static OutputStream encrypting(OutputStream out, char[] passphrase) throws IOException {
-        byte[] salt = random(16), prefix = random(8);
+        return encrypting(out, sealer(passphrase));
+    }
+
+    static OutputStream encrypting(OutputStream out, Sealer sealer) throws IOException {
+        byte[] salt = sealer.salt, prefix = random(8);
         ByteBuffer header = ByteBuffer.allocate(MAGIC.length + 16 + 4 + 8).put(MAGIC).put(salt).putInt(ITERATIONS).put(prefix);
         byte[] head = header.array();
         out.write(head);
-        SecretKeySpec key = derive(passphrase, salt, ITERATIONS);
+        SecretKeySpec key = sealer.key;
         return new FilterOutputStream(out) {
             private final ByteArrayOutputStream buffer = new ByteArrayOutputStream(CHUNK);
             private int counter;
@@ -121,6 +189,10 @@ final class BackupCipher {
 
     /** Writes the plain backup to {@code target}; refuses a wrong passphrase or a changed or cut-off file. */
     static void decrypt(Path source, Path target, char[] passphrase) {
+        decrypt(source, target, new Opener(passphrase));
+    }
+
+    static void decrypt(Path source, Path target, Opener opener) {
         try (DataInputStream in = new DataInputStream(new java.io.BufferedInputStream(Files.newInputStream(source)));
              OutputStream out = Files.newOutputStream(target)) {
             byte[] head = in.readNBytes(MAGIC.length + 16 + 4 + 8);
@@ -132,7 +204,7 @@ final class BackupCipher {
             int iterations = header.getInt();
             header.get(prefix);
             if (iterations < 100_000 || iterations > 10_000_000) throw new BaobabValidationException(source + " is not an encrypted Baobab backup.");
-            SecretKeySpec key = derive(passphrase, salt, iterations);
+            SecretKeySpec key = opener.key(salt, iterations);
             for (int counter = 0; ; counter++) {
                 int marked;
                 try {
