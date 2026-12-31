@@ -229,6 +229,32 @@ AutoCloseable subscription = Baobab.siteEvents().subscribe("billing.rates-change
 
 Topics starting with `baobab.` belong to the framework; name your own after your app (`billing.rates-changed`).
 
+## Short-lived values
+
+`Baobab.ephemeral(name)` keeps values every server shares that are gone by themselves when their time is up: one-time
+links and codes, confirmation tokens, a half-filled wizard. The framework's own password reset links are kept this way.
+
+```java
+var offers = Baobab.ephemeral("loan.offer-links").keptFor(Duration.ofHours(24));
+String token = offers.issue(offerName);        // put the token in a link
+Optional<String> offer = offers.take(token);   // uses it up: a second take, on any server, finds nothing
+
+var drafts = Baobab.ephemeral("loan.wizard").keptFor(Duration.ofHours(2));
+drafts.put(userId, draftJson);
+drafts.get(userId);
+```
+
+- `issue` makes a random 256-bit, URL-safe token and stores only its SHA-256 hash, so a copy of Redis cannot redeem
+  it. `take` reads and deletes in one step, so twenty requests with one token at the same moment give it to one.
+  `peek` reads it without using it.
+- `put`, `putIfAbsent`, `get`, `remove` (read and delete in one step), `removeIfEquals` (delete only if it still holds
+  a value, in one step) and `delete` work on names of your own, up to 200 characters without spaces.
+- A value lasts 10 minutes by default (`keptFor`, 1 second to 1 day) and is at most 64 KB of text: keep JSON in it
+  for more. Anything that must outlast a day belongs in a record.
+- Values are kept per workspace, `inWorkspace(name)` reaches one from code that runs outside it (a sign-in page),
+  and `siteWide()` shares one set across the site.
+- Rate-limit anything a stranger can guess at, such as a short numeric code, with `Baobab.limits()` (see [Rate limits](#rate-limits)).
+
 ## Rankings and unique counts
 
 A **ranking** is a top list every server shares, such as the most-opened projects or the people who closed the most

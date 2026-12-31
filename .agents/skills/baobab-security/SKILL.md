@@ -163,7 +163,7 @@ Service-to-service: a **Server** Connected App with **Acts As** (a User) and `ap
 
 Local passwords: at least `baobab.security.password.min-length` characters (default 12, minimum 8), at most 72 bytes, not containing the user name. A new password ends the user's other sessions.
 
-Forgotten passwords (`PasswordResets`): only for accounts with a Baobab password and no directory link. The mandatory `baobab.user.password_reset` email carries a 30-minute link to Desk's `/desk-ui/reset-password`; only token hashes are stored, links use `BAOBAB_PUBLIC_URL` (or a `localhost` server), and a reset ends all sessions and other links. Both endpoints count towards the sign-in limits. The link is in the Notification record's data, readable by whoever may read Notification. `@baobab/web` has `forgotPassword(email)` and `resetPassword(token, password)`; `login(user, password, factors)` and `error.nextStep` handle a second sign-in step.
+Forgotten passwords (`PasswordResets`): only for accounts with a Baobab password and no directory link. The mandatory `baobab.user.password_reset` email carries a 30-minute link to Desk's `/desk-ui/reset-password`; links are `Baobab.ephemeral("auth.password-reset")` values (token hashes only; taken once, atomically; only the newest link per person works), links use `BAOBAB_PUBLIC_URL` (or a `localhost` server), and a reset ends all sessions. Both endpoints count towards the sign-in limits. The link is in the Notification record's data, readable by whoever may read Notification. `@baobab/web` has `forgotPassword(email)` and `resetPassword(token, password)`; `login(user, password, factors)` and `error.nextStep` handle a second sign-in step.
 
 ## Machine clients
 

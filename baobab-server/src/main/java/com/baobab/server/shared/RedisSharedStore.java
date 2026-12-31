@@ -137,6 +137,11 @@ public final class RedisSharedStore implements BaobabSharedStore {
     }
 
     @Override
+    public @Nullable String getAndDelete(String key) {
+        return redis.opsForValue().getAndDelete(prefix + key);
+    }
+
+    @Override
     public void entryPut(String key, String entry, String value, Duration ttl) {
         redis.execute(ENTRY_PUT, List.of(prefix + key), entry, value, Long.toString(positive(ttl).toMillis()),
                 Integer.toString(MAX_GROUP_ENTRIES));

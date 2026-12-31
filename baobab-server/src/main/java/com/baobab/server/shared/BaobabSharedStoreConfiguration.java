@@ -54,6 +54,11 @@ public class BaobabSharedStoreConfiguration {
     }
 
     @Bean
+    public com.baobab.core.ephemeral.BaobabEphemeral baobabEphemeral(BaobabSharedStore store) {
+        return new com.baobab.core.ephemeral.BaobabEphemeral(store);
+    }
+
+    @Bean
     public com.baobab.core.ranking.BaobabRankings baobabRankings(BaobabSharedStore store) {
         return new com.baobab.core.ranking.BaobabRankings(store);
     }

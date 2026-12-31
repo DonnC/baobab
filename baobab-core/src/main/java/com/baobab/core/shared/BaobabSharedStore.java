@@ -20,6 +20,9 @@ public interface BaobabSharedStore {
     /** Sets the value only when the key is missing; true when it was set. */
     boolean setIfAbsent(String key, String value, Duration ttl);
 
+    /** Reads a value and deletes it in one step, so only one caller ever gets it; {@code null} when absent. */
+    @Nullable String getAndDelete(String key);
+
     /** True when the key existed. */
     boolean delete(String key);
 

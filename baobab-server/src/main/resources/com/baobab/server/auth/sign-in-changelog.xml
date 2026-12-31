@@ -43,4 +43,9 @@
             CREATE INDEX baobab_password_reset_expiry ON baobab_password_reset (expires_at);
         </sql>
     </changeSet>
+    <!-- Reset links moved to short-lived shared values (Baobab.ephemeral): the table is no longer used. -->
+    <changeSet id="password-reset-to-ephemeral" author="baobab">
+        <preConditions onFail="MARK_RAN"><tableExists tableName="baobab_password_reset"/></preConditions>
+        <dropTable tableName="baobab_password_reset"/>
+    </changeSet>
 </databaseChangeLog>

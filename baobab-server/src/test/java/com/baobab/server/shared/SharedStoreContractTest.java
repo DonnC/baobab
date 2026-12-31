@@ -222,6 +222,39 @@ class SharedStoreContractTest {
 
     @ParameterizedTest
     @MethodSource("stores")
+    void ephemeralTokensAreUsedOnceAndNamedValuesLapse(BaobabSharedStore store) throws Exception {
+        String name = "test.eph-" + UUID.randomUUID().toString().substring(0, 8);
+        var ephemeral = new com.baobab.core.ephemeral.BaobabEphemeral(store);
+        TenantContext.setCurrent(TenantContext.system("alpha"));
+        var links = ephemeral.named(name).keptFor(Duration.ofSeconds(1));
+        String token = links.issue("offer-17");
+        assertThat(token).matches("[A-Za-z0-9_-]{43}");
+        assertThat(store.get("alpha:ephemeral:" + name + ":token." + token)).as("the token itself is never a key").isNull();
+        assertThat(links.peek(token)).contains("offer-17");
+        // Twenty takes at once, as from twenty servers: exactly one gets the value.
+        var alphaLinks = links.inWorkspace("alpha");
+        var got = new java.util.concurrent.atomic.AtomicInteger();
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < 20; i++) pool.submit(() -> { if (alphaLinks.take(token).isPresent()) got.incrementAndGet(); });
+        }
+        assertThat(got.get()).isEqualTo(1);
+        assertThat(links.take("not-a-token")).isEmpty();
+
+        links.put("wizard.tendai", "{\"step\":2}");
+        assertThat(links.putIfAbsent("wizard.tendai", "other")).isFalse();
+        assertThat(links.removeIfEquals("wizard.tendai", "other")).isFalse();
+        assertThat(links.get("wizard.tendai")).contains("{\"step\":2}");
+        TenantContext.setCurrent(TenantContext.system("beta"));
+        assertThat(ephemeral.named(name).get("wizard.tendai")).as("each workspace has its own").isEmpty();
+        assertThat(ephemeral.named(name).inWorkspace("alpha").get("wizard.tendai")).isPresent();
+        pause(1_200);
+        assertThat(ephemeral.named(name).inWorkspace("alpha").get("wizard.tendai")).as("gone when its time is up").isEmpty();
+        assertThatThrownBy(() -> links.put("has space", "x")).isInstanceOf(com.baobab.core.exception.BaobabValidationException.class);
+        assertThatThrownBy(() -> links.put("big", "x".repeat(70_000))).isInstanceOf(com.baobab.core.exception.BaobabValidationException.class);
+    }
+
+    @ParameterizedTest
+    @MethodSource("stores")
     void rankingsKeepTheHighestAndUniqueCountsCountEachMemberOncePerDay(BaobabSharedStore store) {
         String name = "test.rank-" + UUID.randomUUID().toString().substring(0, 8);
         var rankings = new com.baobab.core.ranking.BaobabRankings(store);

@@ -193,6 +193,12 @@ public final class MemorySharedStore implements BaobabSharedStore {
     }
 
     @Override
+    public @Nullable String getAndDelete(String key) {
+        Entry removed = entries.remove(key);
+        return removed == null || removed.expired(System.nanoTime()) ? null : removed.value();
+    }
+
+    @Override
     public void entryPut(String key, String entry, String value, Duration ttl) {
         Entry stored = new Entry(value, expiry(ttl));
         if (!groups.containsKey(key) && groups.size() >= maxEntries) {

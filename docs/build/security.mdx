@@ -110,14 +110,14 @@ with a Baobab password; people linked to a directory or another provider reset i
 
 1. `POST /api/auth/password/forgot` with `{"email": "..."}` always answers 202, so it does not reveal whether an
    account exists. For an eligible account it sends the **Password reset** notification by email, mandatory, with a
-   link valid for 30 minutes.
+   link valid for 30 minutes. Asking again sends a new link and ends the earlier one: only the newest link works.
 2. The link opens Desk's **Choose a new password** page, which calls `POST /api/auth/password/reset` with
    `{"token": "...", "password": "..."}` (204). The password rules below apply.
-3. The new password ends every session of that account and every other reset link, and the owner is told their
-   password changed.
+3. A link works once, even if two requests arrive with it at the same moment. The new password ends every session of
+   that account, and the owner is told their password changed.
 
-Both count towards the sign-in limits (429 with `Retry-After`) and accept small bodies only. Only a hash of each token
-is stored. Set `BAOBAB_PUBLIC_URL` to Desk's public address: links use it, never the address a request came in on, and
+Both count towards the sign-in limits (429 with `Retry-After`) and accept small bodies only. Links are kept as short-lived
+values every server shares (`Baobab.ephemeral`), and only a hash of each token is stored. Set `BAOBAB_PUBLIC_URL` to Desk's public address: links use it, never the address a request came in on, and
 without it links are sent only to a server reached on `localhost`. The link is also kept in that notification's data,
 which people allowed to read Notification records (administrators by default) can see; they can set passwords anyway.
 An email channel must be set up for the message to leave.

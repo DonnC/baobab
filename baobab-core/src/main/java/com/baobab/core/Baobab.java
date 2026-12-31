@@ -333,6 +333,15 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
+     * Short-lived values every server shares: one-time tokens ({@code issue} and {@code take}), confirmation codes, wizard
+     * drafts. {@code Baobab.ephemeral("loan.offer-links").keptFor(Duration.ofHours(24)).issue(offer)}. See
+     * {@link com.baobab.core.ephemeral.BaobabEphemeral}.
+     */
+    public static com.baobab.core.ephemeral.Ephemeral ephemeral(String name) {
+        return getInstance(com.baobab.core.ephemeral.BaobabEphemeral.class).named(name);
+    }
+
+    /**
      * A top list every server shares: {@code Baobab.rankings("task.most-opened").add(project)}, then {@code top(10)}.
      * See {@link com.baobab.core.ranking.BaobabRankings}.
      */
