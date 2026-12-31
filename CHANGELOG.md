@@ -4,6 +4,13 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Seen by, number codes, export progress
+- A record whose document type has **Track Views** says on its Activity tab how many people opened it this week.
+  `Baobab.usage().seenThisWeek(type, name)` and `GET /api/usage/seen/{type}/{name}` give the number.
+- `Baobab.ephemeral(name).issueCode(subject)` and `checkCode(subject, code)` make six-digit codes that work once;
+  only their hash is kept and five wrong tries remove them.
+- List exports and Query reports count their rows first, so the top bar shows how far an export has got.
+
 ### Audit and exception logs survive a server stopping
 - With Redis, audit events and exception logs go on streams (`baobab.audit`, `baobab.exceptions`) and whichever
   server is free writes them. They are no longer lost when a server stops or its queue of 500 fills; an event read

@@ -137,7 +137,7 @@ public class ReportExports {
             Map<String, String> same = new LinkedHashMap<>();
             columns.forEach(column -> same.put(column, column));
             return same;
-        }, null, filters);
+        }, null, filters, export.total());
         return write(context, export.format(), export.rows(), shape, written -> {
             Baobab.activity().event("list.exported").label(title + " exported as " + label(written.format()))
                     .detail("document_type", export.documentType()).detail("format", written.format().name()).detail("rows", written.rows())
@@ -146,8 +146,12 @@ public class ReportExports {
         });
     }
 
-    /** What an export writes besides the rows: headings for column names, the total line, the filters used. */
-    private record Shape(String title, Function<List<String>, Map<String, String>> labels, Map<String, Object> totals, String filters) {
+    /**
+     * What an export writes besides the rows: headings for column names, the total line, the filters used, and how
+     * many rows it will write when that was counted first (-1 when not, so progress shows rows without a percent).
+     */
+    private record Shape(String title, Function<List<String>, Map<String, String>> labels, Map<String, Object> totals, String filters,
+                         long rows) {
     }
 
     /** What was written, for the activity record and the notification. */
@@ -179,7 +183,8 @@ public class ReportExports {
         Map<String, Object> values = reports.checked(definition, filters);
         String title = definition.title().isEmpty() ? "Report" : definition.title();
         Map<String, Object> totals = format == Format.CSV ? null : reports.exportTotals(definition, values);
-        Shape shape = new Shape(title, columns -> reports.exportLabels(definition, values, columns), totals, describe(definition, values));
+        Shape shape = new Shape(title, columns -> reports.exportLabels(definition, values, columns), totals, describe(definition, values),
+                reports.exportCount(definition, values));
         return write(context, format, (header, row) -> reports.stream(definition, values, header, row), shape, written -> {
             Baobab.activity().event("report.exported").about(reports.document(report))
                     .detail("format", written.format().name()).detail("rows", written.rows()).detail("seconds", written.seconds())
@@ -204,7 +209,7 @@ public class ReportExports {
         long started = System.nanoTime();
         Path file = null;
         var shown = progress == null ? null : progress.of("export:" + context.name()).shownTo(context.submittedBy());
-        if (shown != null) shown.at(0, -1, "Exporting " + title);
+        if (shown != null) shown.at(0, shape.rows(), "Exporting " + title);
         try {
             file = Files.createTempFile("baobab-report-", "." + extension(format));
             String[] note = {null};

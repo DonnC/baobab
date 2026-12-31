@@ -255,6 +255,27 @@ class SharedStoreContractTest {
 
     @ParameterizedTest
     @MethodSource("stores")
+    void aCodeWorksOnceAndFiveWrongTriesEndIt(BaobabSharedStore store) {
+        var codes = new com.baobab.core.ephemeral.BaobabEphemeral(store).named("test.codes." + java.util.UUID.randomUUID());
+        String code = codes.issueCode("Ann@Example.com");
+        assertThat(code).hasSize(6).containsOnlyDigits();
+        assertThat(codes.checkCode("ann@example.com", "x" + code)).isFalse();
+        assertThat(codes.checkCode("ann@example.com", code)).isTrue();
+        assertThat(codes.checkCode("ann@example.com", code)).isFalse();
+
+        String next = codes.issueCode("ann@example.com", 4);
+        String wrong = next.equals("0000") ? "1111" : "0000";
+        for (int i = 0; i < com.baobab.core.ephemeral.Ephemeral.CODE_TRIES; i++) {
+            assertThat(codes.checkCode("ann@example.com", wrong)).isFalse();
+        }
+        assertThat(codes.checkCode("ann@example.com", next)).as("five wrong tries end the code").isFalse();
+        // A new code starts with a clean count.
+        String fresh = codes.issueCode("ann@example.com");
+        assertThat(codes.checkCode("ann@example.com", fresh)).isTrue();
+    }
+
+    @ParameterizedTest
+    @MethodSource("stores")
     void rankingsKeepTheHighestAndUniqueCountsCountEachMemberOncePerDay(BaobabSharedStore store) {
         String name = "test.rank-" + UUID.randomUUID().toString().substring(0, 8);
         var rankings = new com.baobab.core.ranking.BaobabRankings(store);

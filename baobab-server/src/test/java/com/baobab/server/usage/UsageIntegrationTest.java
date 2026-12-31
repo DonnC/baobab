@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** People signing in are counted once a day each; Desk's openings rank document types for the workspace and per person. */
-@SpringBootTest(classes = BaobabServerApplication.class)
+@SpringBootTest(classes = BaobabServerApplication.class, properties = "baobab.audit.track-views=Role")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
@@ -80,5 +80,21 @@ class UsageIntegrationTest {
                 .andExpect(jsonPath("$[0].documentType").value("Role"))
                 .andExpect(jsonPath("$[0].label").isNotEmpty());
         mvc.perform(get("/api/usage")).andExpect(status().is4xxClientError());
+    }
+
+    @Test
+    void aRecordOfATypeThatTracksViewsSaysHowManyPeopleSawItThisWeek() throws Exception {
+        String role = com.jayway.jsonpath.JsonPath.read(mvc.perform(asAdmin(post("/api/document/Role")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"role_name\": \"Seen " + java.util.UUID.randomUUID().toString().substring(0, 8) + "\"}")))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.name");
+        mvc.perform(asAdmin(get("/api/usage/seen/Role/" + role))).andExpect(status().isOk()).andExpect(jsonPath("$.people").value(0));
+        mvc.perform(asAdmin(get("/api/document/Role/" + role))).andExpect(status().isOk());
+        mvc.perform(asAdmin(get("/api/document/Role/" + role))).andExpect(status().isOk());
+        mvc.perform(asAdmin(get("/api/usage/seen/Role/" + role))).andExpect(jsonPath("$.people").value(1));
+        // A type that does not track views has no count.
+        mvc.perform(asAdmin(get("/api/usage/seen/User/" + BaobabSecurityService.ADMIN_EMAIL))).andExpect(jsonPath("$.people").value(-1));
+        // A record nobody may read says nothing.
+        mvc.perform(asAdmin(get("/api/usage/seen/Role/no-such-role"))).andExpect(status().is4xxClientError());
     }
 }

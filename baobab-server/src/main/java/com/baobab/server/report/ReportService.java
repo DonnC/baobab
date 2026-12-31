@@ -312,6 +312,19 @@ public class ReportService implements BaobabReporting {
     }
 
     /** Totals over every row for an export's last line, for a Query report with groups and totals; otherwise null. */
+    /**
+     * How many rows an export of a document report will write, counted first so its progress shows a percent; -1 for
+     * SQL and app reports, where counting could cost as much as the export.
+     */
+    long exportCount(ReportDefinition definition, Map<String, Object> values) {
+        if (!(ReportDefinition.QUERY.equals(definition.source()) || definition.source().isEmpty())) return -1;
+        try {
+            return query(definition, values).total();
+        } catch (RuntimeException uncounted) {
+            return -1;   // the export still runs; its progress shows rows only
+        }
+    }
+
     Map<String, Object> exportTotals(ReportDefinition definition, Map<String, Object> values) {
         if (!(ReportDefinition.QUERY.equals(definition.source()) || definition.source().isEmpty())) return null;
         BaobabQuery query = query(definition, values);

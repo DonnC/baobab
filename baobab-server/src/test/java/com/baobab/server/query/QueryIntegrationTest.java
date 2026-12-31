@@ -594,6 +594,11 @@ class QueryIntegrationTest {
             org.assertj.core.api.Assertions.assertThat(shown.state()).isEqualTo(com.baobab.core.progress.ProgressState.State.DONE);
             org.assertj.core.api.Assertions.assertThat(shown.message()).contains("rows exported");
             org.assertj.core.api.Assertions.assertThat(shown.owner()).isNotBlank();
+            // A list is counted first, so its progress had a total to show a percent against.
+            if (path.contains("/list/")) {
+                org.assertj.core.api.Assertions.assertThat(shown.total()).isGreaterThanOrEqualTo(0);
+                org.assertj.core.api.Assertions.assertThat(shown.percent()).isEqualTo(100);
+            }
             return done;
         });
         return as(get("/api/core/files/" + result.name() + "/content")).andExpect(status().isOk())

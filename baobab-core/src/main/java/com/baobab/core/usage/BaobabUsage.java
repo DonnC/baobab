@@ -31,4 +31,10 @@ public interface BaobabUsage {
 
     /** Counts one opening of {@code documentType} by the signed-in person. */
     void opened(String documentType);
+
+    /**
+     * People who opened this record in the last 7 days, each once, for document types with Track Views; -1 for other
+     * types. Needs read access to the record.
+     */
+    long seenThisWeek(String documentType, String name);
 }

@@ -18,6 +18,14 @@ import java.util.Optional;
  * One set of short-lived values. Each lapses {@link #keptFor(Duration)} after it was put (10 minutes by default, up to
  * a day). {@link #issue(String)} and {@link #take(String)} make one-time tokens; {@link #put}, {@link #get} and
  * {@link #delete} keep values under names of your own. Values are text, at most 64 KB: keep JSON in them for more.
+ * {@link #issueCode(String)} and {@link #checkCode(String, String)} make short number codes, such as the six digits a
+ * person types from an email or a text message.
+ *
+ * <pre>{@code
+ * Ephemeral codes = Baobab.ephemeral("loan.sign-off").keptFor(Duration.ofMinutes(5));
+ * String code = codes.issueCode(user.email());          // "482913": send it, never log it
+ * boolean right = codes.checkCode(user.email(), typed); // true once; 5 wrong tries end the code
+ * }</pre>
  */
 public final class Ephemeral {
     static final Duration DEFAULT_KEPT = Duration.ofMinutes(10);
@@ -108,6 +116,51 @@ public final class Ephemeral {
 
     public void delete(String key) {
         store.delete(namedKey(key));
+    }
+
+    /** A six-digit code for {@code subject} (a person, a record, a phone number), replacing any earlier one. */
+    public String issueCode(String subject) {
+        return issueCode(subject, 6);
+    }
+
+    /**
+     * A code of {@code digits} digits (4 to 10) for {@code subject}, replacing any earlier one. Only its hash is kept;
+     * it lasts {@link #keptFor(Duration)} and works once, on any server.
+     */
+    public String issueCode(String subject, int digits) {
+        if (digits < 4 || digits > 10) throw new BaobabValidationException("A code is 4 to 10 digits.");
+        StringBuilder code = new StringBuilder(digits);
+        for (int i = 0; i < digits; i++) code.append(RANDOM.nextInt(10));
+        String key = codeKey(subject);
+        store.delete(key + ".tries");
+        store.set(key, sha256(code.toString()), kept);
+        return code.toString();
+    }
+
+    /**
+     * Whether {@code code} is the one issued for {@code subject}, using it up when it is. After
+     * {@value #CODE_TRIES} wrong tries the code is removed, so guessing a six-digit code takes a new code every five
+     * guesses.
+     */
+    public boolean checkCode(String subject, String code) {
+        String key = codeKey(subject);
+        if (code == null || code.isBlank() || code.length() > 10) return false;
+        if (store.deleteIfEquals(key, sha256(code.trim()))) {
+            store.delete(key + ".tries");
+            return true;
+        }
+        if (store.increment(key + ".tries", 1, kept) >= CODE_TRIES) store.delete(key);
+        return false;
+    }
+
+    /** How many wrong tries end a code. */
+    public static final int CODE_TRIES = 5;
+
+    private String codeKey(String subject) {
+        if (subject == null || subject.isBlank() || subject.length() > MAX_NAME) {
+            throw new BaobabValidationException("A code's subject is 1 to " + MAX_NAME + " characters.");
+        }
+        return SharedKeys.of(scope(), KIND, name, "code." + sha256(subject.trim().toLowerCase(java.util.Locale.ROOT)));
     }
 
     private String tokenKey(String token) {

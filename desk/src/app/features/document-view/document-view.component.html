@@ -218,6 +218,7 @@
     @defer (on viewport) {
     <app-activity-panel [items]="viewModel.activity" [documentType]="viewModel.documentType"
       [documentName]="$any(viewModel.record?.['name']) ?? viewModel.documentName" [documentId]="currentDocumentId()"
+      [trackViews]="!!$any(viewModel.schemaDocument)?.metadata?.track_views && !!viewModel.record?.['id']"
       [collapsed]="activityCollapsed()" [openTab]="requestedPanel()" [canShare]="viewModel.access?.share ?? false" [fieldLabels]="fieldLabels()" [linkTargets]="linkTargets()" (toggleCollapsed)="toggleActivityCollapsed()">
     </app-activity-panel>
     } @placeholder {

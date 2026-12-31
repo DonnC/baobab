@@ -65,4 +65,11 @@ public class UsageController {
                         .map(definition -> new Opened(entry.member(), definition.resourceLabel(), Math.round(entry.score()))))
                 .toList();
     }
+
+    /** How many people opened the record this week, for types with Track Views ({@code -1} for others). */
+    @org.springframework.web.bind.annotation.GetMapping("/seen/{documentType}/{name}")
+    public java.util.Map<String, Long> seen(@org.springframework.web.bind.annotation.PathVariable String documentType,
+                                  @org.springframework.web.bind.annotation.PathVariable String name) {
+        return java.util.Map.of("people", usage.seenThisWeek(documentType, name));
+    }
 }

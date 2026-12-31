@@ -34,6 +34,23 @@ public class DeskUsage implements BaobabUsage {
     private final BaobabRankings rankings;
     private final BaobabSecurityService security;
 
+    private com.baobab.server.audit.DocumentViews views;
+    private com.baobab.core.security.BaobabRecordAccess access;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void views(com.baobab.server.audit.DocumentViews views, com.baobab.core.security.BaobabRecordAccess access) {
+        this.views = views;
+        this.access = access;
+    }
+
+    @Override
+    public long seenThisWeek(String documentType, String name) {
+        if (documentType == null || name == null || !access.allows(documentType, com.baobab.core.security.BaobabRecordAccess.READ, name)) {
+            throw new BaobabPermissionDeniedException("You cannot open this record.");
+        }
+        return views.seenThisWeek(documentType, name);
+    }
+
     public DeskUsage(BaobabUniques uniques, BaobabRankings rankings, BaobabSecurityService security) {
         this.uniques = uniques;
         this.rankings = rankings;

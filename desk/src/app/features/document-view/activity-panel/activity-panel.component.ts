@@ -23,6 +23,7 @@ import { AutomationService } from '../../automation/automation.service';
 import { AuditService } from '../../audit/audit.service';
 import { BaobabDocument } from '../../../data-access/models/baobab-api.models';
 import { MentionInputComponent } from '../../mentions/mention-input.component';
+import { SeenByComponent } from './seen-by.component';
 import { MentionTextComponent } from '../../mentions/mention-text.component';
 import { DocumentAutomationComponent } from '../../automation/document-automation.component';
 import { ResizablePanelDirective } from '../../../shared/ui/resizable/resizable-panel.directive';
@@ -62,7 +63,7 @@ interface VersionRecord {
 @Component({
   selector: 'app-activity-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ResizablePanelDirective, FeedEntryComponent, Tab, TabContent, TabList, TabPanel, Tabs, RouterLink, BbIcon, DocumentAutomationComponent, MentionInputComponent, MentionTextComponent],
+  imports: [SeenByComponent, ResizablePanelDirective, FeedEntryComponent, Tab, TabContent, TabList, TabPanel, Tabs, RouterLink, BbIcon, DocumentAutomationComponent, MentionInputComponent, MentionTextComponent],
   templateUrl: './activity-panel.component.html'
 })
 export class ActivityPanelComponent {
@@ -103,6 +104,8 @@ export class ActivityPanelComponent {
   readonly documentName = input<string | null>(null);
   readonly documentId = input<string | null>(null);
   readonly collapsed = input(false);
+  /** The record's type tracks views, so the Activity tab says how many people saw it this week. */
+  readonly trackViews = input(false);
   /** Field labels by field name, so changes read "End Date" rather than "end_date". */
   readonly fieldLabels = input<Record<string, string>>({});
   /** Link fields and the document each points to. */

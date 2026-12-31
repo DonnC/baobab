@@ -251,7 +251,9 @@ A job that comes back for each slice of its work and works out its totals afresh
 Desk shows running work in the top bar: a spinning icon with a count, and a list of each piece of work with its line
 and a bar. Finished work leaves the list after a few seconds; work that failed stays until it is dismissed. Imports
 (`import:<import id>`) and report and list exports (`export:<job>`) report this way, so the import page moves as each
-slice is done instead of asking the server every two seconds.
+slice is done instead of asking the server every two seconds. List exports and Query report exports count their rows
+first, with one count on the same filters, so they show a percent; SQL and app report exports show the rows written
+so far, since counting them could cost as much as the export.
 
 ## Who has a record open
 
@@ -333,11 +335,18 @@ Optional<String> offer = offers.take(token);   // uses it up: a second take, on 
 var drafts = Baobab.ephemeral("loan.wizard").keptFor(Duration.ofHours(2));
 drafts.put(userId, draftJson);
 drafts.get(userId);
+
+var codes = Baobab.ephemeral("loan.sign-off").keptFor(Duration.ofMinutes(5));
+String code = codes.issueCode(user.email());           // "482913": send it by email or text, never log it
+boolean right = codes.checkCode(user.email(), typed);  // true once
 ```
 
 - `issue` makes a random 256-bit, URL-safe token and stores only its SHA-256 hash, so a copy of Redis cannot redeem
   it. `take` reads and deletes in one step, so twenty requests with one token at the same moment give it to one.
   `peek` reads it without using it.
+- `issueCode(subject)` makes a six-digit code (`issueCode(subject, digits)`: 4 to 10) for a person, a record or a
+  phone number, replacing any earlier one; only its hash is kept. `checkCode(subject, code)` is true once. Five wrong
+  tries remove the code, so a guesser needs a new code every five guesses: still limit how often codes are sent.
 - `put`, `putIfAbsent`, `get`, `remove` (read and delete in one step), `removeIfEquals` (delete only if it still holds
   a value, in one step) and `delete` work on names of your own, up to 200 characters without spaces.
 - A value lasts 10 minutes by default (`keptFor`, 1 second to 1 day) and is at most 64 KB of text: keep JSON in it
@@ -394,8 +403,13 @@ Baobab.usage().opened("Sales Order");                          // count an openi
 - **Openings** are counted when Desk opens a list or record, once per type every 30 seconds per browser. The
   workspace keeps its 500 most opened types for 90 days; each person their 30, which order the top-bar search.
   Lists only show types the reader may see.
+- **Seen by** counts the people who opened a record this week, for document types with **Track Views**. The Activity
+  tab of such a record says "Seen by 14 people this week"; who they were stays in the audit trail.
+  `Baobab.usage().seenThisWeek(type, name)` gives the number (-1 when the type does not track views) and needs read
+  access to the record.
 - REST: `GET /api/usage` (System Manager: sign-ins and the 10 most opened), `GET /api/usage/mine`,
-  `POST /api/usage/opened/{documentType}` (needs read access to the type; at most 120 a minute).
+  `POST /api/usage/opened/{documentType}` (needs read access to the type; at most 120 a minute),
+  `GET /api/usage/seen/{documentType}/{name}` → `{"people": 14}`.
 - **System Settings → Usage** shows sign-ins and the most opened types to System Managers.
 
 ## Folding a burst of work

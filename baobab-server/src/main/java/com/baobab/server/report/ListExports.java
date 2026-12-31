@@ -39,7 +39,7 @@ public class ListExports {
     }
 
     /** What the export job writes. */
-    record Export(String documentType, String title, Format format, String filters, ReportExports.Rows rows) {
+    record Export(String documentType, String title, Format format, String filters, ReportExports.Rows rows, long total) {
     }
 
     private final BResourceRegistry registry;
@@ -104,7 +104,9 @@ public class ListExports {
                 row.accept(out);
             });
         };
-        return new Export(definition.resourceName(), definition.resourceLabel(), Format.valueOf(String.valueOf(args.get("format"))), filters, rows);
+        // Counted first, in the export's job, so its progress shows a percent: one count on the list's own filters.
+        return new Export(definition.resourceName(), definition.resourceLabel(), Format.valueOf(String.valueOf(args.get("format"))), filters, rows,
+                query.total());
     }
 
     private BResourceDefinition definition(String documentType) {
