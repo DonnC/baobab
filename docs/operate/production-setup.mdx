@@ -1,0 +1,259 @@
+---
+title: Production setup notes
+description: One way to grow a single Baobab server behind Nginx into a setup that survives deploys, crashes and a lost database server.
+---
+
+These notes describe **one way** to run Baobab in production. It is not the only way and not a final answer: your
+organization's network, security rules and tools may lead you somewhere else, and that is fine. Take the steps that
+make sense for you, in the order that suits you.
+
+## Where these notes start
+
+Assume your environment looks like this today:
+
+- the server is built as a jar and copied to a Linux server;
+- it is started by hand, for example with `sudo nohup java -jar baobab-server.jar &`;
+- a port is opened, and the organization's Nginx forwards traffic to it;
+- there is no load balancer and no second copy: one server, connected to one PostgreSQL database.
+
+```
+ Users
+   │  https
+   ▼
+ ┌──────────────┐
+ │ Nginx        │   forwards to one address: server1:8080
+ └──────┬───────┘
+        ▼
+ ┌──────────────────────────┐        ┌──────────────┐
+ │ Linux server 1           │        │ PostgreSQL   │
+ │ java -jar (nohup)        │───────▶│ one server   │
+ └──────────────────────────┘        └──────────────┘
+```
+
+This works, and many systems run this way. Its limits:
+
+| When this happens | People see |
+|---|---|
+| A new version is deployed | Baobab is down until the server is back up |
+| The Java process crashes or runs out of memory | Down until someone notices and starts it again |
+| The Linux server is patched or restarted | Down |
+| A busy period, and a large export at the same time | Everyone is slow: they share one process |
+| The database server is lost | Down, and work since the last backup is gone |
+
+Both the server and the database are a single point of failure. Each step below removes one.
+
+## What "a server" means here
+
+In these notes, **server 1** and **server 2** are separate Linux machines, physical or virtual, each running one
+copy of Baobab. Two copies on the same machine, on two ports, do help with deploys and crashes, but they go down
+together when that machine is patched, restarted or fails. Separate machines are what make the setup survive those.
+Ideally they sit on different hosts in the virtual platform, so one host failing does not take both.
+
+## Step 1: one server, run properly
+
+```
+ Nginx ──▶ server 1: Baobab as a service ──▶ PostgreSQL
+                     │
+                     └──▶ Redis
+```
+
+**Run Baobab as a service, not with `nohup`.** A systemd service starts at boot, restarts after a crash, runs as its
+own account instead of root, and keeps its output in the system journal.
+
+```ini
+# /etc/systemd/system/baobab.service
+[Unit]
+Description=Baobab
+After=network-online.target
+
+[Service]
+User=baobab
+WorkingDirectory=/opt/baobab
+EnvironmentFile=/etc/baobab/baobab.env
+ExecStart=/usr/bin/java -Xmx4g -jar /opt/baobab/baobab-server.jar
+Restart=always
+RestartSec=5
+SuccessExitStatus=143
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+# /etc/baobab/baobab.env (readable only by root and the baobab account)
+BAOBAB_DB_URL=jdbc:postgresql://db1.internal:5432/baobab
+BAOBAB_DB_DRIVER=org.postgresql.Driver
+BAOBAB_DB_USER=baobab
+BAOBAB_DB_PASSWORD=...
+BAOBAB_REDIS_URL=redis://redis1.internal:6379
+BAOBAB_FORWARD_HEADERS=native
+BAOBAB_PUBLIC_URL=https://baobab.example.org
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now baobab
+journalctl -u baobab -f
+```
+
+**Add Redis from the start.** Baobab keeps sign-in sessions, caches, locks, rate limits and live progress in Redis.
+With one server you hardly notice it; what it gives you is that nothing important lives inside the Java process, so
+adding a second server later is a configuration change, not a project. See
+[Run the runtime download](/operate/runtime) for Redis settings.
+
+**Take backups and test restoring one.** A backup that has never been restored is a hope, not a backup.
+
+## Step 2: two servers behind the same Nginx
+
+Nginx is already able to share traffic between servers. Give it two addresses instead of one.
+
+```
+                 Users
+                   │
+            ┌──────▼──────┐
+            │ Nginx       │  upstream baobab { server1:8080; server2:8080; }
+            └──┬───────┬──┘
+               │       │      either server can answer any request
+       ┌───────▼─┐   ┌─▼───────┐
+       │server 1 │   │server 2 │   same jar, same settings, same site keys
+       └──┬───┬──┘   └──┬───┬──┘
+          │   │         │   │
+          │   └────┬────┘   │
+          │   ┌────▼─────┐  │
+          │   │  Redis   │  │   sessions, caches, locks, limits, progress
+          │   └──────────┘  │
+          └──────┬──────────┘
+          ┌──────▼──────┐   ┌──────────────┐
+          │ PostgreSQL  │   │ shared files │  one folder both servers mount
+          └─────────────┘   └──────────────┘
+```
+
+In Nginx's `http` context:
+
+```nginx
+upstream baobab {
+    server 10.0.0.11:8080 max_fails=3 fail_timeout=10s;
+    server 10.0.0.12:8080 max_fails=3 fail_timeout=10s;
+    keepalive 32;
+}
+```
+
+Then point the Baobab location at it: `proxy_pass http://baobab;` in place of a single address. Keep the WebSocket
+and forwarded headers from [Configuration and Nginx](/operate/configuration#nginx).
+
+A person can sign in through server 1 and have their next click answered by server 2: the session is in Redis, a
+cache cleared by one server is cleared on both, and rate limits count across both. Each background job and each
+scheduled run is picked up by one server only.
+
+**What both servers must share:**
+
+- **The same settings**: the same `baobab.env`, apart from anything that names the machine itself.
+- **The same site key.** With different keys, a secret saved through one server cannot be read by the other. Either
+  supply it to every server in `BAOBAB_SECRET_KEY` (from your secrets store, in `baobab.env`), or let server 1 write
+  `.baobab/keys/` at its first start and copy that folder to the others before they start. Keep it readable only by
+  the `baobab` account.
+- **The same files folder.** Uploads are written to `BAOBAB_FILES_PATH` (default `.baobab/files`). Point it on both
+  servers at one shared mount, such as NFS, so a file uploaded through server 1 is found by server 2.
+- **The same jar and the same installed apps.**
+
+**Deploying a new version without downtime:**
+
+1. Stop server 1 (`sudo systemctl stop baobab`). Nginx sends everyone to server 2.
+2. Replace the jar on server 1 and start it. Wait until `/actuator/health` answers on it.
+3. Do the same on server 2.
+
+For a few minutes the old and new versions run side by side against the same database. Baobab's schema changes add
+to the database rather than remove from it, which is what allows this; keep app changes the same way.
+
+**Checking it:** System Settings → **Servers** lists every running server. Above the list it says what is wrong
+between them: a different site key (such a server also refuses to start), a files folder one server cannot see,
+no server running jobs, or versions that differ. See [Several servers](/operate/configuration#several-servers).
+
+**What this step costs:** one more machine to patch and watch, Redis to look after, and a shared files mount.
+
+## Step 3: keep heavy work away from people
+
+Exports, imports, scheduled reports and directory syncs run as background jobs, and by default every server runs
+them. Give them a server of their own, and the people's servers stay quick however large an export is.
+
+```
+            Nginx
+            │      │
+     ┌──────▼─┐  ┌─▼──────┐        ┌───────────────────┐
+     │server 1│  │server 2│        │ job server        │  not in Nginx's upstream:
+     └────┬───┘  └──┬─────┘        │ exports, imports, │  nobody signs in here
+          │         │              │ reports, syncs    │
+          └────┬────┴──────────────┴─────────┬─────────┘
+               ▼                             ▼
+          PostgreSQL                       Redis
+```
+
+- On the servers Nginx sends people to, set `BAOBAB_SCHEDULING_ENABLED=false`: they still accept work and queue it,
+  but do not run it.
+- On the job server, leave it on, and leave the server out of Nginx's `upstream`.
+- Keep at least two servers able to run jobs if jobs must not stop when one is down, for example the job server plus
+  one of the others.
+
+See [Background work](/build/background-work) for queues and how many jobs a server runs at once.
+
+## Step 4: the database
+
+With two servers, the database is the one part whose loss stops everything.
+
+```
+   servers ──▶ ┌──────────────┐  streaming    ┌──────────────┐
+               │ PG primary   │ ────────────▶ │ PG standby   │
+               └──────────────┘  replication  └──────────────┘
+                      ▲                              │
+                      └── a failover tool promotes the standby
+                          if the primary is lost
+```
+
+- **Streaming replication** keeps a standby a moment behind the primary. If the primary is lost, almost nothing is
+  lost with it, instead of everything since the last backup.
+- **Automatic failover**, with a tool such as Patroni or whatever your database team already uses, promotes the
+  standby. Point `BAOBAB_DB_URL` at an address that follows the primary (a virtual IP, DNS name or connection
+  router), or list both database servers and let the driver find the primary:
+  `jdbc:postgresql://db1.internal:5432,db2.internal:5432/baobab?targetServerType=primary`. Either way the servers
+  reconnect without a configuration change. Without automatic failover, a person promotes the
+  standby by hand, which is still far faster than a restore.
+- **Keep taking backups.** Replication copies a mistake as quickly as it copies good data; a backup lets you go back.
+- **Redis can have a replica too.** With Redis Sentinel, give `BAOBAB_REDIS_URL` the sentinels and the name they
+  watch, `redis-sentinel://sentinel1:26379,sentinel2:26379,sentinel3:26379/0#baobab`, and Baobab follows the primary;
+  a managed Redis works too. If Redis is lost, no records are lost; people sign in again and caches fill again.
+
+## Step 5: a second site
+
+```
+   Main site                                 Recovery site
+   ─────────                                 ─────────────
+   Nginx → server 1, server 2                Nginx → server(s), stopped or idle
+   PG primary + standby  ── replication ──▶  PG standby
+   Redis                                     Redis
+```
+
+If the main site is lost, promote the recovery site's database, start its servers with the same site keys and
+settings, and point the address people use at the recovery site's Nginx.
+
+## Suggested order
+
+1. Run Baobab as a service, add Redis, and test a restore.
+2. Add a second server behind the same Nginx, with the shared files folder and the same site keys.
+3. Add a PostgreSQL standby with replication.
+4. Move background jobs to a server of their own when exports and imports get heavy.
+5. Add a recovery site when your organization requires one.
+
+Each step keeps everything from the one before: the same jar, the same Nginx, the same database. You only stop having
+one of each.
+
+## Checklist for each server
+
+- [ ] Runs as a service under its own account, not as root
+- [ ] Same `baobab.env`, same jar, same installed apps as the others
+- [ ] Same site key as the others (`BAOBAB_SECRET_KEY`, or the same `.baobab/keys/`)
+- [ ] `BAOBAB_SCHEDULING_ENABLED` set as planned: `false` on servers people use if a job server runs the jobs
+- [ ] `BAOBAB_FILES_PATH` on the shared mount
+- [ ] Reaches PostgreSQL and Redis; `/actuator/health` answers
+- [ ] Listed in Nginx's `upstream`, and blocked from the outside except through Nginx
+- [ ] Logs collected in one place with the others (each request carries a request id)
+- [ ] System Settings → **Servers** lists it, with no problems above the list

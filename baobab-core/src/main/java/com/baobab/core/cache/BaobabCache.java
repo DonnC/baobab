@@ -48,8 +48,14 @@ public final class BaobabCache {
     private final String name;
     private final @Nullable String fixedScope;
     private final boolean perUser;
+    private final CacheCounts counts;
 
     BaobabCache(BaobabSharedStore store, SharedLimits limits, String name, @Nullable String fixedScope, boolean perUser) {
+        this(store, limits, name, fixedScope, perUser, new CacheCounts());
+    }
+
+    BaobabCache(BaobabSharedStore store, SharedLimits limits, String name, @Nullable String fixedScope, boolean perUser, CacheCounts counts) {
+        this.counts = counts;
         this.store = store;
         this.limits = limits;
         this.name = SharedKeys.checked(name, "cache name");
@@ -59,18 +65,21 @@ public final class BaobabCache {
 
     /** The same cache with one set of entries per signed-in person. */
     public BaobabCache perUser() {
-        return new BaobabCache(store, limits, name, fixedScope, true);
+        return new BaobabCache(store, limits, name, fixedScope, true, counts);
     }
 
     /** The same cache shared by every workspace of the site, for values that do not depend on the workspace. */
     public BaobabCache siteWide() {
-        return new BaobabCache(store, limits, name, SharedKeys.SITE, perUser);
+        return new BaobabCache(store, limits, name, SharedKeys.SITE, perUser, counts);
     }
 
     /** The value, when present and still readable as {@code type}. */
     public <T> Optional<T> get(String key, Class<T> type) {
         String full = key(key);
-        return Optional.ofNullable(read(full, store.get(full), type));
+        T found = read(full, store.get(full), type);
+        if (found != null) counts.hit(name, scope());
+        else counts.miss(name, scope());
+        return Optional.ofNullable(found);
     }
 
     /**
@@ -90,14 +99,21 @@ public final class BaobabCache {
         Duration kept = limits.ttl(ttl);
         String full = key(key);
         T found = read(full, store.get(full), type);
-        if (found != null) return found;
+        if (found != null) {
+            counts.hit(name, scope());
+            return found;
+        }
         String fill = fillKey(key);
         String token = UUID.randomUUID().toString();
         Duration lease = kept.compareTo(MAX_FILL_LEASE) < 0 ? kept : MAX_FILL_LEASE;
         if (!store.setIfAbsent(fill, token, lease)) {
             T waited = waitFor(full, fill, type, lease);
-            if (waited != null) return waited;
+            if (waited != null) {
+                counts.hit(name, scope());
+                return waited;
+            }
         }
+        counts.miss(name, scope());
         try {
             T computed = compute.get();
             if (computed != null) write(full, computed, kept);

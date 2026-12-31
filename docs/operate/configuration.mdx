@@ -298,3 +298,23 @@ The H2 database console runs arbitrary SQL, so it is off by default. Only the `l
 ## App configuration
 
 An app can expose Spring configuration properties for deployment-specific settings. Externalize those properties rather than editing YAML inside a release JAR. Restart after property changes; Java or portal changes require an app release.
+
+## Several servers
+
+Several servers can run one site: they share one database, one Redis and one files folder, and each background job
+runs on one of them. Each server reports itself through Redis every 20 seconds, and System Settings → **Servers**
+lists them with anything wrong between them. `Baobab.servers()` and `GET /api/system/servers` (System Managers of
+the main workspace) give the same.
+
+| Check | What happens |
+|---|---|
+| Site key | A server whose key is not the one running servers use refuses to start and says why. Give every server the same key: `BAOBAB_SECRET_KEY`, or the same `.baobab/keys` folder. Two different sites sharing one Redis need their own `BAOBAB_REDIS_KEY_PREFIX` |
+| Files folder | Each server leaves a marker in its files folder (`.servers/`) and looks for the others'. A server that cannot see them is listed with "cannot see the files folder of": point `BAOBAB_FILES_PATH` on every server at one shared folder. Other file stores are not checked |
+| Background jobs | Listed when no server runs them (`BAOBAB_SCHEDULING_ENABLED=false` everywhere) |
+| Versions | Listed while servers run different versions, as during a rolling upgrade |
+
+Problems are also written to the log once, when they appear.
+
+`BAOBAB_REDIS_URL` takes one Redis (`redis://host:6379/0`, or `rediss://` for TLS) or Redis Sentinel, which finds the
+current primary: `redis-sentinel://sentinel1:26379,sentinel2:26379,sentinel3:26379/0#baobab`, where `baobab` is the
+name the sentinels watch.

@@ -9,7 +9,8 @@ import org.springframework.util.unit.DataSize;
  * Redis beside the database: what every server of the site shares. {@code enabled=false} keeps those parts in this
  * server's memory, for a single local server only.
  *
- * @param url          {@code redis://[user:password@]host:port[/database]}, or {@code rediss://} for TLS
+ * @param url          {@code redis://[user:password@]host:port[/database]}, {@code rediss://} for TLS, or
+ *                     {@code redis-sentinel://host:port,host:port[/database]#name} for Redis Sentinel
  * @param keyPrefix    put in front of every key, so several sites can share one Redis
  * @param timeout      longest wait for one Redis command
  * @param maxValueSize largest value kept; larger ones are not kept

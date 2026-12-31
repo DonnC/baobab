@@ -28,6 +28,9 @@ when saving, with the server's limit in the message.
 | | Remove photo location | Removes where a JPEG or PNG photo was taken (GPS and XMP) on upload; the rest, such as which way up it is, stays |
 | **Housekeeping** | Exception logs, finished jobs, failed jobs, report files, read notifications, ended announcements | Days each is kept before the nightly clean-up removes it. Only the main workspace has this tab: the clean-up runs once for the site |
 | **Backups** | Automatic backups, time of day, uploaded files, days kept, how many always kept | When the server backs the site up and how long backups are kept; the list of kept backups and **Back up now**. Only the main workspace has this tab. See [automatic backups](#automatic-backups) |
+| **Servers** | Nothing to set | Every running server: version, when it started, whether it runs background jobs, and its site key's id. Above the list, anything wrong between them: different site keys, a files folder that is not shared, no server running jobs, versions that differ. Only the main workspace has this tab. See [Several servers](/operate/configuration#several-servers) |
+| | Shared caches | How often each shared cache was found and not found since the servers started; **Clear a cache** empties one everywhere. See [Watching and clearing caches](/build/shared-caches-and-locks#watching-and-clearing-caches) |
+| **Usage** | Nothing to set | People who signed in today, in the last 7 and 30 days, and the document types opened most in this workspace. Shown to System Managers. See [What Desk counts](/build/shared-caches-and-locks#what-desk-counts) |
 
 To tell people something, send an [Announcement](/build/notifications#announcements): a notification that shows as a
 banner at the top of Desk.

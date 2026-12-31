@@ -154,6 +154,32 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
+     * The servers running this site and what is wrong between them: a different site key, a files folder that is not
+     * shared, versions that differ, no server running jobs. System Managers of the main workspace only. See
+     * {@link com.baobab.core.servers.BaobabServers}.
+     *
+     * <pre>{@code
+     * List<String> problems = Baobab.servers().problems();
+     * }</pre>
+     */
+    public static com.baobab.core.servers.BaobabServers servers() {
+        return getInstance(com.baobab.core.servers.BaobabServers.class);
+    }
+
+    /**
+     * How Desk is used in this workspace: people signed in today, this week and this month, the most opened document
+     * types (System Managers), and the signed-in person's own most opened types. See
+     * {@link com.baobab.core.usage.BaobabUsage}.
+     *
+     * <pre>{@code
+     * long today = Baobab.usage().signIns().today();
+     * }</pre>
+     */
+    public static com.baobab.core.usage.BaobabUsage usage() {
+        return getInstance(com.baobab.core.usage.BaobabUsage.class);
+    }
+
+    /**
      * Refuses a sensitive change until the signed-in person has confirmed who they are, on Baobab's own confirmation
      * page, within the last few minutes (System Settings sets how many). Desk and the portal client send them to that
      * page when this refuses ({@code CONFIRM_FIRST}, 403); afterwards they do the change again. See

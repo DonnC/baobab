@@ -38,6 +38,47 @@ public class BaobabSharedStoreConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(BaobabSharedStoreConfiguration.class);
 
+    /**
+     * The servers running this site; it joins when the server is ready (refusing a different site key), reports every
+     * 20 seconds, and leaves on a clean stop.
+     */
+    @Bean(destroyMethod = "stop")
+    public ServerRoster baobabServerRoster(BaobabSharedStore store, BaobabSharedCaches caches,
+            org.springframework.beans.factory.ObjectProvider<com.baobab.core.security.BaobabSecretKeys> keys,
+            org.springframework.beans.factory.ObjectProvider<com.baobab.core.security.BaobabSecurityService> security,
+            org.springframework.core.env.Environment environment) {
+        String provider = environment.getProperty("baobab.files.storage-provider", com.baobab.core.utils.BaobabConstants.FileStorage.DEFAULT_PROVIDER);
+        java.nio.file.Path files = com.baobab.core.utils.BaobabConstants.FileStorage.DEFAULT_PROVIDER.equals(provider.trim())
+                ? java.nio.file.Path.of(environment.getProperty("baobab.files.root-path", ".baobab/files")) : null;
+        String version = java.util.Objects.requireNonNullElse(ServerRoster.class.getPackage().getImplementationVersion(), "unknown");
+        String host;
+        try {
+            host = java.net.InetAddress.getLocalHost().getHostName();
+        } catch (java.io.IOException unknown) {
+            host = java.util.Objects.requireNonNullElse(System.getenv("HOSTNAME"), "unknown");
+        }
+        return new ServerRoster(store,
+                () -> { var source = keys.getIfAvailable(); return source == null ? null : source.current().map(com.baobab.core.security.BaobabSecretKeys.Key::id).orElse(null); },
+                files, environment.getProperty("baobab.scheduling.enabled", Boolean.class, true), version, host,
+                environment.getProperty("server.port", Integer.class, 8080), java.time.Clock.systemUTC(),
+                () -> requireMainManager(security.getObject()))
+                .caches(caches::uses, caches::clear);
+    }
+
+    private static void requireMainManager(com.baobab.core.security.BaobabSecurityService security) {
+        var snapshot = security.currentSnapshot();
+        if (snapshot.systemMode()) return;
+        if (!snapshot.roles().contains(com.baobab.core.security.BaobabSecurityService.ROLE_SYSTEM_MANAGER)
+                || !com.baobab.core.utils.BaobabConstants.DEFAULT_TENANT.equals(com.baobab.core.security.TenantContext.requireTenantId())) {
+            throw new com.baobab.core.exception.BaobabPermissionDeniedException("Only a System Manager of the main workspace can see the servers: they run every workspace.");
+        }
+    }
+
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void joinServers(org.springframework.boot.context.event.ApplicationReadyEvent ready) {
+        ready.getApplicationContext().getBean(ServerRoster.class).start();
+    }
+
     @Bean
     public SharedLimits baobabSharedLimits(BaobabRedisProperties properties) {
         return new SharedLimits((int) Math.min(Integer.MAX_VALUE, properties.maxValueSize().toBytes()), properties.maxTtl());
@@ -167,7 +208,7 @@ public class BaobabSharedStoreConfiguration {
             try {
                 server = LettuceConnectionFactory.createRedisConfiguration(properties.url());
             } catch (RuntimeException invalid) {
-                throw new BaobabConfigurationException("baobab.redis.url is not a valid Redis address (redis://host:port).", invalid);
+                throw new BaobabConfigurationException("baobab.redis.url is not a valid Redis address (redis://host:port, or redis-sentinel://host:port,host:port/0#name).", invalid);
             }
             LettuceClientConfiguration client = LettuceClientConfiguration.builder()
                     .commandTimeout(properties.timeout())

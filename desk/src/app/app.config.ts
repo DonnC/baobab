@@ -19,6 +19,7 @@ import { pageTransition } from './core/navigation/page-transition';
 import { IdlePreloading } from './core/navigation/preloading';
 import { routes } from './app.routes';
 import { BrandingService } from './core/branding/branding.service';
+import { UsageService } from './core/usage/usage.service';
 import { WorkspaceSettingsService } from './core/settings/workspace-settings.service';
 import { BB_TIME_ZONE } from '@baobab/ui-angular';
 
@@ -38,6 +39,6 @@ export const appConfig: ApplicationConfig = {
       withErrorBoundaries({ defaultErrorComponent: BrokenPageComponent, onError: error => console.error(error) })),
     { provide: ErrorHandler, useClass: GlobalErrorHandler },
     // Never blocks start-up: built-in branding stays until the site's arrives.
-    provideAppInitializer(() => { void inject(BrandingService).load(); })
+    provideAppInitializer(() => { void inject(BrandingService).load(); inject(UsageService).watch(); })
   ]
 };

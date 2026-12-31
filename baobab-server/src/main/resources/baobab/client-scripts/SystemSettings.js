@@ -1,5 +1,8 @@
 // Ships with Baobab; only contributor mode can change it.
 // Housekeeping and Backups apply to the whole site, so only the main workspace's values count: other workspaces don't see them.
+// Servers lists what GET /api/system/servers returns: every running server and what is wrong between them.
+// Shared caches lists GET /api/system/caches (reads counted since each server started); Clear a cache empties one everywhere.
+// Usage shows GET /api/usage: people who signed in, and the document types opened most in this workspace.
 // Backups kept lists what GET /api/system/backups returns; Back up now asks the server for one (it asks the person to confirm it is them).
 
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,14 +30,75 @@ async function showBackups(frm) {
   frm.set_df_property('backup_status', 'options', lines.join(''));
 }
 
+async function showServers(frm) {
+  const response = await frm.call({ method: '/api/system/servers', type: 'GET' });
+  if (!response.success) return;
+  const { servers = [], problems = [], sharedStore } = response.message;
+  const lines = [];
+  lines.push(problems.length
+    ? problems.map((problem) => `<p><b>${escape(problem)}</b></p>`).join('')
+    : '<p>No problems between the servers.</p>');
+  if (!sharedStore) lines.push('<p>This server runs without Redis, so it sees only itself.</p>');
+  lines.push('<table><tr><th>Server</th><th>Version</th><th>Started</th><th>Runs jobs</th><th>Site key</th></tr>'
+    + servers.map((server, index) => `<tr><td>${escape(server.host)}:${escape(server.port)}${index === 0 ? ' (this one)' : ''}</td>`
+      + `<td>${escape(server.version)}</td><td>${escape(when(server.startedAt))}</td><td>${server.runsJobs ? 'Yes' : 'No'}</td>`
+      + `<td><code>${escape(server.siteKey ?? '')}</code></td></tr>`).join('') + '</table>');
+  frm.set_df_property('server_status', 'options', lines.join(''));
+}
+
+async function showCaches(frm) {
+  const response = await frm.call({ method: '/api/system/caches', type: 'GET' });
+  if (!response.success) return [];
+  const caches = response.message ?? [];
+  frm.set_df_property('cache_status', 'options', caches.length
+    ? '<table><tr><th>Cache</th><th>Found</th><th>Not found</th><th>Found %</th></tr>'
+      + caches.map((cache) => `<tr><td><code>${escape(cache.name)}</code></td><td>${escape(cache.hits)}</td><td>${escape(cache.misses)}</td>`
+        + `<td>${cache.hits + cache.misses ? Math.round((cache.hits * 100) / (cache.hits + cache.misses)) : ''}</td></tr>`).join('') + '</table>'
+    : '<p>No cache has been read since the servers started.</p>');
+  return caches.map((cache) => cache.name);
+}
+
+async function showUsage(frm) {
+  const response = await frm.call({ method: '/api/usage', type: 'GET' });
+  if (!response.success) return;
+  const { signIns, mostOpened = [] } = response.message;
+  const lines = [`<p>People who signed in: <b>${escape(signIns.today)}</b> today, <b>${escape(signIns.lastWeek)}</b> in the last 7 days, `
+    + `<b>${escape(signIns.lastMonth)}</b> in the last 30 days.</p>`];
+  lines.push(mostOpened.length
+    ? '<table><tr><th>Opened most</th><th>Times</th></tr>'
+      + mostOpened.map((type) => `<tr><td>${escape(type.label)}</td><td>${escape(type.count)}</td></tr>`).join('') + '</table>'
+    : '<p>Nothing opened yet.</p>');
+  frm.set_df_property('usage_status', 'options', lines.join(''));
+}
+
 frm.on('refresh', (_value, frm) => {
   const workspace = frm.metadata?.tenant?.id;
   const main = !workspace || workspace === 'default';
   frm.set_step_hidden('system-settings-tab-housekeeping', !main);
   frm.set_step_hidden('system-settings-tab-backups', !main);
+  frm.set_step_hidden('system-settings-tab-servers', !main);
   const roles = frm.metadata?.currentUser?.roles ?? [];
-  if (!main || !roles.includes('System Manager')) return;
+  const manager = roles.includes('System Manager');
+  frm.set_step_hidden('system-settings-tab-usage', !manager);
+  if (manager) showUsage(frm);
+  if (!main || !manager) return;
   showBackups(frm);
+  showServers(frm);
+  const cacheNames = showCaches(frm);
+  frm.add_custom_button('Clear a cache', async () => {
+    const names = await cacheNames;
+    if (!names.length) { frm.msgprint('No cache has been read since the servers started.'); return false; }
+    const values = await frm.prompt([
+      { label: 'Cache', fieldname: 'cache', fieldtype: 'Select', options: names.join('\n'), mandatory: 1 }
+    ], undefined, 'Clear a cache');
+    if (!values?.cache) return false;
+    const response = await frm.call({ method: `/api/system/caches/${encodeURIComponent(values.cache)}/clear`, type: 'POST' });
+    if (response.success) {
+      frm.msgprint(`Cleared ${response.message.dropped} entries. They are filled again as they are read.`);
+      showCaches(frm);
+    }
+    return false; // A server command, not a form save.
+  }, 'secondary', false);
   frm.add_custom_button('Back up now', () => {
     frm.confirm('Back up the whole site now? It runs in the background; Background Jobs shows it.', async () => {
       const response = await frm.call({ method: '/api/system/backups/run', type: 'POST' });
