@@ -54,6 +54,11 @@ public class BaobabSharedStoreConfiguration {
     }
 
     @Bean(destroyMethod = "close")
+    public com.baobab.core.coalesce.BaobabCoalescing baobabCoalescing(BaobabSharedStore store) {
+        return new com.baobab.core.coalesce.BaobabCoalescing(store);
+    }
+
+    @Bean(destroyMethod = "close")
     public com.baobab.core.stream.BaobabStreams baobabStreams(BaobabSharedStore store) {
         return new com.baobab.core.stream.BaobabStreams(store);
     }

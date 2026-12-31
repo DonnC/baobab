@@ -333,6 +333,15 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
+     * Folds a burst of the same work into at most one run per window across every server, plus one at the window's
+     * end if it was asked for again: {@code Baobab.coalesce("search.reindex.Invoice").atMostEvery(Duration.ofSeconds(10)).run(work)}.
+     * See {@link com.baobab.core.coalesce.BaobabCoalescing}.
+     */
+    public static com.baobab.core.coalesce.Coalesce coalesce(String name) {
+        return getInstance(com.baobab.core.coalesce.BaobabCoalescing.class).named(name);
+    }
+
+    /**
      * Streams of events every server shares, kept in order: {@code Baobab.streams().named("billing.payments").add(data)}
      * and {@code @BaobabOnStream(stream, group)} to handle each event once per group. See
      * {@link com.baobab.core.stream.BaobabStreams}.

@@ -222,6 +222,52 @@ class SharedStoreContractTest {
 
     @ParameterizedTest
     @MethodSource("stores")
+    void aBurstOfTheSameWorkRunsOncePerWindowPlusOnceAtTheEnd(BaobabSharedStore store) throws Exception {
+        String name = "test.coalesce-" + UUID.randomUUID().toString().substring(0, 8);
+        var serverA = new com.baobab.core.coalesce.BaobabCoalescing(store);
+        var serverB = new com.baobab.core.coalesce.BaobabCoalescing(store);
+        var runs = new java.util.concurrent.atomic.AtomicInteger();
+        var latest = new java.util.concurrent.atomic.AtomicInteger();
+        var seen = new java.util.concurrent.atomic.AtomicInteger();
+        var workspaces = java.util.concurrent.ConcurrentHashMap.<String>newKeySet();
+        Runnable work = () -> {
+            runs.incrementAndGet();
+            seen.set(latest.get());
+            workspaces.add(TenantContext.requireTenantId());
+        };
+        TenantContext.setCurrent(TenantContext.system("alpha"));
+        int started = 0;
+        for (int i = 1; i <= 200; i++) {
+            latest.set(i);
+            var server = i % 2 == 0 ? serverA : serverB;
+            if (server.named(name).atMostEvery(Duration.ofMillis(300)).run(work)) started++;
+        }
+        assertThat(started).as("one call in the burst starts the run").isEqualTo(1);
+        long until = System.currentTimeMillis() + 5_000;
+        while (seen.get() < 200 && System.currentTimeMillis() < until) pause(50);
+        pause(700);
+        assertThat(runs.get()).as("200 calls, two servers: the first run and one more at the window's end").isEqualTo(2);
+        assertThat(seen.get()).as("the trailing run sees the last change").isEqualTo(200);
+        assertThat(workspaces).containsExactly("alpha");
+
+        // Another workspace has its own window.
+        TenantContext.setCurrent(TenantContext.system("beta"));
+        assertThat(serverA.named(name).atMostEvery(Duration.ofMillis(300)).run(work)).isTrue();
+        pause(500);
+        assertThat(runs.get()).isEqualTo(3);
+        assertThat(workspaces).containsExactlyInAnyOrder("alpha", "beta");
+
+        // After a quiet window the next call runs at once again.
+        TenantContext.setCurrent(TenantContext.system("alpha"));
+        assertThat(serverB.named(name).atMostEvery(Duration.ofMillis(300)).run(work)).isTrue();
+        pause(500);
+        assertThat(runs.get()).isEqualTo(4);
+        serverA.close();
+        serverB.close();
+    }
+
+    @ParameterizedTest
+    @MethodSource("stores")
     void streamsKeepOrderShareWorkInAGroupRetryAndSetAsideWhatKeepsFailing(BaobabSharedStore store) throws Exception {
         String name = "test.stream-" + UUID.randomUUID().toString().substring(0, 8);
         String key = "test:stream:" + name;

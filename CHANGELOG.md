@@ -25,6 +25,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - **Sign-in sessions live in Redis**, indexed by person, so ending someone's sessions still ends them on every server,
   and the database no longer takes a session write on every request. Without Redis they stay in the database. Moving to
   Redis signs everyone out once. No Redis settings are changed (managed Redis services refuse `CONFIG`).
+- **`Baobab.coalesce(name)`** folds a burst of the same work into at most one run per window across every server,
+  plus one at the window's end, so the last change is never missed.
 - **`Baobab.streams()`**: events kept in order on Redis, so none are lost when no server listens. Each group of
   handlers (`@BaobabOnStream(stream, group)`) gets every event once, shared among its servers, in the event's
   workspace; a failing event is retried and after five tries set aside in `<name>.dead`. History reads back with

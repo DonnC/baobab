@@ -229,6 +229,26 @@ AutoCloseable subscription = Baobab.siteEvents().subscribe("billing.rates-change
 
 Topics starting with `baobab.` belong to the framework; name your own after your app (`billing.rates-changed`).
 
+## Folding a burst of work
+
+When the same work is asked for many times in a row, such as rebuilding a summary after each of 5,000 imported rows,
+`Baobab.coalesce(name)` runs it at most once per window across every server, plus once more when the window ends if it
+was asked for again meanwhile, so the last change is never missed:
+
+```java
+Baobab.coalesce("search.reindex." + type).atMostEvery(Duration.ofSeconds(10)).run(() -> reindex(type));
+```
+
+- `run` returns at once. It is `true` when this call started a run, and `false` when it was folded into the run already
+  in its window.
+- The work runs on a background thread, in the caller's workspace and as the caller. Each workspace has its own window;
+  `siteWide()` shares one across the site.
+- The window is 5 seconds by default, from 100 milliseconds to 1 hour. A run that lasts longer than its window keeps it,
+  so two servers never run the same work side by side.
+- Folded calls are not replayed one by one: the work should read the current state, not what one call passed.
+- If the server running it stops, the next call starts a fresh run. Work that must happen regardless should queue a
+  background job: `run(() -> jobManager.enqueue("statements", "refresh", Map.of()))` queues at most one per window.
+
 ## Streams
 
 A site event reaches the servers listening at that moment and is then gone. A **stream** keeps its events, in order,
