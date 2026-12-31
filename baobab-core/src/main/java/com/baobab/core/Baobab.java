@@ -333,6 +333,15 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
+     * Direct Redis in an app's own key space, for what the framework's shared parts do not cover:
+     * {@code Baobab.redis("loan").command("HINCRBY", "branch-totals", "harare", "1250")}. Needs Redis. See
+     * {@link com.baobab.core.redis.BaobabRedis}.
+     */
+    public static com.baobab.core.redis.BaobabRedis redis(String app) {
+        return getInstance(com.baobab.core.redis.BaobabRedisApps.class).app(app);
+    }
+
+    /**
      * Short-lived values every server shares: one-time tokens ({@code issue} and {@code take}), confirmation codes, wizard
      * drafts. {@code Baobab.ephemeral("loan.offer-links").keptFor(Duration.ofHours(24)).issue(offer)}. See
      * {@link com.baobab.core.ephemeral.BaobabEphemeral}.

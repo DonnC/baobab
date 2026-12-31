@@ -68,6 +68,14 @@ public class BaobabSharedStoreConfiguration {
         return new com.baobab.core.unique.BaobabUniques(store);
     }
 
+    @Bean
+    public com.baobab.core.redis.BaobabRedisApps baobabRedisApps(ObjectProvider<org.springframework.data.redis.core.StringRedisTemplate> redis,
+                                                                BaobabRedisProperties properties) {
+        var scripts = ScopedRedis.scriptCache();
+        String prefix = properties.keyPrefix() + ':';
+        return app -> new ScopedRedis(redis.getIfAvailable(), prefix, app, null, scripts);
+    }
+
     @Bean(destroyMethod = "close")
     public com.baobab.core.coalesce.BaobabCoalescing baobabCoalescing(BaobabSharedStore store) {
         return new com.baobab.core.coalesce.BaobabCoalescing(store);

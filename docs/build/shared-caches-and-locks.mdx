@@ -338,6 +338,34 @@ void post(StreamEvent payment) {
 Use a site event for "drop your copy" hints that only matter to running servers, and a stream for work that must
 happen, such as posting, sending or recording.
 
+## Direct Redis for an app
+
+When none of the parts above fits, `Baobab.redis(app)` runs Redis commands in the app's own key space:
+
+```java
+BaobabRedis redis = Baobab.redis("loan");
+redis.command("HINCRBY", "branch-totals", "harare", "1250");   // returns 1250
+redis.command("EXPIRE", "branch-totals", "86400");
+Object totals = redis.command("HGETALL", "branch-totals");     // ["harare", "1250"]
+Object moved = redis.script(
+    "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('set', KEYS[1], ARGV[2]) end return false",
+    List.of("stage"), List.of("draft", "sent"));
+```
+
+- Every key you name is placed under `<workspace>:app:<app>:` (`siteWide()` for the whole site, `inWorkspace(name)`
+  for code outside one), so apps and workspaces never collide with each other or with the framework. `key(name)` shows
+  the full key, for logs and tools.
+- `command` runs commands that work on one key: strings, hashes (with field expiry), lists, sets, sorted sets,
+  HyperLogLogs, bitmaps, streams, geo and JSON. It refuses commands that list or reach other keys, such as `KEYS`,
+  `SCAN`, `FLUSHDB`, `RENAME` or `SUNIONSTORE`, and takes one key for `DEL`, `EXISTS` and `MGET`.
+- `script` runs Lua with its `KEYS` already placed in the app's space; it must touch only those. Scripts run as one
+  step in Redis, which suits compare-and-change work.
+- Results come back as Redis gives them: `Long` for numbers, `String` for text and floating-point numbers, `List` for
+  several values, `null` for nothing.
+- This keeps apps from colliding by mistake. It is not a security boundary: app code runs inside the server.
+- It needs Redis. Without `BAOBAB_REDIS_URL` every call throws `BaobabConfigurationException`, and `available()`
+  says whether calls can be made. Prefer the parts above where they fit, since they also work without Redis in tests.
+
 ## Redis and local development
 
 ```properties

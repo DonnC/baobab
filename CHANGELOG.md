@@ -25,6 +25,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - **Sign-in sessions live in Redis**, indexed by person, so ending someone's sessions still ends them on every server,
   and the database no longer takes a session write on every request. Without Redis they stay in the database. Moving to
   Redis signs everyone out once. No Redis settings are changed (managed Redis services refuse `CONFIG`).
+- **`Baobab.redis(app)`** runs Redis commands and Lua scripts in an app's own key space, per workspace, for what the
+  shared parts do not cover. Commands that could reach other keys are refused.
 - **`Baobab.ephemeral(name)`** keeps short-lived values every server shares: one-time tokens (`issue`, `take`, used up
   in one step), confirmation codes and drafts. Password reset links now use it: a link works once even when two
   requests arrive with it together, and only the newest link of a person works. The `baobab_password_reset` table is
