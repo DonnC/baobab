@@ -62,6 +62,7 @@ class HomeData {
     private final BaobabListQueryPlanner planner;
     private final BaobabDB db;
     private final JdbcTemplate jdbc;
+    private final com.baobab.core.counter.BaobabCounters counters;
 
     Map<String, Map<String, Object>> answer(List<Map<String, Object>> blocks) {
         if (blocks == null || blocks.size() > MAX_BLOCKS) {
@@ -125,8 +126,9 @@ class HomeData {
     /** Home numbers counted no further than this; beyond it a block reads "10,000+". */
     static final int NUMBER_CAP = 10_000;
     /**
-     * Each person's numbers for a minute, keyed by who asks and exactly what is counted, so a home opened again and
-     * again does not count again. Record scopes are in the criteria, so nobody sees another person's number.
+     * Each person's numbers, keyed by who asks, exactly what is counted and the type's change count, so a home opened
+     * again and again does not count again, yet shows a save at once on every server. Record scopes are in the
+     * criteria, so nobody sees another person's number. The minute's expiry catches changes made without Baobab.
      */
     private final com.github.benmanes.caffeine.cache.Cache<String, Object> numbers = com.github.benmanes.caffeine.cache.Caffeine
             .newBuilder().expireAfterWrite(java.time.Duration.ofMinutes(1)).maximumSize(10_000).build();
@@ -134,8 +136,17 @@ class HomeData {
     private Object number(BResourceDefinition definition, List<FilterCriterion> criteria, Map<?, ?> settings) {
         var signedIn = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
         String key = String.join("|", definition.tenantScoped() ? TenantContext.requireTenantId() : "",
-                signedIn == null ? "" : signedIn.getName(), definition.resourceName(), text(settings.get("sum")), criteria.toString());
+                signedIn == null ? "" : signedIn.getName(), definition.resourceName(), text(settings.get("sum")), criteria.toString(),
+                Long.toString(changes(definition.resourceName())));
         return numbers.get(key, ignored -> counted(definition, criteria, settings));
+    }
+
+    private long changes(String type) {
+        try {
+            return counters.recordChanges(type);
+        } catch (RuntimeException unavailable) {
+            return -1; // Counted again after the minute, as before.
+        }
     }
 
     private Object counted(BResourceDefinition definition, List<FilterCriterion> criteria, Map<?, ?> settings) {

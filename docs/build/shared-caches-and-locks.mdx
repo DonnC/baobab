@@ -117,6 +117,39 @@ A repeat that comes while the first still runs waits for it (up to 30 seconds, `
 then gets its answer. If the work throws, nothing is kept and the next call runs it. The answer is kept as JSON, up
 to the shared store's value size. REST callers get the same with an [`Idempotency-Key`](/build/document-api#retrying-safely) header.
 
+## Counters
+
+A counter adds up on every server at once, and no add is lost when two servers add together. Each key is kept from
+its first add for 30 days (or `keptFor(...)`), then starts again from zero:
+
+```java
+BaobabCounter quotes = Baobab.counters().named("billing.quotes-today").keptFor(Duration.ofDays(1));
+long sent = quotes.add(customerId);                         // add(key, n) adds n; n may be negative
+Map<String, Long> some = quotes.getAll(List.of("c-1", "c-2")); // up to 1,000 keys in one call
+quotes.reset(customerId);
+```
+
+Counters are kept apart by workspace; `siteWide()` shares one across workspaces and `inWorkspace(name)` reads or adds
+in a named workspace, for jobs that run outside one.
+
+`Baobab.counters().recordChanges("Loan")` is a number that moves on after each committed save or delete of that type
+in the workspace. Put it in a cache key, and a cached answer stays exactly until the records change, on every server:
+
+```java
+long version = Baobab.counters().recordChanges("Loan");
+LoanSummary summary = Baobab.cache("loan-summary").get(branch + ":" + version, LoanSummary.class,
+        Duration.ofMinutes(10), () -> summarise(branch));
+```
+
+Saves and deletes through Baobab move it on by themselves. After changing records with your own SQL, call
+`Baobab.realtime().changed("Loan")`, which moves it on and tells open pages. Keep an expiry on such caches anyway: the
+count can start again from zero after 30 days.
+
+Desk uses the same counts. A home number is counted once per change of its type, so a new record shows in the number
+at once on every server. The My approvals badge is counted once per workflow change. Anything the counts cannot see,
+such as a new role or an app's own organization data, is picked up within a minute (home numbers) or half a minute
+(the badge).
+
 ## Site events
 
 A site event is a short message every server receives at once: "this changed, drop what you hold".

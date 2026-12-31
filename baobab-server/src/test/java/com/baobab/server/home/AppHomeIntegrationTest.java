@@ -220,6 +220,18 @@ class AppHomeIntegrationTest {
                 .andExpect(jsonPath("$.unknown.error").exists())
                 .andExpect(jsonPath("$.rate").doesNotExist());
 
+        // A new task counts at once: the number's cache key moves on with each committed change of the type.
+        task("Fresh", "\"assigned_to\": \"" + me + "\"");
+        as(post("/api/system/apps/home/data").contentType(MediaType.APPLICATION_JSON).content("{\"blocks\": ["
+                + block("mine", "Number", "Task", "\"filters\": [" + mine + "]") + "]}"), clerk)
+                .andExpect(jsonPath("$.mine.value").value(3));
+        String fresh = JsonPath.read(as(get("/api/document/Task").param("filters", "[[\"subject\", \"=\", \"Fresh " + suffix + "\"]]"), ADMIN)
+                .andReturn().getResponse().getContentAsString(), "$[0].id");
+        as(delete("/api/document/Task/" + fresh), ADMIN).andExpect(status().is2xxSuccessful());
+        as(post("/api/system/apps/home/data").contentType(MediaType.APPLICATION_JSON).content("{\"blocks\": ["
+                + block("mine", "Number", "Task", "\"filters\": [" + mine + "]") + "]}"), clerk)
+                .andExpect(jsonPath("$.mine.value").value(2));
+
         // The same words work in an ordinary list, so a number can open the records behind it.
         as(get("/api/document/Task").param("filters", "[" + mine + "]"), clerk).andExpect(jsonPath("$", hasSize(2)));
         as(get("/api/document/Task").param("filters", "[[\"owner\", \"=\", \"@me\"]]"), clerk).andExpect(jsonPath("$", hasSize(0)));

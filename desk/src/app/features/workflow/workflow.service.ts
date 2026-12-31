@@ -37,7 +37,7 @@ export interface WorkflowRequest { document_type: string; name: string; title: s
 @Injectable({ providedIn: 'root' })
 export class WorkflowService {
   private readonly http = inject(HttpClient);
-  /** My approvals count for the sidebar badge, such as "3" or "500+"; refreshed after the user acts, never polled. */
+  /** My approvals count for the sidebar badge, such as "3" or "500+"; refreshed after the user acts, never polled; the server counts it again only after a workflow change. */
   readonly count = signal<string | null>(null);
 
   refreshCount(): void {

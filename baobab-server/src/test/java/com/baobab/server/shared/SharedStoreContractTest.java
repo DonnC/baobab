@@ -222,6 +222,56 @@ class SharedStoreContractTest {
 
     @ParameterizedTest
     @MethodSource("stores")
+    void countersAddAtomicallyKeepWorkspacesApartAndRestartWhenTheyExpire(BaobabSharedStore store) throws Exception {
+        com.baobab.core.counter.BaobabCounters counters = new com.baobab.core.counter.BaobabCounters(store,
+                new SharedLimits(10_000, Duration.ofHours(1)));
+        com.baobab.core.counter.BaobabCounter quotes = counters.named("test.quotes");
+        TenantContext.setCurrent(TenantContext.system("alpha"));
+        assertThat(quotes.get("customer-1")).isZero();
+        int callers = 40;
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(8);
+        var done = new java.util.concurrent.CountDownLatch(callers);
+        var execution = TenantContext.current().orElseThrow();
+        for (int i = 0; i < callers; i++) {
+            pool.submit(() -> {
+                try {
+                    TenantContext.runAs(execution, () -> quotes.add("customer-1"));
+                } finally {
+                    done.countDown();
+                }
+            });
+        }
+        assertThat(done.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        pool.shutdown();
+        assertThat(quotes.get("customer-1")).as("no add is lost").isEqualTo(callers);
+        assertThat(quotes.add("customer-1", -5)).isEqualTo(callers - 5);
+        assertThat(quotes.getAll(java.util.List.of("customer-1", "customer-2"))).containsExactly(
+                java.util.Map.entry("customer-1", (long) callers - 5), java.util.Map.entry("customer-2", 0L));
+
+        TenantContext.setCurrent(TenantContext.system("beta"));
+        assertThat(quotes.get("customer-1")).as("another workspace counts apart").isZero();
+        assertThat(quotes.inWorkspace("alpha").get("customer-1")).isEqualTo(callers - 5);
+        quotes.siteWide().add("customer-1");
+        assertThat(quotes.siteWide().get("customer-1")).isEqualTo(1);
+
+        counters.recordChanged("Loan");
+        counters.recordChanged("Loan");
+        assertThat(counters.recordChanges("Loan")).isEqualTo(2);
+        assertThat(counters.recordChanges("Invoice")).isZero();
+
+        TenantContext.setCurrent(TenantContext.system("alpha"));
+        quotes.reset("customer-1");
+        assertThat(quotes.get("customer-1")).isZero();
+        com.baobab.core.counter.BaobabCounter brief = counters.named("test.brief").keptFor(Duration.ofMillis(300));
+        brief.add("x");
+        pause(350);
+        assertThat(brief.get("x")).as("kept from the first add, then from zero").isZero();
+        assertThatThrownBy(() -> quotes.add(" ")).isInstanceOf(BaobabValidationException.class);
+        assertThatThrownBy(() -> counters.named("bad name")).isInstanceOf(BaobabValidationException.class);
+    }
+
+    @ParameterizedTest
+    @MethodSource("stores")
     void idempotentWorkRunsOnceWhateverTheRetriesAndAFailureMayRunAgain(BaobabSharedStore store) throws Exception {
         com.baobab.core.idempotency.BaobabIdempotency charges = new com.baobab.core.idempotency.BaobabIdempotencies(store,
                 new SharedLimits(1_000_000, java.time.Duration.ofDays(7))).named("test.charge", java.time.Duration.ofHours(1));

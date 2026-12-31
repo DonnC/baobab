@@ -332,6 +332,15 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(com.baobab.core.limit.BaobabLimits.class);
     }
 
+    /**
+     * Counters shared by every server: {@code Baobab.counters().named("billing.quotes").add(customerId)}, and
+     * {@code recordChanges("Loan")} for cache keys that move on when records change. See
+     * {@link com.baobab.core.counter.BaobabCounters}.
+     */
+    public static com.baobab.core.counter.BaobabCounters counters() {
+        return getInstance(com.baobab.core.counter.BaobabCounters.class);
+    }
+
     public static com.baobab.core.print.BaobabPrinting print() {
         return getInstance(com.baobab.core.print.BaobabPrinting.class);
     }

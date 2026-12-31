@@ -25,6 +25,12 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - **Sign-in sessions live in Redis**, indexed by person, so ending someone's sessions still ends them on every server,
   and the database no longer takes a session write on every request. Without Redis they stay in the database. Moving to
   Redis signs everyone out once. No Redis settings are changed (managed Redis services refuse `CONFIG`).
+- **`Baobab.counters()`**: counters every server adds to at once, kept apart by workspace (`add`, `get`, `getAll`,
+  `reset`, `keptFor`, `siteWide`, `inWorkspace`). `recordChanges(type)` moves on after each committed save or delete of
+  a type, for cache keys that last exactly until records change.
+- **Home numbers and the My approvals badge are fresh at once.** A home number is no longer up to a minute old after a
+  save: it is counted again after each change of its type, on every server. The badge is cached per person and counted
+  again after each workflow change. Delegation changes now reach every server at once too.
 - **Retries no longer create duplicates.** Send `Idempotency-Key` with any REST change: a repeat by the same person
   gets the first answer (`Idempotency-Replayed: true`) instead of a second record, on any server, for
   `baobab.api.idempotency-hours` (24). A key reused for another request is 422 (`BB-35`); a repeat while the first

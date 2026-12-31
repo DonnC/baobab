@@ -88,6 +88,11 @@ public class BaobabSharedStoreConfiguration {
     }
 
     @Bean
+    public com.baobab.core.counter.BaobabCounters baobabCounters(BaobabSharedStore store, SharedLimits limits) {
+        return new com.baobab.core.counter.BaobabCounters(store, limits);
+    }
+
+    @Bean
     public com.baobab.core.limit.BaobabLimits baobabLimits(BaobabSharedStore store) {
         return new com.baobab.core.limit.BaobabLimits(store);
     }
