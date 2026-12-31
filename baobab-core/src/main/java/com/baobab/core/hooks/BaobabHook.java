@@ -24,7 +24,9 @@ import java.lang.annotation.Target;
 @Target(ElementType.METHOD)
 public @interface BaobabHook {
     /**
-     * The resource name (document type) to hook into.
+     * The resource name (document type) to hook into, or {@code "*"} for every document type: then the hook must be
+     * {@code mode = ASYNC} and {@code AFTER_SAVE} or {@code AFTER_DELETE}. It runs after commit on the bounded hook
+     * queue, and what it saves does not call it again; {@code context.documentType()} says which type changed.
      */
     String resource();
 

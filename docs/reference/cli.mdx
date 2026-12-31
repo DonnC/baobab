@@ -49,12 +49,14 @@ Each log entry names the app whose request or job wrote it, so `logs APP` shows 
 baobab app create "Customer Visits" --needs customer   # A new app, already its own git repository
 baobab app install https://github.com/team/baobab-expenses.git
 baobab app install ../baobab-expenses                   # Copy a local folder
+baobab app install task@0.1.0                           # By name from the app catalog
 baobab app list
+baobab app list --catalog                               # The apps you can install by name
 baobab app uninstall expenses       # With Baobab stopped: back up, then remove all its data; the source stays
 baobab app export-data task         # Records from a running Baobab into the app, as its sample data
 ```
 
-`app create` asks for the app's author and email, suggesting your git name and email. `app install` refuses an app whose required apps or versions are missing. Apps load with the next `baobab up`. See [app repositories](/build/documents#work-with-app-repositories) and [app data](/build/app-data).
+`app create` asks for the app's author and email, suggesting your git name and email. `app install` refuses an app whose required apps or versions are missing. A name, or `name@version`, installs from the [app catalog](/build/documents#find-and-install-apps-by-name): `--catalog URL_OR_FILE`, else `BAOBAB_APP_CATALOG`, else Baobab's. Apps load with the next `baobab up`. See [app repositories](/build/documents#work-with-app-repositories) and [app data](/build/app-data).
 
 ### Build an app for servers
 
@@ -87,11 +89,29 @@ See [documents](/build/documents#apply-a-layout-from-the-command-line) and [chec
 ## Back up and restore
 
 ```bash
-baobab backup                     # Database, uploaded files and site keys in one zip
-baobab restore .baobab/backups/baobab-20261219-101500.zip
+baobab backup                     # Database, uploaded files and site keys, in one file under .baobab/backups
+baobab backup --encrypt           # The same, encrypted with a passphrase
+baobab backup --full              # Every uploaded file, not only those changed since the last backup
+baobab backup -o /mnt/backups/baobab
+baobab restore .baobab/backups/baobab-20261230-010000.tar.zst
 ```
 
-`backup` writes to `.baobab/backups`; `--no-files` leaves the uploaded files out. The local H2 database is backed up with Baobab stopped; PostgreSQL uses `pg_dump`. `restore` needs Baobab stopped and changes the database, files and keys together: a restore that fails changes nothing. Backups carry the site keys that encrypt [secret fields](/build/security#secret-fields), and a restore refuses data whose key it cannot supply.
+A backup is one file, `baobab-<time>.tar.zst`: a tar archive compressed with zstd, with a copy of its manifest beside it (`baobab-<time>.json`) saying what it holds. It is written as `.partial` and renamed when complete, so a backup that stopped halfway never looks finished. `--no-files` leaves the uploaded files out. Before it starts, `backup` checks there is room and refuses with what it needs if not. A running server also makes backups itself on a schedule: see [automatic backups](/operate/system-settings#automatic-backups).
+
+- **The database is in every backup, whole.** PostgreSQL is dumped with `pg_dump` while Baobab runs, in up to 8 parallel jobs (one per processor). The PostgreSQL tools come from PATH when their version is at least the server's; otherwise Baobab runs them from the matching `postgres` image in Docker, so a database in Docker or OrbStack needs nothing installed. H2, the local database, is dumped as compressed SQL.
+- **Uploaded files are copied when they are new or changed.** Each backup lists every file, and holds only those that are new or changed since the backup before it in the same folder; the others are read from the backup that holds them. Once a week (`baobab.backup.full-every-days`, 7) a backup holds every file again, so a restore never needs more than a week of backups. `--full` holds every file now. The manifest lists the backups a backup needs; keep them together.
+
+`restore` needs Baobab stopped. It prepares everything first and switches last, so a restore that fails changes nothing:
+
+- It checks that the backups it needs are beside it, then reads each file from the backup that holds it.
+- On PostgreSQL it loads the dump into a new database beside the current one, in parallel, then swaps the names in one step. The database it replaced is kept as `<name>_before_restore_<time>`; drop it once you have checked the restore. This needs room for a second copy of the database, and a role that may create databases. With a role that may not, the restore runs in place in one transaction instead, which takes longer and holds locks for its whole duration. A restore refuses while another connection is open to the database.
+- Files are restored beside the current ones and swapped in; the site keys are installed last.
+
+Backups carry the site keys that encrypt [secret fields](/build/security#secret-fields), and a restore refuses data whose key it cannot supply. `--encrypt` asks for a passphrase and encrypts everything in the backup except its manifest, file names included; when `BAOBAB_BACKUP_PASSPHRASE` is set, every backup is encrypted with it, including the scheduled ones and those made before upgrades and uninstalls. `restore` reads the manifest and asks for the passphrase when needed. Backups from earlier versions (single `.zip` files or folders) are not read: restore them with the version that made them. See [rotating the site key](/build/security#rotating-the-key) and what to do if it is lost or stolen.
+
+### Large databases
+
+A `baobab backup` is a copy at one moment, as good as the last time it ran. For a database where losing the hours since then is not acceptable, use continuous archiving as well: PostgreSQL's write-ahead log archived with a tool such as pgBackRest or Barman, or your provider's point-in-time recovery, restores to any second. Keep `baobab backup` for the uploaded files and site keys, and for moving a site. `baobab upgrade --no-backup` skips the backup taken before an upgrade when the database has just been backed up that way.
 
 ## On a server
 
@@ -102,7 +122,7 @@ bin/baobab status                                  # Whether the server answers,
 bin/baobab app install baobab-expenses-0.1.0.zip   # With the server stopped; loaded at its next start
 bin/baobab app uninstall expenses
 bin/baobab backup
-bin/baobab upgrade baobab-runtime-0.4.0.zip        # With the server stopped; backs up first
+bin/baobab upgrade baobab-runtime-0.4.0.zip        # With the server stopped; backs up first (--no-backup skips)
 ```
 
 Commands for developing apps, such as `up`, `build` and `app create`, say so and do nothing there.

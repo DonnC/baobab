@@ -5,7 +5,7 @@ description: Create and structure Baobab apps. Use when creating a new app, unde
 
 # Baobab apps
 
-An app packages documents, Spring components and optional portals. Custom apps use their own repositories inside `baobab-apps/`. Task and Java Playwright are optional reference apps; source presence does not imply installation. Apps run with the framework's privileges. `baobab-apps/python-rpa-selenium` is a normal standalone Python project, not an installed Java app; its worker lifecycle is independent of Desk.
+An app packages documents, Spring components and optional portals. Custom apps use their own repositories inside `baobab-apps/`. Task, Organization and Java Playwright are optional reference apps (Organization: units in a tree, assignments, superiors for workflows, records by unit, `OrganizationDirectory` and `/api/organization`); source presence does not imply installation. Apps run with the framework's privileges. `baobab-apps/python-rpa-selenium` is a normal standalone Python project, not an installed Java app; its worker lifecycle is independent of Desk.
 
 ## Create an app
 
@@ -115,7 +115,7 @@ Do not commit an app into the framework repository, and run git commands for an 
 
 ## Build without a clone
 
-The framework's Java packages are on JitPack from each release tag (group `com.github.DonnC.baobab`, version = the tag): `baobab-parent`, `baobab-core`, `baobab-rpa-sdk`. An app outside a clone sets `<parent>` to `com.github.DonnC.baobab:baobab-parent:TAG` with an empty `<relativePath/>`, adds the `https://jitpack.io` repository, its own `groupId` and `version`, and depends on `com.github.DonnC.baobab:baobab-core:TAG` as `provided`. `jitpack.yml` builds only those three; a framework module JitPack should publish must state its own group and version. docs/build/documents.mdx has the full POM. In a project (`baobab-cli` skill), `baobab app create` writes this POM for the pinned version, and `up` moves it when `baobab.json` changes.
+The framework's Java packages are on JitPack from each release tag (group `com.github.DonnC.baobab`, version = the tag): `baobab-parent`, `baobab-core`, `baobab-rpa-sdk`, and the test kit `baobab-test` (with `baobab-ai` and `baobab-server`'s `lib` jar, which it needs). An app outside a clone sets `<parent>` to `com.github.DonnC.baobab:baobab-parent:TAG` with an empty `<relativePath/>`, adds the `https://jitpack.io` repository, its own `groupId` and `version`, and depends on `com.github.DonnC.baobab:baobab-core:TAG` as `provided`. `jitpack.yml` builds only those; a framework module JitPack should publish must state its own group and version. docs/build/documents.mdx has the full POM. In a project (`baobab-cli` skill), `baobab app create` writes this POM for the pinned version, and `up` moves it when `baobab.json` changes.
 
 ## Depend on another app
 
@@ -138,11 +138,23 @@ A dependency is an app id or artifact id, optionally followed by comma-separated
 | Build | Dependency modules build first |
 | `app install` | Refused until each dependency is installed and in range |
 | `app uninstall` | Refused while an installed app depends on it |
+| `app disable` / `Baobab.apps().disable` | Refused while an app that is on depends on it; `enable` until its dependencies are on |
 | Server start | Refused if an installed app's dependency is missing or out of range; update related apps together |
 
 Treat a shared app's services as a public API. Keep breaking changes behind a new major version.
 
 An app can also react to another app's documents with no compile dependency: take `BaobabDocument` in a hook and read fields by name. See `baobab-business-logic`.
+
+## Extend another app, catalogs, versions
+
+Extend without editing it: custom fields your app owns; hooks on its document types by name; `resource = "*"` (ASYNC,
+AFTER_SAVE/AFTER_DELETE) for every type; extension points: the offering app publishes a Java interface and injects
+`List<TheInterface>` (ordered by `@Order`), dependent apps implement it as beans. Turned-off apps' extension beans stay
+loaded, so callers check `Baobab.apps()`. Install by name: `baobab app install NAME[@VERSION]`, catalog JSON
+`{"apps":[{"name","label","description","author","versions":[{"version","git","tag","path"} | {"version","zip","sha256"},"baobab"]}]}`;
+list with `baobab app list --catalog`. Versions: major.minor.patch, the same in manifest and pom; major for breaking a
+service, extension point, field or REST response. Publish: tag `vX.Y.Z`, attach the `app build` zip, add to a catalog.
+See `docs/build/documents.mdx`.
 
 ## Libraries
 
@@ -151,6 +163,15 @@ Add any Java library to the app's `pom.xml` as usual. The app's build copies run
 **All apps share one classloader, so only one version of each library can load**, and the framework's own version always wins. `baobab up` refuses to start an app that brings a different version of a framework library or of another app's library. To resolve a conflict, align the versions, or move the library into a shared app that others depend on.
 
 Check `pom.xml` in the repository root for the framework's managed versions. Avoid libraries that bring their own Spring or Jackson. Baobab uses Jackson 3: import `tools.jackson.databind` (annotations stay in `com.fasterxml.jackson.annotation`), and prefer `BaobabJsonUtils` for common JSON work.
+
+## Turn an app off
+
+`baobab app disable expenses` (or Desk's **Turn off** on the Installed App form, or `Baobab.apps().disable("expenses")`)
+keeps every record and file and needs no restart: at once on that server (within 30 seconds on others, and for the CLI's
+file change) its screens, document types, REST, portals, reports, jobs, schedules, hooks, listeners and assistant tools
+are closed to everyone. Its code stays loaded; `com.baobab.core.module.AppsTurnedOff` is what the framework checks.
+`enable` brings it back as it was; scheduled jobs resume at their next time without catching up. Main
+workspace System Managers only; each change is an Installed App Event with who made it. See `docs/operate/apps.mdx`.
 
 ## Remove an app locally
 
@@ -168,7 +189,7 @@ Apps share a JVM, database connections and host resources. Many apps are fine at
 
 ## App Home
 
-`baobab/home.page.json` is the page an app opens on in Desk: `{ "name", "title", "blocks": [...], "client_script" }`. Blocks: `Shortcut`, `Number`, `List`, `Links`, `Text`, `Spacer`, `Html`, `Apps`. Arrange it in Desk with **Customize** and save it **In the app's files**, or write it. Full settings: docs/build/app-home.mdx.
+`baobab/home.page.json` is the page an app opens on in Desk: `{ "name", "title", "blocks": [...], "client_script", "web_page" }`. `web_page` (a web page route) shows that page in place of the blocks, inside Desk; the blocks come back when it is cleared. Blocks: `Shortcut`, `Number`, `List`, `Links`, `Text`, `Spacer`, `Html`, `Apps`. Arrange it in Desk with **Customize** and save it **In the app's files**, or write it. Full settings: docs/build/app-home.mdx.
 
 ```json
 { "fieldname": "late", "type": "Number", "label": "Overdue", "width": "quarter",

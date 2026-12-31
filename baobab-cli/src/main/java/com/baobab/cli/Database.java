@@ -37,8 +37,10 @@ record Database(String url, String username, String password) {
             Map<String, Object> datasource = section(section(new Yaml().load(in), "baobab"), "datasource");
             Object configured = datasource.get("url");
             if (configured == null) throw new BaobabConfigurationException("No baobab.datasource.url in " + settings);
-            return new Database(absolute(workspace, configured.toString()), String.valueOf(datasource.getOrDefault("username", "")),
-                    String.valueOf(datasource.getOrDefault("password", "")));
+            // The settings carry ${BAOBAB_DB_URL:default} placeholders, resolved from the environment as the server does.
+            return new Database(absolute(workspace, placeholders(configured.toString(), environment)),
+                    placeholders(String.valueOf(datasource.getOrDefault("username", "")), environment),
+                    placeholders(String.valueOf(datasource.getOrDefault("password", "")), environment));
         } catch (IOException error) {
             throw new BaobabConfigurationException("Cannot read the database settings in " + settings + ": " + error.getMessage(), error);
         }
@@ -95,6 +97,11 @@ record Database(String url, String username, String password) {
         } catch (SQLException error) {
             throw new BaobabConfigurationException("Cannot open the database: " + error.getMessage(), error);
         }
+    }
+
+    /** The same settings, for the backup engine. */
+    com.baobab.core.backup.BackupDatabase forBackup() {
+        return new com.baobab.core.backup.BackupDatabase(url, username, password);
     }
 
     /** The H2 database file, such as {@code .baobab/local-db/baobab.mv.db}. */

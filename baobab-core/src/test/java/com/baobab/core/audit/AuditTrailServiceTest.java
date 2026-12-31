@@ -235,4 +235,12 @@ class AuditTrailServiceTest {
 
         verify(baobabDB, never()).save(eq(invoiceDefinition), org.mockito.ArgumentMatchers.any());
     }
+
+    @org.junit.jupiter.api.Test
+    void aNumberReadBackWithADecimalIsNotAChange() {
+        org.junit.jupiter.api.Assertions.assertTrue(AuditTrailService.sameNumber(2, 2.0));
+        org.junit.jupiter.api.Assertions.assertTrue(AuditTrailService.sameNumber(new java.math.BigDecimal("2.50"), 2.5d));
+        org.junit.jupiter.api.Assertions.assertFalse(AuditTrailService.sameNumber(2, 3));
+        org.junit.jupiter.api.Assertions.assertFalse(AuditTrailService.sameNumber("2", 2));
+    }
 }

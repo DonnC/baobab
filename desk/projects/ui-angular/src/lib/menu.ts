@@ -19,7 +19,7 @@ export interface MenuChoice {
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host { position: relative; display: block; }
-    .panel { position: absolute; top: 100%; z-index: 20; min-width: 176px; margin-top: 8px; border: 1px solid rgb(var(--bb-border)); border-radius: var(--bb-radius-lg); background: rgb(var(--bb-card)); box-shadow: var(--bb-shadow); }
+    .panel { position: absolute; top: 100%; z-index: 60; min-width: 176px; margin-top: 8px; border: 1px solid rgb(var(--bb-border)); border-radius: var(--bb-radius-lg); background: rgb(var(--bb-card)); box-shadow: var(--bb-shadow); }
     .panel.end { right: 0; }
     .panel.start { left: 0; }
     .panel.closed { display: none; }

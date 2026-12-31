@@ -60,6 +60,12 @@ public class AiController {
         return assistant.status();
     }
 
+    /** The tools an agent can use for the person asking: what a chat with it may do on their behalf. */
+    @GetMapping("/agents/{agent}/tools")
+    public Map<String, Object> agentTools(@PathVariable String agent) {
+        return Map.of("agent", agent, "tools", assistant.agentTools(agent));
+    }
+
     /** Checks the saved provider settings by listing the models the key can use. Administrators only. */
     @PostMapping("/check")
     public Map<String, Object> check() {
@@ -82,14 +88,29 @@ public class AiController {
         return assistant.list(blank(documentType), blank(recordName)).stream().map(AiController::summary).toList();
     }
 
+    /**
+     * The conversation with its newest messages, at most 200. {@code earlier} says older ones exist; pass the
+     * {@code before} it gives to read the page before.
+     */
     @GetMapping("/conversations/{id}")
-    public Map<String, Object> conversation(@PathVariable String id) {
+    public Map<String, Object> conversation(@PathVariable String id,
+                                            @RequestParam(name = "before", required = false) java.time.Instant before) {
         AiConversation conversation = assistant.conversation(id);
+        AiChats.Page page = assistant.page(conversation, before);
         List<Map<String, Object>> shown = new ArrayList<>();
-        for (AiMessage message : assistant.messages(conversation)) shown.addAll(view(message));
+        for (AiMessage message : page.messages()) shown.addAll(view(message));
         Map<String, Object> result = new LinkedHashMap<>(summary(conversation));
         result.put("messages", shown);
+        result.put("earlier", page.earlier());
+        if (page.earlier() && !page.messages().isEmpty()) result.put("before", page.messages().getFirst().getCreatedAt());
+        result.put("allowed_reads", assistant.allowedReads(id));
         return result;
+    }
+
+    /** Takes back "allow for this chat" for one document type; reading its records asks again. */
+    @DeleteMapping("/conversations/{id}/allowed-reads/{documentType}")
+    public Map<String, Object> revokeReads(@PathVariable String id, @PathVariable String documentType) {
+        return Map.of("allowed_reads", assistant.revokeReads(id, documentType));
     }
 
     /** Removes a conversation from the user's lists. It and its messages are kept. */
@@ -206,8 +227,29 @@ public class AiController {
     static final class SseEvents implements AiEvents {
         private final SseEmitter emitter;
         private volatile boolean closed;
+        private volatile long lastProbe = System.nanoTime();
 
-        SseEvents(SseEmitter emitter) { this.emitter = emitter; }
+        SseEvents(SseEmitter emitter) {
+            this.emitter = emitter;
+            emitter.onCompletion(() -> closed = true);
+            emitter.onTimeout(() -> closed = true);
+            emitter.onError(gone -> closed = true);
+        }
+
+        /** Asked before each model step and tool: a comment line finds out whether the browser is still there. */
+        @Override public boolean stopped() {
+            if (closed) return true;
+            // Text being sent finds a closed connection by itself; between texts, look at most once a second.
+            long now = System.nanoTime();
+            if (now - lastProbe < 1_000_000_000L) return false;
+            lastProbe = now;
+            try {
+                emitter.send(SseEmitter.event().comment("working"));
+            } catch (IOException | IllegalStateException gone) {
+                closed = true;
+            }
+            return closed;
+        }
 
         private void send(String name, Object data) {
             if (closed) return;

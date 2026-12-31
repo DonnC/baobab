@@ -1,0 +1,6 @@
+{
+  "document": "Project",
+  "relations": {
+    "activator": { "label": "Activator", "can": ["activate"] }
+  }
+}

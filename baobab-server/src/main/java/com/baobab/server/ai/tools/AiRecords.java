@@ -77,12 +77,42 @@ public class AiRecords {
     Map<String, Object> view(String documentType, Map<String, Object> raw, Set<String> hidden) {
         Map<String, Object> formatted = formatter.format(documentType, new LinkedHashMap<>(raw));
         Map<String, Object> view = new LinkedHashMap<>();
+        Map<String, String> tables = new HashMap<>();
+        BResourceDefinition definition = registry.find(documentType).orElse(null);
+        if (definition != null) {
+            for (BFieldDefinition field : definition.fields()) {
+                if (field.fieldtype() == BFieldType.TABLE && field.options() != null && !field.options().isBlank()) {
+                    tables.put(field.fieldname(), field.options().trim());
+                }
+            }
+        }
         formatted.forEach((key, value) -> {
             if (hidden.contains(key) || key.startsWith("_") || key.equals("id") || key.equals("tenant_id")) return;
             if (value == null || "".equals(value)) return;
-            view.put(key, shorten(value));
+            String childType = tables.get(key);
+            view.put(key, childType != null && value instanceof List<?> rows ? childRows(childType, rows) : shorten(value));
         });
         return view;
+    }
+
+    /** Table rows with the child type's own hidden fields removed, so a hidden column never reaches the model. */
+    private Object childRows(String childType, List<?> rows) {
+        Set<String> hidden = registry.find(childType).isPresent() ? hidden(childType) : Set.of();
+        List<Object> kept = new ArrayList<>();
+        for (Object row : rows) {
+            if (!(row instanceof Map<?, ?> map)) continue;
+            Map<String, Object> clean = new LinkedHashMap<>();
+            map.forEach((key, value) -> {
+                String name = String.valueOf(key);
+                // A row keeps its id, so changing it keeps the row and the values the model cannot see in it.
+                if (hidden.contains(name) || name.startsWith("_") || name.equals("tenant_id")
+                        || name.equals("parent") || name.equals("parent_id")) return;
+                if (value == null || "".equals(value)) return;
+                clean.put(name, value);
+            });
+            kept.add(clean);
+        }
+        return shorten(kept);
     }
 
     /** Fields the model may filter, set and read for {@code documentType}, by name. */
@@ -109,9 +139,79 @@ public class AiRecords {
             if (!fields.containsKey(key) && !key.equals("name")) {
                 throw new com.baobab.core.exception.BaobabValidationException(documentType + " has no field the assistant may set named " + key + ".");
             }
+            // Rows follow the same rule as the record: a cell the model cannot see, it cannot set.
+            BFieldDefinition field = fields.get(key);
+            if (field != null && field.fieldtype() == BFieldType.TABLE && field.options() != null && !field.options().isBlank()
+                    && registry.find(field.options().trim()).isPresent() && value instanceof Collection<?> rows) {
+                Set<String> hidden = hidden(field.options().trim());
+                Set<String> innerTables = fields(field.options().trim()).values().stream()
+                        .filter(column -> column.fieldtype() == BFieldType.TABLE).map(BFieldDefinition::fieldname)
+                        .collect(java.util.stream.Collectors.toSet());
+                for (Object row : rows) {
+                    if (row instanceof Map<?, ?> cells) for (Object cell : cells.keySet()) {
+                        if (hidden.contains(String.valueOf(cell))) throw BaobabAiExecution.denied("set the hidden field " + key + "." + cell);
+                        // Refused before a card is shown: rows inside table rows would not be kept.
+                        if (innerTables.contains(String.valueOf(cell)) && hasValue(cells.get(cell)))
+                            throw new com.baobab.core.exception.BaobabValidationException("Rows of " + field.label() + " cannot hold rows in "
+                                    + cell + ": a table inside table rows is not supported yet.");
+                    }
+                }
+            }
             accepted.put(key, value);
         });
         return accepted;
+    }
+
+    /**
+     * Puts back, in rows the model kept (same id), the cells it was never shown: fields AI Settings hides and Secret
+     * columns. Values a field policy hides are put back by the document writer the same way. Rows without an id are new.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> keepHiddenRowValues(String documentType, Map<String, Object> values, BaobabDocument stored) {
+        Map<String, Object> current = documents.toDocumentMap(documentType, stored);
+        Map<String, BFieldDefinition> fields = new LinkedHashMap<>();
+        registry.find(documentType).ifPresent(definition -> definition.fields().forEach(field -> fields.put(field.fieldname(), field)));
+        values.forEach((key, value) -> {
+            BFieldDefinition field = fields.get(key);
+            if (field == null || field.fieldtype() != BFieldType.TABLE || field.options() == null || field.options().isBlank()
+                    || !(current.get(key) instanceof List<?> storedRows)) return;
+            // Clearing a table (null) removes every row, so it is checked like an empty list.
+            List<?> incoming = value == null ? List.of() : value instanceof List<?> list ? list : null;
+            if (incoming == null) return;
+            String childType = field.options().trim();
+            Set<String> hidden = registry.find(childType).isPresent() ? hidden(childType) : Set.of();
+            if (hidden.isEmpty()) return;
+            // A set Secret is known to be there; only values the assistant was not shown at all block removing a row.
+            Set<String> blocking = new java.util.HashSet<>(hidden);
+            fields(childType).values().forEach(column -> { if (column.fieldtype() == BFieldType.SECRET) blocking.remove(column.fieldname()); });
+            Map<String, Map<String, Object>> byId = new LinkedHashMap<>();
+            storedRows.forEach(row -> { if (row instanceof Map<?, ?> cells && cells.get("id") != null) byId.put(String.valueOf(cells.get("id")), (Map<String, Object>) cells); });
+            Set<String> sent = new java.util.HashSet<>();
+            for (Object row : incoming) {
+                if (!(row instanceof Map<?, ?> cells) || cells.get("id") == null) continue;
+                sent.add(String.valueOf(cells.get("id")));
+                Map<String, Object> original = byId.get(String.valueOf(cells.get("id")));
+                if (original == null) continue;
+                hidden.forEach(cell -> { if (original.containsKey(cell)) ((Map<String, Object>) cells).put(cell, original.get(cell)); });
+            }
+            // A row left out is removed. One that holds values hidden from the assistant cannot be removed by it, since
+            // that would erase what it was never shown (this is also what happens when rows are sent without their ids).
+            byId.forEach((id, original) -> {
+                if (!sent.contains(id) && blocking.stream().anyMatch(cell -> hasValue(original.get(cell))))
+                    throw new com.baobab.core.exception.BaobabValidationException("A row of " + field.label()
+                            + " holds values hidden from the assistant, so it cannot remove or replace it. Keep each row's id, or change this table in Desk.");
+            });
+        });
+        return values;
+    }
+
+    static boolean hasValue(Object value) {
+        if (value == null || Boolean.FALSE.equals(value)) return false;
+        if (value instanceof Number number) return number.doubleValue() != 0;
+        if (value instanceof String text) return !text.isBlank();
+        if (value instanceof Collection<?> list) return !list.isEmpty();
+        if (value instanceof Map<?, ?> map) return !map.isEmpty();
+        return true;
     }
 
     private static Object shorten(Object value) {

@@ -56,13 +56,13 @@ curl $AUTH -X DELETE $BASE/api/document/Task/TSK-2026-00001
 
 ### Listing
 
-- `limit` defaults to 20 and is capped at 1000; page with `offset`.
-- The `X-Total-Count` response header gives the number of matching records across every page, within the caller's record scopes. Virtual documents whose storage cannot count leave it out.
-- `filters` is a JSON list of `[field, operator, value]`. Operators: `=`, `!=`, `>`, `>=`, `<`, `<=`, `like` (ignores case; `%` matches anything), `in` (a list), and `is` with `"set"` or `"not set"`. `!=` also matches records where the field is empty.
+- `limit` defaults to 20 and is capped at 1000; page with `offset`, or for long lists with the cursor: a full page has `X-Next-Cursor`, sent back as `after=` (no offset; refused with 400 under another order). The order always ends with last change, then id; empty values sort last.
+- The `X-Total-Count` response header gives the number of matching records across every page, within the caller's record scopes. It stops at 1,000; when more match it reads `1000` and `X-Total-Count-More: true` is sent. `count=false` skips it. Java: `DocumentService.countUpTo(type, filters, cap)`; `count` stays exact. Virtual documents whose storage cannot count leave it out.
+- `filters` is a JSON list of `[field, operator, value]`. Operators: `=`, `!=`, `>`, `>=`, `<`, `<=`, `like` (ignores case; `%` matches anything), `in` (a list), and `is` with `"set"` or `"not set"`. `!=` also matches records where the field is empty. On a tree type, `descendant of` and `descendant of or self` take a record's name or id and match everything under it (`SqlFilterOperator.DESCENDANT_OF`, usable in record scopes too); on a Link to a tree type they match records linked to anything under it (`["branch", "descendant of or self", "Northern Region"]`).
 - Filter values can be `@me` (the caller, in links to User and in `owner`, `created_by`, `modified_by`), `@today`, `@today+7` and `@today-30`.
 - Any other query parameter is an equality filter on that field.
-- `search=text` finds records whose name or listed text fields contain it; `search_in=name,subject` picks the fields. Add `count=false` when the total is not shown: counting costs as much as the search.
-- `order_by=field` with `order=asc|desc` sorts; ties and the default are newest first.
+- `search=text` finds records whose name, naming field (its value can change after the name is set), JSON-stored name fields (Data labelled Display Name, Full Name, Name or Title) or title-like or listed Data/Text fields contain it, four in all (the indexed columns, `BaobabSearchFields.of(definition)`), plus listed dropdowns whose option wording contains it; other JSON-stored fields only via `search_in`; `search_in=name,subject` picks the fields. Add `count=false` when the total is not shown: counting costs as much as the search.
+- `order_by=field` with `order=asc|desc` sorts; ties and the default are the most recently changed first.
 - Fields are the document's own plus `name`, `owner`, `created_by`, `modified_by`, `created_at`, `modified_at` and `docstatus`. Values must suit the field's type (dates as `2026-12-31`, links as the target's id). Anything else is a 400 with the reason, never a database error.
 - A field a field policy hides from the caller cannot be filtered or sorted by.
 - Child-table fields and paths into linked documents are refused here; use a command endpoint or a report query for those.
@@ -88,6 +88,7 @@ The body is Spring's `ProblemDetail` (`application/problem+json`): `title`, `sta
 ### Form metadata
 
 `/api/core/document/{document}/schema`, `/options`, `/authoring`, `/client-script` and `/form-runtime`. A schema describes a document type, not a record.
+`GET /api/core/document[?module=app]` lists the types you may see without fields (menus, pickers); `GET /api/core/document/{document}/titles?ids=` names up to 100 linked records you may read. Use these instead of full schemas or records when only a name is shown.
 
 Other routes: `GET /api/system/status`, `GET /api/system/apps`.
 
@@ -98,7 +99,7 @@ curl $AUTH -F "file=@spec.pdf" -F "documentType=Task" -F "documentId=<record id>
   $BASE/api/core/files/upload
 ```
 
-Files are private unless `isPrivate=false`.
+Files are private unless `isPrivate=false`, which needs the `publish` action on File (`FileService.PUBLISH`). Unsaved-form uploads are capped per person (100) and removed after a day; names up to 200 characters, folders `[A-Za-z0-9 _./-]`.
 
 | Route | Returns |
 | --- | --- |
@@ -128,6 +129,11 @@ Baobab.realtime();              // RealtimeService
 Baobab.cache(); Baobab.hooks(); Baobab.metrics(); Baobab.registry();
 
 Baobab.asSystem(() -> projectService.save(project));        // Trusted work in this tenant
+Baobab.tree("Account").children("Assets", 50, 0);           // Tree types, as the user: roots, descendants, ancestors, paths, rebuild
+Baobab.db().lockUntilCommit("org-holder:" + unit + ":" + duty);  // read-then-write rules take turns until commit (PG advisory xact lock; H2 no-op)
+Baobab.db().countBy(definition, filters, "unit");            // count per value of a stored field, one GROUP BY, max 1,000 groups, no permission checks
+// Extra tree-view columns (People per unit, totals): a BaobabTreeColumn bean, values for up to 200 readable ids per call
+// listDocumentType()/listField() on the column make each value open that list filtered to the row.
 ```
 
 Prefer constructor injection in services; use these where injection does not fit.
@@ -142,7 +148,10 @@ Prefer constructor injection in services; use these where injection does not fit
 | Existence | `baobabDB.exists(definition, name)` |
 | A count | `baobabDB.count(definition, filters)` |
 | A hydrated record | `service.getDocument(...)`, which uses the cache |
-| A list | `service.getList(documentType, filters, limit, offset)` |
+| A list | `service.getList(documentType, filters, limit, offset)`: at most `limit` records |
+| A long list, page by page | `service.getPage(documentType, filters, order, after, size)`: the records and `next()`, the cursor for the next page (null at the end) |
+| Every matching record | `Baobab.query(type).each(size, rows -> ...)`, or `BaobabPages.each` for typed lists; `Baobab.batches()` for large or slow work |
+| A cursor page ("load more") | `Baobab.query(type).select(...).pageAfter(after, 50)` → `rows`, `more`, `next` |
 | Rows as maps, no hydration | `baobabDB.getMapList(definition, filters, limit, offset)` |
 | Joins, aggregates, reports | `Baobab.sql` |
 
@@ -191,6 +200,55 @@ List<Map<String, Object>> rows = Baobab.sql(
 - `Baobab.sqlAcrossTenants` is the explicit cross-tenant read. Require a reason and a permission check.
 - `baobabDB.sql(definition, query, params, RawSqlMode.TENANT_SCOPED)` is the longer form; `PRIVILEGED` is for framework-internal reads.
 - Raw SQL skips the document cache, record scopes, shares and field policies. Never expose an unrestricted SQL endpoint.
+- A rule that reads then writes (stock, a balance, a counter) locks its record: `Baobab.transaction(() -> { Baobab.lock("Branch", name); ...; return null; })`. `lock` holds the row until the transaction ends, writes the SQL for the running database (never hand-write a table name; `baobabDB.table(type)` gives it quoted for PostgreSQL), and refuses outside a transaction. Lock several records in one fixed order.
+- For a few fields of linked records, use `Baobab.linked("Task", task, "project.client", "project.client.city")`
+  (REST: `GET /api/document/{type}/{name}/linked?paths=...`): up to 50 paths of up to 3 Links, the user's access
+  applies, secrets and tables are refused, and records load batched per type. Do not load whole records for this.
+- For columns, linked fields, formulas, groups and totals for a user, use `Baobab.query("Invoice")`
+  (`.select("name", "customer.region").formula("net", "total - discount").where("status", "=", "Paid")
+  .groupBy("customer.region").sum("total", "invoiced").count("invoices").rows()`, plus `total()`, `totals()`,
+  `stream(row -> ...)`, `sql()`, `spec()`; REST `POST /api/query/{type}`). One SQL statement with the user's
+  permissions, record limits, shares and hidden fields; link paths up to 3 deep, no child table rows; pages of at most
+  1,000. Formulas: `+ - * /`, comparisons, `and or not`, `if coalesce round abs concat lower upper year month day`.
+  See `docs/build/queries.mdx`.
+- Saved reports (`docs/build/reports.mdx`): a Report record with source Query (a `Baobab.query` spec, runs as the
+  viewer), SQL (one read-only SELECT with `tenant_id` and `:name` filters; reads the whole workspace, so writing needs
+  `write_sql_reports` and running `run_sql_reports`) or App (a `BaobabReportSource` bean). Desk `/desk/reports/{name}`
+  pages it; CSV, Excel (fastexcel, streamed) and PDF exports are background jobs that notify `baobab.report.ready` with a
+  private file (folder `exports`, deleted after `baobab.reports.keep-files-days`, 30). Java
+  `Baobab.reports().page/export/filters/sources`; REST `/api/reports/sources`, `/{name}` (title, description, source,
+  filters), `/fields/{type}` (fields the caller may report on, for the builder), `POST /preview` (first rows of an unsaved Query report), `/{name}/filters`, `/{name}/rows` (`{columns, rows, total, totals, more, labels}`, counted on the first page
+  only), `/{name}/export`. Exporting needs the `export` action (`BaobabRecordAccess.EXPORT`) on the report's type, or on
+  Report for SQL/App; exports run on the `reports` queue. On PostgreSQL SQL reports run as a per-workspace read-only role
+  with row-level security (`ReportSqlDatabase`; needs CREATEROLE): one shared `baobab_report` policy per table reading
+  `baobab_report_login`, setup on its own connection (2 s lock wait, policy before grant), secret columns never granted,
+  hashed login names, SCRAM verifiers, a server-wide connection cap. Setup runs in the background (at start, then every
+  2 min while used) on its own 2-connection pool, only on tables needing it, with try-locks, a 30 s then 60 s back-off
+  per locked table; a save waits at most 2 s for a running pass, else 409. Login `CONNECTION LIMIT` is
+  `login-connection-limit` (10, all servers). Backup/BI logins need `BYPASSRLS`. SQL
+  report Link columns are ids: join the linked table for names. Summaries sort Link columns by title. Typed `:name` binding (Link as UUID),
+  `(:x IS NULL OR col = :x)` for optional filters, `tabTask` or `"tabTask"` both work. A filter not sent takes its
+  default; one sent empty is "any". Pages, `/api/query` and previews share a limit per server and person. People who
+  can't change Report see only reports they may run (`ReportRunScope`).
+- Desk list exports are server jobs: `POST /api/reports/list/{type}/export {columns:[{key,label}], filters, order_by,
+  descending, format}`, read through `Baobab.query` (caller-scoped; Link columns as titles), same writers and notification.
+  List filters accept linked fields (`customer.status`) when the linked type is readable without record limits, and
+  `under` / `under or self` as aliases of `descendant of`.
+  Report Schedule (core document, `ReportSchedules`): Runs (Every day/weekday/week/month, Custom cron), At (half-hour
+  Select), File, Send (Only when it has rows), Filter values JSON (left-out filters take their default each run). Runs as
+  (`run_scope`): "The person who saves it" (default; `run_as`, server-kept with `next_run_at`/`last_*`; saving checks they
+  may run and export it) or "The workspace" (every record, via `BaobabSecurityService.callAsWorkspace`; any save needs
+  the `run_as_workspace` right on Report Schedule, rechecked as `run_as` at every run; with no rule the file is shared with `run_as`; audit detail `run_scope`). A minute sweep (`baobab.reports.schedule-cron`) claims due rows with `updateIf`; job `baobabReportSchedules.run` on
+  the reports queue exports via `ReportExports.exportReport`. Delivery is Notification Rules on Report Schedule with the
+  `Report sent` trigger (`NotificationRules.reportSent`): recipients they resolve get a Read share of the file until files
+  are purged; templates may use `{{ data.report|schedule|rows|format }}` and `{{ link }}`; with no rule, Runs as gets
+  `baobab.report.ready`. Run now: `Baobab.reports().runSchedule(name)`, `POST /api/reports/schedules/{name}/run`. Who gets it and past runs:
+  `Baobab.reports().delivery(name, runs)`, `GET /api/reports/schedules/{name}/delivery?runs=10` (rules only for readers of
+  Notification Rules, a file only for those who may open it); the form's Delivery tab, Send to... and Choose filter values use them. Builder (Desk, `features/reports/builder/`):
+  fields dragged onto columns (Angular CDK drag-drop), `+ Formula` columns (`QueryFormula` functions), date columns as
+  `year(...)`/`month(...)`/`day(...)`, an explicit `group_by` from the columns ticked Group by, and Link conditions
+  picked by search. `report-model.ts` reads and writes the Columns JSON; edit it, not the panes, to change the format.
+  Apps ship reports as `baobab/reports/*.report.json` keyed by `report_key` (`ShippedRecords`, like print layouts).
 - For SQL that answers a user, start from `Baobab.readable("Task")`: put `ids()` in `t.id IN (...)` for every joined type, leave `hiddenFields()` out of filters, search, sorting and totals, and return rows from `load(ids)`.
 
 | | Document API | Raw SQL |

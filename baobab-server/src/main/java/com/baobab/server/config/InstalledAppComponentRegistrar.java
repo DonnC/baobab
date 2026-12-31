@@ -118,8 +118,8 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
             Map<String, Path> moduleDirectoryByArtifactId = loadModuleDirectoriesByArtifactId(appsRoot);
 
             return installedAppsState.apps().stream()
+                    // Apps turned off load too; AppsTurnedOff keeps their code from running until they are on.
                     .filter(InstalledAppsState.InstalledAppEntry::installed)
-                    .filter(InstalledAppsState.InstalledAppEntry::enabled)
                     .sorted(Comparator.comparingInt(InstalledAppsState.InstalledAppEntry::installOrder))
                     .map(entry -> toDiscoveredApp(entry, moduleDirectoryByArtifactId))
                     .filter(appModule -> appModule != null)

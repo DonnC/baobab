@@ -110,6 +110,25 @@
       "required": false,
       "indexed": false,
       "in_list_view": false
+    },
+    {
+      "field_id": "record-share-relation",
+      "fieldname": "relation",
+      "label": "Relation",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ],
+  "indexes": [
+    {
+      "fields": [
+        "recipient_id",
+        "ref_type",
+        "ref_id"
+      ]
     }
   ],
   "authoring_editable": false,

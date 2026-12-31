@@ -1,0 +1,40 @@
+{
+  "name" : "users-home",
+  "title" : "Users",
+  "blocks" : [ {
+    "id" : "users", "fieldname" : "users", "type" : "Shortcut", "label" : "Users", "width" : "quarter",
+    "settings" : { "document" : "User" }
+  }, {
+    "id" : "add_user", "fieldname" : "add_user", "type" : "Shortcut", "label" : "Add user", "width" : "quarter",
+    "settings" : { "document" : "User", "open" : "new" }
+  }, {
+    "id" : "roles", "fieldname" : "roles", "type" : "Shortcut", "label" : "Roles", "width" : "quarter",
+    "settings" : { "document" : "Role" }
+  }, {
+    "id" : "permissions", "fieldname" : "permissions", "type" : "Shortcut", "label" : "Permissions", "width" : "quarter",
+    "settings" : { "document" : "RolePermission" }
+  }, {
+    "id" : "connected_apps", "fieldname" : "connected_apps", "type" : "Shortcut", "label" : "Connected apps", "width" : "quarter",
+    "settings" : { "document" : "ConnectedApp" }
+  }, {
+    "id" : "room", "fieldname" : "room", "type" : "Spacer", "width" : "full", "settings" : { "size" : "small" }
+  }, {
+    "id" : "active", "fieldname" : "active", "type" : "Number", "label" : "Active users", "width" : "quarter",
+    "settings" : { "document" : "User", "filters" : [ { "field" : "status", "op" : "=", "value" : "Active" } ] }
+  }, {
+    "id" : "invited", "fieldname" : "invited", "type" : "Number", "label" : "Invited", "width" : "quarter",
+    "settings" : { "document" : "User", "filters" : [ { "field" : "status", "op" : "=", "value" : "Invited" } ] }
+  }, {
+    "id" : "disabled", "fieldname" : "disabled", "type" : "Number", "label" : "Disabled", "width" : "quarter",
+    "settings" : { "document" : "User", "filters" : [ { "field" : "status", "op" : "=", "value" : "Disabled" } ] }
+  }, {
+    "id" : "locked", "fieldname" : "locked", "type" : "Number", "label" : "Locked", "width" : "quarter",
+    "settings" : { "document" : "User", "filters" : [ { "field" : "status", "op" : "=", "value" : "Locked" } ] }
+  }, {
+    "id" : "recent", "fieldname" : "recent", "type" : "List", "label" : "Recently added", "width" : "half",
+    "settings" : { "document" : "User", "show" : "status", "badge" : "status", "order_by" : "created_at", "order" : "desc", "limit" : "5", "empty" : "No users yet." }
+  }, {
+    "id" : "roles_list", "fieldname" : "roles_list", "type" : "List", "label" : "Roles", "width" : "half",
+    "settings" : { "document" : "Role", "limit" : "5", "empty" : "No roles yet." }
+  } ]
+}

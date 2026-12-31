@@ -28,7 +28,9 @@ public class NotificationRuleService extends DocumentService<NotificationRule> {
     public static final String DELETE = "Delete";
     public static final String DAYS_BEFORE = "Days before";
     public static final String DAYS_AFTER = "Days after";
-    static final Set<String> TRIGGERS = Set.of(NEW, SAVE, VALUE_CHANGE, DELETE, DAYS_BEFORE, DAYS_AFTER);
+    /** A Report Schedule produced its file: the rule decides who gets it, on which channels, in which words. */
+    public static final String REPORT_SENT = "Report sent";
+    static final Set<String> TRIGGERS = Set.of(NEW, SAVE, VALUE_CHANGE, DELETE, DAYS_BEFORE, DAYS_AFTER, REPORT_SENT);
     static final Set<String> STANDARD_FIELDS = Set.of("name", "owner", "created_by", "modified_by", "created_at", "modified_at");
     static final Set<String> OPERATORS = Set.of("=", "!=", ">", ">=", "<", "<=", "like", "in", "is");
 
@@ -66,6 +68,10 @@ public class NotificationRuleService extends DocumentService<NotificationRule> {
             throw new BaobabValidationException("Notification records cannot have notification rules.");
         if (rule.getTriggerType() == null) rule.setTriggerType(NEW);
         if (!TRIGGERS.contains(rule.getTriggerType())) throw new BaobabValidationException("Unknown trigger " + rule.getTriggerType() + ".");
+        if (REPORT_SENT.equals(rule.getTriggerType()) != BaobabConstants.Resources.REPORT_SCHEDULE.equals(rule.getDocumentType()))
+            throw new BaobabValidationException(REPORT_SENT.equals(rule.getTriggerType())
+                    ? "Report sent is a trigger for Report Schedule rules; choose Report Schedule as the Document Type."
+                    : "A Report Schedule rule uses the Report sent trigger.");
         if (rule.getEnabled() == null) rule.setEnabled(true);
         if (rule.getDays() == null) rule.setDays(0);
         if (rule.getDays() < 0) throw new BaobabValidationException("Days cannot be negative.");

@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { catchError, forkJoin, map, of, switchMap } from 'rxjs';
+import { catchError, map, of, switchMap } from 'rxjs';
 import { BbIcon } from '@baobab/ui-angular';
 
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
-import { BaobabResourceDefinition } from '../../data-access/models/baobab-api.models';
+import { BaobabDocumentSummary } from '../../data-access/models/baobab-api.models';
 import { APP_ROUTE, CUSTOMIZE_ROUTE, DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE } from '../../utils/constants/routes.const';
-import { canCustomizeDocument, childDocumentNames, resolveDocumentPermission, resolveModulePermission } from '../../utils/helpers/workspace-catalog.helper';
+import { canCustomizeDocument, resolveDocumentPermission, resolveModulePermission } from '../../utils/helpers/workspace-catalog.helper';
 import { ShellStateService } from '../shell/shell-state.service';
 
 interface CoreDocumentCard {
@@ -37,14 +37,9 @@ export class CoreDocumentsComponent {
   protected readonly vm = toSignal(
     this.shellState.status$.pipe(
       switchMap(status =>
-        forkJoin(
-          status.loaded_document_types.map(documentType =>
-            this.schemaCache.getSchema(documentType).pipe(catchError(() => of(null)))
-          )
-        ).pipe(
-          map(schemas => {
-            const loaded = schemas.filter((schema): schema is BaobabResourceDefinition => schema !== null);
-            const children = childDocumentNames(loaded);
+        this.schemaCache.getDocumentSummaries().pipe(
+          catchError(() => of([] as BaobabDocumentSummary[])),
+          map(loaded => {
             return {
               title: 'Documents',
               canDesignAny: loaded.some(schema => resolveModulePermission(status, schema.module).design),
@@ -58,7 +53,7 @@ export class CoreDocumentsComponent {
                     label: schema.resource_label,
                     description: '',
                     icon: this.resolveIcon(schema),
-                    isChild: children.has(schema.resource_name) || this.isChildTable(schema),
+                    isChild: schema.child,
                     canRead: permission.read,
                     canCreate: permission.create && !Boolean(schema.user_cannot_create) && !schema.single,
                     canDesign: permission.design,
@@ -97,7 +92,7 @@ export class CoreDocumentsComponent {
     }));
   });
 
-  private resolveIcon(schema: BaobabResourceDefinition): string {
+  private resolveIcon(schema: BaobabDocumentSummary): string {
     if (/webpage/i.test(schema.resource_name)) {
       return 'app-window';
     }
@@ -128,9 +123,4 @@ export class CoreDocumentsComponent {
     return schema.virtual_document ? 'database' : 'book-open';
   }
 
-  private isChildTable(schema: BaobabResourceDefinition): boolean {
-    return schema.fields.some(field =>
-      ['parent', 'parenttype', 'parentfield', 'idx'].includes(field.fieldname)
-    );
-  }
 }

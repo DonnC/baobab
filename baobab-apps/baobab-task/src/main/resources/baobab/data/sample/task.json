@@ -1,6 +1,215 @@
 {
   "records": [
     {
+      "key": "cat-ops",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Operations",
+        "is_group": true,
+        "code": "OPS",
+        "sort_order": 1
+      }
+    },
+    {
+      "key": "cat-it",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Technology",
+        "is_group": true,
+        "code": "TEC",
+        "sort_order": 2
+      }
+    },
+    {
+      "key": "cat-branch",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Branch services",
+        "is_group": true,
+        "code": "OPS-BR",
+        "sort_order": 1,
+        "parent_category": {
+          "$ref": "cat-ops"
+        }
+      }
+    },
+    {
+      "key": "cat-cards",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Card operations",
+        "is_group": false,
+        "code": "OPS-BR-CRD",
+        "sort_order": 1,
+        "parent_category": {
+          "$ref": "cat-branch"
+        },
+        "budget": 120000
+      }
+    },
+    {
+      "key": "cat-onboard",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Customer onboarding",
+        "is_group": false,
+        "code": "OPS-BR-ONB",
+        "sort_order": 2,
+        "parent_category": {
+          "$ref": "cat-branch"
+        },
+        "budget": 85000
+      }
+    },
+    {
+      "key": "cat-infra",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Infrastructure",
+        "is_group": false,
+        "code": "TEC-INF",
+        "sort_order": 1,
+        "parent_category": {
+          "$ref": "cat-it"
+        },
+        "budget": 240000
+      }
+    },
+    {
+      "key": "cat-apps",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Business applications",
+        "is_group": false,
+        "code": "TEC-APP",
+        "sort_order": 2,
+        "parent_category": {
+          "$ref": "cat-it"
+        },
+        "budget": 310000
+      }
+    },
+    {
+      "key": "cat-payments",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Payments",
+        "is_group": true,
+        "code": "OPS-PAY",
+        "sort_order": 2,
+        "parent_category": {
+          "$ref": "cat-ops"
+        }
+      }
+    },
+    {
+      "key": "cat-domestic",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Domestic transfers",
+        "is_group": false,
+        "code": "OPS-PAY-DOM",
+        "sort_order": 1,
+        "parent_category": {
+          "$ref": "cat-payments"
+        },
+        "budget": 150000
+      }
+    },
+    {
+      "key": "cat-crossborder",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Cross-border payments",
+        "is_group": false,
+        "code": "OPS-PAY-XB",
+        "sort_order": 2,
+        "parent_category": {
+          "$ref": "cat-payments"
+        },
+        "budget": 95000
+      }
+    },
+    {
+      "key": "cat-security",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Security",
+        "is_group": true,
+        "code": "TEC-SEC",
+        "sort_order": 3,
+        "parent_category": {
+          "$ref": "cat-it"
+        }
+      }
+    },
+    {
+      "key": "cat-iam",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Identity and access",
+        "is_group": false,
+        "code": "TEC-SEC-IAM",
+        "sort_order": 1,
+        "parent_category": {
+          "$ref": "cat-security"
+        },
+        "budget": 70000
+      }
+    },
+    {
+      "key": "cat-monitoring",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Monitoring",
+        "is_group": false,
+        "code": "TEC-SEC-MON",
+        "sort_order": 2,
+        "parent_category": {
+          "$ref": "cat-security"
+        },
+        "budget": 55000
+      }
+    },
+    {
+      "key": "cat-risk",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Risk and compliance",
+        "is_group": true,
+        "code": "RSK",
+        "sort_order": 3
+      }
+    },
+    {
+      "key": "cat-aml",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Anti-money laundering",
+        "is_group": false,
+        "code": "RSK-AML",
+        "sort_order": 1,
+        "parent_category": {
+          "$ref": "cat-risk"
+        },
+        "budget": 130000
+      }
+    },
+    {
+      "key": "cat-regrep",
+      "document": "ProjectCategory",
+      "values": {
+        "category_name": "Regulatory reporting",
+        "is_group": false,
+        "code": "RSK-REG",
+        "sort_order": 2,
+        "parent_category": {
+          "$ref": "cat-risk"
+        },
+        "budget": 60000
+      }
+    },
+    {
       "key": "customer",
       "document": "Project",
       "values": {
@@ -12,6 +221,9 @@
         },
         "end_date": {
           "$days": 14
+        },
+        "category": {
+          "$ref": "cat-onboard"
         }
       }
     },
@@ -146,6 +358,9 @@
         },
         "end_date": {
           "$days": 31
+        },
+        "category": {
+          "$ref": "cat-apps"
         }
       }
     },
@@ -273,6 +488,63 @@
         },
         "end_date": {
           "$days": 8
+        },
+        "category": {
+          "$ref": "cat-regrep"
+        }
+      }
+    },
+    {
+      "key": "instant",
+      "document": "Project",
+      "values": {
+        "project_name": "Instant payments switch",
+        "description": "Connect to the national instant payments switch with clear limits, reconciliation and support hours.",
+        "status": "Active",
+        "category": {
+          "$ref": "cat-domestic"
+        },
+        "start_date": {
+          "$days": -14
+        },
+        "end_date": {
+          "$days": 60
+        }
+      }
+    },
+    {
+      "key": "access",
+      "document": "Project",
+      "values": {
+        "project_name": "Access review automation",
+        "description": "Replace the quarterly spreadsheet access review with tracked approvals per system owner.",
+        "status": "Planning",
+        "category": {
+          "$ref": "cat-iam"
+        },
+        "start_date": {
+          "$days": -2
+        },
+        "end_date": {
+          "$days": 45
+        }
+      }
+    },
+    {
+      "key": "aml",
+      "document": "Project",
+      "values": {
+        "project_name": "AML alert triage",
+        "description": "Cut the alert backlog by grouping duplicate alerts and recording each decision with its reason.",
+        "status": "Active",
+        "category": {
+          "$ref": "cat-aml"
+        },
+        "start_date": {
+          "$days": -25
+        },
+        "end_date": {
+          "$days": 30
         }
       }
     },
@@ -392,6 +664,118 @@
         },
         "due_date": {
           "$days": 12
+        }
+      }
+    },
+    {
+      "key": "instant-limits",
+      "document": "Task",
+      "values": {
+        "subject": "Agree per-customer transfer limits",
+        "description": "Set daily and per-transfer limits with risk and publish them in the customer terms.",
+        "status": "In Progress",
+        "priority": "High",
+        "project": {
+          "$ref": "instant"
+        },
+        "due_date": {
+          "$days": 3
+        }
+      }
+    },
+    {
+      "key": "instant-recon",
+      "document": "Task",
+      "values": {
+        "subject": "Design end-of-day reconciliation",
+        "description": "Match switch settlement files against the core ledger and flag breaks before 8 am.",
+        "status": "Open",
+        "priority": "High",
+        "project": {
+          "$ref": "instant"
+        },
+        "due_date": {
+          "$days": 10
+        }
+      }
+    },
+    {
+      "key": "instant-support",
+      "document": "Task",
+      "values": {
+        "subject": "Staff weekend support",
+        "description": "Name who answers switch incidents on weekends and how they are reached.",
+        "status": "Open",
+        "priority": "Medium",
+        "project": {
+          "$ref": "instant"
+        },
+        "due_date": {
+          "$days": 20
+        }
+      }
+    },
+    {
+      "key": "access-owners",
+      "document": "Task",
+      "values": {
+        "subject": "List system owners",
+        "description": "One owner per system, confirmed by their head of department.",
+        "status": "Done",
+        "priority": "Medium",
+        "project": {
+          "$ref": "access"
+        },
+        "due_date": {
+          "$days": -1
+        }
+      }
+    },
+    {
+      "key": "access-flow",
+      "document": "Task",
+      "values": {
+        "subject": "Agree the review approval steps",
+        "description": "Owner reviews, line manager confirms removals, security closes the review.",
+        "status": "In Progress",
+        "priority": "High",
+        "project": {
+          "$ref": "access"
+        },
+        "due_date": {
+          "$days": 7
+        }
+      }
+    },
+    {
+      "key": "aml-dupes",
+      "document": "Task",
+      "values": {
+        "subject": "Group duplicate alerts",
+        "description": "Alerts on the same customer and rule within a day become one case.",
+        "status": "In Progress",
+        "priority": "High",
+        "project": {
+          "$ref": "aml"
+        },
+        "due_date": {
+          "$days": 2
+        }
+      }
+    },
+    {
+      "key": "aml-reasons",
+      "document": "Task",
+      "values": {
+        "subject": "Fix the list of closing reasons",
+        "description": "Short, agreed reasons so closed alerts can be reported to the regulator.",
+        "status": "Blocked",
+        "priority": "Medium",
+        "project": {
+          "$ref": "aml"
+        },
+        "due_date": {
+          "$days": -3
         }
       }
     },

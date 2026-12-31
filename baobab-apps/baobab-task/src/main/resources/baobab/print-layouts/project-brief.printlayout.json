@@ -1,0 +1,14 @@
+{
+  "layout_key": "task.project-brief",
+  "title": "Project brief",
+  "document_type": "Project",
+  "module": "task",
+  "enabled": true,
+  "is_default": false,
+  "paper": "A4",
+  "orientation": "Portrait",
+  "margin_mm": 18,
+  "body": "<table class=\"head\"><tr><td><h1>${doc.project_name!document.name}</h1><p class=\"ref\">${document.name} \u00b7 ${doc.status!}</p></td>\n<td class=\"code\"><img data-barcode=\"qr\" data-value=\"${document.name}\" data-size=\"24\"><div>Scan for the reference</div></td></tr></table>\n<table class=\"facts\">\n  <tr><th>Category</th><td>${doc.category!}</td><th>Sponsor</th><td>${linked.sponsor.display_name!doc.sponsor!\"None\"}</td></tr>\n  <tr><th>Starts</th><td>${doc.start_date!}</td><th>Ends</th><td>${doc.end_date!}</td></tr>\n  <tr><th>First task</th><td colspan=\"3\">${doc.task!\"None\"}</td></tr>\n</table>\n<#if doc.description?has_content><h2>What it is for</h2><p>${doc.description}</p></#if>\n<div class=\"signatures\"><div>Sponsor</div><div>Project lead</div></div>",
+  "footer": "Printed by ${printed.by} on ${printed.at}",
+  "styles": ".head{width:100%;border-collapse:collapse;margin-bottom:12pt}\n.head h1{font-size:18pt;margin:0}\n.ref{color:#555;margin:2pt 0 0}\n.code{width:30mm;text-align:center;font-size:7pt;color:#555}\n.facts{width:100%;border-collapse:collapse}\n.facts th{text-align:left;color:#555;font-weight:600;width:16%;padding:4pt}\n.facts td{padding:4pt;border-bottom:1px solid #ddd}\nh2{font-size:12pt;margin:14pt 0 4pt}\n.signatures{display:table;width:100%;margin-top:36pt}\n.signatures div{display:table-cell;width:50%;padding-top:18pt;border-top:1px solid #999}"
+}

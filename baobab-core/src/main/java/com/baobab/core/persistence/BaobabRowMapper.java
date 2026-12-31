@@ -63,7 +63,8 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
             }
 
             BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(instance);
-            // Custom fields added by another app have columns but no Java property; they are read into the data map.
+            // A column with no Java property (a custom field from another app, or a field added after the class was
+            // generated) is read into the data map, so a save of this object writes it back instead of emptying it.
             Map<String, Object> customColumns = new LinkedHashMap<>();
             ResultSetMetaData metaData = rs.getMetaData();
             int columnCount = metaData.getColumnCount();
@@ -84,7 +85,7 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
                 String propertyName = convertSnakeToCamel(columnName);
                 if (wrapper.isWritableProperty(propertyName)) {
                     wrapper.setPropertyValue(propertyName, convertValue(value, wrapper.getPropertyType(propertyName)));
-                } else if (columnName.startsWith(BaobabConstants.CUSTOM_FIELD_PREFIX)) {
+                } else {
                     customColumns.put(columnName, value);
                 }
             }

@@ -11,8 +11,11 @@ import org.springframework.stereotype.Service;
 import static com.baobab.core.utils.BaobabTextUtils.requireText;
 
 @Service
+@com.baobab.core.controller.BaobabActions(FileService.PUBLISH)
 @Slf4j
 public class FileService extends DocumentService<File> {
+    /** Making a file public: anyone with its link can open it, without signing in. No role has it by default. */
+    public static final String PUBLISH = "publish";
 
     public FileService(BaobabDB baobabDB, BResourceRegistry resourceRegistry) {
         super(baobabDB, resourceRegistry, File.class);

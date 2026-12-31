@@ -1,0 +1,13 @@
+{
+  "records": [
+    { "key": "type-company", "document": "UnitType", "values": { "unit_type_name": "Company", "is_active": true, "description": "The whole organization, or one legal company in a group." } },
+    { "key": "type-region", "document": "UnitType", "values": { "unit_type_name": "Region", "is_active": true, "description": "A group of branches in one area." } },
+    { "key": "type-branch", "document": "UnitType", "values": { "unit_type_name": "Branch", "is_active": true, "description": "An office or outlet that serves customers." } },
+    { "key": "type-department", "document": "UnitType", "values": { "unit_type_name": "Department", "is_active": true, "description": "A function such as Finance or Operations." } },
+    { "key": "type-section", "document": "UnitType", "values": { "unit_type_name": "Section", "is_active": true, "description": "A part of a department." } },
+    { "key": "type-team", "document": "UnitType", "values": { "unit_type_name": "Team", "is_active": true, "description": "A small group working together." } },
+    { "key": "duty-manager", "document": "Responsibility", "values": { "responsibility_name": "Manager", "one_holder": true, "is_active": true, "description": "Runs the unit. Workflows ask the Manager when a request needs someone's superior." } },
+    { "key": "duty-head", "document": "Responsibility", "values": { "responsibility_name": "Head", "one_holder": true, "is_active": true, "description": "Leads a department or the whole organization." } },
+    { "key": "duty-supervisor", "document": "Responsibility", "values": { "responsibility_name": "Supervisor", "one_holder": false, "is_active": true, "description": "Oversees day-to-day work. A unit can have several." } }
+  ]
+}

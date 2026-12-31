@@ -1,0 +1,290 @@
+{
+  "name": "WorkflowEditorMove",
+  "module": "core",
+  "description": "A move between steps of a workflow made in Desk, checked in order.",
+  "version": "1",
+  "is_child_table": true,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Workflow Move Row",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabWorkflowEditorMove",
+    "autoname": "UUID"
+  },
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": true,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  },
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "workflow-editor-move-from-steps",
+              "fieldname": "from_steps",
+              "fieldtype": "MultiSelect",
+              "label": "Request is at",
+              "mandatory": true,
+              "in_list_view": true,
+              "description": "The step or steps where people see this button."
+            },
+            {
+              "id": "workflow-editor-move-to-step",
+              "fieldname": "to_step",
+              "fieldtype": "Select",
+              "label": "Request moves to",
+              "mandatory": true,
+              "in_list_view": true,
+              "description": "The step the request goes to when someone presses the button."
+            },
+            {
+              "id": "workflow-editor-move-action",
+              "fieldname": "action",
+              "fieldtype": "Data",
+              "label": "Button",
+              "mandatory": true,
+              "in_list_view": true,
+              "default": "Submit",
+              "description": "What the button says, such as Submit, Approve, Reject or Return for corrections."
+            },
+            {
+              "id": "workflow-editor-move-needs-reason",
+              "fieldname": "needs_reason",
+              "fieldtype": "Check",
+              "label": "Ask for a reason",
+              "mandatory": false,
+              "in_list_view": true,
+              "description": "The person must write why. The reason shows in the request's history."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_move_who",
+      "label": "Who sees this button (optional)",
+      "description": "By default, everyone who may act at the step sees it.",
+      "collapsible": true,
+      "collapsed": true,
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_move_who_col",
+          "fields": [
+            {
+              "id": "workflow-editor-move-only-maker",
+              "fieldname": "only_maker",
+              "fieldtype": "Check",
+              "label": "Only the person who started the request",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "Nobody else sees the button. Use it for buttons like Cancel or Withdraw."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_move_when",
+      "label": "Only when (optional)",
+      "description": "Leave empty to show the button always. With conditions, the button shows only when all of them hold; or pick an app rule instead, for what fields cannot say.",
+      "collapsible": true,
+      "collapsed": true,
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_move_when_col",
+          "fields": [
+            {
+              "id": "workflow-editor-move-when-field",
+              "fieldname": "when_field",
+              "fieldtype": "Select",
+              "label": "Field",
+              "mandatory": false,
+              "in_list_view": false
+            },
+            {
+              "id": "workflow-editor-move-when-operator",
+              "fieldname": "when_operator",
+              "fieldtype": "Select",
+              "label": "Is",
+              "mandatory": false,
+              "in_list_view": false,
+              "options": "= | is\n!= | is not\n> | is more than\n>= | is at least\n< | is less than\n<= | is at most\nlike | contains\nin | is one of\nis | is set or empty",
+              "default": "="
+            },
+            {
+              "id": "workflow-editor-move-when-value",
+              "fieldname": "when_value",
+              "fieldtype": "Data",
+              "label": "Value",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "For \"is one of\", separate values with commas. For \"is set or empty\", write set or not set."
+            },
+            {
+              "id": "workflow-editor-move-when-field-2",
+              "fieldname": "when_field_2",
+              "fieldtype": "Select",
+              "label": "And field",
+              "mandatory": false,
+              "in_list_view": false,
+              "depends_on": "doc.when_field"
+            },
+            {
+              "id": "workflow-editor-move-when-operator-2",
+              "fieldname": "when_operator_2",
+              "fieldtype": "Select",
+              "label": "Is",
+              "mandatory": false,
+              "in_list_view": false,
+              "options": "= | is\n!= | is not\n> | is more than\n>= | is at least\n< | is less than\n<= | is at most\nlike | contains\nin | is one of\nis | is set or empty",
+              "default": "=",
+              "depends_on": "doc.when_field_2"
+            },
+            {
+              "id": "workflow-editor-move-when-value-2",
+              "fieldname": "when_value_2",
+              "fieldtype": "Data",
+              "label": "Value",
+              "mandatory": false,
+              "in_list_view": false,
+              "depends_on": "doc.when_field_2"
+            },
+            {
+              "id": "workflow-editor-move-when-field-3",
+              "fieldname": "when_field_3",
+              "fieldtype": "Select",
+              "label": "And field",
+              "mandatory": false,
+              "in_list_view": false,
+              "depends_on": "doc.when_field_2"
+            },
+            {
+              "id": "workflow-editor-move-when-operator-3",
+              "fieldname": "when_operator_3",
+              "fieldtype": "Select",
+              "label": "Is",
+              "mandatory": false,
+              "in_list_view": false,
+              "options": "= | is\n!= | is not\n> | is more than\n>= | is at least\n< | is less than\n<= | is at most\nlike | contains\nin | is one of\nis | is set or empty",
+              "default": "=",
+              "depends_on": "doc.when_field_3"
+            },
+            {
+              "id": "workflow-editor-move-when-value-3",
+              "fieldname": "when_value_3",
+              "fieldtype": "Data",
+              "label": "Value",
+              "mandatory": false,
+              "in_list_view": false,
+              "depends_on": "doc.when_field_3"
+            },
+            {
+              "id": "workflow-editor-move-when-rule",
+              "fieldname": "when_rule",
+              "fieldtype": "Select",
+              "label": "Or an app rule",
+              "mandatory": false,
+              "in_list_view": false,
+              "options": "",
+              "description": "A rule an app ships, used instead of field conditions.",
+              "depends_on": "!doc.when_field"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_move_check",
+      "label": "Check first (optional)",
+      "collapsible": true,
+      "collapsed": true,
+      "description": "Checks an app ships run when the button is pressed and can refuse the move.",
+      "columns": [
+        {
+          "id": "workflow_move_check_col",
+          "fields": [
+            {
+              "id": "workflow-editor-move-check",
+              "fieldname": "check_rule",
+              "fieldtype": "Select",
+              "label": "Before moving, check",
+              "mandatory": false,
+              "in_list_view": false,
+              "options": "",
+              "description": "An app check that can stop the move with a message, such as \"attach the valuation report first\"."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_move_after",
+      "label": "After a return (optional)",
+      "description": "Only for a button that sends the request back, or out of Corrections.",
+      "collapsible": true,
+      "collapsed": true,
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_move_after_col",
+          "fields": [
+            {
+              "id": "workflow-editor-move-after",
+              "fieldname": "after",
+              "fieldtype": "Select",
+              "label": "Then",
+              "mandatory": false,
+              "in_list_view": false,
+              "options": "Back to whoever returned it\nStart approval again",
+              "description": "Come straight back to whoever returned it, or go through approval again from the start."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workflow_move_hint",
+      "label": "Hint (optional)",
+      "description": "",
+      "collapsible": true,
+      "collapsed": true,
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "workflow_move_hint_col",
+          "fields": [
+            {
+              "id": "workflow-editor-move-help",
+              "fieldname": "help",
+              "fieldtype": "Data",
+              "label": "Hint on the button",
+              "mandatory": false,
+              "in_list_view": false,
+              "description": "Shown when someone points at the button."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

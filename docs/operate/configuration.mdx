@@ -5,14 +5,72 @@ description: Configure the runtime and expose Desk, APIs and portals under one p
 
 Every setting below is a Spring property. In the [Docker image](/operate/docker#settings) each one is an environment variable: capitals, dots as underscores, no dashes, so `server.servlet.context-path` becomes `SERVER_SERVLET_CONTEXTPATH`. In a clone, pass them to the server in `baobab-server/src/main/resources/application-local.yml`. Restart the server after a change.
 
+## Environment variables
+
+The settings an operator usually changes have short environment variables, with the local default after the colon in `application.yml`, so a clone runs with nothing set:
+
+| Variable | Default | Setting |
+| --- | --- | --- |
+| `BAOBAB_DB_URL` | H2 file `./baobabDb` (local: `.baobab/local-db/baobab`) | `baobab.datasource.url` |
+| `BAOBAB_DB_USER` | `sa` | `baobab.datasource.username` |
+| `BAOBAB_DB_PASSWORD` | empty | `baobab.datasource.password` |
+| `BAOBAB_DB_STATEMENT_TIMEOUT` | empty (no limit) | `baobab.datasource.statement-timeout`: on PostgreSQL, the longest one of the server's own statements may run, such as `15min`. Keep it above your longest export and index build. SQL reports keep their own 30-second limit. |
+| `BAOBAB_DB_DRIVER` | `org.h2.Driver` | `baobab.datasource.driverClassName` |
+| `BAOBAB_SERVER_PORT` | `8080` | `server.port` |
+| `BAOBAB_BANNER_MODE` | `console` | `spring.main.banner-mode`: the start-up banner with the Baobab, Spring Boot and Java versions. `log` writes it to the log; `off` leaves it out. |
+| `BAOBAB_CONTEXT_PATH` | empty | `server.servlet.context-path` |
+| `BAOBAB_FORWARD_HEADERS` | `none` | `server.forward-headers-strategy` (`native` behind a proxy) |
+| `BAOBAB_FILES_PATH` | `.baobab/files` | `baobab.files.root-path` |
+| `BAOBAB_BACKUP_ENABLED` | `true` | `baobab.backup.enabled`: `false` stops this server making [automatic backups](/operate/system-settings#automatic-backups) |
+| `BAOBAB_BACKUP_FOLDER` | `.baobab/backups` | `baobab.backup.folder` |
+| `BAOBAB_BACKUP_DESTINATION` | `folder` | `baobab.backup.destination`: an app's backup destination bean |
+| `BAOBAB_BACKUP_PASSPHRASE` | | `baobab.backup.passphrase`: encrypts every backup |
+| `BAOBAB_BACKUP_FULL_EVERY_DAYS` | `7` | `baobab.backup.full-every-days` |
+| `BAOBAB_BACKUP_CHECK_CRON` | `0 */5 * * * *` | `baobab.backup.check-cron`: how often a server checks whether a backup is due |
+| `BAOBAB_PUBLIC_URL` | empty | `baobab.files.public-base-url` |
+| `BAOBAB_PDF_FONTS` | empty | `baobab.pdf.fonts`: a folder of `.ttf` fonts for PDFs (each file name is its font-family); empty uses the built-in Latin fonts |
+| `BAOBAB_LOG_PATH` | `.baobab/logs` | `baobab.logging.root-path` |
+| `BAOBAB_APPS_REFRESH_INTERVAL` | `30000` | `baobab.apps.refresh-interval`: how often, in milliseconds, a server reads which apps are turned off |
+| `BAOBAB_APPS_PATH` | `baobab-apps` | `baobab.bootstrap.apps-directory` |
+| `BAOBAB_RUNTIME_MODE` | `live` | `baobab.runtime.mode` |
+| `BAOBAB_MCP_ENABLED` | `false` | `spring.ai.mcp.server.enabled` |
+| `BAOBAB_SESSION_TIMEOUT` | `15m` | `spring.session.timeout` |
+| `BAOBAB_MAX_FILE_SIZE` | `20MB` | `spring.servlet.multipart.max-file-size` |
+| `BAOBAB_MAX_UPLOAD_REQUEST_SIZE` | `22MB` | `spring.servlet.multipart.max-request-size` |
+| `BAOBAB_HEAVY_REQUESTS_PER_MINUTE` | `30` | `baobab.security.heavy-requests-per-minute` |
+| `BAOBAB_EXCEPTION_RETENTION_DAYS` | `14` | `baobab.exceptions.retention-days` |
+| `BAOBAB_ASYNC_BACKGROUND_LIMIT` | `5000` | `baobab.async.background-limit` (background tasks waiting or running on a server) |
+| `BAOBAB_ASYNC_LIMITS` | empty | `baobab.async.limits` (how many of a name run at once, such as `crm.push:10`; `hooks` defaults to half the database pool) |
+| `BAOBAB_ASYNC_QUEUE_WAIT_SECONDS` | `30` | `baobab.async.queue-wait-seconds` (a name whose oldest waiting task has waited this long counts as full) |
+| `BAOBAB_PAGES_SIZE` | `200` | `baobab.pages.size` (records per page when the framework reads all that match: audiences, rules, sweeps, batches; 1 to 1000; set it to 2 in tests to cross every page boundary) |
+| `BAOBAB_NOTIFICATIONS_INLINE_RECIPIENTS` | `100` | `baobab.notifications.inline-recipients` (past this, the audience is written in the background; there is no cap) |
+| `BAOBAB_NOTIFICATIONS_SWEEP_INTERVAL_MS` | `60000` | `baobab.notifications.sweep-interval-ms` (how often waiting deliveries are looked for; an emptied queue or lane reads its next ones at once) |
+| `BAOBAB_REPORTS_CONCURRENT_PAGES` | `6` | `baobab.reports.concurrent-pages` (report pages, queries and previews at once on a server) |
+| `BAOBAB_REPORTS_KEEP_FILES_DAYS` | `30` | `baobab.reports.keep-files-days` |
+| `BAOBAB_NOTIFICATIONS_READ_RETENTION_DAYS` | `90` | `baobab.notifications.read-retention-days` (days a read notification is kept) |
+| `BAOBAB_NOTIFICATIONS_BANNER_RETENTION_DAYS` | `14` | `baobab.notifications.banner-retention-days` (days a person's copy of an announcement is kept after it stops showing) |
+| `BAOBAB_REPORTS_SCHEDULE_CRON` | `0 * * * * *` | `baobab.reports.schedule-cron` (when due report schedules are looked for) |
+| `BAOBAB_REPORTS_EXCEL_SHEET_ROWS` | `1048575` | `baobab.reports.excel-sheet-rows` (rows per Excel sheet before the export goes on to a new one) |
+| `BAOBAB_REPORTS_SQL_CONNECTIONS_PER_WORKSPACE` | `3` | `baobab.reports.sql.connections-per-workspace` |
+| `BAOBAB_REPORTS_SQL_MAX_CONNECTIONS` | `20` | `baobab.reports.sql.max-connections` |
+| `BAOBAB_REPORTS_SQL_LOGIN_CONNECTION_LIMIT` | `10` | `baobab.reports.sql.login-connection-limit` (a workspace's report login across all servers; at least the per-workspace setting) |
+| `BAOBAB_SITE_URL` | `http://127.0.0.1:4200` (local profile only) | `baobab.notifications.site-url` |
+
+Every other setting is still an environment variable by Spring's rule below.
+
+`baobab.security.heavy-requests-per-minute` limits each person, on each server, on requests that cost far more than a read: assistant answers and approvals, MCP calls, and import uploads, checks, starts and resumes. Over the limit they get 429 with `Retry-After`. Limit ordinary traffic per address at the HTTPS proxy, for example with Nginx `limit_req`.
+
 ## Runtime configuration
 
 ```properties
 server.address=127.0.0.1
 server.port=8081
 server.servlet.context-path=/baobab
-server.forward-headers-strategy=framework
+server.forward-headers-strategy=native
+server.tomcat.remoteip.internal-proxies=127\\.0\\.0\\.1
 ```
+
+Behind a proxy that ends HTTPS, `native` lets Baobab see HTTPS and the caller's address, and it reads `X-Forwarded-For` only from the proxy addresses in `internal-proxies` (a regular expression; list your proxy's address). A caller can never choose the address the sign-in limit counts. The `framework` strategy trusts the header from anyone, so the server refuses to start with it.
 
 ### Upload size
 
@@ -24,7 +82,7 @@ spring.servlet.multipart.max-request-size=52MB
 server.tomcat.max-swallow-size=55MB
 ```
 
-A larger file is refused with `413` and a message that names the limit.
+A larger file is refused with `413` and a message that names the limit. A workspace can set a smaller limit and block file types in [System Settings](/operate/system-settings).
 
 Spring environment variables are also supported. Back up before a new version changes the database; see [run with Docker](/operate/docker#update).
 

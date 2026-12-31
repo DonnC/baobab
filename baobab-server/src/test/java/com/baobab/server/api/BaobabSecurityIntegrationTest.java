@@ -165,7 +165,7 @@ class BaobabSecurityIntegrationTest {
                         .header("X-Baobab-Actor", userEmail))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.loaded_apps", contains("testapp")))
-                .andExpect(jsonPath("$.loaded_documents", contains("SubTaskItem", "Task")))
+                .andExpect(jsonPath("$.loaded_documents", contains("Comment", "SubTaskItem", "Task", "WorkflowDelegation")))
                 .andExpect(jsonPath("$.security.current_user.email").value(userEmail))
                 .andExpect(jsonPath("$.security.modules.testapp.access").value(true))
                 .andExpect(jsonPath("$.security.modules.testapp.design").value(false))
@@ -176,10 +176,9 @@ class BaobabSecurityIntegrationTest {
                         .header("X-Baobab-Actor", userEmail))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.runtime_metadata.currentUser.email").value(userEmail))
-                .andExpect(jsonPath("$.runtime_metadata.permissions.modules.testapp.access").value(true))
-                .andExpect(jsonPath("$.runtime_metadata.permissions.modules.testapp.design").value(false))
-                .andExpect(jsonPath("$.runtime_metadata.permissions.documents.Task.read").value(true))
-                .andExpect(jsonPath("$.runtime_metadata.permissions.documents.Task.design").value(false));
+                .andExpect(jsonPath("$.runtime_metadata.module").value("testapp"))
+                // Permissions come once, with the status above, not with every form.
+                .andExpect(jsonPath("$.runtime_metadata.permissions").doesNotExist());
 
         mockMvc.perform(get("/api/document/Task")
                         .header("X-Baobab-Tenant", TENANT)
@@ -302,7 +301,7 @@ class BaobabSecurityIntegrationTest {
                         .header("X-Baobab-Actor", userEmail))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.loaded_apps", contains("loan-manager", "testapp")))
-                .andExpect(jsonPath("$.loaded_documents", contains("Loan", "SubTaskItem", "Task")))
+                .andExpect(jsonPath("$.loaded_documents", contains("Comment", "Loan", "SubTaskItem", "Task", "WorkflowDelegation")))
                 .andExpect(jsonPath("$.security.modules.testapp.access").value(true))
                 .andExpect(jsonPath("$.security.modules['loan-manager'].access").value(true))
                 .andExpect(jsonPath("$.security.documents.Task.read").value(true))

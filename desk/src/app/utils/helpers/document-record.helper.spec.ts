@@ -17,4 +17,11 @@ describe('buildDocumentRecordFingerprint', () => {
     expect(buildDocumentRecordFingerprint({ title: 'B' }, fields))
       .not.toBe(buildDocumentRecordFingerprint({ title: 'A' }, fields));
   });
+
+  it('treats a tick stored as true/false like the form\'s 1/0', () => {
+    const ticks = [{ fieldname: 'enabled', fieldtype: 'Check' }];
+    expect(buildDocumentRecordFingerprint({ enabled: 0 }, ticks)).toBe(buildDocumentRecordFingerprint({ enabled: false }, ticks));
+    expect(buildDocumentRecordFingerprint({ enabled: 1 }, ticks)).toBe(buildDocumentRecordFingerprint({ enabled: true }, ticks));
+    expect(buildDocumentRecordFingerprint({ enabled: 1 }, ticks)).not.toBe(buildDocumentRecordFingerprint({ enabled: false }, ticks));
+  });
 });

@@ -30,10 +30,10 @@ export class TaskList {
     debounce(path.query, 300);
     maxLength(path.query, 120);
   });
-  protected readonly projects = resource({ loader: () => this.tasks.projects() });
+  protected readonly projects = resource({ loader: ({ abortSignal }) => this.tasks.projectChoices(abortSignal) });
   protected readonly page = resource({
     params: () => ({ filter: this.filter(), version: this.tasks.version() }),
-    loader: ({ params }) => this.tasks.list(params.filter),
+    loader: ({ params, abortSignal }) => this.tasks.list(params.filter, abortSignal),
   });
 
   protected reset(): void {

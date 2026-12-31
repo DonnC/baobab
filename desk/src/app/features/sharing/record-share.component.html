@@ -1,14 +1,19 @@
 <div class="relative">
-  <button type="button" (click)="toggle()" title="Share this record" aria-haspopup="dialog" [attr.aria-expanded]="open()" data-record-share
-    class="flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors hover:bg-accent hover:text-foreground"
+  <button type="button" (click)="toggle()" [title]="iconOnly() ? 'Share' : 'Share this record'" [attr.aria-label]="iconOnly() ? 'Share' : null"
+    aria-haspopup="dialog" [attr.aria-expanded]="open()" data-record-share
+    class="flex items-center gap-1.5 rounded-md text-xs font-medium transition-colors hover:bg-accent hover:text-foreground"
+    [class.h-8]="!iconOnly()" [class.px-2]="!iconOnly()" [class.h-6]="iconOnly()" [class.w-6]="iconOnly()" [class.justify-center]="iconOnly()"
     [class.bg-accent]="open()" [class.text-foreground]="open()" [class.text-muted-foreground]="!open()">
-    <bb-icon name="share" [size]="16"></bb-icon>
-    <span>Share</span>
+    <bb-icon name="share" [size]="iconOnly() ? 14 : 16"></bb-icon>
+    @if (!iconOnly()) { <span>Share</span> }
   </button>
 
   @if (open()) {
   <section role="dialog" aria-label="Share this record"
     class="absolute right-0 top-10 z-20 w-96 max-sm:fixed max-sm:inset-x-2 max-sm:top-24 max-sm:w-auto rounded-lg border border-border bg-card p-4 shadow-lg">
+    @if (denied(); as reason) {
+    <p class="text-sm text-muted-foreground" role="status">{{ reason }}</p>
+    } @else {
     <div class="relative">
       <input #search type="text" role="combobox" aria-label="Share with" aria-autocomplete="list" aria-controls="share-recipients"
         [attr.aria-expanded]="choosing() && options().length > 0"
@@ -64,7 +69,10 @@
             {{ share.expired ? 'Ended' : 'Until' }} {{ share.expiresAt | date: 'mediumDate' }}</span>
           }
         </span>
-        @if (share.expired) {
+        @if (share.relation) {
+        <!-- A part in the record is given and ended by the app's own steps, not here. -->
+        <span class="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground" [title]="'Given by ' + share.sharedBy">{{ share.relationLabel || share.relation }}</span>
+        } @else if (share.expired) {
         <span class="text-xs text-muted-foreground">No access</span>
         } @else {
         <select [attr.aria-label]="'Access for ' + share.recipient" [value]="share.access" [disabled]="busy()"
@@ -74,13 +82,16 @@
           @if (canEdit() || share.access === 'Edit') { <option value="Edit" [selected]="share.access === 'Edit'">Can edit</option> }
         </select>
         }
+        @if (!share.relation) {
         <button type="button" (click)="revoke(share)" [disabled]="busy()" title="Stop sharing" [attr.aria-label]="'Stop sharing with ' + share.recipient"
           class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-destructive disabled:opacity-50">
           <bb-icon name="x" [size]="14"></bb-icon>
         </button>
+        }
       </li>
       }
     </ul>
+    }
     }
     }
   </section>

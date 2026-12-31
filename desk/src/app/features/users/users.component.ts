@@ -54,7 +54,7 @@ export class UsersComponent {
   readonly authenticationLink = ['/', DESK_ROUTE, 'authentication', 'directory'];
   readonly listLink = ['/', DESK_ROUTE, APP_ROUTE, 'User'];
   readonly defaultLink = ['/', DESK_ROUTE, CORE_DOCUMENTS_ROUTE, 'User'];
-  readonly addLink = ['/', DESK_ROUTE, 'new', 'User'];
+  readonly addLink = ['/', DESK_ROUTE, CORE_DOCUMENTS_ROUTE, 'User', 'new'];
   readonly customizeLink = ['/', DESK_ROUTE, CUSTOMIZE_ROUTE, 'User'];
   private revision = 0;
   constructor() {

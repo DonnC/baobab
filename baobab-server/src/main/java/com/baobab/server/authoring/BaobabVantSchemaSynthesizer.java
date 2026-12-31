@@ -48,6 +48,7 @@ public class BaobabVantSchemaSynthesizer {
         document.put("version", "1");
         document.put("is_child_table", isChildDocument(definition));
         document.put("is_stepper", false);
+        document.put("is_tabbed", false);
         document.put("show_section_navigator", false);
         document.put("intro_color", DEFAULT_INTRO_COLOR);
 
@@ -63,6 +64,12 @@ public class BaobabVantSchemaSynthesizer {
         }
         if (definition.single()) {
             metadata.put("single", true);
+        }
+        if (definition.isTree()) {
+            metadata.set("tree", objectMapper.valueToTree(definition.tree()));
+        }
+        if (!definition.indexes().isEmpty()) {
+            metadata.set("indexes", objectMapper.valueToTree(definition.indexes()));
         }
         if (hasText(definition.autoname())) {
             metadata.put("autoname", definition.autoname());
@@ -189,6 +196,10 @@ public class BaobabVantSchemaSynthesizer {
         linkConfig.put("cache", true);
         linkConfig.put("min_query_length", 0);
         linkConfig.put("page_size", 20);
+        if (field.linkFilters() != null) {
+            ObjectNode filters = linkConfig.putObject("filters");
+            field.linkFilters().forEach((name, value) -> filters.putPOJO(name, value));
+        }
     }
 
 }

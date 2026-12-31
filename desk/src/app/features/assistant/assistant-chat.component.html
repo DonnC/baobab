@@ -1,4 +1,10 @@
 <div #scroller class="min-h-0 flex-1 overflow-y-auto px-4 py-4" aria-live="polite">
+  @if (earlierBefore() && !loading()) {
+  <div class="mb-3 text-center">
+    <button type="button" class="text-xs text-muted-foreground underline hover:text-foreground" (click)="showEarlier()"
+      data-assistant-earlier>Show earlier messages</button>
+  </div>
+  }
   @if (loading()) {
   <p class="text-sm text-muted-foreground">Loading the conversation…</p>
   } @else if (!items().length) {
@@ -64,10 +70,10 @@
           <div class="mt-3 flex flex-wrap gap-2">
             <button type="button" class="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
               [disabled]="busy()" (click)="decide(item, 'allow')">Allow once</button>
-            @if (item.kind === 'READ') {
+            @if (item.kind === 'READ' && item.document_type) {
             <button type="button" class="bb-btn"
               [disabled]="busy()" (click)="decide(item, 'allow_chat')"
-              [title]="'Allow reading ' + (item.document_type || 'this document type') + ' for the rest of this chat'">Allow for this chat</button>
+              [title]="'Allow reading ' + item.document_type + ' records for the rest of this chat'">Allow {{ item.document_type }} for this chat</button>
             }
             <button type="button" class="bb-btn text-destructive"
               [disabled]="busy()" (click)="decide(item, 'deny')">Deny</button>
@@ -126,17 +132,27 @@
   <ng-content select="[assistantNotice]">{{ text }}</ng-content>
 </div>
 } @else {
-<form class="border-t border-border bg-card p-3" (submit)="$event.preventDefault(); send()">
+<div class="border-t border-border bg-card">
+<form class="p-3 pb-2" (submit)="$event.preventDefault(); send()">
   <div class="mx-auto flex max-w-3xl items-end gap-2">
     <label class="sr-only" for="assistant-message">Message</label>
     <textarea id="assistant-message" rows="2" [formField]="message"
       (keydown)="onKey($event)" [placeholder]="placeholder()"
       class="bb-textarea flex-1"></textarea>
-    <button type="submit" [disabled]="busy() || !draft().trim()" title="Send (Enter)"
+    @if (busy()) {
+    <button type="button" (click)="stop()" title="Stop" aria-label="Stop the answer"
+      class="flex h-10 w-10 items-center justify-center rounded-md border border-border bg-card text-foreground hover:bg-accent">
+      <bb-icon name="square" [size]="14"></bb-icon>
+    </button>
+    } @else {
+    <button type="submit" [disabled]="!draft().trim()" title="Send (Enter)"
       class="flex h-10 w-10 items-center justify-center rounded-md bg-primary text-primary-foreground disabled:opacity-40">
       <bb-icon name="arrow-right" [size]="16"></bb-icon>
       <span class="sr-only">Send</span>
     </button>
+    }
   </div>
 </form>
+<app-assistant-chat-info [processing]="processing()" [allowed]="allowed()" [tokens]="lastTokens()" (revoke)="revoke($event)" />
+</div>
 }

@@ -1,0 +1,52 @@
+{
+  "name" : "OrganizationRole",
+  "module" : "organization",
+  "description" : "Organization Role",
+  "version" : "1",
+  "is_child_table" : true,
+  "is_stepper" : false,
+  "show_section_navigator" : false,
+  "intro_color" : "blue",
+  "metadata" : {
+    "resource_label" : "Organization Role",
+    "resource_type" : "document",
+    "tenant_scoped" : true,
+    "track_changes" : false,
+    "table_name" : "tabOrganizationRole",
+    "autoname" : "UUID"
+  },
+  "sections" : [ {
+    "id" : "main",
+    "label" : "Role",
+    "description" : "",
+    "columns_count" : 1,
+    "columns" : [ {
+      "id" : "main_c1",
+      "fields" : [ {
+        "id" : "organization-role-role",
+        "fieldname" : "role",
+        "fieldtype" : "Link",
+        "label" : "Role",
+        "link_config" : {
+          "method" : "GET",
+          "cache" : true,
+          "min_query_length" : 0,
+          "page_size" : 20,
+          "search_param" : "q",
+          "limit_param" : "limit",
+          "data_source" : "baobab://document/Role",
+          "mapping" : {
+            "id" : "id",
+            "title" : "title",
+            "description" : "description"
+          },
+          "results_path" : "items"
+        },
+        "options" : "Role",
+        "mandatory" : true,
+        "in_list_view" : true
+      } ]
+    } ]
+  } ],
+  "actions" : [ ]
+}

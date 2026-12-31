@@ -76,3 +76,9 @@
 .assistant-answer table { @apply my-2 block w-full overflow-x-auto border-collapse text-xs; }
 .assistant-answer th, .assistant-answer td { @apply border border-border px-2 py-1 text-left align-top; }
 .assistant-answer th { @apply bg-muted font-semibold; }
+
+/* Angular's tab panels mark the tabs not shown as inert; a panel's own flex classes would otherwise keep them on screen,
+   sharing the height with the open one. */
+[ngTabPanel][inert] {
+  display: none !important;
+}

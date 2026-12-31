@@ -1,0 +1,78 @@
+{
+  "report_key": "organization.acting-and-temporary",
+  "title": "Acting and temporary assignments",
+  "source": "Query",
+  "document_type": "Assignment",
+  "description": "Who is acting somewhere today, or holds an assignment with an end date, soonest to end first.",
+  "query": {
+    "columns": [
+      {
+        "as": "person",
+        "expression": "person.email"
+      },
+      {
+        "as": "unit",
+        "expression": "unit.unit_name"
+      },
+      {
+        "as": "responsibility",
+        "expression": "responsibility.responsibility_name"
+      },
+      {
+        "as": "acting",
+        "expression": "is_acting"
+      },
+      {
+        "as": "from",
+        "expression": "from_date"
+      },
+      {
+        "as": "until",
+        "expression": "to_date"
+      }
+    ],
+    "order_by": [
+      {
+        "column": "until",
+        "descending": false
+      }
+    ],
+    "filters": [
+      [
+        "from_date",
+        "<=",
+        "@today"
+      ],
+      [
+        "to_date",
+        "empty or >",
+        "@today"
+      ],
+      [
+        "any of",
+        [
+          [
+            "is_acting",
+            "=",
+            true
+          ],
+          [
+            "to_date",
+            "is",
+            "set"
+          ]
+        ]
+      ]
+    ]
+  },
+  "filters": [
+    {
+      "fieldname": "unit",
+      "label": "Unit and below",
+      "fieldtype": "Link",
+      "options": "OrganizationUnit",
+      "field": "unit",
+      "operator": "descendant of or self"
+    }
+  ]
+}

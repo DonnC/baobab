@@ -1,0 +1,129 @@
+{
+  "name" : "OrganizationUnit",
+  "module" : "organization",
+  "description" : "Organization Unit",
+  "version" : "1",
+  "is_child_table" : false,
+  "is_stepper" : false,
+  "show_section_navigator" : false,
+  "intro_color" : "blue",
+  "metadata" : {
+    "resource_label" : "Organization Unit",
+    "resource_type" : "document",
+    "tenant_scoped" : true,
+    "track_changes" : true,
+    "table_name" : "tabOrganizationUnit",
+    "autoname" : "UNIT-{#####}",
+    "tree" : {
+      "parent_field" : "parent_unit",
+      "group_field" : "is_group",
+      "order_field" : "sort_order",
+      "code_field" : "code",
+      "badge_field" : "unit_type"
+    }
+  },
+  "sections" : [ {
+    "id" : "main",
+    "label" : "Unit",
+    "description" : "",
+    "columns_count" : 2,
+    "columns" : [ {
+      "id" : "main_c1",
+      "fields" : [ {
+        "id" : "organization-unit-unit-name",
+        "fieldname" : "unit_name",
+        "fieldtype" : "Data",
+        "label" : "Name",
+        "mandatory" : true,
+        "indexed" : true,
+        "in_list_view" : true
+      }, {
+        "id" : "organization-unit-code",
+        "fieldname" : "code",
+        "fieldtype" : "Data",
+        "label" : "Code",
+        "unique" : true,
+        "indexed" : true,
+        "in_list_view" : true,
+        "description" : "Such as a branch or cost centre code. Must be different for each unit."
+      }, {
+        "id" : "organization-unit-unit-type",
+        "fieldname" : "unit_type",
+        "fieldtype" : "Link",
+        "label" : "Unit Type",
+        "link_config" : {
+          "method" : "GET",
+          "cache" : true,
+          "min_query_length" : 0,
+          "page_size" : 20,
+          "search_param" : "q",
+          "limit_param" : "limit",
+          "data_source" : "baobab://document/UnitType",
+          "mapping" : {
+            "id" : "id",
+            "title" : "title",
+            "description" : "description"
+          },
+          "results_path" : "items",
+          "filters" : {
+            "is_active" : 1
+          }
+        },
+        "options" : "UnitType",
+        "indexed" : true,
+        "in_list_view" : true
+      } ]
+    }, {
+      "id" : "main_c2",
+      "fields" : [ {
+        "id" : "organization-unit-parent-unit",
+        "fieldname" : "parent_unit",
+        "fieldtype" : "Link",
+        "label" : "Parent Unit",
+        "link_config" : {
+          "method" : "GET",
+          "cache" : true,
+          "min_query_length" : 0,
+          "page_size" : 20,
+          "search_param" : "q",
+          "limit_param" : "limit",
+          "data_source" : "baobab://document/OrganizationUnit",
+          "mapping" : {
+            "id" : "id",
+            "title" : "title",
+            "description" : "description"
+          },
+          "results_path" : "items",
+          "filters" : {
+            "is_group" : 1
+          }
+        },
+        "options" : "OrganizationUnit",
+        "indexed" : true,
+        "in_list_view" : true,
+        "description" : "The unit this one sits under. Leave empty for a top unit."
+      }, {
+        "id" : "organization-unit-is-group",
+        "fieldname" : "is_group",
+        "fieldtype" : "Check",
+        "label" : "Has units under it",
+        "description" : "Tick for units that contain other units, such as a region or a company."
+      }, {
+        "id" : "organization-unit-is-active",
+        "fieldname" : "is_active",
+        "fieldtype" : "Check",
+        "label" : "Active",
+        "default" : 1,
+        "in_list_view" : true,
+        "description" : "Inactive units cannot be given to new assignments."
+      }, {
+        "id" : "organization-unit-sort-order",
+        "fieldname" : "sort_order",
+        "fieldtype" : "Int",
+        "label" : "Sort Order",
+        "description" : "Order among units with the same parent. Lower comes first."
+      } ]
+    } ]
+  } ],
+  "actions" : [ ]
+}

@@ -1,0 +1,113 @@
+{
+  "module": "core",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  },
+  "track_changes": true,
+  "name": "Letterhead",
+  "description": "Letterhead",
+  "metadata": {
+    "resource_label": "Letterhead",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "user_cannot_create": false,
+    "table_name": "tabLetterhead",
+    "autoname": "UUID"
+  },
+  "sections": [
+    {
+      "id": "letterhead-main",
+      "label": "Letterhead",
+      "description": "The header prints at the top of the first page, the footer at the bottom of every page. Layouts that choose none use the Default one.",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "letterhead-main-left",
+          "fields": [
+            {
+              "id": "letterhead-title",
+              "fieldname": "title",
+              "fieldtype": "Data",
+              "label": "Title",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            }
+          ]
+        },
+        {
+          "id": "letterhead-main-right",
+          "fields": [
+            {
+              "id": "letterhead-default",
+              "fieldname": "is_default",
+              "fieldtype": "Check",
+              "label": "Default",
+              "default": false,
+              "in_list_view": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "letterhead-parts",
+      "label": "Header and footer",
+      "description": "{{ branding.logo }} is the logo's image source, {{ branding.name }} the product name and {{ branding.color }} the brand colour.",
+      "columns_count": 1,
+      "columns": [
+        {
+          "id": "letterhead-parts-col",
+          "fields": [
+            {
+              "id": "letterhead-header",
+              "fieldname": "header",
+              "fieldtype": "Code",
+              "options": "HTML",
+              "label": "Header"
+            },
+            {
+              "id": "letterhead-footer",
+              "fieldname": "footer",
+              "fieldtype": "Code",
+              "options": "HTML",
+              "label": "Footer"
+            },
+            {
+              "id": "letterhead_key",
+              "fieldname": "letterhead_key",
+              "fieldtype": "Data",
+              "label": "Letterhead Key",
+              "hidden": true,
+              "read_only": true,
+              "indexed": true
+            },
+            {
+              "id": "letterhead-shipped-fingerprint",
+              "fieldname": "shipped_fingerprint",
+              "fieldtype": "Data",
+              "label": "Shipped Fingerprint",
+              "hidden": true,
+              "read_only": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

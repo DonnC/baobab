@@ -90,15 +90,22 @@ public class AiAssistant {
         status.put("site_enabled", properties.isEnabled());
         status.put("enabled", config.enabled());
         status.put("configured", models.configured(config));
-        status.put("can_use", security.hasDocumentPermission(BaobabConstants.Resources.AI_CONVERSATION, "CREATE"));
-        status.put("can_configure", security.hasDocumentPermission(BaobabConstants.Resources.AI_SETTINGS, "WRITE"));
-        status.put("can_run_sql", security.hasDocumentPermission(BaobabConstants.Resources.AI_CONVERSATION, AiConversationService.RUN_SQL));
-        status.put("provider", config.provider());
-        status.put("model", config.model());
-        status.put("key_from_server", config.keyFromServer());
-        status.put("providers", models.providers().stream().map(p -> Map.of("id", p.id(), "label", p.label(), "requires_api_key", p.requiresApiKey())).toList());
-        status.put("knowledge_files", knowledge.size());
+        boolean canConfigure = security.hasDocumentPermission(BaobabConstants.Resources.AI_SETTINGS, "WRITE");
         BaobabAiToolContext global = contextFor(null, null);
+        status.put("can_use", security.hasDocumentPermission(BaobabConstants.Resources.AI_CONVERSATION, "CREATE"));
+        status.put("can_configure", canConfigure);
+        // True only when the SQL tool can really run for this person here, not merely when the right is granted.
+        status.put("can_run_sql", toolbox.usable(global).containsKey("run_sql_query"));
+        status.put("knowledge_files", knowledge.size());
+        // Where questions and the records the assistant reads are sent, in words; never the address or key.
+        status.put("processing", AiProcessing.of(config));
+        if (canConfigure) {
+            // Which provider, model and key source are in use is configuration detail, for the people who configure it.
+            status.put("provider", config.provider());
+            status.put("model", config.model());
+            status.put("key_from_server", config.keyFromServer());
+            status.put("providers", models.providers().stream().map(p -> Map.of("id", p.id(), "label", p.label(), "requires_api_key", p.requiresApiKey())).toList());
+        }
         status.put("agents", agents.all().stream().filter(agent -> agent.available(global)).map(agent -> Map.of(
                 "id", agent.id(), "label", agent.label(), "description", Objects.toString(agent.description(), ""))).toList());
         return status;
@@ -120,12 +127,29 @@ public class AiAssistant {
     /** One of the user's own conversations that is not archived. */
     public AiConversation conversation(String id) { return chats.conversation(id); }
 
+    /** One page of the conversation for showing it, newest last. */
+    public AiChats.Page page(AiConversation conversation, java.time.Instant before) {
+        return chats.page(conversation, before, AiChats.RECENT);
+    }
+
     public List<AiMessage> messages(AiConversation conversation) { return chats.messages(conversation); }
 
     /**
      * Removes a conversation from the user's lists. Nothing is deleted: the conversation and its messages are kept,
      * so retention stays with the deployment's own policy, and the user can no longer open or continue it.
      */
+    /** The document types the user allowed reading for the whole of conversation {@code id}. */
+    public Set<String> allowedReads(String id) {
+        return chats.allowedReads(conversation(id));
+    }
+
+    /** Takes back an "allow for this chat": reading that type's records asks again in conversation {@code id}. */
+    public Set<String> revokeReads(String id, String documentType) {
+        AiConversation conversation = conversation(id);
+        chats.revokeReads(conversation, documentType);
+        return chats.allowedReads(conversation);
+    }
+
     public void archive(String id) {
         AiConversation conversation = conversation(id);
         chats.closePending(conversation);
@@ -266,8 +290,9 @@ public class AiAssistant {
     private void respond(AiConversation conversation, AiConfig config, Map<String, Object> draft, AiEvents events) {
         BaobabAiProvider provider = models.provider(config);
         List<AiMessage> history = messages(conversation);
+        LeakGate gate = new LeakGate(guard, prompts.rules(), events::text);
         answer(conversation, config, events, AiChats.lastSeq(history)).run(
-                new StreamedReplies(models.model(config), provider::explain, events::text),
+                new StreamedReplies(models.model(config), provider::explain, gate, events::stopped, gate::finish),
                 observations.getIfAvailable(() -> ObservationRegistry.NOOP),
                 prompts.messages(conversation, context(conversation), config, draft, history));
     }
@@ -278,6 +303,16 @@ public class AiAssistant {
         Map<String, ToolCallback> tools = toolbox.usable(context);
         tools.keySet().removeIf(name -> !agent.offers(name));
         return new AiAnswer(chats, prompts, toolbox, usage, guard, new AiAnswer.Setting(conversation, context, config, tools, events), lastSeq);
+    }
+
+    /** The tools agent {@code id} can use for the person asking, by name and description, in name order. */
+    public List<Map<String, String>> agentTools(String id) {
+        BaobabAiToolContext context = contextFor(null, null);
+        BaobabAiAgent agent = agents.find(id, context);
+        return toolbox.usable(context).values().stream().filter(tool -> agent.offers(AiToolbox.name(tool)))
+                .map(tool -> Map.of("name", AiToolbox.name(tool), "description",
+                        java.util.Objects.requireNonNullElse(tool.getToolDefinition().description(), "")))
+                .toList();
     }
 
     // ---- Helpers ----

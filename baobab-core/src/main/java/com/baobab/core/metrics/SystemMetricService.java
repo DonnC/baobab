@@ -29,6 +29,8 @@ public class SystemMetricService extends DocumentService<SystemMetric> {
 
     private final String instance = instanceName();
     private final Instant since = Instant.ofEpochMilli(ManagementFactory.getRuntimeMXBean().getStartTime());
+    /** The count last written per metric row, so an unchanged metric costs no database read. */
+    private final java.util.Map<String, Integer> written = new java.util.concurrent.ConcurrentHashMap<>();
     @Value("${baobab.metrics.publish-enabled:true}")
     private boolean publishEnabled = true;
 
@@ -37,8 +39,8 @@ public class SystemMetricService extends DocumentService<SystemMetric> {
     }
 
     @Scheduled(
-            fixedDelayString = "${baobab.metrics.publish-interval:60000}",
-            initialDelayString = "${baobab.metrics.publish-interval:60000}")
+            fixedDelayString = "${baobab.metrics.publish-interval:300000}",
+            initialDelayString = "${baobab.metrics.publish-interval:300000}")
     public void publish() {
         if (!publishEnabled || metrics == null) {
             return;
@@ -55,6 +57,9 @@ public class SystemMetricService extends DocumentService<SystemMetric> {
             return; // Publishing would otherwise keep rewriting the metrics of its own saves.
         }
         String metricKey = UUID.nameUUIDFromBytes((instance + "|" + key).getBytes(StandardCharsets.UTF_8)).toString();
+        if (Integer.valueOf(clamp(snapshot.count())).equals(written.get(metricKey))) {
+            return;
+        }
         SystemMetric row = getDocument(BaobabConstants.Resources.SYSTEM_METRIC, metricKey).orElseGet(() -> {
             SystemMetric created = new SystemMetric();
             created.setMetricKey(metricKey);
@@ -65,6 +70,7 @@ public class SystemMetricService extends DocumentService<SystemMetric> {
             return created;
         });
         if (row.getCount() != null && row.getCount() == clamp(snapshot.count())) {
+            written.put(metricKey, row.getCount());
             return;
         }
         row.setCount(clamp(snapshot.count()));
@@ -73,6 +79,7 @@ public class SystemMetricService extends DocumentService<SystemMetric> {
         row.setMaxMs(clamp(snapshot.maxMillis()));
         row.setSince(since);
         save(row);
+        written.put(metricKey, row.getCount());
     }
 
     private static int clamp(long value) {

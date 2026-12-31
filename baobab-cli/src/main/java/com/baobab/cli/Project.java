@@ -148,12 +148,7 @@ final class Project {
             pin.put("baobab", version);
             Files.writeString(dir.resolve(FILE), BaobabJsonUtils.toPrettyJson(pin) + "\n");
             Files.createDirectories(dir.resolve("baobab-apps"));
-            for (String file : RuntimeLayout.MAVEN_WRAPPER) {
-                Path copy = dir.resolve(file);
-                Files.createDirectories(copy.getParent());
-                Files.copy(home.resolve("maven").resolve(file), copy, StandardCopyOption.REPLACE_EXISTING);
-                if (file.equals("mvnw")) copy.toFile().setExecutable(true, false);
-            }
+            copyWrapper(dir, home);
             Path ignore = dir.resolve(".gitignore");
             String ignored = Files.isRegularFile(ignore) ? Files.readString(ignore) : "";
             if (!ignored.lines().anyMatch(line -> line.strip().equals(".baobab/"))) {
@@ -193,7 +188,7 @@ final class Project {
 
     /** An app's reference to the framework: the parent and baobab-core, by version. */
     private static final java.util.regex.Pattern FRAMEWORK_VERSION = java.util.regex.Pattern.compile(
-            "(<groupId>com\\.github\\.DonnC\\.baobab</groupId>\\s*<artifactId>baobab-(?:parent|core)</artifactId>\\s*<version>)([^<]+)(</version>)");
+            "(<groupId>com\\.github\\.DonnC\\.baobab</groupId>\\s*<artifactId>baobab-(?:parent|core|test)</artifactId>\\s*<version>)([^<]+)(</version>)");
 
     /**
      * After the pin in baobab.json changes, moves the project's apps to that version. A backup is made first, with the
@@ -242,6 +237,28 @@ final class Project {
             throw new UncheckedIOException(error);
         }
         return poms;
+    }
+
+    /** Copies the runtime's Maven wrapper, which builds the project's apps, into the project. */
+    static void copyWrapper(Path dir, Path home) throws IOException {
+        for (String file : RuntimeLayout.MAVEN_WRAPPER) {
+            Path copy = dir.resolve(file);
+            Files.createDirectories(copy.getParent());
+            Files.copy(home.resolve("maven").resolve(file), copy, StandardCopyOption.REPLACE_EXISTING);
+            if (file.equals("mvnw")) copy.toFile().setExecutable(true, false);
+        }
+    }
+
+    /** A project whose baobab.json was written by hand gets the Maven wrapper the first time a command runs in it. */
+    static Path withWrapper(Path dir, Path home) {
+        if (!Files.isRegularFile(dir.resolve("mvnw")) && Files.isDirectory(home.resolve("maven"))) {
+            try {
+                copyWrapper(dir, home);
+            } catch (IOException error) {
+                throw new UncheckedIOException(error);
+            }
+        }
+        return home;
     }
 
     /** The folder where downloaded runtimes are kept: BAOBAB_HOME, or .baobab in the user's home folder. */

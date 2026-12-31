@@ -60,14 +60,20 @@ public class HookManager {
     }
 
     public void registerAsync(String documentType, HookEvent event, int order, DocumentHook handler) {
-        register(
-                documentType,
-                event,
-                HookSource.ANNOTATED,
-                HookExecutionMode.ASYNC,
-                order,
-                handler,
-                documentType + "." + event.name());
+        registerAsync(documentType, event, order, handler, documentType + "." + event.name());
+    }
+
+    /**
+     * An async hook with its own key, such as {@code com.acme.Hooks#afterSave}: a hook that waits as a background job is
+     * found again by it, so two hooks on one type and event never stand in for each other.
+     */
+    public void registerAsync(String documentType, HookEvent event, int order, DocumentHook handler, String key) {
+        register(documentType, event, HookSource.ANNOTATED, HookExecutionMode.ASYNC, order, handler, key);
+    }
+
+    /** A hook with its own key, shown in logs and metrics. */
+    public void register(String documentType, HookEvent event, int order, DocumentHook handler, String key) {
+        register(documentType, event, HookSource.ANNOTATED, HookExecutionMode.SYNC, order, handler, key);
     }
 
     public void register(String documentType, HookEvent event, Consumer<Object> handler) {
@@ -82,6 +88,35 @@ public class HookManager {
         registerSystemHook(event, HookExecutionMode.ASYNC, 0, handler, "system." + event.name());
     }
 
+    /** Set while an app's hook on every document type runs, so what it saves does not call it again. */
+    private static final ThreadLocal<Boolean> IN_EVERY_DOCUMENT = new ThreadLocal<>();
+    private final java.util.Set<String> everyDocumentKeys = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * An app's hook on every document type, from {@code @BaobabHook(resource = "*", mode = ASYNC)}: after save or after
+     * delete only, always after commit on the bounded hook queue, so it never adds time to a save. Records it saves
+     * do not call it again.
+     */
+    public void registerEveryDocument(HookEvent event, int order, DocumentHook handler, String key) {
+        if (event != HookEvent.AFTER_SAVE && event != HookEvent.AFTER_DELETE) {
+            throw new IllegalStateException("A hook on every document type (" + key + ") can only be AFTER_SAVE or AFTER_DELETE.");
+        }
+        everyDocumentKeys.add(key);
+        DocumentHook guarded = (document, context) -> {
+            IN_EVERY_DOCUMENT.set(Boolean.TRUE);
+            try {
+                handler.run(document, context);
+            } finally {
+                IN_EVERY_DOCUMENT.remove();
+            }
+        };
+        registerSystemHook(event, HookExecutionMode.ASYNC, order, guarded, key);
+    }
+
+    private boolean selfCaused(HookRegistration registration) {
+        return Boolean.TRUE.equals(IN_EVERY_DOCUMENT.get()) && everyDocumentKeys.contains(registration.description());
+    }
+
     public void registerDocumentListener(String documentType, HookEvent event, int order, DocumentHook handler,
             String description) {
         register(documentType, event, HookSource.DOCUMENT_LISTENER, HookExecutionMode.SYNC, order, handler,
@@ -94,6 +129,7 @@ public class HookManager {
         List<HookRegistration> asyncRegistrations = new ArrayList<>();
 
         for (HookRegistration registration : registrations) {
+            if (turnedOff(registration) || selfCaused(registration)) continue;
             if (registration.executionMode() == HookExecutionMode.ASYNC) {
                 asyncRegistrations.add(registration);
                 continue;
@@ -119,6 +155,12 @@ public class HookManager {
                         exception);
             }
         }
+    }
+
+    /** A hook of an app that is turned off does not run; its description starts with its class name. */
+    private static boolean turnedOff(HookRegistration registration) {
+        return com.baobab.core.module.AppsTurnedOff.any() && registration.description() != null
+                && com.baobab.core.module.AppsTurnedOff.appOfCode(registration.description()).isPresent();
     }
 
     public void fire(String documentType, HookEvent event, BaobabDocument document, HookContext context) {
@@ -206,6 +248,15 @@ public class HookManager {
                         BaobabConstants.Metadata.EVENT, event.name()));
     }
 
+    /** The async hook of this description on this type and event, for running a hook that waited as a job. */
+    /** The one async hook with this key; empty when none, or when several share it and the right one can't be told. */
+    java.util.Optional<HookRegistration> asyncRegistration(String documentType, HookEvent event, String description) {
+        List<HookRegistration> found = registrationsFor(documentType, event).stream()
+                .filter(registration -> registration.executionMode() == HookExecutionMode.ASYNC && java.util.Objects.equals(description, registration.description()))
+                .limit(2).toList();
+        return found.size() == 1 ? java.util.Optional.of(found.get(0)) : java.util.Optional.empty();
+    }
+
     private List<HookRegistration> registrationsFor(String documentType, HookEvent event) {
         List<HookRegistration> registrations = new ArrayList<>();
         List<HookRegistration> system = systemHandlers.get(event);
@@ -246,10 +297,10 @@ public class HookManager {
 
     private void validateExecutionMode(HookEvent event, HookExecutionMode executionMode) {
         if (executionMode == HookExecutionMode.ASYNC && switch (event) {
-            case BEFORE_VALIDATE, BEFORE_SAVE, BEFORE_DELETE -> true;
-            case AFTER_SAVE, AFTER_DELETE -> false;
+            case BEFORE_VALIDATE, BEFORE_SAVE, BEFORE_DELETE, WORKFLOW_TRANSITION -> true;
+            case AFTER_SAVE, AFTER_DELETE, WORKFLOW_TRANSITIONED -> false;
         }) {
-            throw new BaobabValidationException("Async hooks are only supported for AFTER_* lifecycle events");
+            throw new BaobabValidationException("Async hooks are only supported for AFTER_* and WORKFLOW_TRANSITIONED events");
         }
     }
 

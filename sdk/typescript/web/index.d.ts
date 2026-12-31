@@ -11,16 +11,33 @@ export interface BaobabUser {
 export class BaobabApiError extends Error {
   readonly status: number;
   readonly details: unknown;
+  /** Set when signing in needs one more step; send `factors: { [challenge]: answer }` to `login` again. */
+  readonly nextStep: { challenge: string; details: Record<string, unknown> } | null;
+  /** The change needs the person to confirm who they are first (code BB-17): call `confirmIdentity()`. */
+  readonly needsConfirmation: boolean;
   constructor(status: number, details: unknown);
 }
 export class BaobabApi {
   readonly tenant: string;
   readonly baseUrl: string;
-  constructor(tenant: string, baseUrl?: string);
+  /**
+   * `session: 'cookie'`: for a portal Baobab serves on Desk's address. It signs in with Desk's HttpOnly session
+   * cookie, so a reload stays signed in (`resume`). Otherwise the token is kept in memory and a reload signs in again.
+   */
+  constructor(tenant: string, baseUrl?: string, options?: { session?: 'memory' | 'cookie' });
+  /** With `session: 'cookie'`: the user of the session the browser still has, in any workspace, otherwise null. */
+  resume(): Promise<BaobabUser | null>;
   get user(): BaobabUser | null;
-  login(username: string, password: string): Promise<BaobabUser>;
+  /**
+   * Sends the browser to Baobab's confirmation page and back to `returnTo` (this page by default). The session then
+   * counts as confirmed for a few minutes; the person does the change again. Needs `session: 'cookie'`.
+   */
+  confirmIdentity(options?: { returnTo?: string }): void;
+  login(username: string, password: string, factors?: Record<string, string>): Promise<BaobabUser>;
+  forgotPassword(email: string): Promise<void>;
+  resetPassword(token: string, password: string): Promise<void>;
   /** Leaves for Baobab's sign-in page; `finishSignIn` completes it when the browser comes back. */
-  signInWithBaobab(options: { clientId: string; scope?: string; redirectUri?: string }): Promise<void>;
+  signInWithBaobab(options: { clientId: string; scope?: string; redirectUri?: string; returnTo?: string }): Promise<void>;
   /** The user when the portal was opened by a finished sign-in, otherwise null. */
   finishSignIn(): Promise<BaobabUser | null>;
   logout(): Promise<void>;
@@ -28,7 +45,22 @@ export class BaobabApi {
   request<T>(path: string, options?: RequestInit): Promise<T>;
   getDocument<T>(document: string, name: string): Promise<T>;
   saveDocument<T>(document: string, name: string, data: Record<string, unknown>): Promise<T>;
-  inbox(filter?: { unread?: boolean; limit?: number; offset?: number }): Promise<BaobabInbox>;
+  workflowStatus(document: string, name: string): Promise<BaobabWorkflowStatus | null>;
+  workflowAct(document: string, name: string, action: string,
+    options?: { reason?: string; expectedStep?: string; to?: string; group?: number; idempotencyKey?: string }): Promise<BaobabWorkflowResult>;
+  workflowJourney(document: string, name: string, page?: number): Promise<Record<string, unknown>>;
+  workflowPreview(document: string, values?: Record<string, unknown>): Promise<Record<string, unknown>>;
+  workflowPending(filter?: { document?: string; overdue?: boolean; limit?: number; offset?: number }): Promise<Record<string, unknown>[]>;
+  workflowDecided(filter?: { limit?: number; offset?: number }): Promise<Record<string, unknown>[]>;
+  inbox(filter?: { unread?: boolean; announcements?: boolean; limit?: number; offset?: number }): Promise<BaobabInbox>;
+  /** Announcements to show now as banners: the newest three, warnings first, and how many in all. */
+  banners(): Promise<{ items: BaobabInboxItem[]; count: number }>;
+  /** Pop-ups to show now, one after another: up to three, warnings first. */
+  dialogs(): Promise<{ items: BaobabInboxItem[] }>;
+  /** Puts a pop-up off for a few hours. */
+  remindLater(name: string): Promise<BaobabInboxItem>;
+  /** Confirms the user read a pop-up that needs acknowledgement. */
+  acknowledgeNotification(name: string): Promise<BaobabInboxItem>;
   markNotificationRead(name: string): Promise<BaobabInboxItem>;
   markAllNotificationsRead(): Promise<{ marked: number }>;
   dismissNotification(name: string): Promise<void>;
@@ -59,9 +91,28 @@ export interface BaobabInboxItem {
   name: string; title: string | null; message: string | null; link: string | null;
   document_type: string | null; document: string | null; category: string | null; priority: string | null;
   read: boolean; created_at: string;
+  /** "banner" or "dialog" (a pop-up) for an announcement, which shows until show_until. */
+  display?: string; show_until?: string;
+  /** A pop-up's formatted message (simple formatting only), its one button, and whether it must be confirmed. */
+  body?: string; action_label?: string; needs_acknowledgement?: boolean; acknowledged_at?: string | null; remind_at?: string;
 }
 export interface BaobabInbox { items: BaobabInboxItem[]; unread: number; }
 /** An empty event means every event; an empty channel type, every channel. */
+export interface BaobabWorkflowAction { action: string; decision: 'approve' | 'reject' | 'return' | 'move'; reason: boolean; help: string | null; }
+export interface BaobabWorkflowStatus {
+  workflow: string; state: string; kind: string; status: string; outcome: string | null; step: string | null;
+  revision: number; due: string | null; help: string | null; why: string | null;
+  /** How the signed-in user takes part: approver, delegate, maker or none. */
+  my_part: string;
+  needed: { who: string; done: number; need: number }[];
+  actions: BaobabWorkflowAction[];
+  returned: { by: string; reason: string } | null;
+  held: { since: string; reason: string; by: string } | null;
+  on_behalf_of: string | null;
+  manage: string[];
+  [key: string]: unknown;
+}
+export interface BaobabWorkflowResult { state: string; moved: boolean; message?: string | null; [key: string]: unknown; }
 export interface BaobabMutedNotification { event: string; channel_type: string; }
 export interface BaobabNotificationPreferences {
   events: { name: string; label: string; mandatory: boolean }[];

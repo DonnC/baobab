@@ -1,7 +1,7 @@
 @if (vm(); as viewModel) {
 <section class="flex min-h-0 flex-1 flex-col overflow-hidden">
   <div class="flex shrink-0 items-center gap-3 border-b border-border bg-card px-6 py-2.5">
-    <a [routerLink]="listRouteLink()"
+    <a [routerLink]="listRouteLink()" [queryParams]="listQuery()"
       class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       title="Back to list">
       <bb-icon name="chevron-left" [size]="16"></bb-icon>
@@ -13,11 +13,11 @@
       @if (isSingle()) {
       <span class="truncate text-xs font-semibold text-foreground">{{ viewModel.resourceLabel }}</span>
       } @else {
-      <a [routerLink]="listRouteLink()"
+      <a [routerLink]="listRouteLink()" [queryParams]="listQuery()"
         class="truncate text-xs text-muted-foreground transition-colors hover:text-foreground">{{
         viewModel.resourceLabel }}</a>
       <bb-icon name="chevron-right" [size]="12" class="text-muted-foreground opacity-50"></bb-icon>
-      <span class="truncate text-xs font-semibold text-foreground">{{ $any(viewModel.record?.['name']) ?? viewModel.documentName ?? ('New ' +
+      <span class="truncate text-xs font-semibold text-foreground">{{ ($any(viewModel.record) | recordTitle: viewModel.extractedContract) ?? viewModel.documentName ?? ('New ' +
         viewModel.resourceLabel) }}</span>
       }
     </nav>
@@ -66,6 +66,16 @@
       </button>
       }
 
+      @if (!viewModel.builderMode && workflowStatus()) {
+      <button type="button" (click)="approvalOpen.set(!approvalOpen())"
+        [title]="approvalOpen() ? 'Hide the approval' : 'Who it waits for, and who decided what'" [attr.aria-pressed]="approvalOpen()"
+        class="flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors hover:bg-accent hover:text-foreground"
+        [class.bg-accent]="approvalOpen()" [class.text-foreground]="approvalOpen()" [class.text-muted-foreground]="!approvalOpen()">
+        <bb-icon name="check-check" [size]="16"></bb-icon>
+        <span>Approval</span>
+      </button>
+      }
+
       @if (showAssistantButton()) {
       <button type="button" (click)="assistantOpen.set(!assistantOpen())" data-assistant-record-trigger
         [title]="assistantOpen() ? 'Close the assistant' : 'Ask the assistant about this record'"
@@ -82,37 +92,13 @@
       <app-record-share [documentType]="viewModel.documentType" [name]="viewModel.documentName" [canEdit]="viewModel.access!.write"></app-record-share>
       }
 
+      @if (viewModel.documentName && !viewModel.builderMode) {
+      <app-record-print [documentType]="viewModel.documentType" [name]="viewModel.documentName"
+        [title]="($any(viewModel.record) | recordTitle: viewModel.extractedContract) ?? viewModel.documentName" [dirty]="hasUnsavedChanges()"></app-record-print>
+      }
+
       @if (canSetPassword()) {
-      <div class="relative">
-        <button type="button" (click)="togglePasswordForm()" title="Set password" aria-label="Set password"
-          [attr.aria-expanded]="passwordOpen()"
-          class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
-          <bb-icon name="key-round" [size]="16"></bb-icon>
-        </button>
-        @if (passwordOpen()) {
-        <form class="absolute right-0 top-10 z-20 w-80 space-y-3 rounded-lg border border-border bg-card p-4 shadow-lg"
-          [formRoot]="passwordForm">
-          <label class="block text-xs font-medium">New password
-            <input [type]="passwordVisible() ? 'text' : 'password'" autocomplete="new-password" aria-label="New password"
-              [formField]="passwordForm.password"
-              class="bb-input mt-1.5">
-          </label>
-          <label class="block text-xs font-medium">Confirm new password
-            <input [type]="passwordVisible() ? 'text' : 'password'" autocomplete="new-password" aria-label="Confirm new password"
-              [formField]="passwordForm.confirm"
-              class="bb-input mt-1.5">
-          </label>
-          @if (passwordMismatch(passwordForm.confirm().errors()); as text) { <p role="alert" class="text-xs text-destructive">{{ text }}</p> }
-          <div class="flex items-center justify-between gap-3">
-            <button type="button" (click)="passwordVisible.set(!passwordVisible())"
-              [title]="passwordVisible() ? 'Hide passwords' : 'Show passwords'" [attr.aria-label]="passwordVisible() ? 'Hide passwords' : 'Show passwords'" [attr.aria-pressed]="passwordVisible()"
-              class="rounded-md p-2 text-muted-foreground hover:bg-accent"><bb-icon name="eye" [size]="14" /></button>
-            <button type="submit" [disabled]="passwordForm().invalid() || passwordForm().submitting()"
-              class="bb-btn bb-btn-primary">{{ passwordForm().submitting() ? 'Saving…' : 'Set password' }}</button>
-          </div>
-        </form>
-        }
-      </div>
+      <app-user-password [email]="$any(viewModel.record?.['email']) ?? ''" />
       }
 
       @if (viewModel.documentName && !viewModel.builderMode && !readonly() && !sharedOnly() && runnableActions().length) {
@@ -168,102 +154,7 @@
       </div>
       }
       } @else if (isVersionDocument() && !versionFormFallback()) {
-      <section class="mx-auto max-w-5xl space-y-4">
-        <div class="rounded-xl border border-border bg-card p-5">
-          <div class="flex items-start justify-between gap-4">
-            <div>
-              <p class="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70">Version
-                Diff</p>
-              <h2 class="mt-1 text-xl font-semibold tracking-tight text-foreground">
-                {{ versionMetaValue('ref_type') }} / {{ versionMetaValue('ref_id') }}
-              </h2>
-              <p class="mt-1 text-xs text-muted-foreground">
-                Changed by {{ versionAuthor() }} · <bb-datetime [value]="versionTimestamp()" />
-              </p>
-            </div>
-            <div class="flex items-center gap-2">
-              @if (versionDocumentLink(); as link) {
-              <a [routerLink]="link"
-                class="bb-btn">
-                View Document
-              </a>
-              }
-              <button type="button" (click)="toggleVersionFallback()"
-                class="bb-btn">
-                Generic Form
-              </button>
-            </div>
-          </div>
-        </div>
-
-        @if (versionChanges().length > 0) {
-        <section class="overflow-hidden rounded-xl border border-border bg-card">
-          <div
-            class="grid grid-cols-[minmax(12rem,1.15fr)_minmax(0,1fr)_minmax(0,1fr)] border-b border-border bg-muted px-4 py-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-            <span>Field</span>
-            <span class="text-brand">Current</span>
-            <span class="text-destructive">Previous</span>
-          </div>
-          @for (change of versionChanges(); track change.field) {
-          @if (isClientScriptCodeChange(change)) {
-          <div class="border-b border-border last:border-b-0">
-            <div class="flex items-center justify-between gap-3 border-b border-border bg-muted/60 px-4 py-2">
-              <div class="flex items-center gap-2">
-                <bb-icon name="code" [size]="14" class="text-brand"></bb-icon>
-                <span class="text-sm font-semibold text-foreground">{{ change.field }}</span>
-              </div>
-              <span
-                class="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">code
-                diff</span>
-            </div>
-            <div class="max-h-[34rem] overflow-auto bg-[#0f172a] py-2 font-mono text-[11px] leading-5">
-              @for (line of codeDiffLines(change); track $index) {
-              <div class="grid grid-cols-[3rem_1.5rem_minmax(0,1fr)] px-3"
-                [class.bg-emerald-950]="line.type === 'added'" [class.text-emerald-200]="line.type === 'added'"
-                [class.bg-rose-950]="line.type === 'removed'" [class.text-rose-200]="line.type === 'removed'"
-                [class.bg-slate-800]="line.type === 'unchanged' && line.lineNumber === null"
-                [class.text-muted-foreground]="line.type === 'unchanged' && line.lineNumber === null"
-                [class.text-slate-300]="line.type === 'unchanged' && line.lineNumber !== null">
-                <span class="select-none text-right opacity-60">{{ line.lineNumber ?? '' }}</span>
-                <span class="select-none text-center">{{ codeDiffPrefix(line) }}</span>
-                <code class="whitespace-pre-wrap break-words">{{ line.content || ' ' }}</code>
-              </div>
-              }
-            </div>
-          </div>
-          } @else {
-          <div
-            class="grid grid-cols-[minmax(12rem,1.15fr)_minmax(0,1fr)_minmax(0,1fr)] border-b border-border last:border-b-0">
-            <div class="px-4 py-3">
-              <span class="text-sm font-semibold text-foreground">{{ change.field }}</span>
-            </div>
-            <div class="bg-brand-muted/60 px-4 py-3 font-mono text-xs text-brand">
-              @for (line of splitDiff(change.newValue); track $index) {
-              <div class="whitespace-pre-wrap break-words">{{ line }}</div>
-              }
-            </div>
-            <div class="bg-destructive-muted/60 px-4 py-3 font-mono text-xs text-destructive">
-              @for (line of splitDiff(change.oldValue); track $index) {
-              <div class="whitespace-pre-wrap break-words">{{ line }}</div>
-              }
-            </div>
-          </div>
-          }
-          }
-        </section>
-        } @else {
-        <section class="rounded-xl border border-dashed border-border bg-card p-8 text-center">
-          <bb-icon name="arrow-up-down" [size]="28" class="mx-auto text-muted-foreground opacity-50"></bb-icon>
-          <p class="mt-3 text-sm font-semibold text-foreground">No structured diff payload</p>
-          <p class="mt-1 text-xs text-muted-foreground">Use the generic form view to inspect the raw Version document.
-          </p>
-          <button type="button" (click)="toggleVersionFallback()"
-            class="mt-4 rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground">
-            Open Generic Form
-          </button>
-        </section>
-        }
-      </section>
+      <app-version-changes [record]="viewModel.record ?? null" [appRoute]="appRoute" (showForm)="toggleVersionFallback()" />
       } @else if (activeSchema(); as schema) {
       @if (canManageUserCredentials()) {
         @boundary {
@@ -314,6 +205,11 @@
       }
     </div>
 
+    @if (approvalOpen() && !viewModel.builderMode && viewModel.documentName && workflowStatus(); as status) {
+    <app-workflow-approval-panel [documentType]="viewModel.documentType" [name]="viewModel.documentName" [status]="status"
+      (closed)="approvalOpen.set(false)" />
+    }
+
     @if (showActivityPanel()) {
     @boundary {
     @defer (on viewport) {
@@ -330,99 +226,9 @@
     }
 
     @if (viewModel.builderMode && documentSettingsOpen()) {
-    <button type="button" class="absolute inset-0 z-20 bg-background/40 backdrop-blur-[1px] lg:hidden"
-      title="Close Document Settings" (click)="documentSettingsOpen.set(false)"></button>
-    <aside
-      class="absolute inset-y-0 right-0 z-30 flex w-[min(22rem,calc(100vw-3rem))] flex-col border-l border-border bg-card shadow-xl lg:static lg:z-auto lg:w-80 lg:shadow-none">
-      <div class="flex h-11 shrink-0 items-center justify-between border-b border-border px-4">
-        <div class="flex items-center gap-2">
-          <bb-icon name="settings" [size]="15" class="text-brand"></bb-icon>
-          <span class="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">Document</span>
-        </div>
-        <button type="button" (click)="documentSettingsOpen.set(false)"
-          class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          title="Close">
-          <bb-icon name="x" [size]="14"></bb-icon>
-        </button>
-      </div>
-
-      <div class="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
-        <div>
-          <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Record names</span>
-          <app-naming-rule [value]="authoringAutoname()" [fields]="namingFields()" (valueChange)="updateAutoname($event)" />
-        </div>
-
-        <label class="flex cursor-pointer items-start justify-between gap-3 border-t border-border pt-4">
-          <span>
-            <span class="block text-xs font-medium text-foreground">Track changes</span>
-            <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">Creates Version rows when saved data
-              changes.</span>
-          </span>
-          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
-            [checked]="authoringTrackChanges()" (change)="updateTrackChanges($any($event.target).checked)">
-        </label>
-
-        <label class="flex cursor-pointer items-start justify-between gap-3 border-t border-border pt-4">
-          <span>
-            <span class="block text-xs font-medium text-foreground">Track views</span>
-            <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">Record who opens each record, for Activity and timelines.</span>
-          </span>
-          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
-            [checked]="authoringTrackViews()" (change)="updateTrackViews($any($event.target).checked)">
-        </label>
-
-        <label class="flex cursor-pointer items-start justify-between gap-3 border-t border-border pt-4">
-          <span>
-            <span class="block text-xs font-medium text-foreground">Readonly after save</span>
-            <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">Saved records open in readonly
-              mode.</span>
-          </span>
-          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
-            [checked]="authoringReadonlyAfterSave()" (change)="updateReadonlyAfterSave($any($event.target).checked)">
-        </label>
-
-        <label class="flex cursor-pointer items-start justify-between gap-3 border-t border-border pt-4">
-          <span>
-            <span class="block text-xs font-medium text-foreground">User cannot create</span>
-            <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">Hides create actions for this
-              Document in Desk.</span>
-          </span>
-          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
-            [checked]="authoringUserCannotCreate()" (change)="updateUserCannotCreate($any($event.target).checked)">
-        </label>
-
-        <label class="flex items-start justify-between gap-3 border-t border-border pt-4"
-          [class.cursor-pointer]="!authoringIsChildTable()" [class.opacity-50]="authoringIsChildTable()">
-          <span>
-            <span class="block text-xs font-medium text-foreground">Single</span>
-            <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">One record per workspace, such as
-              settings.</span>
-          </span>
-          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
-            [checked]="authoringSingle()" [disabled]="authoringIsChildTable()" (change)="updateSingle($any($event.target).checked)">
-        </label>
-
-        <label class="flex items-start justify-between gap-3 border-t border-border pt-4"
-          [class.cursor-pointer]="!authoringIsChildTable()" [class.opacity-80]="authoringIsChildTable()">
-          <span>
-            <span class="block text-xs font-medium text-foreground">Child Document</span>
-            <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">
-              {{ authoringIsChildTable()
-              ? 'Locked after enablement to protect existing rows.'
-              : 'Only for rows used by ChildTable fields.' }}
-            </span>
-          </span>
-          <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
-            [checked]="authoringIsChildTable()" [disabled]="authoringIsChildTable()"
-            (change)="updateIsChildTable($any($event.target).checked)">
-        </label>
-
-        <div class="border-t border-border pt-4">
-          <p class="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Source</p>
-          <p class="mt-1 font-mono text-[11px] text-muted-foreground">builder.json</p>
-        </div>
-      </div>
-    </aside>
+    <app-document-settings-panel [schema]="activeSchema()" [savedSchema]="savedSchema()" [contract]="activeContract()"
+      [documentType]="viewModel.documentType" [frameworkDocument]="viewModel.extractedContract.module === 'core'"
+      (schemaChange)="draftSchema.set($event)" (closed)="documentSettingsOpen.set(false)" />
     }
 
     @if (assistantOpen() && !viewModel.builderMode) {

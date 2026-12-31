@@ -17,13 +17,28 @@ Pick by whether the work must survive a restart.
 | --- | --- | --- |
 | Trigger | A lifecycle event, after commit | `JobManager`, or a schedule |
 | Stored | No, in memory, lost on stop | Yes, a `BackgroundJob` record |
-| Runs as | The user who saved | The system, in the queuing tenant |
+| Runs as | The user who saved | The system, in the queuing tenant (`security.callAsUser` or `callAsWorkspace` inside a job to choose) |
 | Retries | None | Failed jobs stay Failed; resumable chunks opt into interruption recovery |
 | Use for | Notifications, cache warming | Imports, reports, recalculation, sync |
 
 Neither is an outbox. For guaranteed delivery, store the intent in a document in the same transaction and have a scheduled job send and mark it.
 
-Failures appear in `ExceptionLog` with source `hook` or `job`.
+Failures appear in `ExceptionLog` with source `hook`, `job` or `async`.
+
+## Work at the same time: `Baobab.async()`
+
+For waits (other systems, database, files) inside a request, hook or job. Runs on virtual threads as the caller
+(workspace, user, permissions, audit, request id), 30 s limit unless `within(...)` (max 1 h). Immutable fluent
+`AsyncRun`: `name("crm.push")`, `within(Duration)`, `limit(1..100)`, then one of:
+
+- `group()`: `try (var g = Baobab.async().group()) { var a = g.fork(...); g.join(); a.get(); }`; first failure or the limit stops the rest; Baobab exceptions are thrown as they are. `close()` stops the rest and waits up to 5 s for started forks to end; work that ignores interruption is logged and keeps its place. Forks don't share the caller's transaction.
+- `each(items, item -> ...)`: `List<Outcome<T>>` in order, `limit` at a time (default 10), max 10,000 items; `eachOrFail` throws the first failure.
+- `call(() -> ...)`: `Outcome<T>` with `get()`, `orElse`, `timedOut()`.
+- `background(() -> ...)` / `afterCommit(() -> ...)`: not kept; failures to ExceptionLog (source `async`); when the name is full, `whenFull(REFUSE|RUN_HERE|WAIT)` decides (REFUSE throws `BUSY`, 503, or logs for afterCommit).
+- `job(bean, method, args)`: a `@BaobabJob` method in memory after commit as the workspace; becomes a real background job when full (JobContext methods always do).
+
+Not for processor-heavy or must-happen work: that is a background job. No REST by design. `BaobabExecution.capture()`
+remains the low-level way to carry context to your own threads.
 
 ## Background jobs
 
@@ -57,6 +72,17 @@ Write jobs that are:
 - **Progress-recording**: write per-row outcomes to your own documents.
 - **Bounded**: resumable jobs yield small chunks through `JobContinuation`; legacy jobs occupy a worker until they return. Default allocations are short1/normal2/long1, with fair turns across tenant/owner lanes per queue.
 
+## Work over many records: `Baobab.batches()`
+
+For "every matching record" or "many people", never `getList(type, filters, 5000, 0)`: that reads the first 5,000 and says nothing. Use a batch, which reads a page at a time in one resumable job:
+
+```java
+Baobab.batches().over("Invoice", filters).pageSize(200).label("Remind overdue")
+        .run("invoiceReminders", "send", Map.of("template", "overdue"));   // bean method send(BatchPage) -> BatchOutcome or void
+```
+
+`.select("a", "b")` reads narrow rows (`page.rows()`, with `id`) through the query builder. Page sizes are fitted (0 = `baobab.pages.size`, >1000 = 1000), never refused. Size rule: reads never fail or cut quietly for size (page, stream, batch); load waits its turn; only one request's input (ids, named recipients, 64 KiB args) may be refused with the number. Test with `-Ptight` (every page/queue limit at 1–2). Pages follow the id (none missed or repeated while records change); the job saves its place after each page and resumes after a restart (the interrupted page runs again, so make a page safe to repeat); a page that throws is tried up to 5 times (1, 2, 4, 8 s apart; `page.attempt()`, `page.lastAttempt()` to record what was not reached before rethrowing); `page.last()` marks the final page. The read and the count are retried the same way; `.whenFailed("method")` calls `method(Map<String, Object> arguments, String reason)` on the same bean once when the batch gives up, to settle what it was doing (large notifications use it). A source's empty page with a next key carries on. Read as the starter (record limits, hidden fields) unless `.asSystem()`. `from("bean")` reads from a `BaobabBatchSource` bean (`next(args, after, size)`). Arguments ≤ 64 KiB, pages 1 to 1,000. In code, `BaobabPages.each(reader, filters, size, page -> ...)` / `all(...)` read every record in pages; `CappedReadsTest` fails the build on a new fixed-number read in core or server.
+
 Shapes that work: a bulk import that stores the file, queues with its id, validates rows and saves through services; a month-end run skipping customers already done; a nightly sync upserting by external id.
 
 ## Scheduled jobs
@@ -87,18 +113,19 @@ Built in:
 
 | Property | Default | Effect |
 | --- | --- | --- |
-| `baobab.jobs.poll-interval` | `1000` | Milliseconds between polls |
-| `baobab.jobs.queues` | `short:1,normal:2,long:1` | Workers per queue. A running job uses two pooled connections, so startup fits them into `baobab.datasource.maximum-pool-size` and warns when it lowers them |
+| `baobab.jobs.poll-interval` | `10000` | Milliseconds between checks; a job added on this server starts once committed, without waiting. A check first asks once whether anything waits and backs off while idle |
+| `baobab.jobs.idle-poll-max` | `60000` | Longest idle wait; jobs added on other servers start within it |
+| `baobab.jobs.queues` | `short:1,normal:2,long:1,reports:2` | Workers per queue (`reports`: report and list exports). A running job uses two pooled connections, so startup fits them into `baobab.datasource.maximum-pool-size` and warns when it lowers them |
 | `baobab.jobs.initial-delay` | `5000` | Before the first poll |
 | `baobab.scheduler.tick-interval` | `30000` | Between checks for due jobs |
 | `baobab.scheduling.enabled` | `true` | `false` stops the worker and scheduler on this server |
 | `baobab.jobs.completed-retention-days` | `7` | |
 | `baobab.jobs.failed-retention-days` | `30` | |
-| `baobab.async.core-pool-size` | `5` | Threads for async hooks and log writes |
-| `baobab.async.max-pool-size` | `20` | |
-| `baobab.async.queue-capacity` | `500` | |
+| `baobab.async.background-limit` | `5000` | Background tasks (async hooks, `Baobab.async()`) per server; past it the name is full |
+| `baobab.async.queue-wait-seconds` | `30` | A name whose oldest waiting task waited this long is full |
+| `baobab.async.limits` | empty | `name:n,...` caps per name; built in `hooks` (half the DB pool, 7 by default), `reports.setup:1`, `tree.fill:1` |
 
-A full hook pool runs work on the caller's thread rather than refusing it. Audit and Exception Log use separate bounded evidence executors and never fall back to caller-thread writes.
+Async hooks run through `Baobab.async()` (name `hooks`, 10 min limit). Waiting work queues per workspace, taking turns. When the name is full (oldest wait over 30 s, or 5,000 tasks), an AFTER_SAVE or workflow hook becomes the job `baobabAsyncHookReplay.replay` and runs later as the saver with the event kept: the record as saved and its previous version (both under 48 KiB, else the current record with no old version; `metadata.replayed` = `event`|`current`; in-memory shared state is not kept); delete hooks run on the saving thread. Audit and Exception Log use separate bounded evidence executors and never fall back to caller-thread writes.
 
 Several servers share database job claims and execution fences. Fair turns rotate within each workload queue by tenant/owner.
 
@@ -166,15 +193,18 @@ Baobab.notify("task.assigned")                     // or inject BaobabNotificati
 - `Baobab.notify(event)` sends a declared event, whose wording admins can change. `Baobab.notification()` starts one without an event, with the subject and body in code.
 - Recipients: `user`, `role`, `owner()`, `field(name)`, `email`, `phone`; apps add kinds with `BaobabRecipientResolver`.
 - Templates are `{{ doc.x }}`, `{{ data.x }}`, `{{ recipient.full_name }}`, `{{ event }}`; values are escaped in HTML; no logic.
-- Channels are `NotificationChannel` records (Settings in Desk): `email/smtp`, `email|sms|whatsapp/http` (generic HTTP gateway described in settings: url, body with `{{ to }}`-style placeholders, auth, message_id), `webhook/http` (HMAC `X-Baobab-Signature`). Private addresses are refused unless `baobab.notifications.http.allow-private-addresses`. The `system` type (Desk inbox) needs none. Prefer a gateway preset over a vendor-specific channel.
+- Channels are `NotificationChannel` records (Settings in Desk): `email/smtp`, `email|phone/http` (one `phone` type: SMS, WhatsApp or other per provider; old `sms`/`whatsapp` names map to `phone`) (generic HTTP gateway described in settings: url, body with `{{ to }}`-style placeholders, auth, message_id), `webhook/http` (HMAC `X-Baobab-Signature`). Private addresses are refused unless `baobab.notifications.http.allow-private-addresses`. The `system` type (Desk inbox) needs none. Prefer a gateway preset over a vendor-specific channel.
 - New channel types or providers (chat, queues, vendor SDKs) are `BaobabNotificationChannel` beans in apps, which bring their own client library. Throw `BaobabNotificationException` `REJECTED` (final) or `SEND_FAILED` (retried). Override `label()`, `typeLabel()` and `settingsExample()` (every key `send` reads): Desk's channel form shows them. Only the provider reads the record's settings; the dispatcher passes them as `ChannelSettings` with the decrypted secret.
 - Declare events as `NotificationEvent` beans (they appear in the template Event list). The framework ships default templates (job failed, import finished, password changed) and rules (welcome new users, branding changed, API secret set) from `baobab-server/src/main/resources/baobab/data/framework/`, loaded once per workspace by `AppDataLoader` like app seed data. Before writing Java for "notify when X is saved", use a Notification Rule.
 - Template and rule bodies are Text Editor fields; FreeMarker tags there use square brackets (`[#if]`), detected automatically.
+- Announcements: `.banner(Duration|Instant)` on the builder also shows the notice across the top of Desk until closed (marks read) or ended; `Recipient.everyone()` reaches every enabled user, paged like a role. Desk's Announcement document (Send/Withdraw, needs Notification send) is the history; reads `GET /api/notifications/banners` (newest 3 + count) and `inbox?announcements=true`. Ended copies purge after `baobab.notifications.banner-retention-days` (14).
+- Pop-ups: `.dialog(Duration|Instant)` shows the notice as a window when Desk next opens (`GET /api/notifications/dialogs`, ≤3, warnings first); `.acknowledge()` means no Close, only "I've read this" (`POST .../inbox/{name}/acknowledge`; reading in the bell does not count; audit action `notification.acknowledged`; Announcement.acknowledged counts); `.action(label, "/desk/...")` adds one button, link must start with `/`. Remind me later (`POST .../remind-later`) lasts until the next successful sign-in (a `BaobabSignInEvent` listener) or 4 h. Body keeps simple formatting only. React to confirmations with an AFTER_SAVE hook on UserNotification checking `acknowledged_at`. Announcement field **Shown as** = Banner | Pop-up. Task example: `ProjectService.activate` pops up "Open project" for task assignees.
 - People mute events/channels (NotificationPreference, `/api/notifications/preferences`); muted deliveries are Skipped. Use `NotificationEvent.asMandatory()` or builder `.mandatory()` only for messages that must arrive.
 - Notification, NotificationDelivery, NotificationPreference and UserNotification are server-managed. REST: `POST /api/notifications` needs the `send` action, `send_external` for other channels or raw addresses; `/api/notifications/inbox` is the caller's own inbox; `GET /api/notifications/recipients?q=` finds people and roles.
 - Desk's bell reads the inbox; the WebSocket carries only an id hint (category `notification`).
 - Declare events as `NotificationEvent` beans (`of(name, label).about(type).subject(...).body(...)`) and send `notify(event)` without wording; admins override it with NotificationTemplate records (engine `simple` or sandboxed `freemarker`). Wording precedence: `template(name)`, explicit subject/body, event+channel template, event template, event defaults.
 - NotificationRule records send without code: triggers New, Save, Value change, Delete, Days before/after a date field; JSON conditions; recipient lines `owner`, `field:x`, `role:x`, `user:x`, `email:x`, `phone:x`. Prefer them over hooks for plain "tell someone when" needs.
+- Large audiences: up to `inline-recipients` (100) people are written with the change; more are written by a batch, `baobab.pages.size` (200) a page, users from roles and names as one SQL condition (each person once), and the status settles when the last page is written. **No audience cap**; one request names at most 1,000 recipients (`NotificationService.MAX_NAMED`; use a role). `sendNow()` on a large audience returns `Queued` with `total()` and `waiting()` (people still to write). Named people are staged in the database (any number); each page is one transaction and skips people already written (no duplicates after a stop); a person sending gets the record filled in as they may see it on every page; a page failing 5 times settles the notice Partly sent/Failed with `audience_not_reached`. A channel's **Sends per second** sends from its own lane per server, so it never holds the shared workers; the sweeper (15 s, and again when the queue empties) reads due deliveries in pages after the last one. Template placeholders must start with doc., data., recipient., event or link (`{{ name }}` is refused at save). A send is one transaction. Paced channels (Sends per second) have per-workspace lanes the sweep skips; each lane reads only its free room. Sweep every 60 s.
 - `send()` is async after commit; `at(...)`/`after(...)` schedule; `sendNow()` only in jobs/scripts. Links: `DeskLinks.document/list/newDocument/page`; only site paths and http(s).
 - Framework events: `SystemEvents.JOB_FAILED`, `SystemEvents.IMPORT_FINISHED`.
 
@@ -209,7 +239,7 @@ exceptionLogger.logException(
 
 ## Metrics
 
-Published through Actuator, and copied each minute into **System Metric** records in Desk (`baobab.metrics.publish-enabled`, `baobab.metrics.publish-interval`). Values count from each server's start.
+Published through Actuator, and copied every five minutes into **System Metric** records in Desk (`baobab.metrics.publish-enabled`, `baobab.metrics.publish-interval`). Values count from each server's start.
 
 | Metric | Tags |
 | --- | --- |

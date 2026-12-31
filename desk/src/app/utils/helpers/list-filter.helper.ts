@@ -9,7 +9,7 @@ export interface ListFilter {
   value: string | string[];
 }
 
-export type ListFilterOperator = '=' | '!=' | '>' | '>=' | '<' | '<=' | 'like' | 'in' | 'is';
+export type ListFilterOperator = '=' | '!=' | '>' | '>=' | '<' | '<=' | 'like' | 'in' | 'is' | 'descendant of' | 'descendant of or self' | 'empty or >' | 'empty or >=';
 
 export type ListFieldKind = 'text' | 'number' | 'date' | 'datetime' | 'select' | 'link' | 'check';
 
@@ -180,7 +180,7 @@ export const decodeFilters = (encoded: string | null): ListFilter[] => {
 
 /** `@me` and `@today-7` in words; the server knows who and when. */
 const meaning = (value: string): string => {
-  const days = /^@today([+-]\d{1,4})?$/.exec(value);
+  const days = /^@(?:today|T)([+-]\d{1,4})?$/.exec(value);
   if (value === '@me') return 'me';
   return days ? `today${days[1] ? ` ${days[1][0]} ${days[1].slice(1)} days` : ''}` : value;
 };
@@ -194,6 +194,14 @@ export const describeFilter = (
   const label = field?.label ?? filter.field;
   if (filter.op === 'is') {
     return `${label} is ${filter.value === 'set' ? 'filled' : 'empty'}`;
+  }
+  if (filter.op === 'empty or >' || filter.op === 'empty or >=') {
+    const value = displayValue ?? (Array.isArray(filter.value) ? filter.value.join(', ') : meaning(filter.value));
+    return `${label} is empty or ${filter.op === 'empty or >' ? 'after' : 'on or after'} ${value}`;
+  }
+  if (filter.op === 'descendant of' || filter.op === 'descendant of or self') {
+    const place = displayValue ?? String(filter.value);
+    return filter.op === 'descendant of' ? `${label} is below ${place}` : `${label} is ${place} or below`;
   }
   const operator = field ? operatorsFor(field.kind).find(option => option.op === filter.op)?.label ?? filter.op : filter.op;
   const value = displayValue ?? (Array.isArray(filter.value) ? filter.value.join(', ') : meaning(filter.value));

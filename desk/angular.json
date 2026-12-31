@@ -36,11 +36,22 @@
           },
           "configurations": {
             "production": {
+              "optimization": {
+                "scripts": true,
+                "styles": { "minify": true, "inlineCritical": false },
+                "fonts": true
+              },
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumWarning": "2MB",
-                  "maximumError": "3MB"
+                  "maximumWarning": "900kB",
+                  "maximumError": "1.1MB"
+                },
+                {
+                  "type": "bundle",
+                  "name": "workflow-builder-component",
+                  "maximumWarning": "550kB",
+                  "maximumError": "700kB"
                 },
                 {
                   "type": "anyComponentStyle",

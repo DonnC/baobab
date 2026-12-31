@@ -27,6 +27,13 @@ public class JobManager {
 
     public String enqueue(String beanName, String methodName) { return enqueue(beanName, methodName, Map.of()); }
 
+    /** Whether the job bean belongs to an app that is turned off; its schedules then wait without queueing. */
+    public boolean turnedOff(String beanName) {
+        if (!com.baobab.core.module.AppsTurnedOff.any() || beanName == null || !context.containsBean(beanName)) return false;
+        Class<?> type = context.getType(beanName);
+        return type != null && com.baobab.core.module.AppsTurnedOff.code(org.springframework.util.ClassUtils.getUserClass(type));
+    }
+
     public String enqueue(String beanName, String methodName, Map<String, Object> args) {
         var method = JobMethods.find(context, beanName, methodName);
         var contract = org.springframework.core.annotation.AnnotatedElementUtils.findMergedAnnotation(method, BaobabJob.class);
@@ -59,10 +66,38 @@ public class JobManager {
         job.setArgumentsJson(args != null ? json.writeBounded(args, JobContext.MAX_JSON_BYTES) : null);
 
         jobService.save(job);
+        // The worker here starts it as soon as it is committed; other servers find it at their next check.
+        context.publishEvent(new JobQueuedEvent(job.getName()));
         return job.getName();
     }
 
     /** Trusted server API; callers exposing this to users must enforce BackgroundJob read/scopes. */
+    /**
+     * The job's method as work to run now, on the caller's thread, for {@code Baobab.async().job(...)}; null when it
+     * takes a {@code JobContext}, which only a queued job has. Checks the same handler and argument size as
+     * {@link #enqueue}.
+     */
+    public Runnable inMemory(String beanName, String methodName, Map<String, Object> args) {
+        var method = JobMethods.find(context, beanName, methodName);
+        if (method.getParameterCount() == 1 && method.getParameterTypes()[0] == JobContext.class) return null;
+        Map<String, Object> copy = args == null ? Map.of() : new java.util.LinkedHashMap<>(args);
+        json.writeBounded(copy, JobContext.MAX_JSON_BYTES);
+        Object bean = context.getBean(beanName);
+        return () -> {
+            try {
+                if (method.getParameterCount() == 0) method.invoke(bean);
+                else method.invoke(bean, copy);
+            } catch (java.lang.reflect.InvocationTargetException failed) {
+                if (failed.getCause() instanceof RuntimeException runtime) throw runtime;
+                throw new com.baobab.core.exception.BaobabJobException(com.baobab.core.exception.BaobabJobException.Reason.EXECUTION_FAILED,
+                        beanName + "." + methodName + " failed: " + failed.getCause().getMessage(), failed.getCause());
+            } catch (IllegalAccessException refused) {
+                throw new com.baobab.core.exception.BaobabJobException(com.baobab.core.exception.BaobabJobException.Reason.INVALID_HANDLER,
+                        beanName + "." + methodName + " can't be called", refused);
+            }
+        };
+    }
+
     public java.util.Optional<BackgroundJob> find(String name) { return jobService.getDocument(Resources.BACKGROUND_JOB, name); }
 
     public java.util.Optional<JobResult> result(String name) {

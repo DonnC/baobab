@@ -47,6 +47,8 @@ public interface BaobabAiTool extends ToolCallback {
 
     /** Whether this call needs the user's approval, and how to describe it. Defaults to no approval. */
     default BaobabAiApproval approval(Map<String, Object> input, BaobabAiToolContext context) { return BaobabAiApproval.none(); }
+    // An app's tool that keeps this default is treated as reading records: the user is asked and the read is audited.
+    // Override it, returning BaobabAiApproval.none() for a tool that reads no record data.
 
     /** Whether the tool is offered in this context, for example only in developer mode or only with a record. */
     default boolean available(BaobabAiToolContext context) { return true; }

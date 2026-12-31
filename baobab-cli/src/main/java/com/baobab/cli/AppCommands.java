@@ -19,17 +19,23 @@ import java.util.stream.Collectors;
 
 /** The apps of a workspace. */
 @Command(name = "app", description = "The apps in this workspace.", subcommands = {AppCommands.ListApps.class,
-        AppCommands.Create.class, AppCommands.Build.class, AppCommands.Install.class, AppCommands.Uninstall.class, AppDataExport.class})
+        AppCommands.Create.class, AppCommands.Build.class, AppCommands.Install.class, AppCommands.Disable.class, AppCommands.Enable.class, AppCommands.Uninstall.class, AppDataExport.class})
 final class AppCommands {
 
     static final String LOAD_HINT = "Run `baobab up` to load it.";
 
-    @Command(name = "list", description = "List the apps in baobab-apps and whether each is on.")
+    @Command(name = "list", description = "List the apps in baobab-apps and whether each is on, or with --catalog the apps you can install by name.")
     static final class ListApps implements Callable<Integer> {
+        @Option(names = "--catalog", arity = "0..1", fallbackValue = "", paramLabel = "URL_OR_FILE",
+                description = "List the apps in the catalog instead (default: Baobab's, or BAOBAB_APP_CATALOG).")
+        String catalog;
+
         @Override
         public Integer call() {
+            if (catalog != null) return catalogApps();
             Workspace workspace = Workspace.current();
-            Set<String> loaded = workspace.loadedApps().stream().map(InstalledAppEntry::artifactId).collect(Collectors.toSet());
+            Set<String> loaded = workspace.loadedApps().stream().filter(InstalledAppEntry::enabled)
+                    .map(InstalledAppEntry::artifactId).collect(Collectors.toSet());
             List<List<String>> rows = new ArrayList<>();
             for (Map.Entry<Path, BaobabAppManifest> entry : Apps.present(workspace).entrySet()) {
                 BaobabAppManifest app = entry.getValue();
@@ -41,6 +47,24 @@ final class AppCommands {
                 return 0;
             }
             Terminal.table(List.of("App", "Label", "Version", "State", "Author", "Needs"), rows);
+            return 0;
+        }
+
+        private Integer catalogApps() {
+            String location = AppCatalog.location(catalog);
+            List<List<String>> rows = new ArrayList<>();
+            for (AppCatalog.Entry app : AppCatalog.load(location).apps()) {
+                rows.add(List.of(app.name(), app.label() == null ? "-" : app.label(),
+                        app.latest().map(AppCatalog.Release::version).orElse("-"),
+                        app.latest().map(AppCatalog.Release::baobab).filter(v -> v != null && !v.isBlank()).orElse("-"),
+                        app.description() == null ? "-" : app.description()));
+            }
+            if (rows.isEmpty()) {
+                Terminal.say("The catalog at " + location + " lists no apps.");
+                return 0;
+            }
+            Terminal.table(List.of("Name", "Label", "Latest", "Built with Baobab", "Description"), rows);
+            Terminal.say("Install one with: baobab app install NAME, or NAME@VERSION.");
             return 0;
         }
 
@@ -96,8 +120,12 @@ final class AppCommands {
 
     @Command(name = "install", description = "Install an app from a git repository, a folder or a release zip.")
     static final class Install implements Callable<Integer> {
-        @Parameters(paramLabel = "SOURCE", description = "A git URL, a folder, a .zip, or the name of an app already in baobab-apps.")
+        @Parameters(paramLabel = "SOURCE", description = {"A git URL, a folder, a .zip, an app already in baobab-apps,",
+                "or an app in the catalog by name: expenses, or expenses@1.2.0 for one version."})
         String source;
+
+        @Option(names = "--catalog", paramLabel = "URL_OR_FILE", description = "The catalog to find apps by name in (default: Baobab's, or BAOBAB_APP_CATALOG).")
+        String catalog;
 
         @Option(names = "--branch", description = "The git branch or tag to install.")
         String branch;
@@ -116,7 +144,9 @@ final class AppCommands {
                 });
             }
             return workspace.exclusively(() -> {
-                Path module = AppSources.fetch(workspace, source, branch);
+                var named = catalog == null ? java.util.Optional.<String[]>empty() : AppCatalog.named(source);
+                Path module = named.isPresent() ? AppSources.fromCatalog(workspace, named.get()[0], named.get()[1], catalog)
+                        : AppSources.fetch(workspace, source, branch);
                 BaobabAppManifest app = Apps.read(module);
                 boolean sample = Apps.shipsSampleData(module)
                         && (sampleData != null ? sampleData : Terminal.interactive() && Terminal.confirm("Load " + app.appLabel() + "'s sample records?", false, "--sample-data"));
@@ -177,6 +207,50 @@ final class AppCommands {
                 if (workspace.isServer()) RuntimeLayout.writeArguments(workspace);
                 Terminal.ok("Uninstalled " + app.appLabel() + ": " + AppPurge.describe(removed) + ". Its "
                         + (workspace.isServer() ? "files stay" : "source stays") + " in " + workspace.root().relativize(found.getKey()) + ".");
+                return 0;
+            });
+        }
+    }
+
+    @Command(name = "disable", description = {"Turn an app off without removing it: its records, files and settings stay.",
+            "Its screens, document types, jobs, hooks and workflows are gone from the next start. Refused while an app that is on needs it."})
+    static final class Disable implements Callable<Integer> {
+        @Parameters(paramLabel = "APP", description = "The app to turn off.")
+        String name;
+
+        @Override
+        public Integer call() {
+            return Switch.turn(name, false);
+        }
+    }
+
+    @Command(name = "enable", description = {"Turn an app that was turned off on again, as it was.",
+            "Its scheduled jobs run again from their next time, without catching up the runs missed."})
+    static final class Enable implements Callable<Integer> {
+        @Parameters(paramLabel = "APP", description = "The app to turn on.")
+        String name;
+
+        @Override
+        public Integer call() {
+            return Switch.turn(name, true);
+        }
+    }
+
+    private static final class Switch {
+        static int turn(String name, boolean on) {
+            Workspace workspace = Workspace.current();
+            return workspace.exclusively(() -> {
+                BaobabAppManifest app = Apps.find(workspace, name).getValue();
+                List<BaobabAppManifest> enabled = Apps.enabled(workspace);
+                if (on) Apps.requireDependencies(Apps.with(enabled, app), "Turn on the apps " + app.appLabel() + " needs first.");
+                else Apps.requireDependencies(Apps.without(enabled, app.appId()), "Turn off the apps that need " + app.appLabel() + " first.");
+                if (!Apps.setEnabled(workspace, app.appId(), on)) {
+                    Terminal.say(app.appLabel() + " is already turned " + (on ? "on." : "off."));
+                    return 0;
+                }
+                String when = workspace.isServer() || LocalServer.serving(workspace)
+                        ? " A running Baobab applies it within 30 seconds, without a restart." : "";
+                Terminal.ok(app.appLabel() + " is turned " + (on ? "on" : "off") + "." + when);
                 return 0;
             });
         }

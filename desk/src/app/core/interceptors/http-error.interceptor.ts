@@ -13,6 +13,7 @@ import { BrowserAuth } from '../auth/browser-auth';
 import { Router } from '@angular/router';
 import { BbOverlay } from '@baobab/ui-angular';
 import { apiPath } from './deployment.interceptor';
+import { needsConfirmation, sendToConfirm } from '../auth/identity-confirmation';
 
 const resolveMessage = (error: HttpErrorResponse): string => {
   if (typeof error.error?.detail === 'string') {
@@ -41,7 +42,10 @@ const resolveCode = (error: HttpErrorResponse): string | undefined =>
   typeof error.error?.code === 'string' ? error.error.code : undefined;
 
 /** Says what did not happen, so people know whether their change was kept. */
-const resolveTitle = (method: string): string => {
+const resolveTitle = (method: string, path = ''): string => {
+  // Reads sent as POST (report rows, queries, previews) load something; nothing was being saved.
+  if (/\/api\/(query\/|reports\/[^/]+\/rows$|reports\/preview$|print\/[^/]+\/preview)/.test(path)) return 'Could not load';
+  if (/\/export$/.test(path)) return 'Not started';
   switch (method.toUpperCase()) {
     case 'GET':
       return 'Could not load';
@@ -65,9 +69,14 @@ export const httpErrorInterceptor: HttpInterceptorFn = (request, next) => {
         auth.clear();
         void router.navigateByUrl('/login');
       }
+      // A sensitive change: the person confirms on Baobab's own page, then does it again.
+      if (needsConfirmation(error) && url.origin === location.origin) {
+        sendToConfirm();
+        return throwError(() => error);
+      }
       const handledByCaller = request.context.get(HANDLES_RECORD_CONFLICT) && isRecordConflict(error);
       if (!request.context.get(SILENT_HTTP_ERROR) && !handledByCaller) {
-        overlay.showError(resolveTitle(request.method), resolveMessage(error), resolveReference(error), resolveCode(error));
+        overlay.showError(resolveTitle(request.method, apiPath(url.pathname)), resolveMessage(error), resolveReference(error), resolveCode(error));
       }
 
       return throwError(() => error);

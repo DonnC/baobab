@@ -1,0 +1,11 @@
+
+${AnsiColor.GREEN}      .-~~~-.   .-~~~~-.   .-~~~-.    ${AnsiColor.DEFAULT}   
+${AnsiColor.GREEN}   .-~   ~~  ~~~   ~~   ~~~  ~~   ~-. ${AnsiColor.DEFAULT}   ${AnsiColor.BRIGHT_WHITE} ___   _   ___  ___   _   ___ ${AnsiColor.DEFAULT}
+${AnsiColor.GREEN}  (  ~~  \    \    |    /    /  ~~  )${AnsiColor.DEFAULT}   ${AnsiColor.BRIGHT_WHITE}| _ ) /_\ / _ \| _ ) /_\ | _ )${AnsiColor.DEFAULT}
+${AnsiColor.GREEN}   `-.__  \    \   |   /    /  __.-' ${AnsiColor.DEFAULT}   ${AnsiColor.BRIGHT_WHITE}| _ \/ _ \ (_) | _ \/ _ \| _ \ ${AnsiColor.DEFAULT}
+${AnsiColor.GREEN}        `~-\    \  |  /    /-~'      ${AnsiColor.DEFAULT}   ${AnsiColor.BRIGHT_WHITE}|___/_/ \_\___/|___/_/ \_\___/${AnsiColor.DEFAULT}
+${AnsiColor.YELLOW}             \   \ | /   /           ${AnsiColor.DEFAULT}   
+${AnsiColor.YELLOW}              |         |            ${AnsiColor.DEFAULT}   ${AnsiColor.YELLOW}Build business apps on Spring Boot and Angular, and run them together on one platform.${AnsiColor.DEFAULT}
+${AnsiColor.YELLOW}              |         |            ${AnsiColor.DEFAULT}   ${AnsiColor.BRIGHT_BLACK}Baobab${application.formatted-version}   Spring Boot${spring-boot.formatted-version}   Java ${java.version}${AnsiColor.DEFAULT}
+${AnsiColor.YELLOW}        ~~~~~/___________\~~~~~      ${AnsiColor.DEFAULT}   ${AnsiColor.BRIGHT_BLACK}Port ${server.port:8080}   Docs https://docs.page/DonnC/baobab${AnsiColor.DEFAULT}
+

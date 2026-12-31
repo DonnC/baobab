@@ -1,0 +1,207 @@
+{
+  "name": "organization-home",
+  "title": "Organization",
+  "blocks": [
+    {
+      "id": "shortcuts",
+      "fieldname": "shortcuts",
+      "type": "Text",
+      "options": "Shortcuts",
+      "width": "full",
+      "settings": {
+        "style": "subheading"
+      }
+    },
+    {
+      "id": "units",
+      "fieldname": "units",
+      "type": "Shortcut",
+      "label": "Units",
+      "width": "quarter",
+      "settings": {
+        "document": "OrganizationUnit"
+      },
+      "description": "Open the unit tree with List | Tree"
+    },
+    {
+      "id": "new_assignment",
+      "fieldname": "new_assignment",
+      "type": "Shortcut",
+      "label": "New assignment",
+      "width": "quarter",
+      "settings": {
+        "document": "Assignment",
+        "open": "new"
+      }
+    },
+    {
+      "id": "people",
+      "fieldname": "people",
+      "type": "Shortcut",
+      "label": "Who works where",
+      "width": "quarter",
+      "settings": {
+        "document": "Assignment",
+        "filters": [
+          {
+            "field": "to_date",
+            "op": "is",
+            "value": "not set"
+          }
+        ]
+      }
+    },
+    {
+      "id": "settings",
+      "fieldname": "settings",
+      "type": "Shortcut",
+      "label": "Organization settings",
+      "width": "quarter",
+      "settings": {
+        "document": "OrganizationSettings"
+      }
+    },
+    {
+      "id": "numbers",
+      "fieldname": "numbers",
+      "type": "Text",
+      "options": "At a glance",
+      "width": "full",
+      "settings": {
+        "style": "subheading"
+      }
+    },
+    {
+      "id": "active_units",
+      "fieldname": "active_units",
+      "type": "Number",
+      "label": "Active units",
+      "width": "quarter",
+      "settings": {
+        "document": "OrganizationUnit",
+        "filters": [
+          {
+            "field": "is_active",
+            "op": "=",
+            "value": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "current",
+      "fieldname": "current",
+      "type": "Number",
+      "label": "Current assignments",
+      "width": "quarter",
+      "settings": {
+        "document": "Assignment",
+        "filters": [
+          {
+            "field": "to_date",
+            "op": "is",
+            "value": "not set"
+          }
+        ]
+      }
+    },
+    {
+      "id": "acting",
+      "fieldname": "acting",
+      "type": "Number",
+      "label": "Acting now",
+      "width": "quarter",
+      "settings": {
+        "document": "Assignment",
+        "tone": "warning",
+        "filters": [
+          {
+            "field": "is_acting",
+            "op": "=",
+            "value": 1
+          },
+          {
+            "field": "to_date",
+            "op": ">=",
+            "value": "@today"
+          }
+        ]
+      }
+    },
+    {
+      "id": "types",
+      "fieldname": "types",
+      "type": "Number",
+      "label": "Unit types",
+      "width": "quarter",
+      "settings": {
+        "document": "UnitType"
+      }
+    },
+    {
+      "id": "ending",
+      "fieldname": "ending",
+      "type": "List",
+      "label": "Ending soon",
+      "width": "half",
+      "settings": {
+        "document": "Assignment",
+        "show": "to_date",
+        "badge": "responsibility",
+        "order_by": "to_date",
+        "order": "asc",
+        "limit": "5",
+        "filters": [
+          {
+            "field": "to_date",
+            "op": ">=",
+            "value": "@today"
+          }
+        ],
+        "empty": "No assignments end soon."
+      }
+    },
+    {
+      "id": "recent",
+      "fieldname": "recent",
+      "type": "List",
+      "label": "Recently changed units",
+      "width": "half",
+      "settings": {
+        "document": "OrganizationUnit",
+        "show": "unit_type",
+        "order_by": "modified_at",
+        "order": "desc",
+        "limit": "5",
+        "empty": "No units yet."
+      }
+    },
+    {
+      "id": "reports",
+      "fieldname": "reports",
+      "type": "List",
+      "label": "Reports",
+      "width": "full",
+      "settings": {
+        "document": "Report",
+        "show": "description",
+        "order_by": "title",
+        "order": "asc",
+        "limit": "10",
+        "filters": [
+          {
+            "field": "report_key",
+            "op": "like",
+            "value": "organization.%"
+          },
+          {
+            "field": "enabled",
+            "op": "=",
+            "value": 1
+          }
+        ],
+        "empty": "No reports yet."
+      }
+    }
+  ]
+}

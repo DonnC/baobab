@@ -104,6 +104,7 @@ public class BaobabSecurityService {
             mergeRolePermissions(resolvedRoles, modulePermissions, documentPermissions);
             applyDeveloperGrants(roles, modulePermissions, documentPermissions);
             ensureModuleVisibilityForDocumentPermissions(documentPermissions, modulePermissions);
+            applyEveryoneGrants(documentPermissions);
 
             BaobabCurrentUser currentUser = buildCurrentUser(effectiveActor, user.orElse(null), roles);
             return new BaobabSecuritySnapshot(
@@ -133,6 +134,25 @@ public class BaobabSecurityService {
                 .call(work::get);
     }
 
+    /**
+     * Runs {@code work} as the workspace itself: every record of {@code tenantId}, as the framework reads, with no
+     * person's rights. For trusted framework and app work a person chose on purpose, such as a report schedule that
+     * runs as the workspace.
+     *
+     * <pre>{@code
+     * long open = security.callAsWorkspace(tenant, () -> Baobab.count("Invoice", filters));
+     * }</pre>
+     */
+    public <T> T callAsWorkspace(String tenantId, java.util.function.Supplier<T> work) {
+        TenantExecution workspace = TenantContext.system(tenantId);
+        return com.baobab.core.context.BaobabExecution.current()
+                .withTenant(workspace)
+                .withUser(BaobabLocal.Context.builder().tenantId(workspace.tenantId()).userEmail(workspace.userId())
+                        .userName(workspace.userId()).roles(new ArrayList<>()).build())
+                .withPermissions(null)
+                .call(work::get);
+    }
+
     /** Interactive sessions can be disabled without removing the same User's API credentials. */
     public boolean isInteractiveLoginEnabled(BaobabAuthenticatedUser identity) {
         return TenantContext.callAs(TenantContext.system(identity.tenantId()), () ->
@@ -145,11 +165,27 @@ public class BaobabSecurityService {
         return user != null && user.enabled() && "Active".equals(user.status());
     }
 
+    private static final Set<String> CHANGES = Set.of("CREATE", "WRITE", "DELETE", "DESIGN");
+    private volatile java.util.function.BiPredicate<String, String> changeGuard;
+
+    /**
+     * Installs a check asked before a person may create, change, delete or design a record. When it answers true the
+     * change is paused (maintenance, for one): the permission question answers no, so screens hide their Save and a
+     * real change is refused. Asking never throws, because reads ask these questions too (a form's buttons, a list's
+     * rows). The framework's own trusted work never reaches it.
+     */
+    public void guardChanges(java.util.function.BiPredicate<String, String> guard) {
+        this.changeGuard = guard;
+    }
+
     public boolean hasDocumentPermission(String documentType, String action) {
         TenantExecution execution = TenantContext.current().orElse(null);
         if (execution != null && execution.systemMode()) {
             return true;
         }
+        java.util.function.BiPredicate<String, String> guard = changeGuard;
+        if (guard != null && action != null && CHANGES.contains(action.toUpperCase(java.util.Locale.ROOT))
+                && guard.test(documentType, action)) return false;
         return currentSnapshot().canAccessDocument(documentType, action);
     }
 
@@ -165,27 +201,18 @@ public class BaobabSecurityService {
         return currentSnapshot().canAccessModule(moduleId);
     }
 
+    /**
+     * Who is working, where, and on what, for a form or page script. The caller's permissions for every app and
+     * document are not repeated here: they are in {@code GET /api/system/status}, which a client loads once.
+     */
     public Map<String, Object> buildRuntimeMetadata(String documentType) {
         BaobabSecuritySnapshot snapshot = currentSnapshot();
         BResourceDefinition definition = resourceRegistry.getRequired(documentType);
-        Map<String, Object> baobab = new LinkedHashMap<>();
-        baobab.put("currentUser", snapshot.currentUser());
-        baobab.put("tenant", Map.of("id", snapshot.tenantId()));
-        baobab.put("permissions", Map.of(
-                "modules", snapshot.modules(),
-                "documents", snapshot.documents()));
-        baobab.put("module", definition.module());
-        baobab.put("documentType", documentType);
-
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("currentUser", snapshot.currentUser());
         metadata.put("tenant", Map.of("id", snapshot.tenantId()));
-        metadata.put("permissions", Map.of(
-                "modules", snapshot.modules(),
-                "documents", snapshot.documents()));
         metadata.put("document_type", documentType);
         metadata.put("module", definition.module());
-        metadata.put("baobab", baobab);
         return metadata;
     }
 
@@ -360,6 +387,7 @@ public class BaobabSecurityService {
             mergeRolePermissions(resolved, modules, documents);
             applyDeveloperGrants(roles, modules, documents);
             ensureModuleVisibilityForDocumentPermissions(documents, modules);
+            applyEveryoneGrants(documents);
             return new BaobabSecuritySnapshot(identity.tenantId(), false, current, Map.copyOf(modules), Map.copyOf(documents), principals);
         });
     }
@@ -414,6 +442,19 @@ public class BaobabSecurityService {
         modulePermissions.replaceAll((module, permission) -> permission.merge(new BaobabModulePermission(false, true)));
     }
 
+    /**
+     * What every signed-in person may do without a role saying so, because the records involved already decide it:
+     * read and add comments (a comment follows its record, so only people who can open the record see or add one), and
+     * keep their own approval delegations (a scope shows only their own; saving someone else's is refused). Given after
+     * module visibility, so these alone add nothing to the sidebar.
+     */
+    private void applyEveryoneGrants(Map<String, BaobabDocumentPermission> documentPermissions) {
+        documentPermissions.merge(BaobabConstants.Resources.COMMENT,
+                new BaobabDocumentPermission(true, true, true, false, false, false), BaobabDocumentPermission::merge);
+        documentPermissions.merge(BaobabConstants.Resources.WORKFLOW_DELEGATION,
+                new BaobabDocumentPermission(true, true, true, true, false, false), BaobabDocumentPermission::merge);
+    }
+
     private void mergeRolePermissions(
             List<ResolvedRole> roles,
             Map<String, BaobabModulePermission> modulePermissions,
@@ -423,11 +464,10 @@ public class BaobabSecurityService {
         }
 
         for (ResolvedRole role : roles) {
-            List<BaobabDocument> permissionRows = documentService.getList(
-                    BaobabConstants.Resources.ROLE_PERMISSION,
-                    List.of(new FilterCriterion("role", SqlFilterOperator.EQ, role.id())),
-                    1000,
-                    0);
+            // Every row: a role may cover thousands of document types, and a missing row is a missing right.
+            List<BaobabDocument> permissionRows = com.baobab.core.persistence.BaobabPages.all(
+                    (filters, order, size) -> documentService.getList(BaobabConstants.Resources.ROLE_PERMISSION, filters, order, size, 0),
+                    List.of(new FilterCriterion("role", SqlFilterOperator.EQ, role.id())));
 
             for (BaobabDocument permissionRow : permissionRows) {
                 String module = stringValue(permissionRow, "module");

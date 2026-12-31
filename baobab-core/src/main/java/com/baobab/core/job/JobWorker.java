@@ -42,6 +42,7 @@ public class JobWorker {
     private final BackgroundJobQueue queue;
     private final ExecutorService executor;
     private final java.util.Map<String, Semaphore> slots = new java.util.LinkedHashMap<>();
+    private final java.util.Map<String, Integer> queueWorkers = new java.util.LinkedHashMap<>();
     private final ScheduledExecutorService timeouts = Executors.newSingleThreadScheduledExecutor(task -> { Thread thread = new Thread(task, "baobab-job-timeouts"); thread.setDaemon(true); return thread; });
     private final int workerLimit;
     /** Jobs running at once over all queues. */
@@ -60,7 +61,7 @@ public class JobWorker {
         this.context = context; this.json = json; this.queue = queue;
         Integer poolSize = JobCapacity.poolSize(dataSource);
         JobCapacity capacity = JobCapacity.fit(queues.workers(), poolSize);
-        capacity.workers().forEach((name, count) -> slots.put(name, new Semaphore(count)));
+        capacity.workers().forEach((name, count) -> { slots.put(name, new Semaphore(count)); queueWorkers.put(name, count); });
         this.workerLimit = capacity.limit();
         this.running = new Semaphore(workerLimit);
         int configured = queues.workers().values().stream().mapToInt(Integer::intValue).sum();
@@ -73,7 +74,56 @@ public class JobWorker {
     }
     @EventListener(ContextRefreshedEvent.class) public void ready() { ready = true; }
 
-    @Scheduled(fixedDelayString="${baobab.jobs.poll-interval:1000}", initialDelayString="${baobab.jobs.initial-delay:5000}")
+    /** One waiting wake-up at a time: jobs added together are dispatched together. */
+    private final java.util.concurrent.atomic.AtomicBoolean waking = new java.util.concurrent.atomic.AtomicBoolean();
+    private final java.util.concurrent.ExecutorService wakes = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "baobab-job-wake"); thread.setDaemon(true); return thread;
+    });
+
+    /**
+     * A job added on this server starts once its transaction commits, without waiting for the next check, so the
+     * regular check can be rare and an idle server barely touches the database.
+     */
+    @org.springframework.transaction.event.TransactionalEventListener(fallbackExecution = true)
+    public void onQueued(JobQueuedEvent queued) {
+        // Not before the first regular check: baobab.jobs.initial-delay still holds the worker back after start.
+        idleUntil = 0;
+        idleFor = 0;
+        if (!started || !waking.compareAndSet(false, true)) return;
+        try {
+            wakes.execute(() -> { waking.set(false); executeQueuedJobs(); });
+        } catch (java.util.concurrent.RejectedExecutionException closed) {
+            waking.set(false);
+        }
+    }
+
+    private volatile boolean started;
+    /** While nothing waits, the regular check backs off: 10, 20, 40, then every {@code idle-poll-max} milliseconds. */
+    private volatile long idleUntil;
+    private volatile long idleFor;
+    @org.springframework.beans.factory.annotation.Value("${baobab.jobs.poll-interval:10000}") private long pollInterval = 10000;
+    @org.springframework.beans.factory.annotation.Value("${baobab.jobs.idle-poll-max:60000}") private long idlePollMax = 60000;
+
+    /**
+     * The regular check, a fallback for jobs added on other servers and jobs that become due. It first asks once
+     * whether anything waits at all; while nothing does it checks less often, and a job added here resets that.
+     */
+    @Scheduled(fixedDelayString="${baobab.jobs.poll-interval:10000}", initialDelayString="${baobab.jobs.initial-delay:5000}")
+    public void check() {
+        started = true;
+        if (!ready || !schedulingEnabled) return;
+        long now = System.currentTimeMillis();
+        if (now < idleUntil) return;
+        if (!queue.anyWaiting()) {
+            idleFor = Math.min(Math.max(idlePollMax, pollInterval), idleFor == 0 ? pollInterval : idleFor * 2);
+            idleUntil = now + idleFor - pollInterval / 2;
+            return;
+        }
+        idleUntil = 0;
+        idleFor = 0;
+        executeQueuedJobs();
+    }
+
     public void executeQueuedJobs() {
         if (!ready || !schedulingEnabled || BaobabUpgradeMaintenance.isActive(Path.of(workspaceRoot))) return;
         // Start with another queue each time, so none is last whenever the queues share fewer slots than they have.
@@ -139,6 +189,8 @@ public class JobWorker {
         Observation.Scope scope = observation.openScope();
         try {
             Object bean = context.getBean(job.getJobClass());
+            java.util.Optional<String> off = com.baobab.core.module.AppsTurnedOff.appOfCode(ClassUtils.getUserClass(bean).getName());
+            if (off.isPresent()) throw new BaobabJobException(INVALID_HANDLER, com.baobab.core.module.AppsTurnedOff.refusal(off.get()));
             Method method = JobMethods.find(bean, job.getMethodName());
             BaobabJob contract = AnnotatedElementUtils.findMergedAnnotation(method, BaobabJob.class);
             if (recovered && !contract.resumable()) throw new BaobabJobException(INTERRUPTED, "Interrupted ordinary job; reconcile its effects before queuing it again");
@@ -202,9 +254,22 @@ public class JobWorker {
         } catch (RuntimeException notifying) { LOG.warn("Could not notify {} that job {} failed: {}", owner, job.getName(), notifying.getMessage()); }
     }
     public int activeWorkers() { return workerLimit - running.availablePermits(); }
+
+    /** Workers this server runs for one queue, after fitting them to the connection pool; 0 for a queue it has none for. */
+    public int workers(String queue) { return queueWorkers.getOrDefault(queue, 0); }
+
+    /** Busy workers of one queue on this server, at most {@link #workers(String)}. */
+    public int activeWorkers(String queue) {
+        Semaphore free = slots.get(queue);
+        return free == null ? 0 : workers(queue) - free.availablePermits();
+    }
+
+    /** Workers this server runs across all queues. */
+    public int workerLimit() { return workerLimit; }
     @PreDestroy public void close() {
         ready = false;
         timeouts.shutdownNow();
+        wakes.shutdownNow();
         executor.shutdown();
         try { if (!executor.awaitTermination(5, TimeUnit.SECONDS)) executor.shutdownNow(); }
         catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); executor.shutdownNow(); }

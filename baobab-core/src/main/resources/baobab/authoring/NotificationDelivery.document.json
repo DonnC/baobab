@@ -14,7 +14,21 @@
     "track_changes": false,
     "table_name": "tabNotificationDelivery",
     "autoname": "UUID",
-    "user_cannot_create": true
+    "user_cannot_create": true,
+    "indexes": [
+      {
+        "fields": [
+          "notification",
+          "status"
+        ]
+      },
+      {
+        "fields": [
+          "notification",
+          "recipient"
+        ]
+      }
+    ]
   },
   "sections": [
     {

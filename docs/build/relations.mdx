@@ -24,7 +24,9 @@ erDiagram
 { "fieldname": "sub_task_items", "fieldtype": "table", "options": "SubTaskItem", "storage": "jsonb" }
 ```
 
-Index a physical link field when you filter or join on it, as Task does for `project`.
+Index a physical link field when you filter or join on it, as Task does for `project`. An indexed link's index also
+carries the list order (newest first), so a list of records linked to some values, such as records of a few units,
+reads only the page it shows.
 
 ## Links store ids
 
@@ -65,6 +67,13 @@ Picking a task fills the project at once. The server does the same on save, so R
 
 Saving a document is refused when `fetch_from` names a link or field that does not exist.
 
+### Limit which records a link can choose
+
+`link_filters` lets a Link choose only records where each named field has a value, up to 5 conditions:
+`"link_filters": { "status": "Active" }`. In a form the same limit is `link_config.filters`. Desk's picker offers only
+those records and every save refuses others; a value saved before the limit stays allowed while it is unchanged. For
+tree types the form builder offers "Groups only" and "Only records that are not groups"; see [Trees](/build/trees).
+
 ## Tables hold child rows
 
 A table field becomes a list of the child document's class:
@@ -73,7 +82,7 @@ A table field becomes a list of the child document's class:
 private List<SubTaskItem> subTaskItems = new ArrayList<>();
 ```
 
-Add, change and remove rows through that list and save the parent. The framework persists the rows with the parent; you do not write child-row SQL. Only rows that were added, changed, moved or removed are written. The others keep their `modified_at` and `version`, and the record's history lists the table only when a row changed.
+Add, change and remove rows through that list and save the parent. The framework persists the rows with the parent; you do not write child-row SQL. A child document used for table rows cannot have a table of its own yet: saving such a type in the form builder, through the authoring API or as a customization is refused, both for a table whose rows have a table and for adding a table to a type already used for rows. A type that already has one (made earlier, or shipped in an app) still loads with a warning in the log, and any save that carries rows inside rows is refused rather than dropping them. Only rows that were added, changed, moved or removed are written. The others keep their `modified_at` and `version`, and the record's history lists the table only when a row changed.
 
 ## Reading relations
 

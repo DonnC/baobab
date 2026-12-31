@@ -1,0 +1,164 @@
+{
+  "resource_name": "Workflow",
+  "resource_label": "Workflow",
+  "module": "core",
+  "table_name": "tabWorkflow",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": false,
+  "user_cannot_create": false,
+  "virtual_document": false,
+  "fields": [
+    {
+      "field_id": "workflow-workflow-name",
+      "fieldname": "workflow_name",
+      "label": "Name",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true,
+      "mandatory": false
+    },
+    {
+      "field_id": "workflow-document-type",
+      "fieldname": "document_type",
+      "label": "Document Type",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true,
+      "mandatory": false
+    },
+    {
+      "field_id": "workflow-app",
+      "fieldname": "app",
+      "label": "App",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-workflow-version",
+      "fieldname": "workflow_version",
+      "label": "Version",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true,
+      "mandatory": false
+    },
+    {
+      "field_id": "workflow-status",
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true,
+      "options": "Draft\nPublished\nDisabled\nRetired"
+    },
+    {
+      "field_id": "workflow-checksum",
+      "fieldname": "checksum",
+      "label": "Checksum",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false,
+      "mandatory": false
+    },
+    {
+      "field_id": "workflow-description",
+      "fieldname": "description",
+      "label": "Description",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-definition",
+      "fieldname": "definition",
+      "label": "Definition",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-editor",
+      "fieldname": "editor",
+      "label": "Editor",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "Guided\nJSON"
+    },
+    {
+      "field_id": "workflow-steps",
+      "fieldname": "steps",
+      "label": "Steps",
+      "fieldtype": "table",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "WorkflowEditorStep"
+    },
+    {
+      "field_id": "workflow-approvers",
+      "fieldname": "approvers",
+      "label": "Approvers",
+      "fieldtype": "table",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "WorkflowEditorApprover"
+    },
+    {
+      "field_id": "workflow-moves",
+      "fieldname": "moves",
+      "label": "Moves",
+      "fieldtype": "table",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "WorkflowEditorMove"
+    },
+    {
+      "field_id": "workflow-route",
+      "fieldname": "route",
+      "label": "Route",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-layout",
+      "fieldname": "layout",
+      "label": "Layout",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ],
+  "authoring_editable": false,
+  "core_document": true
+}

@@ -84,6 +84,25 @@ class AppLifecycleTest {
     }
 
     @Test
+    void anAppTurnedOffStaysInstalledAndComesBackAsItWas() throws IOException {
+        Workspace workspace = workspace();
+        Path visits = template("Customer Visits", List.of()).write(workspace);
+        Apps.install(workspace, Apps.read(visits), true);
+        assertThat(Apps.setEnabled(workspace, "customer-visits", false)).isTrue();
+        // It stays loaded, so turning it on again needs no restart; the server keeps it closed while it is off.
+        assertThat(workspace.loadedApps()).extracting(InstalledAppEntry::appId).containsExactly("customer-visits");
+        assertThat(Apps.state(workspace).apps()).singleElement().satisfies(entry -> {
+            assertThat(entry.installed()).isTrue();
+            assertThat(entry.enabled()).isFalse();
+            assertThat(entry.sampleData()).isTrue();
+        });
+        assertThat(Apps.setEnabled(workspace, "customer-visits", false)).isFalse();
+        assertThat(Apps.setEnabled(workspace, "customer-visits", true)).isTrue();
+        assertThat(workspace.loadedApps()).extracting(InstalledAppEntry::appId).containsExactly("customer-visits");
+        assertThatThrownBy(() -> Apps.setEnabled(workspace, "no-such-app", false)).hasMessageContaining("not installed");
+    }
+
+    @Test
     void anAppNeedsAnAuthorAndAValidEmail() {
         assertThatThrownBy(() -> new AppTemplate("X", "x", "", "com.example.x", "X", "Unknown", "a@b.co", List.of()))
                 .hasMessageContaining("author");
@@ -116,6 +135,41 @@ class AppLifecycleTest {
         assertThatThrownBy(() -> AppSources.fetch(workspace, zip(customer).toString(), null)).hasMessageContaining("already in");
         assertThatThrownBy(() -> Apps.requireDependencies(Apps.without(Apps.enabled(workspace), "customer"), ""))
                 .hasMessageContaining("visits requires customer");
+    }
+
+    @Test
+    void anAppInstallsByNameFromACatalogAtTheVersionAsked() throws Exception {
+        Workspace workspace = workspace();
+        Path elsewhere = Files.createDirectories(root.resolve("elsewhere"));
+        Files.writeString(elsewhere.resolve("pom.xml"), Files.readString(root.resolve("pom.xml")));
+        Path customer = template("Customer", List.of()).write(new Workspace(elsewhere));
+        // A repository holding several apps, the customer app in apps/customer, tagged v1.
+        Path repository = Files.createDirectories(root.resolve("suite"));
+        AppSources.copyTree(customer, Files.createDirectories(repository.resolve("apps/customer")));
+        AppSources.delete(repository.resolve("apps/customer/.git"));
+        for (List<String> command : List.of(List.of("git", "init", "-q"), List.of("git", "add", "."),
+                List.of("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "apps"), List.of("git", "tag", "v1"))) {
+            assertThat(new ProcessBuilder(command).directory(repository.toFile()).inheritIO().start().waitFor()).isZero();
+        }
+        Path catalog = Files.writeString(root.resolve("catalog.json"), """
+                {"apps": [{"name": "customer", "label": "Customer", "versions": [
+                  {"version": "0.1.0", "git": "%s", "tag": "v1", "path": "apps/customer"},
+                  {"version": "0.0.9", "zip": "https://example.com/customer-0.0.9.zip"}]}]}
+                """.formatted(repository.toUri()));
+
+        assertThatThrownBy(() -> AppSources.fromCatalog(workspace, "customer", "2.0.0", catalog.toString()))
+                .hasMessageContaining("has no version 2.0.0").hasMessageContaining("0.1.0, 0.0.9");
+        assertThatThrownBy(() -> AppSources.fromCatalog(workspace, "customer", "0.0.9", catalog.toString()))
+                .hasMessageContaining("no SHA-256");
+        assertThatThrownBy(() -> AppSources.fromCatalog(workspace, "billing", null, catalog.toString()))
+                .hasMessageContaining("no app named billing");
+
+        Path installed = AppSources.fromCatalog(workspace, "customer", null, catalog.toString());
+        assertThat(installed).isEqualTo(workspace.apps().resolve("baobab-customer"));
+        assertThat(Apps.read(installed).appId()).isEqualTo("customer");
+        assertThat(AppCatalog.named("customer@0.1.0").orElseThrow()).containsExactly("customer", "0.1.0");
+        assertThat(AppCatalog.named("./customer")).isEmpty();
+        assertThat(AppCatalog.compareVersions("1.10.0", "1.9.2")).isPositive();
     }
 
     @Test
@@ -155,6 +209,33 @@ class AppLifecycleTest {
     }
 
     @Test
+    void anEncryptedBackupHidesItsKeysAndRestoresWithItsPassphrase() throws Exception {
+        Workspace workspace = workspace();
+        sql(workspace, "CREATE TABLE tabnote (id VARCHAR(36) PRIMARY KEY, body VARCHAR(140))", "INSERT INTO tabnote VALUES ('1', 'kept')");
+        Path upload = root.resolve(".baobab/files/a/confidential-report.txt");
+        Files.createDirectories(upload.getParent());
+        Files.writeString(upload, "a confidential report");
+        String key = siteKey(workspace);
+        char[] passphrase = "a long backup passphrase".toCharArray();
+
+        Path backup = Backups.create(workspace, Database.of(workspace), root.resolve("backups"), true, passphrase);
+        assertThat(backup.getFileName().toString()).endsWith(".tar.zst");
+        String plain = new String(new com.github.luben.zstd.ZstdInputStream(Files.newInputStream(backup)).readAllBytes(), java.nio.charset.StandardCharsets.ISO_8859_1);
+        assertThat(plain).doesNotContain(key, "tabnote", "confidential");
+        sql(workspace, "INSERT INTO tabnote VALUES ('2', 'later')");
+
+        assertThatThrownBy(() -> Backups.restore(workspace, Database.of(workspace), backup, "not the passphrase".toCharArray()))
+                .hasMessageContaining("passphrase is not right");
+        assertThat(count(workspace, "tabnote")).isEqualTo(2);
+        Backups.restore(workspace, Database.of(workspace), backup, passphrase);
+        assertThat(count(workspace, "tabnote")).isEqualTo(1);
+        assertThat(Files.readString(upload)).isEqualTo("a confidential report");
+        try (java.util.stream.Stream<Path> staging = Files.list(root.resolve(".baobab/staging"))) {
+            assertThat(staging).isEmpty();
+        }
+    }
+
+    @Test
     void aBackupRestoresTheDatabaseFilesAndKeys() throws Exception {
         Workspace workspace = workspace();
         sql(workspace, "CREATE TABLE tabnote (id VARCHAR(36) PRIMARY KEY, body VARCHAR(140))", "INSERT INTO tabnote VALUES ('1', 'kept')");
@@ -163,12 +244,13 @@ class AppLifecycleTest {
         Files.writeString(upload, "original");
         String key = siteKey(workspace);
 
-        Path archive = Backups.create(workspace, root.resolve("backup.zip"), true);
+        Path backup = Backups.create(workspace, null, true);
+        assertThat(backup.getParent()).isEqualTo(root.resolve(".baobab/backups"));
         sql(workspace, "INSERT INTO tabnote VALUES ('2', 'later')", "CREATE TABLE tablater (id INT)");
         Files.writeString(upload, "changed");
         Files.writeString(root.resolve(".baobab/files/a/new.txt"), "new");
 
-        Backups.restore(workspace, archive);
+        Backups.restore(workspace, backup);
 
         assertThat(count(workspace, "tabnote")).isEqualTo(1);
         assertThatThrownBy(() -> count(workspace, "tablater")).isInstanceOf(SQLException.class);
@@ -178,21 +260,40 @@ class AppLifecycleTest {
     }
 
     @Test
+    void aSecondBackupHoldsOnlyTheChangedFilesAndRestoresAll() throws Exception {
+        Workspace workspace = workspace();
+        sql(workspace, "CREATE TABLE tabnote (id INT)");
+        Path same = root.resolve(".baobab/files/same.pdf"), changed = root.resolve(".baobab/files/changed.pdf");
+        Files.createDirectories(same.getParent());
+        Files.writeString(same, "unchanged scan");
+        Files.writeString(changed, "first version");
+
+        Path first = Backups.create(workspace, null, true);
+        Files.writeString(changed, "second version, longer");
+        Path second = Backups.create(workspace, null, true);
+        assertThat(Backups.manifestOf(second).filesInArchive()).isEqualTo(1);
+        assertThat(Backups.manifestOf(second).needs()).containsExactly(Backups.manifestOf(first).name());
+        Path everything = Backups.create(workspace, Database.of(workspace), null, true, null, true);
+        assertThat(Backups.manifestOf(everything).filesFull()).isTrue();
+
+        Files.writeString(same, "damaged");
+        Backups.restore(workspace, second);
+        assertThat(Files.readString(same)).isEqualTo("unchanged scan");
+        assertThat(Files.readString(changed)).isEqualTo("second version, longer");
+
+        Files.delete(first);
+        assertThatThrownBy(() -> Backups.restore(workspace, second)).hasMessageContaining(first.getFileName() + " is missing");
+        assertThat(Files.readString(changed)).isEqualTo("second version, longer");
+    }
+
+    @Test
     void aBrokenBackupChangesNothing() throws Exception {
         Workspace workspace = workspace();
         sql(workspace, "CREATE TABLE tabnote (id VARCHAR(36) PRIMARY KEY)", "INSERT INTO tabnote VALUES ('1')");
         Path upload = root.resolve(".baobab/files/report.txt");
         Files.createDirectories(upload.getParent());
         Files.writeString(upload, "current");
-        Path broken = root.resolve("broken.zip");
-        try (OutputStream out = Files.newOutputStream(broken); ZipOutputStream archive = new ZipOutputStream(out)) {
-            archive.putNextEntry(new ZipEntry("dump.sql"));
-            archive.write("CREATE TABLE ok (id INT); THIS IS NOT SQL;".getBytes());
-            archive.closeEntry();
-            archive.putNextEntry(new ZipEntry(".baobab/files/report.txt"));
-            archive.write("from backup".getBytes());
-            archive.closeEntry();
-        }
+        Path broken = archive("broken", "CREATE TABLE ok (id INT); THIS IS NOT SQL;", null, Map.of("report.txt", "from backup"));
 
         assertThatThrownBy(() -> Backups.restore(workspace, broken)).hasMessageContaining("could not be loaded");
 
@@ -204,20 +305,60 @@ class AppLifecycleTest {
     }
 
     @Test
+    void aCutOffBackupChangesNothing() throws Exception {
+        Workspace workspace = workspace();
+        sql(workspace, "CREATE TABLE tabnote (id INT)", "INSERT INTO tabnote VALUES (1)");
+        Path backup = Backups.create(workspace, null, true);
+        byte[] bytes = Files.readAllBytes(backup);
+        Files.write(backup, java.util.Arrays.copyOf(bytes, bytes.length / 2));
+        sql(workspace, "INSERT INTO tabnote VALUES (2)");
+        assertThatThrownBy(() -> Backups.restore(workspace, backup)).isInstanceOf(RuntimeException.class);
+        assertThat(count(workspace, "tabnote")).isEqualTo(2);
+    }
+
+    @Test
     void aRestoreRefusesDataWhoseKeyIsMissing() throws Exception {
         Workspace workspace = workspace();
         sql(workspace, "CREATE TABLE tabnote (id INT)");
-        Path archive = root.resolve("foreign.zip");
-        try (OutputStream out = Files.newOutputStream(archive); ZipOutputStream zip = new ZipOutputStream(out)) {
-            zip.putNextEntry(new ZipEntry("b.sql"));
-            zip.write("CREATE TABLE other (id INT);".getBytes());
-            zip.closeEntry();
-            zip.putNextEntry(new ZipEntry("b.json"));
-            zip.write("{\"scope\": \"baobab-snapshot\", \"secret_key_id\": \"0123456789abcdef\"}".getBytes());
-            zip.closeEntry();
-        }
-        assertThatThrownBy(() -> Backups.restore(workspace, archive)).hasMessageContaining("neither the backup nor this site holds");
+        Path foreign = archive("foreign", "CREATE TABLE other (id INT);", "0123456789abcdef", Map.of());
+        assertThatThrownBy(() -> Backups.restore(workspace, foreign)).hasMessageContaining("neither the backup nor this site holds");
         assertThat(count(workspace, "tabnote")).isZero();
+    }
+
+    @Test
+    void aZipBackupFromAnEarlierVersionIsRefusedWithWhatToDo() throws Exception {
+        Workspace workspace = workspace();
+        Path old = Files.writeString(root.resolve("baobab-20261201.zip"), "PK");
+        assertThatThrownBy(() -> Backups.restore(workspace, old)).hasMessageContaining("earlier Baobab");
+    }
+
+    /** A hand-made archive holding {@code sql} as its H2 database and {@code files} as its uploads. */
+    private Path archive(String name, String sql, String keyId, Map<String, String> files) throws IOException {
+        Path archive = root.resolve(name + ".tar.zst");
+        java.io.ByteArrayOutputStream dump = new java.io.ByteArrayOutputStream();
+        try (OutputStream out = new java.util.zip.GZIPOutputStream(dump)) {
+            out.write(sql.getBytes());
+        }
+        java.io.ByteArrayOutputStream index = new java.io.ByteArrayOutputStream();
+        try (OutputStream out = new java.util.zip.GZIPOutputStream(index)) {
+            for (var file : new java.util.TreeMap<>(files).entrySet()) out.write((name + "\t" + file.getValue().length() + "\t1000\t" + file.getKey() + "\n").getBytes());
+        }
+        String manifest = "{\"scope\": \"baobab-backup\", \"format\": 2, \"name\": \"" + name + "\", \"created_at\": \"2026-12-30T00:00:00Z\", "
+                + "\"database\": \"h2\", \"files_included\": " + !files.isEmpty() + ", \"files_full\": true, \"files_total\": " + files.size()
+                + (keyId != null ? ", \"secret_key_id\": \"" + keyId + "\"" : "") + "}";
+        try (com.baobab.core.backup.BackupTar.Writer tar = new com.baobab.core.backup.BackupTar.Writer(new com.github.luben.zstd.ZstdOutputStream(Files.newOutputStream(archive)))) {
+            entry(tar, "manifest.json", manifest.getBytes());
+            entry(tar, "files.index", index.toByteArray());
+            entry(tar, "database/" + com.baobab.core.backup.H2Backup.FILE, dump.toByteArray());
+            for (var file : new java.util.TreeMap<>(files).entrySet()) entry(tar, "files/" + file.getKey(), file.getValue().getBytes());
+        }
+        return archive;
+    }
+
+    private static void entry(com.baobab.core.backup.BackupTar.Writer tar, String name, byte[] bytes) throws IOException {
+        try (OutputStream out = tar.entry(name, bytes.length, 1_000_000L)) {
+            out.write(bytes);
+        }
     }
 
     private String siteKey(Workspace workspace) throws IOException {

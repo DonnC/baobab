@@ -29,11 +29,14 @@ import java.util.Set;
 @Service
 public class ConnectedAppService extends DocumentService<ConnectedApp> implements BaobabConnectedApps {
 
-    /** What an app may ask for; {@link #API} lets it use Baobab's API as the person. */
-    public static final String PROFILE = "profile", EMAIL = "email", ROLES = "roles", API = "api";
-    /** The same words as the form's May See. */
+    /**
+     * What an app may ask for; {@link #API} lets it use Baobab's API as the person, {@link #API_READ} only to read
+     * (other requests are refused).
+     */
+    public static final String PROFILE = "profile", EMAIL = "email", ROLES = "roles", API = "api", API_READ = "api.read";
+    /** The same words as the form's May Use. */
     static final Map<String, String> SEES = Map.of(PROFILE, "Name", EMAIL, "Email address", ROLES, "Roles",
-            API, "Everything the person can, through the API");
+            API, "Everything the person can, through the API", API_READ, "Read what the person can see, through the API");
     private static final Set<String> SCOPES = SEES.keySet();
     private static final Set<String> LOOPBACK = Set.of("localhost", "127.0.0.1", "[::1]");
 
@@ -70,6 +73,15 @@ public class ConnectedAppService extends DocumentService<ConnectedApp> implement
         if (app.getAppType() == null || app.getAppType().isBlank()) app.setAppType(ConnectedApp.SERVER);
     }
 
+    /** The document types an administrator can limit an app to: name and label, by label, never their definitions. */
+    public List<Map<String, String>> documentTypeChoices() {
+        return resourceRegistry.listAll().stream()
+                .map(definition -> Map.of("name", definition.resourceName(),
+                        "label", definition.resourceLabel() == null ? definition.resourceName() : definition.resourceLabel()))
+                .sorted(java.util.Comparator.comparing(choice -> choice.get("label")))
+                .toList();
+    }
+
     @Override
     protected void validate(ConnectedApp app) {
         if (app.getAppName() == null || app.getAppName().isBlank()) {
@@ -78,11 +90,24 @@ public class ConnectedAppService extends DocumentService<ConnectedApp> implement
         if (!Set.of(ConnectedApp.SERVER, ConnectedApp.BROWSER).contains(app.getAppType())) {
             throw new BaobabValidationException("Type must be " + ConnectedApp.SERVER + " or " + ConnectedApp.BROWSER + ".");
         }
-        if (app.returnAddresses().isEmpty()) {
-            throw new BaobabValidationException("Return Addresses needs at least one address.");
+        if (app.returnAddresses().isEmpty() && !serviceOnly(app)) {
+            throw new BaobabValidationException("Return Addresses needs at least one address, unless the app is a Server app with Acts As set, used only by services.");
+        }
+        if (app.serviceUser() != null && !usesApi(app)) {
+            throw new BaobabValidationException("Acts As needs API or Read-only API under May Use.");
         }
         app.returnAddresses().forEach(address -> checkAddress(address, app.publicClient()));
         app.signOutAddresses().forEach(address -> checkAddress(address, app.publicClient()));
+        if (app.signOutNoticeAddress() != null) {
+            if (app.publicClient()) throw new BaobabValidationException("A browser or mobile app cannot receive sign-out notices; leave Sign-out Notice Address empty.");
+            checkAddress(app.signOutNoticeAddress(), false);
+        }
+        if (!app.documentTypes().isEmpty() && !usesApi(app)) {
+            throw new BaobabValidationException("Only These Documents needs API or Read-only API under May Use.");
+        }
+        for (String type : app.documentTypes()) {
+            if (resourceRegistry.find(type).isEmpty()) throw new BaobabValidationException("There is no document type named " + type + ".");
+        }
         for (String scope : app.allowedScopes()) {
             if (!SCOPES.contains(scope)) {
                 throw new BaobabValidationException("An application cannot see \"" + scope + "\".");
@@ -119,7 +144,22 @@ public class ConnectedAppService extends DocumentService<ConnectedApp> implement
         String missing = java.util.Arrays.stream(asked == null ? new String[0] : asked.trim().split("\\s+"))
                 .filter(scope -> !scope.equals("openid") && !allowed.contains(scope))
                 .map(scope -> SEES.getOrDefault(scope, scope)).distinct().collect(java.util.stream.Collectors.joining("; "));
-        return "This application needs more under May See in Connected Apps: " + missing + ". An administrator can tick it.";
+        return "This application needs more under May Use in Connected Apps: " + missing + ". An administrator can tick it.";
+    }
+
+    /** A Server app with a service user and no return address: only services use it, nobody signs in with it. */
+    static boolean serviceOnly(ConnectedApp app) {
+        return ConnectedApp.SERVER.equals(app.getAppType()) && app.serviceUser() != null && app.returnAddresses().isEmpty();
+    }
+
+    /** True when the app may use the API at all, fully or only to read. */
+    static boolean usesApi(ConnectedApp app) {
+        return app.allowedScopes().contains(API) || app.allowedScopes().contains(API_READ);
+    }
+
+    /** True when the app's own calls may only read: it has Read-only API and not API. */
+    static boolean readsOnly(java.util.Collection<String> scopes) {
+        return scopes.contains(API_READ) && !scopes.contains(API);
     }
 
     @Override
@@ -135,9 +175,19 @@ public class ConnectedAppService extends DocumentService<ConnectedApp> implement
             throw new BaobabValidationException("A browser or mobile app cannot keep a secret.");
         }
         String secret = BaobabApiKeys.newSecret();
+        // The old secret keeps working for a while, so the app's servers can change over without failed calls.
+        if (app.getClientSecretHash() != null && !settings.previousSecretOverlap().isZero()) {
+            app.setPreviousSecretHash(app.getClientSecretHash());
+            app.setPreviousSecretUntil(java.time.Instant.now().plus(settings.previousSecretOverlap()).toString());
+        }
         app.setClientSecretHash(passwords.encode(secret));
         save(app);
         return secret;
+    }
+
+    /** When the secret before the newest one stops working, or null. */
+    String previousSecretUntil(String name) {
+        return required(name).getPreviousSecretUntil();
     }
 
     @Override
@@ -149,6 +199,13 @@ public class ConnectedAppService extends DocumentService<ConnectedApp> implement
     public void withdraw(String name, String username) {
         ConnectedApp app = required(name);
         signIns.ifAvailable(known -> known.withdraw(app, username));
+    }
+
+    @Override
+    public int endSignIns(String name) {
+        ConnectedApp app = required(name);
+        AppSignIns known = signIns.getIfAvailable();
+        return known == null ? 0 : known.endAll(app);
     }
 
     private ConnectedApp required(String name) {

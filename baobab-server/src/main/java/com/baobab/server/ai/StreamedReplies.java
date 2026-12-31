@@ -19,22 +19,40 @@ import java.util.function.UnaryOperator;
  * reply at the end. Everything the caller does stays on its own thread, which carries the user, the workspace and
  * their permissions.
  */
-record StreamedReplies(ChatModel model, UnaryOperator<RuntimeException> explain, Consumer<String> onText) implements ChatModel {
+record StreamedReplies(ChatModel model, UnaryOperator<RuntimeException> explain, Consumer<String> onText,
+                       java.util.function.BooleanSupplier stop, Runnable finished) implements ChatModel {
+
+    StreamedReplies(ChatModel model, UnaryOperator<RuntimeException> explain, Consumer<String> onText) {
+        this(model, explain, onText, () -> false, () -> {});
+    }
+
+    StreamedReplies(ChatModel model, UnaryOperator<RuntimeException> explain, Consumer<String> onText,
+                    java.util.function.BooleanSupplier stop) {
+        this(model, explain, onText, stop, () -> {});
+    }
 
     @Override
     public ChatResponse call(Prompt prompt) {
         AtomicReference<ChatResponse> whole = new AtomicReference<>();
         Usage usage = null;
-        try {
-            for (ChatResponse piece : new MessageAggregator().aggregate(model.stream(prompt), whole::set).toIterable()) {
+        boolean stopped = false;
+        // Closing the stream cancels the provider's request: a stopped answer stops being generated, and paid for.
+        try (java.util.stream.Stream<ChatResponse> pieces = new MessageAggregator().aggregate(model.stream(prompt), whole::set).toStream()) {
+            for (ChatResponse piece : (Iterable<ChatResponse>) pieces::iterator) {
                 if (piece.getResult() != null && piece.getResult().getOutput().getText() instanceof String text && !text.isEmpty()) {
                     onText.accept(text);
                 }
                 if (piece.getMetadata().getUsage() instanceof Usage reported && reported.getTotalTokens() > 0) usage = reported;
+                if (stop.getAsBoolean()) {
+                    stopped = true;
+                    break;
+                }
             }
         } catch (RuntimeException failure) {
             throw explain.apply(failure);
         }
+        if (stopped) throw new AiStopped(false);
+        finished.run();
         ChatResponse reply = whole.get();
         if (reply == null) {
             throw new BaobabAiException(BaobabAiException.Reason.PROVIDER_FAILED, "The model sent an empty answer. Try again.");

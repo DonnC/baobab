@@ -35,9 +35,18 @@ public class SmtpEmailChannel implements BaobabNotificationChannel {
     }
 
     private final MailSenders senders;
+    private final OutboundHttp outbound;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public SmtpEmailChannel(org.springframework.beans.factory.ObjectProvider<MailSenders> senders,
+            org.springframework.beans.factory.ObjectProvider<OutboundHttp> outbound) {
+        this.senders = senders.getIfAvailable(() -> SmtpEmailChannel::smtp);
+        this.outbound = outbound.getIfAvailable();
+    }
 
     public SmtpEmailChannel(org.springframework.beans.factory.ObjectProvider<MailSenders> senders) {
         this.senders = senders.getIfAvailable(() -> SmtpEmailChannel::smtp);
+        this.outbound = null;
     }
 
     @Override public String type() { return "email"; }
@@ -56,10 +65,13 @@ public class SmtpEmailChannel implements BaobabNotificationChannel {
     }
     @Override public NotificationAddress address() { return NotificationAddress.EMAIL; }
     @Override public boolean html() { return true; }
+    @Override public boolean attachments() { return true; }
 
     @Override
     public DeliveryResult send(ChannelMessage message, ChannelSettings settings) throws Exception {
         String from = settings.required("from");
+        // The same address rule as webhooks: no private or local mail servers unless the site allows them.
+        if (outbound != null) outbound.requirePublicHost(settings.required("host"));
         JavaMailSender sender = senders.create(settings);
         MimeMessage mime = sender.createMimeMessage();
         try {
@@ -72,6 +84,9 @@ public class SmtpEmailChannel implements BaobabNotificationChannel {
             String text = message.text() == null ? "" : message.text();
             if (message.body() == null || message.body().isBlank()) helper.setText(text, false);
             else helper.setText(text, message.body());
+            for (com.baobab.core.notification.ChannelAttachment file : message.attachments()) {
+                helper.addAttachment(file.fileName(), new org.springframework.core.io.ByteArrayResource(file.content()), file.contentType());
+            }
         } catch (jakarta.mail.internet.AddressException invalid) {
             throw new BaobabNotificationException(BaobabNotificationException.Reason.REJECTED,
                     "Not a valid email address: " + message.address(), invalid);

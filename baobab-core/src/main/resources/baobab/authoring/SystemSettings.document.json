@@ -1,0 +1,458 @@
+{
+  "name": "SystemSettings",
+  "module": "core",
+  "description": "System Settings",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": true,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "single": true,
+    "resource_label": "System Settings",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "table_name": "tabSystemSettings",
+    "autoname": "UUID"
+  },
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  },
+  "sections": [],
+  "is_tabbed": true,
+  "steps": [
+    {
+      "id": "system-settings-tab-regional",
+      "title": "Regional",
+      "sections": [
+        {
+          "id": "system_settings_regional",
+          "label": "Regional",
+          "description": "",
+          "columns_count": 2,
+          "columns": [
+            {
+              "id": "system_settings_regional_0",
+              "fields": [
+                {
+                  "id": "system-settings-time-zone",
+                  "fieldname": "time_zone",
+                  "fieldtype": "Select",
+                  "label": "Time zone",
+                  "options": "\nUTC\nAfrica/Abidjan\nAfrica/Accra\nAfrica/Addis_Ababa\nAfrica/Algiers\nAfrica/Asmara\nAfrica/Asmera\nAfrica/Bamako\nAfrica/Bangui\nAfrica/Banjul\nAfrica/Bissau\nAfrica/Blantyre\nAfrica/Brazzaville\nAfrica/Bujumbura\nAfrica/Cairo\nAfrica/Casablanca\nAfrica/Ceuta\nAfrica/Conakry\nAfrica/Dakar\nAfrica/Dar_es_Salaam\nAfrica/Djibouti\nAfrica/Douala\nAfrica/El_Aaiun\nAfrica/Freetown\nAfrica/Gaborone\nAfrica/Harare\nAfrica/Johannesburg\nAfrica/Juba\nAfrica/Kampala\nAfrica/Khartoum\nAfrica/Kigali\nAfrica/Kinshasa\nAfrica/Lagos\nAfrica/Libreville\nAfrica/Lome\nAfrica/Luanda\nAfrica/Lubumbashi\nAfrica/Lusaka\nAfrica/Malabo\nAfrica/Maputo\nAfrica/Maseru\nAfrica/Mbabane\nAfrica/Mogadishu\nAfrica/Monrovia\nAfrica/Nairobi\nAfrica/Ndjamena\nAfrica/Niamey\nAfrica/Nouakchott\nAfrica/Ouagadougou\nAfrica/Porto-Novo\nAfrica/Sao_Tome\nAfrica/Timbuktu\nAfrica/Tripoli\nAfrica/Tunis\nAfrica/Windhoek\nAmerica/Adak\nAmerica/Anchorage\nAmerica/Anguilla\nAmerica/Antigua\nAmerica/Araguaina\nAmerica/Argentina/Buenos_Aires\nAmerica/Argentina/Catamarca\nAmerica/Argentina/ComodRivadavia\nAmerica/Argentina/Cordoba\nAmerica/Argentina/Jujuy\nAmerica/Argentina/La_Rioja\nAmerica/Argentina/Mendoza\nAmerica/Argentina/Rio_Gallegos\nAmerica/Argentina/Salta\nAmerica/Argentina/San_Juan\nAmerica/Argentina/San_Luis\nAmerica/Argentina/Tucuman\nAmerica/Argentina/Ushuaia\nAmerica/Aruba\nAmerica/Asuncion\nAmerica/Atikokan\nAmerica/Atka\nAmerica/Bahia\nAmerica/Bahia_Banderas\nAmerica/Barbados\nAmerica/Belem\nAmerica/Belize\nAmerica/Blanc-Sablon\nAmerica/Boa_Vista\nAmerica/Bogota\nAmerica/Boise\nAmerica/Buenos_Aires\nAmerica/Cambridge_Bay\nAmerica/Campo_Grande\nAmerica/Cancun\nAmerica/Caracas\nAmerica/Catamarca\nAmerica/Cayenne\nAmerica/Cayman\nAmerica/Chicago\nAmerica/Chihuahua\nAmerica/Ciudad_Juarez\nAmerica/Coral_Harbour\nAmerica/Cordoba\nAmerica/Costa_Rica\nAmerica/Coyhaique\nAmerica/Creston\nAmerica/Cuiaba\nAmerica/Curacao\nAmerica/Danmarkshavn\nAmerica/Dawson\nAmerica/Dawson_Creek\nAmerica/Denver\nAmerica/Detroit\nAmerica/Dominica\nAmerica/Edmonton\nAmerica/Eirunepe\nAmerica/El_Salvador\nAmerica/Ensenada\nAmerica/Fort_Nelson\nAmerica/Fort_Wayne\nAmerica/Fortaleza\nAmerica/Glace_Bay\nAmerica/Godthab\nAmerica/Goose_Bay\nAmerica/Grand_Turk\nAmerica/Grenada\nAmerica/Guadeloupe\nAmerica/Guatemala\nAmerica/Guayaquil\nAmerica/Guyana\nAmerica/Halifax\nAmerica/Havana\nAmerica/Hermosillo\nAmerica/Indiana/Indianapolis\nAmerica/Indiana/Knox\nAmerica/Indiana/Marengo\nAmerica/Indiana/Petersburg\nAmerica/Indiana/Tell_City\nAmerica/Indiana/Vevay\nAmerica/Indiana/Vincennes\nAmerica/Indiana/Winamac\nAmerica/Indianapolis\nAmerica/Inuvik\nAmerica/Iqaluit\nAmerica/Jamaica\nAmerica/Jujuy\nAmerica/Juneau\nAmerica/Kentucky/Louisville\nAmerica/Kentucky/Monticello\nAmerica/Knox_IN\nAmerica/Kralendijk\nAmerica/La_Paz\nAmerica/Lima\nAmerica/Los_Angeles\nAmerica/Louisville\nAmerica/Lower_Princes\nAmerica/Maceio\nAmerica/Managua\nAmerica/Manaus\nAmerica/Marigot\nAmerica/Martinique\nAmerica/Matamoros\nAmerica/Mazatlan\nAmerica/Mendoza\nAmerica/Menominee\nAmerica/Merida\nAmerica/Metlakatla\nAmerica/Mexico_City\nAmerica/Miquelon\nAmerica/Moncton\nAmerica/Monterrey\nAmerica/Montevideo\nAmerica/Montreal\nAmerica/Montserrat\nAmerica/Nassau\nAmerica/New_York\nAmerica/Nipigon\nAmerica/Nome\nAmerica/Noronha\nAmerica/North_Dakota/Beulah\nAmerica/North_Dakota/Center\nAmerica/North_Dakota/New_Salem\nAmerica/Nuuk\nAmerica/Ojinaga\nAmerica/Panama\nAmerica/Pangnirtung\nAmerica/Paramaribo\nAmerica/Phoenix\nAmerica/Port-au-Prince\nAmerica/Port_of_Spain\nAmerica/Porto_Acre\nAmerica/Porto_Velho\nAmerica/Puerto_Rico\nAmerica/Punta_Arenas\nAmerica/Rainy_River\nAmerica/Rankin_Inlet\nAmerica/Recife\nAmerica/Regina\nAmerica/Resolute\nAmerica/Rio_Branco\nAmerica/Rosario\nAmerica/Santa_Isabel\nAmerica/Santarem\nAmerica/Santiago\nAmerica/Santo_Domingo\nAmerica/Sao_Paulo\nAmerica/Scoresbysund\nAmerica/Shiprock\nAmerica/Sitka\nAmerica/St_Barthelemy\nAmerica/St_Johns\nAmerica/St_Kitts\nAmerica/St_Lucia\nAmerica/St_Thomas\nAmerica/St_Vincent\nAmerica/Swift_Current\nAmerica/Tegucigalpa\nAmerica/Thule\nAmerica/Thunder_Bay\nAmerica/Tijuana\nAmerica/Toronto\nAmerica/Tortola\nAmerica/Vancouver\nAmerica/Virgin\nAmerica/Whitehorse\nAmerica/Winnipeg\nAmerica/Yakutat\nAmerica/Yellowknife\nAntarctica/Casey\nAntarctica/Davis\nAntarctica/DumontDUrville\nAntarctica/Macquarie\nAntarctica/Mawson\nAntarctica/McMurdo\nAntarctica/Palmer\nAntarctica/Rothera\nAntarctica/South_Pole\nAntarctica/Syowa\nAntarctica/Troll\nAntarctica/Vostok\nAsia/Aden\nAsia/Almaty\nAsia/Amman\nAsia/Anadyr\nAsia/Aqtau\nAsia/Aqtobe\nAsia/Ashgabat\nAsia/Ashkhabad\nAsia/Atyrau\nAsia/Baghdad\nAsia/Bahrain\nAsia/Baku\nAsia/Bangkok\nAsia/Barnaul\nAsia/Beirut\nAsia/Bishkek\nAsia/Brunei\nAsia/Calcutta\nAsia/Chita\nAsia/Choibalsan\nAsia/Chongqing\nAsia/Chungking\nAsia/Colombo\nAsia/Dacca\nAsia/Damascus\nAsia/Dhaka\nAsia/Dili\nAsia/Dubai\nAsia/Dushanbe\nAsia/Famagusta\nAsia/Gaza\nAsia/Harbin\nAsia/Hebron\nAsia/Ho_Chi_Minh\nAsia/Hong_Kong\nAsia/Hovd\nAsia/Irkutsk\nAsia/Istanbul\nAsia/Jakarta\nAsia/Jayapura\nAsia/Jerusalem\nAsia/Kabul\nAsia/Kamchatka\nAsia/Karachi\nAsia/Kashgar\nAsia/Kathmandu\nAsia/Katmandu\nAsia/Khandyga\nAsia/Kolkata\nAsia/Krasnoyarsk\nAsia/Kuala_Lumpur\nAsia/Kuching\nAsia/Kuwait\nAsia/Macao\nAsia/Macau\nAsia/Magadan\nAsia/Makassar\nAsia/Manila\nAsia/Muscat\nAsia/Nicosia\nAsia/Novokuznetsk\nAsia/Novosibirsk\nAsia/Omsk\nAsia/Oral\nAsia/Phnom_Penh\nAsia/Pontianak\nAsia/Pyongyang\nAsia/Qatar\nAsia/Qostanay\nAsia/Qyzylorda\nAsia/Rangoon\nAsia/Riyadh\nAsia/Saigon\nAsia/Sakhalin\nAsia/Samarkand\nAsia/Seoul\nAsia/Shanghai\nAsia/Singapore\nAsia/Srednekolymsk\nAsia/Taipei\nAsia/Tashkent\nAsia/Tbilisi\nAsia/Tehran\nAsia/Tel_Aviv\nAsia/Thimbu\nAsia/Thimphu\nAsia/Tokyo\nAsia/Tomsk\nAsia/Ujung_Pandang\nAsia/Ulaanbaatar\nAsia/Ulan_Bator\nAsia/Urumqi\nAsia/Ust-Nera\nAsia/Vientiane\nAsia/Vladivostok\nAsia/Yakutsk\nAsia/Yangon\nAsia/Yekaterinburg\nAsia/Yerevan\nAtlantic/Azores\nAtlantic/Bermuda\nAtlantic/Canary\nAtlantic/Cape_Verde\nAtlantic/Faeroe\nAtlantic/Faroe\nAtlantic/Jan_Mayen\nAtlantic/Madeira\nAtlantic/Reykjavik\nAtlantic/South_Georgia\nAtlantic/St_Helena\nAtlantic/Stanley\nAustralia/ACT\nAustralia/Adelaide\nAustralia/Brisbane\nAustralia/Broken_Hill\nAustralia/Canberra\nAustralia/Currie\nAustralia/Darwin\nAustralia/Eucla\nAustralia/Hobart\nAustralia/LHI\nAustralia/Lindeman\nAustralia/Lord_Howe\nAustralia/Melbourne\nAustralia/NSW\nAustralia/North\nAustralia/Perth\nAustralia/Queensland\nAustralia/South\nAustralia/Sydney\nAustralia/Tasmania\nAustralia/Victoria\nAustralia/West\nAustralia/Yancowinna\nEurope/Amsterdam\nEurope/Andorra\nEurope/Astrakhan\nEurope/Athens\nEurope/Belfast\nEurope/Belgrade\nEurope/Berlin\nEurope/Bratislava\nEurope/Brussels\nEurope/Bucharest\nEurope/Budapest\nEurope/Busingen\nEurope/Chisinau\nEurope/Copenhagen\nEurope/Dublin\nEurope/Gibraltar\nEurope/Guernsey\nEurope/Helsinki\nEurope/Isle_of_Man\nEurope/Istanbul\nEurope/Jersey\nEurope/Kaliningrad\nEurope/Kiev\nEurope/Kirov\nEurope/Kyiv\nEurope/Lisbon\nEurope/Ljubljana\nEurope/London\nEurope/Luxembourg\nEurope/Madrid\nEurope/Malta\nEurope/Mariehamn\nEurope/Minsk\nEurope/Monaco\nEurope/Moscow\nEurope/Nicosia\nEurope/Oslo\nEurope/Paris\nEurope/Podgorica\nEurope/Prague\nEurope/Riga\nEurope/Rome\nEurope/Samara\nEurope/San_Marino\nEurope/Sarajevo\nEurope/Saratov\nEurope/Simferopol\nEurope/Skopje\nEurope/Sofia\nEurope/Stockholm\nEurope/Tallinn\nEurope/Tirane\nEurope/Tiraspol\nEurope/Ulyanovsk\nEurope/Uzhgorod\nEurope/Vaduz\nEurope/Vatican\nEurope/Vienna\nEurope/Vilnius\nEurope/Volgograd\nEurope/Warsaw\nEurope/Zagreb\nEurope/Zaporozhye\nEurope/Zurich\nIndian/Antananarivo\nIndian/Chagos\nIndian/Christmas\nIndian/Cocos\nIndian/Comoro\nIndian/Kerguelen\nIndian/Mahe\nIndian/Maldives\nIndian/Mauritius\nIndian/Mayotte\nIndian/Reunion\nPacific/Apia\nPacific/Auckland\nPacific/Bougainville\nPacific/Chatham\nPacific/Chuuk\nPacific/Easter\nPacific/Efate\nPacific/Enderbury\nPacific/Fakaofo\nPacific/Fiji\nPacific/Funafuti\nPacific/Galapagos\nPacific/Gambier\nPacific/Guadalcanal\nPacific/Guam\nPacific/Honolulu\nPacific/Johnston\nPacific/Kanton\nPacific/Kiritimati\nPacific/Kosrae\nPacific/Kwajalein\nPacific/Majuro\nPacific/Marquesas\nPacific/Midway\nPacific/Nauru\nPacific/Niue\nPacific/Norfolk\nPacific/Noumea\nPacific/Pago_Pago\nPacific/Palau\nPacific/Pitcairn\nPacific/Pohnpei\nPacific/Ponape\nPacific/Port_Moresby\nPacific/Rarotonga\nPacific/Saipan\nPacific/Samoa\nPacific/Tahiti\nPacific/Tarawa\nPacific/Tongatapu\nPacific/Truk\nPacific/Wake\nPacific/Wallis\nPacific/Yap",
+                  "default": "",
+                  "placeholder": "The server's time zone",
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-time-format",
+                  "fieldname": "time_format",
+                  "fieldtype": "Select",
+                  "label": "Time format",
+                  "options": "24 hour (14:30)\n12 hour (2:30 PM)",
+                  "default": "24 hour (14:30)",
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-number-format",
+                  "fieldname": "number_format",
+                  "fieldtype": "Select",
+                  "label": "Number format",
+                  "options": "1,234.56\n1.234,56\n1 234,56\n1'234.56",
+                  "default": "1,234.56",
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-currency-precision",
+                  "fieldname": "currency_precision",
+                  "fieldtype": "Select",
+                  "label": "Currency decimal places",
+                  "options": "0\n1\n2\n3\n4",
+                  "default": "2",
+                  "virtual": true
+                }
+              ]
+            },
+            {
+              "id": "system_settings_regional_1",
+              "fields": [
+                {
+                  "id": "system-settings-date-format",
+                  "fieldname": "date_format",
+                  "fieldtype": "Select",
+                  "label": "Date format",
+                  "options": "15 Jan 2026\n15/01/2026\n01/15/2026\n2026-01-15\n15.01.2026\n15-01-2026",
+                  "default": "15 Jan 2026",
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-first-day-of-week",
+                  "fieldname": "first_day_of_week",
+                  "fieldtype": "Select",
+                  "label": "Week starts on",
+                  "options": "Monday\nSunday\nSaturday",
+                  "default": "Monday",
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-currency",
+                  "fieldname": "currency",
+                  "fieldtype": "Select",
+                  "label": "Currency",
+                  "options": "\nAED\nAFN\nALL\nAMD\nAOA\nARS\nAUD\nAWG\nAZN\nBAM\nBBD\nBDT\nBHD\nBIF\nBMD\nBND\nBOB\nBRL\nBSD\nBTN\nBWP\nBYN\nBZD\nCAD\nCDF\nCHF\nCLP\nCNY\nCOP\nCRC\nCUP\nCVE\nCZK\nDJF\nDKK\nDOP\nDZD\nEGP\nERN\nETB\nEUR\nFJD\nFKP\nGBP\nGEL\nGHS\nGIP\nGMD\nGNF\nGTQ\nGYD\nHKD\nHNL\nHTG\nHUF\nIDR\nILS\nINR\nIQD\nIRR\nISK\nJMD\nJOD\nJPY\nKES\nKGS\nKHR\nKMF\nKPW\nKRW\nKWD\nKYD\nKZT\nLAK\nLBP\nLKR\nLRD\nLSL\nLYD\nMAD\nMDL\nMGA\nMKD\nMMK\nMNT\nMOP\nMRU\nMUR\nMVR\nMWK\nMXN\nMYR\nMZN\nNAD\nNGN\nNIO\nNOK\nNPR\nNZD\nOMR\nPAB\nPEN\nPGK\nPHP\nPKR\nPLN\nPYG\nQAR\nRON\nRSD\nRUB\nRWF\nSAR\nSBD\nSCR\nSDG\nSEK\nSGD\nSHP\nSLE\nSOS\nSRD\nSSP\nSTN\nSVC\nSYP\nSZL\nTHB\nTJS\nTMT\nTND\nTOP\nTRY\nTTD\nTWD\nTZS\nUAH\nUGX\nUSD\nUYU\nUZS\nVES\nVND\nVUV\nWST\nYER\nZAR\nZMW\nZWG",
+                  "default": "",
+                  "virtual": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "system-settings-tab-security",
+      "title": "Security",
+      "sections": [
+        {
+          "id": "system_settings_security",
+          "label": "Security",
+          "description": "",
+          "columns_count": 2,
+          "columns": [
+            {
+              "id": "system_settings_security_0",
+              "fields": [
+                {
+                  "id": "system-settings-idle-minutes",
+                  "fieldname": "idle_minutes",
+                  "fieldtype": "Int",
+                  "label": "Sign out after idle (minutes)",
+                  "placeholder": "Server's setting",
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-password-min-length",
+                  "fieldname": "password_min_length",
+                  "fieldtype": "Int",
+                  "label": "Shortest password (characters)",
+                  "placeholder": "Server's setting",
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-confirmation-minutes",
+                  "fieldname": "confirmation_minutes",
+                  "fieldtype": "Select",
+                  "label": "Confirmation lasts (minutes)",
+                  "options": "1\n2\n5\n10\n15",
+                  "default": "5",
+                  "mandatory": true,
+                  "in_list_view": true
+                }
+              ]
+            },
+            {
+              "id": "system_settings_security_1",
+              "fields": [
+                {
+                  "id": "system-settings-session-hours",
+                  "fieldname": "session_hours",
+                  "fieldtype": "Int",
+                  "label": "Longest session (hours)",
+                  "placeholder": "Server's setting",
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-sign-in-attempts",
+                  "fieldname": "sign_in_attempts",
+                  "fieldtype": "Int",
+                  "label": "Wrong passwords before a pause",
+                  "placeholder": "Server's setting",
+                  "virtual": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "system_settings_maintenance",
+          "label": "Maintenance",
+          "description": "",
+          "columns_count": 2,
+          "columns": [
+            {
+              "id": "system_settings_maintenance_left",
+              "fields": [
+                {
+                  "id": "system-settings-maintenance",
+                  "fieldname": "maintenance",
+                  "fieldtype": "Check",
+                  "label": "Maintenance: pause changes",
+                  "default": false,
+                  "virtual": true
+                }
+              ]
+            },
+            {
+              "id": "system_settings_maintenance_right",
+              "fields": [
+                {
+                  "id": "system-settings-maintenance-message",
+                  "fieldname": "maintenance_message",
+                  "fieldtype": "Text",
+                  "label": "Maintenance message",
+                  "depends_on": "doc.maintenance",
+                  "virtual": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "system-settings-tab-files",
+      "title": "Files",
+      "sections": [
+        {
+          "id": "system_settings_files",
+          "label": "Files",
+          "description": "",
+          "columns_count": 2,
+          "columns": [
+            {
+              "id": "system_settings_files_0",
+              "fields": [
+                {
+                  "id": "system-settings-max-upload-mb",
+                  "fieldname": "max_upload_mb",
+                  "fieldtype": "Int",
+                  "label": "Largest upload (MB)",
+                  "placeholder": "Server's setting",
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-blocked-file-types",
+                  "fieldname": "blocked_file_types",
+                  "fieldtype": "MultiSelect",
+                  "label": "File types people may not upload",
+                  "options": "exe\nbat\ncmd\ncom\nmsi\nps1\nvbs\nscr\ndll\njar\nsh\njs\nmjs\nhtml\nhtm\nxhtml\nsvg\nphp\njsp\napk\ndmg\niso",
+                  "default": "exe\nbat\ncmd\ncom\nmsi\nps1\nvbs\nscr\ndll\njar\nsh",
+                  "virtual": true
+                }
+              ]
+            },
+            {
+              "id": "system_settings_files_1",
+              "fields": [
+                {
+                  "id": "system-settings-remove-image-location",
+                  "fieldname": "remove_image_location",
+                  "fieldtype": "Check",
+                  "label": "Remove location from photos",
+                  "default": true,
+                  "virtual": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "system-settings-tab-housekeeping",
+      "title": "Housekeeping",
+      "sections": [
+        {
+          "id": "system_settings_housekeeping",
+          "label": "Housekeeping",
+          "description": "",
+          "columns_count": 2,
+          "columns": [
+            {
+              "id": "system_settings_housekeeping_0",
+              "fields": [
+                {
+                  "id": "system-settings-exception-log-days",
+                  "fieldname": "exception_log_days",
+                  "fieldtype": "Int",
+                  "label": "Keep exception logs (days)",
+                  "placeholder": "Server's setting",
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-failed-job-days",
+                  "fieldname": "failed_job_days",
+                  "fieldtype": "Int",
+                  "label": "Keep failed background jobs (days)",
+                  "placeholder": "Server's setting",
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-read-notification-days",
+                  "fieldname": "read_notification_days",
+                  "fieldtype": "Int",
+                  "label": "Keep read notifications (days)",
+                  "placeholder": "90",
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-ended-banner-days",
+                  "fieldname": "ended_banner_days",
+                  "fieldtype": "Int",
+                  "label": "Keep ended announcements (days)",
+                  "placeholder": "90",
+                  "virtual": true
+                }
+              ]
+            },
+            {
+              "id": "system_settings_housekeeping_1",
+              "fields": [
+                {
+                  "id": "system-settings-finished-job-days",
+                  "fieldname": "finished_job_days",
+                  "fieldtype": "Int",
+                  "label": "Keep finished background jobs (days)",
+                  "placeholder": "Server's setting",
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-report-file-days",
+                  "fieldname": "report_file_days",
+                  "fieldtype": "Int",
+                  "label": "Keep report files (days)",
+                  "placeholder": "Server's setting",
+                  "virtual": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "system-settings-tab-backups",
+      "title": "Backups",
+      "sections": [
+        {
+          "id": "system_settings_backups",
+          "label": "Backups",
+          "description": "",
+          "columns_count": 2,
+          "columns": [
+            {
+              "id": "system_settings_backups_0",
+              "fields": [
+                {
+                  "id": "system-settings-backup-enabled",
+                  "fieldname": "backup_enabled",
+                  "fieldtype": "Check",
+                  "label": "Automatic backups",
+                  "default": true,
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-backup-time",
+                  "fieldname": "backup_time",
+                  "fieldtype": "Select",
+                  "label": "Time of day",
+                  "options": "00:00\n01:00\n02:00\n03:00\n04:00\n05:00\n06:00\n07:00\n08:00\n09:00\n10:00\n11:00\n12:00\n13:00\n14:00\n15:00\n16:00\n17:00\n18:00\n19:00\n20:00\n21:00\n22:00\n23:00",
+                  "default": "01:00",
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-backup-files",
+                  "fieldname": "backup_files",
+                  "fieldtype": "Check",
+                  "label": "Include uploaded files",
+                  "default": true,
+                  "virtual": true
+                }
+              ]
+            },
+            {
+              "id": "system_settings_backups_1",
+              "fields": [
+                {
+                  "id": "system-settings-backup-keep-days",
+                  "fieldname": "backup_keep_days",
+                  "fieldtype": "Int",
+                  "label": "Keep backups (days)",
+                  "placeholder": "30",
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-backup-keep-at-least",
+                  "fieldname": "backup_keep_at_least",
+                  "fieldtype": "Int",
+                  "label": "Always keep at least",
+                  "placeholder": "3",
+                  "virtual": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "system_settings_backups_kept",
+          "label": "Backups kept",
+          "description": "",
+          "columns_count": 1,
+          "columns": [
+            {
+              "id": "system_settings_backups_kept_0",
+              "fields": [
+                {
+                  "id": "system-settings-backup-status",
+                  "fieldname": "backup_status",
+                  "fieldtype": "Html",
+                  "label": "",
+                  "options": "",
+                  "virtual": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "system-settings-tab-help",
+      "title": "Help",
+      "sections": [
+        {
+          "id": "system_settings_help",
+          "label": "Help",
+          "description": "",
+          "collapsible": false,
+          "collapsed": false,
+          "columns_count": 1,
+          "columns": [
+            {
+              "id": "system_settings_help_0",
+              "fields": [
+                {
+                  "id": "system-settings-help",
+                  "fieldname": "help",
+                  "fieldtype": "Html",
+                  "label": "",
+                  "options": "<h4>Regional</h4>\n<p>How Desk, reports, printouts and notifications write dates, times and numbers, and which day counts as today, for example in report filters such as <code>@today</code> or in a new record's Today default. Without a time zone, Baobab uses the server's.</p>\n<h4>Security</h4>\n<p>Empty means the server's own setting. These can only be stricter than the server allows: a shorter idle time or session, a longer shortest password, fewer wrong passwords before signing in pauses for a minute. Saving a looser value is refused with the server's limit.</p>\n<p><b>Confirmation lasts</b>: some changes, such as turning an app off or rotating the site key, ask people to enter their password again on Baobab's own confirmation page, where no form script runs. After that they are not asked again for these minutes.</p>\n<h4>Files</h4>\n<p>The largest upload can only be smaller than the server allows. Files with a blocked type are refused, whatever their content. With <b>Remove location from photos</b>, Baobab removes where a JPEG or PNG photo was taken when it is uploaded; the rest, such as which way up it is, stays.</p>\n<h4>Housekeeping</h4>\n<p>How long Baobab keeps its own working records before deleting them. They apply to the whole site, so only the main workspace's values count. Activity, versions and your documents are never deleted here.</p>\n<h4>Backups</h4>\n<p>Baobab backs up the whole site every day at the time of day chosen, in the workspace's time zone: the database, the site keys and, unless turned off, the uploaded files, as one compressed file. Each backup holds the whole database. Uploaded files are all inside a backup once a week; on the other days a backup holds only the files that changed, and the rest stay in the earlier backups it needs. Backups are kept for the days chosen, and the newest few always; a backup that a kept one needs is kept too. When there is too little space, the oldest backups that may go are removed first. A failed backup tells System Managers.</p>\n<p>These settings apply to the whole site, so only the main workspace shows them. Where backups go and their passphrase are the server's configuration (<code>baobab.backup.folder</code>, <code>BAOBAB_BACKUP_PASSPHRASE</code>), never a setting here, and the server can turn automatic backups off. To restore one, stop Baobab and run <code>baobab restore</code> with the file.</p>\n<h4>Maintenance</h4><p>On the Security tab. <b>Maintenance</b> pauses changes for everyone but System Managers: people can still open and read records, and signing in and out still works. To tell people something, send an <b>Announcement</b> (Notifications): it shows as a banner at the top of Desk for the people you choose.</p>\n<h4>For developers</h4>\n<p>Java: <code>Baobab.settings()</code>, for example <code>Baobab.settings().today()</code> or <code>Baobab.settings().regional().amount(total)</code>. REST: <code>GET /api/system/settings</code> returns what every signed-in person needs. Backups: <code>Baobab.backups()</code>, REST <code>/api/system/backups</code>. Confirmation: <code>Baobab.requireConfirmed()</code>.</p>"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

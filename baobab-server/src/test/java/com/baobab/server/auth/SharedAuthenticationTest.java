@@ -28,10 +28,12 @@ class SharedAuthenticationTest {
         assertThat(second.account("tenant-a", "alice").allowed()).isTrue();
     }
     @Test void localLimiterBoundsKeysAndDoesNotForgetBlockedAccountsUnderPressure() {
-        var limits = new LoginRateLimiter(clock, 1, 2, 60, null, 2);
+        var limits = new LoginRateLimiter(clock, 2, 2, 60, null, 2);
+        assertThat(limits.account("tenant-a", "alice").allowed()).isTrue();
         assertThat(limits.account("tenant-a", "alice").allowed()).isTrue();
         assertThat(limits.account("tenant-a", "bob").allowed()).isTrue();
-        assertThat(limits.account("tenant-a", "new").allowed()).isFalse();
+        // Full: a newcomer is never refused; the counter that is not blocking anyone (bob) makes room.
+        assertThat(limits.account("tenant-a", "new").allowed()).isTrue();
         assertThat(limits.account("tenant-a", "alice").allowed()).isFalse();
     }
 }

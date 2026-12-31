@@ -1,0 +1,13 @@
+{
+  "apps": [
+    {
+      "name": "task",
+      "label": "Task",
+      "description": "Projects, tasks, timesheets and an operations portal: Baobab's example app",
+      "author": "DonnC Lab",
+      "versions": [
+        {"version": "0.1.0", "git": "https://github.com/DonnC/baobab.git", "tag": "v0.3.0", "path": "baobab-apps/baobab-task", "baobab": "0.3.0"}
+      ]
+    }
+  ]
+}

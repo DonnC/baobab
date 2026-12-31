@@ -26,6 +26,9 @@ export interface RecordShare {
   expired: boolean;
   sharedBy: string;
   reason: string | null;
+  /** Set when the person holds a part in the record, such as reviewer, given by the app; empty for a plain share. */
+  relation?: string | null;
+  relationLabel?: string | null;
 }
 
 export interface ShareRecipient {
@@ -55,7 +58,7 @@ export class RecordSharingService {
   }
 
   shares(documentType: string, name: string): Observable<RecordShare[]> {
-    return this.http.get<RecordShare[]>(this.record(documentType, name));
+    return this.http.get<RecordShare[]>(this.record(documentType, name), { context: silentHttpContext() });
   }
 
   recipients(documentType: string, name: string, query: string): Observable<ShareRecipient[]> {

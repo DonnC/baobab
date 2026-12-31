@@ -58,9 +58,21 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
     /** Desk's and the portals' own files, which need no sign-in: the page that changes the password is one of them. */
     private final RequestMatcher publicPages;
     private final RequestMatcher skipped;
+    private final com.baobab.core.settings.BaobabSettingsProvider settings;
 
     BaobabRequestContextFilter(BaobabSecurityService security, ObjectMapper mapper, Duration maxSessionLifetime,
             boolean developmentActorEnabled, RequestMatcher signInRequests, RequestMatcher publicPages, RequestMatcher skipped) {
+        this(security, mapper, maxSessionLifetime, developmentActorEnabled, signInRequests, publicPages, skipped, null);
+    }
+
+    /**
+     * With {@code settings}, a workspace's System Settings may shorten sessions: how long one lasts without use and
+     * how long it lasts at most. They never lengthen them past the server's own limits.
+     */
+    BaobabRequestContextFilter(BaobabSecurityService security, ObjectMapper mapper, Duration maxSessionLifetime,
+            boolean developmentActorEnabled, RequestMatcher signInRequests, RequestMatcher publicPages, RequestMatcher skipped,
+            com.baobab.core.settings.BaobabSettingsProvider settings) {
+        this.settings = settings;
         this.security = security;
         this.mapper = mapper;
         this.maxSessionLifetime = maxSessionLifetime;
@@ -85,6 +97,12 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
         } else if (current != null && current.getPrincipal() instanceof MachineClient client) {
             run(client.name(), client.tenant(), client.snapshot(), AuditActorKind.MACHINE, current, request, response, chain);
         } else if (developmentActorEnabled && !signInRequests.matches(request)) {
+            // Acting as anyone by header is for this machine only: a page on another site that renames itself to a
+            // local address (DNS rebinding) still sends its own Host, which is refused here.
+            if (!loopbackHost(request.getServerName())) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN, "Development sign-in only answers on localhost.");
+                return;
+            }
             String tenant = BaobabRequestTenant.of(request);
             String named = request.getHeader(BaobabConstants.HEADER_ACTOR);
             String actor = named == null || named.isBlank() ? BaobabConstants.DEFAULT_ACTOR : named;
@@ -99,7 +117,15 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
             HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
         HttpSession session = request.getSession(false);
         String named = BaobabRequestTenant.named(request);
-        boolean expired = session != null && session.getCreationTime() + maxSessionLifetime.toMillis() <= Instant.now().toEpochMilli();
+        Duration lifetime = maxSessionLifetime;
+        if (session != null && settings != null) {
+            var chosen = settings.of(user.tenantId()).security();
+            if (chosen.sessionLifetime().compareTo(lifetime) < 0) lifetime = chosen.sessionLifetime();
+            // How long it may sit unused, from this request on; the server's own idle time stays the longest.
+            int idle = (int) Math.min(Integer.MAX_VALUE, chosen.idleTimeout().toSeconds());
+            if (idle > 0 && (session.getMaxInactiveInterval() <= 0 || idle < session.getMaxInactiveInterval())) session.setMaxInactiveInterval(idle);
+        }
+        boolean expired = session != null && session.getCreationTime() + lifetime.toMillis() <= Instant.now().toEpochMilli();
         BaobabSecuritySnapshot snapshot = expired ? null : security.resolveAuthenticatedUserSnapshot(user);
         boolean active = !expired && BaobabSecurityService.isActiveUser(snapshot)
                 && (session == null || security.isInteractiveLoginEnabled(user));
@@ -123,9 +149,19 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
         if (session != null && session.getAttribute(BaobabSignIn.ACTIVITY_SESSION) instanceof String marker) {
             AuditExecutionContext.current().ifPresent(state -> state.session = marker);
         }
+        // A call with a Connected App's token: the audit names the app, and a Server app acting as itself is a machine.
+        user.connectedApp().ifPresent(app -> AuditExecutionContext.current().ifPresent(state -> state.connectedApp = app));
+        // A token with Read-only API reads; anything that could change something is refused before it starts.
+        if (user.isReadOnlyToken() && !READ_METHODS.contains(request.getMethod())) {
+            refuse(request, response, HttpStatus.FORBIDDEN,
+                    "This application may only read: its token has Read-only API, so it cannot " + request.getMethod() + " here.", BaobabErrors.NOT_ALLOWED);
+            return;
+        }
         BaobabAuthenticatedUser withCurrentRoles = new BaobabAuthenticatedUser(user.id(), user.username(), user.email(),
                 user.displayName(), user.tenantId(), Set.copyOf(snapshot.roles()), user.metadata());
-        run(user.username(), user.tenantId(), snapshot, AuditActorKind.USER,
+        // A Connected App limited to some documents reaches only those, whatever else the person may do.
+        BaobabSecuritySnapshot allowed = user.connectedAppDocuments().map(snapshot::limitedTo).orElse(snapshot);
+        run(user.username(), user.tenantId(), allowed, user.isServiceCall() ? AuditActorKind.MACHINE : AuditActorKind.USER,
                 new UsernamePasswordAuthenticationToken(withCurrentRoles, null, current.getAuthorities()), request, response, chain);
     }
 
@@ -143,7 +179,8 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
                         .roles(roles)
                         .build())
                 .withPermissions(snapshot);
-        Object principal = kind == AuditActorKind.USER ? current.getPrincipal() : actor;
+        Object principal = kind == AuditActorKind.USER || current != null && current.getPrincipal() instanceof BaobabAuthenticatedUser
+                ? current.getPrincipal() : actor;
         var authorities = new java.util.ArrayList<org.springframework.security.core.GrantedAuthority>(
                 current == null ? List.of() : current.getAuthorities());
         roles.stream().map(SimpleGrantedAuthority::new).forEach(authorities::add);
@@ -163,12 +200,29 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
                 new TenantExecution(BaobabRequestTenant.of(request), "anonymous", Set.of(), false)), request, response, chain);
     }
 
+    private static final Set<String> READ_METHODS = Set.of("GET", "HEAD", "OPTIONS");
+
     private void refuse(HttpServletRequest request, HttpServletResponse response, HttpStatus status, String detail, ErrorCode code)
             throws IOException {
         BaobabProblem.write(mapper, request, response, status, detail, code);
     }
 
+    /**
+     * The path as the router sees it: percent-decoded, with ";…" parameters dropped and repeated slashes joined, so
+     * a check on "/api/auth/login" cannot be dodged by writing it as "/api/auth/%6Cogin" or "/api//auth/login;x".
+     */
     static String path(HttpServletRequest request) {
-        return request.getRequestURI().substring(request.getContextPath().length());
+        String raw = request.getRequestURI().substring(request.getContextPath().length());
+        String decoded;
+        try { decoded = org.springframework.web.util.UriUtils.decode(raw, java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException malformed) { decoded = raw; }
+        return decoded.replaceAll(";[^/]*", "").replaceAll("/{2,}", "/");
+    }
+
+    private static boolean loopbackHost(String host) {
+        if (host == null) return false;
+        String name = host.trim().toLowerCase(java.util.Locale.ROOT);
+        if (name.startsWith("[") && name.endsWith("]")) name = name.substring(1, name.length() - 1);
+        return name.equals("localhost") || name.equals("::1") || name.equals("0:0:0:0:0:0:0:1") || name.matches("127(\\.\\d{1,3}){3}");
     }
 }

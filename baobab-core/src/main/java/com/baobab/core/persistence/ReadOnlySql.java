@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
  * The database is the real guarantee: {@link BaobabDB#sql} also runs every query in a
  * transaction that is rolled back, and read-only on PostgreSQL.
  */
-final class ReadOnlySql {
+public final class ReadOnlySql {
 
     private static final Pattern STARTS_AS_QUERY = Pattern.compile("^\\s*(select|with)\\b");
     // H2 reads changed rows with OLD/NEW/FINAL TABLE (...); PostgreSQL changes data inside WITH.
@@ -21,7 +21,7 @@ final class ReadOnlySql {
     private ReadOnlySql() {
     }
 
-    static void requireReadOnly(String sql) {
+    public static void requireReadOnly(String sql) {
         String code = withoutLiteralsAndComments(sql).toLowerCase(Locale.ROOT);
         if (!STARTS_AS_QUERY.matcher(code).find()) {
             throw new BaobabValidationException("Raw SQL must be a single SELECT or WITH query");
@@ -32,6 +32,13 @@ final class ReadOnlySql {
         }
         if (trimmed.contains(";")) {
             throw new BaobabValidationException("Raw SQL must be a single statement");
+        }
+        // Checked on the text as written too, inside quotes and comments: quoting rules differ between databases
+        // (E'\'' escapes on PostgreSQL), so a ; that looks quoted here could end a statement there.
+        String raw = sql.strip();
+        if (raw.endsWith(";")) raw = raw.substring(0, raw.length() - 1);
+        if (raw.indexOf(';') >= 0) {
+            throw new BaobabValidationException("Raw SQL must be a single statement: remove every ; (also inside quotes and comments).");
         }
         Matcher matcher = CHANGES_DATA.matcher(trimmed);
         if (matcher.find()) {

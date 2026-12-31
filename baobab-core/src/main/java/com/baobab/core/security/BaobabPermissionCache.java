@@ -30,6 +30,8 @@ public class BaobabPermissionCache {
     private final AtomicLong generation = new AtomicLong();
 
     private final ApplicationEventPublisher events;
+    /** Run before an entry is served, so changes made by other servers are noticed first; see BaobabPermissionSync. */
+    private volatile Runnable beforeRead = () -> {};
 
     public BaobabPermissionCache(@Value("${baobab.security.permission-cache-seconds:30}") long ttlSeconds,
                                  ApplicationEventPublisher events) {
@@ -39,6 +41,8 @@ public class BaobabPermissionCache {
 
     @SuppressWarnings("unchecked")
     public <T> T get(String key, Supplier<T> loader) {
+        // Run even with the cache off: the check also refreshes the records permissions are loaded from.
+        beforeRead.run();
         if (ttl.isZero()) {
             return loader.get();
         }
@@ -65,6 +69,11 @@ public class BaobabPermissionCache {
             clear();
             events.publishEvent(new PermissionsChanged());
         });
+    }
+
+    /** Sets the check run before each read: it must be cheap, and it may clear entries. */
+    public void beforeRead(Runnable check) {
+        this.beforeRead = check == null ? () -> {} : check;
     }
 
     /** Clears this server's entries without announcing it, for a change another server made. */

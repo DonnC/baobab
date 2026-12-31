@@ -1,0 +1,715 @@
+{
+  "records": [
+    {
+      "key": "u-bank",
+      "document": "OrganizationUnit",
+      "values": {
+        "unit_name": "Example Bank",
+        "code": "EXB",
+        "unit_type": {
+          "$ref": "type-company"
+        },
+        "is_group": true,
+        "is_active": true,
+        "sort_order": 1
+      }
+    },
+    {
+      "key": "u-head-office",
+      "document": "OrganizationUnit",
+      "values": {
+        "unit_name": "Head Office",
+        "code": "EXB-HO",
+        "unit_type": {
+          "$ref": "type-department"
+        },
+        "is_group": true,
+        "is_active": true,
+        "sort_order": 1,
+        "parent_unit": {
+          "$ref": "u-bank"
+        }
+      }
+    },
+    {
+      "key": "u-finance",
+      "document": "OrganizationUnit",
+      "values": {
+        "unit_name": "Finance",
+        "code": "EXB-HO-FIN",
+        "unit_type": {
+          "$ref": "type-department"
+        },
+        "is_group": false,
+        "is_active": true,
+        "sort_order": 1,
+        "parent_unit": {
+          "$ref": "u-head-office"
+        }
+      }
+    },
+    {
+      "key": "u-it",
+      "document": "OrganizationUnit",
+      "values": {
+        "unit_name": "Technology",
+        "code": "EXB-HO-IT",
+        "unit_type": {
+          "$ref": "type-department"
+        },
+        "is_group": false,
+        "is_active": true,
+        "sort_order": 2,
+        "parent_unit": {
+          "$ref": "u-head-office"
+        }
+      }
+    },
+    {
+      "key": "u-risk",
+      "document": "OrganizationUnit",
+      "values": {
+        "unit_name": "Risk and Compliance",
+        "code": "EXB-HO-RSK",
+        "unit_type": {
+          "$ref": "type-department"
+        },
+        "is_group": false,
+        "is_active": true,
+        "sort_order": 3,
+        "parent_unit": {
+          "$ref": "u-head-office"
+        }
+      }
+    },
+    {
+      "key": "u-north",
+      "document": "OrganizationUnit",
+      "values": {
+        "unit_name": "Northern Region",
+        "code": "EXB-NR",
+        "unit_type": {
+          "$ref": "type-region"
+        },
+        "is_group": true,
+        "is_active": true,
+        "sort_order": 2,
+        "parent_unit": {
+          "$ref": "u-bank"
+        }
+      }
+    },
+    {
+      "key": "u-harare",
+      "document": "OrganizationUnit",
+      "values": {
+        "unit_name": "Harare Central Branch",
+        "code": "EXB-NR-HRE",
+        "unit_type": {
+          "$ref": "type-branch"
+        },
+        "is_group": true,
+        "is_active": true,
+        "sort_order": 1,
+        "parent_unit": {
+          "$ref": "u-north"
+        }
+      }
+    },
+    {
+      "key": "u-harare-ops",
+      "document": "OrganizationUnit",
+      "values": {
+        "unit_name": "Branch Operations",
+        "code": "EXB-NR-HRE-OPS",
+        "unit_type": {
+          "$ref": "type-section"
+        },
+        "is_group": false,
+        "is_active": true,
+        "sort_order": 1,
+        "parent_unit": {
+          "$ref": "u-harare"
+        }
+      }
+    },
+    {
+      "key": "u-harare-lend",
+      "document": "OrganizationUnit",
+      "values": {
+        "unit_name": "Lending",
+        "code": "EXB-NR-HRE-LND",
+        "unit_type": {
+          "$ref": "type-section"
+        },
+        "is_group": false,
+        "is_active": true,
+        "sort_order": 2,
+        "parent_unit": {
+          "$ref": "u-harare"
+        }
+      }
+    },
+    {
+      "key": "u-borrowdale",
+      "document": "OrganizationUnit",
+      "values": {
+        "unit_name": "Borrowdale Branch",
+        "code": "EXB-NR-BOR",
+        "unit_type": {
+          "$ref": "type-branch"
+        },
+        "is_group": false,
+        "is_active": true,
+        "sort_order": 2,
+        "parent_unit": {
+          "$ref": "u-north"
+        }
+      }
+    },
+    {
+      "key": "u-south",
+      "document": "OrganizationUnit",
+      "values": {
+        "unit_name": "Southern Region",
+        "code": "EXB-SR",
+        "unit_type": {
+          "$ref": "type-region"
+        },
+        "is_group": true,
+        "is_active": true,
+        "sort_order": 3,
+        "parent_unit": {
+          "$ref": "u-bank"
+        }
+      }
+    },
+    {
+      "key": "u-bulawayo",
+      "document": "OrganizationUnit",
+      "values": {
+        "unit_name": "Bulawayo Main Branch",
+        "code": "EXB-SR-BYO",
+        "unit_type": {
+          "$ref": "type-branch"
+        },
+        "is_group": false,
+        "is_active": true,
+        "sort_order": 1,
+        "parent_unit": {
+          "$ref": "u-south"
+        }
+      }
+    },
+    {
+      "key": "u-gweru",
+      "document": "OrganizationUnit",
+      "values": {
+        "unit_name": "Gweru Branch",
+        "code": "EXB-SR-GWE",
+        "unit_type": {
+          "$ref": "type-branch"
+        },
+        "is_group": false,
+        "is_active": true,
+        "sort_order": 2,
+        "parent_unit": {
+          "$ref": "u-south"
+        }
+      }
+    },
+    {
+      "key": "p-ceo",
+      "document": "User",
+      "values": {
+        "email": "rutendo.moyo@example.org",
+        "first_name": "Rutendo",
+        "last_name": "Moyo",
+        "login_enabled": false
+      }
+    },
+    {
+      "key": "p-cfo",
+      "document": "User",
+      "values": {
+        "email": "tendai.ncube@example.org",
+        "first_name": "Tendai",
+        "last_name": "Ncube",
+        "login_enabled": false
+      }
+    },
+    {
+      "key": "p-cto",
+      "document": "User",
+      "values": {
+        "email": "farirai.dube@example.org",
+        "first_name": "Farirai",
+        "last_name": "Dube",
+        "login_enabled": false
+      }
+    },
+    {
+      "key": "p-cro",
+      "document": "User",
+      "values": {
+        "email": "nyasha.sibanda@example.org",
+        "first_name": "Nyasha",
+        "last_name": "Sibanda",
+        "login_enabled": false
+      }
+    },
+    {
+      "key": "p-north",
+      "document": "User",
+      "values": {
+        "email": "kudakwashe.mlambo@example.org",
+        "first_name": "Kudakwashe",
+        "last_name": "Mlambo",
+        "login_enabled": false
+      }
+    },
+    {
+      "key": "p-harare",
+      "document": "User",
+      "values": {
+        "email": "chipo.banda@example.org",
+        "first_name": "Chipo",
+        "last_name": "Banda",
+        "login_enabled": false
+      }
+    },
+    {
+      "key": "p-harare-acting",
+      "document": "User",
+      "values": {
+        "email": "tafadzwa.chirwa@example.org",
+        "first_name": "Tafadzwa",
+        "last_name": "Chirwa",
+        "login_enabled": false
+      }
+    },
+    {
+      "key": "p-ops-sup",
+      "document": "User",
+      "values": {
+        "email": "simbarashe.phiri@example.org",
+        "first_name": "Simbarashe",
+        "last_name": "Phiri",
+        "login_enabled": false
+      }
+    },
+    {
+      "key": "p-teller1",
+      "document": "User",
+      "values": {
+        "email": "rumbidzai.zulu@example.org",
+        "first_name": "Rumbidzai",
+        "last_name": "Zulu",
+        "login_enabled": false
+      }
+    },
+    {
+      "key": "p-teller2",
+      "document": "User",
+      "values": {
+        "email": "tatenda.mpofu@example.org",
+        "first_name": "Tatenda",
+        "last_name": "Mpofu",
+        "login_enabled": false
+      }
+    },
+    {
+      "key": "p-loans",
+      "document": "User",
+      "values": {
+        "email": "ruvimbo.gumbo@example.org",
+        "first_name": "Ruvimbo",
+        "last_name": "Gumbo",
+        "login_enabled": false
+      }
+    },
+    {
+      "key": "p-borrowdale",
+      "document": "User",
+      "values": {
+        "email": "tinotenda.shumba@example.org",
+        "first_name": "Tinotenda",
+        "last_name": "Shumba",
+        "login_enabled": false
+      }
+    },
+    {
+      "key": "p-south",
+      "document": "User",
+      "values": {
+        "email": "blessing.ndlovu@example.org",
+        "first_name": "Blessing",
+        "last_name": "Ndlovu",
+        "login_enabled": false
+      }
+    },
+    {
+      "key": "p-bulawayo",
+      "document": "User",
+      "values": {
+        "email": "thandiwe.khumalo@example.org",
+        "first_name": "Thandiwe",
+        "last_name": "Khumalo",
+        "login_enabled": false
+      }
+    },
+    {
+      "key": "p-gweru-teller",
+      "document": "User",
+      "values": {
+        "email": "nkosana.mathe@example.org",
+        "first_name": "Nkosana",
+        "last_name": "Mathe",
+        "login_enabled": false
+      }
+    },
+    {
+      "key": "a-ceo",
+      "document": "Assignment",
+      "values": {
+        "person": {
+          "$ref": "p-ceo"
+        },
+        "unit": {
+          "$ref": "u-bank"
+        },
+        "is_primary": true,
+        "is_acting": false,
+        "from_date": {
+          "$days": -400
+        },
+        "responsibility": {
+          "$ref": "duty-head"
+        }
+      }
+    },
+    {
+      "key": "a-cfo",
+      "document": "Assignment",
+      "values": {
+        "person": {
+          "$ref": "p-cfo"
+        },
+        "unit": {
+          "$ref": "u-finance"
+        },
+        "is_primary": true,
+        "is_acting": false,
+        "from_date": {
+          "$days": -400
+        },
+        "responsibility": {
+          "$ref": "duty-head"
+        },
+        "reports_to": {
+          "$ref": "p-ceo"
+        }
+      }
+    },
+    {
+      "key": "a-cto",
+      "document": "Assignment",
+      "values": {
+        "person": {
+          "$ref": "p-cto"
+        },
+        "unit": {
+          "$ref": "u-it"
+        },
+        "is_primary": true,
+        "is_acting": false,
+        "from_date": {
+          "$days": -400
+        },
+        "responsibility": {
+          "$ref": "duty-head"
+        },
+        "reports_to": {
+          "$ref": "p-ceo"
+        }
+      }
+    },
+    {
+      "key": "a-cro",
+      "document": "Assignment",
+      "values": {
+        "person": {
+          "$ref": "p-cro"
+        },
+        "unit": {
+          "$ref": "u-risk"
+        },
+        "is_primary": true,
+        "is_acting": false,
+        "from_date": {
+          "$days": -400
+        },
+        "responsibility": {
+          "$ref": "duty-head"
+        },
+        "reports_to": {
+          "$ref": "p-ceo"
+        }
+      }
+    },
+    {
+      "key": "a-north",
+      "document": "Assignment",
+      "values": {
+        "person": {
+          "$ref": "p-north"
+        },
+        "unit": {
+          "$ref": "u-north"
+        },
+        "is_primary": true,
+        "is_acting": false,
+        "from_date": {
+          "$days": -400
+        },
+        "responsibility": {
+          "$ref": "duty-manager"
+        },
+        "reports_to": {
+          "$ref": "p-ceo"
+        }
+      }
+    },
+    {
+      "key": "a-harare",
+      "document": "Assignment",
+      "values": {
+        "person": {
+          "$ref": "p-harare"
+        },
+        "unit": {
+          "$ref": "u-harare"
+        },
+        "is_primary": true,
+        "is_acting": false,
+        "from_date": {
+          "$days": -400
+        },
+        "responsibility": {
+          "$ref": "duty-manager"
+        }
+      }
+    },
+    {
+      "key": "a-harare-acting",
+      "document": "Assignment",
+      "values": {
+        "person": {
+          "$ref": "p-harare-acting"
+        },
+        "unit": {
+          "$ref": "u-harare"
+        },
+        "is_primary": false,
+        "is_acting": true,
+        "from_date": {
+          "$days": -5
+        },
+        "responsibility": {
+          "$ref": "duty-manager"
+        },
+        "to_date": {
+          "$days": 10
+        }
+      }
+    },
+    {
+      "key": "a-harare-acting-home",
+      "document": "Assignment",
+      "values": {
+        "person": {
+          "$ref": "p-harare-acting"
+        },
+        "unit": {
+          "$ref": "u-harare-lend"
+        },
+        "is_primary": true,
+        "is_acting": false,
+        "from_date": {
+          "$days": -300
+        }
+      }
+    },
+    {
+      "key": "a-ops-sup",
+      "document": "Assignment",
+      "values": {
+        "person": {
+          "$ref": "p-ops-sup"
+        },
+        "unit": {
+          "$ref": "u-harare-ops"
+        },
+        "is_primary": true,
+        "is_acting": false,
+        "from_date": {
+          "$days": -400
+        },
+        "responsibility": {
+          "$ref": "duty-supervisor"
+        }
+      }
+    },
+    {
+      "key": "a-teller1",
+      "document": "Assignment",
+      "values": {
+        "person": {
+          "$ref": "p-teller1"
+        },
+        "unit": {
+          "$ref": "u-harare-ops"
+        },
+        "is_primary": true,
+        "is_acting": false,
+        "from_date": {
+          "$days": -400
+        }
+      }
+    },
+    {
+      "key": "a-teller2",
+      "document": "Assignment",
+      "values": {
+        "person": {
+          "$ref": "p-teller2"
+        },
+        "unit": {
+          "$ref": "u-harare-ops"
+        },
+        "is_primary": true,
+        "is_acting": false,
+        "from_date": {
+          "$days": -400
+        }
+      }
+    },
+    {
+      "key": "a-loans",
+      "document": "Assignment",
+      "values": {
+        "person": {
+          "$ref": "p-loans"
+        },
+        "unit": {
+          "$ref": "u-harare-lend"
+        },
+        "is_primary": true,
+        "is_acting": false,
+        "from_date": {
+          "$days": -400
+        }
+      }
+    },
+    {
+      "key": "a-borrowdale-old",
+      "document": "Assignment",
+      "values": {
+        "person": {
+          "$ref": "p-borrowdale"
+        },
+        "unit": {
+          "$ref": "u-harare-ops"
+        },
+        "is_primary": true,
+        "is_acting": false,
+        "from_date": {
+          "$days": -700
+        },
+        "to_date": {
+          "$days": -200
+        }
+      }
+    },
+    {
+      "key": "a-borrowdale",
+      "document": "Assignment",
+      "values": {
+        "person": {
+          "$ref": "p-borrowdale"
+        },
+        "unit": {
+          "$ref": "u-borrowdale"
+        },
+        "is_primary": true,
+        "is_acting": false,
+        "from_date": {
+          "$days": -200
+        },
+        "responsibility": {
+          "$ref": "duty-manager"
+        }
+      }
+    },
+    {
+      "key": "a-south",
+      "document": "Assignment",
+      "values": {
+        "person": {
+          "$ref": "p-south"
+        },
+        "unit": {
+          "$ref": "u-south"
+        },
+        "is_primary": true,
+        "is_acting": false,
+        "from_date": {
+          "$days": -400
+        },
+        "responsibility": {
+          "$ref": "duty-manager"
+        },
+        "reports_to": {
+          "$ref": "p-ceo"
+        }
+      }
+    },
+    {
+      "key": "a-bulawayo",
+      "document": "Assignment",
+      "values": {
+        "person": {
+          "$ref": "p-bulawayo"
+        },
+        "unit": {
+          "$ref": "u-bulawayo"
+        },
+        "is_primary": true,
+        "is_acting": false,
+        "from_date": {
+          "$days": -400
+        },
+        "responsibility": {
+          "$ref": "duty-manager"
+        }
+      }
+    },
+    {
+      "key": "a-gweru-teller",
+      "document": "Assignment",
+      "values": {
+        "person": {
+          "$ref": "p-gweru-teller"
+        },
+        "unit": {
+          "$ref": "u-gweru"
+        },
+        "is_primary": true,
+        "is_acting": false,
+        "from_date": {
+          "$days": -400
+        }
+      }
+    }
+  ]
+}

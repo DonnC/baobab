@@ -82,6 +82,7 @@ class NotificationIntegrationTest {
     @Autowired private NotificationDispatcher dispatcher;
     @Autowired private NotificationChannelService channelRecords;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private PhoneChannelUpgrade phoneUpgrade;
     @Autowired private BaobabDB db;
     @Autowired private TransactionTemplate transactions;
     @Autowired private BaobabCaches cache;
@@ -253,6 +254,25 @@ class NotificationIntegrationTest {
     }
 
     @Test
+    void storedSmsAndWhatsAppSettingsMoveToThePhoneType() {
+        String name = "Old texts " + suffix();
+        system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL, channel(name, "email", "http", "{\"url\": \"https://texts.example.org/send\"}", null)));
+        String custom = "Gateway " + suffix();
+        system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL, channel(custom, "email", "http", "{\"url\": \"https://texts.example.org/send\"}", null)));
+        jdbc.update("UPDATE " + db.table("NotificationChannel") + " SET channel_type = 'whatsapp', is_default = FALSE WHERE channel_name = ?", name);
+        jdbc.update("UPDATE " + db.table("NotificationChannel") + " SET channel_type = 'sms-gateway', is_default = FALSE WHERE channel_name = ?", custom);
+        phoneUpgrade.move();
+        assertThat(jdbc.queryForObject("SELECT channel_type FROM " + db.table("NotificationChannel") + " WHERE channel_name = ?", String.class, name)).isEqualTo("phone");
+        // Only whole names move; a custom type that merely contains "sms" is kept.
+        assertThat(jdbc.queryForObject("SELECT channel_type FROM " + db.table("NotificationChannel") + " WHERE channel_name = ?", String.class, custom)).isEqualTo("sms-gateway");
+        // Startup already recorded the move, so running it again at a later start changes nothing.
+        jdbc.update("UPDATE " + db.table("NotificationChannel") + " SET channel_type = 'sms' WHERE channel_name = ?", name);
+        phoneUpgrade.run();
+        assertThat(jdbc.queryForObject("SELECT channel_type FROM " + db.table("NotificationChannel") + " WHERE channel_name = ?", String.class, name)).isEqualTo("sms");
+        jdbc.update("DELETE FROM " + db.table("NotificationChannel") + " WHERE channel_name IN (?, ?)", name, custom);
+    }
+
+    @Test
     void emailGoesThroughTheDefaultSmtpChannelAndUnconfiguredChannelsFail() throws Exception {
         String suffix = suffix();
         system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL, channel("Mail-" + suffix, "email", "smtp",
@@ -269,8 +289,9 @@ class NotificationIntegrationTest {
             assertThat(delivery.address()).isEqualTo("ann@example.org");
         });
         assertThat(outcome.deliveries()).anySatisfy(delivery -> {
-            assertThat(delivery.channelType()).isEqualTo("whatsapp");
-            assertThat(delivery.status()).isEqualTo(NotificationStatus.FAILED);
+            assertThat(delivery.channelType()).isEqualTo("phone"); // "whatsapp" from app code is the Phone type now
+            // Failed when no Phone channel is set up yet; skipped when another test set one up (no number here).
+            assertThat(delivery.status()).isIn(NotificationStatus.FAILED, NotificationStatus.SKIPPED);
             assertThat(delivery.error()).isNotBlank();
         });
         assertThat(MAIL).singleElement().satisfies(mail -> {
@@ -284,6 +305,37 @@ class NotificationIntegrationTest {
                 .content("{\"to\": \"ops@example.org\"}"), ADMIN)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.sent").value(true));
         assertThat(MAIL).hasSize(2);
+    }
+
+    @Test
+    void aPacedChannelsBacklogDrainsByItselfAndNeverHoldsTheInbox() throws Exception {
+        String suffix = suffix();
+        String url = "http://127.0.0.1:" + hookServer.getAddress().getPort() + "/hook";
+        NotificationChannel paced = channel("Paced-" + suffix, "webhook", "http", "{\"url\": \"" + url + "\"}", "paced-secret");
+        paced.setIsDefault(false);
+        paced.getData().put("sends_per_second", 20);
+        system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL, paced));
+        int before = dispatcher.laneCapacity;
+        dispatcher.laneCapacity = 2;   // a lane far smaller than its backlog, as 3,000 SMS against 1,000 places
+        try {
+            for (int i = 0; i < 12; i++) {
+                int n = i;
+                system(() -> notifications.notify("order.paid").via("Paced-" + suffix).subject("Paid " + n).send());
+            }
+            // The inbox is sent at once, though the paced lane is full and its rest waits saved.
+            String subject = "Inbox " + suffix;
+            system(() -> notifications.notify("order.paid").to(Recipient.user(ADMIN)).channels("system").subject(subject).send());
+            long deadline = System.currentTimeMillis() + 5_000;
+            while (jdbc.queryForObject("SELECT COUNT(*) FROM " + db.table("UserNotification") + " WHERE title = ?", Long.class, subject) < 1
+                    && System.currentTimeMillis() < deadline) Thread.sleep(50);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + db.table("UserNotification") + " WHERE title = ?", Long.class, subject)).isEqualTo(1);
+            // No sweep runs here (an hour apart): the lane reads its next deliveries each time it empties.
+            deadline = System.currentTimeMillis() + 15_000;
+            while (HOOKS.size() < 12 && System.currentTimeMillis() < deadline) Thread.sleep(100);
+            assertThat(HOOKS).hasSize(12);
+        } finally {
+            dispatcher.laneCapacity = before;
+        }
     }
 
     @Test
@@ -482,6 +534,61 @@ class NotificationIntegrationTest {
     }
 
     @Test
+    void anEmailCarriesTheRecordsPrintoutOnlyForPeopleWhoMayReadIt() throws Exception {
+        String suffix = suffix();
+        system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL, channel("Print-" + suffix, "email", "smtp",
+                "{\"host\": \"mail.example.org\", \"from\": \"desk@example.org\"}", null)));
+        String role = createRole("Printed " + suffix);
+        MAIL.clear();
+
+        system(() -> notifications.notification().channels("email").document("Role", role).attachPrintout()
+                .to(Recipient.user(ADMIN), Recipient.email("outside-" + suffix + "@example.org"))
+                .subject("Role sheet").body("<p>Attached</p>").sendNow());
+
+        assertThat(MAIL).hasSize(2);
+        for (MimeMessage mail : MAIL) {
+            java.io.ByteArrayOutputStream raw = new java.io.ByteArrayOutputStream();
+            mail.writeTo(raw);
+            String text = raw.toString(StandardCharsets.UTF_8);
+            if (mail.getAllRecipients()[0].toString().equals(ADMIN)) {
+                assertThat(text).contains("application/pdf", "Role-");
+            } else {
+                // Sent by the system, so nobody vouched for an outside address: the message goes without the file.
+                assertThat(text).doesNotContain("application/pdf");
+            }
+        }
+
+        // Printed as the workspace: one complete PDF goes to everyone, the outside address included.
+        MAIL.clear();
+        system(() -> notifications.notification().channels("email").document("Role", role).attachPrintout().printoutAsWorkspace()
+                .to(Recipient.user(ADMIN), Recipient.email("customer-" + suffix + "@example.org"))
+                .subject("Role sheet").body("<p>Attached</p>").sendNow());
+        assertThat(MAIL).hasSize(2);
+        for (MimeMessage mail : MAIL) {
+            java.io.ByteArrayOutputStream raw = new java.io.ByteArrayOutputStream();
+            mail.writeTo(raw);
+            assertThat(raw.toString(StandardCharsets.UTF_8)).contains("application/pdf");
+        }
+        // A caller can't ask for it through the data a request carries.
+        MAIL.clear();
+        system(() -> notifications.notification().channels("email").document("Role", role).attachPrintout()
+                .data(com.baobab.core.notification.ChannelAttachment.PRINTOUT_AS, com.baobab.core.notification.ChannelAttachment.WORKSPACE)
+                .to(Recipient.email("sneaky-" + suffix + "@example.org")).subject("Role sheet").body("<p>x</p>").sendNow());
+        java.io.ByteArrayOutputStream sneaky = new java.io.ByteArrayOutputStream();
+        MAIL.get(0).writeTo(sneaky);
+        assertThat(sneaky.toString(StandardCharsets.UTF_8)).doesNotContain("application/pdf").contains("could not be attached");
+
+        // The Print dialog's Send checks who it goes to.
+        as(post("/api/print/Role/" + role + "/send").contentType(MediaType.APPLICATION_JSON).content("{\"to\": []}"), ADMIN)
+                .andExpect(status().isBadRequest());
+        as(post("/api/print/Role/" + role + "/send").contentType(MediaType.APPLICATION_JSON).content("{\"to\": [\"not an address\"]}"), ADMIN)
+                .andExpect(status().isBadRequest());
+        as(post("/api/print/Role/" + role + "/send").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"to\": [\"" + ADMIN + "\"], \"message\": \"For your file\"}"), ADMIN)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.notification").isNotEmpty());
+    }
+
+    @Test
     void aChannelNeedsAKnownTypeAndJsonSettings() {
         assertThatThrownBy(() -> system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL,
                 channel("Bad " + suffix(), "pigeon", "coop", "{}", null)))).isInstanceOf(RuntimeException.class);
@@ -532,5 +639,22 @@ class NotificationIntegrationTest {
 
     private ResultActions as(MockHttpServletRequestBuilder request, String actor) throws Exception {
         return mvc.perform(request.header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", actor));
+    }
+
+    @Test
+    void aStoredSecretIsNeverSentToANewDestination() {
+        String name = "Mail-" + suffix();
+        system(() -> channelRecords.insert(BaobabConstants.Resources.NOTIFICATION_CHANNEL,
+                channel(name, "email", "smtp", "{\"host\": \"smtp.example.org\", \"from\": \"a@example.org\"}", "mail-secret")));
+        NotificationChannel stored = system(() -> channelRecords.getDocument(BaobabConstants.Resources.NOTIFICATION_CHANNEL, name).orElseThrow());
+        stored.setSettings("{\"host\": \"127.0.0.1\", \"from\": \"a@example.org\"}");
+        assertThatThrownBy(() -> system(() -> channelRecords.save(stored))).hasMessageContaining("Enter the password or key again");
+        NotificationChannel again = system(() -> channelRecords.getDocument(BaobabConstants.Resources.NOTIFICATION_CHANNEL, name).orElseThrow());
+        again.setSettings("{\"host\": \"smtp2.example.org\", \"from\": \"a@example.org\"}");
+        again.setSecret("new-secret");
+        system(() -> channelRecords.save(again));
+        NotificationChannel renamed = system(() -> channelRecords.getDocument(BaobabConstants.Resources.NOTIFICATION_CHANNEL, name).orElseThrow());
+        renamed.setSettings("{\"host\": \"smtp2.example.org\", \"from\": \"b@example.org\"}");
+        system(() -> channelRecords.save(renamed));
     }
 }

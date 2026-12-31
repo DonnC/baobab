@@ -72,6 +72,66 @@
               "mandatory": true,
               "indexed": true,
               "in_list_view": true
+            },
+            {
+              "id": "file-attachment-draft-id",
+              "fieldname": "attachment_draft_id",
+              "fieldtype": "Data",
+              "label": "Unsaved Form",
+              "description": "Set while the file belongs to a form that has not been saved yet.",
+              "hidden": true,
+              "read_only": true,
+              "indexed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "file_details",
+      "label": "Details",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "file_details_left",
+          "fields": [
+            {
+              "id": "file-folder-path",
+              "fieldname": "folder_path",
+              "fieldtype": "Data",
+              "label": "Folder",
+              "read_only": true,
+              "virtual": true
+            },
+            {
+              "id": "file-original-name",
+              "fieldname": "original_file_name",
+              "fieldtype": "Data",
+              "label": "Original File Name",
+              "read_only": true,
+              "virtual": true
+            }
+          ]
+        },
+        {
+          "id": "file_details_right",
+          "fields": [
+            {
+              "id": "file-content-type",
+              "fieldname": "content_type",
+              "fieldtype": "Data",
+              "label": "Content Type",
+              "read_only": true,
+              "virtual": true
+            },
+            {
+              "id": "file-size",
+              "fieldname": "file_size",
+              "fieldtype": "Int",
+              "label": "Size (bytes)",
+              "read_only": true,
+              "virtual": true
             }
           ]
         }

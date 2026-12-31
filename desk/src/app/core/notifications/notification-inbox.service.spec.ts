@@ -6,6 +6,7 @@ import { Subject } from 'rxjs';
 import { RealtimeMessage } from '../../data-access/models/baobab-api.models';
 import { RealtimeService } from '../realtime/realtime.service';
 import { InboxItem, NotificationInboxService } from './notification-inbox.service';
+import { BrowserSession } from '../auth/browser-session';
 
 const item = (name: string, read = false): InboxItem => ({
   name, title: name, message: null, link: null, document_type: null, document: null,
@@ -51,6 +52,33 @@ describe('NotificationInboxService', () => {
 
     events.next(hint('notification'));
     answer([item('c'), item('a'), item('b', true)], 2);
+    await Promise.resolve();
+    expect(service.unread()).toBe(2);
+  });
+
+  it('forgets the inbox when the session ends, and drops an answer from before it', async () => {
+    const loading = service.load();
+    TestBed.inject(BrowserSession).end();
+    answer([item('someone-elses')], 1);
+    await loading;
+    expect(service.items()).toEqual([]);
+    expect(service.unread()).toBe(0);
+
+    // The next person's first look reads their own inbox.
+    service.ensureLoaded();
+    answer([item('mine')], 0);
+    await Promise.resolve();
+    expect(service.items().map(entry => entry.name)).toEqual(['mine']);
+  });
+
+  it('hints during a read ask for one more read, not one each', async () => {
+    const first = service.load();
+    events.next(hint('notification'));
+    events.next(hint('notification'));
+    answer([item('a')], 1);
+    await first;
+    await Promise.resolve();
+    answer([item('b'), item('a')], 2);
     await Promise.resolve();
     expect(service.unread()).toBe(2);
   });

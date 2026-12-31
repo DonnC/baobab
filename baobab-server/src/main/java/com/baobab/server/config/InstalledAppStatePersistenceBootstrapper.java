@@ -36,10 +36,14 @@ public class InstalledAppStatePersistenceBootstrapper implements ApplicationRunn
 
     @Override
     public void run(ApplicationArguments args) {
-        appResourceLoader.configuredAppModules().forEach(this::persistConfiguredAppState);
+        appResourceLoader.configuredAppModules().forEach(app -> record(app, BOOTSTRAP_SOURCE));
     }
 
-    private void persistConfiguredAppState(WorkspaceAppResourceLoader.ConfiguredAppModule configuredApp) {
+    /**
+     * Brings the app's Installed App record up to {@code configuredApp}'s state and records the change as an event
+     * from {@code source}, once: an event already recorded for the same state is not added again.
+     */
+    public void record(WorkspaceAppResourceLoader.ConfiguredAppModule configuredApp, String source) {
         Map<String, Object> nextState = toInstalledAppPayload(configuredApp);
         Optional<BaobabDocument> existing = documentService.getDocument(INSTALLED_APP_DOCUMENT, configuredApp.manifest().appId());
         if (existing.isPresent() && sameState(snapshotAppState(existing.get()), nextState)) {
@@ -76,7 +80,7 @@ public class InstalledAppStatePersistenceBootstrapper implements ApplicationRunn
         eventPayload.put("app_id", configuredApp.manifest().appId());
         eventPayload.put("artifact_id", configuredApp.manifest().artifactId());
         eventPayload.put("event_type", eventType);
-        eventPayload.put("source", BOOTSTRAP_SOURCE);
+        eventPayload.put("source", source);
         eventPayload.put("previous_state", existing.map(this::snapshotAppState).orElse(null));
         eventPayload.put("current_state", nextState);
         documentService.hydrateDocument(INSTALLED_APP_EVENT_DOCUMENT, event, eventPayload);

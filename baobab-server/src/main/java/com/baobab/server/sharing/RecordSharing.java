@@ -67,10 +67,15 @@ public class RecordSharing implements BaobabRecordSharing {
     private final BaobabFieldPolicies policies;
     private final People people;
     private final Notices notices;
+    private final com.baobab.server.files.FileReadAccess files;
+    private final com.baobab.core.security.BaobabRelationRules relations;
 
     public RecordSharing(GenericDocumentService documents, RecordShareService shares, AuthorizedDocumentWriter writer, BaobabRecordAccess access,
             BaobabSecurityService security, BResourceRegistry registry, AuditRecorder audit, HookManager hooks,
-            BaobabFieldPolicies policies, People people, Notices notices) {
+            BaobabFieldPolicies policies, People people, Notices notices, com.baobab.server.files.FileReadAccess files,
+            com.baobab.core.security.BaobabRelationRules relations) {
+        this.files = files;
+        this.relations = relations;
         this.documents = documents;
         this.shares = shares;
         this.writer = writer;
@@ -87,11 +92,16 @@ public class RecordSharing implements BaobabRecordSharing {
     /** What the caller may do with one record. {@code direct} is false when only a share lets them open it. */
     public record Access(boolean read, boolean write, boolean delete, boolean share, boolean direct) {}
 
+    /** {@code relation} and {@code relationLabel} are set for a relation (reviewer), empty for a plain share. */
     public record ShareView(String id, String recipientType, String recipient, String access, Instant expiresAt, boolean expired,
-            String sharedBy, String reason) {}
+            String sharedBy, String reason, String relation, String relationLabel) {}
 
     public Access access(String type, String key) {
         BaobabDocument record = readable(type, key);
+        if (isFile(type)) {
+            boolean direct = files.directly(record.getId());
+            return new Access(true, false, false, direct, direct);
+        }
         boolean direct = security.hasDocumentPermission(type, BaobabRecordAccess.READ)
                 && access.within(type, BaobabRecordAccess.DIRECT, record);
         boolean editable = !registry.getRequired(type).readOnly();
@@ -101,7 +111,7 @@ public class RecordSharing implements BaobabRecordSharing {
 
     /** Everyone a record is shared with, ended shares included, for someone who may share it. */
     public List<ShareView> shares(String type, String key) {
-        return of(type, shareable(type, key)).stream().map(RecordSharing::view).toList();
+        return of(type, shareable(type, key)).stream().map(this::view).toList();
     }
 
     /** Shares a record, or changes the recipient's existing share of it. */
@@ -138,8 +148,41 @@ public class RecordSharing implements BaobabRecordSharing {
         return recipients(typeOf(record), idOf(record), query, limit);
     }
 
+    @Override
+    @Transactional
+    public boolean endRelation(BaobabDocument record, String userOrRole, String relation) {
+        Optional<RecordShare> share = held(record, userOrRole, relation);
+        share.ifPresent(this::end);
+        return share.isPresent();
+    }
+
+    @Override
+    @Transactional
+    public RecordShare moveRelation(BaobabDocument record, String userOrRole, String from, String to) {
+        RecordShare old = held(record, userOrRole, from)
+                .orElseThrow(() -> new BaobabValidationException(userOrRole + " is not " + from + " of this record."));
+        RecordGrant grant = new RecordGrant(old.getRecipientType(), old.getRecipientId(), old.getAccess(), old.getExpiresAt(), old.getReason(), to);
+        RecordShare moved = grant(typeOf(record), idOf(record), grant);
+        end(old);
+        return moved;
+    }
+
+    @Override
+    public java.util.Set<String> myRelations(BaobabDocument record) {
+        return access.held(typeOf(record), record);
+    }
+
+    private Optional<RecordShare> held(BaobabDocument record, String userOrRole, String relation) {
+        if (userOrRole == null || relation == null) return Optional.empty();
+        String who = userOrRole.trim(), wanted = relation.trim().toLowerCase(java.util.Locale.ROOT);
+        return shares(record).stream().filter(found -> wanted.equals(found.getRelation())
+                && (found.getRecipientName().equalsIgnoreCase(who) || found.getRecipientId().equalsIgnoreCase(who))).findFirst();
+    }
+
     private boolean stop(BaobabDocument record, String kind, String recipient) {
+        // A plain share only: relations end with endRelation, so stopping a share never ends someone's part in the record.
         Optional<RecordShare> share = shares(record).stream().filter(found -> kind.equals(found.getRecipientType()) && recipient != null
+                && found.getRelation() == null
                 && (found.getRecipientName().equalsIgnoreCase(recipient.trim()) || found.getRecipientId().equalsIgnoreCase(recipient.trim()))).findFirst();
         share.ifPresent(this::end);
         return share.isPresent();
@@ -165,12 +208,15 @@ public class RecordSharing implements BaobabRecordSharing {
         String level = RecordShare.EDIT.equalsIgnoreCase(grant.access()) ? RecordShare.EDIT : RecordShare.READ;
         if (grant.access() != null && !grant.access().isBlank() && !level.equalsIgnoreCase(grant.access().trim()))
             throw new BaobabValidationException("Access must be Read or Edit.");
+        if (RecordShare.EDIT.equals(level) && isFile(type))
+            throw new BaobabValidationException("A file is shared to read only.");
         if (RecordShare.EDIT.equals(level) && !security.hasDocumentPermission(type, BaobabRecordAccess.WRITE))
             throw new BaobabPermissionDeniedException("You can share this to read only, because you cannot change it yourself.");
         if (grant.expiresAt() != null && !grant.expiresAt().isAfter(Instant.now()))
             throw new BaobabValidationException("The end date must be in the future.");
         if (grant.reason() != null && grant.reason().length() > MAX_REASON)
             throw new BaobabValidationException("Keep the reason under " + MAX_REASON + " characters.");
+        String relation = relationOf(type, grant.relation());
         String kind = RecordShare.ROLE.equalsIgnoreCase(grant.recipientType()) ? RecordShare.ROLE : RecordShare.USER;
         BaobabDocument recipient = recipient(kind, grant.recipient());
         String recipientId = recipient.getId().toString();
@@ -179,8 +225,9 @@ public class RecordSharing implements BaobabRecordSharing {
         if (RecordShare.USER.equals(kind) && recipientName.equalsIgnoreCase(me))
             throw new BaobabValidationException("This is your own account. Choose someone else.");
 
-        // One share for each record and recipient: the name makes a second one impossible, also for two people at once.
-        String name = UUID.nameUUIDFromBytes((type + ":" + record.getId() + ":" + recipientId).getBytes(StandardCharsets.UTF_8)).toString();
+        // One share for each record, recipient and relation: the name makes a second one impossible, also for two people at once.
+        String name = UUID.nameUUIDFromBytes((type + ":" + record.getId() + ":" + recipientId + (relation == null ? "" : ":" + relation))
+                .getBytes(StandardCharsets.UTF_8)).toString();
         Optional<RecordShare> existing = find(name);
         if (existing.isEmpty() && of(type, record).size() >= MAX_SHARES)
             throw new BaobabValidationException("A record can be shared with at most " + MAX_SHARES + " users and roles. Share with a role instead.");
@@ -198,6 +245,7 @@ public class RecordSharing implements BaobabRecordSharing {
         share.setExpiresAt(grant.expiresAt());
         share.setSharedBy(me);
         share.setReason(grant.reason() == null || grant.reason().isBlank() ? null : grant.reason().trim());
+        share.setRelation(relation);
         if (existing.isEmpty()) shares.insert(SHARES, share); else shares.save(share);
         record(existing.isEmpty() ? AuditFields.RECORD_SHARED : AuditFields.RECORD_SHARE_CHANGED, share);
         if (existing.isEmpty() || renewed) tell(share);
@@ -240,7 +288,8 @@ public class RecordSharing implements BaobabRecordSharing {
             BResourceDefinition definition = registry.find(share.getRefType()).orElse(null);
             if (definition == null) continue;
             documents.getDocument(share.getRefType(), share.getRefId())
-                    .filter(record -> access.allows(share.getRefType(), BaobabRecordAccess.READ, record))
+                    .filter(record -> isFile(share.getRefType()) ? files.readable(record.getId())
+                            : access.allows(share.getRefType(), BaobabRecordAccess.READ, record))
                     .ifPresent(record -> records.merge(share.getRefType() + ":" + share.getRefId(),
                             new SharedRecord(share.getRefType(), definition.resourceLabel(), record.getName(),
                                     titleOf(definition, record), share.getAccess(),
@@ -255,7 +304,7 @@ public class RecordSharing implements BaobabRecordSharing {
         String type = context.documentType();
         if (type == null || deleted == null || deleted.getId() == null || SHARES.equals(type)) return;
         boolean recipient = BaobabConstants.Resources.USER.equals(type) || BaobabConstants.Resources.ROLE.equals(type);
-        if (!recipient && registry.find(type).filter(BResourceDefinition::shareable).isEmpty()) return;
+        if (!recipient && !isFile(type) && registry.find(type).filter(BResourceDefinition::shareable).isEmpty()) return;
         String id = deleted.getId().toString();
         List<FilterCriterion> filters = recipient ? List.of(equal(RecordShare.RECIPIENT_ID, id))
                 : List.of(equal(RecordShare.REF_TYPE, type), equal(RecordShare.REF_ID, id));
@@ -272,12 +321,29 @@ public class RecordSharing implements BaobabRecordSharing {
     }
 
     private BaobabDocument readable(String type, String key) {
+        if (isFile(type)) {
+            BaobabDocument file = Baobab.asSystem(() -> documents.getDocument(type, key)).filter(found -> files.readable(found.getId()))
+                    .orElseThrow(() -> new BaobabNotFoundException(type, key));
+            return file;
+        }
         writer.require(type, BaobabRecordAccess.READ);
         return writer.find(type, key).orElseThrow(() -> new BaobabNotFoundException(type, key));
     }
 
+    /**
+     * Files are framework documents, which are not shared as records; one file is shared to read by anyone who reaches
+     * it themselves: its uploader, or someone who may read the record it is attached to.
+     */
+    private static boolean isFile(String type) {
+        return BaobabConstants.Resources.FILE.equals(type);
+    }
+
     private BaobabDocument shareable(String type, String key) {
         BaobabDocument record = readable(type, key);
+        if (isFile(type)) {
+            if (!files.directly(record.getId())) throw new BaobabPermissionDeniedException("You cannot share this file.");
+            return record;
+        }
         if (!mayShare(type) || !security.hasDocumentPermission(type, BaobabRecordAccess.READ)
                 || !access.within(type, BaobabRecordAccess.DIRECT, record))
             throw new BaobabPermissionDeniedException("You cannot share this " + type + ".");
@@ -308,8 +374,17 @@ public class RecordSharing implements BaobabRecordSharing {
                 ListOrder.ascending("recipient_name"), MAX_SHARES, 0);
     }
 
+    /** The relation a grant names, as the document declares it, or null for a plain share. */
+    private String relationOf(String type, String relation) {
+        if (relation == null || relation.isBlank()) return null;
+        return relations.rule(type, relation).map(com.baobab.core.security.RelationRule::name)
+                .orElseThrow(() -> new BaobabValidationException(registry.getRequired(type).resourceLabel() + " has no relation \"" + relation.trim()
+                        + "\". Declare it in baobab/relations/" + type + ".relations.json."));
+    }
+
     private void record(String action, RecordShare share) {
         Map<String, Object> details = new LinkedHashMap<>();
+        if (share.getRelation() != null) details.put(RecordShare.RELATION, share.getRelation());
         details.put("recipient_type", share.getRecipientType());
         details.put("recipient", share.getRecipientName());
         details.put(RecordShare.ACCESS, share.getAccess());
@@ -321,6 +396,8 @@ public class RecordSharing implements BaobabRecordSharing {
 
     /** Tells the recipients once this commits; the record is shared even if the notification cannot be recorded. */
     private void tell(RecordShare share) {
+        // Shares Baobab makes itself, such as for a workflow's approvers, come with their own notice ("waiting for your approval").
+        if (com.baobab.core.utils.BaobabConstants.DEFAULT_ACTOR.equals(share.getSharedBy())) return;
         notices.send(Baobab.notify(SystemEvents.RECORD_SHARED).document(share.getRefType(), share.getRefName())
                 .to(RecordShare.ROLE.equals(share.getRecipientType()) ? Recipient.role(share.getRecipientName())
                         : Recipient.user(share.getRecipientName()))
@@ -330,9 +407,11 @@ public class RecordSharing implements BaobabRecordSharing {
                 .data("reason", share.getReason() == null ? "" : share.getReason()));
     }
 
-    private static ShareView view(RecordShare share) {
+    private ShareView view(RecordShare share) {
+        String relation = share.getRelation();
+        String label = relation == null ? null : relations.rule(share.getRefType(), relation).map(com.baobab.core.security.RelationRule::label).orElse(relation);
         return new ShareView(share.getName(), share.getRecipientType(), share.getRecipientName(), share.getAccess(),
-                share.getExpiresAt(), share.expired(), share.getSharedBy(), share.getReason());
+                share.getExpiresAt(), share.expired(), share.getSharedBy(), share.getReason(), relation, label);
     }
 
     private static String nameOf(String kind, BaobabDocument recipient) {

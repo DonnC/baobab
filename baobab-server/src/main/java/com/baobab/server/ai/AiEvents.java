@@ -27,4 +27,10 @@ public interface AiEvents {
 
     /** The answer failed; {@code code} is an error code such as BB-60. */
     void error(String code, String message);
+
+    /**
+     * Whether the person stopped the answer or went away (closed the chat, the tab or the connection). Once true, no
+     * further model step or tool starts; one already running finishes.
+     */
+    default boolean stopped() { return false; }
 }

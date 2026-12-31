@@ -1,5 +1,6 @@
 package com.baobab.server.imports;
 
+import com.baobab.core.job.JobQueues;
 import com.baobab.core.job.JobWorker;
 import com.baobab.server.BaobabServerApplication;
 import tools.jackson.databind.*;
@@ -27,7 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @EnabledIfEnvironmentVariable(named="BAOBAB_IMPORT_PERFORMANCE",matches="1")
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 class ImportPerformanceIntegrationTest {
-    @Autowired MockMvc mvc; @Autowired ObjectMapper mapper; @Autowired JobWorker worker;
+    @Autowired MockMvc mvc; @Autowired ObjectMapper mapper; @Autowired JobWorker worker; @Autowired javax.sql.DataSource dataSource;
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {
         if(System.getenv("BAOBAB_IMPORT_TEST_URL")!=null)ImportPostgresIntegrationTest.database(registry);
     }
@@ -56,13 +57,18 @@ class ImportPerformanceIntegrationTest {
         double seconds=(System.nanoTime()-started)/1_000_000_000.0;
         measure.latency.sort(Double::compareTo);
         var report=new LinkedHashMap<String,Object>();report.put("workload","five users, 500 Task inserts each, in-process HTTP (MockMvc)");
-        report.put("database",System.getenv("BAOBAB_IMPORT_TEST_URL")==null?"H2":"PostgreSQL 16");report.put("rows",2500);report.put("seconds",seconds);report.put("rows_per_second",2500/seconds);
-        report.put("max_active_workers",measure.maxWorkers);report.put("heap_before_bytes",heapBefore);report.put("sampled_peak_heap_bytes",measure.peakHeap);
+        report.put("database",databaseVersion());report.put("rows",2500);report.put("seconds",seconds);report.put("rows_per_second",2500/seconds);
+        report.put("max_active_import_workers",measure.maxWorkers);report.put("import_queue_workers",worker.workers(JobQueues.NORMAL));report.put("max_active_workers_all_queues",measure.maxAllWorkers);report.put("heap_before_bytes",heapBefore);report.put("sampled_peak_heap_bytes",measure.peakHeap);
         report.put("status_p95_ms",measure.latency.get(Math.min(measure.latency.size()-1,(int)(measure.latency.size()*.95))));report.put("scope","Local workload measurement; excludes real network/browser concurrency; sampled heap is not retained-heap analysis");
         Path path=Path.of(System.getProperty("baobab.import.performance.report","target/import-performance.json"));Files.createDirectories(path.toAbsolutePath().getParent());mapper.writerWithDefaultPrettyPrinter().writeValue(path.toFile(),report);
-        assertThat(measure.maxWorkers).isBetween(1,2);
+        // Imports run on the normal queue: its busy workers never pass its own count, and all queues never pass the server's.
+        assertThat(measure.maxWorkers).isBetween(1,worker.workers(JobQueues.NORMAL));
+        assertThat(measure.maxAllWorkers).isLessThanOrEqualTo(worker.workerLimit());
     }
-    static class Measure {final List<Double> latency=new ArrayList<>();int maxWorkers;long peakHeap;}
+    static class Measure {final List<Double> latency=new ArrayList<>();int maxWorkers;int maxAllWorkers;long peakHeap;}
+    private String databaseVersion() throws Exception {
+        try(var connection=dataSource.getConnection()){var meta=connection.getMetaData();return meta.getDatabaseProductName()+" "+meta.getDatabaseProductVersion();}
+    }
     private void await(Map<String,String> runs,String expected,Measure measure) throws Exception {
         long end=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(120);
         while(System.nanoTime()<end) {
@@ -72,7 +78,7 @@ class ImportPerformanceIntegrationTest {
                 if(measure!=null)measure.latency.add((System.nanoTime()-start)/1_000_000.0);
                 assertThat(run.path("state").asString("")).isNotEqualTo("Failed");done &= run.path("state").asString("").equals(expected);
             }
-            if(measure!=null){measure.maxWorkers=Math.max(measure.maxWorkers,worker.activeWorkers());measure.peakHeap=Math.max(measure.peakHeap,ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed());}
+            if(measure!=null){measure.maxWorkers=Math.max(measure.maxWorkers,worker.activeWorkers(JobQueues.NORMAL));measure.maxAllWorkers=Math.max(measure.maxAllWorkers,worker.activeWorkers());measure.peakHeap=Math.max(measure.peakHeap,ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed());}
             if(done)return;Thread.sleep(25);
         }throw new AssertionError("Imports did not reach "+expected+" within 120 seconds");
     }

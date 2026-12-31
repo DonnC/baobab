@@ -1,3 +1,4 @@
+import { randomId } from '../../utils/helpers/random-id';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, effect, inject, signal } from '@angular/core';
 import { RequestContextService } from '../../core/auth/request-context.service';
@@ -69,7 +70,7 @@ export class AutomationService {
   }
   /** Starts a bot's latest version about one record. The server checks the user may edit that record. */
   startFor(bot: string, documentType: string, name: string) {
-    const instanceKey = `desk:${documentType}:${name}:${crypto.randomUUID()}`;
+    const instanceKey = `desk:${documentType}:${name}:${randomId()}`;
     return this.submit({ workflow: bot, instanceKey, input: {}, referenceType: documentType, reference: name });
   }
   /** Publishes an external bot from its descriptor and allows one worker identity to run it. */

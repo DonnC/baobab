@@ -22,8 +22,11 @@ public class BaobabNotificationProperties {
     private int rateLimitPerMinute = 30;
     /** How often due and interrupted deliveries are picked up, in milliseconds. */
     private long sweepIntervalMs = 15_000;
-    /** Most people a role recipient may expand to. */
-    private int maxRecipients = 500;
+    /**
+     * People reached in the change that sends the notification; a larger audience is written by a background batch,
+     * a page at a time, after the change commits.
+     */
+    private int inlineRecipients = 100;
     /**
      * The address people open Desk at, such as {@code https://ops.example.org}. Emails need it for their "Open"
      * button and the logo; without it they are sent without both.

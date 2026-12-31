@@ -55,6 +55,15 @@ public class AiSettingsService extends DocumentService<AiSettings> {
             throw new BaobabValidationException("Base URL must start with https:// or http://.");
         }
         settings.setBaseUrl(baseUrl);
+        // A stored API key goes only where it was entered for: a new address or provider needs it entered again.
+        if (settings.getName() != null) getDocument(NAME, settings.getName()).ifPresent(stored -> {
+            boolean kept = stored.getApiKey() != null && !stored.getApiKey().isBlank()
+                    && java.util.Objects.equals(stored.getApiKey(), settings.getApiKey());
+            boolean moved = !java.util.Objects.equals(trimmed(stored.getBaseUrl()), baseUrl)
+                    || !java.util.Objects.equals(trimmed(stored.getProvider()), provider);
+            if (kept && moved) throw new BaobabValidationException(
+                    "Enter the API key again when you change the provider or base URL, so a stored key never goes to a new server.");
+        });
         // "default" (or empty) sends no effort, so models without effort or reasoning control accept the request.
         String effort = trimmed(settings.getEffort());
         if (effort != null && !Set.of("default", "low", "medium", "high").contains(effort)) {

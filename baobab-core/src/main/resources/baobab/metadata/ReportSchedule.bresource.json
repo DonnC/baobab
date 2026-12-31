@@ -1,0 +1,211 @@
+{
+  "resource_name": "ReportSchedule",
+  "resource_label": "Report Schedule",
+  "module": "core",
+  "table_name": "tabReportSchedule",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": true,
+  "user_cannot_create": false,
+  "virtual_document": false,
+  "authoring_editable": false,
+  "core_document": true,
+  "fields": [
+    {
+      "field_id": "reportschedule-title",
+      "fieldname": "title",
+      "label": "Title",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "reportschedule-report",
+      "fieldname": "report",
+      "label": "Report",
+      "fieldtype": "link",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true,
+      "options": "Report"
+    },
+    {
+      "field_id": "reportschedule-enabled",
+      "fieldname": "enabled",
+      "label": "Enabled",
+      "fieldtype": "boolean",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true,
+      "default_value": true
+    },
+    {
+      "field_id": "reportschedule-frequency",
+      "fieldname": "frequency",
+      "label": "Runs",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true,
+      "options": "Every day\nEvery weekday\nEvery week\nEvery month\nCustom",
+      "default_value": "Every day"
+    },
+    {
+      "field_id": "reportschedule-weekday",
+      "fieldname": "weekday",
+      "label": "On",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "Monday\nTuesday\nWednesday\nThursday\nFriday\nSaturday\nSunday",
+      "default_value": "Monday"
+    },
+    {
+      "field_id": "reportschedule-day-of-month",
+      "fieldname": "day_of_month",
+      "label": "On day",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "default_value": 1
+    },
+    {
+      "field_id": "reportschedule-at-time",
+      "fieldname": "at_time",
+      "label": "At",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "00:00\n00:30\n01:00\n01:30\n02:00\n02:30\n03:00\n03:30\n04:00\n04:30\n05:00\n05:30\n06:00\n06:30\n07:00\n07:30\n08:00\n08:30\n09:00\n09:30\n10:00\n10:30\n11:00\n11:30\n12:00\n12:30\n13:00\n13:30\n14:00\n14:30\n15:00\n15:30\n16:00\n16:30\n17:00\n17:30\n18:00\n18:30\n19:00\n19:30\n20:00\n20:30\n21:00\n21:30\n22:00\n22:30\n23:00\n23:30",
+      "default_value": "07:00"
+    },
+    {
+      "field_id": "reportschedule-cron",
+      "fieldname": "cron",
+      "label": "Cron",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "reportschedule-format",
+      "fieldname": "format",
+      "label": "File",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true,
+      "options": "Excel\nCSV\nPDF",
+      "default_value": "Excel"
+    },
+    {
+      "field_id": "reportschedule-send-when",
+      "fieldname": "send_when",
+      "label": "Send",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "Every time\nOnly when it has rows",
+      "default_value": "Every time"
+    },
+    {
+      "field_id": "reportschedule-filter-values",
+      "fieldname": "filter_values",
+      "label": "Filter values",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "reportschedule-run-scope",
+      "fieldname": "run_scope",
+      "label": "Runs as",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "The person who saves it\nThe workspace",
+      "default_value": "The person who saves it"
+    },
+    {
+      "field_id": "reportschedule-run-as",
+      "fieldname": "run_as",
+      "label": "Saved by",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "reportschedule-next-run-at",
+      "fieldname": "next_run_at",
+      "label": "Next run",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "reportschedule-last-run-at",
+      "fieldname": "last_run_at",
+      "label": "Last run",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "reportschedule-last-status",
+      "fieldname": "last_status",
+      "label": "Last result",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "reportschedule-last-rows",
+      "fieldname": "last_rows",
+      "label": "Rows",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "reportschedule-last-job",
+      "fieldname": "last_job",
+      "label": "Background job",
+      "fieldtype": "link",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "BackgroundJob"
+    }
+  ]
+}

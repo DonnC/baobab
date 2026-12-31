@@ -3,7 +3,7 @@ import { NOTIFICATION_OPTIONS_PATH, NotificationSetupOptions } from '../../featu
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
-import { totalCount } from './page-resource';
+import { countedUpTo, totalCount, totalMore } from './page-resource';
 import { HANDLES_RECORD_CONFLICT, silentHttpContext } from '../../core/interceptors/http-context-tokens';
 import {
   BAOBAB_FILE_UPLOAD_FORM_ATTACHMENT_DRAFT_ID,
@@ -15,6 +15,7 @@ import {
   BAOBAB_FILE_UPLOAD_FORM_STORAGE_PROVIDER
 } from '../../utils/constants/baobab-media.const';
 import {
+  DOCUMENT_TYPE_API_PREFIX,
   API_BASE_URL,
   FILE_UPLOAD_PATH,
   SYSTEM_APPS_PATH,
@@ -34,6 +35,8 @@ import {
 } from '../../utils/constants/api-endpoints.const';
 import {
   BaobabAppSummary,
+  BaobabDocumentSummary,
+  FieldTypes,
   BaobabClientScriptDefinition,
   BaobabDocument,
   BaobabDocumentRuntimeDescriptor,
@@ -44,7 +47,8 @@ import {
   BaobabSystemStatus,
   BaobabWebPageRuntime,
   BaobabAppPages,
-  BaobabCustomizationView
+  BaobabCustomizationView,
+  BaobabTreeNodeRef
 } from '../models/baobab-api.models';
 import type { VfFormCustomization } from 'vant-flow';
 
@@ -68,12 +72,18 @@ export interface BaobabListRequest {
   count?: boolean;
   orderBy?: string | null;
   order?: 'asc' | 'desc';
+  /** The cursor of the page before (its `next`): the server seeks to this page instead of skipping `offset` rows. */
+  after?: string | null;
 }
 
 export interface BaobabListResult {
   rows: BaobabDocument[];
   /** Matching records across every page, or null when the storage cannot count them. */
   total: number | null;
+  /** Set when more records match than the server counts: at least this many (1,000). */
+  atLeast?: number | null;
+  /** On a full page, the cursor of the page after it; pass it as `after`. */
+  next?: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -104,6 +114,59 @@ export class BaobabHttpService {
     return this.http.get<BaobabSystemStatus>(this.toUrl(SYSTEM_STATUS_PATH), {
       context: silentHttpContext()
     });
+  }
+
+  /** Whether the user may send notifications, and outside Baobab. */
+  getNotificationAccess(): Observable<{ can_send: boolean; can_send_external: boolean }> {
+    return this.http.get<{ can_send: boolean; can_send_external: boolean }>(this.toUrl('/api/notifications/access'), { context: silentHttpContext() });
+  }
+
+  /** How each field of a document is shown, for lists: no need for the whole form design. */
+  getFieldTypes(documentType: string): Observable<FieldTypes> {
+    return this.http.get<FieldTypes>(this.toUrl(`${DOCUMENT_TYPE_API_PREFIX}/${encodeURIComponent(documentType)}/field-types`),
+      { context: silentHttpContext() });
+  }
+
+  /** Titles of records by id, for showing links: only records the user may read come back. */
+  getTitles(documentType: string, ids: string[]): Observable<Record<string, string>> {
+    return this.http.get<Record<string, string>>(this.toUrl(`${DOCUMENT_TYPE_API_PREFIX}/${encodeURIComponent(documentType)}/titles`),
+      { params: new HttpParams().set('ids', ids.join(',')), context: silentHttpContext() });
+  }
+
+  /** The readable records above one record of a tree type, top first. */
+  getTreeAncestors(documentType: string, name: string): Observable<BaobabTreeNodeRef[]> {
+    return this.http.get<BaobabTreeNodeRef[]>(this.treeUrl(documentType, 'ancestors'), { params: new HttpParams().set('name', name) });
+  }
+
+  /** Where each of up to 50 records sits: its readable ancestors, top first. */
+  getTreePaths(documentType: string, names: string[]): Observable<Record<string, BaobabTreeNodeRef[]>> {
+    return this.http.post<Record<string, BaobabTreeNodeRef[]>>(this.treeUrl(documentType, 'paths'), names, { context: silentHttpContext() });
+  }
+
+  /** How many readable records sit directly under each id (up to 200); ids with none are left out. */
+  getTreeChildCounts(documentType: string, ids: string[]): Observable<Record<string, number>> {
+    return this.http.get<Record<string, number>>(this.treeUrl(documentType, 'child-counts'), { params: new HttpParams().set('ids', ids.join(',')) });
+  }
+
+  /** Columns apps add to a tree, with their values for up to 200 records on screen. */
+  getTreeColumns(documentType: string, ids: string[]): Observable<{ columns: { key: string; label: string; list?: { document_type: string; field: string; filters?: unknown[][] } }[]; values: Record<string, Record<string, unknown>> }> {
+    return this.http.get<{ columns: { key: string; label: string; list?: { document_type: string; field: string; filters?: unknown[][] } }[]; values: Record<string, Record<string, unknown>> }>(
+      this.treeUrl(documentType, 'columns'), { params: new HttpParams().set('ids', ids.join(',')), context: silentHttpContext() });
+  }
+
+  /** Ids of readable records whose parent the user cannot read, shown as top records. */
+  getTreeUnderHidden(documentType: string, limit = 50): Observable<string[]> {
+    return this.http.get<string[]>(this.treeUrl(documentType, 'under-hidden'), { params: new HttpParams().set('limit', limit), context: silentHttpContext() });
+  }
+
+  private treeUrl(documentType: string, read: string): string {
+    return this.toUrl(`${DOCUMENT_TYPE_API_PREFIX}/${encodeURIComponent(documentType)}/tree/${read}`);
+  }
+
+  /** Every document type the user may see, without fields. */
+  getDocumentSummaries(module?: string): Observable<BaobabDocumentSummary[]> {
+    return this.http.get<BaobabDocumentSummary[]>(this.toUrl(DOCUMENT_TYPE_API_PREFIX),
+      module ? { params: new HttpParams().set('module', module) } : undefined);
   }
 
   getApps(limit?: number, offset?: number): Observable<BaobabAppSummary[]> {
@@ -245,7 +308,29 @@ export class BaobabHttpService {
   getListResult(documentType: string, request: BaobabListRequest): Observable<BaobabListResult> {
     const { url, params, context } = this.listRequest(documentType, request);
     return this.http.get<BaobabDocument[]>(url, { params, context, observe: 'response' })
-      .pipe(map(response => ({ rows: response.body ?? [], total: totalCount(response.headers) })));
+      .pipe(map(response => ({
+        rows: response.body ?? [],
+        total: totalCount(response.headers),
+        atLeast: totalMore(response.headers) ? countedUpTo(response.headers) : null,
+        next: response.headers.get('X-Next-Cursor')
+      })));
+  }
+
+  /** Starts a background export of a list with its filters, columns and order; the file comes in a notification. */
+  startListExport(documentType: string, request: {
+    columns: Array<{ key: string; label: string }>;
+    filters: BaobabListRequest['filters'];
+    orderBy?: string | null;
+    descending?: boolean;
+    format: 'csv' | 'xlsx' | 'pdf';
+  }): Observable<{ job: string }> {
+    return this.http.post<{ job: string }>(this.toUrl(`/api/reports/list/${encodeURIComponent(documentType)}/export`), {
+      columns: request.columns,
+      filters: request.filters ?? [],
+      order_by: request.orderBy ?? null,
+      descending: request.descending ?? false,
+      format: request.format
+    });
   }
 
   /** The request behind {@link getListResult}, for pages that load through `pageResource`. */
@@ -259,6 +344,7 @@ export class BaobabHttpService {
       params = params.set('search', request.search.text).set('search_in', request.search.fields.join(','));
     }
     if (request.count === false) params = params.set('count', false);
+    if (request.after) params = params.set('after', request.after);
     if (request.orderBy) {
       params = params.set('order_by', request.orderBy).set('order', request.order ?? 'asc');
     }
@@ -356,6 +442,14 @@ export class BaobabHttpService {
     }
 
     return this.http.post<BaobabStoredMedia>(this.toUrl(FILE_UPLOAD_PATH), formData);
+  }
+
+  /** Several files' details in one read (at most 100): those the user may read, and the ids that are missing. */
+  getFiles(fileIds: string[]): Observable<{ files: Record<string, BaobabStoredMedia>; missing: string[] }> {
+    return this.http.get<{ files: Record<string, BaobabStoredMedia>; missing: string[] }>(this.toUrl('/api/core/files/metadata'), {
+      params: new HttpParams().set('ids', fileIds.join(',')),
+      context: silentHttpContext()
+    });
   }
 
   getFile(fileId: string): Observable<BaobabStoredMedia> {

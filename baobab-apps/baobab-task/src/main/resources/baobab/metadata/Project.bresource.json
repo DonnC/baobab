@@ -47,6 +47,29 @@
     "in_list_view" : true,
     "options" : "Draft\nPlanning\nActive\nDone"
   }, {
+    "field_id" : "project-category",
+    "fieldname" : "category",
+    "label" : "Category",
+    "fieldtype" : "link",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : true,
+    "in_list_view" : true,
+    "options" : "ProjectCategory",
+    "link_filters" : {
+      "is_group" : 0
+    }
+  }, {
+    "field_id" : "project-sponsor",
+    "fieldname" : "sponsor",
+    "label" : "Sponsor",
+    "fieldtype" : "link",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : true,
+    "in_list_view" : false,
+    "options" : "User"
+  }, {
     "field_id" : "project-start-date",
     "fieldname" : "start_date",
     "label" : "Start Date",

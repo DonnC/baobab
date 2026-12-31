@@ -1,0 +1,21 @@
+{
+  "workflow": "Client Script Approval",
+  "document": "ClientScript",
+  "description": "A System Manager approves each change to a form script before Desk runs it. Change the approvers to suit your organisation.",
+  "revisable": true,
+  "states": [
+    { "name": "Draft", "kind": "draft", "help": "Write or change the script, then Submit for approval. The approved code keeps running meanwhile." },
+    { "name": "Review", "kind": "review", "due": "2d", "approvers": { "role": "System Manager" },
+      "help": "A System Manager reads the change. The person who wrote it cannot approve it." },
+    { "name": "Corrections", "kind": "corrections", "help": "Make the changes asked for, then Resubmit." },
+    { "name": "Approved", "kind": "final", "outcome": "approved",
+      "help": "Desk runs this script. To change it, press Revise." }
+  ],
+  "transitions": [
+    { "from": "Draft", "action": "Submit", "to": "Review", "help": "Send the change for approval." },
+    { "from": "Review", "action": "Approve", "to": "Approved", "help": "Desk starts running this version." },
+    { "from": "Review", "action": "Return for corrections", "to": "Corrections", "reason": true,
+      "help": "Goes back to whoever wrote it, with your reason." },
+    { "from": "Corrections", "action": "Resubmit", "to": "Review", "then": "restart" }
+  ]
+}

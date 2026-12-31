@@ -96,6 +96,14 @@ public class BaobabReadableRecords {
             return found;
         }
 
+        /** Ids of up to {@code limit} records within reach that match these conditions, beside the user's own limits. */
+        public List<UUID> idsWhere(List<FilterCriterion> where, int limit) {
+            List<FilterCriterion> filters = new ArrayList<>(conditions());
+            filters.addAll(where);
+            return documents.getList(definition.resourceName(), filters, limit, 0).stream()
+                    .map(document -> BaobabUuidUtils.toUuid(document.getId())).toList();
+        }
+
         private List<FilterCriterion> conditions() {
             return access.conditions(definition.resourceName(), BaobabRecordAccess.READ);
         }

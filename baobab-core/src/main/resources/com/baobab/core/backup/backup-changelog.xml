@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+  <!-- Each backup run, scheduled or asked for. A scheduled one's slot is its key, so only one server runs it. -->
+  <changeSet id="20261230-backup-runs" author="baobab">
+    <createTable tableName="baobab_backup_run">
+      <column name="slot" type="varchar(80)"><constraints nullable="false" primaryKey="true"/></column>
+      <column name="job_name" type="varchar(140)"/>
+      <column name="status" type="varchar(20)"><constraints nullable="false"/></column>
+      <column name="trigger_by" type="varchar(320)"/>
+      <column name="queued_at" type="timestamp with time zone"><constraints nullable="false"/></column>
+      <column name="started_at" type="timestamp with time zone"/>
+      <column name="finished_at" type="timestamp with time zone"/>
+      <column name="archive" type="varchar(140)"/>
+      <column name="bytes" type="bigint"/>
+      <column name="message" type="varchar(1000)"/>
+    </createTable>
+    <createIndex tableName="baobab_backup_run" indexName="idx_baobab_backup_run_queued">
+      <column name="queued_at"/>
+    </createIndex>
+  </changeSet>
+</databaseChangeLog>

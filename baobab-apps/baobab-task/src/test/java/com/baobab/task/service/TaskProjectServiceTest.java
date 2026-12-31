@@ -75,7 +75,8 @@ class TaskProjectServiceTest {
         TaskService taskService = mock(TaskService.class);
         doReturn(kickoffTask).when(taskService).createPrimaryTask(any(Project.class), eq("alice"));
         RealtimeService realtimeService = mock(RealtimeService.class);
-        ProjectService service = new ProjectService(mock(BaobabDB.class), mock(BResourceRegistry.class), taskService, realtimeService) {
+        ProjectBriefs briefs = mock(ProjectBriefs.class);
+        ProjectService service = new ProjectService(mock(BaobabDB.class), mock(BResourceRegistry.class), taskService, realtimeService, briefs) {
             @Override
             public Project save(Project doc) {
                 doc.setResourceType("Project");
@@ -89,6 +90,8 @@ class TaskProjectServiceTest {
         Project activated = service.activate(project, "alice");
 
         assertThat(activated.getStatus()).isEqualTo("Active");
+        // The brief is made once the activation commits.
+        verify(briefs).afterActivation("PRJ-100");
         assertThat(activated.getTask()).isEqualTo(taskId);
         assertThat(activated.getTaskDoc()).isSameAs(kickoffTask);
         verify(realtimeService).publish(argThat(request -> request.document() == activated

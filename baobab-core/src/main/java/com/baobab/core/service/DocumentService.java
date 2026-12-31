@@ -94,6 +94,8 @@ public abstract class DocumentService<T extends BaobabDocument> {
 
     @Autowired(required = false)
     private org.springframework.beans.factory.ObjectProvider<com.baobab.core.realtime.RealtimeService> realtime;
+    @Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<com.baobab.core.tree.TreePaths> treePaths;
 
     protected DocumentService(BaobabDB baobabDB, BResourceRegistry resourceRegistry, Class<T> docClass) {
         this.baobabDB = baobabDB;
@@ -223,9 +225,13 @@ public abstract class DocumentService<T extends BaobabDocument> {
         };
         values.requireFilled(definition, doc, stored);
         values.requireOfferedChoices(definition, doc, stored);
+        values.requireLinkChoices(definition, doc, stored);
         values.sealSecrets(definition, documentType, doc);
+        com.baobab.core.tree.TreePaths trees = trees(definition, doc);
+        com.baobab.core.tree.TreePaths.Change treeChange = trees == null ? null : trees.beforeSave(definition, doc);
         T saved = resolvePersistenceAdapter(definition, doc).save(definition, docClass, doc);
         saved.setResourceType(documentType);
+        if (trees != null) trees.afterSave(definition, saved, treeChange);
         boolean markSaved = saved != doc && isNew(doc);
         if (markSaved) {
             CREATING.get().put(saved, Boolean.TRUE);
@@ -249,6 +255,9 @@ public abstract class DocumentService<T extends BaobabDocument> {
     @Transactional
     public T insert(String documentType, T doc) {
         doc.setResourceType(documentType);
+        // Inserting only ever adds: a chosen id that already exists is refused, never overwritten.
+        if (doc.getId() != null && baobabDB.getDocumentById(resourceRegistry.getRequired(documentType), doc.getId()).isPresent())
+            throw new com.baobab.core.exception.BaobabConflictException(documentType + " " + doc.getId() + " already exists; change it instead.");
         return save(documentType, doc);
     }
 
@@ -272,6 +281,8 @@ public abstract class DocumentService<T extends BaobabDocument> {
         beforeDelete(doc);
         fireHook(documentType, HookEvent.BEFORE_DELETE, doc, lifecycleContext);
 
+        com.baobab.core.tree.TreePaths trees = trees(definition, doc);
+        if (trees != null) trees.beforeDelete(definition, oldDoc != null ? oldDoc : doc);
         resolvePersistenceAdapter(definition, doc).delete(definition, docClass, doc.getName());
         evictCachedDocument(definition, documentType, doc);
 
@@ -289,8 +300,38 @@ public abstract class DocumentService<T extends BaobabDocument> {
         return resolvePersistenceAdapter(definition, null).count(definition, filters);
     }
 
+    /**
+     * How many records match, counting no further than {@code cap}. Use it to show "1,000+" rather than make the
+     * database count millions of rows; {@link #count} stays exact.
+     */
+    public java.util.OptionalLong countUpTo(String documentType, List<FilterCriterion> filters, int cap) {
+        BResourceDefinition definition = resourceRegistry.getRequired(documentType);
+        return resolvePersistenceAdapter(definition, null).countUpTo(definition, filters, cap);
+    }
+
     public List<T> getList(String documentType, List<FilterCriterion> filters, int limit, int offset) {
         return getList(documentType, filters, null, limit, offset);
+    }
+
+    /**
+     * A page of records in {@code order} (newest first when null), starting after the {@code after} cursor (the first
+     * page when null), with the cursor of the next page, or null on the last. Unlike an offset, a cursor seeks to its
+     * page, so a deep page costs what the first does. See {@link com.baobab.core.persistence.ListCursor}.
+     *
+     * <pre>{@code
+     * var page = invoices.getPage("Invoice", filters, ListOrder.descending("posting_date"), null, 100);
+     * page.records().forEach(this::check);
+     * String next = page.next();   // pass it back for the following page; null when there is none
+     * }</pre>
+     */
+    public com.baobab.core.persistence.ListCursor.Page<T> getPage(String documentType, List<FilterCriterion> filters,
+            com.baobab.core.persistence.ListOrder order, String after, int size) {
+        int limit = com.baobab.core.persistence.BaobabPages.size(size);
+        List<T> records = com.baobab.core.persistence.ListCursor.page(filters, order, after, limit,
+                (conditions, rows) -> getList(documentType, conditions, order, rows, 0));
+        String next = records.size() < limit ? null
+                : com.baobab.core.persistence.ListCursor.after(order, records.get(records.size() - 1));
+        return new com.baobab.core.persistence.ListCursor.Page<>(records, next);
     }
 
     /** A page of records in {@code order}, or newest first when it is null. */
@@ -488,7 +529,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
      */
     public java.util.SortedMap<String, String> declaredMethods(String documentType) {
         java.util.SortedMap<String, String> methods = new java.util.TreeMap<>();
-        for (Method method : methodOwner(documentType).getClass().getMethods()) {
+        for (Method method : org.springframework.util.ClassUtils.getUserClass(methodOwner(documentType)).getMethods()) {
             BaobabMethod annotation = method.getAnnotation(BaobabMethod.class);
             if (annotation != null) {
                 methods.put(method.getName(), BaobabDocumentPermission.normalizeAction(annotation.permission()));
@@ -500,7 +541,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
     /** The methods marked {@code @BaobabMethod(assistant = true)}, by name, with the permission each needs. */
     public java.util.SortedMap<String, String> assistantMethods(String documentType) {
         java.util.SortedMap<String, String> methods = new java.util.TreeMap<>();
-        for (Method method : methodOwner(documentType).getClass().getMethods()) {
+        for (Method method : org.springframework.util.ClassUtils.getUserClass(methodOwner(documentType)).getMethods()) {
             BaobabMethod annotation = method.getAnnotation(BaobabMethod.class);
             if (annotation != null && annotation.assistant()) {
                 methods.put(method.getName(), BaobabDocumentPermission.normalizeAction(annotation.permission()));
@@ -549,12 +590,21 @@ public abstract class DocumentService<T extends BaobabDocument> {
     }
 
     private Method findWhitelistedMethod(String methodName) {
-        for (Method method : getClass().getMethods()) {
+        for (Method method : org.springframework.util.ClassUtils.getUserClass(this).getMethods()) {
             if (method.getName().equals(methodName) && method.isAnnotationPresent(BaobabMethod.class)) {
                 return method;
             }
         }
         throw new BaobabNotFoundException("Whitelisted method", methodName);
+    }
+
+    /** The tree service when this type is a tree kept in the framework's own tables; otherwise null. */
+    private com.baobab.core.tree.TreePaths trees(BResourceDefinition definition, T doc) {
+        if (!definition.isTree() || treePaths == null || definition.virtualDocument() || definition.persistenceAdapter() != null
+                || doc != null && doc.persistenceAdapterKey() != null && !doc.persistenceAdapterKey().isBlank()) {
+            return null;
+        }
+        return treePaths.getIfAvailable();
     }
 
     private void announceChange(BResourceDefinition definition) {
@@ -685,6 +735,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         }
         Cache cache = documentCache(definition);
         return Optional.ofNullable(cache.get(documentCacheKey(documentType, key), String.class))
+                .map(CachedCopy::json) // a deleted record's marker reads as nothing cached
                 .map(snapshot -> deserializeCachedDocument(snapshot, documentType, cacheDocumentType()))
                 .map(document -> {
                     document.setResourceType(documentType);
@@ -708,15 +759,28 @@ public abstract class DocumentService<T extends BaobabDocument> {
             String snapshot = objectMapper.writeValueAsString(internalSnapshot(documentType, document));
             String name = document.getName();
             String id = document.getId() == null ? null : document.getId().toString();
+            long version = document.getVersion() == null ? 0L : document.getVersion();
             CommittedEffects.run(() -> {
-                cache.put(documentCacheKey(documentType, name), snapshot);
+                // Only ever newer: a commit or read that finishes late never replaces a later version.
+                CachedCopy.publish(cache, documentCacheKey(documentType, name), version, id, snapshot);
                 if (id != null && !id.equals(name)) {
-                    cache.put(documentCacheKey(documentType, id), snapshot);
+                    CachedCopy.publish(cache, documentCacheKey(documentType, id), version, id, snapshot);
                 }
             });
         } catch (JacksonException exception) {
             log.debug("Failed to cache document snapshot for {}: {}", document.getName(), exception.getMessage());
         }
+    }
+
+    /**
+     * Forgets the cached copy of one record, for code that changed its columns directly (such as a conditional claim
+     * with {@code BaobabDB.updateIf}), so the next read sees the change. After commit when a transaction is open.
+     */
+    public void forgetCached(String documentType, String name) {
+        BResourceDefinition definition = resourceRegistry.getRequired(documentType);
+        if (documentCaches == null || name == null || name.isBlank()) return;
+        Cache cache = documentCache(definition);
+        CommittedEffects.run(() -> cache.evict(documentCacheKey(documentType, name)));
     }
 
     private void evictCachedDocument(BResourceDefinition definition, String documentType, T document) {
@@ -727,9 +791,10 @@ public abstract class DocumentService<T extends BaobabDocument> {
         String name = document.getName();
         String id = document.getId() == null ? null : document.getId().toString();
         CommittedEffects.run(() -> {
-            cache.evict(documentCacheKey(documentType, name));
+            // A marker, not a plain evict: a late write of this record under these keys must not bring it back.
+            CachedCopy.gone(cache, documentCacheKey(documentType, name), id);
             if (id != null && !id.equals(name)) {
-                cache.evict(documentCacheKey(documentType, id));
+                CachedCopy.gone(cache, documentCacheKey(documentType, id), id);
             }
         });
     }
@@ -982,6 +1047,26 @@ public abstract class DocumentService<T extends BaobabDocument> {
 
     private boolean shouldDelegateToTypedService(DocumentService<? extends BaobabDocument> typedService, BaobabDocument doc) {
         return !typedService.getDocClass().isInstance(doc);
+    }
+
+    /**
+     * A record as stored values (JSON), with its extension data, for framework code that must keep it for later, such
+     * as a hook that waits as a background job. Not for responses: they go through field policies.
+     */
+    @SuppressWarnings("unchecked")
+    public String storedSnapshot(String documentType, BaobabDocument document) {
+        try {
+            return objectMapper.writeValueAsString(internalSnapshot(documentType, (T) document));
+        } catch (JacksonException failed) {
+            throw new BaobabPersistenceException("Could not keep a copy of " + documentType + " " + document.getName(), failed);
+        }
+    }
+
+    /** The record {@link #storedSnapshot} kept. */
+    public BaobabDocument fromStoredSnapshot(String documentType, String snapshot) {
+        BaobabDocument document = deserializeCachedDocument(snapshot, documentType, cacheDocumentType());
+        document.setResourceType(documentType);
+        return document;
     }
 
     /** Internal snapshots retain persisted extension data; public responses remain metadata/field-policy controlled. */

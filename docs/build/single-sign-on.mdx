@@ -9,15 +9,15 @@ It uses OpenID Connect, so any library or product that supports it works.
 
 | What you are building | How people sign in |
 | --- | --- |
-| A separate application with its own server, in any language | A Connected App of type **Server**. [Spring Boot](#a-spring-boot-application), [Node.js](#a-node-js-application), [anything else](#any-other-application) |
+| A separate application with its own server, in any language | A Connected App of type **Server**. [Spring Boot](#a-spring-boot-application), [Node.js](#a-node-js-application), [Python](#a-python-application), [anything else](#any-other-application) |
 | A single-page or mobile app without a server, on any site | A Connected App of type **Browser or mobile**, with the [`@baobab/web`](#a-portal-or-single-page-app) |
 | A portal inside a Baobab app | The same, or the [portal's own sign-in form](/build/portals), which needs no Connected App |
 | Java code, client scripts and pages in a Baobab app | Nothing to add: they already run as the signed-in user |
-| A program with no person in front of it | [API credentials](/build/integrations), not this |
+| A program with no person in front of it | A Server app with **Acts As** ([service tokens](#a-service-calling-as-itself)), or [API credentials](/build/integrations) |
 
 ## Start in five minutes
 
-1. In Desk open **Connected Apps** and add your application: a name, its type, and where people return after signing in. `http://localhost:3000/callback` is fine while you develop.
+1. In Desk open **Users** in the sidebar, then **Connected apps**, and add your application: a name, its type, and where people return after signing in. `http://localhost:3000/callback` is fine while you develop.
 2. Save. For a server application press **New secret** and copy it.
 3. Press **Connect**. It shows the address and client ID to enter, and code with your values already in it. Paste it and run your application.
 
@@ -41,9 +41,11 @@ sequenceDiagram
 | Field | Meaning |
 | --- | --- |
 | **Type** | **Server** for an application that can keep a secret. **Browser or mobile** for one whose code anyone can read; it gets no secret. |
-| **Return Addresses** | Where people may be sent after signing in, one per line. They must match exactly and use `https://`; `http://` works only for `localhost`. |
+| **Return Addresses** | Where people may be sent after signing in, one per line. They must match exactly and use `https://`; `http://` works only for `localhost`. A Server app with **Acts As** set, used only by services, may leave it empty; nobody can sign in through it. |
 | **Sign-out Addresses** | Where people may be sent after signing out |
-| **May See** | Name, email address, roles, and **Everything the person can, through the API** |
+| **Sign-out Notice Address** | Server apps, optional. Baobab posts a signed sign-out notice here when someone's sign-in to the app ends ([below](#sign-out-notices)). |
+| **May Use** | Name, email address, roles, **Everything the person can, through the API** (`api`), and **Read what the person can see, through the API** (`api.read`) |
+| **Only These Documents** | With `api` or `api.read`, optional. The application's tokens reach only these document types ([below](#only-some-documents)) |
 | **Only for Role** | Refuses everyone without that role |
 | **Ask People First** | Shows the page where people allow the application. Turn it off for your organisation's own applications. |
 
@@ -111,11 +113,84 @@ app.get('/callback', async (req, res) => {
 });
 ```
 
-**Connect** shows the whole file. An application that also works with Baobab's data asks for the `api` scope and sends `tokens.access_token` as `Authorization: Bearer` to [the API](/build/document-api), as that person.
+**Connect** shows the whole file. It keeps sessions in the process's memory; in production use a shared session store, HTTPS for the application itself, and show people a page when the callback fails instead of the error. An application that also works with Baobab's data asks for the `api` scope and sends `tokens.access_token` as `Authorization: Bearer` to [the API](/build/document-api), as that person.
+
+## A Python application
+
+With FastAPI and [Authlib](https://docs.authlib.org/en/latest/client/fastapi.html), which reads Baobab's discovery address, uses PKCE and checks the ID token:
+
+```python
+# pip install fastapi uvicorn authlib httpx itsdangerous
+oauth = OAuth()
+oauth.register(
+    "baobab",
+    server_metadata_url="https://baobab.example.com/.well-known/openid-configuration",
+    client_id="default.bbk_…",
+    client_secret=os.environ["BAOBAB_CLIENT_SECRET"],
+    client_kwargs={"scope": "openid profile email", "code_challenge_method": "S256"},
+)
+
+@app.get("/login")
+async def login(request: Request):
+    return await oauth.baobab.authorize_redirect(request, "https://your-app.example.com/callback")
+
+@app.get("/callback")
+async def callback(request: Request):
+    tokens = await oauth.baobab.authorize_access_token(request)   # checks state, PKCE and the ID token
+    request.session.clear()
+    request.session["user"] = dict(tokens["userinfo"])          # sub, name, email
+    return RedirectResponse("/")
+```
+
+It needs Starlette's `SessionMiddleware`; **Connect** shows the whole file. That middleware keeps the session in a signed cookie, so keep its secret key out of the code and the session small (the claims, not the tokens); in production serve the application over HTTPS and handle a failed callback with a page of your own. Libraries that cannot read a discovery address or send a PKCE challenge, such as `fastapi-sso` with its generic provider, need those filled in by hand.
+
+## Sessions and signing out
+
+Your application keeps its own session, as in the examples. Baobab keeps the person's Baobab session separately.
+
+- When your session ends, send the person to sign in again. While their Baobab session lasts they come straight back, without a page; otherwise they see Baobab's sign-in page.
+- A server application that calls the API with the person's access token (one hour by default) gets a new one with its refresh token (twelve hours), until the person is disabled, takes the application away, changes their password, or the refresh token runs out. Then the API answers `401` and the application signs the person in again.
+- `GET /userinfo` with `Authorization: Bearer <access token>` returns the same claims as the ID token, for the scopes allowed, and checks again that the person may still use the application.
+- To sign out of Baobab too, send the browser to `/connect/logout?id_token_hint=…&post_logout_redirect_uri=…`.
+
+## A service calling as itself
+
+A program with no person in front of it, such as one of your microservices, can get standard OAuth tokens too (the client credentials grant).
+
+1. Make a Connected App of type **Server**, tick **API** (or **Read-only API**) in **May Use**, and choose a user in **Acts As**: a user made for that service, holding only the roles it needs. That user may have interactive sign-in turned off; it never signs in.
+2. The service asks for a token with its client id and secret:
+
+```bash
+curl -u "$CLIENT_ID:$CLIENT_SECRET" -d grant_type=client_credentials https://baobab.example.com/oauth2/token
+```
+
+3. It calls Baobab with `Authorization: Bearer <access_token>` and `X-Baobab-Tenant`. Each call runs with the Acts As user's permissions, record limits and field rules, and shows under that user in Activity.
+
+The token lasts an hour (`baobab.security.sso.access-token-lifetime`) and comes without a refresh token: when it runs out, the service asks again with its secret, as most OAuth client libraries do on their own. Every call checks that the token is still the one Baobab issued and allows the API, that the app is enabled and that its Acts As user is still active: revoking the token (`POST /oauth2/revoke`), or switching the app or the user off, stops the service at once, mid-token. A token asked for with narrower scopes (`scope=profile`) cannot call the API. An app used only by services needs no Return Address. Each call's audit event names the app in **Connected App** ("Name (client id) · client_credentials") and is recorded as a machine; calls with a person's token name the app too, with `· authorization_code`. Your other services can check Baobab's tokens themselves against `/oauth2/jwks`.
+
+Each token leaves a small record in the sign-in store; a daily background job (02:45) removes those a day past their expiry, along with unfinished and ended sign-ins, a thousand per statement so a large backlog never holds one long lock. A service that asks once an hour adds about 24 a day, so ask for a new token only when the old one runs out.
+
+API credentials (a client id and secret on a user, sent on every call) still work and need no token request; use whichever your services already speak.
+
+### Read-only access
+
+`api.read` (**Read what the person can see, through the API**) gives a token that reads, with the person's or the service user's permissions, and nothing else: Baobab refuses every request other than `GET`, `HEAD` and `OPTIONS` with `403`, before it starts. Requests that read through `POST` (a report preview, the assistant) are refused too. Ask for `api.read` instead of `api` for dashboards, sync jobs that only copy data out, and anything you would rather not trust with changes.
+
+### Only some documents
+
+**Only These Documents** narrows what an application's tokens reach, whoever they act as: an invoicing service
+limited to **Sales Invoice** and **Customer** is refused every other document type, even when its token acts for a
+System Manager. What it may do with those types is still what the person (or the service user) may do; the two
+limits apply together. Leave it empty for every type they may use. This applies to tokens; people signed in to Desk
+are not affected.
+
+### Your other services checking Baobab's tokens
+
+Every access token names its audience: the app's client id and `baobab-api` (`baobab.security.sso.api-audience`). Baobab accepts only tokens with its own audience, so a token made for another API cannot be used on Baobab's. A service of yours that receives a Baobab token checks it the usual way: the signature against `/oauth2/jwks`, `iss` against the issuer, `exp`, and `aud` containing what it expects. Checking a signature does not tell it that the person was signed out or the token revoked since; for that, ask Baobab (`/userinfo`, or the API) or keep tokens short. Baobab does not exchange one token for another (RFC 8693): a service that needs to call Baobab as itself uses its own Connected App.
 
 ## A portal or single-page app
 
-`@baobab/web` does the exchange. Add the portal as **Browser or mobile** and tick **Everything the person can, through the API** under May See, which the SDK needs. Then:
+`@baobab/web` does the exchange. Add the portal as **Browser or mobile** and tick **Everything the person can, through the API** (or **Read what the person can see**) under May Use for a portal that calls the API. Then:
 
 ```ts
 const api = new BaobabApi('default', 'https://baobab.example.com');
@@ -125,6 +200,10 @@ await api.signInWithBaobab({ clientId });       // from the button
 ```
 
 Nothing that signs a person in is kept in the browser's storage, so reloading the page asks Baobab again, which answers at once while the person is signed in there.
+
+- After signing in the browser returns to the page it left from (`returnTo` to choose another), and sign-ins started in two tabs finish on their own.
+- Without `api` in `scope`, `finishSignIn` reads who signed in from `/userinfo` and the portal cannot call the API.
+- `logout()` revokes the portal's token, so it stops working at once; the person stays signed in to Baobab.
 
 Its requests to the API run with the person's own permissions. If the portal is on another site, list its address:
 
@@ -149,10 +228,12 @@ baobab:
 | --- | --- | --- |
 | `enabled` | `true` | `false` turns all of this off. Until an administrator adds a Connected App, no application can send people here. |
 | `issuer` | from each request | Set it in production. Applications compare it with the address they were given. |
-| `access-token-lifetime` | `1h` | How long one access token works |
+| `access-token-lifetime` | `1h` | How long one access token works. The key that signed a token stays published at least a day, and longer than this, after a new key replaces it. |
 | `refresh-token-lifetime` | `12h` | How long a server application may wait before asking for a new one |
+| `previous-secret-overlap` | `24h` | How long a Server app's previous secret still works after **New secret**; `0` ends it at once |
+| `api-audience` | `baobab-api` | The audience every access token carries and Baobab requires |
 
-Use HTTPS. Behind a proxy, `sso`, `oauth2`, `connect`, `userinfo` and `.well-known` must reach Baobab like `/api` does.
+Set them in `application.yml` or as environment variables (`BAOBAB_SECURITY_SSO_ISSUER`, `BAOBAB_SECURITY_SSO_PREVIOUS_SECRET_OVERLAP`, …). Baobab logs a warning at start when the issuer is not `https://` and not `localhost`. Use HTTPS. Behind a proxy, `sso`, `oauth2`, `connect`, `userinfo` and `.well-known` must reach Baobab like `/api` does.
 
 ## Any other application
 
@@ -165,6 +246,7 @@ Give it the address `https://baobab.example.com/.well-known/openid-configuration
 | `email` | `email` |
 | `roles` | `roles`, the names of the person's roles |
 | `api` | None; the access token works as `Authorization: Bearer` on the API |
+| `api.read` | None; the same, for requests that only read |
 
 Recognise people by `sub`: an email address can change or pass to someone else.
 
@@ -216,7 +298,8 @@ var setup = Baobab.connectedApps().setup(app.getName());           // address, c
 | Request | Does |
 | --- | --- |
 | `POST /api/document/ConnectedApp` | Adds an application; `GET`, `PUT` and `DELETE` [as for any document](/build/document-api) |
-| `POST /api/connected-apps/{name}/secret` | A new secret, returned once |
+| `POST /api/connected-apps/{name}/secret` | A new secret, returned once, with `previous_secret_until` while the old one still works |
+| `POST /api/connected-apps/{name}/sign-ins/end` | Ends every sign-in and token of the app, for everyone; returns `signed_out` |
 | `GET /api/connected-apps/{name}/setup` | What **Connect** shows |
 | `GET /api/connected-apps/mine` | The applications the signed-in user uses |
 | `DELETE /api/connected-apps/mine/{client_id}` | Takes back what that user allowed one |
@@ -228,10 +311,24 @@ The first three need permission on **Connected App**. Applications themselves us
 - A person opens **Apps you signed in to** in Desk's account menu, or `/sso/apps`, to see the applications they use and remove one. Its tokens stop working and it asks again next time.
 - Disabling a user or an application, or taking away the required role, stops new tokens at once and access through the API with the next request.
 - A new password signs the person out of every application's tokens.
-- `Baobab.connectedApps().withdraw(app, username)` does the same from code, and `newSecret(app)` replaces a secret.
+- `Baobab.connectedApps().withdraw(app, username)` does the same from code.
+- **End all sign-ins** on the app's form (`Baobab.connectedApps().endSignIns(app)`) signs everyone out of it and ends its tokens, without changing its secret or what people allowed. Use it when the app's tokens may have leaked.
+- **New secret** (`newSecret(app)`) replaces the secret. The previous one keeps working for 24 hours (`previous-secret-overlap`), so the app's servers can change over without failed calls; a second new secret ends the first at once. Tokens already issued keep working until they run out; end them with **End all sign-ins**.
 
 An application that only reads the ID token decides itself how long its own session lasts.
 
 To sign out of Baobab as well, the application sends the browser to `/connect/logout?id_token_hint=…&post_logout_redirect_uri=…`.
+
+### Sign-out notices
+
+A Server app with a **Sign-out Notice Address** is told when someone's sign-in to it ends: when they remove the app, change or reset their password, are signed out everywhere or deleted, or when **End all sign-ins** is used. Baobab posts `logout_token=<JWT>` to the address, as in [OpenID Connect Back-Channel Logout](https://openid.net/specs/openid-connect-backchannel-1_0.html): signed with the keys at `/oauth2/jwks`, with `iss`, `aud` (the client id), `sub` (the person's id), `iat`, `exp`, `jti` and the logout event, and no `nonce`. Check it like an ID token, then end that person's session in the app. Discovery lists `backchannel_logout_supported`.
+
+Notices are sent off the request, at most eight at a time, each with a five-second limit; one that fails is logged, not retried, since the person's tokens stop working anyway. Baobab does not name the session (`sid`), so the app ends every session of that `sub`. Notices need `baobab.security.sso.issuer`.
+
+### What Baobab does not do
+
+- It does not ask for a stronger sign-in for one application, and sets no `acr` or `amr` claim. The workspace's own sign-in rules (passwords, a second step, directory sign-in) apply to everyone.
+- It does not exchange tokens (RFC 8693), introspect them for other services (they check the signature), or tell a Browser or mobile app about sign-outs.
+- It follows OpenID Connect for the flows above but has not been through the OpenID Foundation's conformance tests.
 
 Signing in, being refused, signing in to an application, removing one and new secrets are recorded as [audit events](/build/activity-audit).

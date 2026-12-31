@@ -1,0 +1,43 @@
+<section class="flex min-h-screen items-center justify-center bg-background px-6 py-10">
+  <div class="w-full max-w-[288px]">
+    <div class="mb-6 flex items-center justify-center gap-3">
+      <img [src]="branding.logo()" alt="" class="h-7 w-7 object-contain">
+      <span class="text-[15px] font-medium tracking-[-0.01em] text-foreground">{{ branding.deskName() }}</span>
+    </div>
+
+    <div class="rounded-[8px] border border-border bg-card p-5 shadow-xs">
+      <h1 class="text-[16px] font-semibold tracking-[-0.02em] text-foreground">Confirm it's you</h1>
+      @if (unsafe) {
+        <p role="alert" class="mt-3 text-sm text-destructive">This page must be opened on its own. Close this window and try again from Desk.</p>
+      } @else {
+        <p class="mt-1 text-xs text-muted-foreground">{{ auth.user()?.username }}</p>
+        <form class="mt-5 space-y-4" [formRoot]="form">
+          <input type="text" name="username" [value]="auth.user()?.username ?? ''" autocomplete="username" hidden />
+          <div>
+            <label for="confirm-password" class="mb-1.5 block text-xs font-medium text-foreground">Password</label>
+            <div class="relative">
+              <input id="confirm-password" class="bb-input h-9 px-3 pr-9 text-sm" autofocus
+                [type]="showPassword() ? 'text' : 'password'" autocomplete="current-password" [formField]="form.password" />
+              <button type="button" (click)="showPassword.set(!showPassword())"
+                class="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+                [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'">
+                <bb-icon name="eye" [size]="14"></bb-icon>
+              </button>
+            </div>
+          </div>
+          @for (error of form().errors(); track error) { <p role="alert" class="text-xs text-destructive">{{ error.message }}</p> }
+          <button class="bb-btn bb-btn-primary h-9 w-full rounded-md px-4 py-0 text-sm font-semibold" type="submit"
+            [disabled]="form().submitting() || form().invalid()" [attr.aria-busy]="form().submitting()">
+            {{ form().submitting() ? 'Checking…' : 'Confirm' }}
+          </button>
+        </form>
+      }
+    </div>
+
+    <div class="mt-4 flex justify-center">
+      <button type="button" (click)="cancel()" class="flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
+        <bb-icon name="chevron-left" [size]="13"></bb-icon><span>Cancel</span>
+      </button>
+    </div>
+  </div>
+</section>

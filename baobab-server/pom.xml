@@ -10,7 +10,10 @@
         <version>0.3.0</version>
     </parent>
 
+    <!-- Stated here, not only inherited: JitPack publishes only modules that state their own group and version. -->
+    <groupId>com.baobab</groupId>
     <artifactId>baobab-server</artifactId>
+    <version>0.3.0</version>
     <name>baobab-server</name>
 
     <dependencies>
@@ -32,6 +35,24 @@
             <groupId>com.baobab</groupId>
             <artifactId>baobab-ai</artifactId>
             <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <!-- Optional for apps: makes PDF files from print HTML. Without it, printing still works from the browser. -->
+            <groupId>com.baobab</groupId>
+            <artifactId>baobab-pdf</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <!-- Writes report exports as Excel files, row by row, without holding them in memory. Apache 2.0. -->
+            <groupId>org.dhatim</groupId>
+            <artifactId>fastexcel</artifactId>
+            <version>${fastexcel.version}</version>
+        </dependency>
+        <dependency>
+            <!-- Cleans rich text before it prints. -->
+            <groupId>org.jsoup</groupId>
+            <artifactId>jsoup</artifactId>
+            <version>1.24.1</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -207,6 +228,16 @@
                 <configuration>
                     <forceCreation>true</forceCreation>
                 </configuration>
+                <executions>
+                    <execution>
+                        <!-- The server's classes as a plain library (classifier "lib") for baobab-test; the main jar is the
+                             runnable server. -->
+                        <id>library</id>
+                        <phase>package</phase>
+                        <goals><goal>jar</goal></goals>
+                        <configuration><classifier>lib</classifier></configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
@@ -214,4 +245,31 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- ./mvnw test -pl baobab-server -Ptight: every framework page, queue and worker limit set to 1 or 2, so a
+             handful of test records crosses every page boundary, a full queue and a resume. Counts must still be
+             exact. A test's own properties still win over these. -->
+        <profile>
+            <id>tight</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <systemPropertyVariables>
+                                <baobab.pages.size>2</baobab.pages.size>
+                                <baobab.notifications.inline-recipients>2</baobab.notifications.inline-recipients>
+                                <baobab.notifications.queue-capacity>2</baobab.notifications.queue-capacity>
+                                <baobab.notifications.workers>1</baobab.notifications.workers>
+                                <baobab.reports.excel-sheet-rows>2</baobab.reports.excel-sheet-rows>
+                                <baobab.async.limits>hooks:2</baobab.async.limits>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

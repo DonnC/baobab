@@ -9,7 +9,7 @@ import java.util.*;
 public class JobQueues {
     public static final String SHORT = "short", NORMAL = "normal", LONG = "long";
     private final Map<String,Integer> workers;
-    public JobQueues(@Value("${baobab.jobs.queues:short:1,normal:${baobab.jobs.workers:2},long:1}") String specification) {
+    public JobQueues(@Value("${baobab.jobs.queues:short:1,normal:${baobab.jobs.workers:2},long:1,reports:2}") String specification) {
         Map<String,Integer> parsed = new LinkedHashMap<>();
         for (String entry : specification.split(",")) {
             String[] pair = entry.trim().split(":", -1);
@@ -23,6 +23,9 @@ public class JobQueues {
         workers = Collections.unmodifiableMap(parsed);
     }
     public Map<String,Integer> workers() { return workers; }
+    /** Report and list exports run on the "reports" queue when one is configured, so they never hold up imports or other long work. */
+    public static final String REPORTS = "reports";
+    public String reports() { return workers.containsKey(REPORTS) ? REPORTS : null; }
     public void require(String queue) { if (!workers.containsKey(queue)) throw new com.baobab.core.exception.BaobabValidationException("No workers configured for job queue " + queue); }
     public static String validateName(String queue) {
         if (queue == null || !queue.matches("[a-z][a-z0-9_-]{0,63}")) throw new com.baobab.core.exception.BaobabValidationException("Job queue names use 1–64 lowercase letters, digits, underscores or hyphens, starting with a letter");

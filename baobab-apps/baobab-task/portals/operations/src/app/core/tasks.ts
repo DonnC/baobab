@@ -75,22 +75,29 @@ export class Tasks {
   /** Changes after every write. A resource that reads it in its `params` loads again. */
   readonly version = this.changed.asReadonly();
 
-  overview(): Promise<Overview> {
-    return this.session.request('/api/task/portal/overview');
+  // Each read takes the resource's abort signal: a filter changed or a page left cancels the request in flight.
+  overview(signal?: AbortSignal): Promise<Overview> {
+    return this.session.request('/api/task/portal/overview', { signal });
   }
 
-  list(filter: Partial<TaskFilter> = {}): Promise<TaskPage> {
+  list(filter: Partial<TaskFilter> = {}, signal?: AbortSignal): Promise<TaskPage> {
     const params = new URLSearchParams({ limit: String(TASKS_SHOWN) });
     for (const [name, value] of Object.entries(filter)) if (value) params.set(name, value);
-    return this.session.request('/api/task/portal/tasks?' + params);
+    return this.session.request('/api/task/portal/tasks?' + params, { signal });
   }
 
-  projects(): Promise<Project[]> {
-    return this.session.request(`/api/document/Project?limit=${PROJECTS_SHOWN}`);
+  /** The newest projects as cards, with their description (a text field, so the whole record is read). */
+  projects(signal?: AbortSignal): Promise<Project[]> {
+    return this.session.request(`/api/document/Project?limit=${PROJECTS_SHOWN}&count=false`, { signal });
   }
 
-  get(name: string): Promise<Task> {
-    return this.session.request('/api/document/Task/' + encodeURIComponent(name));
+  /** Projects to pick from: only the id and the names a choice shows. */
+  projectChoices(signal?: AbortSignal): Promise<Project[]> {
+    return this.session.request(`/api/document/Project?limit=${PROJECTS_SHOWN}&count=false&fields=id,name,project_name,status`, { signal });
+  }
+
+  get(name: string, signal?: AbortSignal): Promise<Task> {
+    return this.session.request('/api/document/Task/' + encodeURIComponent(name), { signal });
   }
 
   create(values: Record<string, unknown>): Promise<Task> {

@@ -1,0 +1,320 @@
+---
+title: Reports
+description: Saved reports from a query, SQL or app code, shown page by page in Desk and exported as CSV, Excel or PDF in the background.
+---
+
+# Reports
+
+A report is a saved question about your data. People open it in Desk, fill in its filters, and see the answer as a table, page by page. When they want every row, they export it as CSV, Excel or PDF. The export runs as a background job, and when the file is ready they get a notification with a link to download it.
+
+A report is a **Report** record: Desk › Build › Reports, or `/desk/app/Report`. Press **Open report** on its form to run it. The form's **Help** section, folded at the bottom, has examples of each kind.
+
+## Three kinds of report
+
+| Source | What it runs | Who may make it |
+|---|---|---|
+| **Query** | A [query](/build/queries) on one document type: columns, fields of linked records, formulas, groups and totals | Anyone who may create Reports |
+| **SQL** | One read-only `SELECT` you write | People with the **Write SQL reports** right |
+| **App** | Java code an app ships (`BaobabReportSource`) | The app's developer |
+
+### Who sees what
+
+- **Query** reports run as the person viewing them. They see only the records and fields they could open themselves, exactly as in a list. Two people can open the same report and see different rows.
+- **SQL** reports read the whole workspace, ignoring record limits and hidden fields. That is why writing one needs **Write SQL reports**, and running one needs **Run SQL reports**. Give these rights to few people. The SQL must select `tenant_id`. Statements that change data are refused when the report is saved.
+
+### How SQL reports are kept to their workspace
+
+On PostgreSQL, SQL reports don't use the server's own database login. Each workspace gets its own login, made by Baobab the first time an SQL report is saved or run:
+
+- it can only read, and only the document tables, never Baobab's own tables (sign-in, sessions, files);
+- it can't read secret columns: Secret fields, columns whose names say password, secret, token, API key, private key or hash (a count such as `input_tokens` is readable), and the extra data of a type keeping a secret there (a person's extra data holds connected apps' secret hashes);
+- the database itself shows it the rows of its own workspace only (row-level security), so no SQL can reach another workspace's rows, whatever it selects;
+- it can't read files on the database server or settings, and each statement stops after 30 seconds;
+- a few connections per workspace on each server (`baobab.reports.sql.connections-per-workspace`, default 3), and at most `baobab.reports.sql.max-connections` (default 20) open for all SQL reports on a server; when that many are open, idle connections of other workspaces are closed first. In the database, a login may hold `baobab.reports.sql.login-connection-limit` connections (default 10) from all servers together, its `CONNECTION LIMIT`, so a second server isn't refused while the first is busy.
+
+Every document table has one shared row policy, `baobab_report`, and a small table, `baobab_report_login`, says which workspace each login belongs to. Login names are a hash of the database and workspace, so they don't reveal workspace names, and two databases on one PostgreSQL server never share one. Passwords come from the site key and are sent to PostgreSQL as a SCRAM verifier, so database logs never hold them.
+
+Setting up runs on two connections of its own, never the ones saves and pages use, so many saves at once can't hold up each other or the rest of Baobab. It runs in the background, and on each table turns row security on and adds the policy before granting anything, in one transaction. It only touches tables that need it (one catalog query finds them), skips a table another server is setting up, waits at most half a second for a table and tries skipped tables again after 30 seconds. A pass stops after three tables whose locks are held (as during a backup) and leaves the rest for the next one, so a held database never makes a pass slow. It runs at each start, and checks for new tables and columns every two minutes while reports are used. A report reaching a table that isn't set up yet waits a few seconds for it, or says it is still being set up. A save never sets tables up itself: it starts a pass in the background and waits at most two seconds. "Still being set up" is only said when a table the report itself reads is waiting; otherwise the refusal is the real one. A table whose lock a long reader holds is left for 30 seconds, then a minute, so refused reports don't keep queueing other readers behind it. A new workspace is one new login. If a login's password stops working (a restored database, a new site key), Baobab sets it again and reconnects.
+
+Database sessions name themselves: `baobab` for the server and `baobab-report` for SQL reports, as `application_name` in `pg_stat_activity` and the logs. A report page taking five seconds or more is logged with the report's name.
+
+**Other logins that read document tables.** Row security also applies to any other non-owner login. Give a backup login `ALTER ROLE backup BYPASSRLS` (with `pg_dump`, row security would otherwise stop the dump). A BI tool reading every workspace needs `BYPASSRLS` too, or read through its own views. The table owner, which is the server's own login, isn't affected.
+
+**Writing to the database log.** On a superuser login, Baobab takes `pg_logical_emit_message` from everyone, since any login could fill the write-ahead log with it. On a managed database without a superuser, the server logs a warning once naming every form still open, with the statement to run. The forms differ by version:
+
+```sql
+-- PostgreSQL 17 and later
+REVOKE EXECUTE ON FUNCTION pg_logical_emit_message(boolean, text, text, boolean),
+                           pg_logical_emit_message(boolean, text, bytea, boolean) FROM PUBLIC;
+-- PostgreSQL 16 and earlier
+REVOKE EXECUTE ON FUNCTION pg_logical_emit_message(boolean, text, text),
+                           pg_logical_emit_message(boolean, text, bytea) FROM PUBLIC;
+```
+
+Making logins needs the server's database login to be allowed to create roles (`CREATEROLE`, or a superuser in development). Without that, SQL reports say so and don't run; Query and app reports work as usual. On H2, which is for development only, SQL reports run on the main connection and keep to the workspace by filtering `tenant_id`.
+- **App** reports decide for themselves. An app's source should read through `Baobab.query(...)` or `Baobab.list(...)` so the viewer's permissions apply.
+
+A disabled report can't be opened or exported.
+
+## The report screen
+
+A report opens like a Desk list: its title and row count at the top, icon buttons for **Filters**, **Run again**, **Export**, **Schedule**, the **builder** and the report's settings, the filters in use as chips you can remove, the rows, the total line, and the pager.
+
+## The report builder
+
+**Open builder** on a Query report (or the pencil icon on the report screen) builds it by choosing instead of writing JSON:
+
+1. **Report on:** the document.
+2. **Columns:** drag a field from the left onto the columns, where you want it, or click it to add it at the end. A Link field opens to its record's fields, such as the project's client. Drag a column by its handle to move it, rename its heading, and give a number a total (Sum, Average, Lowest, Highest) or add **Number of records**. A date column can show its **Year**, **Month** or **Day** instead of the date, so tasks can be counted by month. Once a column has a total, the report shows one row for each different value of the columns ticked **Group by** (all of them at first), and says so. **+ Formula** adds a column you write, such as `total - coalesce(discount, 0)` or `concat(customer.customer_name, " (", customer.city, ")")`: fields by name, a linked record's with a dot, `+ - * /`, comparisons, `and`, `or`, and `if`, `coalesce`, `round`, `abs`, `concat`, `lower`, `upper`, `year`, `month` and `day`. The **+** beside a formula inserts a field, or a function with an example, where the cursor is. The preview shows a mistake in plain words.
+3. **Order:** a column and a direction, or newest first.
+4. **Only rows where:** conditions every row meets, which people opening the report can't change. A Link field's value is picked by searching its records, the way a form's Link field is.
+5. **Filters people fill in:** the filter icon next to a field asks for it when the report opens, with a label, how it compares, a default such as `@today-30` or `@me`, and whether it is required.
+
+A preview beside it shows the first 20 rows as you go, and can be hidden. Saving writes the same Report record the form shows, so the form, the builder and the assistant edit one definition. SQL reports are changed on the form. An app report has no definition to edit: its columns, filters and rows come from the app's Java code, so the form shows only its title, description and whether it is enabled, and the builder does not open for it.
+
+## Query reports
+
+Choose the **Document**, then describe the columns in **Columns, groups and order** (JSON, the same shape as `POST /api/query/{type}`):
+
+```json
+{
+  "columns": [
+    {"expression": "customer.region"},
+    {"as": "invoiced", "expression": "total", "aggregate": "sum"},
+    {"as": "invoices", "aggregate": "count"}
+  ],
+  "group_by": ["customer.region"],
+  "order_by": [{"column": "invoiced", "descending": true}],
+  "filters": [["status", "!=", "Cancelled"]]
+}
+```
+
+`filters` here are fixed: they always apply. The report is checked when you save it, so a misspelt field is reported then, not when someone opens it.
+
+When a report has groups and sums, the table ends with a **Total, all rows** line covering every matching row, not only the page shown.
+
+## SQL reports
+
+```sql
+SELECT tenant_id, customer, SUM(total) AS invoiced
+FROM tabInvoice
+WHERE status = :status AND posting_date >= :from_date
+GROUP BY tenant_id, customer
+ORDER BY invoiced DESC
+```
+
+- `:name` is replaced by the filter of that name, always as a bound value, never pasted into the SQL. An unknown name is refused when you save. The value is passed as the filter's type: a Date filter as a date, Int as a whole number, Float and Currency as a decimal, Check as true or false.
+- A filter left empty is passed as no value (`NULL`), so `status = :status` then matches nothing. To make a filter optional, write `(:status IS NULL OR status = :status)`.
+- `tenant_id` is required in the columns; it isn't shown.
+- Write a table as `tabTask` or `"tabTask"`: Baobab writes it the way the database needs (quoted on PostgreSQL), so one report runs on PostgreSQL and H2 alike.
+- A Link filter is the picked record's id; something that isn't a record is refused.
+- A Link column holds the linked record's id. To show its name, join its table:
+
+  ```sql
+  SELECT t.tenant_id, p.project_name AS project, SUM(t.hours) AS hours
+  FROM tabTimesheet t JOIN tabProject p ON p.id = t.project
+  GROUP BY t.tenant_id, p.project_name
+  ```
+
+  Query reports do this for you: they group by the record and show its title, and sort by the title too.
+- Name every column differently: two columns called `title` are refused. Write `status AS state`.
+- The database checks the SQL when you save it, without running it.
+- A page is limited to 30 seconds, an export to 10 minutes.
+
+## Filters to fill in
+
+**Filters to fill in** lists what people choose before running. Query and SQL reports use it; app reports declare their own in code.
+
+```json
+[
+  {"fieldname": "status", "label": "Status", "fieldtype": "Select", "options": "Paid\nDraft"},
+  {"fieldname": "customer", "label": "Customer", "fieldtype": "Link", "options": "Customer"},
+  {"fieldname": "from_date", "label": "From", "fieldtype": "Date", "field": "posting_date", "operator": ">=", "default": "@today-30", "required": true}
+]
+```
+
+| Key | Meaning |
+|---|---|
+| `fieldname` | The filter's name. In SQL, `:fieldname`. |
+| `label` | What people see. |
+| `fieldtype` | Data, Date, Datetime, Link, Select, Int, Float, Currency or Check. |
+| `options` | Select choices, one per line, or the Link's document type. |
+| `field`, `operator` | Query reports: the field it filters and how. Defaults: the field with the same name, and `=`. A field of a linked record works too, such as `customer.region`. The operators are listed below. |
+| `default` | A value, `@today`, `@today-7`, `@today+30`, or `@me` (the person viewing). |
+| `required` | The report won't run without it. |
+
+At most 20 filters. A filter that isn't sent takes its default. A filter sent empty means "any", so a person can clear a default; a required one can't be cleared.
+
+| Operator | Matches |
+|---|---|
+| `=`, `!=`, `>`, `>=`, `<`, `<=` | Compares the value |
+| `like` | Text containing the value (`%` is any text) |
+| `in` | One of several values, separated by commas |
+| `is` | `set` (has a value) or `not set` (empty) |
+| `empty or >`, `empty or >=` | Empty, or later than the value. For "still current on this date": an end date that is empty or on or after it. |
+| `under`, `under or self` | Records below a record in a tree, such as every unit under a region. Also written `descendant of`, `descendant of or self`. |
+
+A fixed filter can also be `["any of", [[...], [...]]]`: it holds when at least one of its conditions does (up to 20),
+such as `["any of", [["is_acting", "=", true], ["to_date", "is", "set"]]]`. Lists and REST filters take it too.
+The builder shows such a condition as a note and keeps it as written; change it in the report's Columns JSON.
+
+A Check filter shows **Any**, **Yes** and **No**. A Link filter searches the linked records as you type and keeps the one picked.
+
+## Exports
+
+**CSV**, **Excel** and **PDF** each start a background job that runs as the person who pressed it, with the filters of the rows on screen. Exporting needs the **Export** right: on the report's document type for a Query report, and on Report for an SQL or app report. Administrators grant it in Role Permissions like a document's own actions. Pressing twice within a minute starts nothing new.
+
+- **CSV** is the data itself: column headings, then every row at full precision. It is UTF-8 with the mark Excel looks for, so accented names open correctly. Values that would start a spreadsheet formula (`=`, `+`, `-`, `@`) get a leading `'`, so a file can't run a formula when opened.
+- **Excel** puts up to 1,048,575 rows on a sheet (Excel's own limit) and goes on to a new sheet with the same heading, so a large export is complete; the file says how many sheets it has. It has a bold, shaded heading row that stays in place while scrolling, numbers and dates as real cells, decimals shown to two places (each cell keeps every digit), and the total line last. A cell holds at most 32,000 characters; longer text is cut, marked, and the file says how many cells were cut. Rows are written as they're read, so a large export doesn't fill the server's memory.
+- **PDF** prints on A4 with the default letterhead, landscape when there are more than 6 columns. It shows the filters used under the title, the total line, and at most 5,000 rows; it stops reading once it has them and says more match. Use CSV or Excel for more.
+- CSV and Excel hold every matching row: there is no row limit, only the 10-minute limit on reading. Rows are read 500 at a time and written as they come, so memory doesn't grow with the export.
+- Headings are the fields' labels, such as "Assigned to", or the column's name as words. A Link column shows the linked record's title, such as the person's name, when the viewer may read it.
+
+Exports run on the `reports` job queue (two workers by default), so they never wait behind imports.
+
+The file is private: only the person who asked, and people allowed to see that job's files, can download it. They get a **Report ready** notification (in Desk's tray by default, and any channel a Notification Rule adds) with the download link, and Desk shows a link to the job. Export files are deleted after 30 days (`baobab.reports.keep-files-days`; 0 keeps them). The export is recorded in the audit activity stream as `report.exported`, with the format, row count, time taken and filters. Opening a report is recorded as `report.viewed`, with the filters, row count and time taken. Background Jobs lists every run.
+
+### Limits
+
+- A server runs at most 6 report pages at once (`baobab.reports.concurrent-pages`); one person at most 2. More are told to try again in a moment.
+- Report pages, exports and `/api/query` count toward the heavy request limit (`baobab.security.heavy-requests-per-minute`, default 30 a minute a person).
+- The first page counts the rows and works out totals. Later pages read only their rows and whether more follow.
+
+## Exporting a list
+
+Every Desk list has an export button. It writes the records matching the list's filters and search, in its order, with the columns it shows, as **CSV**, **Excel** or **PDF**. It runs on the server as a background job, the same way a report export does, so there is no 1,000-row limit: the file has every matching record, up to 1,000,000. It arrives as a **Report ready** notification.
+
+- Exporting needs the **Export** right on the list's document type.
+- The file holds only the records and fields the person exporting may open.
+- A Link column holds the linked record's title, such as the project's name, instead of its id, when they may read it.
+- Each export is recorded in the activity log as `list.exported`.
+
+REST: `POST /api/reports/list/{documentType}/export` with `{"columns": [{"key": "subject", "label": "Subject"}], "filters": [["status", "=", "Open"]], "order_by": "due_date", "descending": false, "format": "xlsx"}`. At most 50 columns.
+
+## Shipping reports with an app
+
+An app ships reports as `src/main/resources/baobab/reports/*.report.json`, one record each, keyed by `report_key`. `query` and `filters` can be written as JSON:
+
+```json
+{
+  "report_key": "task.hours-by-project",
+  "title": "Hours by project and person",
+  "source": "Query",
+  "document_type": "Timesheet",
+  "query": {
+    "columns": [
+      {"as": "project", "expression": "project.project_name"},
+      {"as": "person", "expression": "user_id"},
+      {"as": "hours", "expression": "hours", "aggregate": "sum"}
+    ],
+    "group_by": ["project", "person"],
+    "order_by": [{"column": "hours", "descending": true}]
+  },
+  "filters": [
+    {"fieldname": "from_date", "label": "From", "fieldtype": "Date", "field": "log_date", "operator": ">=", "default": "@today-30"}
+  ]
+}
+```
+
+Baobab adds each one at start-up and updates copies nobody has edited, as it does shipped print layouts. A copy someone edited in Desk is kept, and whether it is turned on is never changed. The Task example app ships three: *Tasks by status and priority*, *Overdue tasks*, and *Hours by project and person*.
+
+## Schedules
+
+A **Report Schedule** exports a report at set times; **Notification Rules** decide who gets the file. Press **Schedule** on an open report: a schedule is made with the report and the filters you changed, turned off, and opens for you to finish. Every schedule is listed under **Build > Report schedules**.
+
+| Field | What it does |
+| --- | --- |
+| **Runs** | Every day, every weekday (Monday to Friday), every week on a day, every month on a day from 1 to 28, or **Custom** with a cron expression (`0 0 7 * * MON-FRI`), in the workspace's time zone ([System Settings](/operate/system-settings)) |
+| **At** | The time, every half hour |
+| **File** | Excel, CSV or PDF, as an export makes it |
+| **Send** | Every time, or **Only when it has rows** |
+| **Filter values** | The report's filters as `{"status": "Open"}`; **Choose filter values** asks for them as the report defines them. A filter left out takes its default at each run, so `@today-30` moves with the date |
+| **Runs as** | **The person who saves it** (the default) or **The workspace** |
+
+Each run is a background job on the `reports` queue.
+
+- **The person who saves it:** the report is exported as the person who last saved the schedule (shown under **Saved by**). Everyone it is sent to sees what that person sees, even rows they couldn't open themselves. Saving checks that this person may run and export the report with these filter values.
+- **The workspace:** the report reads every record of the workspace, as the framework does, whatever the person's own record limits. Use it for reports that belong to the organisation rather than to a person, such as a month-end ledger. Saving a schedule with this choice needs the **Run as workspace** right on Report Schedule (`run_as_workspace`, granted in Role Permissions), on every save, not only the first. With no matching rule, the file is shared with the person in **Saved by** so the Report ready link opens. The right is checked again at every run, as the person in **Saved by**: if they lose it, or are disabled, the run stops with **Last result** saying so, instead of sending every record. The activity record of each run says whether it ran as the person or the workspace (`run_scope`).
+
+Either way, only send a report to people who may see it. **Run now** on the schedule sends it at once.
+
+### Who gets the file
+
+Sending is done by [Notification Rules](/build/notifications), as for any other notice. On the schedule, **Send to...** adds such a rule for this schedule, to a role or a person, and the **Delivery** tab lists the rules that send it (to someone who may read Notification Rules) and the last runs, each with its result, rows, who it ran as and the file, for those who may open it. Make a rule with **Document Type** Report Schedule and the trigger **Report sent**; its recipients, channels, template and conditions work as on any rule. A condition such as `[["report", "=", "<report id>"]]` or `[["name", "=", "<schedule name>"]]` keeps it to one report or one schedule, and one rule can cover every schedule.
+
+- Everyone the rule reaches (people, roles, `owner`, `field:run_as`) gets a Read share of the file until export files are deleted, so the link opens for them. Outside addresses (`email:`, `phone:`) get the message and link but must sign in to open it.
+- In the subject and message: `{{ data.report }}`, `{{ data.schedule }}`, `{{ data.rows }}`, `{{ data.format }}`, `{{ link }}` for the file, and the schedule's own fields as `{{ doc.<field> }}`.
+- With no matching rule, the person it runs as gets the usual **Report ready** notice, and **Last result** says so.
+- A rule that fails is logged and skipped; the run fails only when every rule fails.
+
+What each run leaves: **Last result** ("Sent by 2 rules to 14 people", "No rows, not sent" or "Failed: …"), **Rows**, **Next run** and the **Background job** on the schedule; the run in Background Jobs; `report.exported` on the report and `report.schedule.ran` on the schedule in the activity stream. A save can't set these, nor **Saved by**.
+
+Due schedules are found once a minute (`baobab.reports.schedule-cron`) across workspaces, 100 at a time per workspace, and each run is claimed with a conditional update, so it starts once however many servers sweep. The claim and the run's background job are written in one transaction, so a stop between them cannot lose a run. Report Schedule is an ordinary document: grant a role its rights in Role Permissions to let it schedule reports.
+
+```java
+String job = Baobab.reports().runSchedule(scheduleName); // as the caller, who needs the right to change schedules
+ScheduleDelivery delivery = Baobab.reports().delivery(scheduleName, 10); // rules that send it, and the last 10 runs
+```
+
+## App reports in Java
+
+An app ships a report as a Spring bean:
+
+```java
+@Component
+public class OverdueByBranch implements BaobabReportSource {
+    public String key() { return "loans.overdue-by-branch"; }
+    public String title() { return "Overdue loans by branch"; }
+    public List<ReportFilter> filters() {
+        return List.of(ReportFilter.of("as_of", "As of", "Date").defaultValue("@today").asRequired());
+    }
+    public ReportPage page(Map<String, Object> filters, int offset, int limit) {
+        BaobabQuery query = loans(filters).offset(offset).limit(limit + 1);
+        List<Map<String, Object>> rows = query.rows();
+        boolean more = rows.size() > limit;               // one extra row says whether another page follows
+        if (more) rows = rows.subList(0, limit);
+        // Count and total only for the first page; later pages don't need them.
+        return new ReportPage(List.of("branch", "overdue", "loans"), rows,
+                offset == 0 ? query.total() : null, offset == 0 ? query.totals() : null).withMore(more);
+    }
+    @Override
+    public long stream(Map<String, Object> filters, Consumer<Map<String, Object>> row) {
+        return loans(filters).stream(row);               // one pass for exports, no paging
+    }
+    private BaobabQuery loans(Map<String, Object> filters) {
+        return Baobab.query("Loan")
+                .select("branch").sum("balance", "overdue").count("loans")
+                .where("due_date", "<", filters.get("as_of"))
+                .groupBy("branch").orderBy("overdue", true);
+    }
+}
+```
+
+Then create a Report record with source **App** and pick it under **App report**. Without `stream`, an export reads page by page until a page says no more follow; override it so exports read in one pass.
+
+Run reports from code with `Baobab.reports()`:
+
+```java
+ReportPage page = Baobab.reports().page(reportName, Map.of("status", "Paid"), 0, 50);
+String job = Baobab.reports().export(reportName, Map.of(), BaobabReporting.Format.XLSX);
+```
+
+## REST
+
+| Request | Answer |
+|---|---|
+| `GET /api/reports/sources` | App reports on this server: `{"key": "title"}` |
+| `GET /api/reports/{name}` | Title, description, source and filters: what the report screen needs before running |
+| `GET /api/reports/fields/{type}` | The fields of a type the caller may report on: name, label, type, and a Link's type or a Select's choices. Passwords, tables and hidden fields are left out |
+| `POST /api/reports/preview` | The first rows of a Query report not saved yet, `{document_type, query, limit}` (up to 100), read exactly as the saved report would be: the caller's permissions, headings, and a summary's Link columns by title. The builder's preview uses it. |
+| `GET /api/reports/{name}/filters` | The filters, with defaults filled in |
+| `POST /api/reports/{name}/rows` `{"filters": {...}, "offset": 0, "limit": 50}` | `{columns, rows, total, totals, more, labels}`; `total` and `totals` on the first page only; at most 1,000 rows a page |
+| `POST /api/reports/{name}/export` `{"filters": {...}, "format": "csv"}` | `{"job": "..."}`; `csv`, `xlsx` or `pdf` |
+| `POST /api/reports/schedules/{schedule}/run` | Runs a schedule now: `{"job": "..."}` |
+| `GET /api/reports/schedules/{schedule}/delivery?runs=10` | Who gets the file and the last runs (up to 50), newest first: `{"rules": [{"name", "rule_name", "recipients", "channels"}], "hidden_rules": 0, "runs": [{"at", "result", "rows", "file", "run_as", "scope"}]}`. Rules are listed to readers of Notification Rules, a run's file to those who may open it |
+
+Reports and schedules themselves are ordinary records: `/api/document/Report` and `/api/document/ReportSchedule`.
+
+## Not yet
+
+Charts are planned.

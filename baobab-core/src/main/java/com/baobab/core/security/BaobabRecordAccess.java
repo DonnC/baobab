@@ -10,6 +10,7 @@ import com.baobab.core.persistence.RecordSelection;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -18,6 +19,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Which records the current user may reach, in one place for lists, counts, single records, saves and files.
@@ -27,7 +30,15 @@ import java.util.Optional;
  * A share allows {@link #READ}, and {@link #WRITE} when it is an Edit share. Every other action, including deleting
  * and a document's own methods, needs the role.</p>
  *
+ * <p>A share the framework made itself (shared by {@link BaobabConstants#DEFAULT_ACTOR}), such as a workflow asking
+ * someone in another branch to decide a request, also reaches past boundaries: a person can't share across a
+ * boundary, but the work Baobab routes to them is always theirs to open.</p>
+ *
  * <p>Comments and versions follow the record they are about.</p>
+ *
+ * <p>A share with a relation (reviewer, auditor) also allows the actions the document's relation rules give that
+ * relation at the record's current stage ({@link BaobabRelationRules}). Those are the document's own actions, such as
+ * approve; reading comes with the share, and changing or deleting stays with roles and Edit shares.</p>
  */
 @Component
 public class BaobabRecordAccess {
@@ -38,6 +49,8 @@ public class BaobabRecordAccess {
 
     /** The action a role needs to share a document type's records. */
     public static final String SHARE = "share";
+    /** The right to export a document type's rows to a file (CSV, Excel or PDF), granted like a document's own action. */
+    public static final String EXPORT = "export";
 
     private record Source(String typeField, String idField) {}
 
@@ -51,13 +64,20 @@ public class BaobabRecordAccess {
     private final BaobabRecordScopes scopes;
     private final BResourceRegistry registry;
     private final DocumentService<BaobabDocument> documents;
+    private final BaobabRelationRules relations;
+    private final ObjectProvider<BaobabRecordStage> stages;
+
+    /** A person holds at most this many relations to one record that a check looks at. */
+    static final int MAX_RELATIONS_READ = 20;
 
     public BaobabRecordAccess(BaobabSecurityService security, BaobabRecordScopes scopes, BResourceRegistry registry,
-            DocumentService<BaobabDocument> documents) {
+            DocumentService<BaobabDocument> documents, BaobabRelationRules relations, ObjectProvider<BaobabRecordStage> stages) {
         this.security = security;
         this.scopes = scopes;
         this.registry = registry;
         this.documents = documents;
+        this.relations = relations;
+        this.stages = stages;
     }
 
     /** Whether the user may {@code action} any record of this type: by role, or because at least one is shared with them. */
@@ -108,7 +128,57 @@ public class BaobabRecordAccess {
     public boolean allows(String type, String action, BaobabDocument record) {
         String needed = DIRECT.equals(action) ? READ : action;
         return (isSystem() || security.hasDocumentPermission(type, needed) || sharing(type, action))
-                && within(type, action, record);
+                && within(type, action, record)
+                || relationAllows(type, action, record);
+    }
+
+    /**
+     * As {@link #allows}, for a record named by its name or id, such as {@code hasPermission(#id, 'Task', 'WRITE')}.
+     * A record that does not exist, or that the user cannot reach, is not allowed.
+     */
+    public boolean allows(String type, String action, String nameOrId) {
+        if (nameOrId == null || nameOrId.isBlank() || registry.find(type).isEmpty()) return false;
+        return documents.getDocument(type, nameOrId.trim()).map(record -> allows(type, action, record)).orElse(false);
+    }
+
+    /**
+     * Whether a relation the user holds to this record allows {@code action} at its current stage. Reading is not
+     * asked here: a relation's share already lets them open the record. The record must be within their reach.
+     */
+    public boolean relationAllows(String type, String action, BaobabDocument record) {
+        String wanted = BaobabDocumentPermission.normalizeAction(action);
+        if (DIRECT.equalsIgnoreCase(action) || BaobabRelationRules.RESERVED.contains(wanted) || !relations.declares(type)
+                || record == null || record.getId() == null || relations.grantingEver(type, wanted).isEmpty()) {
+            return false;
+        }
+        Set<String> held = held(type, record);
+        if (held.isEmpty()) return false;
+        Optional<BaobabRecordStage.Stage> stage = stage(type, record);
+        String state = stage.map(BaobabRecordStage.Stage::state).orElse(null);
+        String kind = stage.map(BaobabRecordStage.Stage::kind).orElse(null);
+        boolean granted = held.stream().map(name -> relations.rule(type, name)).flatMap(Optional::stream)
+                .anyMatch(rule -> rule.actions(state, kind).contains(wanted));
+        return granted && within(type, READ, record);
+    }
+
+    /** The relations the user, or a role they hold, has to this record now, such as reviewer. */
+    public Set<String> held(String type, BaobabDocument record) {
+        if (record == null || record.getId() == null || !relations.declares(type)) return Set.of();
+        List<FilterCriterion> filters = new ArrayList<>(activeShares());
+        filters.add(new FilterCriterion(RecordShare.REF_TYPE, SqlFilterOperator.EQ, type));
+        filters.add(new FilterCriterion(RecordShare.REF_ID, SqlFilterOperator.EQ, record.getId().toString()));
+        filters.add(new FilterCriterion(RecordShare.RELATION, SqlFilterOperator.NE, null));
+        Set<String> held = new TreeSet<>();
+        for (BaobabDocument share : documents.getList(BaobabConstants.Resources.RECORD_SHARE, filters, MAX_RELATIONS_READ, 0)) {
+            Object relation = share.fieldValue(RecordShare.RELATION);
+            if (relation != null && !relation.toString().isBlank()) held.add(relation.toString());
+        }
+        return held;
+    }
+
+    private Optional<BaobabRecordStage.Stage> stage(String type, BaobabDocument record) {
+        BaobabRecordStage provider = stages.getIfAvailable();
+        return provider == null ? Optional.empty() : provider.stage(type, record);
     }
 
     /** As {@link #allows}, for callers that have already checked the type with {@link #canReach} or a role action. */
@@ -122,7 +192,10 @@ public class BaobabRecordAccess {
         }
         List<FilterCriterion> conditions = new ArrayList<>(own(type, action));
         if (!conditions.isEmpty()) {
-            conditions.add(new FilterCriterion("name", SqlFilterOperator.EQ, record.getName()));
+            // By id when known: the primary key finds the one row, so a share or scope condition is tested once,
+            // not across the workspace's records.
+            conditions.add(record.getId() != null ? new FilterCriterion(BaobabConstants.FIELD_ID, SqlFilterOperator.EQ, record.getId())
+                    : new FilterCriterion("name", SqlFilterOperator.EQ, record.getName()));
             if (documents.getList(type, conditions, 1, 0).isEmpty()) {
                 return false;
             }
@@ -135,7 +208,13 @@ public class BaobabRecordAccess {
         if (isSystem()) {
             return List.of();
         }
-        List<FilterCriterion> conditions = new ArrayList<>(scopes.conditions(type, false));
+        List<FilterCriterion> boundary = scopes.conditions(type, false);
+        List<FilterCriterion> conditions = new ArrayList<>();
+        if (!boundary.isEmpty() && sharing(type, action)) {
+            conditions.add(FilterCriterion.anyOf(boundary, List.of(sharedByFramework(type, action))));
+        } else {
+            conditions.addAll(boundary);
+        }
         List<FilterCriterion> shareable = scopes.conditions(type, true);
         if (!sharing(type, action)) {
             conditions.addAll(shareable);
@@ -157,6 +236,14 @@ public class BaobabRecordAccess {
                 new RecordSelection(BaobabConstants.Resources.RECORD_SHARE, RecordShare.REF_ID, shares(type, action)));
     }
 
+    /** Shares Baobab made itself (workflow approvers), which reach past boundaries. */
+    private FilterCriterion sharedByFramework(String type, String action) {
+        List<FilterCriterion> filters = new ArrayList<>(shares(type, action));
+        filters.add(new FilterCriterion(RecordShare.SHARED_BY, SqlFilterOperator.EQ, BaobabConstants.DEFAULT_ACTOR));
+        return new FilterCriterion(BaobabConstants.FIELD_ID, SqlFilterOperator.IN_RECORDS,
+                new RecordSelection(BaobabConstants.Resources.RECORD_SHARE, RecordShare.REF_ID, filters));
+    }
+
     /** The user's shares of this type that allow the action now. */
     private List<FilterCriterion> shares(String type, String action) {
         List<FilterCriterion> filters = new ArrayList<>(activeShares());
@@ -165,6 +252,14 @@ public class BaobabRecordAccess {
             filters.add(new FilterCriterion(RecordShare.ACCESS, SqlFilterOperator.EQ, RecordShare.EDIT));
         }
         return filters;
+    }
+
+    /** Whether this record is shared with the current user, or a role they hold, by a share that has not ended. */
+    public boolean sharedWithMe(String type, String id) {
+        List<FilterCriterion> filters = new ArrayList<>(activeShares());
+        filters.add(new FilterCriterion(RecordShare.REF_TYPE, SqlFilterOperator.EQ, type));
+        filters.add(new FilterCriterion(RecordShare.REF_ID, SqlFilterOperator.EQ, id));
+        return !documents.getList(BaobabConstants.Resources.RECORD_SHARE, filters, 1, 0).isEmpty();
     }
 
     /** Matches shares with the current user, or a role they hold, that have not ended. */

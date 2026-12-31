@@ -18,7 +18,8 @@ export function datetimeDisplay(value: unknown, now = Date.now(), timeZone?: str
     : typeof normalized === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(normalized) ? new Date(normalized)
     : null;
   if (!date || !Number.isFinite(date.getTime())) {
-    const label = source === 'Not yet created' ? 'Not yet created' : 'Unknown date';
+    // An empty value (a date not reached yet, such as Closed on an open step) shows nothing, not "Unknown date".
+    const label = source === 'Not yet created' ? 'Not yet created' : source == null || source === '' ? '' : 'Unknown date';
     return { label, full: '', iso: null };
   }
 

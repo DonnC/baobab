@@ -13,6 +13,7 @@ export type IconName =
   | 'book-open'
   | 'blocks'
   | 'bot'
+  | 'grip-vertical'
   | 'pause'
   | 'play'
   | 'square'
@@ -36,6 +37,7 @@ export type IconName =
   | 'file-video'
   | 'file-text'
   | 'folder'
+  | 'list-tree'
   | 'folder-open'
   | 'folder-plus'
   | 'grid-3x3'
@@ -64,6 +66,7 @@ export type IconName =
   | 'trash'
   | 'truck'
   | 'share'
+  | 'printer'
   | 'user'
   | 'users'
   | 'wrench'
@@ -94,6 +97,7 @@ const ICON_PATHS: Record<IconName, string[]> = {
   'book-open': ['M2 4h7a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z', 'M22 4h-7a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h8z'],
   blocks: ['M4 4h7v7H4z', 'M13 4h7v7h-7z', 'M4 13h7v7H4z', 'M13 13h7v7h-7z'],
   bot: ['M12 8V4H8', 'M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z', 'M2 14h2', 'M20 14h2', 'M15 13v2', 'M9 13v2'],
+  'grip-vertical': ['M9 5h.01', 'M9 12h.01', 'M9 19h.01', 'M15 5h.01', 'M15 12h.01', 'M15 19h.01'],
   pause: ['M6 4h4v16H6z', 'M14 4h4v16h-4z'],
   play: ['M6 3l14 9-14 9z'],
   square: ['M5 5h14v14H5z'],
@@ -127,6 +131,7 @@ const ICON_PATHS: Record<IconName, string[]> = {
   copy: ['M9 9h11v11H9z', 'M5 15H3V3h12v2'],
   layers: ['m12 3 9 4.5-9 4.5L3 7.5 12 3Z', 'm3 12 9 4.5 9-4.5', 'm3 16.5 9 4.5 9-4.5'],
   'layout-grid': ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M3 14h7v7H3z', 'M14 14h7v7h-7z'],
+  'list-tree': ['M21 12h-8', 'M21 6H8', 'M21 18h-8', 'M3 6v4c0 1.1.9 2 2 2h3', 'M3 10v6c0 1.1.9 2 2 2h3'],
   list: ['M8 6h13', 'M8 12h13', 'M8 18h13', 'M3 6h.01', 'M3 12h.01', 'M3 18h.01'],
   lock: ['M6 10h12v10H6z', 'M8 10V7a4 4 0 0 1 8 0v3'],
   'more-horizontal': ['M12 12h.01', 'M19 12h.01', 'M5 12h.01'],
@@ -145,6 +150,7 @@ const ICON_PATHS: Record<IconName, string[]> = {
   trash: ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6', 'M10 11v6', 'M14 11v6'],
   truck: ['M10 17H6a3 3 0 1 1 0-6h4V7h7l4 4v6h-2', 'M10 17a3 3 0 1 0 6 0', 'M18 17a3 3 0 1 0 0 0', 'M17 7v4h4'],
   share: ['M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7', 'M16 6l-4-4-4 4', 'M12 2v13'],
+  printer: ['M6 9V2h12v7', 'M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2', 'M6 14h12v8H6z'],
   user: ['M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2', 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z'],
   users: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M22 21v-2a4 4 0 0 0-3-3.9', 'M16 3.1a4 4 0 0 1 0 7.8'],
   wrench: ['M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-3 3-3-3z'],

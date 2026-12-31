@@ -194,14 +194,24 @@ class NotificationRulesIntegrationTest {
         as(post("/api/document/NotificationRule").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(Map.of(
                 "rule_name", "Bad " + suffix(), "document_type", "Task", "recipients", "carrier pigeon:me", "subject", "x"))))
                 .andExpect(status().is4xxClientError());
+        // An administrator, who has the Send full printouts right, may print a rule's printout as the workspace.
+        as(post("/api/document/NotificationRule").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(Map.of(
+                "rule_name", "Full " + suffix(), "document_type", "Task", "recipients", "owner", "subject", "x",
+                "attach_printout", 1, "printout_as", "The workspace"))))
+                .andExpect(status().isCreated());
+        // A printout layout must be one of the rule's own document's Print Layouts.
+        as(post("/api/document/NotificationRule").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(Map.of(
+                "rule_name", "Bad " + suffix(), "document_type", "Task", "recipients", "owner", "subject", "x",
+                "attach_printout", 1, "printout_layout", "00000000-0000-0000-0000-000000000000"))))
+                .andExpect(status().is4xxClientError());
         as(get("/api/notifications/options")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.channel_types[0].type").value("system"))
                 .andExpect(jsonPath("$.channel_types[?(@.type == 'email')].providers[*].provider").value(org.hamcrest.Matchers.contains("smtp", "http")))
-                .andExpect(jsonPath("$.channel_types[?(@.type == 'sms')].label").value("SMS"))
+                .andExpect(jsonPath("$.channel_types[?(@.type == 'phone')].label").value("Phone"))
                 .andExpect(jsonPath("$.channel_types[?(@.type == 'email')].providers[?(@.provider == 'smtp')].label").value(org.hamcrest.Matchers.hasItem("SMTP")))
                 .andExpect(jsonPath("$.channel_types[?(@.type == 'email')].providers[?(@.provider == 'smtp')].settings_example")
                         .value(org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.containsString("\"host\""))))
-                .andExpect(jsonPath("$.channel_types[?(@.type == 'sms')].providers[?(@.provider == 'http')].settings_example")
+                .andExpect(jsonPath("$.channel_types[?(@.type == 'phone')].providers[?(@.provider == 'http')].settings_example")
                         .value(org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.containsString("{{ text }}"))))
                 .andExpect(jsonPath("$.document_types[?(@.name == 'Task')].label").value("Task"))
                 .andExpect(jsonPath("$.events[?(@.name == 'baobab.job.failed')].label").value("Background job failed"));

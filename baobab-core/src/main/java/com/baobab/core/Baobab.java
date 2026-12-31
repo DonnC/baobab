@@ -39,7 +39,8 @@ import java.util.function.Supplier;
  */
 @NullMarked
 @Component
-public class Baobab implements ApplicationContextAware, org.springframework.beans.factory.DisposableBean {
+public class Baobab implements ApplicationContextAware, org.springframework.beans.factory.DisposableBean,
+        org.springframework.context.ApplicationListener<org.springframework.context.event.ContextClosedEvent> {
 
     /**
      * Open application contexts, newest first. An application has one; tests may hold several, and when one
@@ -54,6 +55,15 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         own = applicationContext;
         CONTEXTS.push(applicationContext);
         Baobab.context = applicationContext;
+    }
+
+    /**
+     * A closing context leaves as soon as it starts closing, before its beans (its connection pool among them) are
+     * destroyed, so no static call reaches a context that is half closed.
+     */
+    @Override
+    public void onApplicationEvent(org.springframework.context.event.ContextClosedEvent event) {
+        if (event.getApplicationContext() == own) destroy();
     }
 
     @Override
@@ -115,6 +125,41 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
+     * The current workspace's System Settings, as the framework applies them: regional formats and today's date,
+     * security limits, upload rules, retention and the Desk announcement.
+     *
+     * <pre>{@code
+     * LocalDate today = Baobab.settings().today();
+     * String total = Baobab.settings().regional().amount(invoice.getTotal());
+     * }</pre>
+     */
+    public static com.baobab.core.settings.BaobabSettings settings() {
+        return getInstance(com.baobab.core.settings.BaobabSettingsProvider.class).current();
+    }
+
+    /**
+     * The site's backups: what is kept, the next scheduled one, and {@code backUpNow()}. System Managers of the main
+     * workspace only. See {@link com.baobab.core.backup.BaobabBackups}.
+     *
+     * <pre>{@code
+     * String job = Baobab.backups().backUpNow();
+     * }</pre>
+     */
+    public static com.baobab.core.backup.BaobabBackups backups() {
+        return getInstance(com.baobab.core.backup.BaobabBackups.class);
+    }
+
+    /**
+     * Refuses a sensitive change until the signed-in person has confirmed who they are, on Baobab's own confirmation
+     * page, within the last few minutes (System Settings sets how many). Desk and the portal client send them to that
+     * page when this refuses ({@code CONFIRM_FIRST}, 403); afterwards they do the change again. See
+     * {@link com.baobab.core.security.BaobabConfirmations}.
+     */
+    public static void requireConfirmed() {
+        getInstance(com.baobab.core.security.BaobabConfirmations.class).require();
+    }
+
+    /**
      * Get the current authenticated user context.
      */
     public static BaobabLocal.Context user() {
@@ -137,6 +182,36 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return db().sql(null, query, params, com.baobab.core.persistence.RawSqlMode.TENANT_SCOPED);
     }
 
+    /**
+     * Runs {@code work} in one database transaction: everything it saves is kept together, or nothing is when it
+     * throws. Joins a transaction already running.
+     */
+    public static <T> T transaction(Supplier<T> work) {
+        var template = new org.springframework.transaction.support.TransactionTemplate(
+                getInstance(org.springframework.transaction.PlatformTransactionManager.class));
+        return template.execute(status -> work.get());
+    }
+
+    /**
+     * Locks one record until the current transaction ends: a second command on the same record waits for the first,
+     * and commands on other records go on. Use it to keep a rule that reads then writes, such as a balance or stock
+     * count, from being broken by two requests at once. Call it inside {@link #transaction(Supplier)}; false when the
+     * record isn't there. Lock records in one order (by name, say) when a command locks several.
+     * <pre>{@code
+     * Baobab.transaction(() -> {
+     *     Baobab.lock("Branch", branch);          // other requests for this branch wait here
+     *     long onHand = countOnHand(branch);      // read...
+     *     if (onHand < quantity) throw new BaobabValidationException("Only " + onHand + " in stock.");
+     *     issue(branch, quantity);                // ...and write, with nobody in between
+     *     return null;
+     * });
+     * }</pre>
+     * There is no REST form: a lock lasts one transaction, which a single request already is.
+     */
+    public static boolean lock(String documentType, String name) {
+        return db().lock(documentType, name);
+    }
+
     /** Read-only SQL across every tenant, for framework and operator work. Never pass it user input. */
     public static List<Map<String, @Nullable Object>> sqlAcrossTenants(String query, List<?> params) {
         return db().sql(null, query, params, com.baobab.core.persistence.RawSqlMode.PRIVILEGED);
@@ -154,6 +229,78 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
                 .getServiceByName(documentType)
                 .flatMap(svc -> svc.getDocument(documentType, name).map(BaobabDocument.class::cast))
                 .filter(record -> access.within(documentType, BaobabRecordAccess.READ, record));
+    }
+
+    /**
+     * Fields of the records a record links to, as the current user may read them, named as Fill From names them:
+     * {@code Baobab.linked("Task", "TASK-001", "project.client", "project.owner")}. {@code project.client.city} follows
+     * one more Link (up to 3). Empty when the record is out of reach; a path the user may not read gives null.
+     * See {@link com.baobab.core.security.BaobabLinkedValues}.
+     */
+    public static Map<String, @Nullable Object> linked(String documentType, String name, String... paths) {
+        return get(documentType, name)
+                .map(record -> linked(documentType, record, paths))
+                .orElse(Map.of());
+    }
+
+    /**
+     * Fields of the records {@code record} links to, as the current user may read them:
+     * {@code Baobab.linked("Task", task, "project.client")}. For a record your code already holds, such as in a hook.
+     */
+    public static Map<String, @Nullable Object> linked(String documentType, BaobabDocument record, String... paths) {
+        return getInstance(com.baobab.core.security.BaobabLinkedValues.class).values(documentType, record, List.of(paths));
+    }
+
+    /**
+     * Printing saved records as HTML or PDF, with the caller's own access: {@code Baobab.print().pdf("Invoice", name, null)}.
+     * See {@link com.baobab.core.print.BaobabPrinting}.
+     */
+    /** A QR code to make as PNG, SVG or a data address: {@code Baobab.qr(link).size(240).png()}. */
+    public static com.baobab.core.barcode.BaobabBarcode qr(String text) {
+        return com.baobab.core.barcode.BaobabBarcode.qr(text);
+    }
+
+    /** A barcode of the given format: {@code Baobab.barcode(Format.CODE_128, "INV-1").svg()}. */
+    public static com.baobab.core.barcode.BaobabBarcode barcode(com.baobab.core.barcode.BaobabBarcode.Format format, String text) {
+        return com.baobab.core.barcode.BaobabBarcode.of(format, text);
+    }
+
+    /**
+     * Work over many items a page at a time, in the background, resuming where it stopped:
+     * {@code Baobab.batches().over("Customer", filters).run("statements", "send", args)}. See
+     * {@link com.baobab.core.batch.BaobabBatches}.
+     */
+    public static com.baobab.core.batch.BaobabBatches batches() {
+        return getInstance(com.baobab.core.batch.BaobabBatches.class);
+    }
+
+    /**
+     * Work on virtual threads, as the person who started it, with a time limit: several waits at once
+     * ({@code group()}), many items a few at a time ({@code each}), one call with a fallback ({@code call}), or
+     * without waiting ({@code background}, {@code afterCommit}). See {@link com.baobab.core.async.AsyncRun}.
+     */
+    public static com.baobab.core.async.AsyncRun async() {
+        return getInstance(com.baobab.core.async.BaobabAsync.class).run();
+    }
+
+    public static com.baobab.core.print.BaobabPrinting print() {
+        return getInstance(com.baobab.core.print.BaobabPrinting.class);
+    }
+
+    /**
+     * Turns any HTML an app builds into a PDF, safely: {@code Baobab.pdf().render(html, out)}. Needs the baobab-pdf
+     * module or another {@link com.baobab.core.print.BaobabPdfRenderer}; throws {@code BaobabPrintException} without one.
+     */
+    public static com.baobab.core.print.BaobabPdfRenderer pdf() {
+        if (context == null) {
+            throw new IllegalStateException("Baobab framework not initialized. Ensure Spring application is running.");
+        }
+        com.baobab.core.print.BaobabPdfRenderer found = context.getBeanProvider(com.baobab.core.print.BaobabPdfRenderer.class).getIfAvailable();
+        if (found == null) {
+            throw new com.baobab.core.exception.BaobabPrintException(com.baobab.core.exception.BaobabPrintException.Reason.NOT_INSTALLED,
+                    "This server makes no PDF files: the baobab-pdf module is not installed.");
+        }
+        return found;
     }
 
     /**
@@ -204,6 +351,57 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         equals.forEach((field, value) -> filters.add(new FilterCriterion(field, SqlFilterOperator.EQ, value)));
         filters.addAll(access.conditions(documentType, BaobabRecordAccess.READ, filters));
         return untyped(documentType).getList(documentType, filters, limit, 0);
+    }
+
+    /**
+     * A query of one document type as the current user may read it: columns, link paths ({@code "customer.region"}),
+     * formulas, filters, groups and totals, run as one SQL statement with their permissions, record limits and hidden
+     * fields applied. See {@link com.baobab.core.query.BaobabQuery}.
+     *
+     * <pre>{@code
+     * Baobab.query("SalesInvoice").groupBy("customer.region").sum("total", "invoiced").count("invoices").rows();
+     * }</pre>
+     */
+    public static com.baobab.core.query.BaobabQuery query(String documentType) {
+        return getInstance(com.baobab.core.query.BaobabQueries.class).query(documentType);
+    }
+
+    /**
+     * Saved reports (Report records): a page of rows, or an export as a background job that notifies the person when
+     * the file is ready. App reports implement {@link com.baobab.core.report.BaobabReportSource}.
+     */
+    public static com.baobab.core.report.BaobabReporting reports() {
+        return getInstance(com.baobab.core.report.BaobabReporting.class);
+    }
+
+    /**
+     * Files app code makes, stored like uploads: in a folder, private or public, optionally attached to a record.
+     * See {@link com.baobab.core.files.BaobabFiles}.
+     */
+    public static com.baobab.core.files.BaobabFiles files() {
+        return getInstance(com.baobab.core.files.BaobabFiles.class);
+    }
+
+    /**
+     * Turning installed apps off and on, without uninstalling them and without a restart. See
+     * {@link com.baobab.core.module.BaobabApps}.
+     */
+    public static com.baobab.core.module.BaobabApps apps() {
+        return getInstance(com.baobab.core.module.BaobabApps.class);
+    }
+
+    /**
+     * How this workspace is protected: password length, sign-in limits, session length, directory sign-in, when the
+     * site key was rotated, how many System Managers and API secrets there are. Facts only, never secret values; for
+     * System Managers of the main workspace and server code. See {@link com.baobab.core.security.BaobabSecurityPosture}.
+     */
+    public static com.baobab.core.security.BaobabSecurityPosture securityPosture() {
+        return getInstance(com.baobab.core.security.BaobabSecurityPostureReader.class).read();
+    }
+
+    /** A query from its plain-data form, as a saved report or REST holds it. */
+    public static com.baobab.core.query.BaobabQuery query(com.baobab.core.query.BaobabQuery.Spec spec) {
+        return getInstance(com.baobab.core.query.BaobabQueries.class).query(spec);
     }
 
     /**
@@ -274,6 +472,11 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(com.baobab.core.security.BaobabRecordSharing.class);
     }
 
+    /** Approval workflows: {@code Baobab.workflow().act(loan, "Approve", Act.reason("Within limit"))}. */
+    public static com.baobab.core.workflow.BaobabWorkflows workflow() {
+        return getInstance(com.baobab.core.workflow.BaobabWorkflows.class);
+    }
+
     /** Applications people sign in to with their Baobab account: {@code Baobab.connectedApps().newSecret(name)}. */
     public static com.baobab.core.security.BaobabConnectedApps connectedApps() {
         return getInstance(com.baobab.core.security.BaobabConnectedApps.class);
@@ -313,6 +516,14 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     /** Comments that mention people, and the same for an app's own texts: {@code Baobab.mentions().comment(task, text)}. */
     public static com.baobab.core.mention.BaobabMentions mentions() {
         return getInstance(com.baobab.core.mention.BaobabMentions.class);
+    }
+
+    /**
+     * Records of a tree document type as the current user may read them:
+     * {@code Baobab.tree("Account").children("Assets", 50, 0)}, {@code roots}, {@code ancestors}, {@code descendants}, {@code isUnder}.
+     */
+    public static com.baobab.core.tree.BaobabTrees.Tree tree(String documentType) {
+        return getInstance(com.baobab.core.tree.BaobabTrees.class).of(documentType);
     }
 
     /** Where the database differs from the document definitions: {@code Baobab.schema().differences("Task")}. */

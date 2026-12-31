@@ -5,6 +5,7 @@ import { filter, firstValueFrom } from 'rxjs';
 
 import { silentHttpContext } from '../interceptors/http-context-tokens';
 import { RealtimeService } from '../realtime/realtime.service';
+import { BrowserSession } from '../auth/browser-session';
 
 export const NOTIFICATION_CATEGORY = 'notification';
 const INBOX_PATH = '/api/notifications/inbox';
@@ -36,7 +37,12 @@ interface InboxPage {
 @Injectable({ providedIn: 'root' })
 export class NotificationInboxService {
   private readonly http = inject(HttpClient);
+  private readonly session = inject(BrowserSession);
   private readonly loaded = signal(false);
+  /** The newest load; an older one finishing later is ignored. */
+  private loads = 0;
+  private inFlight: Promise<void> | null = null;
+  private again = false;
 
   readonly items = signal<InboxItem[]>([]);
   readonly unread = signal(0);
@@ -46,6 +52,7 @@ export class NotificationInboxService {
     inject(RealtimeService).documentEvents$
       .pipe(filter(message => message.category === NOTIFICATION_CATEGORY), takeUntilDestroyed(inject(DestroyRef)))
       .subscribe(() => void this.load());
+    inject(DestroyRef).onDestroy(this.session.onEnd(() => this.reset()));
   }
 
   /** Loads the inbox once; later calls do nothing until a hint or an action refreshes it. */
@@ -53,12 +60,34 @@ export class NotificationInboxService {
     if (!this.loaded()) void this.load();
   }
 
-  async load(): Promise<void> {
+  /**
+   * Reads the inbox. Hints that arrive while a read is on its way ask for one more read after it, not one each;
+   * an answer from before a sign-out, or older than one already shown, is dropped.
+   */
+  load(): Promise<void> {
+    if (this.inFlight) {
+      this.again = true;
+      return this.inFlight;
+    }
+    this.inFlight = this.read().finally(() => {
+      this.inFlight = null;
+      if (this.again) {
+        this.again = false;
+        void this.load();
+      }
+    });
+    return this.inFlight;
+  }
+
+  private async read(): Promise<void> {
+    const session = this.session.current();
+    const load = ++this.loads;
     try {
       const page = await firstValueFrom(this.http.get<InboxPage>(INBOX_PATH, {
         params: { limit: INBOX_PAGE },
         context: silentHttpContext()
       }));
+      if (!this.session.isCurrent(session) || load !== this.loads) return;
       this.items.set(page.items ?? []);
       this.unread.set(page.unread ?? 0);
       this.loaded.set(true);
@@ -87,6 +116,8 @@ export class NotificationInboxService {
   }
 
   reset(): void {
+    this.loads++;
+    this.again = false;
     this.items.set([]);
     this.unread.set(0);
     this.loaded.set(false);

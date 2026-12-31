@@ -1,10 +1,16 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, InjectionToken, computed, inject, input, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ConnectedPosition, Overlay, OverlayModule } from '@angular/cdk/overlay';
 import { DatetimeClock } from './datetime-clock.js';
 import { datetimeDisplay } from './datetime-display.js';
 
 let nextTooltipId = 0;
+
+/**
+ * The time zone exact times are shown in, such as the workspace's from its settings. The function is read each time
+ * a time is shown, so a change applies without reloading. Undefined means the browser's own zone.
+ */
+export const BB_TIME_ZONE = new InjectionToken<() => string | undefined>('BB_TIME_ZONE', { factory: () => () => undefined });
 
 /** When something happened, such as "3 hours ago", with the exact time on hover or focus. */
 @Component({
@@ -36,7 +42,8 @@ let nextTooltipId = 0;
 export class BbDatetime {
   readonly value = input<unknown>(null);
   private readonly now = toSignal(inject(DatetimeClock).ticks, { initialValue: Date.now() });
-  protected readonly display = computed(() => datetimeDisplay(this.value(), this.now()));
+  private readonly timeZone = inject(BB_TIME_ZONE);
+  protected readonly display = computed(() => datetimeDisplay(this.value(), this.now(), this.timeZone()));
   protected readonly open = signal(false);
   protected readonly tooltipId = `baobab-datetime-${++nextTooltipId}`;
   protected readonly scrollStrategy = inject(Overlay).scrollStrategies.reposition();

@@ -1,0 +1,16 @@
+[
+  {
+    "letterhead_key": "baobab-simple",
+    "title": "Baobab (simple)",
+    "is_default": true,
+    "header": "<table style=\"width:100%; border-collapse:collapse;\">\n  <tr>\n    <td style=\"vertical-align:middle; padding:0 0 10px 0;\"><img src=\"{{ branding.logo }}\" alt=\"\" style=\"height:40px;\"/></td>\n    <td style=\"vertical-align:middle; padding:0 0 10px 0; text-align:right;\">\n      <span style=\"font-size:16pt; font-weight:bold; letter-spacing:0.5px; color:{{ branding.color }};\">{{ branding.name }}</span>\n    </td>\n  </tr>\n</table>\n<table style=\"width:100%; border-collapse:collapse;\">\n  <tr>\n    <td style=\"width:22%; height:4px; background:{{ branding.color }};\"></td>\n    <td style=\"height:4px; background:#e5e7eb;\"></td>\n  </tr>\n</table>",
+    "footer": "<table style=\"width:100%; border-collapse:collapse;\">\n  <tr>\n    <td style=\"width:22%; height:2px; background:{{ branding.color }};\"></td>\n    <td style=\"height:2px; background:#e5e7eb;\"></td>\n  </tr>\n</table>\n<div style=\"padding-top:4px; font-size:7.5pt; font-weight:bold; letter-spacing:0.4px; color:{{ branding.color }};\">{{ branding.name }}</div>"
+  },
+  {
+    "letterhead_key": "baobab-company",
+    "title": "Baobab (company)",
+    "is_default": false,
+    "header": "<table style=\"width:100%; border-collapse:collapse;\">\n  <tr>\n    <td style=\"width:64px; vertical-align:top; padding:0;\"><img src=\"{{ branding.logo }}\" alt=\"\" style=\"height:58px;\"/></td>\n    <td style=\"vertical-align:top; padding:2px 0 0 12px;\">\n      <div style=\"font-size:18pt; font-weight:bold; color:{{ branding.color }};\">{{ branding.name }} Holdings</div>\n      <div style=\"margin-top:2px; font-size:7.5pt; letter-spacing:1.2px; text-transform:uppercase; color:#6b7280;\">Business applications, built in the open</div>\n    </td>\n    <td style=\"vertical-align:top; padding:2px 0 0 0; text-align:right; font-size:8pt; line-height:1.55; color:#374151;\">\n      12 Example Road, Harare, Zimbabwe<br/>\n      +263 242 000 000<br/>\n      hello@example.com<br/>\n      github.com/DonnC/baobab\n    </td>\n  </tr>\n</table>\n<div style=\"height:3px; margin-top:10px; background:{{ branding.color }};\"></div>",
+    "footer": "<table style=\"width:100%; border-collapse:collapse; border-top:1px solid #e5e7eb;\">\n  <tr>\n    <td style=\"padding-top:5px; font-size:7pt; color:#6b7280;\">{{ branding.name }} Holdings \u00b7 Registered in Zimbabwe \u00b7 Company no. 0000/2026 \u00b7 VAT no. 10000000</td>\n    <td style=\"padding-top:5px; font-size:7pt; color:#6b7280; text-align:right;\">github.com/DonnC</td>\n  </tr>\n</table>"
+  }
+]

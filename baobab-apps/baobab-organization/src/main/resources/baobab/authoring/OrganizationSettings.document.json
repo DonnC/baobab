@@ -1,0 +1,107 @@
+{
+  "name" : "OrganizationSettings",
+  "module" : "organization",
+  "description" : "Organization Settings",
+  "version" : "1",
+  "is_child_table" : false,
+  "is_stepper" : false,
+  "show_section_navigator" : false,
+  "intro_color" : "blue",
+  "metadata" : {
+    "resource_label" : "Organization Settings",
+    "resource_type" : "document",
+    "tenant_scoped" : true,
+    "track_changes" : true,
+    "table_name" : "tabOrganizationSettings",
+    "autoname" : "UUID",
+    "single" : true
+  },
+  "sections" : [ {
+    "id" : "people",
+    "label" : "Managers",
+    "description" : "",
+    "columns_count" : 2,
+    "columns" : [ {
+      "id" : "people_c1",
+      "fields" : [ {
+        "id" : "organization-settings-manager-responsibility",
+        "fieldname" : "manager_responsibility",
+        "fieldtype" : "Link",
+        "label" : "Manager responsibility",
+        "link_config" : {
+          "method" : "GET",
+          "cache" : true,
+          "min_query_length" : 0,
+          "page_size" : 20,
+          "search_param" : "q",
+          "limit_param" : "limit",
+          "data_source" : "baobab://document/Responsibility",
+          "mapping" : {
+            "id" : "id",
+            "title" : "title",
+            "description" : "description"
+          },
+          "results_path" : "items"
+        },
+        "options" : "Responsibility",
+        "description" : "Whose holder counts as a unit's manager when finding someone's superior."
+      } ]
+    }, {
+      "id" : "people_c2",
+      "fields" : [ {
+        "id" : "organization-settings-head-responsibility",
+        "fieldname" : "head_responsibility",
+        "fieldtype" : "Link",
+        "label" : "Head responsibility",
+        "link_config" : {
+          "method" : "GET",
+          "cache" : true,
+          "min_query_length" : 0,
+          "page_size" : 20,
+          "search_param" : "q",
+          "limit_param" : "limit",
+          "data_source" : "baobab://document/Responsibility",
+          "mapping" : {
+            "id" : "id",
+            "title" : "title",
+            "description" : "description"
+          },
+          "results_path" : "items"
+        },
+        "options" : "Responsibility",
+        "description" : "Whose holder counts as a unit's head."
+      } ]
+    } ]
+  }, {
+    "id" : "fields",
+    "label" : "Documents with a unit",
+    "description" : "Which field of a document holds its unit, for workflows, and whether people see only their units' records.",
+    "columns_count" : 1,
+    "columns" : [ {
+      "id" : "fields_c1",
+      "fields" : [ {
+        "id" : "organization-settings-unit-fields",
+        "fieldname" : "unit_fields",
+        "fieldtype" : "ChildTable",
+        "label" : "Unit fields",
+        "options" : "OrganizationUnitField"
+      } ]
+    } ]
+  }, {
+    "id" : "everyone",
+    "label" : "Who sees every unit",
+    "description" : "People with these roles see records of all units.",
+    "columns_count" : 1,
+    "columns" : [ {
+      "id" : "everyone_c1",
+      "fields" : [ {
+        "id" : "organization-settings-see-every-unit",
+        "fieldname" : "see_every_unit",
+        "fieldtype" : "ChildTable",
+        "label" : "Roles that see every unit",
+        "options" : "OrganizationRole"
+      } ]
+    } ]
+  } ],
+  "actions" : [ ]
+}

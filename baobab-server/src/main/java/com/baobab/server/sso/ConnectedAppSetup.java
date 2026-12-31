@@ -35,7 +35,8 @@ class ConnectedAppSetup {
         String back = app.returnAddresses().getFirst();
         List<Example> examples = app.publicClient()
                 ? List.of(portal(issuer, app.getClientId()), values(issuer, app, scope, back))
-                : List.of(springBoot(issuer, app.getClientId(), scope), node(issuer, app.getClientId(), scope, back), values(issuer, app, scope, back));
+                : List.of(springBoot(issuer, app.getClientId(), scope), node(issuer, app.getClientId(), scope, back),
+                        python(issuer, app.getClientId(), scope, back), values(issuer, app, scope, back));
         return new AppSetup(issuer, issuer + "/.well-known/openid-configuration", app.getClientId(), scope,
                 List.copyOf(app.returnAddresses()), problems(app, issuer), examples);
     }
@@ -51,6 +52,9 @@ class ConnectedAppSetup {
         if (!settings.enabled()) problems.add("Signing in to other applications is turned off on this server (baobab.security.sso.enabled).");
         if (!Boolean.TRUE.equals(app.getEnabled())) problems.add("This app is not enabled.");
         if (!app.publicClient() && !StringUtils.hasText(app.getClientSecretHash())) problems.add("This app has no secret yet. Use New secret.");
+        if (app.signOutNoticeAddress() != null && !StringUtils.hasText(settings.issuer())) {
+            problems.add("Sign-out notices are sent only when baobab.security.sso.issuer is set.");
+        }
         URI address = issuer.isEmpty() ? null : URI.create(issuer);
         boolean here = address != null && HERE.contains(address.getHost());
         if (!here && !StringUtils.hasText(settings.issuer())) {
@@ -58,7 +62,7 @@ class ConnectedAppSetup {
         }
         if (!here && address != null && !"https".equals(address.getScheme())) problems.add("People need HTTPS to sign in safely.");
         if (app.publicClient() && !app.allowedScopes().contains(ConnectedAppService.API)) {
-            problems.add("The portal SDK also needs " + ConnectedAppService.SEES.get(ConnectedAppService.API) + ", under May See.");
+            problems.add("The portal SDK also needs " + ConnectedAppService.SEES.get(ConnectedAppService.API) + ", under May Use.");
         }
         if (app.publicClient() && app.allowedScopes().contains(ConnectedAppService.API)) {
             app.returnAddresses().stream().map(ConnectedAppSetup::origin).distinct()
@@ -130,6 +134,54 @@ class ConnectedAppSetup {
                 app.listen(new URL(back).port || 3000);
                 """.formatted(back, issuer, clientId, issuer.startsWith("http:")
                 ? ", undefined, { execute: [oidc.allowInsecureRequests] }" : "", scope));
+    }
+
+    private static Example python(String issuer, String clientId, String scope, String back) {
+        return new Example("Python (FastAPI)", "python", """
+                # pip install fastapi uvicorn authlib httpx itsdangerous
+                import os
+                from urllib.parse import urlparse
+                from authlib.integrations.starlette_client import OAuth
+                from fastapi import FastAPI, Request
+                from fastapi.responses import RedirectResponse
+                from starlette.middleware.sessions import SessionMiddleware
+
+                BACK = "%s"
+                app = FastAPI()
+                app.add_middleware(SessionMiddleware, secret_key=os.environ["SESSION_SECRET"], same_site="lax")
+
+                oauth = OAuth()
+                oauth.register(
+                    "baobab",
+                    server_metadata_url="%s/.well-known/openid-configuration",
+                    client_id="%s",
+                    client_secret=os.environ["BAOBAB_CLIENT_SECRET"],
+                    client_kwargs={"scope": "%s", "code_challenge_method": "S256"},
+                )
+
+                @app.get("/login")
+                async def login(request: Request):
+                    return await oauth.baobab.authorize_redirect(request, BACK)
+
+                @app.get(urlparse(BACK).path)
+                async def callback(request: Request):
+                    tokens = await oauth.baobab.authorize_access_token(request)  # checks state, PKCE and the ID token
+                    request.session.clear()
+                    request.session["user"] = dict(tokens["userinfo"])  # sub, name, email
+                    return RedirectResponse("/")
+
+                @app.get("/")
+                async def home(request: Request):
+                    user = request.session.get("user")
+                    return {"hello": user["sub"]} if user else RedirectResponse("/login")
+
+                # Run: uvicorn main:app --port %s
+                """.formatted(back, issuer, clientId, scope, portOf(back)));
+    }
+
+    private static String portOf(String address) {
+        int port = java.net.URI.create(address).getPort();
+        return port > 0 ? String.valueOf(port) : "8000";
     }
 
     private static Example portal(String issuer, String clientId) {

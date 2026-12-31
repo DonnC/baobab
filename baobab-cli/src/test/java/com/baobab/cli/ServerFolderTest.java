@@ -111,7 +111,7 @@ class ServerFolderTest {
         Path kept = temporary.resolve("server-0.3.0");
         assertThat(RuntimeLayout.version(kept.resolve("baobab-server/server.jar"))).isEqualTo("0.3.0");
         try (Stream<Path> backups = Files.list(root.resolve(".baobab/backups"))) {
-            assertThat(backups.filter(file -> file.toString().endsWith(".zip")).count()).isEqualTo(1);
+            assertThat(backups.filter(file -> file.toString().endsWith(".tar.zst")).count()).isEqualTo(1);
         }
 
         // Going back is a restore of the backup in the kept folder, not an upgrade.

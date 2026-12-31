@@ -23,7 +23,7 @@ public final class BaobabConstants {
             "h2-console", "ws", "baobab-ws", "error", "swagger-ui", "v3", "sso", "oauth2", "connect", "userinfo", "mcp");
 
     /** Never returned by the API; change history records that they changed, not their values. */
-    public static final java.util.Set<String> SECRET_FIELDS = java.util.Set.of("client_secret", "client_secret_hash");
+    public static final java.util.Set<String> SECRET_FIELDS = java.util.Set.of("client_secret", "client_secret_hash", "previous_secret_hash");
 
     /** Fields an app adds to a document it does not own are named {@code custom_<app_id>_<field>}; no other field may start so. */
     public static final String CUSTOM_FIELD_PREFIX = "custom_";
@@ -75,6 +75,11 @@ public final class BaobabConstants {
         public static final String VERSION = "Version";
         public static final String AUDIT_EVENT = "AuditEvent";
         public static final String WORKFLOW_ACTION = "WorkflowAction";
+        public static final String WORKFLOW = "Workflow";
+        public static final String WORKFLOW_INSTANCE = "WorkflowInstance";
+        public static final String WORKFLOW_STEP = "WorkflowStep";
+        public static final String WORKFLOW_STEP_POOL = "WorkflowStepPool";
+        public static final String WORKFLOW_DELEGATION = "WorkflowDelegation";
         public static final String BACKGROUND_JOB = "BackgroundJob";
         public static final String CLIENT_SCRIPT = "ClientScript";
         public static final String INSTALLED_APP = "InstalledApp";
@@ -83,6 +88,9 @@ public final class BaobabConstants {
         public static final String ROLE_PERMISSION = "RolePermission";
         public static final String USER_ROLE_ASSIGNMENT = "UserRoleAssignment";
         public static final String WEB_PAGE = "WebPage";
+        public static final String PRINT_LAYOUT = "PrintLayout";
+        public static final String LETTERHEAD = "Letterhead";
+        public static final String REPORT = "Report";
         public static final String BRANDING = "Branding";
         public static final String AI_SETTINGS = "AiSettings";
         public static final String AI_CONVERSATION = "AiConversation";
@@ -95,9 +103,12 @@ public final class BaobabConstants {
         public static final String NOTIFICATION_RULE = "NotificationRule";
         public static final String CONNECTED_APP = "ConnectedApp";
         public static final String EMAIL_LAYOUT = "EmailLayout";
+        public static final String SYSTEM_SETTINGS = "SystemSettings";
+        public static final String ANNOUNCEMENT = "Announcement";
         public static final String NOTIFICATION_PREFERENCE = "NotificationPreference";
         public static final String EXCEPTION_LOG = "ExceptionLog";
         public static final String SCHEDULED_JOB = "ScheduledJob";
+        public static final String REPORT_SCHEDULE = "ReportSchedule";
         public static final String SYSTEM_METRIC = "SystemMetric";
         public static final String RECORD_SHARE = "RecordShare";
         /** Changed copies of an app's home: the workspace's, and each person's. */
@@ -107,7 +118,7 @@ public final class BaobabConstants {
         /** Execution/evidence records are written by services, never generic Desk/REST CRUD. */
         public static final java.util.Set<String> SERVER_MANAGED = java.util.Set.of(
                 BACKGROUND_JOB, EXCEPTION_LOG, VERSION, SYSTEM_METRIC, AUDIT_EVENT,
-                INSTALLED_APP, INSTALLED_APP_EVENT, WORKFLOW_ACTION, AUTOMATION_RUN, AUTOMATION_BOT,
+                INSTALLED_APP, INSTALLED_APP_EVENT, WORKFLOW_INSTANCE, WORKFLOW_STEP, WORKFLOW_STEP_POOL, WORKFLOW_ACTION, AUTOMATION_RUN, AUTOMATION_BOT,
                 AI_CONVERSATION, AI_MESSAGE, NOTIFICATION, NOTIFICATION_DELIVERY, USER_NOTIFICATION, RECORD_SHARE, APP_HOME);
 
         private Resources() {
@@ -148,6 +159,9 @@ public final class BaobabConstants {
         public static final String SEED_DATA = "SEED_DATA";
         public static final String SAMPLE_DATA = "SAMPLE_DATA";
         public static final String SOURCE_SERVER_BOOTSTRAP = "server-bootstrap";
+        /** Turned off or on while Baobab ran, through {@code Baobab.apps()}, REST or Desk. */
+        public static final String SOURCE_RUNNING_SERVER = "running-server";
+        public static final String SOURCE_CLI = "cli";
 
         private InstalledAppEvents() {
         }

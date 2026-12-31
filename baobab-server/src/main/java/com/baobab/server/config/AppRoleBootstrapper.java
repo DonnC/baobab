@@ -5,6 +5,7 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.security.BaobabDocumentPermission;
+import com.baobab.core.security.BaobabRecordAccess;
 import com.baobab.core.service.DocumentService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -139,6 +140,8 @@ public class AppRoleBootstrapper implements ApplicationRunner {
         return grants;
     }
 
+    private static final Set<String> FRAMEWORK_ACTIONS = Set.of(BaobabRecordAccess.SHARE, BaobabRecordAccess.EXPORT);
+
     private void warnAboutUndeclaredActions(String documentType, Set<String> actions, String roleName,
             WorkspaceAppResourceLoader.AppRoleFile file) {
         if (actions.isEmpty()) {
@@ -146,7 +149,8 @@ public class AppRoleBootstrapper implements ApplicationRunner {
         }
         Set<String> declared = documentService.declaredActions(documentType);
         for (String action : actions) {
-            if (!action.equals(BaobabDocumentPermission.ALL_ACTIONS) && !declared.contains(action)) {
+            // Share and export are the framework's own actions, on every document, so no app declares them.
+            if (!action.equals(BaobabDocumentPermission.ALL_ACTIONS) && !FRAMEWORK_ACTIONS.contains(action) && !declared.contains(action)) {
                 log.warn("Role '{}' ({}) grants '{}' on {}, but neither a @BaobabMethod nor @BaobabActions there declares it",
                         roleName, file.fileName(), action, documentType);
             }

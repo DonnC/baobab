@@ -23,6 +23,39 @@ To update an app, pull its repository and run `baobab up`. Migrations run when t
 
 <Image zoom src="/assets/screens/desk-installed-apps.png" alt="The Installed App list in Desk" caption="Desk lists installed apps under Installed App." />
 
+## Turn an app off
+
+To stop using an app for a while without losing anything, turn it off. In Desk, open **Apps**, the app, and **Turn off**
+(System Managers of the main workspace, who are asked for their password). Or from the terminal:
+
+```bash
+baobab app disable expenses
+baobab app enable expenses
+```
+
+No restart is needed. From Desk, `Baobab.apps()` or REST the change applies at once on that server, and within 30
+seconds on the other servers of a site (`baobab.apps.refresh-interval`, env `BAOBAB_APPS_REFRESH_INTERVAL`, in
+milliseconds). `baobab app disable` changes `.baobab/installed-apps.json`; a running Baobab notices it within the same
+30 seconds, or applies it when it starts. While the app is off:
+
+- Its records, files, settings and custom fields stay in the database, untouched.
+- Its app home, menus and document types are gone from Desk; its documents, portals, print layouts, reports and REST
+  answer that it is turned off, to everyone, System Managers and server code included.
+- Its hooks, document listeners, background jobs, schedules and assistant tools don't run. A job already queued fails
+  with "The … app is turned off."
+
+Turning it on brings it all back as it was. Scheduled jobs run again from their next time; runs missed while it was off
+are not caught up.
+
+The app's code stays loaded while it is off, which is what lets it come back without a restart. To take its code out
+of the server, uninstall it.
+
+Turning an app off is refused while an app that is on needs it, and turning one on is refused until the apps it needs
+are on. Each change is recorded as an **Installed App Event**, with who made it. Apps serve every workspace of the site,
+so only the main workspace's System Managers can turn them off. From code, `Baobab.apps().disable("expenses")`; over
+REST, `POST /api/system/apps/expenses/disable` (and `/enable`). Both ask the person to confirm it is them first; see
+[Confirming it is you](/build/security#confirming-it-is-you).
+
 ## Remove an app
 
 ```bash
@@ -44,7 +77,7 @@ Leaving an app out of a later image stops it but keeps its data.
 
 ```bash
 baobab backup
-baobab restore .baobab/backups/baobab-20261219-101500.zip
+baobab restore .baobab/backups/baobab-20261230-010000.tar.zst
 ```
 
-A backup holds the database, uploaded files and the site keys that encrypt [secret fields](/build/security#secret-fields). A restore changes all three or nothing, and needs Baobab stopped.
+A backup is one file holding the database, uploaded files and the site keys that encrypt [secret fields](/build/security#secret-fields). A restore changes all three or nothing, and needs Baobab stopped. See [back up and restore](/reference/cli#back-up-and-restore) for how large databases and file stores are handled.

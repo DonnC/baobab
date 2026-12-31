@@ -59,6 +59,13 @@
     </changeSet>
     </#list>
 
+    <#-- A change of decimal places keeps the values: the column is altered in place. -->
+    <#list rescaledFields![] as field>
+    <changeSet id="${changeSetPrefix}-rescale-${field.dbColumnName}-${retypeStamp}" author="baobab-engine" failOnError="true">
+        <modifyDataType tableName="${tableName}" columnName="${field.dbColumnName}" newDataType="${field.sqlType}"/>
+    </changeSet>
+    </#list>
+
     <#if (newFields?size > 0) || (retiredFields?size > 0) || (includeForeignKeys && ((linkForeignKeys?size > 0) || childForeignKeyMissing))>
     <changeSet id="${changeSetPrefix}-columns" author="baobab-engine" failOnError="true"<#if syncChangeSetRunOnChange> runOnChange="true"</#if>>
         <#list newFields as field>
@@ -94,9 +101,45 @@
     </changeSet>
     </#if>
 
-    <#-- Field indexes follow the indexed and unique flags. Runtime sync only; app changelogs never carry them. -->
+    <#if treeStatistics!false>
+    <changeSet id="${changeSetPrefix}-tree-statistics" author="baobab-engine" dbms="postgresql" failOnError="true">
+        <sql>ALTER TABLE "${tableName}" ALTER COLUMN tree_path SET STATISTICS 1000</sql>
+    </changeSet>
+    </#if>
+
+    <#-- Field indexes follow the indexed and unique flags. Runtime sync only; app changelogs never carry them.
+         PostgreSQL builds the new index concurrently first and then drops the old one concurrently, so reads and writes
+         keep going on large tables; an index being replaced on a retyped column is dropped first. -->
     <#if (dropIndexes![])?has_content || (createIndexes![])?has_content>
-    <changeSet id="${changeSetPrefix}-indexes-${retypeStamp}" author="baobab-engine" failOnError="true">
+    <#assign creatingNames = (createIndexes![])?map(index -> index.indexName)>
+    <#list dropIndexes![] as indexName>
+    <#if creatingNames?seq_contains(indexName)>
+    <changeSet id="${changeSetPrefix}-drop-${indexName}-pg-${retypeStamp}" author="baobab-engine" dbms="postgresql" runInTransaction="false" failOnError="true">
+        <sql>DROP INDEX CONCURRENTLY IF EXISTS "${indexName}"</sql>
+    </changeSet>
+    </#if>
+    </#list>
+    <#list createIndexes![] as index>
+    <#if index.clearBlanks>
+    <changeSet id="${changeSetPrefix}-blanks-${index.indexName}-pg-${retypeStamp}" author="baobab-engine" dbms="postgresql" failOnError="true">
+        <update tableName="${tableName}">
+            <column name="${index.column}" valueComputed="NULL"/>
+            <where>${index.column} = ''</where>
+        </update>
+    </changeSet>
+    </#if>
+    <changeSet id="${changeSetPrefix}-create-${index.indexName}-pg-${retypeStamp}" author="baobab-engine" dbms="postgresql" runInTransaction="false" failOnError="true">
+        <sql>CREATE <#if index.unique>UNIQUE </#if>INDEX CONCURRENTLY IF NOT EXISTS "${index.indexName}" ON "${tableName}" (<#list index.columns as column>${column}<#sep>, </#sep></#list>)</sql>
+    </changeSet>
+    </#list>
+    <#list dropIndexes![] as indexName>
+    <#if !creatingNames?seq_contains(indexName)>
+    <changeSet id="${changeSetPrefix}-drop-${indexName}-pg-${retypeStamp}" author="baobab-engine" dbms="postgresql" runInTransaction="false" failOnError="true">
+        <sql>DROP INDEX CONCURRENTLY IF EXISTS "${indexName}"</sql>
+    </changeSet>
+    </#if>
+    </#list>
+    <changeSet id="${changeSetPrefix}-indexes-${retypeStamp}" author="baobab-engine" dbms="!postgresql" failOnError="true">
         <#list dropIndexes![] as indexName>
         <dropIndex tableName="${tableName}" indexName="${indexName}"/>
         </#list>
@@ -115,4 +158,25 @@
         </#list>
     </changeSet>
     </#if>
+
+    <#-- Base indexes (rows by record, newest-first order). PostgreSQL builds them without blocking writes. -->
+    <#list baseIndexes![] as index>
+    <#if index.trigram>
+    <changeSet id="${changeSetPrefix}-${index.indexName}-pg-${retypeStamp}" author="baobab-engine" dbms="postgresql" runInTransaction="false" failOnError="true">
+        <preConditions onFail="MARK_RAN"><sqlCheck expectedResult="1">SELECT COUNT(*) FROM pg_opclass WHERE opcname = 'gin_trgm_ops' AND pg_opclass_is_visible(oid)</sqlCheck></preConditions>
+        <sql>CREATE INDEX CONCURRENTLY IF NOT EXISTS ${index.indexName} ON "${tableName}" USING gin (LOWER(<#if index.expression??>${index.expression}<#else>${index.column}::text</#if>) gin_trgm_ops)</sql>
+    </changeSet>
+    <#else>
+    <changeSet id="${changeSetPrefix}-${index.indexName}-pg-${retypeStamp}" author="baobab-engine" dbms="postgresql" runInTransaction="false" failOnError="true">
+        <sql>CREATE INDEX CONCURRENTLY IF NOT EXISTS ${index.indexName} ON "${tableName}" (<#list index.columns as column>${column}<#if index.pgOpclass?? && column == index.column> ${index.pgOpclass}</#if><#sep>, </#sep></#list>)</sql>
+    </changeSet>
+    <changeSet id="${changeSetPrefix}-${index.indexName}-${retypeStamp}" author="baobab-engine" dbms="!postgresql" failOnError="true">
+        <createIndex indexName="${index.indexName}" tableName="${tableName}">
+            <#list index.columns as column>
+            <column name="${column}"/>
+            </#list>
+        </createIndex>
+    </changeSet>
+    </#if>
+    </#list>
 </databaseChangeLog>

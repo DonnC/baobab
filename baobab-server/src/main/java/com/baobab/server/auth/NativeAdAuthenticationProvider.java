@@ -22,18 +22,25 @@ public final class NativeAdAuthenticationProvider implements BaobabAuthenticatio
     private final LdapTemplate ldap;
     private final BaobabIdentityUsers users;
     private final BaobabSecurityService security;
+    private final LocalBaobabCredentials local;
     private final String tenant, source, base, filter;
-    private final boolean provision, domainScope;
+    private final boolean domainScope;
     public NativeAdAuthenticationProvider(Environment env, BaobabIdentityUsers users, BaobabSecurityService security) {
-        this(env,users,security,null,null);
+        this(env,users,security,null,null,null);
+    }
+    public NativeAdAuthenticationProvider(Environment env, BaobabIdentityUsers users, BaobabSecurityService security, LocalBaobabCredentials local) {
+        this(env,users,security,local,null,null);
     }
     NativeAdAuthenticationProvider(Environment env,BaobabIdentityUsers users,BaobabSecurityService security,
             LdapContextSource suppliedContext,LdapTemplate suppliedLookup) {
-        this.users=users; this.security=security;
+        this(env,users,security,null,suppliedContext,suppliedLookup);
+    }
+    NativeAdAuthenticationProvider(Environment env,BaobabIdentityUsers users,BaobabSecurityService security,LocalBaobabCredentials local,
+            LdapContextSource suppliedContext,LdapTemplate suppliedLookup) {
+        this.users=users; this.security=security; this.local=local;
         tenant=env.getProperty(PREFIX+"tenant","default"); source=env.getProperty(PREFIX+"source","ad");
         base=env.getProperty(PREFIX+"search-base","");
         filter=env.getProperty(PREFIX+"user-filter","(&(objectClass=user)(!(objectClass=computer))(mail=*))");
-        provision=env.getProperty(PREFIX+"provision-on-login",Boolean.class,false);
         domainScope=env.getProperty(PREFIX+"domain-scope",Boolean.class,true);
         String url=env.getProperty(PREFIX+"url","");
         if(!url.startsWith("ldaps://")) throw new BaobabConfigurationException("AD requires an ldaps:// URL with trusted TLS");
@@ -41,14 +48,34 @@ public final class NativeAdAuthenticationProvider implements BaobabAuthenticatio
         if(bind.isBlank() || password.isBlank()) throw new BaobabConfigurationException("AD lookup needs configured read-only bind credentials");
         context=suppliedContext==null?new LdapContextSource():suppliedContext; context.setUrl(url); context.setBase(env.getProperty(PREFIX+"base",""));
         context.setUserDn(bind); context.setPassword(password); context.setPooled(false);
-        context.setBaseEnvironmentProperties(Map.of("com.sun.jndi.ldap.connect.timeout", "5000", "com.sun.jndi.ldap.read.timeout", "10000", "java.naming.ldap.attributes.binary", "objectGUID"));
+        context.setBaseEnvironmentProperties(Map.of("com.sun.jndi.ldap.connect.timeout", "5000", "com.sun.jndi.ldap.read.timeout", "10000", "java.naming.ldap.attributes.binary", "objectGUID",
+                "java.naming.ldap.factory.socket", DirectorySocketFactory.class.getName()));
         context.afterPropertiesSet(); ldap=suppliedLookup==null?new LdapTemplate(context):suppliedLookup;
         // Restrict the configured naming context explicitly; never swallow partial-result/referral failures.
     }
     @Override public String source() { return source; }
+    /** The workspace directory users belong to. */
+    public String tenant() { return tenant; }
     @Override public Set<Capability> capabilities() { return Set.of(Capability.LOGIN,Capability.FIND_USER,Capability.SEARCH_USERS,Capability.REFETCH,Capability.SYNC); }
     private void tenant(String value) { if(!tenant.equals(value)) throw new BaobabAuthenticationException(BaobabAuthenticationException.Reason.INVALID_CREDENTIALS,"Invalid credentials or identity"); }
+    /**
+     * Directory first. Accounts the directory has not linked that have a Baobab password (the built-in administrator,
+     * developers, service accounts) still sign in with it when the directory refuses or cannot be reached, so the
+     * directory being down or its certificate changing never locks everyone out. Linked people never fall back, and a
+     * directory refusal of a known account (locked, disabled, expired) is final.
+     */
     @Override public BaobabAuthenticatedUser authenticate(BaobabAuthenticationRequest request) {
+        try { return authenticateDirectory(request); }
+        catch(BaobabAuthenticationException refused) {
+            if(local==null || refused.getReason()==BaobabAuthenticationException.Reason.ACCOUNT_BLOCKED || request.password()==null || request.password().isEmpty()) throw refused;
+            boolean linked=TenantContext.callAs(TenantContext.system(tenant),()->users.isLinked(request.username()));
+            if(linked) throw refused;
+            if(!local.hasPassword(request.tenantId(),request.username())) throw refused;
+            try { return local.authenticate(request.tenantId(),request.username(),request.password()); }
+            catch(RuntimeException wrongPassword) { throw rejected(); }
+        }
+    }
+    private BaobabAuthenticatedUser authenticateDirectory(BaobabAuthenticationRequest request) {
         tenant(request.tenantId());
         if(request.password()==null || request.password().isEmpty()) throw rejected();
         String login=request.username();
@@ -58,23 +85,21 @@ public final class NativeAdAuthenticationProvider implements BaobabAuthenticatio
                 var user=(DirContextOperations)entry;
                 return new DirectoryIdentity(user.getNameInNamespace(),profile(user.getAttributes("")));
             },searchProcessor(null));
-            if(found.size()!=1 || !found.get(0).profile().enabled()) throw rejected();
+            if(found.size()!=1) throw rejected();
             var matched=found.get(0);
             // Bind the exact entry whose profile was found; never map a separately bound principal by caller text.
             bound=context.getContext(matched.dn(),request.password());
             var profile=matched.profile();
             return TenantContext.callAs(TenantContext.system(tenant),()->{
-                var user=users.find(source,profile.externalId()).orElseGet(()->{
-                    if(!provision) throw rejected();
-                    return users.upsert(source,profile);
-                });
+                // First sign-in enrols the person, or links an account an administrator added with the same email.
+                var user=users.find(source,profile.externalId()).orElseGet(()->users.upsert(source,profile));
                 if(!Boolean.TRUE.equals(user.getEnabled()) || !STATUS_ACTIVE.equals(user.getStatus())
                         || Boolean.FALSE.equals(user.getData().get(BaobabUserFields.LOGIN_ENABLED))) throw rejected();
                 var snapshot=security.resolveFreshSnapshot(tenant,user.getEmail());
                 return new BaobabAuthenticatedUser(user.getId().toString(),user.getEmail(),user.getEmail(),user.getDisplayName(),
                         tenant,Set.copyOf(snapshot.roles()),Map.of("source",source,BaobabUserFields.LOCAL_AUTHORIZATION_USER_ID,user.getId().toString()));
             });
-        } catch(org.springframework.ldap.AuthenticationException error) { throw rejected(); }
+        } catch(org.springframework.ldap.AuthenticationException error) { throw refusedBy(error); }
         catch(org.springframework.ldap.NamingException error) { throw unavailable(error); }
         finally { if(bound!=null) try { bound.close(); } catch(javax.naming.NamingException ignored) { } }
     }
@@ -157,13 +182,34 @@ public final class NativeAdAuthenticationProvider implements BaobabAuthenticatio
         Object raw=attributes.get("objectGUID")==null?null:attributes.get("objectGUID").get();
         if(!(raw instanceof byte[] guid) || guid.length!=16) throw new BaobabValidationException("Directory user has no stable objectGUID");
         long flags=Long.parseLong(value(attributes,"userAccountControl","0"));
-        boolean enabled=(flags&2)==0 && (Long.parseLong(value(attributes,"msDS-User-Account-Control-Computed","0"))&16)==0;
+        // Only "account disabled" counts. A lockout after wrong passwords clears by itself in the directory, so it is
+        // reported at sign-in and never copied onto the Baobab user.
+        boolean enabled=(flags&2)==0;
         return new BaobabUserProfile(Base64.getUrlEncoder().withoutPadding().encodeToString(guid),value(attributes,"mail",null),
                 value(attributes,"givenName",null),value(attributes,"sn",null),value(attributes,"mobile",null),enabled,Map.of());
     }
     private static String value(javax.naming.directory.Attributes attrs,String key,String fallback) throws javax.naming.NamingException {
         var value=attrs.get(key); return value==null?fallback:Objects.toString(value.get(),fallback);
     }
+    /** Active Directory's reason for a refused bind ("data 775" and so on), worded for the person signing in. */
+    static BaobabAuthenticationException refusedBy(Exception error) {
+        var code=java.util.regex.Pattern.compile("data ([0-9a-fA-F]{3})").matcher(Objects.toString(error.getMessage(),""));
+        String message=!code.find()?null:switch(code.group(1).toLowerCase(java.util.Locale.ROOT)) {
+            case "775" -> "Your directory account is locked after too many wrong passwords. Try again later, or ask IT to unlock it.";
+            case "533" -> "Your directory account is disabled. Ask IT.";
+            case "532", "773" -> "Your directory password has expired or must be changed. Change it on your work computer, then sign in again.";
+            case "701" -> "Your directory account has expired. Ask IT.";
+            case "530", "531" -> "Your directory account may not sign in at this time or from here. Ask IT.";
+            default -> null;
+        };
+        return message==null?rejected():new BaobabAuthenticationException(BaobabAuthenticationException.Reason.ACCOUNT_BLOCKED,message);
+    }
     private static BaobabAuthenticationException rejected() { return new BaobabAuthenticationException(BaobabAuthenticationException.Reason.INVALID_CREDENTIALS,"Invalid credentials or identity"); }
-    private static BaobabAuthenticationException unavailable(Exception cause) { return new BaobabAuthenticationException(BaobabAuthenticationException.Reason.UNAVAILABLE,"Directory is temporarily unavailable",cause); }
+    private static BaobabAuthenticationException unavailable(Exception cause) {
+        for(Throwable t=cause;t!=null;t=t.getCause())
+            if(t instanceof javax.net.ssl.SSLException || t instanceof java.security.cert.CertificateException)
+                return new BaobabAuthenticationException(BaobabAuthenticationException.Reason.UNAVAILABLE,
+                        "Signing in with the directory does not work: its certificate is not trusted or does not match the address. An administrator can fix this with Check connection in the directory settings.",cause);
+        return new BaobabAuthenticationException(BaobabAuthenticationException.Reason.UNAVAILABLE,"The directory cannot be reached right now. Try again later.",cause);
+    }
 }

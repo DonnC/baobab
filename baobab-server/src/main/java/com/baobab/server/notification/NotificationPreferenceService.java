@@ -44,8 +44,24 @@ public class NotificationPreferenceService extends DocumentService<NotificationP
     }
 
     public List<NotificationPreference> records(String user) {
-        return getList(BaobabConstants.Resources.NOTIFICATION_PREFERENCE,
-                List.of(new FilterCriterion("owner", SqlFilterOperator.EQ, user)), 500, 0);
+        return com.baobab.core.persistence.BaobabPages.all((filters, order, size) -> getList(BaobabConstants.Resources.NOTIFICATION_PREFERENCE, filters, order, size, 0),
+                List.of(new FilterCriterion("owner", SqlFilterOperator.EQ, user)));
+    }
+
+    /** What each of these people muted, read for all of them at once (a page of a notification's audience). */
+    public java.util.Map<String, Set<Muted>> mutedFor(java.util.Collection<String> users) {
+        java.util.Map<String, Set<Muted>> muted = new java.util.HashMap<>();
+        if (users.isEmpty()) return muted;
+        for (String user : users) muted.put(user, new LinkedHashSet<>());
+        com.baobab.core.persistence.BaobabPages.each((filters, order, size) -> getList(BaobabConstants.Resources.NOTIFICATION_PREFERENCE, filters, order, size, 0),
+                List.of(new FilterCriterion("owner", SqlFilterOperator.IN, List.copyOf(users))), com.baobab.core.persistence.BaobabPages.defaultSize(), page -> {
+                    for (NotificationPreference record : page) {
+                        if (Boolean.FALSE.equals(record.getMuted())) continue;
+                        muted.computeIfAbsent(String.valueOf(record.getOwner()), ignored -> new LinkedHashSet<>())
+                                .add(new Muted(record.getEvent(), record.getChannelType()));
+                    }
+                });
+        return muted;
     }
 
     public Set<Muted> muted(String user) {

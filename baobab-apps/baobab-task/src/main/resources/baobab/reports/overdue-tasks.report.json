@@ -1,0 +1,24 @@
+{
+  "report_key": "task.overdue-tasks",
+  "title": "Overdue tasks",
+  "source": "Query",
+  "document_type": "Task",
+  "description": "Tasks not done whose due date has passed, oldest first, with their project and who has them.",
+  "query": {
+    "columns": [
+      {"as": "task", "expression": "subject"},
+      {"as": "project", "expression": "project.project_name"},
+      {"as": "assigned_to", "expression": "assigned_to"},
+      {"as": "priority", "expression": "priority"},
+      {"as": "status", "expression": "status"},
+      {"as": "due", "expression": "due_date"}
+    ],
+    "order_by": [{"column": "due"}],
+    "filters": [["status", "!=", "Done"]]
+  },
+  "filters": [
+    {"fieldname": "due_before", "label": "Due before", "fieldtype": "Date", "field": "due_date", "operator": "<", "default": "@today", "required": true},
+    {"fieldname": "priority", "label": "Priority", "fieldtype": "Select", "options": "Low\nMedium\nHigh"},
+    {"fieldname": "project", "label": "Project", "fieldtype": "Link", "options": "Project"}
+  ]
+}

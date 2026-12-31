@@ -104,6 +104,17 @@ final class Apps {
                 ? new InstalledAppEntry(entry.appId(), entry.artifactId(), false, false, entry.installOrder(), false) : entry).toList());
     }
 
+    /** Turns an installed app off or on, keeping its records; false when it already was as asked. */
+    static boolean setEnabled(Workspace workspace, String appId, boolean on) {
+        List<InstalledAppEntry> apps = state(workspace).apps();
+        InstalledAppEntry found = apps.stream().filter(entry -> entry.appId().equals(appId) && entry.installed()).findFirst()
+                .orElseThrow(() -> new BaobabValidationException(appId + " is not installed. See baobab app list."));
+        if (found.enabled() == on) return false;
+        save(workspace, apps.stream().map(entry -> entry == found
+                ? new InstalledAppEntry(entry.appId(), entry.artifactId(), on, true, entry.installOrder(), entry.sampleData()) : entry).toList());
+        return true;
+    }
+
     /** The manifests of the apps that are on. */
     static List<BaobabAppManifest> enabled(Workspace workspace) {
         List<BaobabAppManifest> apps = new ArrayList<>();

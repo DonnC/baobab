@@ -1,7 +1,10 @@
 package com.baobab.server.security;
 
+import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.security.BaobabPermissionCache;
-import jakarta.annotation.PreDestroy;
+import com.baobab.core.utils.BaobabConstants;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -12,16 +15,14 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Carries permission changes between servers that share a database. A change bumps one counter
- * row after it commits; every server reads the counter every few seconds and clears its
- * permission cache when it moved, so a disabled user or removed grant stops working everywhere
- * within {@code baobab.security.permission-sync-seconds} (default 2; 0 turns syncing off).
+ * row after it commits. Before this server serves a cached permission, it reads the counter if it
+ * has not done so in the last {@code baobab.security.permission-sync-seconds} (default 5; 0 turns
+ * syncing off) and clears its cache when it moved. So a disabled user or removed grant stops
+ * working everywhere within that time, and an idle server sends the database nothing.
  */
 @Component
 public class BaobabPermissionSync {
@@ -30,52 +31,104 @@ public class BaobabPermissionSync {
 
     private final JdbcTemplate jdbc;
     private final BaobabPermissionCache cache;
-    private final long intervalMillis;
+    private final BaobabCaches caches;
+    private final long intervalNanos;
     private final AtomicLong seen = new AtomicLong(-1);
-    private ScheduledExecutorService poller;
+    private volatile long checkedAt;
+    private volatile boolean ready;
 
-    public BaobabPermissionSync(JdbcTemplate jdbc, BaobabPermissionCache cache,
-                                @Value("${baobab.security.permission-sync-seconds:2}") double intervalSeconds) {
+    @Autowired
+    public BaobabPermissionSync(JdbcTemplate jdbc, BaobabPermissionCache cache, ObjectProvider<BaobabCaches> caches,
+                                @Value("${baobab.security.permission-sync-seconds:5}") double intervalSeconds) {
+        this(jdbc, cache, caches.getIfAvailable(), intervalSeconds);
+    }
+
+    BaobabPermissionSync(JdbcTemplate jdbc, BaobabPermissionCache cache, BaobabCaches caches, double intervalSeconds) {
         this.jdbc = jdbc;
         this.cache = cache;
-        this.intervalMillis = Math.round(Math.max(0, intervalSeconds) * 1000);
+        this.caches = caches;
+        this.intervalNanos = Math.round(Math.max(0, intervalSeconds) * 1_000_000_000L);
     }
 
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
-        if (intervalMillis == 0 || poller != null) {
+        if (intervalNanos == 0 || ready) {
             return;
         }
         prepare();
-        poller = Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "baobab-permission-sync");
-            thread.setDaemon(true);
-            return thread;
-        });
-        poller.scheduleWithFixedDelay(this::pollSafely, intervalMillis, intervalMillis, TimeUnit.MILLISECONDS);
+        ready = true;
+        checkSafely();
+        cache.beforeRead(this::checkIfDue);
     }
 
     @EventListener
     public void permissionsChanged(BaobabPermissionCache.PermissionsChanged ignored) {
-        if (intervalMillis == 0) {
+        if (intervalNanos == 0) {
             return;
         }
         try {
             prepare();
+            long before = generation();
             jdbc.update("UPDATE baobab_permission_generation SET generation = generation + 1 WHERE id = 1");
+            // This server's own change is already applied here: skip it, unless another server's slipped in between.
+            seen.compareAndSet(before, before + 1 == generation() ? before + 1 : before);
         } catch (DataAccessException failure) {
             // Other servers still catch up when their cache entries expire.
             log.warn("Could not announce a permission change to other servers: {}", failure.getMessage());
         }
     }
 
+    /** Reads the counter when the last read is older than the interval: one primary-key read at most that often. */
+    void checkIfDue() {
+        if (!ready || System.nanoTime() - checkedAt < intervalNanos) {
+            return;
+        }
+        synchronized (this) {
+            if (System.nanoTime() - checkedAt >= intervalNanos) {
+                checkSafely();
+            }
+        }
+    }
+
     /** Clears this server's cache when another server changed permissions since the last look. */
     void poll() {
-        long current = jdbc.queryForObject("SELECT generation FROM baobab_permission_generation WHERE id = 1", Long.class);
+        long current = generation();
         long previous = seen.getAndSet(current);
         if (previous >= 0 && previous != current) {
-            cache.clearLocal();
+            clearLocal();
         }
+    }
+
+    private long generation() {
+        return jdbc.queryForObject("SELECT generation FROM baobab_permission_generation WHERE id = 1", Long.class);
+    }
+
+    /** Document types permissions are loaded from; cached records of other types are left alone. */
+    private static final java.util.regex.Pattern PERMISSION_RECORDS = java.util.regex.Pattern.compile(
+            "(^|[\\[, ])(" + BaobabConstants.Resources.USER + "|" + BaobabConstants.Resources.ROLE + "|"
+                    + BaobabConstants.Resources.ROLE_PERMISSION + "):");
+
+    /**
+     * Permissions are loaded from User, Role and RolePermission records, which this server also caches: those copies may
+     * predate the other server's change (a user disabled there), so they are dropped with the permissions. Only those:
+     * other records stay cached. A cache that cannot be walked is cleared whole.
+     */
+    private void clearLocal() {
+        if (caches != null) {
+            try {
+                org.springframework.cache.Cache records = caches.shared(BaobabConstants.CacheRegions.DOCUMENTS);
+                if (records.getNativeCache() instanceof com.github.benmanes.caffeine.cache.Cache<?, ?> caffeine) {
+                    caffeine.asMap().keySet().removeIf(key -> PERMISSION_RECORDS.matcher(String.valueOf(key)).find());
+                } else if (records.getNativeCache() instanceof java.util.Map<?, ?> map) {
+                    map.keySet().removeIf(key -> PERMISSION_RECORDS.matcher(String.valueOf(key)).find());
+                } else {
+                    records.clear();
+                }
+            } catch (RuntimeException noSuchCache) {
+                // Records are not cached here, so there is nothing to refresh.
+            }
+        }
+        cache.clearLocal();
     }
 
     void prepare() {
@@ -88,18 +141,14 @@ public class BaobabPermissionSync {
         }
     }
 
-    private void pollSafely() {
+    private void checkSafely() {
         try {
             poll();
+            checkedAt = System.nanoTime();
         } catch (RuntimeException failure) {
+            // Not marked as checked, so the next read tries again; a failed read clears the cache to stay safe.
+            clearLocal();
             log.warn("Could not check for permission changes from other servers: {}", failure.getMessage());
-        }
-    }
-
-    @PreDestroy
-    public void stop() {
-        if (poller != null) {
-            poller.shutdownNow();
         }
     }
 }

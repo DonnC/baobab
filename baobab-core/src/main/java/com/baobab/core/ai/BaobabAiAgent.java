@@ -36,8 +36,15 @@ public interface BaobabAiAgent {
     /** Guidance added to every request, below Baobab's rules; empty for none. */
     default String instructions() { return ""; }
 
-    /** Whether this agent offers {@code tool} (a {@link BaobabAiTool#name()}); every tool by default. */
-    default boolean offers(String tool) { return true; }
+    /**
+     * The tools this agent may use, by name, such as {@code "list_records"} or an app's {@code "task_summary"}. An agent
+     * offers nothing else, so a tool an app adds later never widens it. Baobab's own assistant is the one agent that
+     * offers every tool. {@code GET /api/ai/agents/{id}/tools} shows what an agent can use for the person asking.
+     */
+    default java.util.Set<String> tools() { return java.util.Set.of(); }
+
+    /** Whether this agent may use {@code tool}: by default, whether {@link #tools()} names it. */
+    default boolean offers(String tool) { return tools().contains(tool); }
 
     /** Whether the current user may chat with this agent here; everyone who may use the assistant by default. */
     default boolean available(BaobabAiToolContext context) { return true; }

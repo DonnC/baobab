@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { BbEmptyState, BbIcon } from '@baobab/ui-angular';
 
 import { APP_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
+import { buildFileContentPath } from '../../utils/constants/api-endpoints.const';
 import { RecordSharingService, SharedRecord } from './record-sharing.service';
 
 const PAGE_SIZE = 50;
@@ -22,7 +23,10 @@ const PAGE_SIZE = 50;
             <ul class="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
               @for (record of list; track record.documentType + record.name) {
                 <li>
-                  <a [routerLink]="['/', deskRoute, appRoute, record.documentType, record.name]"
+                  <!-- A shared file opens its content: the person it was shared with reads the file, not its File record. -->
+                  <a [routerLink]="record.documentType === 'File' ? null : ['/', deskRoute, appRoute, record.documentType, record.name]"
+                    [attr.href]="record.documentType === 'File' ? fileContent(record.name) : null"
+                    [attr.target]="record.documentType === 'File' ? '_blank' : null" rel="noopener"
                     class="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-accent">
                     <span class="min-w-0 flex-1">
                       <span class="block truncate text-sm font-medium text-foreground">{{ record.title }}</span>
@@ -54,6 +58,7 @@ export class SharedWithMeComponent {
   private readonly sharing = inject(RecordSharingService);
   protected readonly deskRoute = DESK_ROUTE;
   protected readonly appRoute = APP_ROUTE;
+  protected readonly fileContent = buildFileContentPath;
   protected readonly records = signal<SharedRecord[] | null>(null);
   protected readonly more = signal(false);
   protected readonly loading = signal(false);
