@@ -64,6 +64,8 @@ Baobab.cache("billing.rates").evict(BaobabCached.Key.of("USD", "ZWG"));
 - `ttl` is in seconds (default 600). `scope` is `WORKSPACE` (default), `USER` or `SITE`.
 - Generic results such as `List<Rates>` come back with their full type. Exceptions, checked ones included, reach the
   caller unchanged and nothing is kept.
+- The cache sits inside the method's own checks (`@PreAuthorize`, `@BaobabCan`, transactions), so a cached answer only
+  reaches a caller those checks let through.
 - A method that returns nothing cannot be cached. As with any Spring proxy, a call from inside the same bean skips the
   cache.
 - Everything below about values, expiry, size and who may see an entry applies.

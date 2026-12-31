@@ -53,6 +53,13 @@ class CachedMethodsIntegrationTest {
             throw new IOException("bank offline");
         }
 
+        @org.springframework.security.access.prepost.PreAuthorize("hasAuthority('Rates Reader')")
+        @BaobabCached(name = "test.guarded", ttl = 60)
+        public String guarded() {
+            calls.incrementAndGet();
+            return "secret rates";
+        }
+
         @BaobabCached(name = "test.nothing", ttl = 60)
         public void nothing() {
         }
@@ -106,5 +113,21 @@ class CachedMethodsIntegrationTest {
 
         assertThatThrownBy(() -> rates.failing()).isInstanceOf(IOException.class).hasMessage("bank offline");
         assertThatThrownBy(() -> rates.nothing()).isInstanceOf(BaobabConfigurationException.class).hasMessageContaining("returns nothing");
+    }
+
+    @Test
+    void aCachedAnswerNeverSkipsTheMethodsOwnChecks() {
+        TenantContext.setCurrent(TenantContext.system("default"));
+        caches.named("test.guarded").clear();
+        var context = org.springframework.security.core.context.SecurityContextHolder.getContext();
+        try {
+            context.setAuthentication(new org.springframework.security.authentication.TestingAuthenticationToken("reader", "x", "Rates Reader"));
+            assertThat(rates.guarded()).isEqualTo("secret rates");
+            context.setAuthentication(new org.springframework.security.authentication.TestingAuthenticationToken("other", "x", "Clerk"));
+            assertThatThrownBy(() -> rates.guarded()).as("the answer is cached, but this caller is refused before it")
+                    .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
     }
 }

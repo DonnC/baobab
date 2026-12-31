@@ -57,7 +57,9 @@ final class CachedMethods extends AbstractAdvisingBeanPostProcessor {
             }
         };
         this.advisor = new DefaultPointcutAdvisor(AnnotationMatchingPointcut.forMethodAnnotation(BaobabCached.class), cached);
-        setBeforeExistingAdvisors(true);
+        // Inside every check already on the bean (@PreAuthorize, @BaobabCan, transactions): a cached answer is only
+        // reached by a caller those checks let through.
+        setBeforeExistingAdvisors(false);
     }
 
     private static Duration ttl(BaobabCached marked, Method method) {

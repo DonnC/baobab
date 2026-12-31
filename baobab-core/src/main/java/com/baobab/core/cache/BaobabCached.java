@@ -31,7 +31,8 @@ import java.util.HexFormat;
  * <p>The entry's key is the method's arguments ({@link Key#of(Object...)}), so give each cached method its own name.
  * Everything {@code Baobab.cache(name)} says applies: the result is kept as JSON (records, lists, maps of plain values),
  * a {@code null} result is not kept, every entry expires (capped by the site), and a result larger than the size cap is
- * not kept. A method that returns nothing cannot be cached. Calls from inside the same bean skip the cache, as with
+ * not kept. The cache sits inside the method's own checks ({@code @PreAuthorize}, {@code @BaobabCan}), so a cached
+ * answer only reaches a caller they let through. A method that returns nothing cannot be cached. Calls from inside the same bean skip the cache, as with
  * any Spring proxy.
  */
 @Target(ElementType.METHOD)
