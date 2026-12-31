@@ -25,6 +25,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - **Sign-in sessions live in Redis**, indexed by person, so ending someone's sessions still ends them on every server,
   and the database no longer takes a session write on every request. Without Redis they stay in the database. Moving to
   Redis signs everyone out once. No Redis settings are changed (managed Redis services refuse `CONFIG`).
+- **`@BaobabCached`** keeps a bean method's result in the shared cache, run once per key for the whole site, per
+  workspace, person or site; `Baobab.cache(name).get(...)` also reads generic types such as `List<Rate>`.
 - **`Baobab.redis(app)`** runs Redis commands and Lua scripts in an app's own key space, per workspace, for what the
   shared parts do not cover. Commands that could reach other keys are refused.
 - **`Baobab.ephemeral(name)`** keeps short-lived values every server shares: one-time tokens (`issue`, `take`, used up

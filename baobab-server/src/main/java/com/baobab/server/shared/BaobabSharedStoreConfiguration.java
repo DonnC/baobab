@@ -87,6 +87,11 @@ public class BaobabSharedStoreConfiguration {
     }
 
     @Bean
+    static CachedMethods baobabCachedMethods(ObjectProvider<com.baobab.core.cache.BaobabSharedCaches> caches) {
+        return new CachedMethods(caches);
+    }
+
+    @Bean
     static StreamMethods baobabStreamMethods(ObjectProvider<com.baobab.core.stream.BaobabStreams> streams) {
         return new StreamMethods(streams);
     }

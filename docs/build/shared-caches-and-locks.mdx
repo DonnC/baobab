@@ -5,11 +5,17 @@ description: Keep computed values, hold locks and send messages across every ser
 
 A Baobab site runs on several servers with PostgreSQL and Redis beside them. The database keeps the truth. Redis keeps what is short-lived and shared by every server: sign-in sessions, cached answers, locks and messages between servers, and soon rate limits and live progress.
 
-Apps reach these through `Baobab`, never through Redis directly, so keys are always kept apart by workspace and every value expires.
+Apps reach these through `Baobab`, so keys are always kept apart by workspace and every value expires. For what none
+of them covers, [direct Redis](#direct-redis-for-an-app) works in an app's own key space.
 
 | You need | Use |
 | --- | --- |
-| A computed answer that is slow to get, shared by every server | `Baobab.cache(name)` |
+| A computed answer that is slow to get, shared by every server | `Baobab.cache(name)`, or `@BaobabCached` on the method |
+| Work asked for many times in a burst, run once | `Baobab.coalesce(name)` |
+| Events that must all be handled, once per group, even when no server listens | `Baobab.streams()` |
+| One-time links, codes and short-lived drafts | `Baobab.ephemeral(name)` |
+| Top lists and counts of different people or things | `Baobab.rankings(name)`, `Baobab.uniques(name)` |
+| Live numbers, progress and who has a record open | `Baobab.counters()`, `Baobab.progress(key)`, `Baobab.presence()` |
 | Work that must not run on two servers at the same time | `Baobab.locks()` |
 | Work that must never happen twice, even after a crash (posting a payment) | A database claim or a [background job](/build/background-work), not a lock |
 | Every server to hear that something changed, at once | `Baobab.siteEvents()` |
@@ -33,6 +39,34 @@ Baobab.cache("billing.rates").clear();              // every entry of this cache
 Baobab.cache("task.my-summary").perUser().put("today", summary, Duration.ofMinutes(2));
 Baobab.cache("billing.currencies").siteWide().get("all", Currencies.class, Duration.ofHours(1), this::load);
 ```
+
+A generic result, such as a list of records, reads back with its full type:
+`get("all", new TypeReference<List<Rates>>() {}.getType(), Duration.ofHours(1), this::load)`.
+
+### Cached methods
+
+`@BaobabCached` keeps a bean method's result in the same shared cache, so the method runs once on a miss for the
+whole site:
+
+```java
+@BaobabCached(name = "billing.rates", ttl = "10m")
+public List<Rates> rates(String from, String to) { return bank.fetchRates(from, to); }
+
+@BaobabCached(name = "task.my-summary", ttl = "2m", scope = BaobabCached.Scope.USER)
+public Summary mySummary() { ... }
+
+// After a change makes an answer wrong:
+Baobab.cache("billing.rates").evict(BaobabCached.Key.of("USD", "ZWG"));
+```
+
+- The key is the call's arguments as JSON (`["USD","ZWG"]`), or a hash of it past 200 characters, so give each cached
+  method its own name. `BaobabCached.Key.of(...)` gives the key of a call, for `evict`.
+- `ttl` takes `30s`, `10m`, `2h`, `1d` or `PT10M`. `scope` is `WORKSPACE` (default), `USER` or `SITE`.
+- Generic results such as `List<Rates>` come back with their full type. Exceptions, checked ones included, reach the
+  caller unchanged and nothing is kept.
+- A method that returns nothing cannot be cached. As with any Spring proxy, a call from inside the same bean skips the
+  cache.
+- Everything below about values, expiry, size and who may see an entry applies.
 
 - **Names.** Start with your app, such as `billing.rates`; framework caches start with `baobab.`. Names use letters, digits, dots, dashes and underscores.
 - **Values** are stored as JSON with Baobab's shared mapper, so cache records, lists and maps of plain values, not live objects or entities.

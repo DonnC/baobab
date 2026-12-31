@@ -170,4 +170,14 @@ public class BaobabJsonUtils {
             return java.util.Optional.empty();
         }
     }
+
+    /** Like {@link #tryFromJson(String, Class)}, for a generic type such as {@code List<Rate>}. */
+    public static <T> java.util.Optional<T> tryFromJson(String json, java.lang.reflect.Type type) {
+        if (json == null || json.isBlank()) return java.util.Optional.empty();
+        try {
+            return java.util.Optional.ofNullable(mapper.readValue(json, mapper.getTypeFactory().constructType(type)));
+        } catch (Exception misfit) {
+            return java.util.Optional.empty();
+        }
+    }
 }
