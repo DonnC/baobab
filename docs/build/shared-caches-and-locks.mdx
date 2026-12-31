@@ -229,6 +229,37 @@ AutoCloseable subscription = Baobab.siteEvents().subscribe("billing.rates-change
 
 Topics starting with `baobab.` belong to the framework; name your own after your app (`billing.rates-changed`).
 
+## Streams
+
+A site event reaches the servers listening at that moment and is then gone. A **stream** keeps its events, in order,
+so nothing is lost when no server is listening, and each group of handlers gets every event once:
+
+```java
+Baobab.streams().named("billing.payments").add(Map.of("account", "A-1", "cents", 1250)); // returns the event's id
+
+@BaobabOnStream(stream = "billing.payments", group = "ledger")
+void post(StreamEvent payment) {
+    ledger.post(payment.text("account"), payment.number("cents"));
+}
+```
+
+- **Once per group.** Every group gets every event added after it first started. Within a group, the servers share
+  the work: each event goes to one of them. Two groups on one stream (a ledger and a statement mailer, say) each get
+  every event.
+- **Workspaces.** An event records the workspace it was added in, and its handler runs there, as the framework.
+  An event added outside a workspace runs in the default one.
+- **Failures.** If the handler throws, the event is tried again a minute later, on any server. After five tries it
+  moves to the stream `<name>.dead` (with the group, the event and the kind of failure) and a server error is logged,
+  so one bad event never holds up the rest. Handlers should be safe to run twice: a server that stops halfway hands
+  its unfinished events to another.
+- **History.** `named(name).read(after, count)` reads the current workspace's events oldest first, up to 1,000 at a
+  time; pass the page's `next` to read on. A stream keeps about its newest 100,000 events
+  (`keepingAbout(n)` changes that). An event's data is JSON, at most 64 KB: keep large data in a record and add its name.
+- `Baobab.streams().handle(stream, group, event -> ...)` does what the annotation does, from code.
+
+Use a site event for "drop your copy" hints that only matter to running servers, and a stream for work that must
+happen, such as posting, sending or recording.
+
 ## Redis and local development
 
 ```properties

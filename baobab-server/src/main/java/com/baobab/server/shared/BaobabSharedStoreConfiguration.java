@@ -53,6 +53,16 @@ public class BaobabSharedStoreConfiguration {
         return new BaobabSiteEvents(transport);
     }
 
+    @Bean(destroyMethod = "close")
+    public com.baobab.core.stream.BaobabStreams baobabStreams(BaobabSharedStore store) {
+        return new com.baobab.core.stream.BaobabStreams(store);
+    }
+
+    @Bean
+    static StreamMethods baobabStreamMethods(ObjectProvider<com.baobab.core.stream.BaobabStreams> streams) {
+        return new StreamMethods(streams);
+    }
+
     @Bean
     static BeanPostProcessor baobabSiteEventMethods(ObjectProvider<BaobabSiteEvents> events) {
         return new SiteEventMethods(events);

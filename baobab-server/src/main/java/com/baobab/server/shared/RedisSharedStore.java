@@ -28,6 +28,22 @@ public final class RedisSharedStore implements BaobabSharedStore {
                     + "if redis.call('pttl', KEYS[1]) < tonumber(ARGV[3]) then redis.call('pexpire', KEYS[1], ARGV[3]) end return 1",
             Long.class);
 
+    private static final RedisScript<String> STREAM_ADD = new DefaultRedisScript<>(
+            "return redis.call('xadd', KEYS[1], 'MAXLEN', '~', ARGV[2], '*', 'v', ARGV[1])", String.class);
+    @SuppressWarnings("rawtypes")
+    private static final RedisScript<List> STREAM_READ = new DefaultRedisScript<>(
+            "local made = redis.pcall('xgroup', 'create', KEYS[1], ARGV[1], '$', 'MKSTREAM') "
+                    + "local r = redis.call('xreadgroup', 'GROUP', ARGV[1], ARGV[2], 'COUNT', ARGV[3], 'STREAMS', KEYS[1], '>') "
+                    + "if not r then return {} end return r[1][2]", List.class);
+    @SuppressWarnings("rawtypes")
+    private static final RedisScript<List> STREAM_CLAIM = new DefaultRedisScript<>(
+            "if redis.call('exists', KEYS[1]) == 0 then return {} end "
+                    + "local ok, r = pcall(redis.call, 'xautoclaim', KEYS[1], ARGV[1], ARGV[2], ARGV[3], '0-0', 'COUNT', ARGV[4]) "
+                    + "if not ok then return {} end return r[2]", List.class);
+    @SuppressWarnings("rawtypes")
+    private static final RedisScript<List> STREAM_RANGE = new DefaultRedisScript<>(
+            "return redis.call('xrange', KEYS[1], ARGV[1], '+', 'COUNT', ARGV[2])", List.class);
+
     private static final RedisScript<Long> INCREMENT = new DefaultRedisScript<>(
             "local v = redis.call('incrby', KEYS[1], ARGV[1]) "
                     + "if redis.call('pttl', KEYS[1]) < 0 then redis.call('pexpire', KEYS[1], ARGV[2]) end return v", Long.class);
@@ -127,6 +143,47 @@ public final class RedisSharedStore implements BaobabSharedStore {
     @Override
     public boolean entryDelete(String key, String entry) {
         return redis.opsForHash().delete(prefix + key, entry) > 0;
+    }
+
+    @Override
+    public String streamAdd(String key, String value, long maxLength) {
+        return redis.execute(STREAM_ADD, List.of(prefix + key), value, Long.toString(Math.max(1, maxLength)));
+    }
+
+    @Override
+    public List<com.baobab.core.shared.StreamEntry> streamRead(String key, String group, String consumer, int count) {
+        return entries(redis.execute(STREAM_READ, List.of(prefix + key), group, consumer, Integer.toString(Math.max(1, count))));
+    }
+
+    @Override
+    public List<com.baobab.core.shared.StreamEntry> streamClaim(String key, String group, String consumer, Duration idle, int count) {
+        return entries(redis.execute(STREAM_CLAIM, List.of(prefix + key), group, consumer, Long.toString(Math.max(0, idle.toMillis())),
+                Integer.toString(Math.max(1, count))));
+    }
+
+    @Override
+    public void streamAck(String key, String group, List<String> ids) {
+        if (!ids.isEmpty()) redis.opsForStream().acknowledge(prefix + key, group, ids.toArray(String[]::new));
+    }
+
+    @Override
+    public List<com.baobab.core.shared.StreamEntry> streamRange(String key, @Nullable String after, int count) {
+        return entries(redis.execute(STREAM_RANGE, List.of(prefix + key), after == null ? "-" : "(" + after, Integer.toString(Math.max(1, count))));
+    }
+
+    /** Stream replies are lists of [id, [field, value, ...]]; the value is under field "v". */
+    private static List<com.baobab.core.shared.StreamEntry> entries(@Nullable List<?> reply) {
+        if (reply == null) return List.of();
+        List<com.baobab.core.shared.StreamEntry> found = new ArrayList<>(reply.size());
+        for (Object item : reply) {
+            if (!(item instanceof List<?> entry) || entry.size() < 2 || !(entry.get(1) instanceof List<?> fields)) continue;
+            for (int i = 0; i + 1 < fields.size(); i += 2) {
+                if ("v".equals(String.valueOf(fields.get(i)))) {
+                    found.add(new com.baobab.core.shared.StreamEntry(String.valueOf(entry.get(0)), String.valueOf(fields.get(i + 1))));
+                }
+            }
+        }
+        return found;
     }
 
     @Override

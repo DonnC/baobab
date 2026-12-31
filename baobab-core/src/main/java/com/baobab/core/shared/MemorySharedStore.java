@@ -27,6 +27,23 @@ public final class MemorySharedStore implements BaobabSharedStore {
 
     private final Map<String, Entry> entries = new ConcurrentHashMap<>();
     private final Map<String, Map<String, Entry>> groups = new ConcurrentHashMap<>();
+    private final Map<String, MemoryStream> streams = new ConcurrentHashMap<>();
+
+    /** A stream kept in memory: its entries oldest first, and each group's place and pending entries. */
+    private static final class MemoryStream {
+        final java.util.ArrayDeque<StreamEntry> entries = new java.util.ArrayDeque<>();
+        final Map<String, String> delivered = new java.util.HashMap<>();
+        final Map<String, Map<String, long[]>> pending = new java.util.HashMap<>();
+        long lastMillis;
+        long sequence;
+    }
+
+    private static int compareIds(String left, String right) {
+        String[] a = left.split("-", 2);
+        String[] b = right.split("-", 2);
+        int major = Long.compare(Long.parseLong(a[0]), Long.parseLong(b[0]));
+        return major != 0 ? major : Long.compare(Long.parseLong(a[1]), Long.parseLong(b[1]));
+    }
     private final AtomicInteger writes = new AtomicInteger();
     private final int maxEntries;
     private volatile boolean warnedFull;
@@ -100,6 +117,7 @@ public final class MemorySharedStore implements BaobabSharedStore {
             }
         }
         groups.keySet().removeIf(key -> key.startsWith(prefix));
+        streams.keySet().removeIf(key -> key.startsWith(prefix));
         return deleted;
     }
 
@@ -192,6 +210,93 @@ public final class MemorySharedStore implements BaobabSharedStore {
     public boolean entryDelete(String key, String entry) {
         Map<String, Entry> group = groups.get(key);
         return group != null && group.remove(entry) != null;
+    }
+
+    @Override
+    public String streamAdd(String key, String value, long maxLength) {
+        MemoryStream stream = streams.computeIfAbsent(key, k -> new MemoryStream());
+        synchronized (stream) {
+            long now = System.currentTimeMillis();
+            if (now > stream.lastMillis) {
+                stream.lastMillis = now;
+                stream.sequence = 0;
+            } else {
+                stream.sequence++;
+            }
+            String id = stream.lastMillis + "-" + stream.sequence;
+            stream.entries.addLast(new StreamEntry(id, value));
+            while (stream.entries.size() > Math.max(1, maxLength)) stream.entries.removeFirst();
+            return id;
+        }
+    }
+
+    @Override
+    public java.util.List<StreamEntry> streamRead(String key, String group, String consumer, int count) {
+        MemoryStream stream = streams.computeIfAbsent(key, k -> new MemoryStream());
+        synchronized (stream) {
+            String last = stream.delivered.computeIfAbsent(group, g -> stream.entries.isEmpty() ? "0-0" : stream.entries.getLast().id());
+            java.util.List<StreamEntry> found = new java.util.ArrayList<>();
+            for (StreamEntry entry : stream.entries) {
+                if (found.size() >= count) break;
+                if (compareIds(entry.id(), last) > 0) found.add(entry);
+            }
+            if (!found.isEmpty()) {
+                stream.delivered.put(group, found.getLast().id());
+                Map<String, long[]> pending = stream.pending.computeIfAbsent(group, g -> new java.util.LinkedHashMap<>());
+                long now = System.currentTimeMillis();
+                found.forEach(entry -> pending.put(entry.id() + " " + consumer, new long[] {now}));
+            }
+            return found;
+        }
+    }
+
+    @Override
+    public java.util.List<StreamEntry> streamClaim(String key, String group, String consumer, Duration idle, int count) {
+        MemoryStream stream = streams.get(key);
+        if (stream == null) return java.util.List.of();
+        synchronized (stream) {
+            Map<String, long[]> pending = stream.pending.getOrDefault(group, Map.of());
+            long now = System.currentTimeMillis();
+            Map<String, StreamEntry> byId = new java.util.HashMap<>();
+            stream.entries.forEach(entry -> byId.put(entry.id(), entry));
+            java.util.List<StreamEntry> claimed = new java.util.ArrayList<>();
+            for (String held : java.util.List.copyOf(pending.keySet())) {
+                if (claimed.size() >= count) break;
+                if (now - pending.get(held)[0] < idle.toMillis()) continue;
+                String id = held.substring(0, held.indexOf(' '));
+                pending.remove(held);
+                StreamEntry entry = byId.get(id);
+                if (entry == null) continue; // Trimmed away.
+                pending.put(id + " " + consumer, new long[] {now});
+                claimed.add(entry);
+            }
+            return claimed;
+        }
+    }
+
+    @Override
+    public void streamAck(String key, String group, java.util.List<String> ids) {
+        MemoryStream stream = streams.get(key);
+        if (stream == null) return;
+        synchronized (stream) {
+            Map<String, long[]> pending = stream.pending.getOrDefault(group, Map.of());
+            java.util.Set<String> done = java.util.Set.copyOf(ids);
+            pending.keySet().removeIf(held -> done.contains(held.substring(0, held.indexOf(' '))));
+        }
+    }
+
+    @Override
+    public java.util.List<StreamEntry> streamRange(String key, @Nullable String after, int count) {
+        MemoryStream stream = streams.get(key);
+        if (stream == null) return java.util.List.of();
+        synchronized (stream) {
+            java.util.List<StreamEntry> found = new java.util.ArrayList<>();
+            for (StreamEntry entry : stream.entries) {
+                if (found.size() >= count) break;
+                if (after == null || compareIds(entry.id(), after) > 0) found.add(entry);
+            }
+            return found;
+        }
     }
 
     private @Nullable Entry live(String key) {

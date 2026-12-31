@@ -71,5 +71,25 @@ public interface BaobabSharedStore {
     /** Removes one entry from a group. */
     boolean entryDelete(String key, String entry);
 
+        /**
+     * Appends to a stream and returns the entry's id. The stream keeps about its newest {@code maxLength} entries.
+     */
+    String streamAdd(String key, String value, long maxLength);
+
+    /**
+     * Entries the group has not been given yet, at most {@code count}, now pending for {@code consumer} until acknowledged.
+     * A group is created at the stream's end the first time it reads, so it starts with what is added from then on.
+     */
+    java.util.List<StreamEntry> streamRead(String key, String group, String consumer, int count);
+
+    /** Entries given to any consumer of the group at least {@code idle} ago and never acknowledged, now given to {@code consumer}. */
+    java.util.List<StreamEntry> streamClaim(String key, String group, String consumer, Duration idle, int count);
+
+    /** The group is done with these entries. */
+    void streamAck(String key, String group, java.util.List<String> ids);
+
+    /** Entries after {@code after} (from the start when null), oldest first, at most {@code count}. */
+    java.util.List<StreamEntry> streamRange(String key, @Nullable String after, int count);
+
         boolean sharedBetweenServers();
 }

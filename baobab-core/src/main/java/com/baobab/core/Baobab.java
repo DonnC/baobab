@@ -333,6 +333,15 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
+     * Streams of events every server shares, kept in order: {@code Baobab.streams().named("billing.payments").add(data)}
+     * and {@code @BaobabOnStream(stream, group)} to handle each event once per group. See
+     * {@link com.baobab.core.stream.BaobabStreams}.
+     */
+    public static com.baobab.core.stream.BaobabStreams streams() {
+        return getInstance(com.baobab.core.stream.BaobabStreams.class);
+    }
+
+    /**
      * Who has a record open and who is changing it, on every server: {@code Baobab.presence().here("Loan", "LN-1",
      * editing)}. See {@link com.baobab.core.presence.BaobabPresence}.
      */

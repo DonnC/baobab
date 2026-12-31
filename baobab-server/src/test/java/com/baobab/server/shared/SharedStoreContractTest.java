@@ -222,6 +222,64 @@ class SharedStoreContractTest {
 
     @ParameterizedTest
     @MethodSource("stores")
+    void streamsKeepOrderShareWorkInAGroupRetryAndSetAsideWhatKeepsFailing(BaobabSharedStore store) throws Exception {
+        String name = "test.stream-" + UUID.randomUUID().toString().substring(0, 8);
+        String key = "test:stream:" + name;
+        store.streamAdd(key, "before the group", 100);
+        assertThat(store.streamRead(key, "g", "c1", 10)).as("a new group starts at the end").isEmpty();
+        String first = store.streamAdd(key, "one", 100);
+        store.streamAdd(key, "two", 100);
+        assertThat(store.streamRead(key, "g", "c1", 10)).extracting(com.baobab.core.shared.StreamEntry::value).containsExactly("one", "two");
+        assertThat(store.streamRead(key, "g", "c1", 10)).isEmpty();
+        pause(60);
+        assertThat(store.streamClaim(key, "g", "c2", Duration.ofMillis(50), 10)).as("unacknowledged entries can be taken over")
+                .extracting(com.baobab.core.shared.StreamEntry::value).containsExactly("one", "two");
+        store.streamAck(key, "g", java.util.List.of(first));
+        pause(60);
+        assertThat(store.streamClaim(key, "g", "c1", Duration.ofMillis(50), 10)).extracting(com.baobab.core.shared.StreamEntry::value).containsExactly("two");
+        assertThat(store.streamRange(key, null, 10)).extracting(com.baobab.core.shared.StreamEntry::value).containsExactly("before the group", "one", "two");
+        assertThat(store.streamRange(key, first, 10)).extracting(com.baobab.core.shared.StreamEntry::value).containsExactly("two");
+
+        // Two servers in one group: each event handled once between them, in its own workspace.
+        var serverA = new com.baobab.core.stream.BaobabStreams(store, Duration.ofMillis(200));
+        var serverB = new com.baobab.core.stream.BaobabStreams(store, Duration.ofMillis(200));
+        var handled = new java.util.concurrent.ConcurrentHashMap<String, String>();
+        var counts = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.function.Consumer<com.baobab.core.stream.StreamEvent> handler = event -> {
+            if ("bad".equals(event.text("kind"))) throw new IllegalStateException("cannot post");
+            counts.incrementAndGet();
+            handled.put(event.text("n"), TenantContext.requireTenantId());
+        };
+        serverA.handle(name, "ledger", handler);
+        serverB.handle(name, "ledger", handler);
+        pause(300);
+        TenantContext.setCurrent(TenantContext.system("alpha"));
+        var stream = serverA.named(name);
+        for (int i = 0; i < 40; i++) stream.add(java.util.Map.of("n", Integer.toString(i)));
+        stream.add(java.util.Map.of("kind", "bad"));
+        TenantContext.setCurrent(TenantContext.system("beta"));
+        stream.add(java.util.Map.of("n", "beta"));
+        long until = System.currentTimeMillis() + 10_000;
+        while (handled.size() < 41 && System.currentTimeMillis() < until) pause(50);
+        assertThat(handled).hasSize(41);
+        assertThat(handled.get("beta")).isEqualTo("beta");
+        assertThat(handled.get("7")).isEqualTo("alpha");
+        until = System.currentTimeMillis() + 15_000;
+        var dead = serverA.named(name + ".dead");
+        TenantContext.setCurrent(TenantContext.system("alpha"));
+        while (dead.read(null, 10).events().isEmpty() && System.currentTimeMillis() < until) pause(100);
+        assertThat(dead.read(null, 10).events()).singleElement().satisfies(event -> {
+            assertThat(event.text("group")).isEqualTo("ledger");
+            assertThat(event.text("failure")).isEqualTo("IllegalStateException");
+        });
+        assertThat(counts.get()).as("each good event once, not once per server").isEqualTo(41);
+        assertThat(stream.read(null, 100).events()).as("history, this workspace only").hasSize(41);
+        serverA.close();
+        serverB.close();
+    }
+
+    @ParameterizedTest
+    @MethodSource("stores")
     void groupEntriesExpireOneByOneAndPresenceSeesTheOthers(BaobabSharedStore store) throws Exception {
         String group = "test:group:" + UUID.randomUUID();
         store.entryPut(group, "a", "1", Duration.ofMillis(300));
