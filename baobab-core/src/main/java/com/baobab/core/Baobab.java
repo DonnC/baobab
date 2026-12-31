@@ -333,6 +333,22 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
+     * A top list every server shares: {@code Baobab.rankings("task.most-opened").add(project)}, then {@code top(10)}.
+     * See {@link com.baobab.core.ranking.BaobabRankings}.
+     */
+    public static com.baobab.core.ranking.Ranking rankings(String name) {
+        return getInstance(com.baobab.core.ranking.BaobabRankings.class).named(name);
+    }
+
+    /**
+     * A per-day count of different things every server shares: {@code Baobab.uniques("desk.people").add(user)}, then
+     * {@code count()} or {@code countLastDays(7)}. See {@link com.baobab.core.unique.BaobabUniques}.
+     */
+    public static com.baobab.core.unique.Uniques uniques(String name) {
+        return getInstance(com.baobab.core.unique.BaobabUniques.class).named(name);
+    }
+
+    /**
      * Folds a burst of the same work into at most one run per window across every server, plus one at the window's
      * end if it was asked for again: {@code Baobab.coalesce("search.reindex.Invoice").atMostEvery(Duration.ofSeconds(10)).run(work)}.
      * See {@link com.baobab.core.coalesce.BaobabCoalescing}.

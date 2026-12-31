@@ -53,6 +53,16 @@ public class BaobabSharedStoreConfiguration {
         return new BaobabSiteEvents(transport);
     }
 
+    @Bean
+    public com.baobab.core.ranking.BaobabRankings baobabRankings(BaobabSharedStore store) {
+        return new com.baobab.core.ranking.BaobabRankings(store);
+    }
+
+    @Bean
+    public com.baobab.core.unique.BaobabUniques baobabUniques(BaobabSharedStore store) {
+        return new com.baobab.core.unique.BaobabUniques(store);
+    }
+
     @Bean(destroyMethod = "close")
     public com.baobab.core.coalesce.BaobabCoalescing baobabCoalescing(BaobabSharedStore store) {
         return new com.baobab.core.coalesce.BaobabCoalescing(store);

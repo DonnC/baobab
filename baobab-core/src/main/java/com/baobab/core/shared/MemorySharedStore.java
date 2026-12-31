@@ -28,6 +28,22 @@ public final class MemorySharedStore implements BaobabSharedStore {
     private final Map<String, Entry> entries = new ConcurrentHashMap<>();
     private final Map<String, Map<String, Entry>> groups = new ConcurrentHashMap<>();
     private final Map<String, MemoryStream> streams = new ConcurrentHashMap<>();
+    private final Map<String, Kept<Map<String, Double>>> rankings = new ConcurrentHashMap<>();
+    private final Map<String, Kept<java.util.Set<String>>> uniques = new ConcurrentHashMap<>();
+
+    /** A ranking or unique count, and when it lapses. */
+    private static final class Kept<T> {
+        final T value;
+        volatile long expiresAt;
+
+        Kept(T value) {
+            this.value = value;
+        }
+
+        boolean expired(long now) {
+            return now - expiresAt >= 0;
+        }
+    }
 
     /** A stream kept in memory: its entries oldest first, and each group's place and pending entries. */
     private static final class MemoryStream {
@@ -118,6 +134,8 @@ public final class MemorySharedStore implements BaobabSharedStore {
         }
         groups.keySet().removeIf(key -> key.startsWith(prefix));
         streams.keySet().removeIf(key -> key.startsWith(prefix));
+        rankings.keySet().removeIf(key -> key.startsWith(prefix));
+        uniques.keySet().removeIf(key -> key.startsWith(prefix));
         return deleted;
     }
 
@@ -329,5 +347,79 @@ public final class MemorySharedStore implements BaobabSharedStore {
     private static long expiry(Duration ttl) {
         if (ttl == null || !ttl.isPositive()) throw new IllegalArgumentException("Every shared value needs a positive expiry.");
         return System.nanoTime() + Math.min(ttl.toNanos(), Long.MAX_VALUE / 4);
+    }
+
+    @Override
+    public double rankAdd(String key, String member, double delta, int keep, Duration ttl) {
+        double[] score = new double[1];
+        long now = System.nanoTime();
+        if (!rankings.containsKey(key) && rankings.size() >= maxEntries) {
+            rankings.values().removeIf(old -> old.expired(now));
+            if (rankings.size() >= maxEntries) return delta;
+        }
+        rankings.compute(key, (k, kept) -> {
+            Kept<Map<String, Double>> live = kept == null || kept.expired(now) ? new Kept<>(new ConcurrentHashMap<>()) : kept;
+            score[0] = live.value.merge(member, delta, Double::sum);
+            if (live.value.size() > keep) {
+                live.value.entrySet().stream().sorted(Map.Entry.comparingByValue())
+                        .limit(live.value.size() - keep).map(Map.Entry::getKey).toList().forEach(live.value::remove);
+            }
+            live.expiresAt = expiry(ttl);
+            return live;
+        });
+        return score[0];
+    }
+
+    @Override
+    public java.util.List<Ranked> rankTop(String key, int count) {
+        Kept<Map<String, Double>> kept = rankings.get(key);
+        if (kept == null || kept.expired(System.nanoTime())) return java.util.List.of();
+        return kept.value.entrySet().stream()
+                .sorted(Map.Entry.<String, Double>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+                .limit(count).map(entry -> new Ranked(entry.getKey(), entry.getValue())).toList();
+    }
+
+    @Override
+    public @Nullable Double rankScore(String key, String member) {
+        Kept<Map<String, Double>> kept = rankings.get(key);
+        return kept == null || kept.expired(System.nanoTime()) ? null : kept.value.get(member);
+    }
+
+    @Override
+    public boolean rankRemove(String key, String member) {
+        boolean[] removed = new boolean[1];
+        rankings.computeIfPresent(key, (k, kept) -> {
+            removed[0] = kept.value.remove(member) != null;
+            return kept;
+        });
+        return removed[0];
+    }
+
+    @Override
+    public boolean uniqueAdd(String key, String member, Duration ttl) {
+        boolean[] added = new boolean[1];
+        long now = System.nanoTime();
+        if (!uniques.containsKey(key) && uniques.size() >= maxEntries) {
+            uniques.values().removeIf(old -> old.expired(now));
+            if (uniques.size() >= maxEntries) return false;
+        }
+        uniques.compute(key, (k, kept) -> {
+            Kept<java.util.Set<String>> live = kept == null || kept.expired(now) ? new Kept<>(ConcurrentHashMap.newKeySet()) : kept;
+            added[0] = live.value.add(member);
+            live.expiresAt = expiry(ttl);
+            return live;
+        });
+        return added[0];
+    }
+
+    @Override
+    public long uniqueCount(java.util.List<String> keys) {
+        long now = System.nanoTime();
+        java.util.Set<String> all = new java.util.HashSet<>();
+        for (String key : keys) {
+            Kept<java.util.Set<String>> kept = uniques.get(key);
+            if (kept != null && !kept.expired(now)) all.addAll(kept.value);
+        }
+        return all.size();
     }
 }

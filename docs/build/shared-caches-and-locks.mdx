@@ -229,6 +229,38 @@ AutoCloseable subscription = Baobab.siteEvents().subscribe("billing.rates-change
 
 Topics starting with `baobab.` belong to the framework; name your own after your app (`billing.rates-changed`).
 
+## Rankings and unique counts
+
+A **ranking** is a top list every server shares, such as the most-opened projects or the people who closed the most
+tasks. Each change is one step in Redis, however often it happens:
+
+```java
+Baobab.rankings("task.most-opened").add(projectName);           // +1
+Baobab.rankings("task.closed-by").add(user, 3);                  // +3; a negative amount lowers it
+List<Ranked> top = Baobab.rankings("task.most-opened").top(10);  // highest first: member and score
+```
+
+- A ranking keeps its highest 1,000 members by default (`keeping(n)`, up to 10,000). When a new member comes in past
+  that, the lowest is dropped. `top` returns at most 1,000.
+- It lapses 30 days after its last change (`keptFor(...)`, up to 400 days). For one ranking per period, put the period
+  in the name: `"task.closed-by.2026-12"`.
+- `score(member)` and `remove(member)` read and take out one member. Members are 1 to 200 characters.
+
+A **unique count** counts different things per day, such as how many different people signed in:
+
+```java
+Baobab.uniques("desk.people").add(userId);
+long today = Baobab.uniques("desk.people").count();
+long week = Baobab.uniques("desk.people").countLastDays(7);   // each person once across the seven days
+```
+
+- Days follow the workspace's time zone in System Settings. `countOn(date)` reads one day.
+- Each day is kept 90 days (`keepingDays(n)`, up to 400), which is as far back as `countLastDays` reaches.
+- Redis keeps each day in a fixed 12 KB, whether it counts ten people or ten million, and gives the count to within
+  about 0.8%. It cannot list who was counted: when you need the names, store records instead.
+
+Both are kept per workspace unless `siteWide()`.
+
 ## Folding a burst of work
 
 When the same work is asked for many times in a row, such as rebuilding a summary after each of 5,000 imported rows,

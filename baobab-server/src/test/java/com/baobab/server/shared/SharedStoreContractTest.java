@@ -222,6 +222,54 @@ class SharedStoreContractTest {
 
     @ParameterizedTest
     @MethodSource("stores")
+    void rankingsKeepTheHighestAndUniqueCountsCountEachMemberOncePerDay(BaobabSharedStore store) {
+        String name = "test.rank-" + UUID.randomUUID().toString().substring(0, 8);
+        var rankings = new com.baobab.core.ranking.BaobabRankings(store);
+        TenantContext.setCurrent(TenantContext.system("alpha"));
+        var ranking = rankings.named(name).keeping(3);
+        for (int i = 0; i < 5; i++) ranking.add("apollo");
+        ranking.add("borealis", 3);
+        ranking.add("cassini");
+        assertThat(ranking.add("cassini", 1.5)).isEqualTo(2.5);
+        ranking.add("dawn", 0.5); // lowest of four: dropped, as only three are kept
+        assertThat(ranking.top(10)).extracting(com.baobab.core.shared.Ranked::member).containsExactly("apollo", "borealis", "cassini");
+        assertThat(ranking.top(1)).singleElement().satisfies(top -> assertThat(top.score()).isEqualTo(5));
+        assertThat(ranking.score("dawn")).isNull();
+        assertThat(ranking.remove("borealis")).isTrue();
+        assertThat(ranking.top(10)).extracting(com.baobab.core.shared.Ranked::member).containsExactly("apollo", "cassini");
+        TenantContext.setCurrent(TenantContext.system("beta"));
+        assertThat(rankings.named(name).top(10)).as("each workspace has its own").isEmpty();
+        assertThatThrownBy(() -> rankings.named(name).keeping(10_001)).isInstanceOf(com.baobab.core.exception.BaobabValidationException.class);
+
+        // Unique counts: per day in the workspace's time zone, each member once.
+        var day = new java.util.concurrent.atomic.AtomicReference<>(java.time.Instant.parse("2026-12-28T21:30:00Z"));
+        java.time.Clock clock = new java.time.Clock() {
+            @Override public java.time.ZoneId getZone() { return java.time.ZoneOffset.UTC; }
+            @Override public java.time.Clock withZone(java.time.ZoneId zone) { return java.time.Clock.fixed(day.get(), zone); }
+            @Override public java.time.Instant instant() { return day.get(); }
+        };
+        var uniques = new com.baobab.core.unique.BaobabUniques(store, clock, () -> java.time.ZoneId.of("Africa/Harare"));
+        TenantContext.setCurrent(TenantContext.system("alpha"));
+        var people = uniques.named(name);
+        assertThat(people.add("tendai")).isTrue();
+        assertThat(people.add("tendai")).as("already counted today").isFalse();
+        people.add("rudo");
+        assertThat(people.count()).isEqualTo(2);
+        assertThat(people.countOn(java.time.LocalDate.parse("2026-12-28"))).as("21:30 UTC is 23:30 in Harare").isEqualTo(2);
+        day.set(java.time.Instant.parse("2026-12-28T22:30:00Z")); // 00:30 on the 29th in Harare
+        assertThat(people.count()).as("a new day starts empty").isZero();
+        people.add("tendai");
+        people.add("chipo");
+        assertThat(people.count()).isEqualTo(2);
+        assertThat(people.countLastDays(2)).as("tendai once across both days").isEqualTo(3);
+        TenantContext.setCurrent(TenantContext.system("beta"));
+        assertThat(uniques.named(name).countLastDays(2)).isZero();
+        for (int i = 0; i < 5_000; i++) uniques.named(name).add("person-" + i);
+        assertThat(uniques.named(name).count()).as("an estimate in Redis, within 2%").isBetween(4_900L, 5_100L);
+    }
+
+    @ParameterizedTest
+    @MethodSource("stores")
     void aBurstOfTheSameWorkRunsOncePerWindowPlusOnceAtTheEnd(BaobabSharedStore store) throws Exception {
         String name = "test.coalesce-" + UUID.randomUUID().toString().substring(0, 8);
         var serverA = new com.baobab.core.coalesce.BaobabCoalescing(store);

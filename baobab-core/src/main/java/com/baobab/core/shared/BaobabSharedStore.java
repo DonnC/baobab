@@ -92,4 +92,30 @@ public interface BaobabSharedStore {
     java.util.List<StreamEntry> streamRange(String key, @Nullable String after, int count);
 
         boolean sharedBetweenServers();
+
+    // Rankings (a sorted set in Redis) and unique counts (a HyperLogLog in Redis).
+
+    /**
+     * Adds {@code delta} to a member's score, creating it at {@code delta}. Keeps at most {@code keep} members, dropping
+     * the lowest, and the whole ranking for {@code ttl} after its last change. Returns the member's new score.
+     */
+    double rankAdd(String key, String member, double delta, int keep, Duration ttl);
+
+    /** The highest-scored members, highest first; at most {@code count}. */
+    java.util.List<Ranked> rankTop(String key, int count);
+
+    /** A member's score, or {@code null} when it is not ranked. */
+    @Nullable Double rankScore(String key, String member);
+
+    /** Takes a member out of a ranking. */
+    boolean rankRemove(String key, String member);
+
+    /** Counts a member once in a unique count, kept for {@code ttl} after its last change; {@code true} if it was new. */
+    boolean uniqueAdd(String key, String member, Duration ttl);
+
+    /**
+     * How many different members the counts hold together, each counted once. Redis estimates this (about 0.8%
+     * error, a fixed 12 KB per count, whatever the number of members); the memory store counts exactly.
+     */
+    long uniqueCount(java.util.List<String> keys);
 }

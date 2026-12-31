@@ -28,6 +28,16 @@ public final class RedisSharedStore implements BaobabSharedStore {
                     + "if redis.call('pttl', KEYS[1]) < tonumber(ARGV[3]) then redis.call('pexpire', KEYS[1], ARGV[3]) end return 1",
             Long.class);
 
+    private static final RedisScript<String> RANK_ADD = new DefaultRedisScript<>(
+            "local s = redis.call('zincrby', KEYS[1], ARGV[2], ARGV[1]) "
+                    + "local n = redis.call('zcard', KEYS[1]) local keep = tonumber(ARGV[3]) "
+                    + "if n > keep then redis.call('zremrangebyrank', KEYS[1], 0, n - keep - 1) end "
+                    + "redis.call('pexpire', KEYS[1], ARGV[4]) return tostring(s)",
+            String.class);
+    private static final RedisScript<Long> UNIQUE_ADD = new DefaultRedisScript<>(
+            "local added = redis.call('pfadd', KEYS[1], ARGV[1]) redis.call('pexpire', KEYS[1], ARGV[2]) return added",
+            Long.class);
+
     private static final RedisScript<String> STREAM_ADD = new DefaultRedisScript<>(
             "return redis.call('xadd', KEYS[1], 'MAXLEN', '~', ARGV[2], '*', 'v', ARGV[1])", String.class);
     @SuppressWarnings("rawtypes")
@@ -245,5 +255,44 @@ public final class RedisSharedStore implements BaobabSharedStore {
             out.append(c);
         }
         return out.toString();
+    }
+
+    @Override
+    public double rankAdd(String key, String member, double delta, int keep, java.time.Duration ttl) {
+        String score = redis.execute(RANK_ADD, List.of(prefix + key), member, Double.toString(delta), Integer.toString(keep),
+                Long.toString(positive(ttl).toMillis()));
+        return score == null ? delta : Double.parseDouble(score);
+    }
+
+    @Override
+    public List<com.baobab.core.shared.Ranked> rankTop(String key, int count) {
+        var found = redis.opsForZSet().reverseRangeWithScores(prefix + key, 0, count - 1L);
+        if (found == null) return List.of();
+        return found.stream().map(tuple -> new com.baobab.core.shared.Ranked(tuple.getValue(),
+                tuple.getScore() == null ? 0 : tuple.getScore())).toList();
+    }
+
+    @Override
+    public Double rankScore(String key, String member) {
+        return redis.opsForZSet().score(prefix + key, member);
+    }
+
+    @Override
+    public boolean rankRemove(String key, String member) {
+        Long removed = redis.opsForZSet().remove(prefix + key, member);
+        return removed != null && removed > 0;
+    }
+
+    @Override
+    public boolean uniqueAdd(String key, String member, java.time.Duration ttl) {
+        Long added = redis.execute(UNIQUE_ADD, List.of(prefix + key), member, Long.toString(positive(ttl).toMillis()));
+        return added != null && added > 0;
+    }
+
+    @Override
+    public long uniqueCount(List<String> keys) {
+        if (keys.isEmpty()) return 0;
+        Long count = redis.opsForHyperLogLog().size(keys.stream().map(key -> prefix + key).toArray(String[]::new));
+        return count == null ? 0 : count;
     }
 }
