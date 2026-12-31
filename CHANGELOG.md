@@ -4,6 +4,10 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Permission changes under load
+- Many Role, Role Permission or User saves at once no longer slow each other down: the shared permission counter is
+  updated off the request, and a burst sends the other servers a few messages instead of one per save.
+
 ### Frequent and Most used
 - The sidebar has a **Frequent** group with the five document types each person opens most, once they have opened
   two. The other groups never move.

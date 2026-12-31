@@ -25,7 +25,9 @@ import java.util.concurrent.atomic.AtomicLong;
  * working everywhere within that time, and an idle server sends the database nothing.
  *
  * <p>With Redis, a change is also sent as the site event {@value #TOPIC}, so the other servers drop
- * their copies at once; the counter stays underneath for a server that missed the message.
+ * their copies at once; the counter stays underneath for a server that missed the message. A burst of changes (an
+ * import of users or roles) sends at most one message every {@value #SEND_EVERY_MILLIS} ms across all servers, plus
+ * one after the last change, so the servers clear their caches a few times a second rather than once per record.
  */
 @Component
 public class BaobabPermissionSync {
@@ -37,6 +39,16 @@ public class BaobabPermissionSync {
     private final BaobabCaches caches;
     private final long intervalNanos;
     private final AtomicLong seen = new AtomicLong(-1);
+    /** The most often a permission change is sent to the other servers. */
+    static final long SEND_EVERY_MILLIS = 250;
+
+    private com.baobab.core.coalesce.BaobabCoalescing coalescing;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void coalescing(com.baobab.core.coalesce.BaobabCoalescing coalescing) {
+        this.coalescing = coalescing;
+    }
+
     /** Site event sent after a permission change commits; carries nothing but the topic. */
     public static final String TOPIC = "baobab.permissions-changed";
     private volatile com.baobab.core.siteevent.BaobabSiteEvents siteEvents;
@@ -77,6 +89,32 @@ public class BaobabPermissionSync {
         if (intervalNanos == 0) {
             return;
         }
+        // This runs after the change commits but while the saving request still holds its connection, still in
+        // transaction mode: a counter update there would keep the one counter row locked across every later
+        // after-commit step, and permission changes would queue behind each other. A background task uses a connection
+        // of its own, where the update commits at once, and the request gives its connection back without waiting.
+        // This server's own cache is already cleared, before and after the commit, by BaobabPermissionCache.
+        var runner = async;
+        if (runner != null) {
+            try {
+                runner.run().name(TOPIC).background(this::announce);
+                return;
+            } catch (com.baobab.core.exception.BaobabAsyncException busy) {
+                // The server's background tasks are full: announce here instead, which is slower but never lost.
+            }
+        }
+        announce();
+    }
+
+    private com.baobab.core.async.BaobabAsync async;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void async(com.baobab.core.async.BaobabAsync async) {
+        this.async = async;
+    }
+
+    /** Bumps the counter and tells the other servers. */
+    void announce() {
         try {
             prepare();
             long before = generation();
@@ -90,7 +128,10 @@ public class BaobabPermissionSync {
         var events = siteEvents;
         if (events != null && events.sharedBetweenServers()) {
             try {
-                events.publishSiteWide(TOPIC, java.util.Map.of());
+                Runnable send = () -> events.publishSiteWide(TOPIC, java.util.Map.of());
+                var folding = coalescing;
+                if (folding == null) send.run();
+                else folding.named(TOPIC).siteWide().atMostEvery(java.time.Duration.ofMillis(SEND_EVERY_MILLIS)).run(send);
             } catch (RuntimeException failure) {
                 // The counter still carries the change within the interval.
                 log.warn("Could not send a permission change to other servers at once: {}", failure.getMessage());
@@ -101,7 +142,9 @@ public class BaobabPermissionSync {
     /** Another server changed permissions: drop this server's copies now, without waiting for the counter. */
     @com.baobab.core.siteevent.BaobabOnSiteEvent(TOPIC)
     void changedElsewhere(com.baobab.core.siteevent.SiteEvent event) {
-        if (event.fromHere() || intervalNanos == 0 || !ready) {
+        // A message may stand for several servers' changes folded together, including another server's sent from here,
+        // so this server's own messages clear too: at most one extra clear per window.
+        if (intervalNanos == 0 || !ready) {
             return;
         }
         clearLocal();

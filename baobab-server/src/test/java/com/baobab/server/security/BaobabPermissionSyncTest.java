@@ -82,6 +82,32 @@ class BaobabPermissionSyncTest {
         assertThat(first.records.shared("documents").get("Task:TASK-2")).as("the sender ignores its own message").isNotNull();
     }
 
+    @Test
+    void aBurstOfChangesSendsAFewMessagesAndTheLastOneIsNeverMissed() {
+        com.baobab.server.shared.TestSiteBus bus = new com.baobab.server.shared.TestSiteBus();
+        var folding = new com.baobab.core.coalesce.BaobabCoalescing(new com.baobab.core.shared.MemorySharedStore(1000));
+        Server first = new Server(3600);
+        Server second = new Server(3600);
+        first.joins(bus);
+        second.joins(bus);
+        first.sync.coalescing(folding);
+        second.sync.coalescing(folding);
+        AtomicInteger messages = new AtomicInteger();
+        bus.server().subscribe(BaobabPermissionSync.TOPIC, event -> messages.incrementAndGet());
+        first.sync.start();
+        second.sync.start();
+
+        for (int i = 0; i < 200; i++) (i % 2 == 0 ? first : second).cache.invalidateAll();   // an import of 200 users
+        int duringBurst = messages.get();
+        assertThat(duringBurst).as("the first change goes out at once, the rest wait for their window").isBetween(1, 4);
+
+        second.records.shared("documents").put("User:clerk", "enabled");   // cached after the first message
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(5))
+                .until(() -> second.records.shared("documents").get("User:clerk") == null);
+        assertThat(messages.get()).as("one more after the window, for the changes folded into it").isEqualTo(duringBurst + 1);
+        folding.close();
+    }
+
     private final class Server {
         private final AtomicInteger loads = new AtomicInteger();
         private BaobabPermissionSync sync;
