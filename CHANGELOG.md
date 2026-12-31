@@ -4,6 +4,11 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Audit and exception logs survive a server stopping
+- With Redis, audit events and exception logs go on streams (`baobab.audit`, `baobab.exceptions`) and whichever
+  server is free writes them. They are no longer lost when a server stops or its queue of 500 fills; an event read
+  twice is written once. Without Redis, the per-server queues work as before.
+
 ### Several servers stay in step
 - A workflow published, turned off or changed on one server is read again by every server at once (before, the
   others kept the old one until they restarted). Each server also reads its workflows again every 5 minutes.

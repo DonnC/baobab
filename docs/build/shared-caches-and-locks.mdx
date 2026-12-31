@@ -449,6 +449,10 @@ void post(StreamEvent payment) {
 Use a site event for "drop your copy" hints that only matter to running servers, and a stream for work that must
 happen, such as posting, sending or recording.
 
+Baobab uses streams itself for [audit events](/build/activity-audit) (`baobab.audit`) and
+[exception logs](/build/exception-logs) (`baobab.exceptions`), so neither is lost when a server stops. Stream names
+starting with `baobab.` belong to the framework.
+
 ## Direct Redis for an app
 
 When none of the parts above fits, `Baobab.redis(app)` runs Redis commands in the app's own key space:
