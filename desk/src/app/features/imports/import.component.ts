@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal, computed, effect } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { firstValueFrom, timer } from 'rxjs';
+import { filter, firstValueFrom, timer } from 'rxjs';
+import { PROGRESS_CATEGORY, RealtimeService } from '../../core/realtime/realtime.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BbOverlay } from '@baobab/ui-angular';
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
@@ -23,6 +24,7 @@ export class ImportComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly overlay = inject(BbOverlay);
+  private readonly realtime = inject(RealtimeService);
   private readonly notifiedErrors = new Set<string>();
   readonly document = this.route.snapshot.paramMap.get('documentType')!;
   readonly mode = signal('Insert');
@@ -61,7 +63,13 @@ export class ImportComponent {
       if (id && id !== this.run()?.id) void this.open(id);
       if (!id) this.run.set(null);
     });
-    timer(2000,2000).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+    // The import job says how far it has got over the WebSocket; refresh when it does. A slow check covers a lost
+    // connection, or an import started by someone else.
+    this.realtime.documentEvents$.pipe(
+      filter(message => message.category === PROGRESS_CATEGORY && message.payload?.['key'] === 'import:' + this.run()?.id),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(() => { if (!this.refreshing) void this.refresh(); });
+    timer(10000,10000).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       if(this.active() && !this.refreshing) void this.refresh();
     });
   }

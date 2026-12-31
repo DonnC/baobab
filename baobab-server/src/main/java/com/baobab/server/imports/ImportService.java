@@ -206,13 +206,13 @@ public class ImportService {
         String job = jobs.enqueue("documentImports", "process", Map.of("importId", id, "phase", phase));
         store.jdbc.update("UPDATE baobab_import_run SET job_name=? WHERE id=?", job, id);
     }
-    public record WorkState(String phase, int total, int processed, String error) {}
+    public record WorkState(String phase, int total, int processed, String error, String documentType, String actor) {}
     public WorkState workState(String id, String phase) {
         var run = store.run(id);
         if (run == null) throw bad("Import no longer exists");
         String rowCondition = phase.equals("Checking") ? "state<>'Unchecked'" : "state IN ('Success','Error')";
         int processed = store.jdbc.queryForObject("SELECT COUNT(*) FROM baobab_import_row WHERE run_id=? AND " + rowCondition, Integer.class, id);
-        return new WorkState(str(run,"state"), ((Number)run.get("total")).intValue(), processed, str(run,"error_message"));
+        return new WorkState(str(run,"state"), ((Number)run.get("total")).intValue(), processed, str(run,"error_message"), str(run,"document_type"), str(run,"actor"));
     }
 
     /** A database run-row lock is held until both the document and its result commit. No stale worker can overlap. */

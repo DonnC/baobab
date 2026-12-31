@@ -82,6 +82,19 @@ public final class BaobabProgress {
         return this;
     }
 
+    /**
+     * Where the work stands, in one step: for a resumable job that comes back for each slice of its work and knows its
+     * totals afresh each time. Writes are thinned as for {@link #set(long)}.
+     */
+    public BaobabProgress at(long done, long total, String message) {
+        this.state = ProgressState.State.RUNNING;
+        this.done = Math.max(0, done);
+        this.total = total < 0 ? -1 : total;
+        this.message = clip(message);
+        write(false);
+        return this;
+    }
+
     /** {@code by} more items done. */
     public BaobabProgress add(long by) {
         this.done = Math.max(0, done + by);

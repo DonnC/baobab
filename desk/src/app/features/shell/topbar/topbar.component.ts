@@ -11,6 +11,7 @@ import { APP_ROUTE, ASSISTANT_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE, TRACE_
 import { AssistantService } from '../../assistant/assistant.service';
 import { InboxItem, NotificationInboxService } from '../../../core/notifications/notification-inbox.service';
 import { NotificationPreferencesService, cellState } from '../../../core/notifications/notification-preferences';
+import { WorkProgressComponent } from '../work-progress/work-progress.component';
 
 type NotificationTab = 'all' | 'unread';
 
@@ -24,7 +25,7 @@ interface SearchResult {
 
 @Component({
   selector: 'app-topbar',
-  imports: [Combobox, ComboboxPopup, ComboboxWidget, Listbox, Option, BbDatetime, BbIcon, BbMenu],
+  imports: [Combobox, ComboboxPopup, ComboboxWidget, Listbox, Option, BbDatetime, BbIcon, BbMenu, WorkProgressComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './topbar.component.html'
 })

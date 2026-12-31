@@ -3,7 +3,7 @@ title: Shared caches, locks and site events
 description: Keep computed values, hold locks and send messages across every server of a site with Redis, kept apart by workspace, with expiries and size caps.
 ---
 
-A Baobab site runs on several servers with PostgreSQL and Redis beside them. The database keeps the truth. Redis keeps what is short-lived and shared by every server: sign-in sessions, cached answers, locks and messages between servers, and soon rate limits and live progress.
+A Baobab site runs on several servers with PostgreSQL and Redis beside them. The database keeps the truth. Redis keeps what is short-lived and shared by every server: sign-in sessions, cached answers, locks and messages between servers, rate limits and live progress.
 
 Apps reach these through `Baobab`, so keys are always kept apart by workspace and every value expires. For what none
 of them covers, [direct Redis](#direct-redis-for-an-app) works in an app's own key space. The Task app uses several
@@ -211,6 +211,14 @@ anything else at most once a second, so calling `add(1)` for each of a million r
 `GET /api/progress/{key}` answers `state` (`RUNNING`, `DONE`, `FAILED`), `done`, `total` (-1 when unknown), `percent`
 (-1 until known), `message` and `updatedAt`, to the person it belongs to and to System Managers. For anyone else, and
 for unknown keys, it answers 404, so a key says nothing about someone else's work. The web SDK has `getProgress(key)`.
+
+A job that comes back for each slice of its work and works out its totals afresh each time uses
+`at(done, total, message)`, which says where the work stands in one step.
+
+Desk shows running work in the top bar: a spinning icon with a count, and a list of each piece of work with its line
+and a bar. Finished work leaves the list after a few seconds; work that failed stays until it is dismissed. Imports
+(`import:<import id>`) and report and list exports (`export:<job>`) report this way, so the import page moves as each
+slice is done instead of asking the server every two seconds.
 
 ## Who has a record open
 

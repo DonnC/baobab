@@ -47,6 +47,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - **Desk shows who else has a record open.** Their avatars sit beside the record's title, on any server; a dot and a
   small triangle show who has unsaved changes too. `Baobab.presence()` (`here`, `leave`, `who`) and
   `PUT|DELETE /api/presence/{type}/{name}` give apps and portals the same, only for people who may read the record.
+- **Running work in Desk's top bar**: imports and report and list exports report live progress, and Desk lists the
+  running work with a bar for each. The import page moves as each slice finishes instead of asking every two seconds.
+  `BaobabProgress.at(done, total, message)` sets where work stands in one step.
 - **`Baobab.progress(key)`**: live progress of long work, kept where every server can read it and sent to its owner
   over WebSocket (`/user/queue/progress`) as it moves, thinned out so a loop can report every row.
   `GET /api/progress/{key}` reads it back for its owner or a System Manager; the web SDK has `getProgress(key)`.
