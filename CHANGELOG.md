@@ -25,6 +25,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - **Sign-in sessions live in Redis**, indexed by person, so ending someone's sessions still ends them on every server,
   and the database no longer takes a session write on every request. Without Redis they stay in the database. Moving to
   Redis signs everyone out once. No Redis settings are changed (managed Redis services refuse `CONFIG`).
+- **The Task app uses the new shared parts**: project progress is cached for every reader and dropped through a stream
+  and coalesce when tasks or hours change; `GET /api/task/portal/team` gives tasks finished per person this month and
+  people working today and this week; the portal overview is cached per person until anything changes.
 - **`@BaobabCached`** keeps a bean method's result in the shared cache, run once per key for the whole site, per
   workspace, person or site; `Baobab.cache(name).get(...)` also reads generic types such as `List<Rate>`.
 - **`Baobab.redis(app)`** runs Redis commands and Lua scripts in an app's own key space, per workspace, for what the

@@ -18,7 +18,7 @@ public class TaskPortalController {
 
     @GetMapping("/overview")
     public TaskPortalReadModel.Overview overview() {
-        return model.overview();
+        return model.overview(TaskPortalReadModel.changes());
     }
 
     @GetMapping("/tasks")

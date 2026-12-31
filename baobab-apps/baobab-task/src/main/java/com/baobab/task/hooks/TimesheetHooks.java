@@ -16,9 +16,18 @@ import java.util.UUID;
 public class TimesheetHooks {
 
     private final ProjectService projectService;
+    private final com.baobab.task.live.TaskActivity activity;
 
-    public TimesheetHooks(ProjectService projectService) {
+    public TimesheetHooks(ProjectService projectService, com.baobab.task.live.TaskActivity activity) {
         this.projectService = projectService;
+        this.activity = activity;
+    }
+
+    /** Hours logged on a project changed: its progress is counted again, once the save commits. */
+    @BaobabHook(resource = "Timesheet", event = HookEvent.AFTER_SAVE)
+    public void countProjectHoursAgain(Timesheet timesheet, HookContext context) {
+        java.util.UUID project = timesheet.getProject();
+        activity.afterTimesheetSave(project);
     }
 
     @BaobabHook(resource = "Timesheet", event = HookEvent.BEFORE_SAVE)

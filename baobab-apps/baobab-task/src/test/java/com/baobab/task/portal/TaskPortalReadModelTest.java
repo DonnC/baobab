@@ -57,7 +57,7 @@ class TaskPortalReadModelTest {
     }
     @AfterEach void cleanup() { TenantContext.clear(); }
     @Test void totalsAreTenantScopedAndExcludeCompletedFromOverdue() {
-        var result = model.overview();
+        var result = model.overview("test");
         assertThat(result.total()).isEqualTo(3);
         assertThat(result.active()).isEqualTo(2L);
         assertThat(result.done()).isEqualTo(1L);
@@ -78,7 +78,7 @@ class TaskPortalReadModelTest {
     }
     @Test void neverCountsFiltersOrSearchesByAHiddenField() {
         when(tasks.hiddenFields()).thenReturn(Set.of("status", "subject"));
-        var result = model.overview();
+        var result = model.overview("test");
         assertThat(result.total()).isEqualTo(3);
         assertThat(result.done()).isNull();
         assertThat(result.active()).isNull();
@@ -93,7 +93,7 @@ class TaskPortalReadModelTest {
     }
     @Test void refusesProjectDataWithoutProjectReadPermission() {
         when(readable.of("Project")).thenThrow(new BaobabPermissionDeniedException("Not permitted to read Project"));
-        assertThatThrownBy(model::overview).isInstanceOf(BaobabPermissionDeniedException.class);
+        assertThatThrownBy(() -> model.overview("test")).isInstanceOf(BaobabPermissionDeniedException.class);
         assertThatThrownBy(() -> model.tasks(new TaskQuery("", "", "", null, 25, 0))).isInstanceOf(BaobabPermissionDeniedException.class);
     }
 }

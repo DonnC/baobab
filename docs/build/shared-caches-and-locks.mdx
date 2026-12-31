@@ -6,7 +6,9 @@ description: Keep computed values, hold locks and send messages across every ser
 A Baobab site runs on several servers with PostgreSQL and Redis beside them. The database keeps the truth. Redis keeps what is short-lived and shared by every server: sign-in sessions, cached answers, locks and messages between servers, and soon rate limits and live progress.
 
 Apps reach these through `Baobab`, so keys are always kept apart by workspace and every value expires. For what none
-of them covers, [direct Redis](#direct-redis-for-an-app) works in an app's own key space.
+of them covers, [direct Redis](#direct-redis-for-an-app) works in an app's own key space. The Task app uses several
+together: a cached project progress kept fresh by a stream and coalesce, and team numbers from a ranking and a unique
+count (see its [README](https://github.com/DonnC/baobab/tree/main/baobab-apps/baobab-task#where-to-look)).
 
 | You need | Use |
 | --- | --- |

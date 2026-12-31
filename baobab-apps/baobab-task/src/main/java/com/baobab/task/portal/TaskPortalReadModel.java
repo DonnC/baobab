@@ -43,7 +43,19 @@ public class TaskPortalReadModel {
 
     public record TaskPage(List<TaskRow> items, long total, int limit, int offset) {}
 
-    public Overview overview() {
+    /**
+     * The person's task numbers. Kept per person in the shared cache: {@code changes} is the Task and Project change
+     * counts, so any change to either gives a new entry and the numbers are never stale, while repeated reads between
+     * changes cost nothing. A change to the person's roles shows within the five minutes an entry is kept.
+     */
+    /** The Task and Project change counts, to pass to {@link #overview(String)}. */
+    public static String changes() {
+        var counters = com.baobab.core.Baobab.counters();
+        return counters.recordChanges("Task") + "." + counters.recordChanges("Project");
+    }
+
+    @com.baobab.core.cache.BaobabCached(name = "task.portal-overview", ttl = 300, scope = com.baobab.core.cache.BaobabCached.Scope.USER)
+    public Overview overview(String changes) {
         var tasks = readable.of("Task");
         long projects = count("Project", readable.of("Project").ids(), "");
         ListQueryPlan ids = tasks.ids();
