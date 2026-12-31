@@ -17,10 +17,10 @@ import java.util.HexFormat;
  * runs once on a miss for the whole site, even when many requests ask at once, and the others wait for that answer.
  *
  * <pre>{@code
- * @BaobabCached(name = "billing.rates", ttl = "10m")
+ * @BaobabCached(name = "billing.rates", ttl = 600)
  * public Rates rates(String from, String to) { return bank.fetchRates(from, to); }
  *
- * @BaobabCached(name = "task.my-summary", ttl = "2m", scope = BaobabCached.Scope.USER)
+ * @BaobabCached(name = "task.my-summary", ttl = 120, scope = BaobabCached.Scope.USER)
  * public List<ProjectLine> mySummary() { ... }
  *
  * // After a change makes an answer wrong:
@@ -42,8 +42,8 @@ public @interface BaobabCached {
     /** The cache's name: start with your app, such as {@code billing.rates}. */
     String name();
 
-    /** How long a result is kept: {@code 30s}, {@code 10m}, {@code 2h}, {@code 1d} or ISO {@code PT10M}. */
-    String ttl() default "10m";
+    /** How long a result is kept, in seconds (default 600: 10 minutes). */
+    long ttl() default 600;
 
     /** Whose results are kept apart. */
     Scope scope() default Scope.WORKSPACE;

@@ -12,7 +12,6 @@ import org.springframework.aop.support.AopUtils;
 import org.springframework.aop.support.DefaultPointcutAdvisor;
 import org.springframework.aop.support.annotation.AnnotationMatchingPointcut;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.boot.convert.DurationStyle;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 
 /** Puts {@link BaobabCached} methods behind {@code Baobab.cache(name)}. */
@@ -62,11 +61,10 @@ final class CachedMethods extends AbstractAdvisingBeanPostProcessor {
     }
 
     private static Duration ttl(BaobabCached marked, Method method) {
-        try {
-            return DurationStyle.detectAndParse(marked.ttl());
-        } catch (RuntimeException invalid) {
-            throw new BaobabConfigurationException("@BaobabCached on " + method.getName() + " has ttl \"" + marked.ttl()
-                    + "\"; use 30s, 10m, 2h, 1d or PT10M.", invalid);
+        if (marked.ttl() < 1) {
+            throw new BaobabConfigurationException("@BaobabCached on " + method.getName() + " has ttl " + marked.ttl()
+                    + "; give the seconds a result is kept, 1 or more.");
         }
+        return Duration.ofSeconds(marked.ttl());
     }
 }

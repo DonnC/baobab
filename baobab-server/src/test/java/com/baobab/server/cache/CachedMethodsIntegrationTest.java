@@ -36,24 +36,24 @@ class CachedMethodsIntegrationTest {
             return calls;
         }
 
-        @BaobabCached(name = "test.rates", ttl = "1m")
+        @BaobabCached(name = "test.rates", ttl = 60)
         public List<Rate> rates(String from, String to) {
             calls.incrementAndGet();
             return List.of(new Rate(from + "-" + to, 25.5), new Rate(to + "-" + from, 0.04));
         }
 
-        @BaobabCached(name = "test.mine", ttl = "PT1M", scope = BaobabCached.Scope.USER)
+        @BaobabCached(name = "test.mine", ttl = 60, scope = BaobabCached.Scope.USER)
         public String mine() {
             calls.incrementAndGet();
             return "for " + TenantContext.current().map(execution -> execution.userId()).orElse("nobody");
         }
 
-        @BaobabCached(name = "test.failing", ttl = "1m")
+        @BaobabCached(name = "test.failing", ttl = 60)
         public String failing() throws IOException {
             throw new IOException("bank offline");
         }
 
-        @BaobabCached(name = "test.nothing", ttl = "1m")
+        @BaobabCached(name = "test.nothing", ttl = 60)
         public void nothing() {
         }
     }

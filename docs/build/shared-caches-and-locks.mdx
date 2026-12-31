@@ -49,10 +49,10 @@ A generic result, such as a list of records, reads back with its full type:
 whole site:
 
 ```java
-@BaobabCached(name = "billing.rates", ttl = "10m")
+@BaobabCached(name = "billing.rates", ttl = 600)
 public List<Rates> rates(String from, String to) { return bank.fetchRates(from, to); }
 
-@BaobabCached(name = "task.my-summary", ttl = "2m", scope = BaobabCached.Scope.USER)
+@BaobabCached(name = "task.my-summary", ttl = 120, scope = BaobabCached.Scope.USER)
 public Summary mySummary() { ... }
 
 // After a change makes an answer wrong:
@@ -61,7 +61,7 @@ Baobab.cache("billing.rates").evict(BaobabCached.Key.of("USD", "ZWG"));
 
 - The key is the call's arguments as JSON (`["USD","ZWG"]`), or a hash of it past 200 characters, so give each cached
   method its own name. `BaobabCached.Key.of(...)` gives the key of a call, for `evict`.
-- `ttl` takes `30s`, `10m`, `2h`, `1d` or `PT10M`. `scope` is `WORKSPACE` (default), `USER` or `SITE`.
+- `ttl` is in seconds (default 600). `scope` is `WORKSPACE` (default), `USER` or `SITE`.
 - Generic results such as `List<Rates>` come back with their full type. Exceptions, checked ones included, reach the
   caller unchanged and nothing is kept.
 - A method that returns nothing cannot be cached. As with any Spring proxy, a call from inside the same bean skips the
