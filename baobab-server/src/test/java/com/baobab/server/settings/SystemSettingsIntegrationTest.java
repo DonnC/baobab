@@ -38,6 +38,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(classes = BaobabServerApplication.class)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+// A fresh context, so Baobab's static calls (Baobab.settings() in the framework itself) reach this one.
+@org.springframework.test.annotation.DirtiesContext(classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.BEFORE_CLASS)
 class SystemSettingsIntegrationTest {
     private static final String ADMIN = BaobabSecurityService.ADMIN_EMAIL;
     private static final TenantExecution MANAGER = new TenantExecution("default", ADMIN, Set.of(BaobabSecurityService.ROLE_SYSTEM_MANAGER), true);
