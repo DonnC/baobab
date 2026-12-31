@@ -29,6 +29,12 @@ import org.slf4j.LoggerFactory;
  *
  * // Once per hour across all servers, for example a reminder sweep that must not run twice at once.
  * Baobab.locks().once("billing.reminders", Duration.ofHours(1), this::sendReminders);
+ *
+ * // At most three at once across all servers: here three exports per person.
+ * try (BaobabPermit place = Baobab.locks().perUser().tryPermit("billing.exports", 3, Duration.ofMinutes(10))
+ *         .orElseThrow(() -> new BaobabConflictException("Your other exports are still running."))) {
+ *     ...
+ * }
  * }</pre>
  *
  * <p>For work that must never happen twice even after a crash, such as posting a payment, keep a database claim; a lock
@@ -45,20 +51,54 @@ public class BaobabLocks {
     private final BaobabSharedStore store;
     private final SharedLimits limits;
     private final @Nullable String fixedScope;
+    private final boolean perUser;
+    private static final String PERMIT = "permit";
+    /** Most places one name can hand out at once. */
+    public static final int MAX_PERMITS = 10_000;
 
     public BaobabLocks(BaobabSharedStore store, SharedLimits limits) {
-        this(store, limits, null);
+        this(store, limits, null, false);
     }
 
-    private BaobabLocks(BaobabSharedStore store, SharedLimits limits, @Nullable String fixedScope) {
+    private BaobabLocks(BaobabSharedStore store, SharedLimits limits, @Nullable String fixedScope, boolean perUser) {
         this.store = store;
         this.limits = limits;
         this.fixedScope = fixedScope;
+        this.perUser = perUser;
     }
 
     /** The same locks shared by every workspace of the site, for work that is not about one workspace. */
     public BaobabLocks siteWide() {
-        return new BaobabLocks(store, limits, SharedKeys.SITE);
+        return new BaobabLocks(store, limits, SharedKeys.SITE, perUser);
+    }
+
+    /** Locks and permits of the signed-in person: each person has their own. */
+    public BaobabLocks perUser() {
+        return new BaobabLocks(store, limits, fixedScope, true);
+    }
+
+    /**
+     * One of {@code atMost} places under {@code name} if one is free now, across every server: at most that many hold
+     * one at once. Close the permit when the work ends; a server that stops loses its places when {@code lease} ends,
+     * so give the longest the work may take.
+     */
+    public Optional<BaobabPermit> tryPermit(String name, int atMost, Duration lease) {
+        if (atMost < 1 || atMost > MAX_PERMITS) {
+            throw new com.baobab.core.exception.BaobabValidationException("A permit allows between 1 and " + MAX_PERMITS + " at once.");
+        }
+        String checked = SharedKeys.checked(name, "permit name");
+        String key = SharedKeys.of(scope(), PERMIT, checked, perUser ? "u:" + user() : "all");
+        String holder = UUID.randomUUID().toString();
+        return store.permitTake(key, holder, limits.ttl(lease), atMost)
+                ? Optional.of(new BaobabPermit(store, key, holder, checked)) : Optional.empty();
+    }
+
+    private static String user() {
+        String user = TenantContext.current().map(execution -> execution.userId()).orElse(null);
+        if (user == null || user.isBlank()) {
+            throw new com.baobab.core.exception.BaobabValidationException("A per-person permit needs a signed-in person.");
+        }
+        return UUID.nameUUIDFromBytes(user.toLowerCase(java.util.Locale.ROOT).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
     }
 
     /** The lock if it is free now. */

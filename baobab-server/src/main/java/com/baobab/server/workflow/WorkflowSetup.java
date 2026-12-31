@@ -138,7 +138,7 @@ class WorkflowSetup {
             } while (older.size() == 100);
             catalog.requireFields(row.getDocumentType(), catalog.parse(row.getDefinition()).stateField());
         }
-        catalog.forget(TenantContext.requireTenantId());
+        catalog.changed(TenantContext.requireTenantId());
         caches.workspace(BaobabConstants.CacheRegions.METADATA_FORM_RUNTIME).clear();
     }
 

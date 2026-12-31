@@ -104,4 +104,26 @@ class BaobabLocksTest {
             Thread.currentThread().interrupt();
         }
     }
+
+    @Test
+    void permitsAreCountedPerPersonAndGivenBackOnClose() {
+        com.baobab.core.security.TenantContext.setCurrent(new com.baobab.core.security.TenantExecution("alpha", "ana@example.com", java.util.Set.of(), false));
+        try {
+            var first = locks.perUser().tryPermit("billing.exports", 2, Duration.ofMinutes(1));
+            var second = locks.perUser().tryPermit("billing.exports", 2, Duration.ofMinutes(1));
+            assertThat(first).isPresent();
+            assertThat(second).isPresent();
+            assertThat(locks.perUser().tryPermit("billing.exports", 2, Duration.ofMinutes(1))).isEmpty();
+            com.baobab.core.security.TenantContext.setCurrent(new com.baobab.core.security.TenantExecution("alpha", "ben@example.com", java.util.Set.of(), false));
+            assertThat(locks.perUser().tryPermit("billing.exports", 2, Duration.ofMinutes(1))).as("another person has their own").isPresent();
+            com.baobab.core.security.TenantContext.setCurrent(new com.baobab.core.security.TenantExecution("alpha", "ANA@example.com", java.util.Set.of(), false));
+            first.get().close();
+            first.get().close();
+            assertThat(locks.perUser().tryPermit("billing.exports", 2, Duration.ofMinutes(1))).isPresent();
+            assertThatThrownBy(() -> locks.tryPermit("billing.exports", 0, Duration.ofMinutes(1)))
+                    .isInstanceOf(com.baobab.core.exception.BaobabValidationException.class);
+        } finally {
+            com.baobab.core.security.TenantContext.clear();
+        }
+    }
 }

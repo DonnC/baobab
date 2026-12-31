@@ -52,6 +52,28 @@ public class BaobabSiteEvents {
         send(topic, workspace, data);
     }
 
+    /**
+     * Sends {@code data} under {@code topic} once the current transaction commits (at once outside one), and not at all
+     * when it rolls back: the usual way to say "this changed" after a save. The workspace is the one current now. A
+     * failure to send is logged, not thrown, since the change itself is already saved; keep an expiry on what the
+     * event refreshes so a missed one is caught up.
+     * <pre>{@code
+     * Baobab.siteEvents().publishAfterCommit("billing.rates-changed", Map.of("pair", pair));
+     * }</pre>
+     */
+    public void publishAfterCommit(String topic, Map<String, ?> data) {
+        String checked = SharedKeys.checked(topic, "topic");
+        String workspace = TenantContext.current().map(execution -> execution.tenantId()).orElse(null);
+        Map<String, ?> copy = data == null ? Map.of() : new LinkedHashMap<>(data);
+        com.baobab.core.utils.CommittedEffects.run(() -> {
+            try {
+                send(checked, workspace, copy);
+            } catch (RuntimeException failure) {
+                log.warn("Site event {} not sent: {}", checked, failure.toString());
+            }
+        });
+    }
+
     /** Sends {@code data} under {@code topic} for the whole site, whatever the current workspace. */
     public void publishSiteWide(String topic, Map<String, ?> data) {
         send(topic, null, data);

@@ -28,6 +28,17 @@ public final class RedisSharedStore implements BaobabSharedStore {
                     + "if redis.call('pttl', KEYS[1]) < tonumber(ARGV[3]) then redis.call('pexpire', KEYS[1], ARGV[3]) end return 1",
             Long.class);
 
+    /** Holders are fields whose value is when their lease ends (server time), so the count never includes lapsed ones. */
+    private static final RedisScript<Long> PERMIT_TAKE = new DefaultRedisScript<>(
+            "local t = redis.call('time') local now = t[1] * 1000 + math.floor(t[2] / 1000) "
+                    + "local all = redis.call('hgetall', KEYS[1]) local live = 0 local mine = false "
+                    + "for i = 1, #all, 2 do if tonumber(all[i + 1]) > now then live = live + 1 if all[i] == ARGV[1] then mine = true end "
+                    + "else redis.call('hdel', KEYS[1], all[i]) end end "
+                    + "if live >= tonumber(ARGV[3]) and not mine then return 0 end "
+                    + "redis.call('hset', KEYS[1], ARGV[1], now + tonumber(ARGV[2])) "
+                    + "if redis.call('pttl', KEYS[1]) < tonumber(ARGV[2]) then redis.call('pexpire', KEYS[1], ARGV[2]) end return 1",
+            Long.class);
+
     private static final RedisScript<String> RANK_ADD = new DefaultRedisScript<>(
             "local s = redis.call('zincrby', KEYS[1], ARGV[2], ARGV[1]) "
                     + "local n = redis.call('zcard', KEYS[1]) local keep = tonumber(ARGV[3]) "
@@ -153,6 +164,12 @@ public final class RedisSharedStore implements BaobabSharedStore {
         java.util.Map<String, String> live = new java.util.LinkedHashMap<>();
         found.forEach((entry, value) -> live.put(String.valueOf(entry), String.valueOf(value)));
         return live;
+    }
+
+    @Override
+    public boolean permitTake(String key, String holder, Duration lease, int max) {
+        Long taken = redis.execute(PERMIT_TAKE, List.of(prefix + key), holder, Long.toString(positive(lease).toMillis()), Integer.toString(max));
+        return taken != null && taken == 1;
     }
 
     @Override

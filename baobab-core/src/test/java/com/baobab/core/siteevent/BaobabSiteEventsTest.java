@@ -72,4 +72,32 @@ class BaobabSiteEventsTest {
                 .isInstanceOf(BaobabValidationException.class);
         assertThatThrownBy(() -> serverA.subscribe("no spaces", e -> { })).isInstanceOf(BaobabValidationException.class);
     }
+
+    @Test
+    void afterCommitSendsOnlyOnceTheChangeCommits() throws Exception {
+        LinkedBlockingQueue<SiteEvent> got = new LinkedBlockingQueue<>();
+        serverB.subscribe("billing.rates-changed", got::add);
+        TenantContext.setCurrent(new TenantExecution("alpha", "u1", Set.of(), false));
+        serverA.publishAfterCommit("billing.rates-changed", Map.of("pair", "USD-ZWG"));   // no transaction: sent now
+        assertThat(got.poll(2, TimeUnit.SECONDS).workspace()).isEqualTo("alpha");
+
+        for (boolean commits : new boolean[] {true, false}) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);
+            org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+            try {
+                serverA.publishAfterCommit("billing.rates-changed", Map.of("pair", commits ? "commits" : "rolls back"));
+                assertThat(got.poll(200, TimeUnit.MILLISECONDS)).as("nothing before the commit").isNull();
+                for (var step : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
+                    if (commits) step.afterCommit();
+                    step.afterCompletion(commits ? 0 : 1);
+                }
+            } finally {
+                org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+                org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(false);
+            }
+            SiteEvent after = got.poll(commits ? 2_000 : 300, TimeUnit.MILLISECONDS);
+            if (commits) assertThat(after.text("pair")).isEqualTo("commits");
+            else assertThat(after).as("a rolled-back change sends nothing").isNull();
+        }
+    }
 }

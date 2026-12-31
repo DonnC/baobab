@@ -74,6 +74,12 @@ public interface BaobabSharedStore {
     /** Removes one entry from a group. */
     boolean entryDelete(String key, String entry);
 
+    /**
+     * Adds {@code holder} to the group at {@code key} for {@code lease}, in one step, only while fewer than {@code max}
+     * live holders are in it; true when added. Holders leave with {@link #entryDelete} or when their lease ends.
+     */
+    boolean permitTake(String key, String holder, Duration lease, int max);
+
         /**
      * Appends to a stream and returns the entry's id. The stream keeps about its newest {@code maxLength} entries.
      */

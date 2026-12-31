@@ -4,6 +4,22 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Several servers stay in step
+- A workflow published, turned off or changed on one server is read again by every server at once (before, the
+  others kept the old one until they restarted). Each server also reads its workflows again every 5 minutes.
+- The Organization app's people and settings change on every server at once rather than within a minute.
+- Each person's limit of two report pages loading at once now counts across all servers, not per server.
+- `Baobab.locks().tryPermit(name, atMost, lease)`: at most so many at once across every server, also `perUser()`.
+- `Baobab.siteEvents().publishAfterCommit(topic, data)` sends a message once the change commits.
+
+### Cache counts and what people use
+- Each server counts how often every shared cache is found; System Settings → Servers → Shared caches shows the totals
+  of all servers, and **Clear a cache** empties one name everywhere (`Baobab.servers().caches()`, `clearCache(name)`,
+  `GET /api/system/caches`, `POST /api/system/caches/{name}/clear`).
+- `Baobab.usage()` counts people who signed in (today, 7 and 30 days) and the document types opened most, for the
+  workspace and for each person. System Settings has a Usage tab, and the top-bar search lists your most-used types
+  first (`GET /api/usage`, `GET /api/usage/mine`, `POST /api/usage/opened/{type}`).
+
 ### Redis beside the database: shared caches, locks and site events
 - **A site runs with Redis beside PostgreSQL.** Servers share short-lived values through it. Set `BAOBAB_REDIS_URL`
   (default `redis://127.0.0.1:6379`, `rediss://` for TLS); `BAOBAB_REDIS_KEY_PREFIX` lets several sites share one Redis.
@@ -47,6 +63,10 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - **Desk shows who else has a record open.** Their avatars sit beside the record's title, on any server; a dot and a
   small triangle show who has unsaved changes too. `Baobab.presence()` (`here`, `leave`, `who`) and
   `PUT|DELETE /api/presence/{type}/{name}` give apps and portals the same, only for people who may read the record.
+- **Several servers check each other**: each server reports itself through Redis, and System Settings → **Servers**
+  lists them with what is wrong between them: different site keys, a files folder one server cannot see, no server
+  running background jobs, versions that differ. A server whose site key is not the running servers' refuses to start.
+  `Baobab.servers()` and `GET /api/system/servers` give the same. `BAOBAB_REDIS_URL` takes Redis Sentinel addresses.
 - **Running work in Desk's top bar**: imports and report and list exports report live progress, and Desk lists the
   running work with a bar for each. The import page moves as each slice finishes instead of asking every two seconds.
   `BaobabProgress.at(done, total, message)` sets where work stands in one step.

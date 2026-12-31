@@ -580,4 +580,31 @@ class SharedStoreContractTest {
             Thread.currentThread().interrupt();
         }
     }
+
+    @ParameterizedTest
+    @MethodSource("stores")
+    void permitsHandOutAtMostSoManyAndLapseWithTheirLease(BaobabSharedStore store) throws Exception {
+        assertThat(store.permitTake("p", "a", Duration.ofMillis(300), 2)).isTrue();
+        assertThat(store.permitTake("p", "b", Duration.ofSeconds(5), 2)).isTrue();
+        assertThat(store.permitTake("p", "c", Duration.ofSeconds(5), 2)).as("full").isFalse();
+        assertThat(store.permitTake("p", "a", Duration.ofMillis(300), 2)).as("a holder renews its own place").isTrue();
+        assertThat(store.entryDelete("p", "b")).isTrue();
+        assertThat(store.permitTake("p", "c", Duration.ofSeconds(5), 2)).isTrue();
+        Thread.sleep(450);   // a's lease lapsed, as when its server stops
+        assertThat(store.permitTake("p", "d", Duration.ofSeconds(5), 2)).isTrue();
+        assertThat(store.permitTake("p", "e", Duration.ofSeconds(5), 2)).isFalse();
+    }
+
+    @ParameterizedTest
+    @MethodSource("stores")
+    void manyServersAtOnceNeverHoldMoreThanAllowed(BaobabSharedStore store) throws Exception {
+        java.util.concurrent.atomic.AtomicInteger taken = new java.util.concurrent.atomic.AtomicInteger();
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < 50; i++) {
+                String holder = "h" + i;
+                pool.submit(() -> { if (store.permitTake("race", holder, Duration.ofSeconds(5), 3)) taken.incrementAndGet(); });
+            }
+        }
+        assertThat(taken.get()).isEqualTo(3);
+    }
 }

@@ -127,10 +127,18 @@ public class UnitPeople {
         return kept.line();
     }
 
+    /** Sent to every server when units or assignments change. */
+    public static final String TOPIC = "organization.people-changed";
+
     public void forget() {
         units.clear();
         lines.clear();
         covers.clear();
+    }
+
+    @com.baobab.core.siteevent.BaobabOnSiteEvent(TOPIC)
+    void changedElsewhere(com.baobab.core.siteevent.SiteEvent event) {
+        forget();   // also when sent from here: a folded message can stand for another server's change
     }
 
     /**
@@ -139,6 +147,7 @@ public class UnitPeople {
      */
     private void forgetAfterCommit() {
         forget();
+        com.baobab.organization.directory.OrganizationChanges.tell(TOPIC);
         if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
             org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
                     new org.springframework.transaction.support.TransactionSynchronization() {

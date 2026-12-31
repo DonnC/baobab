@@ -1,5 +1,7 @@
 package com.baobab.server.workflow;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
@@ -36,6 +38,9 @@ class WorkflowSetupIntegrationTest {
 
     @Autowired private MockMvc mvc;
     @Autowired private WorkflowStore store;
+    @Autowired private WorkflowCatalog catalog;
+    @Autowired private com.baobab.core.persistence.BaobabDB db;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private static String definition(String name, String approverRole, String extra) {
         return ("{\"workflow\": \"" + name + "\", \"document\": \"Project\", \"states\": ["
@@ -161,6 +166,26 @@ class WorkflowSetupIntegrationTest {
                 .content(body(definition("Fits " + suffix, leads, ""), null)), ADMIN).andExpect(status().isCreated()));
         as(put("/api/document/Workflow/" + fits).contentType(MediaType.APPLICATION_JSON).content("{\"editor\": \"Guided\"}"), ADMIN)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.steps.length()").value(3)).andExpect(jsonPath("$.moves[0].action").value("Submit"));
+    }
+
+    @Test
+    void anotherServersChangeIsReadWhenItsMessageArrives() throws Exception {
+        String shipped = JsonPath.<List<String>>read(as(get("/api/document/Workflow").param("filters",
+                "[[\"workflow_name\",\"=\",\"Purchase Approval\"],[\"status\",\"=\",\"Published\"]]"), ADMIN)
+                .andReturn().getResponse().getContentAsString(), "$[*].id").getFirst();
+        assertThat(inTenant(() -> catalog.forDocument("PurchaseRequest").isPresent())).isTrue();
+        String table = db.table("Workflow");
+        try {
+            // Another server turned it off: this server still holds what it read until it is told.
+            jdbc.update("UPDATE " + table + " SET status = ? WHERE id = ?", "Disabled", UUID.fromString(shipped));
+            assertThat(inTenant(() -> catalog.forDocument("PurchaseRequest").isPresent())).isTrue();
+            catalog.changedElsewhere(new com.baobab.core.siteevent.SiteEvent(WorkflowCatalog.TOPIC, TENANT, java.util.Map.of(), false, java.time.Instant.now()));
+            assertThat(inTenant(() -> catalog.forDocument("PurchaseRequest").isEmpty())).isTrue();
+        } finally {
+            jdbc.update("UPDATE " + table + " SET status = ? WHERE id = ?", "Published", UUID.fromString(shipped));
+            catalog.forget(TENANT);
+        }
+        assertThat(inTenant(() -> catalog.forDocument("PurchaseRequest").isPresent())).isTrue();
     }
 
     @Test

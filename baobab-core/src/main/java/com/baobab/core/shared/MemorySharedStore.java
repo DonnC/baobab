@@ -231,6 +231,22 @@ public final class MemorySharedStore implements BaobabSharedStore {
     }
 
     @Override
+    public boolean permitTake(String key, String holder, Duration lease, int max) {
+        boolean[] taken = {false};
+        groups.compute(key, (k, group) -> {
+            Map<String, Entry> live = group == null ? new ConcurrentHashMap<>() : group;
+            long now = System.nanoTime();
+            live.values().removeIf(old -> old.expired(now));
+            if (live.size() < max || live.containsKey(holder)) {
+                live.put(holder, new Entry("1", expiry(lease)));
+                taken[0] = true;
+            }
+            return live.isEmpty() ? null : live;
+        });
+        return taken[0];
+    }
+
+    @Override
     public boolean entryDelete(String key, String entry) {
         Map<String, Entry> group = groups.get(key);
         return group != null && group.remove(entry) != null;

@@ -80,6 +80,21 @@ Baobab.cache("billing.rates").evict(BaobabCached.Key.of("USD", "ZWG"));
 - **After a deploy**, an entry written by older code that no longer fits its type counts as a miss and is dropped.
 - **Who may see it.** Entries are kept apart by workspace (and by person with `perUser()`), not by permission. Cache only what everyone who can reach the code may see, or use `perUser()`.
 
+### Watching and clearing caches
+
+Each server counts, in memory, how often each cache name was found and not found since it started. System Managers of
+the main workspace see the totals of all running servers in **System Settings → Servers → Shared caches**, and **Clear a
+cache** empties one name in every workspace and for every person who used it. Entries are filled again as they are
+read, so clearing is safe; it is how you drop values made by a fault you have since fixed.
+
+```java
+List<CacheUse> caches = Baobab.servers().caches();        // name, hits, misses, workspaces used; busiest first
+long dropped = Baobab.servers().clearCache("billing.rates");
+```
+
+REST: `GET /api/system/caches`, `POST /api/system/caches/{name}/clear` → `{ "dropped": n }` (System Manager of the main
+workspace). Counts start again from zero when a server restarts.
+
 ## Locks
 
 ```java
@@ -103,6 +118,24 @@ Baobab.locks().siteWide().tryAcquire("my-app.nightly-sync", Duration.ofMinutes(5
 - **Lost locks.** If a lease runs out (a long pause, a lost connection), another server may take the lock. `renew()` then returns false and `withLock` logs a warning. That is why work that must never happen twice needs a database claim as well.
 - **Releasing** only ever releases your own hold: closing a lock someone else has since taken leaves it with them.
 - `once` removes its mark when the action fails, so the next call tries again.
+
+### At most so many at once
+
+A permit is a lock that several can hold: at most the number you give, across every server.
+
+```java
+// Each person runs at most three exports at once, whichever server they reach.
+try (BaobabPermit place = Baobab.locks().perUser().tryPermit("billing.exports", 3, Duration.ofMinutes(10))
+        .orElseThrow(() -> new BaobabConflictException("Your other exports are still running."))) {
+    export();
+}
+```
+
+- Taking a place checks and claims in one step on Redis, so two servers never both take the last one.
+- The lease is the longest the work may take: a server that stops loses its places when it ends. Closing gives the
+  place back at once and is safe to call twice.
+- `perUser()` gives each person their own places; `siteWide()` shares them across workspaces. Up to 10,000 places.
+- Baobab uses one itself: each person has at most two report pages loading at once.
 
 ## Rate limits
 
@@ -272,8 +305,20 @@ AutoCloseable subscription = Baobab.siteEvents().subscribe("billing.rates-change
 | `baobab.app-switched` | An [app is turned off or on](/operate/apps) | Read which apps are off (otherwise within `baobab.apps.refresh-interval`) |
 | `baobab.settings-changed` | [System Settings](/operate/system-settings) are saved | Drop that workspace's settings (otherwise within 30 seconds) |
 | `baobab.site-key-rotated` | The [site key](/build/security) is rotated | Read the key folder on next use (otherwise within 30 seconds) |
+| `baobab.workflows-changed` | A [Workflow](/build/workflows) is published, turned off or changed | Read the workspace's workflows again (otherwise within 5 minutes) |
 
 Topics starting with `baobab.` belong to the framework; name your own after your app (`billing.rates-changed`).
+
+After a save, send the message only once the change commits, so the other servers read the new data and a change that
+rolls back sends nothing:
+
+```java
+Baobab.siteEvents().publishAfterCommit("billing.rates-changed", Map.of("pair", pair));
+```
+
+A failure to send is logged rather than thrown, since the save already happened. Keep an expiry on what the message
+refreshes so a server that missed it catches up. When one save can come thousands of times in a row (an import), fold
+the messages with [`Baobab.coalesce`](#folding-a-burst-of-work), as the Organization app does: at most one a second.
 
 ## Short-lived values
 
@@ -332,6 +377,26 @@ long week = Baobab.uniques("desk.people").countLastDays(7);   // each person onc
   about 0.8%. It cannot list who was counted: when you need the names, store records instead.
 
 Both are kept per workspace unless `siteWide()`.
+
+### What Desk counts
+
+Baobab uses both for itself, and `Baobab.usage()` reads them:
+
+```java
+BaobabUsage.SignIns people = Baobab.usage().signIns();        // today, lastWeek, lastMonth: each person once
+List<Ranked> top = Baobab.usage().mostOpened(10);  // document types opened most in this workspace
+List<Ranked> mine = Baobab.usage().myMostOpened(12);
+Baobab.usage().opened("Sales Order");                          // count an opening from your own screen
+```
+
+- **Sign-ins** count people who signed in with a password (or directory sign-in) per day, kept 31 days. Programs
+  signing in with an API secret are not counted. Reading them needs System Manager.
+- **Openings** are counted when Desk opens a list or record, once per type every 30 seconds per browser. The
+  workspace keeps its 500 most opened types for 90 days; each person their 30, which order the top-bar search.
+  Lists only show types the reader may see.
+- REST: `GET /api/usage` (System Manager: sign-ins and the 10 most opened), `GET /api/usage/mine`,
+  `POST /api/usage/opened/{documentType}` (needs read access to the type; at most 120 a minute).
+- **System Settings → Usage** shows sign-ins and the most opened types to System Managers.
 
 ## Folding a burst of work
 
