@@ -48,6 +48,16 @@
       }
     },
     {
+      "id": "most_used",
+      "fieldname": "most_used",
+      "type": "MostUsed",
+      "label": "Most used",
+      "width": "full",
+      "settings": {
+        "limit": "8"
+      }
+    },
+    {
       "id": "active_users",
       "fieldname": "active_users",
       "type": "Number",

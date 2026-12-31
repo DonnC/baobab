@@ -4,6 +4,12 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Frequent and Most used
+- The sidebar has a **Frequent** group with the five document types each person opens most, once they have opened
+  two. The other groups never move.
+- Homes have a **Most used** block (`MostUsed`): each person's own most-opened types, only the app's own on an app's
+  home. Desk's first page ships with one. Neither adds a request.
+
 ### Seen by, number codes, export progress
 - A record whose document type has **Track Views** says on its Activity tab how many people opened it this week.
   `Baobab.usage().seenThisWeek(type, name)` and `GET /api/usage/seen/{type}/{name}` give the number.

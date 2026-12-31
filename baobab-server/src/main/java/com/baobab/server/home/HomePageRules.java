@@ -23,7 +23,7 @@ final class HomePageRules {
     private static final List<String> BLOCK_KEYS =
             List.of("id", "fieldname", "type", "label", "description", "width", "options", "settings", "hidden", "depends_on");
     /** Blocks that only show data or plain text. Any other type may hold HTML or scripts. */
-    private static final Set<String> PLAIN_TYPES = Set.of("Text", "Spacer", "Number", "List", "Shortcut", "Links", "Apps");
+    private static final Set<String> PLAIN_TYPES = Set.of("Text", "Spacer", "Number", "List", "Shortcut", "Links", "Apps", "MostUsed");
     /** Settings that open in the browser. */
     private static final Set<String> TARGETS = Set.of("target", "page");
     private static final Pattern FIELDNAME = Pattern.compile("[a-z][a-z0-9_]{0,99}");

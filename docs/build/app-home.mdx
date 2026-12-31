@@ -61,12 +61,18 @@ The app's own home is `src/main/resources/baobab/home.page.json`. Arrange it in 
 | `tone` | Number, Shortcut | `success`, `warning` or `danger` |
 | `target` | Number, List, Shortcut | What opens when it is pressed. Without it, the records behind the block |
 | `refresh_every` | Blocks filled by a script | Seconds between refreshes |
+| `limit` | MostUsed | How many to show: 4, 8 (the default) or 12 |
+
+A **Most used** block (`"type": "MostUsed"`) shows the person looking the document types they open most, each person
+their own. On an app's home it shows only that app's types; on Desk's first page any. It reads the list Desk already
+holds for the top-bar search, so it adds no request, and says "The pages you open most will appear here" until there
+is something to show.
 
 `@me` is the person looking at the page, in links to User and in `owner`, `created_by` and `modified_by`. `@today`, `@today+7` and `@today-30` are days. They work in every list filter.
 
 ### Desk's first page
 
-It is arranged in the same way. Changing it for everyone, or adding code to it, needs design rights on **App Home**. In Java and REST its id is `desk`. Baobab's other homes work the same way: Users, Workflows and Notifications under Settings, Build, and Jobs and Logs under Operations, with the ids `users`, `workflows`, `notifications`, `build`, `jobs` and `logs`. A shortcut that opens an address can also name a document; it then shows only to people who may read that document.
+It ships with a **Most used** block under its shortcuts. It is arranged in the same way. Changing it for everyone, or adding code to it, needs design rights on **App Home**. In Java and REST its id is `desk`. Baobab's other homes work the same way: Users, Workflows and Notifications under Settings, Build, and Jobs and Logs under Operations, with the ids `users`, `workflows`, `notifications`, `build`, `jobs` and `logs`. A shortcut that opens an address can also name a document; it then shows only to people who may read that document.
 
 ## Scripts
 
