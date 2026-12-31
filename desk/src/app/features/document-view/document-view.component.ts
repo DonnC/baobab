@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
+import { RecordPresenceComponent } from './presence/record-presence.component';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { BehaviorSubject, catchError, combineLatest, firstValueFrom, map, of, switchMap } from 'rxjs';
@@ -72,7 +73,7 @@ import { mergeSuggestedRows } from './merge-suggested-rows';
 @Component({
   selector: 'app-document-view',
   host: { class: 'flex min-h-0 flex-1 overflow-hidden', '(window:beforeunload)': 'beforeUnload($event)' },
-  imports: [WorkflowApprovalPanelComponent, VersionChangesComponent, DocumentSettingsPanelComponent, UserPasswordComponent, RecordTitlePipe,
+  imports: [RecordPresenceComponent, WorkflowApprovalPanelComponent, VersionChangesComponent, DocumentSettingsPanelComponent, UserPasswordComponent, RecordTitlePipe,
     BbBrokenPart,
     BbMenu,
     RouterLink,

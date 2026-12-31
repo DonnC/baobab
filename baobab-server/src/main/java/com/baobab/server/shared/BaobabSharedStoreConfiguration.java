@@ -88,6 +88,12 @@ public class BaobabSharedStoreConfiguration {
     }
 
     @Bean
+    public com.baobab.core.presence.BaobabPresence baobabPresence(BaobabSharedStore store,
+            org.springframework.beans.factory.ObjectProvider<com.baobab.core.realtime.RealtimeService> realtime) {
+        return new com.baobab.core.presence.BaobabPresence(store, realtime.getIfAvailable());
+    }
+
+    @Bean
     public com.baobab.core.progress.BaobabProgressTracker baobabProgressTracker(BaobabSharedStore store,
             org.springframework.beans.factory.ObjectProvider<com.baobab.core.realtime.RealtimeService> realtime) {
         return new com.baobab.core.progress.BaobabProgressTracker(store, realtime.getIfAvailable());

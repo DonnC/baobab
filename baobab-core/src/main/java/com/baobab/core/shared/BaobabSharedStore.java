@@ -56,5 +56,20 @@ public interface BaobabSharedStore {
     long[] attemptPeek(String key);
 
     /** True when other servers see the same values (Redis); false for memory on this server only. */
-    boolean sharedBetweenServers();
+    /** Most entries one group holds; {@link #entryPut} does not add beyond it. */
+    int MAX_GROUP_ENTRIES = 1_000;
+
+    /**
+     * Puts one entry in a group, with its own expiry: such as who has a record open, one entry a person. The group lasts
+     * as long as its longest entry. A new entry in a full group ({@link #MAX_GROUP_ENTRIES}) is not kept.
+     */
+    void entryPut(String key, String entry, String value, Duration ttl);
+
+    /** A group's live entries, entry to value; empty when there are none. */
+    java.util.Map<String, String> entries(String key);
+
+    /** Removes one entry from a group. */
+    boolean entryDelete(String key, String entry);
+
+        boolean sharedBetweenServers();
 }

@@ -26,6 +26,7 @@ public final class MemorySharedStore implements BaobabSharedStore {
     }
 
     private final Map<String, Entry> entries = new ConcurrentHashMap<>();
+    private final Map<String, Map<String, Entry>> groups = new ConcurrentHashMap<>();
     private final AtomicInteger writes = new AtomicInteger();
     private final int maxEntries;
     private volatile boolean warnedFull;
@@ -98,6 +99,7 @@ public final class MemorySharedStore implements BaobabSharedStore {
                 it.remove();
             }
         }
+        groups.keySet().removeIf(key -> key.startsWith(prefix));
         return deleted;
     }
 
@@ -152,6 +154,44 @@ public final class MemorySharedStore implements BaobabSharedStore {
     @Override
     public boolean sharedBetweenServers() {
         return false;
+    }
+
+    @Override
+    public void entryPut(String key, String entry, String value, Duration ttl) {
+        Entry stored = new Entry(value, expiry(ttl));
+        if (!groups.containsKey(key) && groups.size() >= maxEntries) {
+            long now = System.nanoTime();
+            groups.values().forEach(group -> group.values().removeIf(old -> old.expired(now)));
+            groups.values().removeIf(Map::isEmpty);
+            if (groups.size() >= maxEntries) return;
+        }
+        groups.compute(key, (k, group) -> {
+            Map<String, Entry> live = group == null ? new ConcurrentHashMap<>() : group;
+            long now = System.nanoTime();
+            live.values().removeIf(old -> old.expired(now));
+            if (live.containsKey(entry) || live.size() < MAX_GROUP_ENTRIES) live.put(entry, stored);
+            return live;
+        });
+    }
+
+    @Override
+    public Map<String, String> entries(String key) {
+        Map<String, Entry> group = groups.get(key);
+        if (group == null) return Map.of();
+        long now = System.nanoTime();
+        Map<String, String> live = new java.util.LinkedHashMap<>();
+        group.forEach((entry, stored) -> {
+            if (stored.expired(now)) group.remove(entry, stored);
+            else live.put(entry, stored.value());
+        });
+        if (group.isEmpty()) groups.remove(key, group);
+        return live;
+    }
+
+    @Override
+    public boolean entryDelete(String key, String entry) {
+        Map<String, Entry> group = groups.get(key);
+        return group != null && group.remove(entry) != null;
     }
 
     private @Nullable Entry live(String key) {

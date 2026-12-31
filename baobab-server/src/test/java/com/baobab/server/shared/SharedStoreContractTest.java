@@ -222,6 +222,37 @@ class SharedStoreContractTest {
 
     @ParameterizedTest
     @MethodSource("stores")
+    void groupEntriesExpireOneByOneAndPresenceSeesTheOthers(BaobabSharedStore store) throws Exception {
+        String group = "test:group:" + UUID.randomUUID();
+        store.entryPut(group, "a", "1", Duration.ofMillis(300));
+        store.entryPut(group, "b", "2", Duration.ofSeconds(5));
+        assertThat(store.entries(group)).containsOnlyKeys("a", "b");
+        pause(400);
+        assertThat(store.entries(group)).as("each entry keeps its own expiry").containsOnlyKeys("b");
+        assertThat(store.entryDelete(group, "b")).isTrue();
+        assertThat(store.entries(group)).isEmpty();
+
+        var presence = new com.baobab.core.presence.BaobabPresence(store, null);
+        String loan = "LN-" + UUID.randomUUID();
+        TenantContext.setCurrent(new com.baobab.core.security.TenantExecution("alpha", "ana@example.com", java.util.Set.of(), false));
+        assertThat(presence.here("Loan", loan, false)).isEmpty();
+        TenantContext.setCurrent(new com.baobab.core.security.TenantExecution("alpha", "ben@example.com", java.util.Set.of(), false));
+        var others = presence.here("Loan", loan, true);
+        assertThat(others).extracting(com.baobab.core.presence.BaobabPresence.Here::user).containsExactly("ana@example.com");
+        TenantContext.setCurrent(new com.baobab.core.security.TenantExecution("alpha", "ana@example.com", java.util.Set.of(), false));
+        assertThat(presence.here("Loan", loan, false)).singleElement().satisfies(ben -> {
+            assertThat(ben.user()).isEqualTo("ben@example.com");
+            assertThat(ben.editing()).isTrue();
+        });
+        TenantContext.setCurrent(new com.baobab.core.security.TenantExecution("beta", "cara@example.com", java.util.Set.of(), false));
+        assertThat(presence.here("Loan", loan, false)).as("another workspace's people are not shown").isEmpty();
+        TenantContext.setCurrent(new com.baobab.core.security.TenantExecution("alpha", "ben@example.com", java.util.Set.of(), false));
+        presence.leave("Loan", loan);
+        assertThat(presence.who("Loan", loan)).extracting(com.baobab.core.presence.BaobabPresence.Here::user).containsExactly("ana@example.com");
+    }
+
+    @ParameterizedTest
+    @MethodSource("stores")
     void progressIsThinnedOutAndReadBackFromAnotherServer(BaobabSharedStore store) {
         var clock = new MovableClock(1_000_000);
         var tracker = new com.baobab.core.progress.BaobabProgressTracker(store, null, clock);

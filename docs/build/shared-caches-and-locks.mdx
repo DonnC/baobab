@@ -174,6 +174,26 @@ anything else at most once a second, so calling `add(1)` for each of a million r
 (-1 until known), `message` and `updatedAt`, to the person it belongs to and to System Managers. For anyone else, and
 for unknown keys, it answers 404, so a key says nothing about someone else's work. The web SDK has `getProgress(key)`.
 
+## Who has a record open
+
+Desk shows, beside a record's title, the avatars of the other people who have it open, on any server. A small dot on
+an avatar, and a triangle beside them, mean that person has unsaved changes too, so two people do not overwrite each
+other without knowing. Nothing shows when nobody else is there.
+
+Apps and portals use the same thing:
+
+```java
+List<BaobabPresence.Here> others = Baobab.presence().here("Loan", "LN-0042", editing); // say it again every 20 s
+Baobab.presence().leave("Loan", "LN-0042");
+List<BaobabPresence.Here> all = Baobab.presence().who("Loan", "LN-0042");             // user, editing, since
+```
+
+Someone not heard from for 45 seconds is gone. `PUT /api/presence/{type}/{name}` with `{"editing": true|false}`
+answers `others` (`user`, `name`, `editing`, `since`, longest first, at most 50) and `heartbeat_seconds`;
+`DELETE` the same path leaves. Both need read access to that record: for anyone else it is missing, so nobody learns
+who works on records they cannot open. When someone arrives, leaves or starts or stops changing the record, the
+others who have it open get a hint on `/user/queue/presence` with the type and name only, and ask again.
+
 ## Site events
 
 A site event is a short message every server receives at once: "this changed, drop what you hold".

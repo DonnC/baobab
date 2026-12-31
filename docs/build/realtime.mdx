@@ -56,6 +56,10 @@ Reverse proxies must forward WebSocket upgrades.
 - **Origins.** Only same-origin sockets are accepted, so another website cannot open one with a signed-in user's cookie. List extra origins in `baobab.realtime.allowed-origins` (comma separated); the `local` profile allows the Desk dev server.
 - **Subscriptions.** A connection may subscribe to its own user destinations (`/user/...`) and to its own tenant's topics (`/topic/tenant/<its tenant>/...`). Anything else is refused.
 - **Publishing.** Clients cannot send messages; only the server publishes. A tenant publication always goes to the publishing tenant's topics, even if the destination names another tenant.
+- **A person's own queues.** `/user/queue/notifications` carries their notifications,
+  `/user/queue/progress` the [progress](/build/shared-caches-and-locks#progress) of their long work, and
+  `/user/queue/presence` a hint (type and name only) when someone arrives at, leaves or starts changing a record
+  they have open; see [presence](/build/shared-caches-and-locks#who-has-a-record-open).
 - **Document events** reach only users who may read that document type, checked when each message is delivered, so a permission change applies at once. Record scopes are not applied to events; an event carries a document's type, name and id, and the app's title and message, so keep confidential values out of event text.
 
 ## Transaction and delivery guarantees

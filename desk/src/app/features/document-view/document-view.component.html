@@ -30,6 +30,9 @@
     </button>
     }
 
+    @if (viewModel.documentName && !viewModel.builderMode) {
+    <app-record-presence [documentType]="viewModel.documentType" [name]="viewModel.documentName" [editing]="hasUnsavedChanges()" />
+    }
     @if (recordStateLabel(); as recordState) {
     <span
       class="inline-flex min-h-8 items-center rounded-md border border-border px-2.5 py-1 text-xs font-semibold text-muted-foreground">

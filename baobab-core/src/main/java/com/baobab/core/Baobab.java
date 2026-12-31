@@ -333,6 +333,14 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
+     * Who has a record open and who is changing it, on every server: {@code Baobab.presence().here("Loan", "LN-1",
+     * editing)}. See {@link com.baobab.core.presence.BaobabPresence}.
+     */
+    public static com.baobab.core.presence.BaobabPresence presence() {
+        return getInstance(com.baobab.core.presence.BaobabPresence.class);
+    }
+
+    /**
      * Live progress of long work, shared by every server and sent to the person it belongs to:
      * {@code Baobab.progress("import:" + id).start(rows, "Checking").add(1)...finish("Done")}. See
      * {@link com.baobab.core.progress.BaobabProgressTracker}.

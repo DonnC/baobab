@@ -21,6 +21,13 @@ public final class RedisSharedStore implements BaobabSharedStore {
             "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('pexpire', KEYS[1], ARGV[2]) else return 0 end",
             Long.class);
 
+    private static final RedisScript<Long> ENTRY_PUT = new DefaultRedisScript<>(
+            "if redis.call('hlen', KEYS[1]) >= tonumber(ARGV[4]) and redis.call('hexists', KEYS[1], ARGV[1]) == 0 then return 0 end "
+                    + "redis.call('hset', KEYS[1], ARGV[1], ARGV[2]) "
+                    + "redis.call('hpexpire', KEYS[1], ARGV[3], 'FIELDS', 1, ARGV[1]) "
+                    + "if redis.call('pttl', KEYS[1]) < tonumber(ARGV[3]) then redis.call('pexpire', KEYS[1], ARGV[3]) end return 1",
+            Long.class);
+
     private static final RedisScript<Long> INCREMENT = new DefaultRedisScript<>(
             "local v = redis.call('incrby', KEYS[1], ARGV[1]) "
                     + "if redis.call('pttl', KEYS[1]) < 0 then redis.call('pexpire', KEYS[1], ARGV[2]) end return v", Long.class);
@@ -101,6 +108,25 @@ public final class RedisSharedStore implements BaobabSharedStore {
         if (keys.isEmpty()) return List.of();
         List<String> values = redis.opsForValue().multiGet(keys.stream().map(key -> prefix + key).toList());
         return values == null ? java.util.Collections.nCopies(keys.size(), null) : values;
+    }
+
+    @Override
+    public void entryPut(String key, String entry, String value, Duration ttl) {
+        redis.execute(ENTRY_PUT, List.of(prefix + key), entry, value, Long.toString(positive(ttl).toMillis()),
+                Integer.toString(MAX_GROUP_ENTRIES));
+    }
+
+    @Override
+    public java.util.Map<String, String> entries(String key) {
+        java.util.Map<Object, Object> found = redis.opsForHash().entries(prefix + key);
+        java.util.Map<String, String> live = new java.util.LinkedHashMap<>();
+        found.forEach((entry, value) -> live.put(String.valueOf(entry), String.valueOf(value)));
+        return live;
+    }
+
+    @Override
+    public boolean entryDelete(String key, String entry) {
+        return redis.opsForHash().delete(prefix + key, entry) > 0;
     }
 
     @Override
