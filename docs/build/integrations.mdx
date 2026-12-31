@@ -64,6 +64,54 @@ RestClient api = builder.requestFactory(factory).build();
 
 These classes are in `org.springframework.boot.http.client`; add `spring-boot-restclient` to the app with `provided` scope.
 
+## Keep a record of a call
+
+An **Integration Request** record keeps one call to or from another system: what was sent, what came back, how it
+ended and which record it was about. Each is named by day, such as `IR-20261231-000001`. Saving one does nothing else. It sends nothing, waits for nothing and retries
+nothing; your code decides when to save it and what to do with it later.
+
+```java
+var sent = Baobab.integrationRequests().save(IntegrationRequest.outbound("fiscal", "submit-receipt")
+        .about(receipt).endpoint("POST /v1/receipts").request(body));
+try {
+    var answer = fiscal.submit(body);
+    Baobab.integrationRequests().update(sent.getName(), IntegrationRequest.COMPLETED, 200, answer, null);
+} catch (RestClientResponseException failure) {
+    Baobab.integrationRequests().update(sent.getName(), IntegrationRequest.FAILED,
+            failure.getStatusCode().value(), failure.getResponseBodyAsString(), failure.getMessage());
+}
+```
+
+A webhook keeps what arrived, then finds the call it answers by the other system's id:
+
+```java
+Baobab.integrationRequests().save(IntegrationRequest.inbound("payments", "payment-confirmed")
+        .externalId(event.reference()).request(rawBody));
+Optional<IntegrationRequest> call = Baobab.integrationRequests().byExternalId("payments", event.reference());
+```
+
+| Field | Holds |
+| --- | --- |
+| Service, Action | The other system and what was asked of it, such as `fiscal` and `submit-receipt` |
+| Direction | Outbound (this site called) or Inbound (it was called) |
+| Status | Pending, Completed, Failed or Cancelled |
+| External ID | The other system's id, to find the request when it calls back |
+| Endpoint | Method and path; a query string is dropped, as it often holds keys |
+| Parent Request | The request this one follows, such as the call a webhook answers |
+| Reference Document, Record | The record the call was about |
+| Request, Response, Error | The bodies as text or JSON, up to 256 KB each, and the error, up to 16 KB; longer text is shortened and **Shortened** is ticked |
+
+- `find(Map.of("status", "Failed", "service_name", "fiscal"), after, 50)` gives a page, newest first, and the cursor of
+  the next one. It filters on service, action, direction, status, external id, the record and the parent request, all indexed.
+- Leave passwords, tokens and card numbers out of the bodies.
+- The records are read-only in Desk (**Logs → Integration requests**) and in the generic document API. System Managers
+  see them; give a role Read on Integration Request for others. Removing old ones is the app's or site's policy: use a
+  scheduled job.
+- Java code is trusted. REST checks the caller: `POST /api/integration-requests` needs Create, `PATCH
+  /api/integration-requests/{name}` (status, httpStatus, response, error) needs Write, and `GET
+  /api/integration-requests/{name}` and `GET /api/integration-requests?service=fiscal&status=Failed&after=&size=50` need
+  Read, with the caller's record limits. A list leaves out the bodies; read one request for them.
+
 ## Version your endpoints
 
 An endpoint can answer in more than one version, so a changed response does not break clients already built against it:

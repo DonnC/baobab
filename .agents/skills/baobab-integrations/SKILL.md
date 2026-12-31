@@ -57,6 +57,22 @@ A synchronous call runs inside the save, holding a request thread and a database
 - Decide whether an outage blocks the save or is retried separately.
 - A rollback cannot undo a call that reached the other system.
 
+## Integration requests
+
+`Baobab.integrationRequests()` keeps one call to or from another system as an Integration Request record. It is a plain
+record: saving one sends, waits for and retries nothing.
+
+- `save(IntegrationRequest.outbound(service, action).about(record).endpoint("POST /v1/x").externalId(id).parent(name).request(body))`;
+  `inbound(...)` for webhooks. Returns the record, named `IR-YYYYMMDD-######` (a new sequence each day), status Pending unless `.status(...)` says otherwise.
+- `update(name, status, httpStatus, response, error)`: null leaves a value as it was. Statuses: Pending, Completed, Failed, Cancelled.
+- `get(name)`, `byExternalId(service, id)`, `find(Map.of("status", "Failed"), after, size)`: a cursor page, newest first, on
+  `service_name`, `action`, `direction`, `status`, `external_id`, `reference_type`, `reference_id`, `parent_request`.
+- Bodies are text or JSON, capped at 256 KB (error 16 KB), shortened past that with `truncated` set. The endpoint's query
+  string is dropped. Leave secrets out of bodies.
+- Read-only in Desk and the generic document API. REST: `POST /api/integration-requests` (Create), `PATCH /{name}`
+  (Write), `GET /{name}` and `GET ?service=&status=&external_id=&after=&size=` (Read, record limits applied; lists omit bodies).
+- Retention is the app's policy, with a scheduled job. See `docs/build/integrations.mdx`.
+
 ## Reliable delivery
 
 Hooks do not guarantee delivery. For it, build a durable outbox: in the same transaction, save a document describing the message; a scheduled job sends pending ones, marks them, and retries. Consumers must be idempotent. Decide whether a downstream failure blocks the business action or becomes a separately retried operation.

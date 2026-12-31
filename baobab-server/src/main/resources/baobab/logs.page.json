@@ -7,7 +7,7 @@
       "fieldname": "exceptions",
       "type": "Shortcut",
       "label": "Exceptions",
-      "width": "third",
+      "width": "quarter",
       "settings": {
         "document": "ExceptionLog"
       }
@@ -17,7 +17,7 @@
       "fieldname": "versions",
       "type": "Shortcut",
       "label": "Versions",
-      "width": "third",
+      "width": "quarter",
       "settings": {
         "document": "Version"
       }
@@ -27,9 +27,19 @@
       "fieldname": "metrics",
       "type": "Shortcut",
       "label": "Metrics",
-      "width": "third",
+      "width": "quarter",
       "settings": {
         "document": "SystemMetric"
+      }
+    },
+    {
+      "id": "integrations",
+      "fieldname": "integrations",
+      "type": "Shortcut",
+      "label": "Integration requests",
+      "width": "quarter",
+      "settings": {
+        "document": "IntegrationRequest"
       }
     },
     {
