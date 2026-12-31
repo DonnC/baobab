@@ -26,4 +26,19 @@ public class TaskTeamController {
         var people = Baobab.uniques(TaskActivity.PEOPLE_WORKING);
         return new Team(Baobab.rankings(TaskActivity.doneByThisMonth()).top(5), people.count(), people.countLastDays(7));
     }
+
+    /**
+     * Who last worked on a project and when, from {@code Baobab.redis("task")}: no database query beyond the
+     * permission-checked read of the project. 404 when the person may not see the project or nobody has worked on it.
+     */
+    @GetMapping("/projects/{name}/last-worked")
+    @PreAuthorize("hasPermission('Project', 'READ_RECORDS')")
+    @BaobabRateLimit(max = 120)
+    public org.springframework.http.ResponseEntity<TaskActivity.LastWorked> lastWorked(
+            @org.springframework.web.bind.annotation.PathVariable String name) {
+        return Baobab.get("Project", name)
+                .flatMap(project -> TaskActivity.lastWorked(project.getId()))
+                .map(org.springframework.http.ResponseEntity::ok)
+                .orElseGet(() -> org.springframework.http.ResponseEntity.notFound().build());
+    }
 }

@@ -11,6 +11,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   only their hash is kept and five wrong tries remove them.
 - List exports and Query reports count their rows first, so the top bar shows how far an export has got.
 - **Back up now** shows the backup's steps in the top bar of the person who pressed it.
+- `Baobab.redis(app).keys(limit)` lists an app's own Redis keys with their type and time left, never their values;
+  System Managers see it under **System Settings → Servers → App keys in Redis**. The Task app shows direct Redis
+  with who last worked on each project.
 
 ### Audit and exception logs survive a server stopping
 - With Redis, audit events and exception logs go on streams (`baobab.audit`, `baobab.exceptions`) and whichever

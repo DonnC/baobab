@@ -46,6 +46,16 @@ public interface BaobabRedis {
     /** Runs a Lua script; {@code keys} are names in this app's space, given to the script as {@code KEYS}. */
     @Nullable Object script(String lua, List<String> keys, List<String> arguments);
 
+    /**
+     * Up to {@code limit} (1 to 500) of this app's keys in this scope: their names as you gave them, their Redis type
+     * and the milliseconds left before they expire (-1 for none). Never their values. Read with a bounded SCAN, so it
+     * is safe on a large Redis, but it is a tool for looking, not for code paths that run on every request.
+     */
+    List<KeyInfo> keys(int limit);
+
+    /** One key of an app: {@code name} as the app gave it, {@code type} such as "hash" or "string". */
+    record KeyInfo(String name, String type, long millisLeft) { }
+
     /** Whether Redis is configured, so calls can be made. */
     boolean available();
 }

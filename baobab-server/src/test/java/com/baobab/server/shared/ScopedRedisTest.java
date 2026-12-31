@@ -67,6 +67,18 @@ class ScopedRedisTest {
             var other = new ScopedRedis(template, prefix, "billing", null, ScopedRedis.scriptCache());
             assertThat(other.inWorkspace("alpha").command("GET", "stage")).as("each app has its own keys").isNull();
             assertThat(loan.siteWide().key("x")).isEqualTo(prefix + "site:app:loan:x");
+
+            // The keys list shows names, types and time left, only this app's and this workspace's, never values.
+            var alpha = loan.inWorkspace("alpha");
+            alpha.command("EXPIRE", "branch-totals", "600");
+            other.inWorkspace("alpha").command("SET", "not-mine", "x");
+            assertThat(alpha.keys(50)).extracting(com.baobab.core.redis.BaobabRedis.KeyInfo::name).containsExactly("branch-totals", "stage");
+            var totals = alpha.keys(50).get(0);
+            assertThat(totals.type()).isEqualTo("hash");
+            assertThat(totals.millisLeft()).isBetween(1L, 600_000L);
+            assertThat(alpha.keys(50).get(1).millisLeft()).isEqualTo(-1);
+            assertThat(alpha.keys(1)).hasSize(1);
+            assertThat(loan.inWorkspace("beta").keys(50)).isEmpty();
             template.delete(template.keys(prefix + "*"));
         } finally {
             connections.destroy();

@@ -122,6 +122,48 @@ final class ScopedRedis implements BaobabRedis {
         return redis != null;
     }
 
+    @Override
+    public List<KeyInfo> keys(int limit) {
+        if (limit < 1 || limit > 500) throw new BaobabValidationException("Ask for 1 to 500 keys.");
+        StringRedisTemplate template = template();
+        String base = key("_");
+        base = base.substring(0, base.length() - 1);
+        List<String> found = new java.util.ArrayList<>();
+        var options = org.springframework.data.redis.core.ScanOptions.scanOptions().match(glob(base) + "*").count(200).build();
+        try (var cursor = template.scan(options)) {
+            while (cursor.hasNext() && found.size() < limit) found.add(cursor.next());
+        }
+        if (found.isEmpty()) return List.of();
+        List<Object> replies = template.executePipelined((org.springframework.data.redis.core.RedisCallback<Object>) connection -> {
+            var keys = connection.keyCommands();
+            for (String key : found) {
+                byte[] raw = key.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                keys.type(raw);
+                keys.pTtl(raw);
+            }
+            return null;
+        });
+        List<KeyInfo> out = new java.util.ArrayList<>(found.size());
+        for (int i = 0; i < found.size(); i++) {
+            Object type = replies.get(2 * i);
+            Object left = replies.get(2 * i + 1);
+            String typeName = type instanceof org.springframework.data.redis.connection.DataType data ? data.code() : String.valueOf(type);
+            long millis = left instanceof Number number ? number.longValue() : -1;
+            out.add(new KeyInfo(found.get(i).substring(base.length()), typeName, millis < 0 ? -1 : millis));
+        }
+        out.sort(java.util.Comparator.comparing(KeyInfo::name));
+        return out;
+    }
+
+    private static String glob(String text) {
+        StringBuilder out = new StringBuilder(text.length());
+        for (char c : text.toCharArray()) {
+            if (c == '*' || c == '?' || c == '[' || c == ']' || c == '\\') out.append('\\');
+            out.append(c);
+        }
+        return out.toString();
+    }
+
     private StringRedisTemplate template() {
         if (redis == null) {
             throw new BaobabConfigurationException("Baobab.redis() needs Redis: set baobab.redis.url (BAOBAB_REDIS_URL).");

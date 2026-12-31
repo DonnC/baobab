@@ -27,7 +27,7 @@ public class TimesheetHooks {
     @BaobabHook(resource = "Timesheet", event = HookEvent.AFTER_SAVE)
     public void countProjectHoursAgain(Timesheet timesheet, HookContext context) {
         java.util.UUID project = timesheet.getProject();
-        activity.afterTimesheetSave(project);
+        activity.afterTimesheetSave(context.userId(), project);
     }
 
     @BaobabHook(resource = "Timesheet", event = HookEvent.BEFORE_SAVE)

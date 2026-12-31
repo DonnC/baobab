@@ -467,6 +467,14 @@
                   "label": "",
                   "options": "",
                   "virtual": true
+                },
+                {
+                  "id": "system-settings-redis-keys",
+                  "fieldname": "redis_keys",
+                  "fieldtype": "Html",
+                  "label": "",
+                  "options": "",
+                  "virtual": true
                 }
               ]
             }

@@ -109,6 +109,11 @@ public class ServerRoster implements BaobabServers {
                 .toList();
     }
 
+    /** Checks that the caller may see the servers' inner workings: a System Manager of the main workspace. */
+    public void requireOperator() {
+        accessCheck.run();
+    }
+
     @Override
     public long clearCache(String name) {
         accessCheck.run();

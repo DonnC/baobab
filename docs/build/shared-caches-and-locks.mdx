@@ -491,6 +491,13 @@ Object moved = redis.script(
   step in Redis, which suits compare-and-change work.
 - Results come back as Redis gives them: `Long` for numbers, `String` for text and floating-point numbers, `List` for
   several values, `null` for nothing.
+- `keys(limit)` lists up to 500 of the app's keys in that scope: each name as you gave it, its Redis type and the
+  milliseconds left before it expires (-1 for none), never its value. It reads with a bounded `SCAN`, so it is safe
+  on a large Redis, but it is for looking, not for code that runs on every request. System Managers of the main
+  workspace see the same list in **System Settings → Servers → App keys in Redis**, or from
+  `GET /api/system/redis/{app}/keys?workspace=&limit=`.
+- The Task app keeps who last worked on each project in one hash (`TaskActivity.workedOn`) and serves it at
+  `GET /api/task/portal/projects/{name}/last-worked`, after a permission-checked read of the project.
 - This keeps apps from colliding by mistake. It is not a security boundary: app code runs inside the server.
 - It needs Redis. Without `BAOBAB_REDIS_URL` every call throws `BaobabConfigurationException`, and `available()`
   says whether calls can be made. Prefer the parts above where they fit, since they also work without Redis in tests.
