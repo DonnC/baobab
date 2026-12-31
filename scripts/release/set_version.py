@@ -21,8 +21,8 @@ SEMVER = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?")
 # Maven: the project's own <version>, or the baobab-parent <parent> version.
 # These modules also state their own version: JitPack publishes only modules that do.
 POM_OWN = ["pom.xml", "sdk/java/rpa/pom.xml", "baobab-core/pom.xml", "extensions/baobab-ai/pom.xml",
-           "baobab-server/pom.xml", "baobab-test/pom.xml"]
-POM_PARENT = ["baobab-core/pom.xml", "extensions/baobab-ai/pom.xml", "baobab-server/pom.xml", "baobab-cli/pom.xml", "baobab-test/pom.xml"]
+           "extensions/baobab-pdf/pom.xml", "baobab-server/pom.xml", "baobab-test/pom.xml"]
+POM_PARENT = ["baobab-core/pom.xml", "extensions/baobab-ai/pom.xml", "extensions/baobab-pdf/pom.xml", "baobab-server/pom.xml", "baobab-cli/pom.xml", "baobab-test/pom.xml"]
 PYPROJECT = ["sdk/python/rpa/pyproject.toml"]
 PACKAGE_JSON = ["desk/package.json", "sdk/typescript/web/package.json",
                 "desk/projects/ui-angular/package.json"]

@@ -7,14 +7,14 @@
     <parent>
         <groupId>com.baobab</groupId>
         <artifactId>baobab-parent</artifactId>
-        <version>0.3.0</version>
+        <version>0.4.0</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
 
     <!-- Stated here, not only inherited: JitPack publishes only modules that state their own group and version. -->
     <groupId>com.baobab</groupId>
     <artifactId>baobab-pdf</artifactId>
-    <version>0.3.0</version>
+    <version>0.4.0</version>
     <name>baobab-pdf</name>
     <description>Turns Baobab's print HTML into PDF files with OpenHTMLtoPDF (LGPL), on PDFBox.</description>
 

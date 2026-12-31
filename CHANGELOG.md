@@ -4,6 +4,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-31
+
 ### Integration requests
 - A new **Integration Request** record keeps one call to or from another system: service, action, direction, status,
   the other system's id, endpoint, the record it was about, a parent request, and the request, response and error.

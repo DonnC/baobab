@@ -7,7 +7,7 @@
     <parent>
         <groupId>com.baobab</groupId>
         <artifactId>baobab-parent</artifactId>
-        <version>0.3.0</version>
+        <version>0.4.0</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
 
@@ -19,7 +19,7 @@
         <dependency>
             <groupId>com.baobab</groupId>
             <artifactId>baobab-core</artifactId>
-            <version>0.3.0</version>
+            <version>${project.parent.version}</version>
             <!-- The Baobab server supplies it at run time. -->
             <scope>provided</scope>
         </dependency>
@@ -39,7 +39,7 @@
             <!-- Tests against a real Baobab server on an in-memory database: @BaobabAppTest. -->
             <groupId>com.baobab</groupId>
             <artifactId>baobab-test</artifactId>
-            <version>0.3.0</version>
+            <version>${project.parent.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

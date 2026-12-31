@@ -7,14 +7,14 @@
     <parent>
         <groupId>com.baobab</groupId>
         <artifactId>baobab-parent</artifactId>
-        <version>0.3.0</version>
+        <version>0.4.0</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
 
     <!-- Stated here, not only inherited: JitPack publishes only modules that state their own group and version. -->
     <groupId>com.baobab</groupId>
     <artifactId>baobab-ai</artifactId>
-    <version>0.3.0</version>
+    <version>0.4.0</version>
     <name>baobab-ai</name>
     <description>Model providers for the Baobab assistant: Spring AI's Anthropic and OpenAI models.</description>
 
