@@ -685,6 +685,14 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(com.baobab.core.audit.BaobabActivity.class);
     }
 
+    /**
+     * Integration Request records: calls to or from other systems, kept to look at later. A plain record; saving one
+     * sends, waits for and retries nothing: {@code Baobab.integrationRequests().save(IntegrationRequest.outbound("fiscal", "submit"))}.
+     */
+    public static com.baobab.core.integration.BaobabIntegrationRequests integrationRequests() {
+        return getInstance(com.baobab.core.integration.BaobabIntegrationRequests.class);
+    }
+
     /** The exceptions and activity behind a reference, as the current user may read them. */
     public static com.baobab.core.audit.BaobabTrace trace(String reference) {
         return getInstance(com.baobab.core.audit.BaobabTraces.class).find(reference);

@@ -107,6 +107,7 @@ public final class BaobabConstants {
         public static final String ANNOUNCEMENT = "Announcement";
         public static final String NOTIFICATION_PREFERENCE = "NotificationPreference";
         public static final String EXCEPTION_LOG = "ExceptionLog";
+        public static final String INTEGRATION_REQUEST = "IntegrationRequest";
         public static final String SCHEDULED_JOB = "ScheduledJob";
         public static final String REPORT_SCHEDULE = "ReportSchedule";
         public static final String SYSTEM_METRIC = "SystemMetric";
@@ -117,7 +118,7 @@ public final class BaobabConstants {
         public static final String AUTOMATION_BOT = "AutomationBot";
         /** Execution/evidence records are written by services, never generic Desk/REST CRUD. */
         public static final java.util.Set<String> SERVER_MANAGED = java.util.Set.of(
-                BACKGROUND_JOB, EXCEPTION_LOG, VERSION, SYSTEM_METRIC, AUDIT_EVENT,
+                BACKGROUND_JOB, EXCEPTION_LOG, INTEGRATION_REQUEST, VERSION, SYSTEM_METRIC, AUDIT_EVENT,
                 INSTALLED_APP, INSTALLED_APP_EVENT, WORKFLOW_INSTANCE, WORKFLOW_STEP, WORKFLOW_STEP_POOL, WORKFLOW_ACTION, AUTOMATION_RUN, AUTOMATION_BOT,
                 AI_CONVERSATION, AI_MESSAGE, NOTIFICATION, NOTIFICATION_DELIVERY, USER_NOTIFICATION, RECORD_SHARE, APP_HOME);
 

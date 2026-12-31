@@ -1,0 +1,205 @@
+{
+  "name": "IntegrationRequest",
+  "module": "core",
+  "description": "A call to or from another system, kept for the code that made it",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Integration Request",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "user_cannot_create": true,
+    "table_name": "tabIntegrationRequest",
+    "autoname": "IR-{YYYY}{MM}{DD}-{######}",
+    "readonly_after_save": true,
+    "indexes": [
+      {
+        "fields": [
+          "reference_type",
+          "reference_id"
+        ]
+      },
+      {
+        "fields": [
+          "service_name",
+          "external_id"
+        ]
+      }
+    ]
+  },
+  "sections": [
+    {
+      "id": "integrationrequest-section-0",
+      "label": "Request",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "integrationrequest-section-0-0",
+          "fields": [
+            {
+              "id": "integration-request-service-name",
+              "fieldname": "service_name",
+              "fieldtype": "Data",
+              "label": "Service",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "read_only": true
+            },
+            {
+              "id": "integration-request-action",
+              "fieldname": "action",
+              "fieldtype": "Data",
+              "label": "Action",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "read_only": true
+            },
+            {
+              "id": "integration-request-direction",
+              "fieldname": "direction",
+              "fieldtype": "Select",
+              "label": "Direction",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "options": "Outbound\nInbound",
+              "default": "Outbound",
+              "read_only": true
+            },
+            {
+              "id": "integration-request-status",
+              "fieldname": "status",
+              "fieldtype": "Select",
+              "label": "Status",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true,
+              "options": "Pending\nCompleted\nFailed\nCancelled",
+              "default": "Pending",
+              "read_only": true
+            }
+          ]
+        },
+        {
+          "id": "integrationrequest-section-0-1",
+          "fields": [
+            {
+              "id": "integration-request-http-status",
+              "fieldname": "http_status",
+              "fieldtype": "Int",
+              "label": "HTTP Status",
+              "read_only": true
+            },
+            {
+              "id": "integration-request-external-id",
+              "fieldname": "external_id",
+              "fieldtype": "Data",
+              "label": "External ID",
+              "indexed": true,
+              "read_only": true
+            },
+            {
+              "id": "integration-request-endpoint",
+              "fieldname": "endpoint",
+              "fieldtype": "Data",
+              "label": "Endpoint",
+              "read_only": true
+            },
+            {
+              "id": "integration-request-parent-request",
+              "fieldname": "parent_request",
+              "fieldtype": "Link",
+              "label": "Parent Request",
+              "indexed": true,
+              "options": "IntegrationRequest"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "integrationrequest-section-1",
+      "label": "Record",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "integrationrequest-section-1-0",
+          "fields": [
+            {
+              "id": "integration-request-reference-type",
+              "fieldname": "reference_type",
+              "fieldtype": "Data",
+              "label": "Reference Document",
+              "read_only": true
+            }
+          ]
+        },
+        {
+          "id": "integrationrequest-section-1-1",
+          "fields": [
+            {
+              "id": "integration-request-reference-id",
+              "fieldname": "reference_id",
+              "fieldtype": "Link",
+              "label": "Record",
+              "options": "field:reference_type"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "integrationrequest-section-2",
+      "label": "Payload",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "integrationrequest-section-2-0",
+          "fields": [
+            {
+              "id": "integration-request-error",
+              "fieldname": "error",
+              "fieldtype": "Text",
+              "label": "Error",
+              "read_only": true
+            },
+            {
+              "id": "integration-request-request",
+              "fieldname": "request",
+              "fieldtype": "Code",
+              "label": "Request",
+              "options": "json",
+              "read_only": true
+            }
+          ]
+        },
+        {
+          "id": "integrationrequest-section-2-1",
+          "fields": [
+            {
+              "id": "integration-request-truncated",
+              "fieldname": "truncated",
+              "fieldtype": "Check",
+              "label": "Shortened",
+              "read_only": true
+            },
+            {
+              "id": "integration-request-response",
+              "fieldname": "response",
+              "fieldtype": "Code",
+              "label": "Response",
+              "options": "json",
+              "read_only": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
