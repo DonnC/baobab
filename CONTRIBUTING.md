@@ -24,7 +24,7 @@ From the repository root:
 (cd desk && npm ci && npx ng test --watch=false)
 ```
 
-CI runs one Linux job on every pull request: the backend, CLI, Desk, SDK and documentation checks. It does not cover Windows or macOS, real PostgreSQL, bots end to end or Desk screens in a browser. Run those yourself when your change touches them. For PostgreSQL, point `BAOBAB_IMPORT_TEST_URL`, `BAOBAB_IMPORT_TEST_USERNAME` and `BAOBAB_IMPORT_TEST_PASSWORD` at a throwaway database; the CLI's backup and restore tests also need `psql` and `pg_dump`.
+CI runs one Linux job on every pull request: the backend, CLI, Desk, SDK and documentation checks. It does not cover Windows or macOS, real PostgreSQL, the Python RPA SDK, bots end to end or Desk screens in a browser. Run those yourself when your change touches them. For the Python RPA SDK: `cd sdk/python/rpa && python -m pip install . && python -m unittest discover -s tests`. For PostgreSQL, point `BAOBAB_IMPORT_TEST_URL`, `BAOBAB_IMPORT_TEST_USERNAME` and `BAOBAB_IMPORT_TEST_PASSWORD` at a throwaway database; the CLI's backup and restore tests also need `psql` and `pg_dump`.
 
 For documentation changes, run `npx --yes '@docs.page/cli@2.2.0' check --external-links off`. Comparisons with raw SQL must identify the lifecycle and security guarantees each path omits.
 

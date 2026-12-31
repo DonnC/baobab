@@ -25,13 +25,16 @@ import org.springframework.stereotype.Component;
  * Keeps {@link AppsTurnedOff} current, so an app turns off and on without a restart. Every installed app is loaded,
  * on or off; this says which are off. At start it reads {@code .baobab/installed-apps.json}; a switch on this server
  * applies at once; and every {@code baobab.apps.refresh-interval} (30 seconds) it reads the Installed App records,
- * which every server of a site shares, so the others follow within that time.
+ * which every server of a site shares, so the others follow within that time. With Redis the switch is also sent as
+ * the site event {@value #TOPIC}, so the other servers follow at once; the regular read catches a missed message.
  */
 @Component
 @Order(0)
 public class AppSwitchboard implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(AppSwitchboard.class);
+    /** Site event sent after an app is turned off or on: carries the app id only. */
+    public static final String TOPIC = "baobab.app-switched";
 
     private final WorkspaceAppResourceLoader apps;
     private final BResourceRegistry registry;
@@ -84,6 +87,22 @@ public class AppSwitchboard implements ApplicationRunner {
         Set<String> off = new HashSet<>(AppsTurnedOff.current().apps());
         if (on) off.remove(appId); else off.add(appId);
         apply(off);
+    }
+
+    /** Tells the other servers, once the switch is recorded, to read the Installed App records now. */
+    public void announce(String appId, com.baobab.core.siteevent.@org.jspecify.annotations.Nullable BaobabSiteEvents events) {
+        if (events == null || !events.sharedBetweenServers()) return;
+        try {
+            events.publishSiteWide(TOPIC, Map.of("app", appId));
+        } catch (RuntimeException failure) {
+            log.warn("Could not tell the other servers at once that {} was switched; they follow within the refresh interval: {}",
+                    appId, failure.getMessage());
+        }
+    }
+
+    @com.baobab.core.siteevent.BaobabOnSiteEvent(TOPIC)
+    void switchedElsewhere(com.baobab.core.siteevent.SiteEvent event) {
+        if (!event.fromHere()) refresh();
     }
 
     @Scheduled(fixedDelayString = "${baobab.apps.refresh-interval:30000}",

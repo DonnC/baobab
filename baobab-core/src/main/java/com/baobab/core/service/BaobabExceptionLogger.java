@@ -110,10 +110,28 @@ public class BaobabExceptionLogger {
     private com.baobab.core.metrics.BaobabMetrics metrics;
     private final java.util.concurrent.atomic.AtomicLong lastAsyncFailureLog = new java.util.concurrent.atomic.AtomicLong();
 
+    /** Stream that carries failures to whichever server writes them, when Redis is on. */
+    public static final String STREAM = "baobab.exceptions";
+    /** Newest failures the stream keeps, about; stack traces make them larger than audit events. */
+    static final long STREAM_KEEP = 20_000;
+    private com.baobab.core.stream.BaobabStreams streams;
+    private com.baobab.core.shared.BaobabSharedStore shared;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void streams(com.baobab.core.stream.BaobabStreams streams, com.baobab.core.shared.BaobabSharedStore shared) {
+        this.streams = streams;
+        this.shared = shared;
+    }
+
+    /**
+     * Records the failure without waiting. With Redis it goes on the {@link #STREAM} stream, so it survives this server
+     * stopping and any server writes it; otherwise, or when Redis cannot take it, a bounded queue on this server does.
+     */
     public void logAsync(ExceptionLogCommand command) {
         markIssue(fingerprint(command));
         TenantExecution execution = TenantContext.current()
                 .orElseGet(this::defaultExecution);
+        if (streamed(command, execution)) return;
         try {eventPublisher.publishEvent(new ExceptionLogRequestedEvent(command, execution));}
         catch (RuntimeException failure) {
             if(metrics!=null) metrics.incrementCounter(BaobabConstants.Metrics.EXCEPTION_LOG_CAPTURE_FAILURE,Map.of("reason","queue"));
@@ -121,6 +139,67 @@ public class BaobabExceptionLogger {
             if(now-previous>=60000 && lastAsyncFailureLog.compareAndSet(previous,now))
                 log.error("Exception log queue unavailable; failureType={}",failure.getClass().getSimpleName());
         }
+    }
+
+    private boolean streamed(ExceptionLogCommand command, TenantExecution execution) {
+        if (streams == null || shared == null || !shared.sharedBetweenServers()) return false;
+        try {
+            Map<String, Object> event = new java.util.LinkedHashMap<>();
+            event.put("user", execution.userId());
+            event.put("system", execution.systemMode());
+            event.put("title", command.title());
+            event.put("level", command.level());
+            event.put("source", command.source());
+            event.put("errorCode", command.errorCode());
+            event.put("exceptionClass", command.exceptionClass());
+            event.put("referenceType", command.referenceType());
+            event.put("referenceId", command.referenceId() == null ? null : command.referenceId().toString());
+            event.put("requestMethod", command.requestMethod());
+            event.put("requestPath", command.requestPath());
+            event.put("message", command.message());
+            event.put("stackTrace", command.stackTrace());
+            event.put("snapshot", command.snapshot());
+            event.put("requestDetails", command.requestDetails());
+            event.put("rootCause", command.rootCause());
+            event.put("origin", command.origin());
+            event.put("requestId", command.requestId());
+            event.put("clientIp", command.clientIp());
+            event.put("userAgent", command.userAgent());
+            event.values().removeIf(java.util.Objects::isNull);
+            TenantContext.runAs(execution, () -> streams.named(STREAM).keepingAbout(STREAM_KEEP).add(event));
+            return true;
+        } catch (RuntimeException unavailable) {
+            return false;   // too large for a stream event, or Redis away: this server's queue writes it
+        }
+    }
+
+    /** Writes a failure taken from the stream, on whichever server took it, as the person it happened to. */
+    @SuppressWarnings("unchecked")
+    @com.baobab.core.stream.BaobabOnStream(stream = STREAM, group = "exception-writer")
+    public void writeFromStream(com.baobab.core.stream.StreamEvent event) {
+        Map<String, Object> data = event.data();
+        if (event.workspace() == null || data.get("title") == null) return;
+        String reference = text(data, "referenceId");
+        ExceptionLogCommand command = ExceptionLogCommand.builder(text(data, "title"))
+                .level(text(data, "level")).source(text(data, "source")).errorCode(text(data, "errorCode"))
+                .exceptionClass(text(data, "exceptionClass")).referenceType(text(data, "referenceType"))
+                .referenceId(reference == null ? null : UUID.fromString(reference))
+                .requestMethod(text(data, "requestMethod")).requestPath(text(data, "requestPath"))
+                .message(text(data, "message")).stackTrace(text(data, "stackTrace"))
+                .snapshot(data.get("snapshot") instanceof Map<?, ?> map ? (Map<String, Object>) map : null)
+                .requestDetails(data.get("requestDetails") instanceof Map<?, ?> map ? (Map<String, Object>) map : null)
+                .rootCause(text(data, "rootCause")).origin(text(data, "origin"))
+                .caller(text(data, "requestId"), text(data, "clientIp"), text(data, "userAgent"))
+                .build();
+        String user = text(data, "user");
+        TenantExecution as = new TenantExecution(event.workspace(), user == null ? BaobabConstants.DEFAULT_ACTOR : user, Set.of(),
+                Boolean.TRUE.equals(data.get("system")));
+        TenantContext.runAs(as, () -> logSync(command));
+    }
+
+    private static String text(Map<String, Object> data, String key) {
+        Object value = data.get(key);
+        return value == null ? null : value.toString();
     }
 
     private TenantExecution defaultExecution() {

@@ -101,6 +101,14 @@ public class ReportExports {
         this.notifications = notifications;
     }
 
+    private com.baobab.core.progress.BaobabProgressTracker progress;
+
+    /** Rows written so far, live in the Desk of the person who asked: {@code Baobab.progress("export:<job>")}. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setProgress(com.baobab.core.progress.BaobabProgressTracker progress) {
+        this.progress = progress;
+    }
+
     @BaobabJob(label = "Report export", description = "Exports a report as CSV, Excel or PDF for the person who asked.")
     public JobResult export(JobContext context) {
         String owner = context.submittedBy();
@@ -129,7 +137,7 @@ public class ReportExports {
             Map<String, String> same = new LinkedHashMap<>();
             columns.forEach(column -> same.put(column, column));
             return same;
-        }, null, filters);
+        }, null, filters, export.total());
         return write(context, export.format(), export.rows(), shape, written -> {
             Baobab.activity().event("list.exported").label(title + " exported as " + label(written.format()))
                     .detail("document_type", export.documentType()).detail("format", written.format().name()).detail("rows", written.rows())
@@ -138,8 +146,12 @@ public class ReportExports {
         });
     }
 
-    /** What an export writes besides the rows: headings for column names, the total line, the filters used. */
-    private record Shape(String title, Function<List<String>, Map<String, String>> labels, Map<String, Object> totals, String filters) {
+    /**
+     * What an export writes besides the rows: headings for column names, the total line, the filters used, and how
+     * many rows it will write when that was counted first (-1 when not, so progress shows rows without a percent).
+     */
+    private record Shape(String title, Function<List<String>, Map<String, String>> labels, Map<String, Object> totals, String filters,
+                         long rows) {
     }
 
     /** What was written, for the activity record and the notification. */
@@ -171,7 +183,8 @@ public class ReportExports {
         Map<String, Object> values = reports.checked(definition, filters);
         String title = definition.title().isEmpty() ? "Report" : definition.title();
         Map<String, Object> totals = format == Format.CSV ? null : reports.exportTotals(definition, values);
-        Shape shape = new Shape(title, columns -> reports.exportLabels(definition, values, columns), totals, describe(definition, values));
+        Shape shape = new Shape(title, columns -> reports.exportLabels(definition, values, columns), totals, describe(definition, values),
+                reports.exportCount(definition, values));
         return write(context, format, (header, row) -> reports.stream(definition, values, header, row), shape, written -> {
             Baobab.activity().event("report.exported").about(reports.document(report))
                     .detail("format", written.format().name()).detail("rows", written.rows()).detail("seconds", written.seconds())
@@ -195,20 +208,27 @@ public class ReportExports {
         String title = shape.title();
         long started = System.nanoTime();
         Path file = null;
+        var shown = progress == null ? null : progress.of("export:" + context.name()).shownTo(context.submittedBy());
+        if (shown != null) shown.at(0, shape.rows(), "Exporting " + title);
         try {
             file = Files.createTempFile("baobab-report-", "." + extension(format));
             String[] note = {null};
             long rows = switch (format) {
-                case CSV -> csv(source, shape, file, context);
-                case XLSX -> excel(source, shape, file, context, note);
+                case CSV -> csv(source, shape, file, context, shown);
+                case XLSX -> excel(source, shape, file, context, note, shown);
                 case PDF -> pdf(source, shape, file, context, note);
             };
             String fileName = safe(title) + "-" + LocalDateTime.now().format(STAMP) + "." + extension(format);
             UUID id = UUID.fromString(files.storeGeneratedPrivate(fileName, contentType(format), file, EXPORT_FOLDER).fileId());
             finished.done(new Written(format, rows, id, (System.nanoTime() - started) / 1_000_000_000L, note[0]));
+            if (shown != null) shown.finish(title + ": " + String.format(Locale.ROOT, "%,d", rows) + " rows exported");
             return JobResult.file(id);
         } catch (IOException failed) {
+            if (shown != null) shown.fail("The export of " + title + " stopped.");
             throw new UncheckedIOException("The export could not be written: " + failed.getMessage(), failed);
+        } catch (RuntimeException stopped) {
+            if (shown != null) shown.fail("The export of " + title + " stopped.");
+            throw stopped;
         } finally {
             if (file != null) {
                 try {
@@ -225,7 +245,8 @@ public class ReportExports {
         return columns.stream().map(column -> ReportPage.heading(column, labels)).toList();
     }
 
-    private long csv(Rows source, Shape shape, Path file, JobContext context) throws IOException {
+    private long csv(Rows source, Shape shape, Path file, JobContext context,
+                     com.baobab.core.progress.@org.jspecify.annotations.Nullable BaobabProgress shown) throws IOException {
         try (Writer out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
             out.write('\uFEFF'); // so Excel reads the file as UTF-8
             List<String> columns = new ArrayList<>();
@@ -237,13 +258,17 @@ public class ReportExports {
                 List<String> cells = new ArrayList<>(columns.size());
                 for (String column : columns) cells.add(cell(row.get(column)));
                 line(out, cells);
-                if (++count[0] % 5_000 == 0) context.checkActive();
+                if (++count[0] % 5_000 == 0) {
+                    context.checkActive();
+                    if (shown != null) shown.set(count[0]);
+                }
             });
             return count[0];
         }
     }
 
-    private long excel(Rows source, Shape shape, Path file, JobContext context, String[] note) throws IOException {
+    private long excel(Rows source, Shape shape, Path file, JobContext context, String[] note,
+                       com.baobab.core.progress.@org.jspecify.annotations.Nullable BaobabProgress shown) throws IOException {
         try (OutputStream out = Files.newOutputStream(file); Workbook workbook = new Workbook(out, "Baobab", "1.0")) {
             // A sheet holds sheetRows data rows under its heading (Excel's limit is 1,048,576 rows); the next rows go on
             // a new sheet with the same heading, so a large export is complete, not cut or refused.
@@ -282,6 +307,7 @@ public class ReportExports {
                         throw new UncheckedIOException(failed);
                     }
                     context.checkActive();
+                    if (shown != null) shown.set(count[0]);
                 }
             });
             Worksheet tail = sheet[0];

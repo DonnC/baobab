@@ -86,6 +86,11 @@ class SiteBackupsIntegrationTest {
         assertThatThrownBy(() -> TenantContext.runAs(MANAGER, () -> Baobab.backups().backUpNow())).isInstanceOf(BaobabConflictException.class);
         waitForRuns();
 
+        var steps = TenantContext.callAs(MANAGER, () -> progress.read("backup:" + job)).orElseThrow();
+        assertThat(steps.state()).isEqualTo(com.baobab.core.progress.ProgressState.State.DONE);
+        assertThat(steps.owner()).isEqualTo(BaobabSecurityService.ADMIN_EMAIL);
+        assertThat(steps.message()).startsWith("Backup saved: ");
+
         BaobabBackups.Status status = TenantContext.callAs(MANAGER, () -> Baobab.backups().status());
         assertThat(status.runs()).anySatisfy(run -> assertThat(run.status()).isEqualTo("Done"));
         assertThat(status.backups()).isNotEmpty().allSatisfy(stored -> assertThat(stored.bytes()).isPositive());
@@ -96,6 +101,9 @@ class SiteBackupsIntegrationTest {
         mvc.perform(get("/api/system/backups")).andExpect(status().is4xxClientError());
         mvc.perform(post("/api/system/backups/run")).andExpect(status().is4xxClientError());
     }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.baobab.core.progress.BaobabProgressTracker progress;
 
     private void waitForRuns() {
         for (int i = 0; i < 240; i++) {

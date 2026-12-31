@@ -140,9 +140,18 @@ public class OrganizationSettingsCache {
         }
     }
 
+    /** Sent to every server when organization settings or responsibilities change. */
+    public static final String TOPIC = "organization.settings-changed";
+
     private void forget() {
         byTenant.clear();
         com.baobab.core.utils.CommittedEffects.run(byTenant::clear);
+        OrganizationChanges.tell(TOPIC);
+    }
+
+    @com.baobab.core.siteevent.BaobabOnSiteEvent(TOPIC)
+    void changedElsewhere(com.baobab.core.siteevent.SiteEvent event) {
+        byTenant.clear();   // also when sent from here: a folded message can stand for another server's change
     }
 
     private Snapshot snapshot() {

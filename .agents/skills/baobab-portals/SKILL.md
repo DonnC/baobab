@@ -77,6 +77,7 @@ import { BaobabApi, BaobabApiError } from '@baobab/web';
 const api = new BaobabApi('default');              // The tenant
 const user = await api.login(email, password);
 const task = await api.getDocument<MyTask>('Task', 'TSK-2026-00001');
+const created = await api.createDocument('Task', { subject: 'Call back' }, { idempotencyKey: key }); // key: crypto.randomUUID() once per new thing; resend on retry
 await api.saveDocument('Task', 'TSK-2026-00001', { status: 'Done' });
 const page = await api.request<MyTask[]>('/api/document/Task?limit=20&offset=0');
 const summary = await api.request<MySummary>('/api/my-app/summary');

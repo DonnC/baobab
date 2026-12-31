@@ -33,8 +33,9 @@ baobab app disable expenses
 baobab app enable expenses
 ```
 
-No restart is needed. From Desk, `Baobab.apps()` or REST the change applies at once on that server, and within 30
-seconds on the other servers of a site (`baobab.apps.refresh-interval`, env `BAOBAB_APPS_REFRESH_INTERVAL`, in
+No restart is needed. From Desk, `Baobab.apps()` or REST the change applies at once on that server, and at once on the
+other servers of a site through [Redis](/build/shared-caches-and-locks#site-events); each server also reads the
+Installed App records every 30 seconds, for one that missed the message (`baobab.apps.refresh-interval`, env `BAOBAB_APPS_REFRESH_INTERVAL`, in
 milliseconds). `baobab app disable` changes `.baobab/installed-apps.json`; a running Baobab notices it within the same
 30 seconds, or applies it when it starts. While the app is off:
 

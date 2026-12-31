@@ -167,8 +167,8 @@ Check `pom.xml` in the repository root for the framework's managed versions. Avo
 ## Turn an app off
 
 `baobab app disable expenses` (or Desk's **Turn off** on the Installed App form, or `Baobab.apps().disable("expenses")`)
-keeps every record and file and needs no restart: at once on that server (within 30 seconds on others, and for the CLI's
-file change) its screens, document types, REST, portals, reports, jobs, schedules, hooks, listeners and assistant tools
+keeps every record and file and needs no restart: at once on every server through the `baobab.app-switched` site event (within 30 seconds for
+the CLI's file change, or a server that missed the message) its screens, document types, REST, portals, reports, jobs, schedules, hooks, listeners and assistant tools
 are closed to everyone. Its code stays loaded; `com.baobab.core.module.AppsTurnedOff` is what the framework checks.
 `enable` brings it back as it was; scheduled jobs resume at their next time without catching up. Main
 workspace System Managers only; each change is an Installed App Event with who made it. See `docs/operate/apps.mdx`.
@@ -189,7 +189,7 @@ Apps share a JVM, database connections and host resources. Many apps are fine at
 
 ## App Home
 
-`baobab/home.page.json` is the page an app opens on in Desk: `{ "name", "title", "blocks": [...], "client_script", "web_page" }`. `web_page` (a web page route) shows that page in place of the blocks, inside Desk; the blocks come back when it is cleared. Blocks: `Shortcut`, `Number`, `List`, `Links`, `Text`, `Spacer`, `Html`, `Apps`. Arrange it in Desk with **Customize** and save it **In the app's files**, or write it. Full settings: docs/build/app-home.mdx.
+`baobab/home.page.json` is the page an app opens on in Desk: `{ "name", "title", "blocks": [...], "client_script", "web_page" }`. `web_page` (a web page route) shows that page in place of the blocks, inside Desk; the blocks come back when it is cleared. Blocks: `Shortcut`, `Number`, `List`, `Links`, `Text`, `Spacer`, `Html`, `Apps`, `MostUsed` (the person's own most-opened types; that app's only on an app home; `settings.limit` 4/8/12; no extra request). Arrange it in Desk with **Customize** and save it **In the app's files**, or write it. Full settings: docs/build/app-home.mdx.
 
 ```json
 { "fieldname": "late", "type": "Number", "label": "Overdue", "width": "quarter",

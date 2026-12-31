@@ -1,5 +1,6 @@
 package com.baobab.task.hooks;
 
+
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.hooks.BaobabDocumentListener;
 import com.baobab.core.hooks.HookContext;
@@ -12,6 +13,12 @@ import java.util.Set;
 
 @Component
 public class TaskDocumentListener implements BaobabDocumentListener<Task> {
+
+    private final com.baobab.task.live.TaskActivity activity;
+
+    public TaskDocumentListener(com.baobab.task.live.TaskActivity activity) {
+        this.activity = activity;
+    }
 
     @Override
     public int order() {
@@ -70,6 +77,15 @@ public class TaskDocumentListener implements BaobabDocumentListener<Task> {
         if (task == null) {
             return;
         }
+
+        // Team numbers and project progress, once the save is committed (never after a rollback).
+        boolean becameDone = context.hasChanged("status") && "Done".equalsIgnoreCase(task.getStatus());
+        boolean projectWork = context.hasChanged("status") || context.hasChanged("project");
+        String actor = context.userId();
+        java.util.UUID assignee = task.getAssignedTo();
+        java.util.UUID project = task.getProject();
+        java.util.UUID earlierProject = context.oldValue("project", java.util.UUID.class);
+        activity.afterTaskSave(actor, becameDone, assignee, project, projectWork, earlierProject);
 
         if (Boolean.TRUE.equals(context.sharedState().get("task.completionArtifactQueued"))) {
             task.addComment(

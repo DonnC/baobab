@@ -252,7 +252,7 @@ public class NotificationDispatcher {
                 if (data == null) return;
                 Object rate;
                 try {
-                    rate = com.baobab.core.utils.BaobabJsonUtils.toMap(data.toString()).get("sends_per_second");
+                    rate = com.baobab.core.utils.BaobabJsonUtils.toMap(com.baobab.core.utils.BaobabJsonUtils.columnText(data)).get("sends_per_second");
                 } catch (RuntimeException notJson) {
                     return;
                 }

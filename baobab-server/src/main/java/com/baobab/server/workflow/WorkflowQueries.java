@@ -146,7 +146,28 @@ class WorkflowQueries {
         return done;
     }
 
+    private WorkflowChanges changes;
+    /**
+     * Each person's My approvals count, keyed by the workspace's workflow change counts, so the badge is counted once
+     * per change and is fresh on every server at once. The half minute catches what the counts cannot see, such as a
+     * new role or a change in an app's organization data.
+     */
+    private final com.github.benmanes.caffeine.cache.Cache<String, BaobabWorkflows.Count> counts = com.github.benmanes.caffeine.cache.Caffeine
+            .newBuilder().expireAfterWrite(java.time.Duration.ofSeconds(30)).maximumSize(10_000).build();
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void changes(WorkflowChanges changes) {
+        this.changes = changes;
+    }
+
     BaobabWorkflows.Count pendingCount() {
+        String generation = changes == null ? null : changes.both();
+        var signedIn = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (generation == null || signedIn == null) return countPending();
+        return counts.get(com.baobab.core.security.TenantContext.requireTenantId() + "|" + signedIn.getName() + "|" + generation, ignored -> countPending());
+    }
+
+    private BaobabWorkflows.Count countPending() {
         Found found = eligible(null, false, null, null, COUNT);
         return new BaobabWorkflows.Count(found.tasks().size(), found.more());
     }

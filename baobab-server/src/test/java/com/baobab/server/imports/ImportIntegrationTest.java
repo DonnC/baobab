@@ -34,6 +34,7 @@ class ImportIntegrationTest {
     class WorkerDrain { void poll() { for (int i=0; i<100 && backgroundWorker.runNext(); i++) { } } }
     @Autowired ImportService imports;
     @Autowired ImportStore store;
+    @Autowired com.baobab.core.progress.BaobabProgressTracker progress;
     @Autowired com.baobab.core.persistence.BaobabListQueryPlanner dialect;
     static final String ACTOR="developer@baobab.local",TENANT="tenant-alpha";
 
@@ -80,6 +81,12 @@ class ImportIntegrationTest {
         assertThat(store.jdbc.queryForObject("SELECT COUNT(*) FROM "+dialect.sqlDialect().tableName("tabProject")+" WHERE name=? AND tenant_id=?",Integer.class,project,TENANT)).isZero();
         start(projectRun);worker.poll();
         assertThat(run(projectRun).path("state").asString("")).isEqualTo("Completed");
+        // The job told the importer how far it got, live, and the last word is that it finished.
+        var shown = com.baobab.core.security.TenantContext.callAs(com.baobab.core.security.TenantContext.system(TENANT),
+                () -> progress.of("import:" + projectRun).read()).orElseThrow();
+        assertThat(shown.state()).isEqualTo(com.baobab.core.progress.ProgressState.State.DONE);
+        assertThat(shown.message()).isEqualTo("Project import finished");
+        assertThat(shown.owner()).isEqualTo(ACTOR);
         JsonNode saved=getRecord("Project",project);
         assertThat(saved.path("created_by").asString("")).isEqualTo(ACTOR);
         byte[] xlsx=workbook(List.of(List.of("subject","project","due_date"),List.of("Imported task",project,"2026-12-20")));

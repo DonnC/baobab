@@ -7,6 +7,7 @@ import { fieldKind, listFilterFields } from '../../utils/helpers/list-filter.hel
 import { BaobabLinkDataSourceService } from '../document-view/baobab-link-data-source.service';
 import { AppHomeService } from './app-home.service';
 import { AppsBlockComponent } from './apps-block.component';
+import { MostUsedBlockComponent } from './most-used-block.component';
 
 const DOCUMENTS = 'desk://documents';
 const FIELDS = 'desk://fields';
@@ -39,9 +40,11 @@ const TONE = field('tone', 'Select', 'Colour', { options: 'success | Green\nwarn
 /** A shortcut that opens a list, rather than a new record, a page or an address. */
 const LISTS = 'doc.document && !doc.open';
 
-/** Blocks of a home: Number, List and Shortcut read a document's records, and Apps shows what the person can open. */
+/** Blocks of a home: Number, List and Shortcut read a document's records, Apps shows what the person can open, and Most used what they open most. */
 export const HOME_BLOCKS: VfPageBlockType[] = [
   { type: 'Apps', label: 'Apps', component: AppsBlockComponent, width: 'full' },
+  { type: 'MostUsed', label: 'Most used', component: MostUsedBlockComponent, width: 'full', settings: [
+    field('limit', 'Select', 'How many', { options: '4\n8\n12', placeholder: '8' })] },
   { type: 'Number', settings: [
     DOCUMENT, FILTERS, pick('sum', 'Add up', NUMBERS, { ...withDocument, placeholder: 'Count the records' }),
     TONE, OPENS, REFRESH] },

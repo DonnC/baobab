@@ -24,6 +24,7 @@ export type IconName =
   | 'chevron-up'
   | 'circle'
   | 'info'
+  | 'triangle-alert'
   | 'columns'
   | 'filter'
   | 'database'
@@ -108,6 +109,7 @@ const ICON_PATHS: Record<IconName, string[]> = {
   'chevron-up': ['m18 15-6-6-6 6'],
   circle: ['M12 12m-8 0a8 8 0 1 0 16 0a8 8 0 1 0 -16 0'],
   info: ['M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0', 'M12 16v-4', 'M12 8h.01'],
+  'triangle-alert': ['m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3', 'M12 9v4', 'M12 17h.01'],
   filter: ['M22 3H2l8 9.46V19l4 2v-8.54z'],
   columns: ['M12 3v18', 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
   database: ['M12 3c-4.4 0-8 1.8-8 4v10c0 2.2 3.6 4 8 4s8-1.8 8-4V7c0-2.2-3.6-4-8-4Z', 'M4 7c0 2.2 3.6 4 8 4s8-1.8 8-4', 'M4 12c0 2.2 3.6 4 8 4s8-1.8 8-4'],

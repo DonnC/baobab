@@ -76,9 +76,16 @@ public class ReportService implements BaobabReporting {
     void concurrentPages(@org.springframework.beans.factory.annotation.Value("${baobab.reports.concurrent-pages:6}") int pages) {
         running = new java.util.concurrent.Semaphore(Math.max(1, pages), true);
     }
-    /** Report pages one person may have loading at once. */
-    private final Map<String, java.util.concurrent.atomic.AtomicInteger> perPerson = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Report pages one person may have loading at once, across every server. */
     static final int PAGES_PER_PERSON = 2;
+    /** Longest a page holds its place if its server stops before giving it back. */
+    static final java.time.Duration PAGE_LEASE = java.time.Duration.ofMinutes(2);
+    private com.baobab.core.lock.BaobabLocks locks;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void locks(com.baobab.core.lock.BaobabLocks locks) {
+        this.locks = locks;
+    }
     /** A report page taking this long is logged, with the report and how long it took. */
     static final long SLOW_PAGE_MILLIS = 5_000;
 
@@ -239,12 +246,10 @@ public class ReportService implements BaobabReporting {
      * once and they can't take every database connection ordinary pages need.
      */
     public <T> T admitted(java.util.function.Supplier<T> work) {
-        String person = TenantContext.current().map(execution -> execution.tenantId() + "/" + execution.userId()).orElse("system");
-        java.util.concurrent.atomic.AtomicInteger mine = perPerson.computeIfAbsent(person, key -> new java.util.concurrent.atomic.AtomicInteger());
-        if (mine.incrementAndGet() > PAGES_PER_PERSON) {
-            mine.decrementAndGet();
-            throw new com.baobab.core.exception.BaobabConflictException("Your other reports are still loading. Try again when they finish.");
-        }
+        boolean person = TenantContext.current().map(execution -> execution.userId() != null && !execution.userId().isBlank()).orElse(false);
+        com.baobab.core.lock.BaobabLocks places = person ? locks.perUser() : locks.siteWide();
+        com.baobab.core.lock.BaobabPermit mine = places.tryPermit("baobab.report-pages", PAGES_PER_PERSON, PAGE_LEASE)
+                .orElseThrow(() -> new com.baobab.core.exception.BaobabConflictException("Your other reports are still loading. Try again when they finish."));
         boolean entered = false;
         try {
             entered = running.tryAcquire(5, java.util.concurrent.TimeUnit.SECONDS);
@@ -255,7 +260,7 @@ public class ReportService implements BaobabReporting {
             throw new com.baobab.core.exception.BaobabConflictException("The report was stopped.");
         } finally {
             if (entered) running.release();
-            if (mine.decrementAndGet() <= 0) perPerson.remove(person, mine);
+            mine.close();
         }
     }
 
@@ -307,6 +312,19 @@ public class ReportService implements BaobabReporting {
     }
 
     /** Totals over every row for an export's last line, for a Query report with groups and totals; otherwise null. */
+    /**
+     * How many rows an export of a document report will write, counted first so its progress shows a percent; -1 for
+     * SQL and app reports, where counting could cost as much as the export.
+     */
+    long exportCount(ReportDefinition definition, Map<String, Object> values) {
+        if (!(ReportDefinition.QUERY.equals(definition.source()) || definition.source().isEmpty())) return -1;
+        try {
+            return query(definition, values).total();
+        } catch (RuntimeException uncounted) {
+            return -1;   // the export still runs; its progress shows rows only
+        }
+    }
+
     Map<String, Object> exportTotals(ReportDefinition definition, Map<String, Object> values) {
         if (!(ReportDefinition.QUERY.equals(definition.source()) || definition.source().isEmpty())) return null;
         BaobabQuery query = query(definition, values);

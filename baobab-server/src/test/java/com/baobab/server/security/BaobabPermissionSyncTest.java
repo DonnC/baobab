@@ -59,6 +59,55 @@ class BaobabPermissionSyncTest {
         assertThat(second.permissionsLoaded()).as("and nothing changed since").isEqualTo(2);
     }
 
+    @Test
+    void withSiteEventsTheOtherServersDropTheirCopiesAtOnce() {
+        com.baobab.server.shared.TestSiteBus bus = new com.baobab.server.shared.TestSiteBus();
+        Server first = new Server(3600);   // the counter alone would take an hour
+        Server second = new Server(3600);
+        first.joins(bus);
+        second.joins(bus);
+        first.sync.start();
+        second.sync.start();
+        assertThat(second.permissionsLoaded()).isEqualTo(1);
+        assertThat(first.permissionsLoaded()).isEqualTo(1);
+        second.records.shared("documents").put("User:clerk", "enabled");
+        first.records.shared("documents").put("Task:TASK-2", "open");
+
+        first.cache.invalidateAll();
+
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(5))
+                .until(() -> second.records.shared("documents").get("User:clerk") == null);
+        assertThat(second.permissionsLoaded()).as("reloaded at once").isEqualTo(2);
+        assertThat(first.permissionsLoaded()).as("its own change cleared it once").isEqualTo(2);
+        assertThat(first.records.shared("documents").get("Task:TASK-2")).as("the sender ignores its own message").isNotNull();
+    }
+
+    @Test
+    void aBurstOfChangesSendsAFewMessagesAndTheLastOneIsNeverMissed() {
+        com.baobab.server.shared.TestSiteBus bus = new com.baobab.server.shared.TestSiteBus();
+        var folding = new com.baobab.core.coalesce.BaobabCoalescing(new com.baobab.core.shared.MemorySharedStore(1000));
+        Server first = new Server(3600);
+        Server second = new Server(3600);
+        first.joins(bus);
+        second.joins(bus);
+        first.sync.coalescing(folding);
+        second.sync.coalescing(folding);
+        AtomicInteger messages = new AtomicInteger();
+        bus.server().subscribe(BaobabPermissionSync.TOPIC, event -> messages.incrementAndGet());
+        first.sync.start();
+        second.sync.start();
+
+        for (int i = 0; i < 200; i++) (i % 2 == 0 ? first : second).cache.invalidateAll();   // an import of 200 users
+        int duringBurst = messages.get();
+        assertThat(duringBurst).as("the first change goes out at once, the rest wait for their window").isBetween(1, 4);
+
+        second.records.shared("documents").put("User:clerk", "enabled");   // cached after the first message
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(5))
+                .until(() -> second.records.shared("documents").get("User:clerk") == null);
+        assertThat(messages.get()).as("one more after the window, for the changes folded into it").isEqualTo(duringBurst + 1);
+        folding.close();
+    }
+
     private final class Server {
         private final AtomicInteger loads = new AtomicInteger();
         private BaobabPermissionSync sync;
@@ -72,6 +121,12 @@ class BaobabPermissionSyncTest {
 
         Server(double syncSeconds) {
             sync = new BaobabPermissionSync(sharedDatabase, cache, records, syncSeconds);
+        }
+
+        void joins(com.baobab.server.shared.TestSiteBus bus) {
+            com.baobab.core.siteevent.BaobabSiteEvents events = bus.server();
+            sync.siteEvents(events);
+            events.subscribe(BaobabPermissionSync.TOPIC, sync::changedElsewhere);
         }
 
         int permissionsLoaded() {

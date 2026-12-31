@@ -110,6 +110,9 @@ public class ProjectService extends DocumentService<Project> {
                 .map(email -> Recipient.user((String) email)).toList();
     }
 
+    /** The shared cache of {@link #progress}; {@code ProjectProgress} drops a project's entry when its work changes. */
+    public static final String PROGRESS_CACHE = "task.project-progress";
+
     /** How far a project has got, for the assistant: its tasks by status and the hours logged on it. */
     public record Progress(String project, Map<String, Long> tasksByStatus, double hoursLogged) {}
 
@@ -117,9 +120,11 @@ public class ProjectService extends DocumentService<Project> {
      * The project's progress, for someone who may read it: {@code @BaobabCan} checks this project, with its record
      * scopes, shares and relations, before the method runs. Both totals are counted in the database, at the same time.
      * They are counted as the framework, since only totals leave: a sponsor sees how far their project has got without
-     * a right to read every task and timesheet in it.
+     * a right to read every task and timesheet in it. The answer is kept in the shared cache for every reader, after
+     * the {@code @BaobabCan} check, and dropped when the project's tasks or hours change.
      */
     @BaobabCan(document = "Project", action = "READ", record = "#name")
+    @com.baobab.core.cache.BaobabCached(name = PROGRESS_CACHE, ttl = 3600)
     public Progress progress(String name) {
         Project project = Baobab.get("Project", name).map(Project.class::cast)
                 .orElseThrow(() -> new BaobabNotFoundException("Project", name));

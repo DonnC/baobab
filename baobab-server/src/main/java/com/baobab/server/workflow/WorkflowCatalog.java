@@ -76,7 +76,12 @@ public class WorkflowCatalog implements ApplicationRunner {
     private final Map<String, WorkflowCheck> checks;
 
     /** A workspace's workflows: the published one per document, and every document with a published or disabled one. */
-    private record InForce(Map<String, Published> active, Set<String> involved) {}
+    private record InForce(Map<String, Published> active, Set<String> involved, long readAt) {}
+
+    /** Sent to every server when a workspace's workflows change, so each reads them again. */
+    public static final String TOPIC = "baobab.workflows-changed";
+    /** How long a server keeps a workspace's workflows if it misses that message. */
+    static final long KEEP_MILLIS = 300_000;
 
 
     private static long version(Workflow row) {
@@ -88,6 +93,9 @@ public class WorkflowCatalog implements ApplicationRunner {
     private final Map<String, InForce> publishedByTenant = new ConcurrentHashMap<>();
     private final Set<String> fielded = ConcurrentHashMap.newKeySet();
     private final Map<String, WorkflowDefinition> byRecord = new ConcurrentHashMap<>();
+    /** Workspaces whose shipped workflow files were recorded since this server started; files change only with a release. */
+    private final Set<String> synced = ConcurrentHashMap.newKeySet();
+    private com.baobab.core.siteevent.BaobabSiteEvents siteEvents;
 
     public WorkflowCatalog(WorkspaceAppResourceLoader appResources, BaobabSecurityBootstrapper tenants, BResourceRegistry registry,
             WorkflowService workflows, ObjectMapper mapper, List<WorkflowCondition> conditions, List<WorkflowApprovers> approvers,
@@ -117,6 +125,7 @@ public class WorkflowCatalog implements ApplicationRunner {
         }
         byDocument = Map.copyOf(loaded);
         publishedByTenant.clear();
+        synced.clear();
         for (String tenant : tenants.seededTenants()) published(tenant);
         if (!loaded.isEmpty()) log.info("Workflows: {}", loaded.values().stream().map(l -> l.definition().name() + " (" + l.definition().document() + ")").toList());
     }
@@ -153,9 +162,30 @@ public class WorkflowCatalog implements ApplicationRunner {
         return inForce().map(now -> now.involved().contains(documentType)).orElse(false);
     }
 
-    /** Reads the workspace's workflows again on next use; called after a Workflow record changes. */
+    /** Reads the workspace's workflows again on next use, on this server. */
     public void forget(String tenant) {
-        if (!SYNCING.get()) publishedByTenant.remove(tenant);
+        if (!SYNCING.get() && tenant != null) publishedByTenant.remove(tenant);
+    }
+
+    /**
+     * A Workflow record changed: this server reads the workspace's workflows again now and once the change commits,
+     * and every other server is told to as well. A server that misses the message reads them within {@link #KEEP_MILLIS}.
+     */
+    public void changed(String tenant) {
+        if (SYNCING.get()) return;
+        forget(tenant);
+        com.baobab.core.utils.CommittedEffects.run(() -> forget(tenant));
+        if (siteEvents != null && siteEvents.sharedBetweenServers()) siteEvents.publishAfterCommit(TOPIC, Map.of());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void siteEvents(com.baobab.core.siteevent.BaobabSiteEvents siteEvents) {
+        this.siteEvents = siteEvents;
+    }
+
+    @com.baobab.core.siteevent.BaobabOnSiteEvent(TOPIC)
+    void changedElsewhere(com.baobab.core.siteevent.SiteEvent event) {
+        if (!event.fromHere()) forget(event.workspace());
     }
 
     /** True while the catalog writes Workflow records itself, so their guard lets it. */
@@ -312,13 +342,16 @@ public class WorkflowCatalog implements ApplicationRunner {
     /** The versions in force in a workspace, publishing a changed file as the next version the first time it is asked. */
     private InForce published(String tenant) {
         InForce known = publishedByTenant.get(tenant);
-        if (known != null) return known;
+        if (known != null && System.currentTimeMillis() - known.readAt() < KEEP_MILLIS) return known;
         InForce read = TenantContext.callAs(TenantContext.system(tenant), () -> {
-            SYNCING.set(true);
-            try {
-                for (Loaded file : byDocument.values()) sync(file);
-            } finally {
-                SYNCING.set(false);
+            if (!synced.contains(tenant)) {
+                SYNCING.set(true);
+                try {
+                    for (Loaded file : byDocument.values()) sync(file);
+                } finally {
+                    SYNCING.set(false);
+                }
+                synced.add(tenant);
             }
             Map<String, Published> active = new LinkedHashMap<>();
             Set<String> involved = new java.util.HashSet<>();
@@ -338,10 +371,14 @@ public class WorkflowCatalog implements ApplicationRunner {
                 active.put(row.getDocumentType(), new Published(row.getName(), row.getWorkflowVersion(), definition));
                 requireFields(row.getDocumentType(), definition.stateField());
             }
-            return new InForce(Map.copyOf(active), Set.copyOf(involved));
+            return new InForce(Map.copyOf(active), Set.copyOf(involved), System.currentTimeMillis());
         });
-        InForce raced = publishedByTenant.putIfAbsent(tenant, read);
-        return raced == null ? read : raced;
+        if (known == null) {
+            InForce raced = publishedByTenant.putIfAbsent(tenant, read);
+            return raced == null ? read : raced;
+        }
+        publishedByTenant.put(tenant, read);
+        return read;
     }
 
     /**

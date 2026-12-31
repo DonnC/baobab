@@ -8,44 +8,37 @@ import com.baobab.core.security.TenantContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.SecureRandom;
-import java.sql.Timestamp;
 import java.time.Duration;
-import java.time.Instant;
-import java.util.Base64;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.Locale;
 
 /**
  * Forgotten passwords for accounts with a Baobab password. {@link #start} emails a one-time link, valid for
  * {@link #LIFETIME}, to an enabled local account the directory has not linked, and does nothing for any other address,
  * so the answer never tells whether an account exists. {@link #finish} sets the new password with the password rules,
- * spends the link and every other open link of that person, ends their sessions and tells them. Only a SHA-256 hash
- * of each token is stored. The link points at {@code BAOBAB_PUBLIC_URL} ({@code baobab.files.public-base-url}) (never at the address a request came in on,
+ * uses the link up, ends their sessions and tells them. Only the newest link of a person works. Links are ephemeral
+ * values ({@code Baobab.ephemeral}), shared by every server, and only a SHA-256 hash of each token is stored. The link points at {@code BAOBAB_PUBLIC_URL} ({@code baobab.files.public-base-url}) (never at the address a request came in on,
  * which a caller could choose), so it is sent only when that is set, or on this machine during development.
  */
 @Component
 public class PasswordResets {
     public static final Duration LIFETIME = Duration.ofMinutes(30);
     private static final Logger log = LoggerFactory.getLogger(PasswordResets.class);
-    private static final SecureRandom RANDOM = new SecureRandom();
-    static final String TABLE = "baobab_password_reset";
+    private static final String LATEST = "latest.";
 
-    private final JdbcTemplate jdbc;
+    private final com.baobab.core.ephemeral.BaobabEphemeral ephemeral;
     private final org.springframework.beans.factory.ObjectProvider<LocalBaobabCredentials> credentials;
     private final BaobabIdentityUsers users;
     private final BaobabSignIn signIn;
     private final String publicUrl;
 
-    PasswordResets(JdbcTemplate jdbc, org.springframework.beans.factory.ObjectProvider<LocalBaobabCredentials> credentials, BaobabIdentityUsers users, BaobabSignIn signIn,
-                   SignInSchema tables, @Value("${baobab.files.public-base-url:}") String publicUrl) {
-        this.jdbc = jdbc;
+    PasswordResets(com.baobab.core.ephemeral.BaobabEphemeral ephemeral, org.springframework.beans.factory.ObjectProvider<LocalBaobabCredentials> credentials, BaobabIdentityUsers users, BaobabSignIn signIn,
+                   @Value("${baobab.files.public-base-url:}") String publicUrl) {
+        this.ephemeral = ephemeral;
         this.credentials = credentials;
         this.users = users;
         this.signIn = signIn;
@@ -57,16 +50,14 @@ public class PasswordResets {
         String username = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
         String base = publicUrl.isEmpty() && localOrigin != null && localOrigin.matches("https?://(localhost|127\\.0\\.0\\.1)(:\\d+)?")
                 ? localOrigin : publicUrl;
-        jdbc.update("DELETE FROM " + TABLE + " WHERE expires_at < ?", Timestamp.from(Instant.now()));
         if (username.isEmpty() || base.isEmpty() || !eligible(tenant, username)) {
             if (base.isEmpty()) log.warn("A password reset was asked for, but BAOBAB_PUBLIC_URL is not set, so no link can be sent");
             return;
         }
-        byte[] bytes = new byte[32];
-        RANDOM.nextBytes(bytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        jdbc.update("INSERT INTO " + TABLE + " (token_hash, tenant_id, username, expires_at) VALUES (?, ?, ?, ?)",
-                hash(token), tenant, username, Timestamp.from(Instant.now().plus(LIFETIME)));
+        var links = links(tenant);
+        String token = links.issue(username);
+        // Only the newest link works: asking again ends the one sent before.
+        links.put(LATEST + username, hash(token));
         String link = base + "/desk-ui/reset-password?workspace=" + java.net.URLEncoder.encode(tenant, StandardCharsets.UTF_8)
                 + "&token=" + token;
         TenantContext.runAs(TenantContext.system(tenant), () -> Baobab.notify(SystemEvents.PASSWORD_RESET)
@@ -76,20 +67,20 @@ public class PasswordResets {
 
     /** Sets a new password with a link {@link #start} sent. Refuses a link that is wrong, used or older than 30 minutes. */
     public void finish(String tenant, String token, String password) {
-        String tokenHash = hash(token == null ? "" : token.trim());
-        List<String> found = jdbc.queryForList("SELECT username FROM " + TABLE + " WHERE token_hash = ? AND tenant_id = ? AND expires_at > ?",
-                String.class, tokenHash, tenant, Timestamp.from(Instant.now()));
-        if (found.isEmpty()) {
-            throw new BaobabValidationException("This reset link is not valid any more. Ask for a new one.");
-        }
-        String username = found.get(0);
-        if (!eligible(tenant, username)) {
+        var links = links(tenant);
+        // Taking the link uses it up in one step, so two requests with one link cannot both set a password.
+        String username = links.take(token).orElse(null);
+        if (username == null || !links.removeIfEquals(LATEST + username, hash(token.trim()))
+                || !eligible(tenant, username)) {
             throw new BaobabValidationException("This reset link is not valid any more. Ask for a new one.");
         }
         credentials.getObject().setPassword(tenant, username, password);
-        jdbc.update("DELETE FROM " + TABLE + " WHERE tenant_id = ? AND username = ?", tenant, username);
         signIn.endSessions(tenant, username, null);
         PasswordChanges.tellOwner(username, "with a reset link");
+    }
+
+    private com.baobab.core.ephemeral.Ephemeral links(String tenant) {
+        return ephemeral.named("auth.password-reset").inWorkspace(tenant).keptFor(LIFETIME);
     }
 
     /** Local passwords on, enabled, with a Baobab password, and not managed by a directory. */

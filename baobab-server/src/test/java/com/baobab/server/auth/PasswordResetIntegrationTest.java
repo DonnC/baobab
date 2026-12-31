@@ -46,12 +46,18 @@ class PasswordResetIntegrationTest {
         Matcher token = TOKEN.matcher(sent.get(0));
         assertThat(token.find()).isTrue();
         assertThat(sent.get(0)).contains("http://localhost:8080/desk-ui/reset-password?workspace=default&token=");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM baobab_password_reset WHERE token_hash = ?", Integer.class, token.group(1))).isZero();
+
+        // Asking again ends the earlier link; the newest one still works after the earlier one is tried.
+        resets.start(TENANT, email, "http://localhost:8080");
+        Matcher newest = TOKEN.matcher(links(email).stream().filter(link -> !link.contains(token.group(1))).findFirst().orElseThrow());
+        assertThat(newest.find()).isTrue();
+        assertThatThrownBy(() -> resets.finish(TENANT, token.group(1), "New-password-456!"))
+                .isInstanceOf(BaobabValidationException.class).hasMessageContaining("not valid any more");
 
         assertThatThrownBy(() -> resets.finish(TENANT, "wrong-token", "New-password-456!")).isInstanceOf(BaobabValidationException.class);
-        resets.finish(TENANT, token.group(1), "New-password-456!");
+        resets.finish(TENANT, newest.group(1), "New-password-456!");
         assertThat(credentials.authenticate(TENANT, email, "New-password-456!")).isNotNull();
-        assertThatThrownBy(() -> resets.finish(TENANT, token.group(1), "Another-password-789!"))
+        assertThatThrownBy(() -> resets.finish(TENANT, newest.group(1), "Another-password-789!"))
                 .isInstanceOf(BaobabValidationException.class).hasMessageContaining("not valid any more");
     }
 

@@ -86,6 +86,14 @@ public class JobWorker {
      */
     @org.springframework.transaction.event.TransactionalEventListener(fallbackExecution = true)
     public void onQueued(JobQueuedEvent queued) {
+        wake();
+    }
+
+    /**
+     * Looks for waiting jobs now instead of at the next regular check, such as when another server added one. Calls
+     * that come together are merged into one look.
+     */
+    public void wake() {
         // Not before the first regular check: baobab.jobs.initial-delay still holds the worker back after start.
         idleUntil = 0;
         idleFor = 0;

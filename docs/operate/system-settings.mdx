@@ -28,6 +28,10 @@ when saving, with the server's limit in the message.
 | | Remove photo location | Removes where a JPEG or PNG photo was taken (GPS and XMP) on upload; the rest, such as which way up it is, stays |
 | **Housekeeping** | Exception logs, finished jobs, failed jobs, report files, read notifications, ended announcements | Days each is kept before the nightly clean-up removes it. Only the main workspace has this tab: the clean-up runs once for the site |
 | **Backups** | Automatic backups, time of day, uploaded files, days kept, how many always kept | When the server backs the site up and how long backups are kept; the list of kept backups and **Back up now**. Only the main workspace has this tab. See [automatic backups](#automatic-backups) |
+| **Servers** | Nothing to set | Every running server: version, when it started, whether it runs background jobs, and its site key's id. Above the list, anything wrong between them: different site keys, a files folder that is not shared, no server running jobs, versions that differ. Only the main workspace has this tab. See [Several servers](/operate/configuration#several-servers) |
+| | Shared caches | How often each shared cache was found and not found since the servers started; **Clear a cache** empties one everywhere. See [Watching and clearing caches](/build/shared-caches-and-locks#watching-and-clearing-caches) |
+| | App keys in Redis | One app's own Redis keys in the main workspace: name, type and when each expires, never values (at most 200) |
+| **Usage** | Nothing to set | People who signed in today, in the last 7 and 30 days, and the document types opened most in this workspace. Shown to System Managers. See [What Desk counts](/build/shared-caches-and-locks#what-desk-counts) |
 
 To tell people something, send an [Announcement](/build/notifications#announcements): a notification that shows as a
 banner at the top of Desk.
@@ -48,6 +52,8 @@ A running server backs up the site every day: the whole database, the uploaded f
 | Always keep at least | 3 | However old they are |
 
 When the backup folder runs short of room, the oldest backups that may go are removed first and System Managers are told. A backup that fails is recorded in the audit log and System Managers are notified in Desk and by email. **Back up now** queues one at once; it needs a System Manager who has [confirmed it is them](/build/security#confirming-it-is-you).
+
+A backup you start with **Back up now** shows its steps in your top bar while it runs: the database, the uploaded files, then removing old backups. Scheduled backups run without it.
 
 Where backups go and whether they are encrypted are server settings, so that someone signed in to Desk cannot redirect or read them:
 
@@ -81,7 +87,7 @@ Then set `baobab.backup.destination=object-store`. A restore reads files from a 
 
 ## Changes apply
 
-A saved change applies on that server at once. Other servers read it within 30 seconds. Open Desk screens get the new
+A saved change applies on every server at once, through [Redis](/build/shared-caches-and-locks#site-events) (a server that missed the message reads it within 30 seconds). Open Desk screens get the new
 formats and maintenance message without reloading. Forms' own date pickers keep the browser's format.
 
 ## In your code

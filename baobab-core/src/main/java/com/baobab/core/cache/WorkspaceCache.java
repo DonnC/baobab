@@ -1,7 +1,6 @@
 package com.baobab.core.cache;
 
 import org.springframework.cache.Cache;
-import org.springframework.cache.interceptor.SimpleKey;
 
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -19,7 +18,7 @@ final class WorkspaceCache implements Cache {
     }
 
     private Object scoped(Object key) {
-        return new SimpleKey(workspace.get(), key);
+        return new WorkspaceKey(workspace.get(), key);
     }
 
     @Override

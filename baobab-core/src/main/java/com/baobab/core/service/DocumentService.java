@@ -501,6 +501,9 @@ public abstract class DocumentService<T extends BaobabDocument> {
             return delegateMethodCall(documentType, methodName, doc, args, typedService.get());
         }
         Method method = findWhitelistedMethod(methodName);
+        if (com.baobab.core.limit.RateLimitedMethods.of(method) != null) {
+            com.baobab.core.limit.RateLimitedMethods.check(com.baobab.core.Baobab.limits(), method, null);
+        }
         try {
             return method.invoke(this, doc, args);
         } catch (java.lang.reflect.InvocationTargetException invocation) {

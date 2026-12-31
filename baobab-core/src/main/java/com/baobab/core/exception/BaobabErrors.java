@@ -14,6 +14,7 @@ public final class BaobabErrors {
     public static final ErrorCode NEW_PASSWORD = of(14, "NEW_PASSWORD", 403, "A new password is needed first.", "Choose a new password to continue.");
     public static final ErrorCode MAINTENANCE = of(18, "MAINTENANCE", 423, "Changes are paused for maintenance.", "Try again when the maintenance message is gone.");
     public static final ErrorCode CONFIRM_FIRST = of(17, "CONFIRM_FIRST", 403, "Confirm it is you first.", "Enter your password on the page that opens, then do it again.");
+    public static final ErrorCode LIMIT_REACHED = of(19, "LIMIT_REACHED", 429, "Too many requests in a short time.", "Wait the time given and try again.");
     public static final ErrorCode NEXT_STEP = of(15, "NEXT_STEP", 401, "Signing in needs one more step.", "Enter the code you were sent.");
 
     public static final ErrorCode NOT_ALLOWED = of(20, "NOT_ALLOWED", 403, "You do not have permission for this.", "Ask an administrator for access.");
@@ -24,6 +25,8 @@ public final class BaobabErrors {
     public static final ErrorCode NOT_FOUND = of(31, "NOT_FOUND", 404, "It does not exist, or you may not see it.", "Check the name or link.");
     public static final ErrorCode CHANGED = of(32, "CHANGED", 409, "Someone else changed the record first.", "Load the latest version and make your change again.");
     public static final ErrorCode ALREADY_EXISTS = of(33, "ALREADY_EXISTS", 409, "Another record already has this value.", "Use another value, or open the existing record.");
+    public static final ErrorCode KEY_REUSED = of(35, "KEY_REUSED", 422, "This Idempotency-Key was used for a different request.", "Use a new key for each new request; reuse it only to retry the same one.");
+    public static final ErrorCode STILL_RUNNING = of(36, "STILL_RUNNING", 409, "The same request is still being handled.", "Wait a moment and send it again with the same key.");
     public static final ErrorCode IN_USE = of(34, "IN_USE", 409, "It is linked to other records.", "Remove or change the records that use it first.");
 
     public static final ErrorCode FILE_TOO_LARGE = of(40, "FILE_TOO_LARGE", 413, "The file is too large.", "Use a smaller file.");

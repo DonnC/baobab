@@ -46,6 +46,9 @@ For portals: `npm test` in the portal's folder. `baobab up` builds it and refuse
 
 ## Persona assessments
 
+Codex launchers read `.agents/persona-runs.md` and `.agents/persona-models.json`: explicit model/effort, no inherited
+conversation, Sol medium by default, and Astra only for an authorized targeted escalation.
+
 The framework clone's eleven assessment definitions in `.claude/agents/` run **individually**, following `.claude/persona-guide.md`.
 Choose the persona matching the question; do not launch the whole set. Use a small scenario ledger with expected/actual
 results, role and evidence, distinguishing pass, fail, blocked and not tested. Use real restricted-user sessions for

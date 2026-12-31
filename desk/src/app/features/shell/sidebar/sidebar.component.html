@@ -50,6 +50,8 @@
       }
     </a>
 
+    @if (!moduleQuery()) { <app-frequent-links [collapsed]="collapsed()"></app-frequent-links> }
+
     @if (!collapsed()) {
     <button type="button" (click)="toggleModulesExpanded()"
       class="flex w-full items-center gap-2 px-2 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground opacity-40 transition-opacity hover:opacity-70">

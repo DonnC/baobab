@@ -112,6 +112,10 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         return getInstance(HookManager.class);
     }
 
+    /**
+     * Spring's caches in this server's memory, kept apart by workspace (what {@code @Cacheable} uses). For a cache
+     * every server of the site shares, use {@link #cache(String)}.
+     */
     public static BaobabCaches cache() {
         return getInstance(BaobabCaches.class);
     }
@@ -147,6 +151,32 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      */
     public static com.baobab.core.backup.BaobabBackups backups() {
         return getInstance(com.baobab.core.backup.BaobabBackups.class);
+    }
+
+    /**
+     * The servers running this site and what is wrong between them: a different site key, a files folder that is not
+     * shared, versions that differ, no server running jobs. System Managers of the main workspace only. See
+     * {@link com.baobab.core.servers.BaobabServers}.
+     *
+     * <pre>{@code
+     * List<String> problems = Baobab.servers().problems();
+     * }</pre>
+     */
+    public static com.baobab.core.servers.BaobabServers servers() {
+        return getInstance(com.baobab.core.servers.BaobabServers.class);
+    }
+
+    /**
+     * How Desk is used in this workspace: people signed in today, this week and this month, the most opened document
+     * types (System Managers), and the signed-in person's own most opened types. See
+     * {@link com.baobab.core.usage.BaobabUsage}.
+     *
+     * <pre>{@code
+     * long today = Baobab.usage().signIns().today();
+     * }</pre>
+     */
+    public static com.baobab.core.usage.BaobabUsage usage() {
+        return getInstance(com.baobab.core.usage.BaobabUsage.class);
     }
 
     /**
@@ -281,6 +311,129 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      */
     public static com.baobab.core.async.AsyncRun async() {
         return getInstance(com.baobab.core.async.BaobabAsync.class).run();
+    }
+
+    /**
+     * A cache shared by every server of the site (Redis), kept apart for each workspace:
+     * {@code Baobab.cache("billing.rates").get(key, Rates.class, Duration.ofMinutes(10), this::fetch)} computes a
+     * missing value once for the whole site. See {@link com.baobab.core.cache.BaobabCache}.
+     */
+    public static com.baobab.core.cache.BaobabCache cache(String name) {
+        return getInstance(com.baobab.core.cache.BaobabSharedCaches.class).named(name);
+    }
+
+    /**
+     * Locks shared by every server of the site, with a lease: {@code tryAcquire}, {@code acquire} (waits),
+     * {@code withLock} (renews while the work runs) and {@code once} (at most once per period across servers). See
+     * {@link com.baobab.core.lock.BaobabLocks}.
+     */
+    public static com.baobab.core.lock.BaobabLocks locks() {
+        return getInstance(com.baobab.core.lock.BaobabLocks.class);
+    }
+
+    /**
+     * Messages every server of the site receives at once: {@code publish(topic, Map.of("id", id))}, then
+     * {@code subscribe(topic, handler)} or {@code @BaobabOnSiteEvent(topic)} on a bean method. Ids, not data. See
+     * {@link com.baobab.core.siteevent.BaobabSiteEvents}.
+     */
+    public static com.baobab.core.siteevent.BaobabSiteEvents siteEvents() {
+        return getInstance(com.baobab.core.siteevent.BaobabSiteEvents.class);
+    }
+
+    /**
+     * Work done at most once for a key, whatever the retries: {@code Baobab.idempotent("billing.charge",
+     * Duration.ofHours(24)).run(paymentId, Charge.class, () -> gateway.charge(...))} returns the first answer to every
+     * repeat, on any server. See {@link com.baobab.core.idempotency.BaobabIdempotency}.
+     */
+    public static com.baobab.core.idempotency.BaobabIdempotency idempotent(String name, java.time.Duration kept) {
+        return getInstance(com.baobab.core.idempotency.BaobabIdempotencies.class).named(name, kept);
+    }
+
+    /**
+     * Limits counted on every server of the site: {@code Baobab.limits().rate("billing.quote", 100,
+     * Duration.ofMinutes(1)).require(customerId)} refuses with 429 once used up; {@code attempts(...)} locks after
+     * too many tries. See {@link com.baobab.core.limit.BaobabLimits}.
+     */
+    public static com.baobab.core.limit.BaobabLimits limits() {
+        return getInstance(com.baobab.core.limit.BaobabLimits.class);
+    }
+
+    /**
+     * Direct Redis in an app's own key space, for what the framework's shared parts do not cover:
+     * {@code Baobab.redis("loan").command("HINCRBY", "branch-totals", "harare", "1250")}. Needs Redis. See
+     * {@link com.baobab.core.redis.BaobabRedis}.
+     */
+    public static com.baobab.core.redis.BaobabRedis redis(String app) {
+        return getInstance(com.baobab.core.redis.BaobabRedisApps.class).app(app);
+    }
+
+    /**
+     * Short-lived values every server shares: one-time tokens ({@code issue} and {@code take}), confirmation codes, wizard
+     * drafts. {@code Baobab.ephemeral("loan.offer-links").keptFor(Duration.ofHours(24)).issue(offer)}. See
+     * {@link com.baobab.core.ephemeral.BaobabEphemeral}.
+     */
+    public static com.baobab.core.ephemeral.Ephemeral ephemeral(String name) {
+        return getInstance(com.baobab.core.ephemeral.BaobabEphemeral.class).named(name);
+    }
+
+    /**
+     * A top list every server shares: {@code Baobab.rankings("task.most-opened").add(project)}, then {@code top(10)}.
+     * See {@link com.baobab.core.ranking.BaobabRankings}.
+     */
+    public static com.baobab.core.ranking.Ranking rankings(String name) {
+        return getInstance(com.baobab.core.ranking.BaobabRankings.class).named(name);
+    }
+
+    /**
+     * A per-day count of different things every server shares: {@code Baobab.uniques("desk.people").add(user)}, then
+     * {@code count()} or {@code countLastDays(7)}. See {@link com.baobab.core.unique.BaobabUniques}.
+     */
+    public static com.baobab.core.unique.Uniques uniques(String name) {
+        return getInstance(com.baobab.core.unique.BaobabUniques.class).named(name);
+    }
+
+    /**
+     * Folds a burst of the same work into at most one run per window across every server, plus one at the window's
+     * end if it was asked for again: {@code Baobab.coalesce("search.reindex.Invoice").atMostEvery(Duration.ofSeconds(10)).run(work)}.
+     * See {@link com.baobab.core.coalesce.BaobabCoalescing}.
+     */
+    public static com.baobab.core.coalesce.Coalesce coalesce(String name) {
+        return getInstance(com.baobab.core.coalesce.BaobabCoalescing.class).named(name);
+    }
+
+    /**
+     * Streams of events every server shares, kept in order: {@code Baobab.streams().named("billing.payments").add(data)}
+     * and {@code @BaobabOnStream(stream, group)} to handle each event once per group. See
+     * {@link com.baobab.core.stream.BaobabStreams}.
+     */
+    public static com.baobab.core.stream.BaobabStreams streams() {
+        return getInstance(com.baobab.core.stream.BaobabStreams.class);
+    }
+
+    /**
+     * Who has a record open and who is changing it, on every server: {@code Baobab.presence().here("Loan", "LN-1",
+     * editing)}. See {@link com.baobab.core.presence.BaobabPresence}.
+     */
+    public static com.baobab.core.presence.BaobabPresence presence() {
+        return getInstance(com.baobab.core.presence.BaobabPresence.class);
+    }
+
+    /**
+     * Live progress of long work, shared by every server and sent to the person it belongs to:
+     * {@code Baobab.progress("import:" + id).start(rows, "Checking").add(1)...finish("Done")}. See
+     * {@link com.baobab.core.progress.BaobabProgressTracker}.
+     */
+    public static com.baobab.core.progress.BaobabProgress progress(String key) {
+        return getInstance(com.baobab.core.progress.BaobabProgressTracker.class).of(key);
+    }
+
+    /**
+     * Counters shared by every server: {@code Baobab.counters().named("billing.quotes").add(customerId)}, and
+     * {@code recordChanges("Loan")} for cache keys that move on when records change. See
+     * {@link com.baobab.core.counter.BaobabCounters}.
+     */
+    public static com.baobab.core.counter.BaobabCounters counters() {
+        return getInstance(com.baobab.core.counter.BaobabCounters.class);
     }
 
     public static com.baobab.core.print.BaobabPrinting print() {

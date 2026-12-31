@@ -181,12 +181,15 @@ class WorkflowDeadlinesIntegrationTest {
         java.util.List<String> seen = JsonPath.read(as(get("/api/workflow/pending").param("document", TYPE), manager).andReturn().getResponse().getContentAsString(),
                 "$[?(@.name == '" + first + "')].step");
         String step = seen.getFirst();
+        int before = JsonPath.read(as(get("/api/workflow/pending/count"), manager).andReturn().getResponse().getContentAsString(), "$.count");
         as(post("/api/workflow/actions").contentType(MediaType.APPLICATION_JSON).content("{\"document_type\": \"" + TYPE
                 + "\", \"steps\": {\"" + first + "\": \"not-" + step + "\"}, \"action\": \"Approve\"}"), manager)
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].ok").value(false)).andExpect(jsonPath("$[0].message").value(org.hamcrest.Matchers.containsString("moved on")));
         as(post("/api/workflow/actions").contentType(MediaType.APPLICATION_JSON).content("{\"document_type\": \"" + TYPE
                 + "\", \"steps\": {\"" + first + "\": \"" + step + "\"}, \"action\": \"Approve\"}"), manager)
                 .andExpect(jsonPath("$[0].ok").value(true));
+        // The badge is cached per person, but keyed by the workflow change count, so it drops at once.
+        as(get("/api/workflow/pending/count"), manager).andExpect(jsonPath("$.count").value(before - 1));
         as(post("/api/workflow/actions").contentType(MediaType.APPLICATION_JSON).content("{\"document_type\": \"" + TYPE
                 + "\", \"names\": [\"" + first + "\"], \"action\": \"Hold\", \"reason\": \"x\"}"), ADMIN).andExpect(status().is4xxClientError());
         as(get("/api/workflow/pending/count"), manager).andExpect(jsonPath("$.more").value(false));

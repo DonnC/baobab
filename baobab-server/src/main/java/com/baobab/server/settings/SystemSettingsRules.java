@@ -60,7 +60,7 @@ public class SystemSettingsRules {
 
     @BaobabHook(resource = BaobabConstants.Resources.SYSTEM_SETTINGS, event = HookEvent.AFTER_SAVE)
     public void saved(HookContext context) {
-        settings.forget(TenantContext.requireTenantId());
+        settings.saved(TenantContext.requireTenantId());
     }
 
     private static void atMost(List<String> problems, Map<String, Object> values, String field, String label, long limit, String said) {

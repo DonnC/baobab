@@ -1,39 +1,34 @@
 package com.baobab.server.auth;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.baobab.core.limit.BaobabLimits;
+import com.baobab.core.shared.MemorySharedStore;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import java.time.*;
-import java.util.*;
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 class SharedAuthenticationTest {
-    final Clock clock = mock(Clock.class);
-    final JdbcTemplate jdbc = new JdbcTemplate(new DriverManagerDataSource(
-            "jdbc:h2:mem:auth_" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", ""));
 
-    SharedAuthenticationTest() {
-        when(clock.instant()).thenReturn(Instant.parse("2026-10-03T00:00:00Z"));
-        when(clock.millis()).thenAnswer(call -> clock.instant().toEpochMilli());
-    }
-    @Test void loginLimitsAreSharedAndResetAfterWindow() {
-        var first = new LoginRateLimiter(clock, 2, 10, 60, new SharedAuthenticationDatabase(jdbc));
-        var second = new LoginRateLimiter(clock, 2, 10, 60, new SharedAuthenticationDatabase(jdbc));
+    @Test
+    void loginLimitsAreSharedByEveryServerAndResetAfterTheWindow() throws Exception {
+        MemorySharedStore redis = new MemorySharedStore(10_000);   // what both servers' Redis holds
+        var first = new LoginRateLimiter(2, 10, 1, new BaobabLimits(redis));
+        var second = new LoginRateLimiter(2, 10, 1, new BaobabLimits(redis));
         assertThat(first.account("tenant-a", "ALICE").allowed()).isTrue();
         assertThat(second.account("tenant-a", "alice").allowed()).isTrue();
         assertThat(first.account("tenant-a", "alice").allowed()).isFalse();
+        assertThat(first.account("tenant-a", "alice").retryAfterSeconds()).isBetween(1L, 1L);
         assertThat(second.account("tenant-b", "alice").allowed()).isTrue();
-        when(clock.instant()).thenReturn(Instant.parse("2026-10-03T00:01:01Z"));
+        Thread.sleep(1_100);
         assertThat(second.account("tenant-a", "alice").allowed()).isTrue();
     }
-    @Test void localLimiterBoundsKeysAndDoesNotForgetBlockedAccountsUnderPressure() {
-        var limits = new LoginRateLimiter(clock, 2, 2, 60, null, 2);
-        assertThat(limits.account("tenant-a", "alice").allowed()).isTrue();
-        assertThat(limits.account("tenant-a", "alice").allowed()).isTrue();
-        assertThat(limits.account("tenant-a", "bob").allowed()).isTrue();
-        // Full: a newcomer is never refused; the counter that is not blocking anyone (bob) makes room.
-        assertThat(limits.account("tenant-a", "new").allowed()).isTrue();
-        assertThat(limits.account("tenant-a", "alice").allowed()).isFalse();
+
+    @Test
+    void aWorkspaceMayAllowFewerWrongPasswordsButNeverMore() {
+        var limits = new LoginRateLimiter(3, 10, 60, new BaobabLimits(new MemorySharedStore(10_000)));
+        limits.limitAccountsBy(tenant -> tenant.equals("strict") ? 1 : 50);
+        assertThat(limits.account("strict", "bob").allowed()).isTrue();
+        assertThat(limits.account("strict", "bob").allowed()).isFalse();
+        for (int i = 0; i < 3; i++) assertThat(limits.account("relaxed", "bob").allowed()).isTrue();
+        assertThat(limits.account("relaxed", "bob").allowed()).as("the server's limit still holds").isFalse();
     }
 }

@@ -42,7 +42,7 @@ Choose the person and the time. Each record is a row on the map, and each step a
 What to know when you rely on it:
 
 - Changing a document's design is recorded with what changed: its fields, naming and settings, such as **Track Views**.
-- It shows recorded steps, not the screen. Reading a record is recorded only for document types with **Track Views**, or listed in `baobab.audit.track-views`. Both are off by default.
+- It shows recorded steps, not the screen. Reading a record is recorded only for document types with **Track Views**, or listed in `baobab.audit.track-views`. Both are off by default. Such records say on their Activity tab how many people opened them this week.
 - Values before and after need **Track changes** on the document type.
 - Steps recorded outside a sign-in session, such as calls with a token, are grouped by time: a break of 30 minutes starts a new group, marked as estimated.
 - A failed sign-in proves nobody's identity, so it is not in anyone's timeline. Find it under **Installation security**.
@@ -86,11 +86,18 @@ are released only after the business transaction commits; rolled-back operations
 A detached, bounded entry freezes actor, tenant, occurrence time and correlation before queueing. Version
 continues to own transactional field diffs; audit events reference it without copying values.
 
-Each server uses `baobab.audit.workers` (default 2, range 1–8) and `baobab.audit.queue-capacity` (default 500,
-range 1–10000). Saturation never falls back to database writes on the caller. Queue rejection or persistence
-failure increments `baobab.audit.capture.failure` with source/reason and rate-limits safe server diagnostics.
-Queued evidence is in memory: a crash or full queue can lose it. Shutdown drains for up to ten seconds.
-This is fire-and-forget capture, not a durable outbox or proof of delivery.
+**With Redis**, each event goes on the `baobab.audit` stream once the change commits, and whichever server is free
+writes it. An event survives the server that made it stopping or crashing: another server writes it within a minute.
+An event read twice is still written once. The stream keeps about the newest 100,000 events (some 100 MB of Redis at
+most); only if every server fell that far behind would unwritten ones be lost.
+
+**Without Redis**, or when Redis cannot take an event, each server queues it in memory: `baobab.audit.workers`
+(default 2, range 1–8) and `baobab.audit.queue-capacity` (default 500, range 1–10000). A crash or a full queue
+can lose those; shutdown drains for up to ten seconds. Saturation never falls back to database writes on the caller.
+
+Either way, a rejected or failed write increments `baobab.audit.capture.failure` with source/reason (`stream`,
+`queue` or `storage`) and rate-limits safe server diagnostics. For evidence that must be in the same transaction
+as the change, use `recordSync`.
 
 Routine successful GET/HEAD/OPTIONS requests are omitted by default, including audit browsing, session checks
 and progress polls. Security actions, explicit file actions, failures and other HTTP mutations retain

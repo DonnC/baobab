@@ -43,6 +43,9 @@ import { BaobabApi, BaobabUser } from '@baobab/web';
 const api = new BaobabApi('default'); // same-origin Baobab hosting
 const user: BaobabUser = await api.login(username, password);
 const task = await api.getDocument<MyTask>('Task', reference);
+const key = crypto.randomUUID();                              // once per thing being created
+const task = await api.createDocument('Task', {subject: 'Call back'}, {idempotencyKey: key}); // retry with the same key
+const progress = await api.getProgress('import:42'); // {state, done, total, percent, message} of your own long work
 await api.saveDocument('Task', reference, {status: 'Done'});
 const { items, unread } = await api.inbox({ unread: true }); // in-app notifications (experimental)
 const { items: banners, count } = await api.banners();       // announcements to show at the top

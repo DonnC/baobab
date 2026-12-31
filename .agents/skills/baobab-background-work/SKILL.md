@@ -114,7 +114,7 @@ Built in:
 | Property | Default | Effect |
 | --- | --- | --- |
 | `baobab.jobs.poll-interval` | `10000` | Milliseconds between checks; a job added on this server starts once committed, without waiting. A check first asks once whether anything waits and backs off while idle |
-| `baobab.jobs.idle-poll-max` | `60000` | Longest idle wait; jobs added on other servers start within it |
+| `baobab.jobs.idle-poll-max` | `60000` | Longest idle wait, for a missed message only: jobs added on another server wake the others at once (`baobab.jobs-waiting` site event, one per 100 ms per server however many jobs; `JobWorker.wake()`) |
 | `baobab.jobs.queues` | `short:1,normal:2,long:1,reports:2` | Workers per queue (`reports`: report and list exports). A running job uses two pooled connections, so startup fits them into `baobab.datasource.maximum-pool-size` and warns when it lowers them |
 | `baobab.jobs.initial-delay` | `5000` | Before the first poll |
 | `baobab.scheduler.tick-interval` | `30000` | Between checks for due jobs |
@@ -137,7 +137,7 @@ Limits:
 
 ## Realtime
 
-After a save or delete commits, Desk pages that show that document type are told its type and nothing else, and load again with each person's own permissions. Records changed with SQL need `Baobab.realtime().changed("Task")`. Every other message is published deliberately, by a hook or service:
+Hints reach people on every server: each publication is relayed to the other servers as a site event (`baobab.realtime`) and delivered there with their own checks. After a save or delete commits, Desk pages that show that document type are told its type and nothing else, and load again with each person's own permissions. Records changed with SQL need `Baobab.realtime().changed("Task")`. Every other message is published deliberately, by a hook or service:
 
 ```java
 realtimeService.publish(RealtimeDispatchRequest.builder()
@@ -294,4 +294,7 @@ summary pages select stored columns. Counts/timings are cumulative from the reco
 historical samples. Publication skips unchanged counts, so modified_at is not a heartbeat. Metric rows
 may outlive a stopped instance. Do not infer health, percentiles or sums across unrelated series.
 
-Evidence APIs default to fire-and-forget: AuditRecorder.record and BaobabExceptionLogger.log/logException (logAsync remains an alias). Explicit recordSync/logSync return stored results and may block/fail. Audit schedules only after commit; exceptions are independent of rollback. Dedicated evidence pools default to2 workers/500 pending each (baobab.audit.* / baobab.exception-log.* workers and queue-capacity). Saturation is counted and safely logged, never caller-run. In-memory evidence is best effort.
+Evidence APIs default to fire-and-forget: AuditRecorder.record and BaobabExceptionLogger.log/logException (logAsync remains an alias). With Redis they go on the streams `baobab.audit` (after commit; ~100,000 kept; written once by group `audit-writer`) and `baobab.exceptions` (~20,000; group `exception-writer`), surviving a server stop; without Redis or if Redis refuses, the per-server queues below apply. Explicit recordSync/logSync return stored results and may block/fail. Audit schedules only after commit; exceptions are independent of rollback. Dedicated evidence pools default to2 workers/500 pending each (baobab.audit.* / baobab.exception-log.* workers and queue-capacity). Saturation is counted and safely logged, never caller-run. In-memory evidence is best effort.
+
+Progress inside a long step: the job record's progress is saved only when a step yields. For progress people see as
+it moves, call `Baobab.progress("job-key").shownTo(requester)` with `start`, `add`, `finish`; see the data-access skill.

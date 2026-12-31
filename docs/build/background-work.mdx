@@ -113,6 +113,9 @@ public JobContinuation process(JobContext job) {
 
 Arguments, checkpoint and inline result JSON are capped at 64 KiB each, measured as UTF-8. Large outputs belong in normal private Files or app records; the job stores their reference. `jobs.result(id)` returns a value only after Completed. Non-void job methods return `JobResult` or `JobContinuation`; do not rely on arbitrary return values. Void methods remain supported.
 
+The job's own progress is saved when a step yields. To show progress during a long step, or for work that is not a
+job, use [`Baobab.progress(key)`](/build/shared-caches-and-locks#progress): the person sees it move as it happens.
+
 Checkpoint, result and progress changes commit when an invocation yields. They are not atomic with independently committed app transactions. For reliable resume, app item outcomes must commit with their business writes and be safe to revisit. Imports retain that per-record boundary.
 
 `timeout(Duration)` accepts an arbitrary positive duration of at least one millisecond. It limits accumulated execution time across chunks, excluding time waiting in the queue. No execution duration is imposed when omitted. `JobContext.remaining()` exposes the remaining budget; configure external clients with their own connection/read deadlines. The worker interrupts at expiry and records a timeout failure when the invocation exits. Java code that ignores interruption retains its slot and database fence until it actually exits; it is never detached and replayed in parallel. A server crash can lose the uncommitted chunk's time accounting.
@@ -385,7 +388,7 @@ manual Desk refresh and can be disabled with the existing property above.
 | Property | Default | Effect |
 | --- | --- | --- |
 | `baobab.jobs.poll-interval` | `10000` | Milliseconds between queue checks. A job added on this server starts as soon as its transaction commits, so this check only finds jobs added on other servers or that became due; free slots also dispatch after a chunk finishes. Each check first asks once whether any job waits; while none does, checks back off (10, 20, 40 seconds, then `baobab.jobs.idle-poll-max`) |
-| `baobab.jobs.idle-poll-max` | `60000` | Longest wait between checks on an idle server, so a job added on another server starts within this time |
+| `baobab.jobs.idle-poll-max` | `60000` | Longest wait between checks on an idle server. A job added on another server wakes this one at once through [Redis](/build/shared-caches-and-locks#site-events); this wait only covers a missed message |
 | `baobab.jobs.queues` | `short:1,normal:2,long:1,reports:2` | Named queue worker allocations (`reports` runs report and list exports); 0–16 per queue, at most 64 total, fitted to the connection pool |
 | `baobab.jobs.workers` | `2` | Normal allocation when queues are not explicitly configured |
 | `baobab.jobs.recovery-delay-seconds` | `30` | Stale execution recovery threshold, minimum 5 seconds |

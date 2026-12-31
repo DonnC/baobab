@@ -4,6 +4,135 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Permission changes under load
+- Many Role, Role Permission or User saves at once no longer slow each other down: the shared permission counter is
+  updated off the request, and a burst sends the other servers a few messages instead of one per save.
+
+### Frequent and Most used
+- The sidebar has a **Frequent** group with the five document types each person opens most, once they have opened
+  two. The other groups never move.
+- Homes have a **Most used** block (`MostUsed`): each person's own most-opened types, only the app's own on an app's
+  home. Desk's first page ships with one. Neither adds a request.
+
+### Seen by, number codes, export progress
+- A record whose document type has **Track Views** says on its Activity tab how many people opened it this week.
+  `Baobab.usage().seenThisWeek(type, name)` and `GET /api/usage/seen/{type}/{name}` give the number.
+- `Baobab.ephemeral(name).issueCode(subject)` and `checkCode(subject, code)` make six-digit codes that work once;
+  only their hash is kept and five wrong tries remove them.
+- List exports and Query reports count their rows first, so the top bar shows how far an export has got.
+- **Back up now** shows the backup's steps in the top bar of the person who pressed it.
+- `Baobab.redis(app).keys(limit)` lists an app's own Redis keys with their type and time left, never their values;
+  System Managers see it under **System Settings → Servers → App keys in Redis**. The Task app shows direct Redis
+  with who last worked on each project.
+
+### Audit and exception logs survive a server stopping
+- With Redis, audit events and exception logs go on streams (`baobab.audit`, `baobab.exceptions`) and whichever
+  server is free writes them. They are no longer lost when a server stops or its queue of 500 fills; an event read
+  twice is written once. Without Redis, the per-server queues work as before.
+
+### Several servers stay in step
+- A workflow published, turned off or changed on one server is read again by every server at once (before, the
+  others kept the old one until they restarted). Each server also reads its workflows again every 5 minutes.
+- The Organization app's people and settings change on every server at once rather than within a minute.
+- Each person's limit of two report pages loading at once now counts across all servers, not per server.
+- `Baobab.locks().tryPermit(name, atMost, lease)`: at most so many at once across every server, also `perUser()`.
+- `Baobab.siteEvents().publishAfterCommit(topic, data)` sends a message once the change commits.
+
+### Cache counts and what people use
+- Each server counts how often every shared cache is found; System Settings → Servers → Shared caches shows the totals
+  of all servers, and **Clear a cache** empties one name everywhere (`Baobab.servers().caches()`, `clearCache(name)`,
+  `GET /api/system/caches`, `POST /api/system/caches/{name}/clear`).
+- `Baobab.usage()` counts people who signed in (today, 7 and 30 days) and the document types opened most, for the
+  workspace and for each person. System Settings has a Usage tab, and the top-bar search lists your most-used types
+  first (`GET /api/usage`, `GET /api/usage/mine`, `POST /api/usage/opened/{type}`).
+
+### Redis beside the database: shared caches, locks and site events
+- **A site runs with Redis beside PostgreSQL.** Servers share short-lived values through it. Set `BAOBAB_REDIS_URL`
+  (default `redis://127.0.0.1:6379`, `rediss://` for TLS); `BAOBAB_REDIS_KEY_PREFIX` lets several sites share one Redis.
+  **Breaking:** a server set to use Redis (the default) does not start without it, and says how to fix it.
+  `BAOBAB_REDIS_ENABLED=false` keeps these parts in that server's memory, for one local server only. `baobab up`
+  does that by itself when no Redis answers, and Docker Compose now starts Redis (append-only file on its own volume). `/actuator/health` includes Redis.
+- **`Baobab.cache(name)`**: a cache every server shares, kept apart by workspace (`perUser()`, `siteWide()`). A missing
+  value is computed once for the whole site while other callers wait for it. Values are JSON with a required expiry;
+  values over `BAOBAB_REDIS_MAX_VALUE_SIZE` (1 MB) are not kept and expiries over `BAOBAB_REDIS_MAX_TTL` (7 days) are
+  shortened.
+- **`Baobab.locks()`**: locks across servers with a lease: `tryAcquire`, `acquire` (waits), `withLock` (renews while
+  the work runs) and `once` (at most once per period on any server).
+- **`Baobab.siteEvents()`**: short messages every server receives at once (`publish`, `publishSiteWide`, `subscribe`,
+  `@BaobabOnSiteEvent` on bean methods). Ids, not data, at most 16 KB; handlers run on virtual threads as the
+  framework in the sending workspace.
+- **Changes show on every server at once.** Dropping a cached record, form definition or script on one server drops
+  it on all of them, so another server no longer shows an old copy for up to five minutes.
+- **Live hints reach people on every server**, not only those connected to the server that made the change.
+- **Sign-in sessions live in Redis**, indexed by person, so ending someone's sessions still ends them on every server,
+  and the database no longer takes a session write on every request. Without Redis they stay in the database. Moving to
+  Redis signs everyone out once. No Redis settings are changed (managed Redis services refuse `CONFIG`).
+- **The Task app uses the new shared parts**: project progress is cached for every reader and dropped through a stream
+  and coalesce when tasks or hours change; `GET /api/task/portal/team` gives tasks finished per person this month and
+  people working today and this week; the portal overview is cached per person until anything changes.
+- **`@BaobabCached`** keeps a bean method's result in the shared cache, run once per key for the whole site, per
+  workspace, person or site; `Baobab.cache(name).get(...)` also reads generic types such as `List<Rate>`.
+- **`Baobab.redis(app)`** runs Redis commands and Lua scripts in an app's own key space, per workspace, for what the
+  shared parts do not cover. Commands that could reach other keys are refused.
+- **`Baobab.ephemeral(name)`** keeps short-lived values every server shares: one-time tokens (`issue`, `take`, used up
+  in one step), confirmation codes and drafts. Password reset links now use it: a link works once even when two
+  requests arrive with it together, and only the newest link of a person works. The `baobab_password_reset` table is
+  dropped.
+- **`Baobab.rankings(name)`** keeps a top list every server shares (`add`, `top(10)`), and **`Baobab.uniques(name)`**
+  counts different things per day in the workspace's time zone (`count()`, `countLastDays(7)`), in a fixed 12 KB a day.
+- **`Baobab.coalesce(name)`** folds a burst of the same work into at most one run per window across every server,
+  plus one at the window's end, so the last change is never missed.
+- **`Baobab.streams()`**: events kept in order on Redis, so none are lost when no server listens. Each group of
+  handlers (`@BaobabOnStream(stream, group)`) gets every event once, shared among its servers, in the event's
+  workspace; a failing event is retried and after five tries set aside in `<name>.dead`. History reads back with
+  `read(after, count)`.
+- **Desk shows who else has a record open.** Their avatars sit beside the record's title, on any server; a dot and a
+  small triangle show who has unsaved changes too. `Baobab.presence()` (`here`, `leave`, `who`) and
+  `PUT|DELETE /api/presence/{type}/{name}` give apps and portals the same, only for people who may read the record.
+- **Several servers check each other**: each server reports itself through Redis, and System Settings → **Servers**
+  lists them with what is wrong between them: different site keys, a files folder one server cannot see, no server
+  running background jobs, versions that differ. A server whose site key is not the running servers' refuses to start.
+  `Baobab.servers()` and `GET /api/system/servers` give the same. `BAOBAB_REDIS_URL` takes Redis Sentinel addresses.
+- **Running work in Desk's top bar**: imports and report and list exports report live progress, and Desk lists the
+  running work with a bar for each. The import page moves as each slice finishes instead of asking every two seconds.
+  `BaobabProgress.at(done, total, message)` sets where work stands in one step.
+- **`Baobab.progress(key)`**: live progress of long work, kept where every server can read it and sent to its owner
+  over WebSocket (`/user/queue/progress`) as it moves, thinned out so a loop can report every row.
+  `GET /api/progress/{key}` reads it back for its owner or a System Manager; the web SDK has `getProgress(key)`.
+- **`Baobab.counters()`**: counters every server adds to at once, kept apart by workspace (`add`, `get`, `getAll`,
+  `reset`, `keptFor`, `siteWide`, `inWorkspace`). `recordChanges(type)` moves on after each committed save or delete of
+  a type, for cache keys that last exactly until records change.
+- **Home numbers and the My approvals badge are fresh at once.** A home number is no longer up to a minute old after a
+  save: it is counted again after each change of its type, on every server. The badge is cached per person and counted
+  again after each workflow change. Delegation changes now reach every server at once too.
+- **Retries no longer create duplicates.** Send `Idempotency-Key` with any REST change: a repeat by the same person
+  gets the first answer (`Idempotency-Replayed: true`) instead of a second record, on any server, for
+  `baobab.api.idempotency-hours` (24). A key reused for another request is 422 (`BB-35`); a repeat while the first
+  runs is 409 (`BB-36`). `Baobab.idempotent(name, ttl).run(key, Type.class, work)` does the same for work in Java,
+  and the web SDK's new `createDocument(type, data, { idempotencyKey })` sends the header.
+  [Retrying safely](docs/build/document-api.mdx#retrying-safely)
+- **Rate limits for apps, counted on every server.** `Baobab.limits().rate(name, max, window)` (a sliding window)
+  and `.attempts(name, max, window)` (a lockout from the first try) count in Redis, so ten servers do not mean ten
+  times the allowance. `@BaobabRateLimit` limits a REST method or document method per person, workspace or address;
+  answers carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`, and a refusal is 429 (new code
+  `BB-19`) with `Retry-After`. [Rate limits](docs/build/shared-caches-and-locks.mdx#rate-limits)
+- **Sign-in limits, heavy requests and notification sends count across servers.** They used to count on each server
+  (heavy requests, notification sends) or in a locked database table on every sign-in (wrong passwords). They now use
+  the same limits, in Redis; the old `baobab_auth_rate_limits` table is dropped, and the unused
+  `baobab.security.login-rate-limit.storage` setting is gone.
+- **Changes apply on every server at once.** With Redis, a permission change, jobs added, an app turned off or on,
+  saved System Settings and a rotated site key reach the other servers as [site events](docs/build/shared-caches-and-locks.mdx)
+  instead of waiting for their next check (up to 5, 30 or 60 seconds). The checks stay underneath, for a server that
+  missed a message. Jobs added in bulk send one message per 100 milliseconds per server, not one per job.
+- **`.baobab/local.properties`**: this computer's own server settings for `baobab up` (git ignores it), such as a
+  local Redis address, so every terminal starts the server the same way. `up` warns when others can read it.
+- `BaobabJsonUtils.tryFromJson` reads JSON that may not fit its type, without logging.
+- The framework's own caches stay in each server's memory (`spring.cache.type: caffeine`) until they move onto Redis
+  with a local tier; Spring Boot no longer swaps them for Redis by itself when a Redis connection exists.
+- On H2, the notification sweep reads each channel's settings properly instead of logging an error for every channel
+  on every pass.
+- Docs: [Shared caches and locks](docs/build/shared-caches-and-locks.mdx).
+
 ### Fixes from the persona reports
 - Deep pages of a list ordered by a field read only what they show: the next page starts at the cursor through the
   field's index, and empty values, which sort last, are read once the others run out. On PostgreSQL with 20,000

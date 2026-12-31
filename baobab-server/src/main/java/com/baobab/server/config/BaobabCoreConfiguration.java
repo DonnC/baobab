@@ -157,12 +157,15 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
-    public RealtimePublisher realtimePublisher(ObjectProvider<SimpMessagingTemplate> messagingTemplateProvider) {
+    public RealtimePublisher realtimePublisher(ObjectProvider<SimpMessagingTemplate> messagingTemplateProvider,
+                                               ObjectProvider<com.baobab.core.siteevent.BaobabSiteEvents> siteEvents) {
         SimpMessagingTemplate messagingTemplate = messagingTemplateProvider.getIfAvailable();
         if (messagingTemplate == null) {
             return new NoOpRealtimePublisher();
         }
-        return new com.baobab.server.realtime.StompRealtimePublisher(messagingTemplate);
+        RealtimePublisher local = new com.baobab.server.realtime.StompRealtimePublisher(messagingTemplate);
+        com.baobab.core.siteevent.BaobabSiteEvents events = siteEvents.getIfAvailable();
+        return events == null ? local : new com.baobab.server.realtime.SiteWideRealtimePublisher(local, events);
     }
 
     @Bean

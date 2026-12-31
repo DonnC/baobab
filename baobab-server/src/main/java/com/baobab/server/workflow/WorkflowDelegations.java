@@ -59,7 +59,7 @@ class WorkflowDelegations {
         }
     }
 
-    private record Cached(long at, long generation, List<Active> active) {}
+    private record Cached(long at, long generation, long shared, List<Active> active) {}
 
     private final WorkflowDelegationService delegations;
     private final GenericDocumentService documents;
@@ -69,6 +69,22 @@ class WorkflowDelegations {
     private final BaobabSecurityService security;
     private final Map<String, Cached> byTenant = new ConcurrentHashMap<>();
     private final AtomicLong generation = new AtomicLong();
+    private WorkflowChanges changes;
+
+    /** Shares each delegation change with the other servers, so their copies are dropped at once too. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void changes(WorkflowChanges changes) {
+        this.changes = changes;
+    }
+
+    private void changed() {
+        generation.incrementAndGet();
+        if (changes != null) changes.touched(WorkflowChanges.DELEGATIONS);
+    }
+
+    private long shared() {
+        return changes == null ? 0 : changes.generation(WorkflowChanges.DELEGATIONS);
+    }
 
     WorkflowDelegations(WorkflowDelegationService delegations, GenericDocumentService documents, WorkflowStore store, WorkflowPeople people,
             BaobabRecordSharing sharing, BaobabSecurityService security, HookManager hooks) {
@@ -81,7 +97,7 @@ class WorkflowDelegations {
         hooks.registerSystemHook(HookEvent.BEFORE_SAVE, this::beforeSave);
         hooks.registerSystemHook(HookEvent.AFTER_SAVE, this::afterSave);
         hooks.registerSystemHook(HookEvent.AFTER_DELETE, (document, context) -> {
-            if (BaobabConstants.Resources.WORKFLOW_DELEGATION.equals(context.documentType())) generation.incrementAndGet();
+            if (BaobabConstants.Resources.WORKFLOW_DELEGATION.equals(context.documentType())) changed();
         });
     }
 
@@ -90,7 +106,8 @@ class WorkflowDelegations {
         String tenant = TenantContext.requireTenantId();
         Cached cached = byTenant.get(tenant);
         long now = System.currentTimeMillis();
-        if (cached != null && now - cached.at() < CACHE_MILLIS && cached.generation() == generation.get()) return cached.active();
+        if (cached != null && now - cached.at() < CACHE_MILLIS && cached.generation() == generation.get()
+                && cached.shared() == shared()) return cached.active();
         LocalDate today = com.baobab.core.Baobab.settings().today();
         // Every active delegation, a page at a time: one left out would quietly stop a delegate deciding.
         List<WorkflowDelegation> rows = com.baobab.core.persistence.BaobabPages.all((filters, order, size) ->
@@ -107,7 +124,7 @@ class WorkflowDelegations {
                 active.add(new Active(from, to, row.getDocumentType(), row.getEndsOn(), row.getReason() == null ? "" : row.getReason()));
         }
         List<Active> result = List.copyOf(active);
-        byTenant.put(tenant, new Cached(now, generation.get(), result));
+        byTenant.put(tenant, new Cached(now, generation.get(), shared(), result));
         return result;
     }
 
@@ -165,7 +182,7 @@ class WorkflowDelegations {
 
     private void afterSave(Document document, HookContext context) {
         if (!(document instanceof WorkflowDelegation row) || !BaobabConstants.Resources.WORKFLOW_DELEGATION.equals(context.documentType())) return;
-        generation.incrementAndGet();
+        changed();
         LocalDate today = com.baobab.core.Baobab.settings().today();
         if (!Boolean.TRUE.equals(row.getEnabled()) || row.getStartsOn() == null || row.getStartsOn().isAfter(today) || row.getEndsOn().isBefore(today)) return;
         active().stream().filter(a -> a.ends().equals(row.getEndsOn()) && emails(List.of(row.getDelegate())).containsValue(a.delegate()))

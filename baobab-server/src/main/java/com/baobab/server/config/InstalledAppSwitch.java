@@ -37,6 +37,7 @@ public class InstalledAppSwitch implements BaobabApps {
     private final InstalledAppStatePersistenceBootstrapper records;
     private final BaobabSecurityService security;
     private final AppSwitchboard switchboard;
+    private com.baobab.core.siteevent.BaobabSiteEvents siteEvents;
 
     public InstalledAppSwitch(BaobabWorkspaceLocator workspace, WorkspaceAppResourceLoader apps,
                               InstalledAppStatePersistenceBootstrapper records, BaobabSecurityService security,
@@ -46,6 +47,11 @@ public class InstalledAppSwitch implements BaobabApps {
         this.records = records;
         this.security = security;
         this.switchboard = switchboard;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void siteEvents(com.baobab.core.siteevent.BaobabSiteEvents siteEvents) {
+        this.siteEvents = siteEvents;
     }
 
     @Override
@@ -85,6 +91,7 @@ public class InstalledAppSwitch implements BaobabApps {
         records.record(new WorkspaceAppResourceLoader.ConfiguredAppModule(new InstalledAppEntry(entry.appId(), entry.artifactId(), on,
                 entry.installed(), entry.installOrder(), entry.sampleData()), app.manifest(), app.moduleDir(), app.changelogFiles()),
                 BaobabConstants.InstalledAppEvents.SOURCE_RUNNING_SERVER);
+        switchboard.announce(app.manifest().appId(), siteEvents);
         return new Change(app.manifest().appId(), on, true, label + " is turned " + (on ? "on." : "off."));
     }
 

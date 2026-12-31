@@ -48,6 +48,7 @@
       {"title": "Printing and PDFs", "href": "/build/printing"},
       {"title": "Import records", "href": "/build/data-import"},
       {"title": "Background work", "href": "/build/background-work"},
+      {"title": "Caches, locks and site events", "href": "/build/shared-caches-and-locks"},
       {"title": "Exception logs", "href": "/build/exception-logs"},
       {"title": "Activity and audit", "href": "/build/activity-audit"},
       {"title": "Assistant", "href": "/build/assistant"},

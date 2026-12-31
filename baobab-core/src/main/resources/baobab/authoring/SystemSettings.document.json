@@ -427,6 +427,89 @@
       ]
     },
     {
+      "id": "system-settings-tab-servers",
+      "title": "Servers",
+      "sections": [
+        {
+          "id": "system_settings_servers",
+          "label": "Running servers",
+          "description": "",
+          "columns_count": 1,
+          "columns": [
+            {
+              "id": "system_settings_servers_0",
+              "fields": [
+                {
+                  "id": "system-settings-server-status",
+                  "fieldname": "server_status",
+                  "fieldtype": "Html",
+                  "label": "",
+                  "options": "",
+                  "virtual": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "system_settings_caches",
+          "label": "Shared caches",
+          "description": "",
+          "columns_count": 1,
+          "columns": [
+            {
+              "id": "system_settings_caches_0",
+              "fields": [
+                {
+                  "id": "system-settings-cache-status",
+                  "fieldname": "cache_status",
+                  "fieldtype": "Html",
+                  "label": "",
+                  "options": "",
+                  "virtual": true
+                },
+                {
+                  "id": "system-settings-redis-keys",
+                  "fieldname": "redis_keys",
+                  "fieldtype": "Html",
+                  "label": "",
+                  "options": "",
+                  "virtual": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "system-settings-tab-usage",
+      "title": "Usage",
+      "sections": [
+        {
+          "id": "system_settings_usage",
+          "label": "",
+          "description": "",
+          "columns_count": 1,
+          "columns": [
+            {
+              "id": "system_settings_usage_0",
+              "fields": [
+                {
+                  "id": "system-settings-usage-status",
+                  "fieldname": "usage_status",
+                  "fieldtype": "Html",
+                  "label": "",
+                  "options": "",
+                  "virtual": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "system-settings-tab-help",
       "title": "Help",
       "sections": [

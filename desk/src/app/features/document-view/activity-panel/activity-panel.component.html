@@ -44,6 +44,7 @@
 
         <div ngTabPanel value="trail" class="flex min-h-0 flex-1 flex-col">
           <ng-template ngTabContent>
+          @if (trackViews()) { <app-seen-by [documentType]="documentType()" [documentName]="documentName()"></app-seen-by> }
           <div class="flex-1 overflow-y-auto divide-y divide-border">
               @for (item of activityItems(); track item.id ?? item.title + item.timestamp) {
                 <article class="px-4 py-3">

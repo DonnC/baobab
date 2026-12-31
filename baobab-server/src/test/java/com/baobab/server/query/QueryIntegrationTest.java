@@ -575,6 +575,8 @@ class QueryIntegrationTest {
     }
 
     /** Starts an export, runs background jobs until it is done, and downloads the file as the person who asked. */
+    @org.springframework.beans.factory.annotation.Autowired com.baobab.core.progress.BaobabProgressTracker progress;
+
     private byte[] exported(String report, String format, String filters) throws Exception {
         return finished("/api/reports/" + report + "/export", "{\"format\": \"" + format + "\", \"filters\": " + filters + "}");
     }
@@ -585,8 +587,19 @@ class QueryIntegrationTest {
         String job = com.jayway.jsonpath.JsonPath.read(started, "$.job");
         com.baobab.core.job.JobResult result = com.baobab.core.security.TenantContext.callAs(com.baobab.core.security.TenantContext.system(TENANT), () -> {
             for (int i = 0; i < 30 && jobs.result(job).isEmpty(); i++) worker.runNext();
-            return jobs.result(job).orElseThrow(() -> new AssertionError("The export did not finish: "
+            var done = jobs.result(job).orElseThrow(() -> new AssertionError("The export did not finish: "
                     + jobs.find(job).map(found -> found.getStatus() + " " + found.getData()).orElse("missing")));
+            // The person who asked saw it live; the last word says how many rows were written.
+            var shown = progress.of("export:" + job).read().orElseThrow();
+            org.assertj.core.api.Assertions.assertThat(shown.state()).isEqualTo(com.baobab.core.progress.ProgressState.State.DONE);
+            org.assertj.core.api.Assertions.assertThat(shown.message()).contains("rows exported");
+            org.assertj.core.api.Assertions.assertThat(shown.owner()).isNotBlank();
+            // A list is counted first, so its progress had a total to show a percent against.
+            if (path.contains("/list/")) {
+                org.assertj.core.api.Assertions.assertThat(shown.total()).isGreaterThanOrEqualTo(0);
+                org.assertj.core.api.Assertions.assertThat(shown.percent()).isEqualTo(100);
+            }
+            return done;
         });
         return as(get("/api/core/files/" + result.name() + "/content")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsByteArray();

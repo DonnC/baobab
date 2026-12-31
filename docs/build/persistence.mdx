@@ -170,7 +170,7 @@ Tenant-scoped operations require trusted `TenantContext`. The request boundary v
 
 Service caches and direct database writes are different layers. A direct SQL update can leave a service cache stale and omit tracking records. If you bypass the lifecycle, explicitly own coherence, audit and required notifications.
 
-Single records are cached in each server's memory for up to five minutes. A save or delete through Baobab clears the record on the server that made it, once the change commits. Other servers are not told, so with several servers a read outside a transaction can be up to five minutes old. Inside a write transaction the cache is skipped, and saving a record you loaded compares its `version` with the database, so an old copy cannot overwrite a newer one. The size is limited; see [cache settings](/operate/configuration#cache).
+Single records are cached in each server's memory for up to five minutes. A save or delete through Baobab clears the record on the server that made it, once the change commits, and the other servers of the site drop it at once through a [site event](/build/shared-caches-and-locks#site-events). A server that was cut off from Redis at that moment can show the old copy until it expires. Inside a write transaction the cache is skipped, and saving a record you loaded compares its `version` with the database, so an old copy cannot overwrite a newer one. The size is limited; see [cache settings](/operate/configuration#cache).
 
 Do not expose an unrestricted SQL endpoint to achieve throughput. Narrow, authorized projection or command endpoints are safer contracts for integrations.
 

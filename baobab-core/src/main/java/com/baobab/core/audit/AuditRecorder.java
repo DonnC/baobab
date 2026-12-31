@@ -41,7 +41,27 @@ public class AuditRecorder {
     /** A default per-JVM identity; operators may assign a stable deployment instance label. */
     public String instanceId() {return configuredInstance.isBlank()?PROCESS_INSTANCE:bound(configuredInstance);}
 
-    /** Default fire-and-forget append. Returned ID identifies the submission, not a delivery receipt. */
+    /** Stream that carries audit events from the request to whichever server writes them, when Redis is on. */
+    public static final String STREAM = "baobab.audit";
+    /**
+     * Newest events the stream keeps, about: up to some 100 MB of Redis at 1 KB each. Written events stay until newer
+     * ones push them out; only if the writers fell this far behind would unwritten ones be lost.
+     */
+    static final long STREAM_KEEP = 100_000;
+    private com.baobab.core.stream.BaobabStreams streams;
+    private com.baobab.core.shared.BaobabSharedStore shared;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void streams(com.baobab.core.stream.BaobabStreams streams, com.baobab.core.shared.BaobabSharedStore shared) {
+        this.streams = streams;
+        this.shared = shared;
+    }
+
+    /**
+     * Default fire-and-forget append. Returned ID identifies the submission, not a delivery receipt. With Redis, the
+     * event goes on the {@link #STREAM} stream once the caller commits: it survives this server stopping and any server
+     * writes it. Without Redis, or when Redis cannot take it, a bounded queue on this server writes it.
+     */
     public String record(String action, String type, String id) {
         return record(AuditEventRequest.builder().action(action).referenceType(type).referenceId(id).build());
     }
@@ -55,6 +75,7 @@ public class AuditRecorder {
         var entry=prepare(request);
         var execution=TenantContext.requireCurrent();
         Runnable submit=()-> {
+            if (streamed(execution, entry)) return;
             try {
                 executor.execute(()-> {
                     try {
@@ -71,6 +92,56 @@ public class AuditRecorder {
                 });
         } else submit.run();
         return entry.getName();
+    }
+
+    private boolean streamed(TenantExecution execution, GenericDocument entry) {
+        if (streams == null || shared == null || !shared.sharedBetweenServers()) return false;
+        try {
+            java.util.Map<String, Object> values = new java.util.LinkedHashMap<>(entry.getData());
+            if (values.get(OCCURRED_AT) instanceof Instant at) values.put(OCCURRED_AT, at.toEpochMilli());
+            java.util.Map<String, Object> event = new java.util.LinkedHashMap<>();
+            event.put("id", entry.getId().toString());
+            event.put("by", entry.getCreatedBy());
+            event.put("at", entry.getCreatedAt().toEpochMilli());
+            event.put("values", values);
+            TenantContext.runAs(execution, () -> streams.named(STREAM).keepingAbout(STREAM_KEEP).add(event));
+            return true;
+        } catch (RuntimeException unavailable) {
+            failed("stream", unavailable);
+            return false;   // this server's queue writes it instead
+        }
+    }
+
+    /** Writes an audit event taken from the stream, on whichever server took it. Written once, however often it is read. */
+    @com.baobab.core.stream.BaobabOnStream(stream = STREAM, group = "audit-writer")
+    public void writeFromStream(com.baobab.core.stream.StreamEvent event) {
+        java.util.Map<String, Object> data = event.data();
+        if (!(data.get("values") instanceof java.util.Map<?, ?> values) || data.get("id") == null || event.workspace() == null) return;
+        var entry = new GenericDocument();
+        entry.setResourceType(BaobabConstants.Resources.AUDIT_EVENT);
+        entry.setId(UUID.fromString(String.valueOf(data.get("id"))));
+        entry.setName(entry.getId().toString());
+        entry.setTenantId(event.workspace());
+        Instant at = data.get("at") instanceof Number millis ? Instant.ofEpochMilli(millis.longValue()) : event.at();
+        entry.setCreatedAt(at);
+        entry.setModifiedAt(at);
+        entry.setVersion(0L);
+        entry.setDocstatus(0);
+        String by = data.get("by") == null ? null : String.valueOf(data.get("by"));
+        entry.setCreatedBy(by);
+        entry.setModifiedBy(by);
+        entry.setOwner(by);
+        values.forEach((key, value) -> entry.getData().put(String.valueOf(key), value));
+        if (entry.getData().get(OCCURRED_AT) instanceof Number millis) entry.getData().put(OCCURRED_AT, Instant.ofEpochMilli(millis.longValue()));
+        for (String whole : java.util.List.of(SCHEMA_VERSION, HTTP_STATUS)) {
+            if (entry.getData().get(whole) instanceof Number number) entry.getData().put(whole, number.intValue());
+        }
+        try {
+            independent.executeWithoutResult(status -> insert(entry));
+        } catch (com.baobab.core.exception.BaobabPersistenceException failure) {
+            if (failure.getCause() instanceof org.springframework.dao.DuplicateKeyException) return;   // already written
+            throw failure;   // tried again in a minute, on any server
+        }
     }
 
     /** Explicit atomic evidence: joins the caller transaction and propagates append failures. */

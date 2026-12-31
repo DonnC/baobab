@@ -56,6 +56,10 @@ const project = await api.getDocument<{ name: string; status: string }>(
 await api.saveDocument('Project', 'Office refit', {
   status: 'Done'
 });
+
+// A key made once for this new project: a retry after a timeout sends the same key, and the server makes one record.
+const key = crypto.randomUUID();
+await api.createDocument('Project', { project_name: 'Office refit' }, { idempotencyKey: key });
 ```
 
 Portals import the framework SDK rather than maintaining copied API clients. It resolves the backend prefix and handles authenticated requests. Rebuild affected portals when updating the SDK.

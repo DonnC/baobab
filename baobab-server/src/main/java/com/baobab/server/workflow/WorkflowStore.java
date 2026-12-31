@@ -40,6 +40,7 @@ class WorkflowStore {
     private final WorkflowActionService actions;
     private final JdbcTemplate jdbc;
     private final BaobabDB db;
+    private WorkflowChanges changes;
 
     WorkflowStore(WorkflowInstanceService instances, WorkflowStepService steps, WorkflowStepPoolService pools,
             WorkflowActionService actions, JdbcTemplate jdbc, BaobabDB db) {
@@ -49,6 +50,16 @@ class WorkflowStore {
         this.actions = actions;
         this.jdbc = jdbc;
         this.db = db;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void changes(WorkflowChanges changes) {
+        this.changes = changes;
+    }
+
+    /** Counts a change to who may decide what, after the commit, so My approvals counts are fresh on every server. */
+    private void touched() {
+        if (changes != null) changes.touched();
     }
 
     Optional<WorkflowInstance> instance(String documentType, String recordId) {
@@ -75,10 +86,12 @@ class WorkflowStore {
 
     WorkflowInstance insert(WorkflowInstance instance) {
         instance.setResourceType(WORKFLOW_INSTANCE);
+        touched();
         return instances.insert(WORKFLOW_INSTANCE, instance);
     }
 
     WorkflowInstance save(WorkflowInstance instance) {
+        touched();
         return instances.save(instance);
     }
 
@@ -115,15 +128,18 @@ class WorkflowStore {
 
     WorkflowStep insert(WorkflowStep step) {
         step.setResourceType(WORKFLOW_STEP);
+        touched();
         return steps.insert(WORKFLOW_STEP, step);
     }
 
     WorkflowStep save(WorkflowStep step) {
+        touched();
         return steps.save(step);
     }
 
     /** Removes a deleted draft's workflow: its approver lists, steps and the instance. Its decisions stay in the history. */
     void deleteDraft(WorkflowInstance instance) {
+        touched();
         String tenant = TenantContext.requireTenantId();
         jdbc.update("DELETE FROM " + db.table(WORKFLOW_STEP_POOL) + " WHERE tenant_id = ? AND step IN (SELECT name FROM "
                 + db.table(WORKFLOW_STEP) + " WHERE tenant_id = ? AND instance = ?)", tenant, tenant, instance.getName());
@@ -133,17 +149,20 @@ class WorkflowStore {
 
     void insert(WorkflowStepPool pool) {
         pool.setResourceType(WORKFLOW_STEP_POOL);
+        touched();
         pools.insert(WORKFLOW_STEP_POOL, pool);
     }
 
     /** Takes a step off My approvals once it closes. */
     void closePools(String step) {
+        touched();
         jdbc.update("UPDATE " + db.table(WORKFLOW_STEP_POOL) + " SET status = ?, modified_at = ? WHERE tenant_id = ? AND step = ?",
                 WorkflowStep.DONE, java.sql.Timestamp.from(Instant.now()), TenantContext.requireTenantId(), step);
     }
 
     /** Moves the due time of a step's pool rows, after a hold, so My approvals' overdue filter stays right. */
     void moveDue(String step, Instant due) {
+        touched();
         jdbc.update("UPDATE " + db.table(WORKFLOW_STEP_POOL) + " SET due_at = ?, modified_at = ? WHERE tenant_id = ? AND step = ?",
                 due == null ? null : java.sql.Timestamp.from(due), java.sql.Timestamp.from(Instant.now()), TenantContext.requireTenantId(), step);
     }
