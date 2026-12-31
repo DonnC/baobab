@@ -83,9 +83,11 @@ table.rows th, table.rows td { padding: 2px 1px; font-size: 7.5pt; }
 </style>
 <#if page.roll!false><meta name="baobab-roll-width" content="${page.width}"></#if>
 <#if styles?has_content><style>${styles?no_esc}</style></#if>
+<#if stamp?has_content><style>#print-stamp { position: fixed; top: 40%; left: 0; right: 0; text-align: center; transform: rotate(-30deg); font-size: 72pt; font-weight: bold; letter-spacing: 6pt; color: rgba(200, 30, 30, 0.18); z-index: 1000; }</style></#if>
 <#list notes![] as note><meta name="baobab-print-note" content="${note}"></#list>
 </head>
 <body>
+<#if stamp?has_content><div id="print-stamp">${stamp}</div></#if>
 <#macro pageFooter><div id="print-footer"><#if footer?has_content>${footer?no_esc}<#else><#if branding.footer_html?has_content><div class="letterfoot">${branding.footer_html?no_esc}</div></#if>${document.label} ${document.name} · Printed ${printed.at} by ${printed.by}</#if></div></#macro>
 <#-- On sheets the footer repeats at the bottom of every page; on a receipt roll it ends the receipt. -->
 <#if !(page.roll!false)><@pageFooter/></#if>

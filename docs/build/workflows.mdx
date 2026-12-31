@@ -145,6 +145,7 @@ like any other. `GET /api/core/document` marks each document type a workflow gov
 | `reassign_by` | For a review state: `managers` (default), only people who manage the workflow may reassign it. `superiors`: the superior of someone still to decide may also give it to someone in their team. See [Reassigning](#reassigning). |
 | `help` | One line telling people what happens here. |
 | `outcome` | Required on a final state: `approved` or `rejected`. Baobab never guesses it from the name, since a step called Denied or Closed could mean either. In the guided editor it is **Ends as**. |
+| `submits` | On a final state with outcome `approved`, of a [final document](/build/final-documents) type: `true` submits the record when the request ends there. The workflow is the authority, so the last approver needs no submit right. |
 
 ### Approvers
 

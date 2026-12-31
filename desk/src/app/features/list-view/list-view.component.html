@@ -74,6 +74,10 @@
           </div>
           }
         </div>
+        @if (bulkFinal()) {
+        <app-final-bulk-menu [documentType]="viewModel.documentType" [label]="viewModel.schema.resource_label || viewModel.documentType"
+          [filters]="serverFilters()" [filtered]="isFiltered()" />
+        }
         <div class="relative">
           <button type="button" (click)="toggleExportMenu()" data-list-popover-trigger="export" [attr.aria-expanded]="exportMenuOpen()"
             title="Export" aria-label="Export" class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">

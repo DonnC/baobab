@@ -6,6 +6,6 @@
     { "document": "Project", "read": true, "create": true, "write": true, "actions": ["export", "activate"] },
     { "document": "ProjectCategory", "read": true, "create": true, "write": true, "delete": true },
     { "document": "Task", "read": true, "create": true, "write": true, "actions": ["export"] },
-    { "document": "Timesheet", "read": true, "actions": ["export"] }
+    { "document": "Timesheet", "read": true, "actions": ["export", "cancel", "amend"] }
   ]
 }

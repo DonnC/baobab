@@ -35,8 +35,11 @@ class WorkflowGuard {
                 : ". This step has no way to send it back, so ask whoever runs your workflows to change it.";
     }
 
+    // The final document fields (amended_from, cancel_reason) change only through submit, cancel and amend, whose own rules
+    // keep ordinary saves from touching them, so a workflow's locked fields never stop a cancel.
     private static final Set<String> SYSTEM_FIELDS = Set.of("name", "owner", "created_by", "modified_by", "created_at", "modified_at",
-            "docstatus", "version", "id", "tenant_id", "additional_data", "idx");
+            "docstatus", "version", "id", "tenant_id", "additional_data", "idx",
+            com.baobab.core.metadata.BResourceDefinition.AMENDED_FROM, com.baobab.core.metadata.BResourceDefinition.CANCEL_REASON);
 
     private final WorkflowCatalog catalog;
     private final WorkflowStore store;

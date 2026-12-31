@@ -72,6 +72,7 @@ Records are read and changed only as the signed-in user. It goes through the sam
 | Run a document method an app opened to the assistant | Yes, every time |
 | Read workflow requests: your approvals, where a record is in its workflow, open requests you manage | Yes, every time, because they can span document types. Titles and summaries leave out fields hidden from the assistant |
 | Take a workflow action (Approve, Reject, Return, Hold, Release, Reassign) | Yes, every time. The card shows the step, the revision and the record's main values. The assistant must name the step it read; Baobab refuses if the request moved on since, then ties the decision to that step itself, whatever the model sends: if the request moved on, was returned or resubmitted before you allow it, it is refused and you look again |
+| Submit, cancel or amend a [final document](/build/final-documents) (`finalDocumentStep`) | Yes, every time. The card shows the record and its status change; if someone else submits or cancels it before you confirm, it is refused. Needs your submit, cancel or amend right |
 | Draft a workflow | Yes, every time. It saves a Draft Workflow for you to review in Desk and never publishes |
 | Run a read-only SQL query | Yes, every time. Needs the `run_sql` action on AI Conversation, and a SQL connection set up by the deployment |
 | Read source code | Only in developer mode, without asking |

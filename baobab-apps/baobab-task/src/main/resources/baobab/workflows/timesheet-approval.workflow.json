@@ -10,7 +10,7 @@
     { "name": "Overtime Review", "kind": "review", "due": "1d", "approvers": { "role": "Project Lead" },
       "editable": ["notes"], "help": "More than 10 hours in a day: a project lead confirms the overtime." },
     { "name": "Corrections", "kind": "corrections", "editable_by": "maker", "help": "Make the changes asked for, then Resubmit." },
-    { "name": "Approved", "kind": "final", "outcome": "approved" },
+    { "name": "Approved", "kind": "final", "outcome": "approved", "submits": true },
     { "name": "Rejected", "kind": "final", "outcome": "rejected" }
   ],
   "transitions": [

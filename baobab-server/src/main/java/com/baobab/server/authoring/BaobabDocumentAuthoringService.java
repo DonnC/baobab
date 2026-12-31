@@ -97,6 +97,7 @@ public class BaobabDocumentAuthoringService {
             throw new BaobabValidationException("A child table cannot be a single document.");
         }
         requireNoTableInTableRows(documentType, definition);
+        requireFinalRecordsKept(documentType, definition);
         resourceRegistry.otherOwner(documentType, definition.module()).ifPresent(owner -> {
             throw new BaobabValidationException(documentType + " already belongs to the app " + owner
                     + ". Choose another name, or add fields to it with Customize.");
@@ -105,6 +106,17 @@ public class BaobabDocumentAuthoringService {
             throw new BaobabValidationException("Choose the app " + documentType + " belongs to.");
         }
         return record;
+    }
+
+    /** Turning submit off would make submitted records editable again, so it waits until none is left. */
+    private void requireFinalRecordsKept(String documentType, BResourceDefinition definition) {
+        if (definition.submittable()) return;
+        BResourceDefinition current = resourceRegistry.find(documentType).orElse(null);
+        if (current == null || !current.submittable()) return;
+        if (baobabDB.anyWithStatus(current, com.baobab.core.utils.BaobabConstants.DOCSTATUS_SUBMITTED)) {
+            throw new BaobabValidationException(current.resourceLabel()
+                    + " has submitted records, so it stays a final document. Cancel them first to turn submit off.");
+        }
     }
 
     public BaobabDocumentAuthoringRecord save(String documentType, BaobabDocumentAuthoringRequest request) {

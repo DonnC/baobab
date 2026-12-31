@@ -22,14 +22,15 @@ import java.util.Set;
  * {@code hasChanged} and old values mean what they meant. When those copies are too large for a job (over 48 KiB
  * together), the hook gets the record as it is when the job runs, with no previous version, and
  * {@code context.metadata().get("replayed")} is {@code "current"} instead of {@code "event"}. Shared lifecycle state
- * that only lived in memory is not kept. Only hooks after a save or a workflow move, on a record that stays; the
+ * that only lived in memory is not kept. Only hooks after a save, a workflow move, a submit, cancel or amend, on a record that stays; the
  * others run on the saving request's thread instead.
  */
 @Component(AsyncHookReplay.BEAN)
 @Slf4j
 public class AsyncHookReplay {
     static final String BEAN = "baobabAsyncHookReplay";
-    private static final Set<HookEvent> MOVABLE = Set.of(HookEvent.AFTER_SAVE, HookEvent.WORKFLOW_TRANSITIONED);
+    private static final Set<HookEvent> MOVABLE = Set.of(HookEvent.AFTER_SAVE, HookEvent.WORKFLOW_TRANSITIONED,
+            HookEvent.ON_SUBMIT, HookEvent.ON_CANCEL, HookEvent.ON_AMEND);
 
     private final ObjectProvider<HookManager> hooks;
     private final ObjectProvider<AsyncHookDispatcher> dispatcher;

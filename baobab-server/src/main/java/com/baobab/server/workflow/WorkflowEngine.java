@@ -350,6 +350,7 @@ public class WorkflowEngine implements BaobabWorkflows {
         }
         store.save(instance);
         writeState(instance.getReferenceType(), record, definition, next.name());
+        if (next.submits()) submitFinal(instance.getReferenceType(), record);
         hooks.fire(instance.getReferenceType(), HookEvent.WORKFLOW_TRANSITIONED, record, HookContext.fromTenantContext(record, null, HookEvent.WORKFLOW_TRANSITIONED, metadata));
         return next.name();
     }
@@ -380,6 +381,24 @@ public class WorkflowEngine implements BaobabWorkflows {
     }
 
     /** Writes the state into the record's state field, if its document has one, through the normal save. */
+    private com.baobab.core.service.BaobabFinalDocuments finalDocuments;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void finalDocuments(com.baobab.core.service.BaobabFinalDocuments finalDocuments) {
+        this.finalDocuments = finalDocuments;
+    }
+
+    /**
+     * The approval that ends the request submits a final document, in the same transaction, so a refusal from a submit
+     * hook undoes the approval too. The workflow is the authority here, so the approver needs no submit action of their own.
+     */
+    private void submitFinal(String documentType, BaobabDocument record) {
+        if (finalDocuments == null || !registry.getRequired(documentType).submittable()) return;
+        BaobabDocument fresh = documents.getDocument(documentType, record.getName()).orElse(record);
+        if (!fresh.isDraft()) return;
+        finalDocuments.submitTrusted(documentType, record.getName());
+    }
+
     private void writeState(String documentType, BaobabDocument record, WorkflowDefinition definition, String state) {
         if (!registry.getRequired(documentType).fieldMap().containsKey(definition.stateField())) return;
         BaobabDocument fresh = documents.getDocument(documentType, record.getName()).orElse(record);

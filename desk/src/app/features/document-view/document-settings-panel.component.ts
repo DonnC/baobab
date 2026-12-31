@@ -5,6 +5,7 @@ import { BaobabExtractedSchemaContract, BaobabTreeSettings } from '../../data-ac
 import { NamingRuleComponent } from '../../shared/ui/naming-rule/naming-rule.component';
 import { updateSchemaDocumentMetadata } from '../../utils/helpers/vant-schema-runtime.helper';
 import { TreeSettingsComponent } from './tree-settings.component';
+import { FinalSettingsComponent } from './final-settings.component';
 
 type Settings = Record<string, unknown> & { metadata?: Record<string, unknown> };
 
@@ -14,7 +15,7 @@ type Settings = Record<string, unknown> & { metadata?: Record<string, unknown> }
  */
 @Component({
   selector: 'app-document-settings-panel',
-  imports: [BbIcon, NamingRuleComponent, TreeSettingsComponent],
+  imports: [BbIcon, NamingRuleComponent, TreeSettingsComponent, FinalSettingsComponent],
   host: { class: 'contents' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './document-settings-panel.component.html'
@@ -52,6 +53,13 @@ export class DocumentSettingsPanelComponent {
     const value = this.settings()?.metadata?.['allow_workflow'];
     return typeof value === 'boolean' ? value : !this.frameworkDocument();
   });
+  protected readonly submittable = computed(() => this.flag('submittable'));
+  protected setSubmittable(on: boolean): void {
+    const schema = this.schema();
+    if (!schema) return;
+    this.schemaChange.emit(updateSchemaDocumentMetadata(schema, { submittable: on }));
+  }
+
   /** The tree settings kept in the form's metadata, or null when records do not form a tree. */
   protected readonly tree = computed<BaobabTreeSettings | null>(() => {
     const tree = this.settings()?.metadata?.['tree'] as BaobabTreeSettings | null | undefined;

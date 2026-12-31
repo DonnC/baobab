@@ -110,6 +110,10 @@ person confirms; returns the route and problems; never publishes).
 - `WORKFLOW_TRANSITIONED` metadata: `workflow_from`, `workflow_to`, `workflow_action`, `workflow_decision`,
   `workflow_outcome` (`approved`/`rejected` once final). Core documents take a workflow only with `allow_workflow`.
 
+A final state with `"outcome": "approved"` may set `"submits": true` to submit a [final document](../../../docs/build/final-documents.mdx)
+when the request ends there; the workflow is the authority, so the last approver needs no submit right. Any other
+state with `submits` is refused at publish.
+
 ## Code and REST
 
 `Baobab.workflow()` is `BaobabWorkflows`: `status`, `act`, `journey`, `preview`, `pending`, `pendingCount`, `decided`, `actMany`

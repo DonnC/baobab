@@ -28,7 +28,7 @@ public final class WorkflowDefinitionParser {
     private static final Pattern DURATION = Pattern.compile("(\\d+)\\s*([mhdw])");
     private static final Pattern PERCENT = Pattern.compile("(\\d{1,3})%");
     private static final Set<String> STATE_KEYS = Set.of("name", "kind", "editable_by", "editable", "due", "approvers", "help", "outcome",
-            "remind_before", "on_overdue", "reassign_by");
+            "remind_before", "on_overdue", "reassign_by", "submits");
     private static final Set<String> OVERDUE_KEYS = Set.of("notify", "escalate_to", "action", "notify_superiors");
     private static final Set<String> MOVE_KEYS = Set.of("from", "action", "to", "when", "then", "reason", "check", "by", "help");
     private static final Set<String> TOP_KEYS = Set.of("workflow", "document", "description", "applies_when", "visibility", "material_fields",
@@ -157,8 +157,11 @@ public final class WorkflowDefinitionParser {
         else if (!"managers".equals(reassign)) problems.add(where + ": \"reassign_by\" must be managers or superiors");
         if (reassignBy == WorkflowDefinition.ReassignBy.SUPERIORS && kind != WorkflowDefinition.Kind.REVIEW)
             problems.add(where + ": only review states have \"reassign_by\"");
+        boolean submits = node.path("submits").asBoolean(false);
+        if (submits && !(kind == WorkflowDefinition.Kind.FINAL && "approved".equals(outcome)))
+            problems.add(where + ": only a final state with \"outcome\": \"approved\" submits the record");
         return new WorkflowDefinition.State(name, kind, gate, due, strings(node.path("editable"), where + " editable"), editableBy,
-                node.path("help").asString(""), outcome, remind, overdue, reassignBy);
+                node.path("help").asString(""), outcome, remind, overdue, reassignBy, submits);
     }
 
     private WorkflowDefinition.Notify notify(JsonNode node) {

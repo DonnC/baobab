@@ -65,7 +65,14 @@ public class BaobabAuthoringContractFactory {
                 resolveTrackViews(metadata, requestedContract),
                 fields,
                 resolveTree(metadata, requestedContract),
-                resolveIndexes(metadata, requestedContract));
+                resolveIndexes(metadata, requestedContract),
+                resolveSubmittable(metadata, requestedContract));
+    }
+
+    /** Whether records become final on submit: sent with the contract, or kept in the form's metadata. */
+    private boolean resolveSubmittable(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {
+        return requestedContract != null && requestedContract.submittable()
+                || metadata != null && metadata.path("submittable").asBoolean(false);
     }
 
     /** The indexes sent with the contract, or kept in the form's metadata as {@code indexes}; none when absent. */

@@ -5,6 +5,7 @@
     "table_name": "tabTimesheet",
     "tenant_scoped": true,
     "autoname": "autoincrement",
+    "submittable": true,
     "fields": [
         {
             "field_id": "timesheet-user",

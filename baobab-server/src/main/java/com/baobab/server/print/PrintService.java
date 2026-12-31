@@ -232,6 +232,8 @@ public class PrintService implements BaobabPrinting {
         if (String.join("", settings.design(), settings.header(), settings.body(), settings.footer()).contains("approvals")) {
             model.put("approvals", approvals(documentType, name));
         }
+        // A cancelled final record prints with CANCELLED across every page, whatever the layout, so a copy can't pass for valid.
+        if (record.isCancelled()) model.put("stamp", "CANCELLED");
         Map<String, Object> pageModel = new LinkedHashMap<>(model);
         int roll = rollWidth(settings.paper());
         pageModel.put("page", roll > 0

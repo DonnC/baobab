@@ -30,6 +30,20 @@ public class TimesheetHooks {
         activity.afterTimesheetSave(context.userId(), project);
     }
 
+    /**
+     * A timesheet is submitted when its approval finishes, and cancelled when it was wrong: either way the project's
+     * approved hours change. What ON_SUBMIT counts, ON_CANCEL takes back; here both count again from the records.
+     */
+    @BaobabHook(resource = "Timesheet", event = HookEvent.ON_SUBMIT)
+    public void countApprovedHours(Timesheet timesheet, HookContext context) {
+        activity.projectChanged(timesheet.getProject());
+    }
+
+    @BaobabHook(resource = "Timesheet", event = HookEvent.ON_CANCEL)
+    public void dropCancelledHours(Timesheet timesheet, HookContext context) {
+        activity.projectChanged(timesheet.getProject());
+    }
+
     @BaobabHook(resource = "Timesheet", event = HookEvent.BEFORE_SAVE)
     public void validateLoggedDateAgainstProjectWindow(Timesheet timesheet, HookContext context) {
         UUID projectId = timesheet.getProject();

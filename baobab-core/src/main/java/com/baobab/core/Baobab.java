@@ -574,6 +574,35 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
+     * Submit, cancel and amend for a final document type (one with {@code "submittable": true}), as the current user:
+     * {@code Baobab.documents("Timesheet").submit("TS-0042")}. See {@link com.baobab.core.service.BaobabFinalDocuments}.
+     */
+    public static FinalDocuments documents(String documentType) {
+        return new FinalDocuments(documentType, getInstance(com.baobab.core.service.BaobabFinalDocuments.class));
+    }
+
+    /** The final-document steps for one document type; see {@link #documents(String)}. */
+    public record FinalDocuments(String documentType, com.baobab.core.service.BaobabFinalDocuments steps) {
+        /** Draft to Submitted. */
+        public BaobabDocument submit(String name) { return steps.submit(documentType, name); }
+        /** Submitted to Cancelled, with why; refused while submitted records still link to it. */
+        public BaobabDocument cancel(String name, String reason) { return steps.cancel(documentType, name, reason); }
+        /** A new draft from a cancelled record, named with a revision suffix; returns the draft. */
+        public BaobabDocument amend(String name) { return steps.amend(documentType, name); }
+        /**
+         * Submits every draft the filters match, in the background as the current person; returns the background job.
+         * Each record is checked and saved on its own, so one refusal doesn't stop the rest.
+         */
+        public String submitAll(java.util.List<com.baobab.core.persistence.FilterCriterion> filters) {
+            return steps.submitAll(documentType, filters);
+        }
+        /** Cancels every submitted record the filters match, with one reason, in the background; returns the job. */
+        public String cancelAll(java.util.List<com.baobab.core.persistence.FilterCriterion> filters, String reason) {
+            return steps.cancelAll(documentType, filters, reason);
+        }
+    }
+
+    /**
      * Creates a document as the current user: CREATE permission required, and the document's own service, hooks
      * and validation run as for any save.
      */

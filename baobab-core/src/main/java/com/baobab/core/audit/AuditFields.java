@@ -20,6 +20,9 @@ public final class AuditFields {
             /** The Connected App a call came through: "Name (client id) · grant". */
             CONNECTED_APP = "connected_app";
     public static final String DOCUMENT_CREATED = "document.created", DOCUMENT_UPDATED = "document.updated", DOCUMENT_DELETED = "document.deleted";
+    /** A final document was submitted, cancelled, or amended into a new draft. */
+    public static final String DOCUMENT_SUBMITTED = "document.submitted", DOCUMENT_CANCELLED = "document.cancelled",
+            DOCUMENT_AMENDED = "document.amended";
     /** Someone changed what a document is made of: its fields, naming or settings. */
     public static final String DOCUMENT_DESIGNED = "document.designed";
     public static final String FILE_DOWNLOAD = "file.download", FILE_CONTENT = "file.content", FILE_METADATA = "file.metadata";

@@ -113,8 +113,11 @@ public class ProjectService extends DocumentService<Project> {
     /** The shared cache of {@link #progress}; {@code ProjectProgress} drops a project's entry when its work changes. */
     public static final String PROGRESS_CACHE = "task.project-progress";
 
-    /** How far a project has got, for the assistant: its tasks by status and the hours logged on it. */
-    public record Progress(String project, Map<String, Long> tasksByStatus, double hoursLogged) {}
+    /**
+     * How far a project has got, for the assistant: its tasks by status, the hours logged on it (cancelled timesheets
+     * left out, so an amended one counts once) and of those the approved hours, from submitted timesheets.
+     */
+    public record Progress(String project, Map<String, Long> tasksByStatus, double hoursLogged, double hoursApproved) {}
 
     /**
      * The project's progress, for someone who may read it: {@code @BaobabCan} checks this project, with its record
@@ -131,13 +134,21 @@ public class ProjectService extends DocumentService<Project> {
         String id = project.getId().toString();
         try (var both = Baobab.async().name("task.project-progress").within(Duration.ofSeconds(5)).group()) {
             var byStatus = both.fork(() -> Baobab.asSystem(() -> Baobab.query("Task").where("project", "=", id).groupBy("status").count("tasks").rows()));
-            var hours = both.fork(() -> Baobab.asSystem(() -> Baobab.query("Timesheet").where("project", "=", id).sum("hours", "hours").rows()));
+            var hours = both.fork(() -> Baobab.asSystem(() -> Baobab.query("Timesheet").where("project", "=", id)
+                    .groupBy("docstatus").sum("hours", "hours").rows()));
             both.join();
             Map<String, Long> tasks = new java.util.LinkedHashMap<>();
             for (Map<String, Object> row : byStatus.get())
                 tasks.put(String.valueOf(row.get("status")), ((Number) row.get("tasks")).longValue());
-            Object logged = hours.get().isEmpty() ? null : hours.get().getFirst().get("hours");
-            return new Progress(project.getName(), tasks, logged instanceof Number number ? number.doubleValue() : 0);
+            double logged = 0, approved = 0;
+            for (Map<String, Object> row : hours.get()) {
+                int status = row.get("docstatus") instanceof Number number ? number.intValue() : 0;
+                double sum = row.get("hours") instanceof Number number ? number.doubleValue() : 0;
+                if (status == com.baobab.core.utils.BaobabConstants.DOCSTATUS_CANCELLED) continue;
+                logged += sum;
+                if (status == com.baobab.core.utils.BaobabConstants.DOCSTATUS_SUBMITTED) approved += sum;
+            }
+            return new Progress(project.getName(), tasks, logged, approved);
         }
     }
 }

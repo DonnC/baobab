@@ -202,6 +202,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
     private T runSave(BResourceDefinition definition, String documentType, T doc, HookContext lifecycleContext,
                       long startedAt) {
 
+        FinalDocumentRules.check(resourceRegistry, definition, doc, lifecycleContext.oldDocument());
         beforeValidate(doc);
         fireHook(documentType, HookEvent.BEFORE_VALIDATE, doc, lifecycleContext);
 
@@ -226,6 +227,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         values.requireFilled(definition, doc, stored);
         values.requireOfferedChoices(definition, doc, stored);
         values.requireLinkChoices(definition, doc, stored);
+        FinalDocumentLinks.refuseCancelled(resourceRegistry, serviceRegistry, definition, doc, lifecycleContext.oldDocument());
         values.sealSecrets(definition, documentType, doc);
         com.baobab.core.tree.TreePaths trees = trees(definition, doc);
         com.baobab.core.tree.TreePaths.Change treeChange = trees == null ? null : trees.beforeSave(definition, doc);
@@ -276,6 +278,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
             throw new BaobabValidationException(definition.resourceLabel() + " cannot be deleted; change its values instead.");
         }
         T oldDoc = loadExistingDocumentForHooks(definition, documentType, doc);
+        FinalDocumentRules.checkDelete(definition, oldDoc != null ? oldDoc : doc);
         HookContext lifecycleContext = buildHookContext(documentType, doc, oldDoc);
 
         beforeDelete(doc);
@@ -575,6 +578,11 @@ public abstract class DocumentService<T extends BaobabDocument> {
         if (resourceRegistry.find(documentType).filter(BResourceDefinition::shareable).isPresent()) {
             actions.add(com.baobab.core.security.BaobabRecordAccess.SHARE);
         }
+        if (resourceRegistry.find(documentType).filter(BResourceDefinition::submittable).isPresent()) {
+            actions.add(BaobabFinalDocuments.SUBMIT);
+            actions.add(BaobabFinalDocuments.CANCEL);
+            actions.add(BaobabFinalDocuments.AMEND);
+        }
         return actions;
     }
 
@@ -674,7 +682,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         if ((doc.getName() == null || doc.getName().isBlank()) && doc.getId() == null) {
             return false;
         }
-        if (definition.trackChanges()) {
+        if (definition.trackChanges() || definition.submittable()) {
             return true;
         }
         return hookManager != null && hookManager.hasSyncHooks(
