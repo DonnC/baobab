@@ -25,6 +25,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - **Sign-in sessions live in Redis**, indexed by person, so ending someone's sessions still ends them on every server,
   and the database no longer takes a session write on every request. Without Redis they stay in the database. Moving to
   Redis signs everyone out once. No Redis settings are changed (managed Redis services refuse `CONFIG`).
+- **`Baobab.progress(key)`**: live progress of long work, kept where every server can read it and sent to its owner
+  over WebSocket (`/user/queue/progress`) as it moves, thinned out so a loop can report every row.
+  `GET /api/progress/{key}` reads it back for its owner or a System Manager; the web SDK has `getProgress(key)`.
 - **`Baobab.counters()`**: counters every server adds to at once, kept apart by workspace (`add`, `get`, `getAll`,
   `reset`, `keptFor`, `siteWide`, `inWorkspace`). `recordChanges(type)` moves on after each committed save or delete of
   a type, for cache keys that last exactly until records change.

@@ -295,3 +295,6 @@ historical samples. Publication skips unchanged counts, so modified_at is not a 
 may outlive a stopped instance. Do not infer health, percentiles or sums across unrelated series.
 
 Evidence APIs default to fire-and-forget: AuditRecorder.record and BaobabExceptionLogger.log/logException (logAsync remains an alias). Explicit recordSync/logSync return stored results and may block/fail. Audit schedules only after commit; exceptions are independent of rollback. Dedicated evidence pools default to2 workers/500 pending each (baobab.audit.* / baobab.exception-log.* workers and queue-capacity). Saturation is counted and safely logged, never caller-run. In-memory evidence is best effort.
+
+Progress inside a long step: the job record's progress is saved only when a step yields. For progress people see as
+it moves, call `Baobab.progress("job-key").shownTo(requester)` with `start`, `add`, `finish`; see the data-access skill.

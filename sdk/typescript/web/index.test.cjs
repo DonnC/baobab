@@ -334,3 +334,15 @@ test('a create sends its idempotency key so a retry makes one record', async () 
   await api.createDocument('Task', { subject: 'x' });
   assert.deepEqual(seen, [['/api/document/Task', 'POST', 'k-1'], ['/api/document/Task', 'POST', null]]);
 });
+
+test('progress is read by its key', async () => {
+  const seen = [];
+  global.fetch = async (url) => {
+    seen.push(url);
+    return new Response(JSON.stringify({ key: 'import:42', state: 'RUNNING', percent: 40 }), { status: 200 });
+  };
+  const api = new BaobabApi('default', '');
+  const progress = await api.getProgress('import:42');
+  assert.equal(progress.percent, 40);
+  assert.deepEqual(seen, ['/api/progress/import%3A42']);
+});

@@ -333,6 +333,15 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /**
+     * Live progress of long work, shared by every server and sent to the person it belongs to:
+     * {@code Baobab.progress("import:" + id).start(rows, "Checking").add(1)...finish("Done")}. See
+     * {@link com.baobab.core.progress.BaobabProgressTracker}.
+     */
+    public static com.baobab.core.progress.BaobabProgress progress(String key) {
+        return getInstance(com.baobab.core.progress.BaobabProgressTracker.class).of(key);
+    }
+
+    /**
      * Counters shared by every server: {@code Baobab.counters().named("billing.quotes").add(customerId)}, and
      * {@code recordChanges("Loan")} for cache keys that move on when records change. See
      * {@link com.baobab.core.counter.BaobabCounters}.

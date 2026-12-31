@@ -150,6 +150,30 @@ at once on every server. The My approvals badge is counted once per workflow cha
 such as a new role or an app's own organization data, is picked up within a minute (home numbers) or half a minute
 (the badge).
 
+## Progress
+
+Long work, such as an import, a report or a backup, can show where it stands while it runs. Keys are yours to choose
+(letters, digits and `: . _ -`, such as `import:42`):
+
+```java
+BaobabProgress progress = Baobab.progress("loan-import:" + batchId).start(rows.size(), "Checking loans");
+for (Row row : rows) {
+    check(row);
+    progress.add(1);           // set(n), say("Saving") for a new line; start(-1, ...) when the total is unknown
+}
+progress.finish("All loans checked");   // or fail("Row 12 has no account number.")
+```
+
+The progress is kept in the shared store, so any server can read it, for a day after its last update. It belongs to
+the person who started it (`shownTo(userId)` names someone else, such as the person who asked for a job), and they
+get each update over WebSocket on `/user/queue/progress` (category `progress`, with `key`, `state`, `done`, `total`,
+`percent` and `message`). Updates are thinned out: a new percent, a new line or the finish is kept and sent at once,
+anything else at most once a second, so calling `add(1)` for each of a million rows is fine.
+
+`GET /api/progress/{key}` answers `state` (`RUNNING`, `DONE`, `FAILED`), `done`, `total` (-1 when unknown), `percent`
+(-1 until known), `message` and `updatedAt`, to the person it belongs to and to System Managers. For anyone else, and
+for unknown keys, it answers 404, so a key says nothing about someone else's work. The web SDK has `getProgress(key)`.
+
 ## Site events
 
 A site event is a short message every server receives at once: "this changed, drop what you hold".

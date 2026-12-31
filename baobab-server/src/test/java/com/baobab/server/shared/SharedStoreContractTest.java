@@ -222,6 +222,29 @@ class SharedStoreContractTest {
 
     @ParameterizedTest
     @MethodSource("stores")
+    void progressIsThinnedOutAndReadBackFromAnotherServer(BaobabSharedStore store) {
+        var clock = new MovableClock(1_000_000);
+        var tracker = new com.baobab.core.progress.BaobabProgressTracker(store, null, clock);
+        TenantContext.setCurrent(TenantContext.system("alpha"));
+        var progress = tracker.of("rows:1").start(200, "Checking");
+        progress.add(1);
+        assertThat(tracker.read("rows:1").orElseThrow().done()).as("same percent, under a second: not kept yet").isZero();
+        progress.add(1);
+        assertThat(tracker.read("rows:1").orElseThrow().percent()).as("a new percent is kept at once").isEqualTo(1);
+        progress.finish("Done");
+        var other = new com.baobab.core.progress.BaobabProgressTracker(store, null, clock);
+        var state = other.read("rows:1").orElseThrow();
+        assertThat(state.finished()).isTrue();
+        assertThat(state.done()).isEqualTo(200);
+        assertThat(state.percent()).isEqualTo(100);
+        TenantContext.setCurrent(TenantContext.system("beta"));
+        assertThat(other.read("rows:1")).as("kept apart by workspace").isEmpty();
+        assertThat(other.read("bad/key")).isEmpty();
+        assertThatThrownBy(() -> other.of("bad key")).isInstanceOf(BaobabValidationException.class);
+    }
+
+    @ParameterizedTest
+    @MethodSource("stores")
     void countersAddAtomicallyKeepWorkspacesApartAndRestartWhenTheyExpire(BaobabSharedStore store) throws Exception {
         com.baobab.core.counter.BaobabCounters counters = new com.baobab.core.counter.BaobabCounters(store,
                 new SharedLimits(10_000, Duration.ofHours(1)));

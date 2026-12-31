@@ -113,6 +113,9 @@ public JobContinuation process(JobContext job) {
 
 Arguments, checkpoint and inline result JSON are capped at 64 KiB each, measured as UTF-8. Large outputs belong in normal private Files or app records; the job stores their reference. `jobs.result(id)` returns a value only after Completed. Non-void job methods return `JobResult` or `JobContinuation`; do not rely on arbitrary return values. Void methods remain supported.
 
+The job's own progress is saved when a step yields. To show progress during a long step, or for work that is not a
+job, use [`Baobab.progress(key)`](/build/shared-caches-and-locks#progress): the person sees it move as it happens.
+
 Checkpoint, result and progress changes commit when an invocation yields. They are not atomic with independently committed app transactions. For reliable resume, app item outcomes must commit with their business writes and be safe to revisit. Imports retain that per-record boundary.
 
 `timeout(Duration)` accepts an arbitrary positive duration of at least one millisecond. It limits accumulated execution time across chunks, excluding time waiting in the queue. No execution duration is imposed when omitted. `JobContext.remaining()` exposes the remaining budget; configure external clients with their own connection/read deadlines. The worker interrupts at expiry and records a timeout failure when the invocation exits. Java code that ignores interruption retains its slot and database fence until it actually exits; it is never detached and replayed in parallel. A server crash can lose the uncommitted chunk's time accounting.

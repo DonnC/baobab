@@ -257,6 +257,11 @@ export class BaobabApi {
     return this.request(`/api/document/${encodeURIComponent(document)}/${encodeURIComponent(name)}`);
   }
 
+  /** Where the signed-in person's long work stands (an import, a report), by the key the server gave it. */
+  getProgress(key) {
+    return this.request(`/api/progress/${encodeURIComponent(key)}`);
+  }
+
   /**
    * Creates a record. Pass an `idempotencyKey` (say `crypto.randomUUID()`, made once per thing the person creates) and
    * send it again when retrying after a timeout: the server makes one record and answers the retry with the first

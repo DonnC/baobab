@@ -44,6 +44,9 @@ export class BaobabApi {
   clearSession(): void;
   request<T>(path: string, options?: RequestInit): Promise<T>;
   getDocument<T>(document: string, name: string): Promise<T>;
+  /** Where the signed-in person's long work stands; 404 when it is unknown, over a day old or someone else's. */
+  getProgress(key: string): Promise<{ key: string; state: 'RUNNING' | 'DONE' | 'FAILED'; done: number; total: number;
+    percent: number; message: string; updatedAt: string }>;
   /** Creates a record; send the same `idempotencyKey` when retrying so the server makes it once. */
   createDocument<T>(document: string, data: Record<string, unknown>, options?: { idempotencyKey?: string }): Promise<T>;
   saveDocument<T>(document: string, name: string, data: Record<string, unknown>): Promise<T>;
