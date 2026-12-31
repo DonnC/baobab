@@ -46,7 +46,8 @@ services:
       SERVER_FORWARDHEADERSSTRATEGY: native
 ```
 
-To use your own PostgreSQL and Redis without Compose, run the image with `BAOBAB_DB_URL` (`jdbc:postgresql://host:5432/name`), `BAOBAB_DB_USER`, `BAOBAB_DB_PASSWORD` or `BAOBAB_DB_PASSWORD_FILE`, and `BAOBAB_REDIS_URL` (`redis://host:6379`), and a volume at `/opt/baobab/.baobab`.
+To use your own PostgreSQL and Redis without Compose, run the image with `BAOBAB_DB_URL` (`jdbc:postgresql://host:5432/name`), `BAOBAB_DB_USER`, `BAOBAB_DB_PASSWORD` or `BAOBAB_DB_PASSWORD_FILE`, and `BAOBAB_REDIS_URL` (`redis://host:6379`, or `redis://:password@host:6379`), and a volume at `/opt/baobab/.baobab`.
+The image refuses to start without a Redis address; a single server without Redis sets `BAOBAB_REDIS_ENABLED=false`.
 
 The port is open to this computer only. On a shared server, put a reverse proxy with HTTPS in front of it, as in the [Nginx example](/operate/configuration#nginx), and set `SERVER_FORWARDHEADERSSTRATEGY` as above.
 
