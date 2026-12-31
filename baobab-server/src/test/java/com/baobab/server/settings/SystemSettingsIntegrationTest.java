@@ -148,7 +148,9 @@ class SystemSettingsIntegrationTest {
     /** Sets the named fields and empties the rest of the ones these tests use. */
     private void save(Map<String, String> values) {
         TenantContext.runAs(MANAGER, () -> {
-            BaobabDocument record = Baobab.single(BaobabConstants.Resources.SYSTEM_SETTINGS);
+            // Read from the database, not a cache: another test's server may have created the record since.
+            BaobabDocument record = documents.getList(BaobabConstants.Resources.SYSTEM_SETTINGS, List.of(), 1, 0).stream().findFirst()
+                    .orElseGet(() -> documents.getSingle(BaobabConstants.Resources.SYSTEM_SETTINGS));
             FIELDS.forEach(field -> record.getData().put(field, values.getOrDefault(field, null)));
             documents.save(record);
         });
