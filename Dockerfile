@@ -21,10 +21,12 @@ for app in $APPS; do $baobab app install "$app" --no-sample-data; done
 # apps and their libraries beyond the framework's own, and runtime/launch.args, which starts them.
 $baobab build --layout /opt/baobab
 root=/opt/baobab
-mkdir -p $root/image /out/data
-# .baobab is the data volume, copied separately so that the server's user owns it. The list of apps belongs to the
-# image, so the entrypoint copies it in at each start.
-cp .baobab/installed-apps.json $root/image/ 2>/dev/null || echo '{"version": 1, "apps": []}' > $root/image/installed-apps.json
+mkdir -p $root/image
+# The list of apps belongs to the image, so the entrypoint copies it into the data volume at each start. .baobab is
+# the data volume itself and is made in the final stage, owned by the server's user, so the layout's copy goes.
+cp $root/.baobab/installed-apps.json $root/image/ 2>/dev/null || cp .baobab/installed-apps.json $root/image/ 2>/dev/null \
+  || echo '{"version": 1, "apps": []}' > $root/image/installed-apps.json
+rm -rf $root/.baobab
 cp docker/entrypoint.sh docker/healthcheck.sh $root/image/
 chmod -R a+rX $root && chmod a+x $root/image/*.sh
 SH
@@ -35,7 +37,8 @@ LABEL org.opencontainers.image.source="https://github.com/DonnC/baobab" \
       org.opencontainers.image.licenses="MIT"
 WORKDIR /opt/baobab
 COPY --from=build /opt/baobab ./
-COPY --from=build --chown=10001:10001 /out/data ./.baobab
+# The data folder belongs to the server's user, so a new volume mounted here starts writable.
+RUN install -d -o 10001 -g 10001 -m 0750 /opt/baobab/.baobab
 USER 10001:10001
 VOLUME /opt/baobab/.baobab
 EXPOSE 8080

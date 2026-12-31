@@ -65,6 +65,9 @@ public class BaobabVantSchemaSynthesizer {
         if (definition.single()) {
             metadata.put("single", true);
         }
+        if (definition.submittable()) {
+            metadata.put("submittable", true);
+        }
         if (definition.isTree()) {
             metadata.set("tree", objectMapper.valueToTree(definition.tree()));
         }

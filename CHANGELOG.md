@@ -4,6 +4,22 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Final documents: submit, cancel and amend
+- A document type can be marked submittable (`"submittable": true`). Its records are drafts until submitted, then
+  final: they can't change or be deleted. A wrong one is cancelled with a reason and amended into a new draft copy
+  named `NAME-1`, `NAME-2`, which points back to it and is fully editable.
+- Submit, cancel and amend are role actions. Hooks `BEFORE_SUBMIT`, `ON_SUBMIT`, `BEFORE_CANCEL`, `ON_CANCEL` and
+  `ON_AMEND` run in the step's transaction, and `BaobabDocumentListener` has matching methods.
+- Java `Baobab.documents(type).submit / cancel / amend`, and `submitAll` / `cancelAll` over filters as background
+  batches. REST `POST /api/document/{type}/{name}/submit|cancel|amend` and `/api/document/{type}/submit-all|cancel-all`.
+- Links refuse cancelled records, and a record can't be cancelled while submitted records link to it.
+- A workflow's approved final state can submit the record with `"submits": true`.
+- Desk: Submit beside Save, Cancel with a reason, Amend, notes on submitted and cancelled records, a list menu to
+  submit or cancel what the filters match, and one form-builder switch. Cancelled printouts say CANCELLED on every page.
+- The assistant can submit, cancel and amend with a confirmation card.
+- Task: timesheets are final documents. The approval workflow submits them, project leads may cancel and amend, and
+  project progress counts approved hours and leaves out cancelled timesheets.
+
 ### Permission changes under load
 - Many Role, Role Permission or User saves at once no longer slow each other down: the shared permission counter is
   updated off the request, and a burst sends the other servers a few messages instead of one per save.

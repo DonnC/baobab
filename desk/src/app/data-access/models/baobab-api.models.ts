@@ -116,6 +116,8 @@ export interface BaobabTreeNodeRef {
 export interface BaobabResourceDefinition {
   /** Set when records of this type form a tree. */
   tree?: BaobabTreeSettings | null;
+  /** Set when records of this type are final once submitted: drafts submit, submitted records cancel and amend. */
+  submittable?: boolean;
   read_only?: boolean;
   resource_name: string;
   resource_label: string;

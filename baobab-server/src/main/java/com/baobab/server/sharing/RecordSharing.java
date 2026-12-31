@@ -90,7 +90,13 @@ public class RecordSharing implements BaobabRecordSharing {
     }
 
     /** What the caller may do with one record. {@code direct} is false when only a share lets them open it. */
-    public record Access(boolean read, boolean write, boolean delete, boolean share, boolean direct) {}
+    /** What the person may do with one record; {@code submit}, {@code cancel} and {@code amend} only on final documents. */
+    public record Access(boolean read, boolean write, boolean delete, boolean share, boolean direct,
+                         boolean submit, boolean cancel, boolean amend) {
+        public Access(boolean read, boolean write, boolean delete, boolean share, boolean direct) {
+            this(read, write, delete, share, direct, false, false, false);
+        }
+    }
 
     /** {@code relation} and {@code relationLabel} are set for a relation (reviewer), empty for a plain share. */
     public record ShareView(String id, String recipientType, String recipient, String access, Instant expiresAt, boolean expired,
@@ -104,9 +110,14 @@ public class RecordSharing implements BaobabRecordSharing {
         }
         boolean direct = security.hasDocumentPermission(type, BaobabRecordAccess.READ)
                 && access.within(type, BaobabRecordAccess.DIRECT, record);
-        boolean editable = !registry.getRequired(type).readOnly();
+        var definition = registry.getRequired(type);
+        boolean editable = !definition.readOnly();
+        boolean steps = editable && definition.submittable();
         return new Access(true, editable && access.allows(type, BaobabRecordAccess.WRITE, record),
-                editable && access.allows(type, "DELETE", record), direct && mayShare(type), direct);
+                editable && access.allows(type, "DELETE", record), direct && mayShare(type), direct,
+                steps && record.isDraft() && access.allows(type, com.baobab.core.service.BaobabFinalDocuments.SUBMIT, record),
+                steps && record.isSubmitted() && access.allows(type, com.baobab.core.service.BaobabFinalDocuments.CANCEL, record),
+                steps && record.isCancelled() && access.allows(type, com.baobab.core.service.BaobabFinalDocuments.AMEND, record));
     }
 
     /** Everyone a record is shared with, ended shares included, for someone who may share it. */

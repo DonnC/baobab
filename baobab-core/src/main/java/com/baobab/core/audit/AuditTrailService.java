@@ -125,6 +125,12 @@ public class AuditTrailService {
         }
     }
 
+    /** A final document's status as people read it: Draft, Submitted or Cancelled. */
+    public static String status(BaobabDocument document) {
+        if (document == null) return null;
+        return document.isSubmitted() ? "Submitted" : document.isCancelled() ? "Cancelled" : "Draft";
+    }
+
     private Map<String, Object> calculateDiff(
             BResourceDefinition definition,
             BaobabDocument oldDocument,
@@ -145,6 +151,12 @@ public class AuditTrailService {
                 values.put(BaobabConstants.VersionFields.DIFF_NEW, secret && newValue != null ? BaobabConstants.MASKED_VALUE : newValue);
                 changes.put(field.fieldname(), values);
             }
+        }
+        if (definition.submittable() && oldDocument != null && !Objects.equals(status(oldDocument), status(newDocument))) {
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put(BaobabConstants.VersionFields.DIFF_OLD, status(oldDocument));
+            values.put(BaobabConstants.VersionFields.DIFF_NEW, status(newDocument));
+            changes.put(BaobabConstants.FIELD_DOCSTATUS, values);
         }
 
         return changes;

@@ -70,6 +70,10 @@
     </label>
 
     @if (!isChildTable() && !single()) {
+    <app-final-settings [submittable]="submittable()" (submittableChange)="setSubmittable($event)" />
+    }
+
+    @if (!isChildTable() && !single()) {
     <app-tree-settings [documentType]="documentType()" [documentLabel]="contract()?.resource_label ?? documentType()"
       [fields]="contract()?.fields ?? []" [value]="tree()" (valueChange)="set('tree', $event)" />
     }

@@ -36,6 +36,8 @@ import { BAOBAB_ATTACHMENT_DRAFT_ID_FIELD } from '../../utils/constants/baobab-m
 import { DOCSTATUS_CANCELLED, DOCSTATUS_SUBMITTED } from '../../utils/constants/docstatus.const';
 import { registerUserApiFormButtons } from '../users/user-api-form-buttons';
 import { actOnWorkflow, registerWorkflowButtons, shareWorkflowStatus } from '../workflow/workflow-form';
+import { FinalStep, askCancelReason, registerFinalButtons } from '../final-documents/final-document-form';
+import { FinalDocumentService } from '../final-documents/final-document.service';
 import { WorkflowAction, WorkflowService, WorkflowStatus } from '../workflow/workflow.service';
 import { AssistantRecordPanelComponent } from '../assistant/assistant-record-panel.component';
 import { AI_SETTINGS_DOCUMENT_TYPE, AssistantService } from '../assistant/assistant.service';
@@ -221,6 +223,59 @@ export class DocumentViewComponent {
     shareWorkflowStatus(frm, status);
   }
 
+  private readonly finalDocuments = inject(FinalDocumentService);
+  private finalButtons = new Set<string>();
+
+  /** Submit, Cancel or Amend on a final document, after the workflow's own buttons. */
+  private async loadFinal(frm: VfFormContext, governed: boolean): Promise<void> {
+    const current = this.vm();
+    const name = current?.documentName;
+    // From the type's definition (cached, the same one lists use), not the stored form: an app's shipped definition
+    // is the truth even before its form is synced.
+    const definition = current && name && !current.builderMode
+      ? await firstValueFrom(this.schemaCache.getSchema(current.documentType, true)).catch(() => null) : null;
+    if (!current || !name || current.builderMode || !definition?.submittable || this.vm()?.documentName !== name) {
+      this.finalButtons = registerFinalButtons(frm, null, this.finalButtons, async () => undefined);
+      return;
+    }
+    const record = current.record ?? {};
+    const docstatus = Number(record['docstatus'] ?? 0);
+    const access = current.access;
+    const amendedAs = docstatus === DOCSTATUS_CANCELLED && record['id']
+      ? await firstValueFrom(this.finalDocuments.amendedCopy(current.documentType, String(record['id']))).catch(() => null) : null;
+    if (this.vm()?.documentName !== name) return;
+    this.finalButtons = registerFinalButtons(frm, {
+      docstatus, reason: record['cancel_reason'] ? String(record['cancel_reason']) : null, amendedAs,
+      // Under a workflow its approval submits; Cancel and Amend stay here.
+      can: { submit: !!access?.submit && !governed, cancel: !!access?.cancel, amend: !!access?.amend }
+    }, this.finalButtons, step => this.runFinalStep(current.documentType, name, step, frm));
+  }
+
+  private async runFinalStep(type: string, name: string, step: FinalStep, frm: VfFormContext): Promise<void> {
+    if (this.hasUnsavedChanges()) {
+      this.overlay.showInfo('Save first', `Save your changes before you ${step}.`);
+      return;
+    }
+    try {
+      if (step === 'submit') {
+        const question = `Once submitted, ${name} can no longer change. To correct it later, cancel it and amend a copy.`;
+        if (!await firstValueFrom(this.overlay.confirm(question, `Submit ${name}?`))) return;
+        await firstValueFrom(this.finalDocuments.submit(type, name));
+      } else if (step === 'cancel') {
+        const reason = await askCancelReason(frm, `${this.vm()?.resourceLabel ?? type} ${name}`);
+        if (!reason) return;
+        await firstValueFrom(this.finalDocuments.cancel(type, name, reason));
+      } else {
+        const draft = await firstValueFrom(this.finalDocuments.amend(type, name));
+        await this.router.navigate(['/', this.deskRoute, this.appRoute, type, String(draft['name'])]);
+        return;
+      }
+      this.reload$.next();
+    } catch {
+      // The request interceptor already said why.
+    }
+  }
+
   private async runWorkflowAction(frm: VfFormContext, type: string, name: string, action: WorkflowAction): Promise<void> {
     if (await actOnWorkflow(frm, this.workflows, this.overlay, type, name, action, this.workflowStatus()?.step ?? null, this.hasUnsavedChanges())) this.reload$.next();
   }
@@ -278,7 +333,10 @@ export class DocumentViewComponent {
   protected readonly readonly = computed(() => {
     const current = this.vm();
     if (!current?.builderMode && current?.metadata?.['read_only']) return true;
-    if (!current?.builderMode && Number(current?.record?.['docstatus'] ?? 0) === DOCSTATUS_SUBMITTED) {
+    const docstatus = Number(current?.record?.['docstatus'] ?? 0);
+    // A submitted or cancelled record never changes.
+    if (!current?.builderMode && (docstatus === DOCSTATUS_CANCELLED
+        || docstatus === DOCSTATUS_SUBMITTED)) {
       return true;
     }
 
@@ -395,8 +453,9 @@ export class DocumentViewComponent {
       if (!frm || !current) return;
       const name = current.documentName;
       const governed = !!current.metadata?.['workflow'] && !!name;
-      untracked(() => governed ? void this.loadWorkflow(frm, current.documentType, name!)
-        : (this.workflowLoad++, this.workflowStatus.set(null), this.workflowButtons = registerWorkflowButtons(frm, null, this.workflowButtons, async () => undefined)));
+      untracked(() => governed ? void this.loadWorkflow(frm, current.documentType, name!).then(() => this.loadFinal(frm, true))
+        : (this.workflowLoad++, this.workflowStatus.set(null), this.workflowButtons = registerWorkflowButtons(frm, null, this.workflowButtons, async () => undefined),
+          void this.loadFinal(frm, false)));
     });
     void firstValueFrom(this.schemaCache.getNotificationAccess())
       .then(options => this.notifyAccess.set({ send: !!options.can_send, external: !!options.can_send_external }))
@@ -676,9 +735,11 @@ export class DocumentViewComponent {
     (this.vm()?.extractedContract.fields ?? [])
       .filter(field => field.fieldtype.toLowerCase() === 'link' && field.options?.trim())
       .map(field => [field.fieldname, String(field.options).trim()] as const)));
-  protected readonly fieldLabels = computed(() => Object.fromEntries(
-    (this.vm()?.extractedContract.fields ?? []).map(field => [field.fieldname, field.label] as const)
-  ));
+  protected readonly fieldLabels = computed(() => Object.fromEntries([
+    // A final document's Draft, Submitted or Cancelled, as Activity shows its changes.
+    ['docstatus', 'Status'] as const,
+    ...(this.vm()?.extractedContract.fields ?? []).map(field => [field.fieldname, field.label] as const)
+  ]));
 
   protected moduleLabel(): string {
     return this.shellState.moduleLabel(this.vm()?.extractedContract.module) || 'Workspace';

@@ -129,6 +129,8 @@ Do not enforce mandatory approval eligibility in an async hook. Its failure cann
 
 Delete has separate `beforeDelete`/`BEFORE_DELETE`, adapter deletion and `afterDelete`/`AFTER_DELETE` stages. Reading a document is not a write lifecycle replay.
 
+A [final document](/build/final-documents) type adds `BEFORE_SUBMIT`, `ON_SUBMIT`, `BEFORE_CANCEL`, `ON_CANCEL` and `ON_AMEND`, in the same transaction as the step.
+
 Version tracking is configured behaviour; do not assume every insert creates a Version row. Test the tracking and cache effects required by your document.
 
 Implementation: [DocumentService](https://github.com/DonnC/baobab/blob/main/baobab-core/src/main/java/com/baobab/core/service/DocumentService.java), [HookManager](https://github.com/DonnC/baobab/blob/main/baobab-core/src/main/java/com/baobab/core/hooks/HookManager.java) and [AsyncHookDispatcher](https://github.com/DonnC/baobab/blob/main/baobab-core/src/main/java/com/baobab/core/hooks/AsyncHookDispatcher.java).

@@ -11,3 +11,6 @@
 .vscode
 desk/dist
 dist
+.claude
+.github
+.agents/persona-*

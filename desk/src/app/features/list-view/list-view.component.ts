@@ -23,6 +23,7 @@ import {
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { LinkChoice, ListFilterPanelComponent } from './list-filter-panel.component';
 import { canCustomizeDocument, canManageDocument, resolveDocumentPermission } from '../../utils/helpers/workspace-catalog.helper';
+import { FinalBulkMenuComponent } from '../final-documents/final-bulk-menu.component';
 import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, CUSTOMIZE_ROUTE, DEFAULT_DOCUMENT_VIEW_DATA_KEY, DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE } from '../../utils/constants/routes.const';
 import { DEFAULT_LIST_PAGE_SIZE } from '../../utils/constants/ui-shell.const';
 import { AppHomeService } from '../module-home/app-home.service';
@@ -37,7 +38,7 @@ const TREE_CHOICE_KEY = 'baobab.treeView.';
 
 @Component({
   selector: 'app-list-view',
-  imports: [RouterLink, BbStatusBadge, BbIcon, FileBrowserComponent, TreeViewComponent, BbDatetime, ListFilterPanelComponent, BbEmptyState],
+  imports: [RouterLink, BbStatusBadge, BbIcon, FileBrowserComponent, TreeViewComponent, BbDatetime, ListFilterPanelComponent, BbEmptyState, FinalBulkMenuComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './list-view.component.html',
   host: {
@@ -203,6 +204,15 @@ export class ListViewComponent {
     return current
       ? resolveDocumentPermission(this.status(), current.documentType).create && !Boolean(current.schema.user_cannot_create) && !current.schema.read_only
       : false;
+  });
+  /** Final documents submit and cancel from the list, over what its filters match; each record is checked on the server. */
+  protected readonly bulkFinal = computed(() => {
+    const current = this.vm();
+    return Boolean(current?.schema.submittable) && resolveDocumentPermission(this.status(), current!.documentType).write;
+  });
+  protected readonly serverFilters = computed(() => {
+    const current = this.vm();
+    return current ? toServerFilters(withSearch(current.schema, this.filters(), this.search())) : [];
   });
   /** An import adds records or changes existing ones, so either right is enough to open it. */
   protected readonly canImportCurrentDocument = computed(() => {

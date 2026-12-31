@@ -15,6 +15,10 @@ export interface RecordAccess {
   delete: boolean;
   share: boolean;
   direct: boolean;
+  /** Final documents only: the record's next step is open to this person. */
+  submit?: boolean;
+  cancel?: boolean;
+  amend?: boolean;
 }
 
 export interface RecordShare {

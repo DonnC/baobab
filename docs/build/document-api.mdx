@@ -18,6 +18,7 @@ The canonical root is `/api/document`. `/api/resource` is a compatibility alias.
 | `PUT /api/document/{document}/{name}` | WRITE | Hydrate existing document and lifecycle save |
 | `DELETE /api/document/{document}/{name}` | DELETE | Lifecycle delete, 204 |
 | `POST /api/document/{document}/{name}/method/{method}` | WRITE | Explicitly whitelisted document/service method |
+| `POST /api/document/{document}/{name}/submit`, `/cancel`, `/amend` | the `submit`, `cancel` or `amend` action | Steps of a [final document](/build/final-documents); `submit-all` and `cancel-all` on the type run in the background |
 
 The record key in these routes is the document's `name`; do not assume every name is its UUID database ID. Whitelisted methods use `@BaobabMethod`, not unrestricted reflection over every Java method.
 

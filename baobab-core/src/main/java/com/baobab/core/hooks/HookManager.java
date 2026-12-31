@@ -297,10 +297,10 @@ public class HookManager {
 
     private void validateExecutionMode(HookEvent event, HookExecutionMode executionMode) {
         if (executionMode == HookExecutionMode.ASYNC && switch (event) {
-            case BEFORE_VALIDATE, BEFORE_SAVE, BEFORE_DELETE, WORKFLOW_TRANSITION -> true;
-            case AFTER_SAVE, AFTER_DELETE, WORKFLOW_TRANSITIONED -> false;
+            case BEFORE_VALIDATE, BEFORE_SAVE, BEFORE_DELETE, WORKFLOW_TRANSITION, BEFORE_SUBMIT, BEFORE_CANCEL -> true;
+            case AFTER_SAVE, AFTER_DELETE, WORKFLOW_TRANSITIONED, ON_SUBMIT, ON_CANCEL, ON_AMEND -> false;
         }) {
-            throw new BaobabValidationException("Async hooks are only supported for AFTER_* and WORKFLOW_TRANSITIONED events");
+            throw new BaobabValidationException("Async hooks are only supported for AFTER_*, ON_* and WORKFLOW_TRANSITIONED events");
         }
     }
 

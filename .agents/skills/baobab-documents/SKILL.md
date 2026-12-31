@@ -96,6 +96,15 @@ Requirements and warnings:
   `tree_path`/`tree_depth` columns, refuses loops, non-group parents, too many levels and deleting a record with
   children, and moves a branch when the parent field is saved. Filter with `descendant of`; Java `Baobab.tree(type)`.
   Not for child tables or single types. Level names, unit types and totals belong to apps. See `docs/build/trees.mdx`.
+- `submittable: true` makes records final once submitted: Draft (docstatus 0), Submitted (1), Cancelled (2).
+  Submitted and cancelled records don't change; a wrong one is cancelled and amended into an editable draft copy.
+  Adds system fields `amended_from` and `cancel_reason`. Steps: `Baobab.documents(type).submit(name) / cancel(name, reason) / amend(name)` (copy named
+  `NAME-1`), `submitAll(filters) / cancelAll(filters, reason)` as background batches; REST
+  `POST /api/document/{type}/{name}/submit|cancel|amend` and `/{type}/submit-all|cancel-all`. Rights are role
+  actions `submit`, `cancel`, `amend`. Hooks `BEFORE_SUBMIT, ON_SUBMIT, BEFORE_CANCEL, ON_CANCEL, ON_AMEND` run in the
+  step's transaction. Saves never change docstatus; submitted records refuse changes and deletes; links
+  refuse cancelled targets; cancel is refused while submitted records link to it. Turning it off is refused while
+  submitted records exist. Not for child tables, single types or master data. See `docs/build/final-documents.mdx`.
 - `table_name`: `tab` plus the document name.
 - `indexed`: adds a database index to a physical column (runtime schema sync; never written into app changelogs).
 - `indexes` (on the document type): `[{"fields": ["unit", "to_date", "from_date"]}]`, an index over 2–4 physical fields in that order (after `tenant_id`), at most 5 per type, named `cidx_<document>_<columns>`, built and dropped concurrently on PostgreSQL. Use it when lists filter on one field and narrow by others, so reads follow matching rows, not table history (`BIndexDefinition`, `definition.withIndexes(...)`). In authoring JSON: `metadata.indexes`.

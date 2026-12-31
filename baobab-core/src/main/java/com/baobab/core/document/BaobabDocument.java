@@ -47,6 +47,24 @@ public abstract class BaobabDocument implements Document {
     @ToString.Exclude
     private final List<PendingRelatedDocument> pendingRelatedDocuments = new ArrayList<>();
 
+    /** Whether this final document is a draft: still editable, not yet submitted. Records of other types are always drafts. */
+    @JsonIgnore
+    public boolean isDraft() {
+        return docstatus == null || docstatus == com.baobab.core.utils.BaobabConstants.DOCSTATUS_DRAFT;
+    }
+
+    /** Whether this final document is submitted: only its fields kept editable after submit can change. */
+    @JsonIgnore
+    public boolean isSubmitted() {
+        return docstatus != null && docstatus == com.baobab.core.utils.BaobabConstants.DOCSTATUS_SUBMITTED;
+    }
+
+    /** Whether this final document is cancelled: it no longer changes and new links cannot point at it. */
+    @JsonIgnore
+    public boolean isCancelled() {
+        return docstatus != null && docstatus == com.baobab.core.utils.BaobabConstants.DOCSTATUS_CANCELLED;
+    }
+
     @JsonIgnore
     protected transient DocumentService<? extends BaobabDocument> service;
 
@@ -77,6 +95,21 @@ public abstract class BaobabDocument implements Document {
             return;
         }
         additionalData.put(fieldname, value);
+    }
+
+    /**
+     * Sets a field's value by fieldname: the Java property when the class has one, otherwise the data map. The value is
+     * kept as given; a save converts it to the field's type and checks it.
+     */
+    public void setFieldValue(String fieldname, Object value) {
+        org.springframework.beans.BeanWrapper wrapper =
+                org.springframework.beans.PropertyAccessorFactory.forBeanPropertyAccess(this);
+        String propertyName = com.baobab.core.utils.BaobabTextUtils.toCamelCase(fieldname);
+        if (wrapper.isWritableProperty(propertyName)) {
+            wrapper.setPropertyValue(propertyName, value);
+            return;
+        }
+        putDataValue(fieldname, value);
     }
 
     /** A field's value by fieldname: the Java property when it holds one, otherwise the data map. */

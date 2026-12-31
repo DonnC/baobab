@@ -92,7 +92,14 @@ public record WorkflowDefinition(
 
     public record State(String name, Kind kind, @Nullable Gate approvers, @Nullable Duration due, List<String> editable,
             @Nullable String editableBy, String help, String outcome, @Nullable Duration remindBefore, @Nullable Overdue overdue,
-            ReassignBy reassignBy) {
+            ReassignBy reassignBy, boolean submits) {
+        /** A state as before final documents: reaching it does not submit the record. */
+        public State(String name, Kind kind, @Nullable Gate approvers, @Nullable Duration due, List<String> editable,
+                     @Nullable String editableBy, String help, String outcome, @Nullable Duration remindBefore,
+                     @Nullable Overdue overdue, ReassignBy reassignBy) {
+            this(name, kind, approvers, due, editable, editableBy, help, outcome, remindBefore, overdue, reassignBy, false);
+        }
+
         public boolean isFinal() {
             return kind == Kind.FINAL;
         }

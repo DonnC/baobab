@@ -654,6 +654,13 @@ public class BaobabDB {
      * Prepares the table of a single document type: refuses when a workspace holds more than one record, then names
      * an existing record after the type, so a type that becomes single keeps its one record.
      */
+    /** Whether any record of the type, in any workspace, has this status (see {@code BaobabConstants.DOCSTATUS_*}). */
+    public boolean anyWithStatus(BResourceDefinition definition, int docstatus) {
+        String table = sqlDialect.tableName(definition.tableName());
+        return !jdbcTemplate.queryForList("SELECT 1 FROM " + table + " WHERE docstatus = ? FETCH FIRST 1 ROWS ONLY",
+                Integer.class, docstatus).isEmpty();
+    }
+
     public void adoptSingleRecord(BResourceDefinition definition) {
         requireJdbcTemplate();
         String table = sqlDialect.tableName(definition.tableName());
