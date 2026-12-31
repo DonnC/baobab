@@ -52,6 +52,8 @@ A running server backs up the site every day: the whole database, the uploaded f
 
 When the backup folder runs short of room, the oldest backups that may go are removed first and System Managers are told. A backup that fails is recorded in the audit log and System Managers are notified in Desk and by email. **Back up now** queues one at once; it needs a System Manager who has [confirmed it is them](/build/security#confirming-it-is-you).
 
+A backup you start with **Back up now** shows its steps in your top bar while it runs: the database, the uploaded files, then removing old backups. Scheduled backups run without it.
+
 Where backups go and whether they are encrypted are server settings, so that someone signed in to Desk cannot redirect or read them:
 
 | Setting | Default | |

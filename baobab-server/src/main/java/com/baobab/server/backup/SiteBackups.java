@@ -136,6 +136,14 @@ public class SiteBackups implements BaobabBackups, ApplicationRunner {
                 chosen.keepAtLeast(), passphrase() != null, on ? nextSlot(chosen, site.regional().timeZone(), Instant.now()) : null, stored, runs);
     }
 
+    private com.baobab.core.progress.BaobabProgressTracker progress;
+
+    /** The steps of a backup someone asked for, live in their Desk: {@code Baobab.progress("backup:<job>")}. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setProgress(com.baobab.core.progress.BaobabProgressTracker progress) {
+        this.progress = progress;
+    }
+
     @Override
     public String backUpNow() {
         requireManager();
@@ -179,13 +187,19 @@ public class SiteBackups implements BaobabBackups, ApplicationRunner {
         String trigger = jdbc.queryForList("SELECT trigger_by FROM baobab_backup_run WHERE slot = ?", String.class, slot).stream().findFirst().orElse("schedule");
         BaobabSettings.Backups chosen = site().backups();
         BaobabBackupDestination destination = destination();
+        // Asked for in Desk: that person watches the steps in their top bar. A scheduled backup has nobody watching.
+        var shown = progress == null || "schedule".equals(trigger) ? null
+                : progress.of("backup:" + context.name()).shownTo(trigger).start(chosen.files() ? 3 : 2, "Backing up the site");
         try {
             BackupDatabase database = database();
             BackupWriter writer = BackupWriter.to(destination).keys(keyring(), keys.current().map(BaobabSecretKeys.Key::id).orElse(null))
                     .passphrase(passphrase()).fullEveryDays(environment.getProperty("baobab.backup.full-every-days", Integer.class, 7))
                     .staging(locator.workspaceRoot().resolve(".baobab/staging")).trigger(trigger)
                     .log(new BackupLog() {
-                        @Override public void say(String message) { log.info(message); }
+                        @Override public void say(String message) {
+                            log.info(message);
+                            if (shown != null) shown.say(message);
+                        }
                         @Override public void warn(String message) { log.warn(message); }
                     })
                     .makeRoom(needed -> makeRoom(destination, needed, chosen.keepAtLeast()));
@@ -193,7 +207,9 @@ public class SiteBackups implements BaobabBackups, ApplicationRunner {
             else writer.postgres(database);
             if (chosen.files()) writer.files(locator.filesRoot(fileProperties.getRootPath()));
             BackupManifest made = writer.write();
+            if (shown != null) shown.set(chosen.files() ? 2 : 1).say("Removing backups past their keeping time");
             int removed = expire(destination, chosen);
+            if (shown != null) shown.finish("Backup saved: " + made.archive());
             jdbc.update("UPDATE baobab_backup_run SET status = ?, finished_at = ?, archive = ?, bytes = ?, message = ? WHERE slot = ?",
                     DONE, Timestamp.from(Instant.now()), made.archive(), made.archiveBytes(), removed > 0 ? removed + " old backup(s) removed." : null, slot);
             record(AuditFields.BACKUP_MADE, "Backup made", context.name(), Map.of("archive", made.archive(), "bytes", made.archiveBytes(),
@@ -210,6 +226,7 @@ public class SiteBackups implements BaobabBackups, ApplicationRunner {
             String message = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
             jdbc.update("UPDATE baobab_backup_run SET status = ?, finished_at = ?, message = ? WHERE slot = ?",
                     FAILED, Timestamp.from(Instant.now()), message.length() > 1000 ? message.substring(0, 1000) : message, slot);
+            if (shown != null) shown.fail("The backup failed: " + message);
             record(AuditFields.BACKUP_FAILED, "Backup failed", context.name(), Map.of("destination", destination.describe(), "reason", message));
             tell("failed", "The backup to " + destination.describe() + " failed: " + message);
             throw failure;
