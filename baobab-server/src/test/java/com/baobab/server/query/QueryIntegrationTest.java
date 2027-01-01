@@ -344,7 +344,7 @@ class QueryIntegrationTest {
         String started = as(post("/api/reports/schedules/" + schedule + "/run")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String job = com.jayway.jsonpath.JsonPath.read(started, "$.job");
         return com.baobab.core.security.TenantContext.callAs(com.baobab.core.security.TenantContext.system(TENANT), () -> {
-            for (int i = 0; i < 30 && jobs.result(job).isEmpty(); i++) worker.runNext();
+            awaitResult(job);
             return jobs.result(job).orElseThrow(() -> new AssertionError("The run did not finish: "
                     + jobs.find(job).map(found -> found.getStatus() + " " + found.getData()).orElse("missing")));
         });
@@ -586,7 +586,7 @@ class QueryIntegrationTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String job = com.jayway.jsonpath.JsonPath.read(started, "$.job");
         com.baobab.core.job.JobResult result = com.baobab.core.security.TenantContext.callAs(com.baobab.core.security.TenantContext.system(TENANT), () -> {
-            for (int i = 0; i < 30 && jobs.result(job).isEmpty(); i++) worker.runNext();
+            awaitResult(job);
             var done = jobs.result(job).orElseThrow(() -> new AssertionError("The export did not finish: "
                     + jobs.find(job).map(found -> found.getStatus() + " " + found.getData()).orElse("missing")));
             // The person who asked saw it live; the last word says how many rows were written.
@@ -703,4 +703,13 @@ class QueryIntegrationTest {
                 """.formatted(name, autonameField, fields, formFields)))
                 .andExpect(status().isOk());
     }
+
+    /** Runs jobs until {@code job} has a result, for up to 30 seconds: the server's own worker may have claimed it first. */
+    private void awaitResult(String job) {
+        long until = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+        while (jobs.result(job).isEmpty() && System.nanoTime() < until) {
+            if (!worker.runNext()) java.util.concurrent.locks.LockSupport.parkNanos(50_000_000L);
+        }
+    }
+
 }
