@@ -108,7 +108,7 @@ person confirms; returns the route and problems; never publishes).
 - `"revisable": true` adds **Revise** (in the status's `manage`) on an approved record for people who may edit it: back
   to the first state, new revision, approved version kept in the journey. Default false: approved is final.
 - `WORKFLOW_TRANSITIONED` metadata: `workflow_from`, `workflow_to`, `workflow_action`, `workflow_decision`,
-  `workflow_outcome` (`approved`/`rejected` once final). Core documents take a workflow only with `allow_workflow`.
+  `workflow_outcome` (`approved`/`rejected` once final). Its record is the one after the move, the old record the one before, so `context.became(Stage::isApproved)` / `Baobab.stage(record)` work there. Core documents take a workflow only with `allow_workflow`.
 
 A final state with `"outcome": "approved"` may set `"submits": true` to submit a [final document](../../../docs/build/final-documents.mdx)
 when the request ends there; the workflow is the authority, so the last approver needs no submit right. Any other

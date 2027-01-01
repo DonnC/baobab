@@ -91,8 +91,9 @@ public class BaobabLocks {
         String checked = SharedKeys.checked(name, "permit name");
         String key = SharedKeys.of(scope(), PERMIT, checked, perUser ? "u:" + user() : "all");
         String holder = UUID.randomUUID().toString();
-        return store.permitTake(key, holder, limits.ttl(lease), atMost)
-                ? Optional.of(new BaobabPermit(store, key, holder, checked)) : Optional.empty();
+        Duration kept = limits.ttl(lease);
+        return store.permitTake(key, holder, kept, atMost)
+                ? Optional.of(new BaobabPermit(store, key, holder, checked, kept, atMost)) : Optional.empty();
     }
 
     private static String user() {

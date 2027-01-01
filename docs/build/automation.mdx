@@ -126,14 +126,17 @@ to be told.
 
 - Each **visit** is one background job on the `bots` queue. A visit runs steps until the run ends, or it parks
   (waiting, trying later, held) or is paused. A parked run holds no thread, browser or lock.
-- **Runs at once** (default 1) is a lock permit per bot across all servers. Extra runs wait their turn.
+- **Runs at once** (default 1) is a lock permit per bot across all servers. Extra runs wait their turn. Each run has
+  its own lane in the job queue, so runs of different bots, and several runs of one bot, go side by side up to the
+  `bots` queue's workers (`baobab.jobs.queues`, default 2 per server).
 - Every run acts as the Bot's **Run as** user, with that user's permissions. Give each bot its own user with a role
   that can do only what it needs. A run with no Run as user goes to Needs checking.
 - A waker looks every 15 seconds for parked runs that are due. Signals, finished children and lifted holds wake their
   runs at once.
-- If a server stops mid-visit, the job is picked up again and the run carries on from the first unfinished step. A
-  step that was halfway uses its `check`; without one the run goes to **Needs checking**, because doing it twice
-  might do the work twice.
+- If a server stops mid-visit, the run is picked up again and carries on from the first unfinished step. A live visit
+  renews its hold on the run and its place every 20 seconds; a stopped server doesn't, so within about a minute the
+  waker hands the run to another visit. A step that was halfway uses its `check`; without one the run goes to **Needs
+  checking**, because doing it twice might do the work twice.
 
 ### Run states
 
@@ -221,7 +224,7 @@ is off, because a window on a server only helps while someone watches the bot.
 |---|---|---|
 | Pause | Bot Run form, REST, CLI, `Baobab.bots().pause(run)` | Queued, Waiting, or Running (it pauses before its next step) |
 | Resume | | Paused |
-| Stop | | Not finished (a running run stops before its next step) |
+| Stop | | Not finished (a running run stops before its next step). The runs it started that haven't finished stop too |
 | Try again | | Failed, Needs checking or Not started. Steps that were halfway or failed run again |
 | Signal | | Any time; it wakes the run if it waits for that signal |
 

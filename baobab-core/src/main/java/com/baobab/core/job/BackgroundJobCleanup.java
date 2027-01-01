@@ -21,13 +21,16 @@ public class BackgroundJobCleanup {
     private final int completedRetentionDays;
     private final int failedRetentionDays;
     private final ObjectProvider<BaobabSettingsProvider> settings;
+    private final ObjectProvider<BackgroundJobQueue> queue;
 
     public BackgroundJobCleanup(
             ExpiredDocumentPurger purger,
+            ObjectProvider<BackgroundJobQueue> queue,
             @Value("${baobab.jobs.completed-retention-days:7}") int completedRetentionDays,
             @Value("${baobab.jobs.failed-retention-days:30}") int failedRetentionDays,
             ObjectProvider<BaobabSettingsProvider> settings) {
         this.purger = purger;
+        this.queue = queue;
         this.settings = settings;
         this.completedRetentionDays = completedRetentionDays;
         this.failedRetentionDays = failedRetentionDays;
@@ -44,6 +47,13 @@ public class BackgroundJobCleanup {
         if (purged > 0) {
             log.info("Purged {} finished background job(s)", purged);
         }
+    }
+
+    @BaobabJob(schedule = "0 */10 * * * *",
+            description = "Forgets job lanes with nothing queued or running, such as the lane of each finished bot run.")
+    public void forgetIdleLanes() {
+        BackgroundJobQueue jobs = queue.getIfAvailable();
+        if (jobs != null) jobs.forgetIdleLanes();
     }
 
     private int purge(String status, int retentionDays) {

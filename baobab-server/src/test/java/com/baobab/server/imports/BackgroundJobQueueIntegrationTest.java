@@ -74,6 +74,24 @@ class BackgroundJobQueueIntegrationTest {
             assertThat(Set.of(get(first.name()).getOwner(),get(second.name()).getOwner())).containsExactlyInAnyOrder("owner-a","owner-b");
         } finally {pool.shutdownNow();}
     }
+    @Test void jobsInTheirOwnLanesRunSideBySideEvenForOneOwner() {
+        // One owner, two lanes: both are claimed at once. Without a lane the second waits for the first.
+        TenantContext.runAs(TenantContext.system("default"),()->{
+            manager.enqueue("queueProbe","ordinary",Map.of(),JobOptions.builder().lane("record-1").build());
+            manager.enqueue("queueProbe","ordinary",Map.of(),JobOptions.builder().lane("record-2").build());
+            manager.enqueue("queueProbe","ordinary",Map.of(),JobOptions.builder().build());
+            manager.enqueue("queueProbe","ordinary",Map.of(),JobOptions.builder().build());
+        });
+        var first=queue.next();var second=queue.next();var third=queue.next();var fourth=queue.next();
+        assertThat(first).isNotNull();assertThat(second).isNotNull();assertThat(third).isNotNull();
+        assertThat(fourth).isNull();
+        assertThat(List.of(String.valueOf(get(first.name()).getLane()),String.valueOf(get(second.name()).getLane()),String.valueOf(get(third.name()).getLane())))
+                .containsExactlyInAnyOrder("record-1","record-2","null");
+        // Once nothing is queued or running in a lane, the lane is forgotten.
+        jdbc.update("UPDATE "+table()+" SET status='Completed'");
+        assertThat(queue.forgetIdleLanes()).isGreaterThanOrEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM baobab_job_workload_lane",Long.class)).isZero();
+    }
     @Test void customQueuesDoNotBlockShortWorkFromTheSameOwner() {
         TenantContext.runAs(TenantContext.system("default"),()->{
             String report=manager.enqueue("queueProbe","ordinary",Map.of(),JobOptions.builder().queue("reports").label("Daily report").build());

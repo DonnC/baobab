@@ -411,7 +411,7 @@ public class WorkflowEngine implements BaobabWorkflows {
         store.save(instance);
         writeState(instance.getReferenceType(), record, definition, next.name());
         if (next.submits()) submitFinal(instance.getReferenceType(), record);
-        hooks.fire(instance.getReferenceType(), HookEvent.WORKFLOW_TRANSITIONED, record, HookContext.fromTenantContext(record, null, HookEvent.WORKFLOW_TRANSITIONED, metadata));
+        fireMoved(instance.getReferenceType(), record, metadata);
         return next.name();
     }
 
@@ -452,6 +452,16 @@ public class WorkflowEngine implements BaobabWorkflows {
      * The approval that ends the request submits a final document, in the same transaction, so a refusal from a submit
      * hook undoes the approval too. The workflow is the authority here, so the approver needs no submit action of their own.
      */
+    /**
+     * Tells transition hooks about the move with the record as it is now (its new state, and submitted when the move
+     * submits it) and the record before the move as the old one, so {@code Baobab.stage(record)} and
+     * {@code context.became(Stage::isApproved)} answer for the new state.
+     */
+    private void fireMoved(String documentType, BaobabDocument before, Map<String, Object> metadata) {
+        BaobabDocument now = documents.getDocument(documentType, before.getName()).orElse(before);
+        hooks.fire(documentType, HookEvent.WORKFLOW_TRANSITIONED, now, HookContext.fromTenantContext(now, before, HookEvent.WORKFLOW_TRANSITIONED, metadata));
+    }
+
     private void submitFinal(String documentType, BaobabDocument record) {
         if (finalDocuments == null || !registry.getRequired(documentType).submittable()) return;
         BaobabDocument fresh = documents.getDocument(documentType, record.getName()).orElse(record);
@@ -516,8 +526,7 @@ public class WorkflowEngine implements BaobabWorkflows {
         metadata.put("workflow_action", REVISE);
         metadata.put("workflow_decision", "revise");
         metadata.put("workflow_outcome", "");
-        hooks.fire(instance.getReferenceType(), HookEvent.WORKFLOW_TRANSITIONED, record,
-                HookContext.fromTenantContext(record, null, HookEvent.WORKFLOW_TRANSITIONED, metadata));
+        fireMoved(instance.getReferenceType(), record, metadata);
         return new Result(instance.getReferenceType(), record.getName(), REVISE, true, true, first.name(), null,
                 "Back at " + first.name() + " for a new approval.");
     }

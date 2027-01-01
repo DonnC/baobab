@@ -340,6 +340,8 @@ public final class BaobabConstants {
     public static final class JobFields {
         public static final String AUDIT_STARTED = "audit_started";
         public static final String STATUS = "status";
+        /** Jobs in one queue take turns by lane; empty means the job's owner. */
+        public static final String LANE = "lane";
         public static final String JOB_CLASS = "job_class";
         public static final String METHOD_NAME = "method_name";
         public static final String ARGUMENTS_JSON = "arguments_json";

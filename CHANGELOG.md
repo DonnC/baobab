@@ -48,6 +48,20 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   longer published), the `/api/automation` endpoints, the Automation page, the Automation Run and Automation Bot
   documents and the old example apps. Their tables are dropped once on start. Rewrite bots as `@BaobabBot` classes.
 
+### Bots at volume and after a crash
+
+- Runs of bots now go side by side. Before, every bot visit shared one fairness slot in the job queue, so only one run
+  on the whole site ran at a time, whatever **Runs at once** said. Each run now has its own lane.
+- Background jobs can name a lane with `JobOptions.lane(...)`, so independent work from one owner runs side by side.
+  Idle lanes are forgotten every ten minutes.
+- A run left Running by a server that stopped mid-visit is picked up again within about a minute, instead of staying
+  Running for up to two hours with Stop and Try again refused. Visits renew their hold while they run.
+- Pausing a waiting or queued run works; it failed with an error.
+- Stopping a run stops the runs it started that haven't finished.
+- `BaobabPermit.renew()` keeps a permit for longer work.
+- A `WORKFLOW_TRANSITIONED` hook gets the record after the move, with the one before it as the old record, so
+  `Baobab.stage(record)` and `context.became(Stage::isApproved)` answer for the new state. Before, they saw the old one.
+
 ### Files from code: open and fetch
 
 - `Baobab.files().open(fileId)` reads a stored file's content from Java, with the same read check as Desk.

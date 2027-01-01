@@ -162,8 +162,8 @@ Only `health` and `info` are exposed by default. Add `metrics` to `management.en
 
 ## Shared resumable jobs and imports
 
-All background jobs share a bounded worker pool (default short1/normal2/long1 per server). Tenant/owner
-lanes rotate fairly within each queue; each lane runs one job at a time. Legacy methods still complete in one invocation.
+All background jobs share a bounded worker pool (default short1/normal2/long1 per server). Tenant/lane
+lanes rotate fairly within each queue; each lane runs one job at a time. The lane is the owner unless `JobOptions.lane(name)` sets one (independent work, e.g. one per record, runs side by side); idle lanes are forgotten every 10 minutes. Bot visits use a lane per run. Legacy methods still complete in one invocation.
 `@BaobabJob(resumable=true)` methods return `JobContinuation.again(progress)` or `.done()`; they must bound
 work per invocation and commit their own idempotent item/checkpoints. The job record carries progress and
 optional small nextArguments. A database execution fence and claim tokens prevent simultaneous execution.

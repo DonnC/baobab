@@ -80,7 +80,8 @@
               "label": "Queue",
               "default": "normal",
               "read_only": true
-            }
+            },
+            { "id": "job-lane", "fieldname": "lane", "fieldtype": "Data", "label": "Takes turns as", "read_only": true }
           ]
         }
       ]

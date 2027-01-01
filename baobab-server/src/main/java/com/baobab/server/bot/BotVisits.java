@@ -15,6 +15,7 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.service.BaobabExceptionLogger;
 import java.time.Duration;
+import java.util.function.BooleanSupplier;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -31,8 +32,12 @@ import org.springframework.stereotype.Component;
  */
 @Component("botVisits")
 public class BotVisits {
-    /** Longest a visit may hold its run and its place; a step longer than this may let another visit begin. */
-    static final Duration LEASE = Duration.ofHours(2);
+    /**
+     * How long a visit's hold on its run and its place lasts without renewal. A live visit renews both every third of
+     * it, however long its steps take; a server that stops mid-visit stops renewing, so the run is free again within
+     * about a minute and is resumed (see {@link BotRecords#due}).
+     */
+    static final Duration LEASE = Duration.ofMinutes(1);
     static final Duration NO_PLACE = Duration.ofSeconds(15);
 
     private final BotCatalog catalog;
@@ -59,13 +64,17 @@ public class BotVisits {
         if (lock.isEmpty()) {
             // Another visit still holds the run, often one just finishing: look again shortly instead of at the safety net.
             system(tenant, () -> {
-                records.run(id).filter(run -> BotRunState.of(BotRecords.text(run, "state")) == BotRunState.QUEUED)
-                        .ifPresent(run -> records.updateRun(id, Map.of("wake_at", Instant.now().plus(LOOK_AGAIN))));
+                records.run(id).ifPresent(run -> {
+                    BotRunState state = BotRunState.of(BotRecords.text(run, "state"));
+                    if (state == BotRunState.QUEUED) records.updateRun(id, Map.of("wake_at", Instant.now().plus(LOOK_AGAIN)));
+                    // A running run whose visit may be gone (its server stopped): look again once its hold could have run out.
+                    if (state == BotRunState.RUNNING) records.updateRun(id, Map.of("wake_at", Instant.now().plus(LEASE).plus(LOOK_AGAIN)));
+                });
                 return null;
             });
             return JobContinuation.done();
         }
-        try (BaobabLock ignored = lock.get()) {
+        try (BaobabLock held = lock.get(); Renewal ignored = new Renewal(held::renew)) {
             system(tenant, () -> {
                 visit(tenant, id);
                 return null;
@@ -107,7 +116,7 @@ public class BotVisits {
             end(tenant, run, entry, BotOutcome.queued("Waiting for a turn: " + atOnce + " at once.", "turn", Instant.now().plus(NO_PLACE)), Map.of());
             return;
         }
-        try (BaobabPermit ignored = place.get()) {
+        try (BaobabPermit held = place.get(); Renewal ignored = new Renewal(held::renew)) {
             Map<String, Object> starting = new HashMap<>();
             starting.put("state", BotRunState.RUNNING.label());
             starting.put("reason", null);
@@ -196,5 +205,29 @@ public class BotVisits {
 
     private static <T> T system(String tenant, Supplier<T> work) {
         return BotService.system(tenant, work);
+    }
+
+    /** Renews a lease every third of it on a virtual thread until closed, so a live visit keeps what it holds. */
+    private static final class Renewal implements AutoCloseable {
+        private final Thread renewer;
+
+        Renewal(BooleanSupplier renew) {
+            long every = LEASE.toMillis() / 3;
+            renewer = Thread.ofVirtual().name("baobab-bot-lease").start(() -> {
+                while (!Thread.currentThread().isInterrupted()) {
+                    try {
+                        Thread.sleep(every);
+                    } catch (InterruptedException stop) {
+                        return;
+                    }
+                    if (!renew.getAsBoolean()) return;
+                }
+            });
+        }
+
+        @Override
+        public void close() {
+            renewer.interrupt();
+        }
     }
 }

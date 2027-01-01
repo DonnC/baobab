@@ -132,8 +132,9 @@ try (BaobabPermit place = Baobab.locks().perUser().tryPermit("billing.exports", 
 ```
 
 - Taking a place checks and claims in one step on Redis, so two servers never both take the last one.
-- The lease is the longest the work may take: a server that stops loses its places when it ends. Closing gives the
-  place back at once and is safe to call twice.
+- A server that stops loses its places when their lease ends. For work longer than the lease, call `place.renew()`
+  within each lease (false when the place was lost). A short lease renewed while working frees places soon after a
+  crash. Closing gives the place back at once and is safe to call twice.
 - `perUser()` gives each person their own places; `siteWide()` shares them across workspaces. Up to 10,000 places.
 - Baobab uses one itself: each person has at most two report pages loading at once.
 

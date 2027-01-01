@@ -9,6 +9,7 @@ import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.ListOrder;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.service.GenericDocumentService;
+import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabJsonUtils;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -118,10 +119,19 @@ class BotRecords {
         return !documents.getList(RUN, List.of(eq("bot", botId(bot)), new FilterCriterion("state", SqlFilterOperator.IN, UNFINISHED)), 1, 0).isEmpty();
     }
 
-    /** Queued or waiting runs whose next try is due, oldest first. */
+    /**
+     * Runs whose next look is due, oldest first: queued or waiting runs whose try is due, and running runs whose
+     * visit was lost (a server stopped mid-visit), which a visit marks to be looked at again.
+     */
     List<BaobabDocument> due(Instant now, int limit) {
-        return documents.getList(RUN, List.of(new FilterCriterion("state", SqlFilterOperator.IN, List.of(BotRunState.QUEUED.label(), BotRunState.WAITING.label())),
+        return documents.getList(RUN, List.of(new FilterCriterion("state", SqlFilterOperator.IN,
+                        List.of(BotRunState.QUEUED.label(), BotRunState.WAITING.label(), BotRunState.RUNNING.label())),
                 new FilterCriterion("wake_at", SqlFilterOperator.LTE, now)), ListOrder.ascending("wake_at"), limit, 0);
+    }
+
+    /** The runs a run started, oldest first, one page. */
+    List<BaobabDocument> children(String parent, int limit, int offset) {
+        return documents.getList(RUN, List.of(eq("parent_run", runId(parent))), ListOrder.ascending(BaobabConstants.FIELD_CREATED_AT), limit, offset);
     }
 
     /** Runs waiting on any of {@code reasons} in {@code waiting_for}, such as the runs waiting for one child. */

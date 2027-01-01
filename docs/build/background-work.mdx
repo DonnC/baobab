@@ -76,6 +76,8 @@ String id = jobs.enqueue("reports", "refresh", Map.of("month", "2026-12"),
         JobOptions.builder().label("December report").queue("reports")
                 .timeout(Duration.ofSeconds(90))
                 .referenceType("Project").referenceName(projectName).build());
+jobs.enqueue("billing", "invoice", Map.of("customer", id),
+        JobOptions.builder().lane("invoice:" + id).build());   // independent of other customers' invoices
 ```
 
 `JobOptions.workload(JobWorkload.SHORT)` and `LONG` are convenience presets. Custom queue names are supported. Configure capacity on the servers that consume them, for example:
@@ -214,7 +216,7 @@ Make jobs idempotent and record progress in your own documents. Nothing retries 
 
 ## Bounded chunks and shared worker capacity
 
-All jobs use the shared framework runner. Default capacity per server is one short worker, two normal workers and one long worker. Queue lanes rotate by workload, submitting tenant and owner, with one running job per lane. Ordinary methods keep their existing contract and occupy a worker until they return.
+All jobs use the shared framework runner. Default capacity per server is one short worker, two normal workers and one long worker. Queue lanes rotate by workload, submitting tenant and lane, with one running job per lane. The lane is the person who queued the job unless `JobOptions.lane(...)` names one: give independent work its own lane, such as one per record being processed, so it runs side by side within the queue's workers instead of one after another. Idle lanes are forgotten every ten minutes. Ordinary methods keep their existing contract and occupy a worker until they return.
 
 For long jobs, opt into resumable chunks and return `JobContinuation`:
 

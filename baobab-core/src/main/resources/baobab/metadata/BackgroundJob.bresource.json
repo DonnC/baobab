@@ -69,6 +69,13 @@
       "default_value": "normal"
     },
     {
+      "field_id": "job-lane",
+      "fieldname": "lane",
+      "label": "Takes turns as",
+      "fieldtype": "data",
+      "storage": "physical"
+    },
+    {
       "field_id": "job-label",
       "fieldname": "label",
       "label": "Label",

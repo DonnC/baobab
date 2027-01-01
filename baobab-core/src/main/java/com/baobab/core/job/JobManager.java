@@ -74,6 +74,7 @@ public class JobManager {
         job.setLabel(options.label());
         job.getData().put(REFERENCE_TYPE, options.referenceType());
         job.getData().put(REFERENCE_NAME, options.referenceName());
+        job.setLane(options.lane());
 
         job.setArgumentsJson(args != null ? json.writeBounded(args, JobContext.MAX_JSON_BYTES) : null);
 

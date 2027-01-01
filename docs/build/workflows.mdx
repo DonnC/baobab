@@ -531,7 +531,16 @@ record, action, step or reason is refused. `actMany` checks each record against 
 Reassign are never done in bulk. Hooks can listen to `WORKFLOW_TRANSITION` (before a move; it may
 refuse) and `WORKFLOW_TRANSITIONED` (after). After a move the hook's metadata holds `workflow_from`, `workflow_to`,
 `workflow_action`, `workflow_decision` and `workflow_outcome` (`approved` or `rejected` once the request is final,
-otherwise empty).
+otherwise empty). In `WORKFLOW_TRANSITIONED` the record is the one after the move and the old record is the one
+before it, so `Baobab.stage(record)` gives the new state and `context.became(Stage::isApproved)` is true only on the
+move that approved it:
+
+```java
+@BaobabHook(resource = "AccountRequest", event = HookEvent.WORKFLOW_TRANSITIONED)
+public void afterMove(BaobabDocument request, HookContext context) {
+    if (context.became(Stage::isApproved)) Baobab.bots().start("open-account", BotStart.about(request));
+}
+```
 
 ### Where a record stands
 

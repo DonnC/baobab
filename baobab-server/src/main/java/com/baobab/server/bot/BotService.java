@@ -119,7 +119,9 @@ public class BotService implements BaobabBots {
     void enqueue(String tenant, String run) {
         String queue = queues.workers().containsKey(QUEUE) ? QUEUE : JobQueues.LONG;
         system(tenant, () -> jobs.enqueue("botVisits", "visit", Map.of("run", run),
-                JobOptions.builder().label("Bot run " + run).queue(queue).referenceType(BotRecords.RUN).referenceName(run).build()));
+                // Its own lane: runs take turns fairly but don't wait for each other's visits; "Runs at once" limits them.
+                JobOptions.builder().label("Bot run " + run).queue(queue).referenceType(BotRecords.RUN).referenceName(run)
+                        .lane("bot-run:" + run).build()));
     }
 
     // ---------------------------------------------------------------- signals and reading
@@ -177,7 +179,11 @@ public class BotService implements BaobabBots {
         control(run, (stored, state, by) -> {
             if (state == BotRunState.RUNNING) return flag(stored, BotRunContext.PAUSE, by);
             if (state == BotRunState.QUEUED || state == BotRunState.WAITING) {
-                return Map.of("state", BotRunState.PAUSED.label(), "reason", "Paused by " + by + ".", "wake_at", null);
+                Map<String, Object> values = new HashMap<>();
+                values.put("state", BotRunState.PAUSED.label());
+                values.put("reason", "Paused by " + by + ".");
+                values.put("wake_at", null);
+                return values;
             }
             throw BaobabBotException.refused("A " + state.label().toLowerCase() + " run can't be paused.");
         });
@@ -207,7 +213,26 @@ public class BotService implements BaobabBots {
             return values;
         });
         if (before != BotRunState.RUNNING) CommittedEffects.run(() -> wakeWaiters(tenant, run));
+        stopChildren(run);
     }
+
+    /** Stopping a run stops the runs it started that haven't finished, and theirs, a page at a time. */
+    private void stopChildren(String parent) {
+        for (int page = 0; ; page++) {
+            List<BaobabDocument> children = records.children(parent, CHILD_PAGE, page * CHILD_PAGE);
+            for (BaobabDocument child : children) {
+                if (BotRunState.of(BotRecords.text(child, "state")).finished()) continue;
+                try {
+                    stop(child.getName());
+                } catch (BaobabBotException alreadyFinished) {
+                    // Finished between the read and the stop.
+                }
+            }
+            if (children.size() < CHILD_PAGE) return;
+        }
+    }
+
+    private static final int CHILD_PAGE = 200;
 
     @Override
     public void tryAgain(String run) {

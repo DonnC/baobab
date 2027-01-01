@@ -11,6 +11,7 @@ import com.baobab.core.bot.BotSignal;
 import com.baobab.core.bot.BotStart;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.BaobabBotException;
+import com.baobab.core.lock.BaobabLock;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
@@ -60,6 +61,7 @@ class BotEngineIntegrationTest {
 
     @Autowired BotRecords records;
     @Autowired BotWaker waker;
+    @Autowired BotService bots;
     @Autowired GenericDocumentService documents;
     @Autowired MockMvc mvc;
 
@@ -73,6 +75,36 @@ class BotEngineIntegrationTest {
         @Bean CallBot callBot() { return new CallBot(); }
         @Bean TestTarget testTarget() { return new TestTarget(); }
         @Bean FileBot fileBot() { return new FileBot(); }
+        @Bean SlowBot slowBot() { return new SlowBot(); }
+        @Bean FanOutBot fanOutBot() { return new FanOutBot(); }
+    }
+
+    static final AtomicInteger ACTIVE = new AtomicInteger();
+    static final AtomicInteger MOST_AT_ONCE = new AtomicInteger();
+
+    /** Holds a step for a moment and counts how many of its runs are inside it at once. */
+    @BaobabBot(name = "test-slow")
+    static class SlowBot implements Bot {
+        public void run(BotRun run) {
+            run.step("work", () -> {
+                MOST_AT_ONCE.accumulateAndGet(ACTIVE.incrementAndGet(), Math::max);
+                try {
+                    Thread.sleep(1500);
+                } finally {
+                    ACTIVE.decrementAndGet();
+                }
+                return "done";
+            });
+        }
+    }
+
+    /** Starts two waiting children and waits for both. */
+    @BaobabBot(name = "test-fan-out")
+    static class FanOutBot implements Bot {
+        public void run(BotRun run) {
+            List<String> children = List.of(run.start("test-wait", null, Map.of("n", 1)), run.start("test-wait", null, Map.of("n", 2)));
+            run.waitForAll(children, Duration.ofHours(1));
+        }
     }
 
     @BaobabBot(name = "test-files")
@@ -147,7 +179,7 @@ class BotEngineIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        for (String bot : List.of("test-sum", "test-parent", "test-wait", "test-later", "test-fail", "test-call", "test-files")) {
+        for (String bot : List.of("test-sum", "test-parent", "test-wait", "test-later", "test-fail", "test-call", "test-files", "test-slow", "test-fan-out")) {
             system(() -> {
                 records.updateBot(bot, Map.of("run_as", ADMIN, "state", "On", "runs_at_once", 3, "failures_in_a_row", 0));
                 return null;
@@ -168,6 +200,62 @@ class BotEngineIntegrationTest {
             assertThat(stored.fieldValue("attached_to_id")).isEqualTo(runId);
             assertThat(String.valueOf(stored.fieldValue("folder_path"))).startsWith("Bots/test-files");
         }
+    }
+
+    @Test
+    void runsOfOneBotRunSideBySideUpToRunsAtOnce() {
+        system(() -> { records.updateBot("test-slow", Map.of("runs_at_once", 2)); return null; });
+        MOST_AT_ONCE.set(0);
+        String first = asAdmin(() -> Baobab.bots().start("test-slow"));
+        String second = asAdmin(() -> Baobab.bots().start("test-slow"));
+        await(first, BotRunState.DONE);
+        await(second, BotRunState.DONE);
+        assertThat(MOST_AT_ONCE.get()).isEqualTo(2);
+    }
+
+    @Test
+    void aWaitingRunCanBePausedAndResumed() {
+        String id = asAdmin(() -> Baobab.bots().start("test-wait"));
+        awaitWaitingFor(id, "signal:approved");
+        asAdmin(() -> { Baobab.bots().pause(id); return null; });
+        assertThat(view(id).state()).isEqualTo(BotRunState.PAUSED);
+        asAdmin(() -> { Baobab.bots().resume(id); return null; });
+        awaitWaitingFor(id, "signal:approved");
+        asAdmin(() -> { Baobab.bots().stop(id); return null; });
+    }
+
+    @Test
+    void stoppingARunStopsTheRunsItStarted() {
+        String parent = asAdmin(() -> Baobab.bots().start("test-fan-out"));
+        await(parent, BotRunState.WAITING);
+        List<String> children = system(() -> records.children(parent, 10, 0).stream().map(BaobabDocument::getName).toList());
+        assertThat(children).hasSize(2);
+        for (String child : children) awaitWaitingFor(child, "signal:approved");
+        asAdmin(() -> { Baobab.bots().stop(parent); return null; });
+        assertThat(view(parent).state()).isEqualTo(BotRunState.STOPPED);
+        for (String child : children) assertThat(view(child).state()).isEqualTo(BotRunState.STOPPED);
+    }
+
+    @Test
+    void aRunLeftRunningByAStoppedServerIsResumedOnceItsHoldRunsOut() {
+        // As if a server stopped mid-visit: the run and its step say Running and the run's hold is still taken.
+        String id = asAdmin(() -> Baobab.bots().start("test-wait"));
+        awaitWaitingFor(id, "signal:approved");
+        BaobabLock held = system(() -> Baobab.locks().tryAcquire("bot-run." + id, Duration.ofSeconds(2)).orElseThrow());
+        system(() -> { records.updateRun(id, Map.of("state", "Running", "waiting_for", "", "wake_at", Instant.now().plus(Duration.ofHours(1)))); return null; });
+        // A visit that finds the hold taken marks the run to be looked at again, instead of giving up on it.
+        system(() -> { bots.enqueue(TenantContext.requireTenantId(), id); return null; });
+        Instant marked = null;
+        for (int i = 0; i < 50 && marked == null; i++) {
+            Instant wakeAt = system(() -> (Instant) records.run(id).orElseThrow().fieldValue("wake_at", Instant.class));
+            if (wakeAt != null && wakeAt.isBefore(Instant.now().plus(Duration.ofMinutes(5)))) marked = wakeAt;
+            else sleep(100);
+        }
+        assertThat(marked).isNotNull();
+        held.close(); // its lease has run out
+        system(() -> { records.updateRun(id, Map.of("wake_at", Instant.now())); waker.wake(TenantContext.requireTenantId(), Instant.now()); return null; });
+        awaitWaitingFor(id, "signal:approved");
+        asAdmin(() -> { Baobab.bots().stop(id); return null; });
     }
 
     @Test

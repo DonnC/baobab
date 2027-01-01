@@ -293,7 +293,7 @@ Short-lived values: `Baobab.ephemeral(name).keptFor(d)` (10 min default, 1 s–1
 
 Direct Redis: `Baobab.redis(app)` → `BaobabRedis`: `command(cmd, key, args...)` (one-key commands only; KEYS/SCAN/FLUSHDB/RENAME/*STORE refused; DEL/EXISTS/MGET one key), `script(lua, keys, args)` (KEYS scoped; touch only those), `key(name)`, `siteWide()`, `inWorkspace(ws)`, `available()`, `keys(limit ≤500)` → `List<KeyInfo(name, type, millisLeft)>` (bounded SCAN, no values; for looking, not per request). Task demo: `TaskActivity.workedOn` / `GET /api/task/portal/projects/{name}/last-worked`. Keys under `<prefix>:<workspace>:app:<app>:`. Results Long/String/List/null. Needs Redis (else `BaobabConfigurationException`); not a security boundary. Prefer the shared parts first.
 
-Permits (at most N at once across servers): `Baobab.locks()[.perUser()|.siteWide()].tryPermit(name, atMost, lease)` → `Optional<BaobabPermit>` (AutoCloseable; check-and-claim is one Redis step; places lapse with the lease; ≤10,000). Report pages use it (2 per person).
+Permits (at most N at once across servers): `Baobab.locks()[.perUser()|.siteWide()].tryPermit(name, atMost, lease)` → `Optional<BaobabPermit>` (AutoCloseable; check-and-claim is one Redis step; places lapse with the lease, `renew()` starts a new one; ≤10,000). Report pages use it (2 per person).
 
 Site events after a save: `Baobab.siteEvents().publishAfterCommit(topic, data)` sends once the transaction commits (now outside one; nothing on rollback; send failures logged). Framework topic `baobab.workflows-changed` re-reads a workspace's workflows on every server (5-minute expiry as the safety net); the Organization app sends `organization.people-changed` / `organization.settings-changed`, folded to one a second.
 

@@ -6,6 +6,7 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.Stage;
 import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
+import com.baobab.core.hooks.HookManager;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
@@ -34,6 +35,7 @@ import org.springframework.test.web.servlet.request.AbstractMockHttpServletReque
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
@@ -58,6 +60,7 @@ class WorkflowIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private BResourceRegistry registry;
     @Autowired private WorkflowActTool actTool;
+    @Autowired private HookManager hookManager;
 
     private String maker;
     private String manager;
@@ -196,6 +199,12 @@ class WorkflowIntegrationTest {
 
     @Test
     void stageSaysWhereARequestStandsWhateverItsStatesAreCalled() throws Exception {
+        // A transition hook sees the record after the move, and became() knows which move got there.
+        List<String> seen = new CopyOnWriteArrayList<>();
+        hookManager.register(TYPE, HookEvent.WORKFLOW_TRANSITIONED, (document, context) -> {
+            if (context.became(Stage::isApproved)) seen.add("became approved");
+            if (Baobab.stage((BaobabDocument) document).isInReview()) seen.add("in review");
+        });
         String name = create("Chairs", 4000);
         stageOf(name).andExpect(jsonPath("$.progress").value("draft")).andExpect(jsonPath("$.state").value("Draft"))
                 .andExpect(jsonPath("$.final_document").value(false));
@@ -209,6 +218,8 @@ class WorkflowIntegrationTest {
         act(name, "Approve", null, committee.get(0));
         act(name, "Approve", null, committee.get(1)).andExpect(jsonPath("$.state").value("Approved"));
         stageOf(name).andExpect(jsonPath("$.progress").value("approved"));
+        Assertions.assertEquals(1, seen.stream().filter("became approved"::equals).count());
+        Assertions.assertTrue(seen.contains("in review"));
 
         // The same from Java, and in a hook only on the save that got there.
         BaobabDocument approved = asUser(ADMIN, () -> Baobab.get(TYPE, name).orElseThrow());
