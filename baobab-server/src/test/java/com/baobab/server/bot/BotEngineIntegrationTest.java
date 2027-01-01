@@ -17,6 +17,10 @@ import com.baobab.core.security.TenantExecution;
 import com.baobab.core.service.GenericDocumentService;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -68,6 +72,18 @@ class BotEngineIntegrationTest {
         @Bean FailBot failBot() { return new FailBot(); }
         @Bean CallBot callBot() { return new CallBot(); }
         @Bean TestTarget testTarget() { return new TestTarget(); }
+        @Bean FileBot fileBot() { return new FileBot(); }
+    }
+
+    @BaobabBot(name = "test-files")
+    static class FileBot implements Bot {
+        public void run(BotRun run) throws Exception {
+            Path download = Files.createTempFile("download", ".csv");
+            Files.writeString(download, "a,b\n1,2\n");
+            String fromDisk = run.attach("download.csv", download);
+            String fromStream = run.attach("log.txt", new ByteArrayInputStream("done".getBytes(StandardCharsets.UTF_8)));
+            run.result(Map.of("files", List.of(fromDisk, fromStream)));
+        }
     }
 
     @BaobabBot(name = "test-sum", help = "Adds numbers")
@@ -131,11 +147,26 @@ class BotEngineIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        for (String bot : List.of("test-sum", "test-parent", "test-wait", "test-later", "test-fail", "test-call")) {
+        for (String bot : List.of("test-sum", "test-parent", "test-wait", "test-later", "test-fail", "test-call", "test-files")) {
             system(() -> {
                 records.updateBot(bot, Map.of("run_as", ADMIN, "state", "On", "runs_at_once", 3, "failures_in_a_row", 0));
                 return null;
             });
+        }
+    }
+
+    @Test
+    void aRunKeepsFilesStreamedFromDiskOrAStream() {
+        String id = asAdmin(() -> Baobab.bots().start("test-files"));
+        BotRunView run = await(id, BotRunState.DONE);
+        List<?> files = (List<?>) run.result().get("files");
+        assertThat(files).hasSize(2);
+        String runId = String.valueOf(system(() -> records.run(id).orElseThrow().getId()));
+        for (Object file : files) {
+            BaobabDocument stored = system(() -> Baobab.get("File", file.toString()).orElseThrow());
+            assertThat(stored.fieldValue("attached_to_type")).isEqualTo("BotRun");
+            assertThat(stored.fieldValue("attached_to_id")).isEqualTo(runId);
+            assertThat(String.valueOf(stored.fieldValue("folder_path"))).startsWith("Bots/test-files");
         }
     }
 

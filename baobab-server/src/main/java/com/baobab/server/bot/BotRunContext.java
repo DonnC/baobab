@@ -17,6 +17,8 @@ import com.baobab.core.files.BaobabFiles;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabJsonUtils;
 import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -271,8 +273,22 @@ final class BotRunContext implements BotRun {
 
     @Override
     public String attach(String fileName, byte[] content) {
-        BaobabFiles.Options options = BaobabFiles.Options.in("Bots/" + entry.name()).attachTo(BotRecords.RUN, id);
-        return system(() -> Baobab.files().store(fileName, new ByteArrayInputStream(content), options).id());
+        return attach(fileName, new ByteArrayInputStream(content));
+    }
+
+    @Override
+    public String attach(String fileName, Path content) {
+        return system(() -> Baobab.files().store(fileName, content, runFiles()).id());
+    }
+
+    @Override
+    public String attach(String fileName, InputStream content) {
+        return system(() -> Baobab.files().store(fileName, content, runFiles()).id());
+    }
+
+    /** A run's files: in the bot's folder, attached to the run. */
+    private BaobabFiles.Options runFiles() {
+        return BaobabFiles.Options.in("Bots/" + entry.name()).attachTo(BotRecords.RUN, id);
     }
 
     // ---------------------------------------------------------------- waiting

@@ -814,6 +814,36 @@ Baobab.files().store(name + "-brief.pdf", pdf,
 `replacing()` stores the new file, then deletes the files of the same name attached to the same record in the same
 folder, with their content, so printing a document again leaves one copy.
 
+To read a stored file from Java, open it. The caller needs the same right as in Desk: the file is theirs, its record is
+readable, or it is shared with them. Otherwise it is not found. Close it when done; the content is streamed from the
+store.
+
+```java
+try (BaobabFiles.Opened file = Baobab.files().open(fileId)) {
+    Files.copy(file.content(), target);   // file.name(), file.contentType(), file.size()
+}
+```
+
+To keep a file from another system, fetch it. It is downloaded to a temporary file, then stored with the same options
+and checks as `store`. Any size is downloaded, streamed, unless you set a limit with `maxBytes`. The other system has a
+minute to start answering (change it with `timeout`); the download itself takes as long as it needs. Only http and
+https addresses work. Redirects are followed up to five times, and each one is checked. Addresses on a private
+network (loopback, private ranges, link-local, the cloud metadata address) are refused unless you allow them, so a URL
+someone types can't reach the server's own network. The file's name comes from the answer or the address unless you
+give one.
+
+```java
+Baobab.files().fetch("https://registry.example/certificates/C-1042.pdf",
+        BaobabFiles.Options.in("certificates").attachTo("Supplier", supplier.getName()));
+Baobab.files().fetch(BaobabFiles.Fetch.from(reportUrl).name("january.csv")
+        .timeout(Duration.ofMinutes(10)).allowPrivateNetwork(),                 // a system inside the organization
+        BaobabFiles.Options.in("imports"));
+```
+
+A refused address, an answer other than 200 (an error page is not your file) or a download past a limit you set stores nothing and throws a
+`BaobabValidationException`. A network failure throws a `BaobabPersistenceException`. Your own outgoing calls can use
+the same guard with `BaobabAddresses.requirePublic(uri)`.
+
 To show a folder, as Desk's Files screen does, read it with `folder`: the folders directly in it and one page of its
 files, newest first or by name, counted in the database and limited to files the caller may read. A folder is a path
 such as `reports/2026`; slashes at either end don't matter, and `""` is the top.

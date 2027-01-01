@@ -1,6 +1,8 @@
 package com.baobab.core.bot;
 
 import com.baobab.core.document.BaobabDocument;
+import java.io.InputStream;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -103,8 +105,14 @@ public interface BotRun {
     /** What callers get back. */
     void result(Map<String, Object> result);
 
-    /** Keeps a file with the run, such as a screenshot or a download. Returns the File's name. */
+    /** Keeps a small file with the run, such as a screenshot. Returns the File's name. */
     String attach(String fileName, byte[] content);
+
+    /** Keeps a file with the run, streamed from disk, such as a browser download of any size. Returns the File's name. */
+    String attach(String fileName, Path content);
+
+    /** Keeps a file with the run, read from {@code content} to its end (not closed). Returns the File's name. */
+    String attach(String fileName, InputStream content);
 
     // ---------------------------------------------------------------- waiting
 

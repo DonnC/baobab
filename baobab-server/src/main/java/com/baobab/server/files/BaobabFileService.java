@@ -91,6 +91,14 @@ public class BaobabFileService implements BaobabFiles {
         this.securityService = securityService;
     }
 
+    private FileReadAccess readAccess;
+
+    /** The read check Desk uses, for {@link #open(String)}; lazy because it reads files through this service. */
+    @Autowired
+    void setReadAccess(@Lazy FileReadAccess readAccess) {
+        this.readAccess = readAccess;
+    }
+
     public BaobabFileService(
             BaobabDB baobabDB,
             BResourceRegistry resourceRegistry,
@@ -359,6 +367,46 @@ public class BaobabFileService implements BaobabFiles {
 
     public BaobabStoredMediaResponse getMedia(UUID fileId) {
         return toStoredMedia(requireDescriptor(fileId));
+    }
+
+    @Override
+    public Opened open(String fileId) {
+        UUID id = fileIdOf(fileId).orElseThrow(() -> new BaobabNotFoundException("File", String.valueOf(fileId)));
+        BaobabFileDescriptor descriptor;
+        try {
+            descriptor = requireDescriptor(id);
+        } catch (BaobabNotFoundException missing) {
+            throw new BaobabNotFoundException("File", id.toString());
+        }
+        // A file the caller may not read is not found, as in Desk and REST, so its existence is not revealed.
+        if (readAccess != null && !readAccess.readable(id)) throw new BaobabNotFoundException("File", id.toString());
+        try {
+            InputStream content = storageProviderRegistry.get(descriptor.storageProvider()).load(descriptor.storagePath()).getInputStream();
+            Object size = descriptor.document().getData().get(BaobabConstants.FileFields.FILE_SIZE);
+            return new Opened(id.toString(), resolveDownloadFileName(id), safeMediaType(descriptor.contentType()).toString(),
+                    size instanceof Number number ? number.longValue() : -1, content);
+        } catch (IOException unreadable) {
+            throw new BaobabPersistenceException("The content of file " + id + " could not be read.", unreadable);
+        }
+    }
+
+    @Override
+    public Stored fetch(Fetch fetch, Options options) {
+        if (fetch == null) throw new BaobabValidationException("Say which address to fetch.");
+        Options given = options == null ? Options.none() : options;
+        FileFetcher.Download download = FileFetcher.download(fetch);
+        try {
+            if ((given.contentType() == null || given.contentType().isBlank()) && download.contentType() != null
+                    && !download.contentType().isBlank() && !MediaType.APPLICATION_OCTET_STREAM_VALUE.equals(download.contentType()))
+                given = given.contentType(download.contentType());
+            return store(download.name(), download.file(), given);
+        } finally {
+            try {
+                Files.deleteIfExists(download.file());
+            } catch (IOException ignored) {
+                // The temporary file is in the system's temporary folder and is cleared with it.
+            }
+        }
     }
 
     public Resource loadContent(UUID fileId) {

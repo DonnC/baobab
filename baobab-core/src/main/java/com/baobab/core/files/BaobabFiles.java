@@ -1,7 +1,10 @@
 package com.baobab.core.files;
 
+import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 
 import org.jspecify.annotations.Nullable;
@@ -84,6 +87,79 @@ public interface BaobabFiles {
 
     /** Stores what {@code content} holds under {@code fileName}; the stream is read to its end but not closed. */
     Stored store(String fileName, InputStream content, Options options);
+
+    /**
+     * A stored file opened for reading. Close it, best with try-with-resources, to release the store's stream.
+     * <pre>{@code
+     * try (BaobabFiles.Opened file = Baobab.files().open(fileId)) {
+     *     Files.copy(file.content(), target);
+     * }
+     * }</pre>
+     */
+    record Opened(String id, String name, String contentType, long size, InputStream content) implements AutoCloseable {
+        @Override
+        public void close() throws IOException {
+            content.close();
+        }
+    }
+
+    /**
+     * Opens a stored file for reading, if the caller may read it: the same check as opening it in Desk (its record is
+     * readable, or it is the caller's own, or it is shared with them). Otherwise, or when there is no such file, it is
+     * not found. Content is streamed from the store, never loaded whole.
+     */
+    Opened open(String fileId);
+
+    /**
+     * A file to download from another system. By default any size, one minute for the other system to start answering
+     * (the download itself may take as long as it needs), no private-network addresses, and the name from the response
+     * or the address.
+     */
+    record Fetch(URI url, @Nullable String fileName, long maxBytes, Duration timeout, boolean privateNetwork) {
+        /** No size limit: the default. */
+        public static final long ANY_SIZE = 0;
+
+        public static Fetch from(String url) {
+            return new Fetch(URI.create(url.strip()), null, ANY_SIZE, Duration.ofMinutes(1), false);
+        }
+
+        /** The name to store it under, instead of the one the response or address gives. */
+        public Fetch name(String name) {
+            return new Fetch(url, name, maxBytes, timeout, privateNetwork);
+        }
+
+        /** Optional: the largest download you want; a bigger one stops and nothing is stored. */
+        public Fetch maxBytes(long bytes) {
+            return new Fetch(url, fileName, bytes, timeout, privateNetwork);
+        }
+
+        /** How long the other system may take to connect and start answering; the download itself is not timed. */
+        public Fetch timeout(Duration limit) {
+            return new Fetch(url, fileName, maxBytes, limit, privateNetwork);
+        }
+
+        /** Allows an address on a private network, such as a system inside the organization. */
+        public Fetch allowPrivateNetwork() {
+            return new Fetch(url, fileName, maxBytes, timeout, true);
+        }
+    }
+
+    /**
+     * Downloads a file from another system and stores it as {@link #store(String, Path, Options)} does, with the same
+     * folder, visibility, attach and replace options and checks. The download is streamed to a temporary file, never
+     * held in memory; redirects are followed up to five times, each checked again.
+     * <pre>{@code
+     * BaobabFiles.Stored statement = Baobab.files().fetch(
+     *         BaobabFiles.Fetch.from("https://bank.example/statements/2027-01.pdf").maxBytes(20_000_000),
+     *         BaobabFiles.Options.in("statements").attachTo("Account", account.getName()));
+     * }</pre>
+     */
+    Stored fetch(Fetch fetch, Options options);
+
+    /** {@link #fetch(Fetch, Options)} with the default limits. */
+    default Stored fetch(String url, Options options) {
+        return fetch(Fetch.from(url), options);
+    }
 
     /** {@link #store(String, Path, Options)} with {@link Options#none()}. */
     default Stored store(String fileName, Path content) {

@@ -48,6 +48,15 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   longer published), the `/api/automation` endpoints, the Automation page, the Automation Run and Automation Bot
   documents and the old example apps. Their tables are dropped once on start. Rewrite bots as `@BaobabBot` classes.
 
+### Files from code: open and fetch
+
+- `Baobab.files().open(fileId)` reads a stored file's content from Java, with the same read check as Desk.
+- `Baobab.files().fetch(url, options)` downloads a file from another system into the store, streamed, any size
+  unless the caller sets a limit. It accepts http and https only, refuses private-network addresses unless allowed,
+  and checks each redirect again. It stores with the same folder, visibility and attach options as `store`.
+- `BaobabAddresses` checks whether an address is on a private network, for an app's own outgoing calls.
+- A bot run keeps large files with `run.attach(name, Path)` or `run.attach(name, InputStream)`, streamed.
+
 ### Backups, Usage and pausing jobs
 - **Backups** is a read-only document (Logs → Backups): every backup kept at the destination, including those the
   command line made, and any queued, running or failed, newest first, with size, uploaded files, who made it, whether
