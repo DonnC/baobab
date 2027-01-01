@@ -2,7 +2,6 @@
 // Housekeeping and Backups apply to the whole site, so only the main workspace's values count: other workspaces don't see them.
 // Servers lists what GET /api/system/servers returns: every running server and what is wrong between them.
 // Shared caches lists GET /api/system/caches (reads counted since each server started); Clear a cache empties one everywhere.
-// App keys in Redis lists GET /api/system/redis/{app}/keys: one app's own keys in the main workspace, names only, no values.
 // Backups says when the next one runs and links to the Backup list (GET /api/system/backups); Back up now asks the server
 // for one (it asks the person to confirm it is them). Usage is its own page: /desk/page/system/usage.
 
@@ -77,25 +76,6 @@ frm.on('refresh', (_value, frm) => {
       frm.msgprint(`Cleared ${response.message.dropped} entries. They are filled again as they are read.`);
       showCaches(frm);
     }
-    return false; // A server command, not a form save.
-  }, 'secondary', false);
-  frm.add_custom_button('App keys in Redis', async () => {
-    const apps = await frm.call({ method: '/api/system/apps?limit=200', type: 'GET' });
-    if (!apps.success) return false;
-    const names = (apps.message ?? []).map((app) => app.appId);
-    const values = await frm.prompt([
-      { label: 'App', fieldname: 'app', fieldtype: 'Select', options: names.join('\n'), mandatory: 1 }
-    ], undefined, 'App keys in Redis');
-    if (!values?.app) return false;
-    const keys = await frm.call({ method: `/api/system/redis/${encodeURIComponent(values.app)}/keys`, type: 'GET' });
-    if (!keys.success) return false;
-    const left = (millis) => millis < 0 ? 'Kept' : millis >= 86400000 ? `${Math.round(millis / 86400000)} d`
-      : millis >= 3600000 ? `${Math.round(millis / 3600000)} h` : `${Math.max(1, Math.round(millis / 60000))} min`;
-    frm.set_df_property('redis_keys', 'options', `<p><b>${escape(values.app)}: keys in Redis</b></p>` + (keys.message.length
-      ? '<table><tr><th>Key</th><th>Type</th><th>Expires in</th></tr>'
-        + keys.message.map((key) => `<tr><td><code>${escape(key.name)}</code></td><td>${escape(key.type)}</td><td>${escape(left(key.millisLeft))}</td></tr>`).join('')
-        + `</table>${keys.message.length >= 200 ? '<p>The first 200 keys.</p>' : ''}`
-      : '<p>This app keeps no keys of its own in Redis.</p>'));
     return false; // A server command, not a form save.
   }, 'secondary', false);
   frm.add_custom_button('Back up now', () => {

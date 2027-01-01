@@ -1,10 +1,7 @@
 package com.baobab.server.api;
 
 import com.baobab.core.cache.CacheUse;
-import com.baobab.core.redis.BaobabRedis;
-import com.baobab.core.redis.BaobabRedisApps;
 import com.baobab.core.servers.BaobabServer;
-import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.shared.ServerRoster;
 import java.util.List;
 import java.util.Map;
@@ -14,7 +11,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -25,26 +21,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/system")
 public class ServersController {
     private final ServerRoster servers;
-    private final BaobabRedisApps redis;
 
-    public ServersController(ServerRoster servers, BaobabRedisApps redis) {
+    public ServersController(ServerRoster servers) {
         this.servers = servers;
-        this.redis = redis;
-    }
-
-    /**
-     * The names, types and time left of one app's own Redis keys in a workspace (default: the main one), at most 500.
-     * Never their values. Main-workspace System Manager; needs Redis.
-     */
-    @GetMapping("/redis/{app}/keys")
-    public ResponseEntity<List<BaobabRedis.KeyInfo>> appKeys(
-            @PathVariable String app,
-            @RequestParam(required = false) String workspace,
-            @RequestParam(defaultValue = "200") int limit) {
-        servers.requireOperator();
-        var keys = redis.app(app).inWorkspace(workspace == null || workspace.isBlank()
-                ? BaobabConstants.DEFAULT_TENANT : workspace);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(keys.keys(Math.min(Math.max(limit, 1), 500)));
     }
 
     /** {@code sharedStore} is false without Redis: each server then sees only itself. */

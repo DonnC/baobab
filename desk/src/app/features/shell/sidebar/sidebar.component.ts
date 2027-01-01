@@ -5,6 +5,7 @@ import { BbIcon } from '@baobab/ui-angular';
 import { WorkflowService } from '../../workflow/workflow.service';
 import { BrandingService } from '../../../core/branding/branding.service';
 import { FrequentLinksComponent } from './frequent-links.component';
+import { AboutDialogComponent } from './about-dialog.component';
 
 import { BaobabSystemStatus, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
 import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE, SHARED_ROUTE, APPROVALS_ROUTE, WORKFLOWS_ROUTE, USERS_ROUTE, NOTIFICATIONS_ROUTE, JOBS_ROUTE, LOGS_ROUTE, BUILD_ROUTE } from '../../../utils/constants/routes.const';
@@ -20,7 +21,7 @@ function readCollapsedGroups(): ReadonlySet<string> {
 
 @Component({
   selector: 'app-sidebar',
-  imports: [RouterLink, RouterLinkActive, BbIcon, FrequentLinksComponent],
+  imports: [RouterLink, RouterLinkActive, BbIcon, FrequentLinksComponent, AboutDialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './sidebar.component.html'
 })
@@ -30,6 +31,7 @@ export class SidebarComponent {
   readonly catalog = input<WorkspaceCatalog | null>(null);
   readonly collapsed = input(false);
   readonly status = input<BaobabSystemStatus | null>(null);
+  protected readonly aboutOpen = signal(false);
   readonly toggle = output<void>();
   protected readonly modulesExpanded = signal(true);
   // A long module list gets a filter; a short one is easier to scan as it is.

@@ -47,6 +47,5 @@ class ServersIntegrationTest {
                 .andExpect(jsonPath("$.servers[0].id").value(me.id()))
                 .andExpect(jsonPath("$.problems.length()").value(0));
         mvc.perform(get("/api/system/servers")).andExpect(status().is4xxClientError());
-        mvc.perform(get("/api/system/redis/task/keys")).andExpect(status().is4xxClientError());
     }
 }

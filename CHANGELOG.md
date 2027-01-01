@@ -14,6 +14,11 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Web page scripts have `baobab.get(path, params)`: any Baobab `GET` under `/api/`, with the person's own rights. It
   lets read-only report pages use existing endpoints instead of new ones.
 - Scheduled Jobs have **Pause** and **Resume** buttons; they switch **Enabled** and save.
+- **About Baobab**: the foot of Desk's sidebar shows the framework version beside the connection dot; clicking it shows
+  the version, the workspace, the apps you can open with their versions, and links to the documentation and source.
+  `GET /api/system/status` now includes `version`.
+- The **App keys in Redis** button and its endpoint (`GET /api/system/redis/{app}/keys`) are gone from System Settings.
+  Code still lists an app's own keys with `Baobab.redis(app).keys(limit)`.
 
 ### Leaner definition files
 - A `.bresource.json` file keeps only what was chosen. Baobab always names the table `tab` and the document name, so
@@ -76,7 +81,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - List exports and Query reports count their rows first, so the top bar shows how far an export has got.
 - **Back up now** shows the backup's steps in the top bar of the person who pressed it.
 - `Baobab.redis(app).keys(limit)` lists an app's own Redis keys with their type and time left, never their values;
-  System Managers see it under **System Settings → Servers → App keys in Redis**. The Task app shows direct Redis
+  The Task app shows direct Redis
   with who last worked on each project.
 
 ### Audit and exception logs survive a server stopping

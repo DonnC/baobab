@@ -22,6 +22,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Exposes operational bootstrap state for the Baobab runtime host.
@@ -35,6 +36,8 @@ import java.util.Map;
 @RequestMapping("/api/system")
 @RequiredArgsConstructor
 public class BaobabSystemController {
+    /** The running framework version, from the server jar; "development" when run from source. */
+    static final String VERSION = Objects.requireNonNullElse(BaobabSystemController.class.getPackage().getImplementationVersion(), "development");
 
     private final BaobabAppRegistry appRegistry;
     private final BResourceRegistry resourceRegistry;
@@ -56,6 +59,7 @@ public class BaobabSystemController {
         List<String> visibleDocuments = securityService.visibleDocuments();
         Map<String, Object> status = new LinkedHashMap<>();
         status.put("project", "baobab");
+        status.put("version", VERSION);
         status.put("phase", "bootstrap");
         status.put("mode", runtimeModeGuard.mode().wireValue());
         status.put("capabilities", Map.of(

@@ -90,7 +90,7 @@ The body is Spring's `ProblemDetail` (`application/problem+json`): `title`, `sta
 `/api/core/document/{document}/schema`, `/options`, `/authoring`, `/client-script` and `/form-runtime`. A schema describes a document type, not a record.
 `GET /api/core/document[?module=app]` lists the types you may see without fields (menus, pickers); `GET /api/core/document/{document}/titles?ids=` names up to 100 linked records you may read. Use these instead of full schemas or records when only a name is shown.
 
-Other routes: `GET /api/system/status`, `GET /api/system/apps`.
+Other routes: `GET /api/system/status` (includes `version`, the framework version; Desk's About panel at the foot of the sidebar shows it with the apps from `GET /api/system/apps`), `GET /api/system/apps`.
 
 ## Files
 
@@ -291,7 +291,7 @@ Cached methods: `@BaobabCached(name, ttl = 600 /* seconds */, scope = WORKSPACE|
 
 Short-lived values: `Baobab.ephemeral(name).keptFor(d)` (10 min default, 1 s–1 day, ≤64 KB text): `issue(value)` → 256-bit token (only its hash stored), `take(token)` (atomic, once), `peek(token)`; `put/putIfAbsent/get/remove(atomic read+delete)/removeIfEquals/delete` by your own key (≤200 chars, no spaces); `issueCode(subject[, digits 4–10])` → number code (hash only, replaces earlier), `checkCode(subject, code)` (true once; 5 wrong tries remove it); per workspace, `inWorkspace(ws)`, `siteWide()`. Used by password reset links.
 
-Direct Redis: `Baobab.redis(app)` → `BaobabRedis`: `command(cmd, key, args...)` (one-key commands only; KEYS/SCAN/FLUSHDB/RENAME/*STORE refused; DEL/EXISTS/MGET one key), `script(lua, keys, args)` (KEYS scoped; touch only those), `key(name)`, `siteWide()`, `inWorkspace(ws)`, `available()`, `keys(limit ≤500)` → `List<KeyInfo(name, type, millisLeft)>` (bounded SCAN, no values; REST `GET /api/system/redis/{app}/keys`, main-workspace System Manager; Desk: System Settings → Servers → App keys in Redis). Task demo: `TaskActivity.workedOn` / `GET /api/task/portal/projects/{name}/last-worked`. Keys under `<prefix>:<workspace>:app:<app>:`. Results Long/String/List/null. Needs Redis (else `BaobabConfigurationException`); not a security boundary. Prefer the shared parts first.
+Direct Redis: `Baobab.redis(app)` → `BaobabRedis`: `command(cmd, key, args...)` (one-key commands only; KEYS/SCAN/FLUSHDB/RENAME/*STORE refused; DEL/EXISTS/MGET one key), `script(lua, keys, args)` (KEYS scoped; touch only those), `key(name)`, `siteWide()`, `inWorkspace(ws)`, `available()`, `keys(limit ≤500)` → `List<KeyInfo(name, type, millisLeft)>` (bounded SCAN, no values; for looking, not per request). Task demo: `TaskActivity.workedOn` / `GET /api/task/portal/projects/{name}/last-worked`. Keys under `<prefix>:<workspace>:app:<app>:`. Results Long/String/List/null. Needs Redis (else `BaobabConfigurationException`); not a security boundary. Prefer the shared parts first.
 
 Permits (at most N at once across servers): `Baobab.locks()[.perUser()|.siteWide()].tryPermit(name, atMost, lease)` → `Optional<BaobabPermit>` (AutoCloseable; check-and-claim is one Redis step; places lapse with the lease; ≤10,000). Report pages use it (2 per person).
 

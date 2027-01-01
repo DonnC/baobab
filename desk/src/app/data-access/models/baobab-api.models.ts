@@ -69,6 +69,8 @@ export interface BaobabSecuritySummary {
 
 export interface BaobabSystemStatus {
   project: string;
+  /** The running framework version. */
+  version?: string;
   phase: string;
   mode: string;
   capabilities: BaobabSystemCapabilities;
