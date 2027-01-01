@@ -137,6 +137,12 @@
     "fieldtype" : "text",
     "storage" : "jsonb"
   }, {
+    "field_id" : "botrun-files-view",
+    "fieldname" : "files_view",
+    "label" : "Files",
+    "fieldtype" : "text",
+    "storage" : "jsonb"
+  }, {
     "field_id" : "bot-run-input",
     "fieldname" : "input",
     "label" : "Input",

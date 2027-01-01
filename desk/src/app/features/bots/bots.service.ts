@@ -1,14 +1,14 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject } from '@angular/core';
-import { map } from 'rxjs';
+import { map, of } from 'rxjs';
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
 import { resolveDocumentPermission } from '../../utils/helpers/workspace-catalog.helper';
 import { ShellStateService } from '../shell/shell-state.service';
 
 /** One run as the record's bot tab shows it. */
-export interface BotRunRow { id: string; bot: string; state: string; reason: string | null; startedAt: string | null; }
+export interface BotRunRow { id: string; recordId: string; bot: string; state: string; reason: string | null; startedAt: string | null; }
 /** A bot that works on a document type, to start from that type's records. */
-export interface BotChoice { name: string; description: string | null; }
+export interface BotChoice { id: string; name: string; description: string | null; }
 
 export const FINISHED_STATES = ['Done', 'Failed', 'Stopped', 'Not started'];
 
@@ -32,18 +32,36 @@ export class BotsService {
     return this.http.get<Record<string, unknown>[]>('/api/document/BotRun', {
       params: { limit, order_by: 'created_at', order: 'desc', filters }, context: silentHttpContext()
     }).pipe(map(rows => rows.map(row => ({
-      id: String(row['name']), bot: String(row['bot'] ?? ''), state: String(row['state'] ?? ''),
+      id: String(row['name']), recordId: String(row['id'] ?? ''), bot: String(row['bot'] ?? ''), state: String(row['state'] ?? ''),
       reason: (row['reason'] as string) ?? null, startedAt: (row['started_at'] as string) ?? null
     } satisfies BotRunRow))));
   }
 
-  /** Bots that work on this document type. A site has a bounded number of bots. */
-  botsFor(documentType: string) {
+  /** Every bot, to name runs by their bot. A site has a bounded number of bots. */
+  allBots() {
     return this.http.get<Record<string, unknown>[]>('/api/document/Bot', {
       params: { limit: 1000, order_by: 'bot_name', order: 'asc' }, context: silentHttpContext()
-    }).pipe(map(rows => rows
-      .filter(row => String(row['documents'] ?? '').split(/,\s*/).includes(documentType) && row['state'] !== 'Off')
-      .map(row => ({ name: String(row['bot_name']), description: (row['description'] as string) ?? null } satisfies BotChoice))));
+    }).pipe(map(rows => rows.map(row => ({
+      choice: { id: String(row['id'] ?? ''), name: String(row['bot_name']), description: (row['description'] as string) ?? null } satisfies BotChoice,
+      documents: String(row['documents'] ?? '').split(/,\s*/), on: row['state'] !== 'Off'
+    }))));
+  }
+
+  /** Bots that work on this document type: they get a Run now button on its records. */
+  botsFor(documentType: string) {
+    return this.allBots().pipe(map(bots => bots.filter(bot => bot.on && bot.documents.includes(documentType)).map(bot => bot.choice)));
+  }
+
+  /** How many files each run kept, in one read of at most 200 file rows. */
+  fileCounts(runIds: string[]) {
+    if (!runIds.length) return of(new Map<string, number>());
+    const filters = JSON.stringify([['attached_to_type', '=', 'BotRun'], ['attached_to_id', 'in', runIds]]);
+    return this.http.get<Record<string, unknown>[]>('/api/document/File', {
+      params: { limit: 200, filters }, context: silentHttpContext()
+    }).pipe(map(rows => rows.reduce((counts, row) => {
+      const run = String(row['attached_to_id'] ?? '');
+      return counts.set(run, (counts.get(run) ?? 0) + 1);
+    }, new Map<string, number>())));
   }
 
   /** Starts a bot about this record; the server checks the start permission and that the record can be read. */

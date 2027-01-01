@@ -60,6 +60,13 @@ public abstract class _BotRun extends BaobabDocument {
     public void setStepsView(String stepsView) {
         putDataValue("steps_view", stepsView);
     }
+    public String getFilesView() {
+        return readDataValue("files_view", String.class);
+    }
+
+    public void setFilesView(String filesView) {
+        putDataValue("files_view", filesView);
+    }
     public String getInput() {
         return readDataValue("input", String.class);
     }

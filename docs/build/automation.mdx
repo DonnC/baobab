@@ -232,12 +232,13 @@ Controls need the **operate** action on Bot Run. Starting needs **start** on Bot
 
 - **Bots** in the sidebar opens the Bots home: the bots, all runs, counts of running, waiting, failed and
   needs-checking runs, the runs that need someone and the latest runs.
-- A **Bot Run** shows its state, reason, input, result, files and steps, with Pause, Resume, Stop and Try again as its
-  state allows. Reload it to see new steps.
+- A **Bot Run** shows its state, reason, input, result and steps, and the files the run kept with `run.attach` (up to
+  20; images show small and open full size), with Pause, Resume, Stop and Try again as its state allows. Reload it to
+  see new steps.
 - A **Bot** shows what it does, its settings (State, Run as, Runs at once, Pause after failures in a row, Browser,
   Headless), its last 10 runs with **See all runs**, and **Run now**.
-- A record whose type a bot names in `documents` gets a bot tab beside its activity: its runs and a **Run now** button
-  for each bot.
+- A record whose type a bot names in `documents` gets a bot tab beside its activity: a **Run now** button for each of
+  those bots, then every run about the record, newest first, with its bot, state and how many files it kept.
 
 ## REST
 

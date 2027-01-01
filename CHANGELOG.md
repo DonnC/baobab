@@ -39,6 +39,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Saving one of Baobab's own documents in contributor mode (`baobab.runtime.allow-core-document-authoring=true`)
   now writes its generated class into baobab-core, as saving an app's document does for the app. Bot, Bot Run and
   Bot Run Step were saved this way.
+- A Bot Run shows the files its run kept, with images previewed, and a record's bot tab names each run's bot and
+  shows how many files it kept.
 - `baobab app uninstall` removes the app's bots: their Bot records, runs, steps and run files, and other bots' runs
   about the app's records (a child run elsewhere keeps its record and loses the link to its removed parent).
 - **Breaking:** the experimental automation engine is removed: `baobab.automation.*`, `AutomationManager`,

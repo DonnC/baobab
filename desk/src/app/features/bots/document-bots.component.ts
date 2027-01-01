@@ -11,7 +11,8 @@ import { BotChoice, BotRunRow, BotsService, runStateClass } from './bots.service
   imports: [BbIcon, BbDatetime, RouterLink],
   template: `
     @if (bots().length) {
-      <div class="flex flex-wrap gap-1.5 border-b border-border px-4 py-2.5">
+      <div class="flex flex-wrap items-center gap-1.5 border-b border-border px-4 py-2.5">
+        <span class="text-[11px] font-medium text-muted-foreground">Run now</span>
         @for (bot of bots(); track bot.name) {
           <button type="button" [disabled]="busy()" (click)="start(bot)" [title]="'Run now: ' + (bot.description || bot.name)" class="bb-btn">
             <bb-icon name="play" [size]="11" class="text-brand"></bb-icon>{{ bot.name }}</button>
@@ -26,7 +27,12 @@ import { BotChoice, BotRunRow, BotsService, runStateClass } from './bots.service
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="text-[11px] font-semibold text-foreground">{{ run.id }}</span>
               <span class="rounded-md px-1.5 py-0.5 text-[10px] font-medium" [class]="stateClass(run.state)">{{ run.state }}</span>
+              @if (files().get(run.recordId); as count) {
+                <span class="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground" [title]="count + (count === 1 ? ' file' : ' files')">
+                  <bb-icon name="paperclip" [size]="11"></bb-icon>{{ count }}</span>
+              }
             </div>
+            <p class="mt-0.5 text-xs text-foreground">{{ botNames().get(run.bot) ?? 'A removed bot' }}</p>
             @if (run.startedAt) { <p class="mt-1 text-[10px] text-muted-foreground"><bb-datetime [value]="run.startedAt" /></p> }
             @if (run.reason) { <p class="mt-1 text-xs text-muted-foreground">{{ run.reason }}</p> }
           </div>
@@ -47,6 +53,8 @@ export class DocumentBotsComponent {
 
   protected readonly runs = signal<BotRunRow[]>([]);
   protected readonly bots = signal<BotChoice[]>([]);
+  protected readonly botNames = signal(new Map<string, string>());
+  protected readonly files = signal(new Map<string, number>());
   protected readonly loading = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -76,9 +84,18 @@ export class DocumentBotsComponent {
     this.loading.set(true);
     this.error.set(null);
     this.api.runsFor(type, name).pipe(finalize(() => this.loading.set(false))).subscribe({
-      next: runs => this.runs.set(runs),
+      next: runs => {
+        this.runs.set(runs);
+        this.api.fileCounts(runs.map(run => run.recordId)).subscribe({ next: counts => this.files.set(counts), error: () => this.files.set(new Map()) });
+      },
       error: () => this.runs.set([])
     });
-    this.api.botsFor(type).subscribe({ next: bots => this.bots.set(bots), error: () => this.bots.set([]) });
+    this.api.allBots().subscribe({
+      next: all => {
+        this.botNames.set(new Map(all.map(bot => [bot.choice.id, bot.choice.name])));
+        this.bots.set(all.filter(bot => bot.on && bot.documents.includes(type)).map(bot => bot.choice));
+      },
+      error: () => this.bots.set([])
+    });
   }
 }

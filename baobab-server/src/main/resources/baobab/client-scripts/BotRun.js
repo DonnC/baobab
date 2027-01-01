@@ -1,9 +1,11 @@
 // Ships with Baobab; only contributor mode can change it.
-// A run's steps, and Pause, Resume, Stop and Try again as the run's state allows. Refresh the page to see new steps.
+// A run's steps and files, and Pause, Resume, Stop and Try again as the run's state allows. Refresh the page to see new steps.
 
 const escape = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const when = value => value ? new Date(value).toLocaleString() : '';
 const STEPS = 200;
+const FILES = 20;
+const IMAGE = /\.(png|jpe?g|gif|webp)$/i;
 
 // Each control is a server command on the run, not a form save.
 function control(frm, label, command, type, question) {
@@ -29,6 +31,24 @@ async function showSteps(frm) {
     `<table><thead><tr><th>#</th><th>Step</th><th>Status</th><th>Tries</th><th>Started</th><th>Note</th></tr></thead><tbody>${body}</tbody></table>${more}`);
 }
 
+// Files the run kept (run.attach), such as screenshots: images show small and open full size.
+async function showFiles(frm) {
+  const id = frm.metadata.document_id;
+  if (!id) return;
+  const rows = await window.baobab?.get_list('File', FILES, 0, {
+    filters: [['attached_to_type', '=', 'BotRun'], ['attached_to_id', '=', id]], order_by: 'created_at', order: 'asc' }) ?? [];
+  if (!rows.length) { frm.set_df_property('files_view', 'options', '<p>No files.</p>'); return; }
+  const items = rows.map(row => {
+    const url = `/api/core/files/${encodeURIComponent(row.name)}/content`;
+    const name = escape(row.file_name || row.name);
+    return IMAGE.test(row.file_name || '')
+      ? `<p><a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="${name}" style="max-width:360px;border:1px solid #e5e7eb;border-radius:6px"></a><br>${name}</p>`
+      : `<p><a href="${url}" target="_blank" rel="noopener">${name}</a></p>`;
+  }).join('');
+  const more = rows.length === FILES ? `<p>Showing the first ${FILES} files.</p>` : '';
+  frm.set_df_property('files_view', 'options', items + more);
+}
+
 frm.on('refresh', async (_value, frm) => {
   if (frm.is_new()) return;
   const state = frm.get_value('state');
@@ -37,5 +57,5 @@ frm.on('refresh', async (_value, frm) => {
   if (['Failed', 'Needs checking', 'Not started'].includes(state)) control(frm, 'Try again', 'try-again', 'primary',
     state === 'Needs checking' ? 'Try again? A step that stopped halfway runs again, so check the other system first.' : null);
   if (!['Done', 'Failed', 'Stopped', 'Not started'].includes(state)) control(frm, 'Stop', 'stop', 'danger', 'Stop this run? It can\u2019t be started again.');
-  await showSteps(frm);
+  await Promise.all([showSteps(frm), showFiles(frm)]);
 });

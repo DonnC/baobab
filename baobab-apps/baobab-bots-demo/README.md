@@ -8,7 +8,7 @@ shows the framework's bot API, not a real integration.
 | **Supplier Request** | A document to register a supplier, with its generated `SupplierRequest` class and `SupplierRequestService`. Setting its status to **Ready** starts the first bot |
 | **Sample Supplier Registry** | A public page at `/bots-demo/registry` standing in for another system: sign in, register, look up. It stores nothing |
 | `register-supplier` | Playwright. Signs in, registers the supplier, keeps a screenshot, starts `check-supplier` and waits for its answer, then saves the reference on the request |
-| `check-supplier` | Selenium. Looks the supplier up on the registry (three tries) and answers `found` |
+| `check-supplier` | Selenium. Looks the supplier up on the registry (three tries) and answers `found`. Started from a request's bot tab, it checks that request |
 | `PlaywrightBrowser`, `SeleniumBrowser` | Resources: each opens a browser for a run, using the Bot's **Browser** and **Headless** settings, and closes it when the run ends or waits |
 | `SupplierRequestHooks` | Starts `register-supplier` when a request becomes Ready, keyed by the request's name |
 

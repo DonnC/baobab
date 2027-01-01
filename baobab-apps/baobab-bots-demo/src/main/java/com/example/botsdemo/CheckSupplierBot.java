@@ -3,13 +3,15 @@ package com.example.botsdemo;
 import com.baobab.core.bot.BaobabBot;
 import com.baobab.core.bot.Bot;
 import com.baobab.core.bot.BotRun;
+import com.example.botsdemo.document.SupplierRequest;
 import java.util.Map;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
 
 /**
- * Looks a registration up on the sample registry with Selenium. It needs only its input ({@code supplier} and
- * {@code reference}), so any bot, person or system can start it. A lookup changes nothing, so it is safe to repeat.
+ * Looks a registration up on the sample registry with Selenium. Started about a Supplier Request it checks that
+ * request's supplier and reference; otherwise its input says what ({@code supplier} and {@code reference}), so any bot,
+ * person or system can start it. A lookup changes nothing, so it is safe to repeat.
  */
 @BaobabBot(name = "check-supplier",
         help = "Looks up a supplier and reference on the sample registry and answers found or not.",
@@ -23,10 +25,14 @@ public class CheckSupplierBot implements Bot {
 
     @Override
     public void run(BotRun run) {
-        String supplier = run.input("supplier", String.class);
-        String reference = run.input("reference", String.class);
+        // Started from a Supplier Request (Run now on its bot tab), it checks that request; otherwise the input says what.
+        SupplierRequest request = run.document(SupplierRequest.class);
+        String supplier = request != null ? request.getSupplierName() : run.input("supplier", String.class);
+        String given = run.input("reference", String.class);
+        String reference = given == null && request != null ? request.getRegistryReference() : given;
         if (supplier == null || reference == null) {
-            run.fail("Give supplier and reference in the input.");
+            run.fail(request != null ? "This request has no registry reference yet. Register it first."
+                    : "Give supplier and reference in the input.");
             return;
         }
         // A lookup can be repeated, so the step checks by running again.
