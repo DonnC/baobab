@@ -13,8 +13,8 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - The form builder no longer takes a table name from the form, so no one can point a document at another table.
 - A document type is named from what people call it, by the framework rather than by Desk: "Supplier payment" becomes
   `SupplierPayment`, with "Supplier payment" as its label, through Desk, REST authoring or
-  `BResourceDefinition.nameFor`. A design that names another type is refused: a type keeps its name, so create a new
-  one and delete the old one to use another.
+  `BResourceDefinition.nameFor`. A document type cannot be renamed: a design that names another type, a definition
+  file whose name differs from its `resource_name`, and an app update that is missing an installed type are refused.
 - The automation tables behind the Automation Bot and Automation Run documents are renamed to `tabAutomationBot` and
   `tabAutomationRun` on start, like every other document's table. Existing data moves with them.
 - Framework, app and test code, and generated document classes, use imports instead of full class names.

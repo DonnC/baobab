@@ -244,17 +244,13 @@ public class BaobabDocumentAuthoringService {
         }
     }
 
-    /**
-     * A document type keeps the name it was created with: its table, class, files and links all carry it. A design
-     * that names another type is refused; to use another name, create a new document type and delete this one.
-     */
+    /** A document type keeps the name it was created with: its table, class, files and links all carry it. */
     private void requireSameName(String documentType, BaobabDocumentAuthoringRequest request) {
         JsonNode named = request.vantSchema() == null ? null : request.vantSchema().get("name");
         if (named == null || !named.isString() || named.asString().isBlank()) return;
         String design = BResourceDefinition.nameFor(named.asString());
         if (!design.equals(documentType)) {
-            throw new BaobabValidationException("This design is for " + design + ", not " + documentType + ". A document type keeps"
-                    + " the name it was created with; to use another name, create a new document type and delete this one.");
+            throw new BaobabValidationException("A document type cannot be renamed.");
         }
     }
 

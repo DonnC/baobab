@@ -60,7 +60,7 @@ class DocumentNamingIntegrationTest {
         String name = word + "Receipt";
         save(name, name).andExpect(status().isOk());
         save(name, word + " voucher").andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value(containsString("keeps the name it was created with")));
+                .andExpect(jsonPath("$.detail").value(containsString("cannot be renamed")));
     }
 
     private ResultActions save(String path, String designName) throws Exception {

@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -120,6 +121,7 @@ final class AppPackage {
             boolean sample = Apps.shipsSampleData(module) && (sampleData != null ? sampleData
                     : Terminal.interactive() && Terminal.confirm("Load " + app.appLabel() + "'s sample records?", false, "--sample-data"));
             Path target = server.apps().resolve(app.artifactId());
+            if (Files.exists(target)) requireSameDocumentTypes(target, module);
             Path previous = staging.resolve("previous");
             byte[] state = Files.isRegularFile(stateFile) ? Files.readAllBytes(stateFile) : null;
             Files.createDirectories(server.apps());
@@ -141,6 +143,19 @@ final class AppPackage {
             throw new UncheckedIOException(error);
         } finally {
             if (Files.exists(staging)) AppSources.delete(staging);
+        }
+    }
+
+    /**
+     * An update keeps every document type the installed version has: a type that is gone was renamed or dropped, and
+     * its records would be left without a form. The update is refused before anything changes.
+     */
+    static void requireSameDocumentTypes(Path installed, Path update) {
+        Set<String> missing = new TreeSet<>(Apps.documentTypes(installed));
+        missing.removeAll(Apps.documentTypes(update));
+        if (!missing.isEmpty()) {
+            throw new BaobabValidationException("Update refused: " + String.join(", ", missing)
+                    + (missing.size() == 1 ? " is" : " are") + " missing from this version. A document type cannot be renamed.");
         }
     }
 

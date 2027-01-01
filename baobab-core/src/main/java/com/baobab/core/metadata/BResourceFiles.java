@@ -1,5 +1,6 @@
 package com.baobab.core.metadata;
 
+import com.baobab.core.exception.BaobabConfigurationException;
 import java.util.List;
 import java.util.Set;
 import tools.jackson.databind.JsonNode;
@@ -18,6 +19,15 @@ public final class BResourceFiles {
     private static final List<String> NESTED = List.of("tree");
 
     private BResourceFiles() {
+    }
+
+    /** A definition file is named after its document type, so a name changed inside it is a rename, which is refused. */
+    public static BResourceDefinition requireFileName(BResourceDefinition definition, String fileName) {
+        String expected = definition.resourceName() + ".bresource.json";
+        if (fileName != null && fileName.endsWith(".bresource.json") && !fileName.equals(expected)) {
+            throw new BaobabConfigurationException(fileName + ": a document type cannot be renamed.");
+        }
+        return definition;
     }
 
     /** The file content for {@code definition}. */

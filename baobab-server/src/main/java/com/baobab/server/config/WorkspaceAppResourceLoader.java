@@ -11,6 +11,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import tools.jackson.core.JacksonException;
 import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.BResourceFiles;
 import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.exception.BaobabConfigurationException;
 import tools.jackson.databind.JsonNode;
@@ -425,7 +426,8 @@ public class WorkspaceAppResourceLoader {
 
     private BResourceDefinition readDefinition(Path resourcePath) {
         try {
-            return objectMapper.readValue(resourcePath.toFile(), BResourceDefinition.class);
+            return BResourceFiles.requireFileName(objectMapper.readValue(resourcePath.toFile(), BResourceDefinition.class),
+                    resourcePath.getFileName().toString());
         } catch (JacksonException exception) {
             throw new IllegalStateException("Failed to load metadata from " + resourcePath, exception);
         }

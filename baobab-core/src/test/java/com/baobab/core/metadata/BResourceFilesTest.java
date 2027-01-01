@@ -53,6 +53,16 @@ class BResourceFilesTest {
         assertThat(BResourceDefinition.tableFor(BResourceDefinition.nameFor("Supplier payment"))).isEqualTo("tabSupplierPayment");
     }
 
+    @Test
+    void aFileNamedAfterAnotherTypeIsARenameAndIsRefused() {
+        ObjectNode file = mapper.createObjectNode().put("resource_name", "Vendor").put("module", "task");
+        file.putArray("fields");
+        BResourceDefinition definition = mapper.treeToValue(file, BResourceDefinition.class);
+        assertThat(BResourceFiles.requireFileName(definition, "Vendor.bresource.json")).isSameAs(definition);
+        assertThatThrownBy(() -> BResourceFiles.requireFileName(definition, "Supplier.bresource.json"))
+                .isInstanceOf(BaobabConfigurationException.class).hasMessageContaining("cannot be renamed");
+    }
+
     /** Definition files tracked in this repository: the framework's and the shipped apps'. */
     static List<Path> shippedDefinitions() throws IOException {
         Path root = Path.of("").toAbsolutePath().getParent();

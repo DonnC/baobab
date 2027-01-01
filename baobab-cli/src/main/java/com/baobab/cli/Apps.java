@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Stream;
 
 /** The apps in {@code baobab-apps} and the workspace's record of which are installed and on. */
@@ -88,6 +89,20 @@ final class Apps {
     }
 
     /** Records the app as installed and on; an app new to the workspace loads after the others. */
+    /** The document types an app folder ships: the names of its definition files. */
+    static Set<String> documentTypes(Path module) {
+        Set<String> names = new TreeSet<>();
+        try (Stream<Path> files = Files.walk(module)) {
+            files.filter(file -> file.getFileName().toString().endsWith(".bresource.json"))
+                    .filter(file -> file.getParent() != null && file.getParent().getFileName().toString().equals("metadata"))
+                    .filter(file -> !file.toString().replace('\\', '/').contains("/target/"))
+                    .forEach(file -> names.add(file.getFileName().toString().replace(".bresource.json", "")));
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+        return names;
+    }
+
     static void install(Workspace workspace, BaobabAppManifest app, boolean sampleData) {
         List<InstalledAppEntry> apps = new ArrayList<>(state(workspace).apps());
         InstalledAppEntry previous = apps.stream().filter(entry -> entry.appId().equals(app.appId())).findFirst().orElse(null);
