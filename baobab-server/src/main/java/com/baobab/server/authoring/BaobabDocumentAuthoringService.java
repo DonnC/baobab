@@ -306,6 +306,10 @@ public class BaobabDocumentAuthoringService {
     }
 
     private void scaffoldAppSources(BResourceDefinition definition) {
+        if (definition.coreDocument()) {
+            generateCoreSources(definition);
+            return;
+        }
         appResourceLoader.findConfiguredAppModule(definition.module())
                 .map(WorkspaceAppResourceLoader.ConfiguredAppModule::manifest)
                 .ifPresentOrElse(
@@ -327,6 +331,15 @@ public class BaobabDocumentAuthoringService {
                         + definition.resourceName() + " would not be kept. Choose the app this document belongs to.");
             }
             throw exception;
+        }
+    }
+
+    /** A contributor saved one of Baobab's own documents: its classes are written into baobab-core. */
+    private void generateCoreSources(BResourceDefinition definition) {
+        try {
+            generatorService.generateCoreDocument(definition);
+        } catch (Exception exception) {
+            throw new BaobabConfigurationException("Writing the classes of " + definition.resourceName() + " failed: " + exception.getMessage(), exception);
         }
     }
 

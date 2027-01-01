@@ -1,5 +1,5 @@
 // Ships with Baobab; only contributor mode can change it.
-// Start a run of this bot, and its latest runs.
+// Run this bot now, and its latest runs.
 
 const escape = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const when = value => value ? new Date(value).toLocaleString() : '';
@@ -23,7 +23,7 @@ frm.on('refresh', async (_value, frm) => {
   if (frm.is_new()) return;
   if (!frm.get_value('headless'))
     frm.set_intro('Headless is off: the browser opens in a window on the server. Turn it back on once you have watched the bot.', 'orange');
-  frm.add_custom_button('Start', () => {
+  frm.add_custom_button('Run now', () => {
     frm.prompt([{ fieldname: 'input', label: 'Input (JSON, optional)', fieldtype: 'Code', options: 'JSON' },
                 { fieldname: 'key', label: 'Key (optional)', fieldtype: 'Data' }], async values => {
       let input = {};
@@ -31,7 +31,7 @@ frm.on('refresh', async (_value, frm) => {
       const response = await frm.call({ method: `/api/bots/${encodeURIComponent(frm.metadata.document_name)}/runs`,
         args: { input, key: values.key || undefined } });
       if (response.success) window.baobab?.go_to(`/desk/documents/BotRun/${encodeURIComponent(response.message.id)}`);
-    }, 'Start ' + (frm.get_value('label') || frm.metadata.document_name));
+    }, 'Run ' + frm.metadata.document_name);
     return false;
   }, 'primary', false);
   await showRuns(frm);

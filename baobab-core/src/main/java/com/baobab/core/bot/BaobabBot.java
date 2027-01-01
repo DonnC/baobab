@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
  * Bot record, where administrators turn it on, pick the user it acts as and how many runs go at once.
  *
  * <pre>
- * {@literal @}BaobabBot(name = "supplier-onboarding", documents = "Supplier", uses = "supplier-portal")
+ * {@literal @}BaobabBot(name = "supplier-onboarding", help = "Registers the supplier on the portal.", documents = "Supplier")
  * public class SupplierOnboarding implements Bot {
  *     public void run(BotRun run) {
  *         Supplier supplier = run.document(Supplier.class);
@@ -31,15 +31,10 @@ public @interface BaobabBot {
     /** Unique across the site, lower case with dashes ({@code account-creation}). Other apps start the bot by this name. */
     String name();
 
-    /** Shown in Desk; defaults to the name in words. */
-    String label() default "";
 
     /** What the bot does, shown on its Bot record. */
     String help() default "";
 
-    /** Document types it works on: their records get a bot tab with its runs and a Start button. */
+    /** Document types whose records get a Run now button for it, in the record's bot tab. */
     String[] documents() default {};
-
-    /** Names of the systems or resources it needs ({@code core-banking}): for holds and {@link BotResource}s. */
-    String[] uses() default {};
 }

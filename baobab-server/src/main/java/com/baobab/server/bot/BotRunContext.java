@@ -2,6 +2,7 @@ package com.baobab.server.bot;
 
 import com.baobab.core.Baobab;
 import com.baobab.core.bot.Bot;
+import com.baobab.core.bot.BotHold;
 import com.baobab.core.bot.BotResource;
 import com.baobab.core.bot.BotRun;
 import com.baobab.core.bot.BotRunState;
@@ -356,12 +357,10 @@ final class BotRunContext implements BotRun {
     @Override
     @SuppressWarnings("unchecked")
     public <T> T resource(String name) {
-        if (!entry.uses().contains(name)) {
-            throw new BaobabConfigurationException("Bot " + entry.name() + " uses " + name + " without naming it in @BaobabBot(uses = ...).");
-        }
         BotResource<Object> resource = (BotResource<Object>) catalog.resource(name)
                 .orElseThrow(() -> new BaobabConfigurationException("No bot resource is named " + name + "."));
         Object open = opened.get(name);
+        if (open == null) holds.anyOf(List.of(name)).ifPresent(BotRunContext::park);
         if (open != null && resource.stillValid(open)) return (T) open;
         if (open != null) close(name, resource, open);
         try {
@@ -434,9 +433,13 @@ final class BotRunContext implements BotRun {
         Map<String, Object> signals = system(() -> BotRecords.map(records.run(id).orElseThrow(), "signals"));
         if (signals.containsKey(STOP)) throw new BotOutcome.End(BotOutcome.of(BotRunState.STOPPED, "Stopped by " + signals.get(STOP) + "."));
         if (signals.containsKey(PAUSE)) throw new BotOutcome.End(BotOutcome.of(BotRunState.PAUSED, "Paused by " + signals.get(PAUSE) + "."));
-        holds.anyOf(entry.uses()).ifPresent(hold -> {
-            throw new BotOutcome.End(BotOutcome.parked("Held: " + hold.reason(), "hold:" + hold.target(), hold.until()));
-        });
+        List<String> held = new ArrayList<>(opened.keySet());
+        held.add(entry.name());
+        holds.anyOf(held).ifPresent(BotRunContext::park);
+    }
+
+    private static void park(BotHold hold) {
+        throw new BotOutcome.End(BotOutcome.parked("Held: " + hold.reason(), "hold:" + hold.target(), hold.until()));
     }
 
     private String next(String name) {

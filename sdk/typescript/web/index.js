@@ -373,13 +373,13 @@ export class BaobabApi {
   }
 
   /**
-   * Bots the signed-in user can see, by any part of their name, label, description or app, and by document type. A
+   * Bots the signed-in user can see, by any part of their name, description or app, and by document type. A
    * site has a bounded number of bots: they are read as Bot documents and matched here.
    */
   async bots({ search, document } = {}) {
     const text = (search ?? '').toLowerCase();
     const rows = await this.request('/api/document/Bot?limit=1000&order_by=bot_name&order=asc');
-    return rows.map(toBot).filter(bot => (!text || [bot.name, bot.label, bot.description, bot.app].some(v => v?.toLowerCase().includes(text)))
+    return rows.map(toBot).filter(bot => (!text || [bot.name, bot.description, bot.app].some(v => v?.toLowerCase().includes(text)))
       && (!document || bot.documents.includes(document)));
   }
 
@@ -431,8 +431,8 @@ function list(value) {
 }
 
 function toBot(row) {
-  return { name: String(row.bot_name), label: row.label ?? null, description: row.description ?? null, app: String(row.app ?? ''),
-    state: String(row.state ?? ''), documents: list(row.documents), uses: list(row.uses) };
+  return { name: String(row.bot_name), description: row.description ?? null, app: String(row.app ?? ''),
+    state: String(row.state ?? ''), documents: list(row.documents) };
 }
 
 function toRun(row) {

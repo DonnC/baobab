@@ -33,7 +33,7 @@ final class BotCommands {
 
     @Command(name = "list", description = "The bots this workspace has, and what each works on.")
     static final class ListBots implements Callable<Integer> {
-        @Option(names = "--search", description = "Only bots whose name, label, description or app contains this.")
+        @Option(names = "--search", description = "Only bots whose name, description or app contains this.")
         String search;
 
         @Mixin
@@ -44,17 +44,16 @@ final class BotCommands {
             String text = search == null ? "" : search.toLowerCase(Locale.ROOT);
             List<List<String>> rows = new ArrayList<>();
             for (Map<String, Object> bot : rows(new Api(target).get("/api/document/Bot?limit=1000&order_by=bot_name&order=asc"))) {
-                String haystack = String.join(" ", text(bot.get("bot_name")), text(bot.get("label")), text(bot.get("description")), text(bot.get("app")))
+                String haystack = String.join(" ", text(bot.get("bot_name")), text(bot.get("description")), text(bot.get("app")))
                         .toLowerCase(Locale.ROOT);
                 if (!text.isBlank() && !haystack.contains(text)) continue;
-                rows.add(List.of(text(bot.get("bot_name")), text(bot.get("label")), text(bot.get("state")), text(bot.get("app")),
-                        text(bot.get("documents")), text(bot.get("uses"))));
+                rows.add(List.of(text(bot.get("bot_name")), text(bot.get("state")), text(bot.get("app")), text(bot.get("description"))));
             }
             if (rows.isEmpty()) {
                 Terminal.say("No bots" + (text.isBlank() ? "." : " match \"" + search + "\"."));
                 return 0;
             }
-            Terminal.table(List.of("Bot", "Label", "State", "App", "Works on", "Uses"), rows);
+            Terminal.table(List.of("Bot", "State", "App", "What it does"), rows);
             return 0;
         }
     }

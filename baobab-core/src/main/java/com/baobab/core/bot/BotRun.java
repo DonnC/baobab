@@ -131,10 +131,10 @@ public interface BotRun {
 
     // ---------------------------------------------------------------- targets and resources
 
-    /** Holds {@code target} for every bot that uses it: their runs wait before their next step until it ends. */
+    /** Holds a bot or a resource by name: runs of that bot, or runs that opened that resource, wait before their next step until it ends. */
     void hold(String target, Duration time, String reason);
 
-    /** A {@link BotResource} this bot names in {@code uses}, opened or reused. */
+    /** The {@link BotResource} with this name, opened or reused. It waits first if the resource is held. */
     <T> T resource(String name);
 
     // ---------------------------------------------------------------- ending without throwing

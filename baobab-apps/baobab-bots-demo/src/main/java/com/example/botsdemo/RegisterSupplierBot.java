@@ -4,8 +4,8 @@ import com.baobab.core.bot.BaobabBot;
 import com.baobab.core.bot.Bot;
 import com.baobab.core.bot.BotRun;
 import com.baobab.core.bot.BotRunView;
-import com.baobab.core.document.BaobabDocument;
-import com.baobab.core.service.GenericDocumentService;
+import com.example.botsdemo.document.SupplierRequest;
+import com.example.botsdemo.service.SupplierRequestService;
 import com.microsoft.playwright.Page;
 import java.time.Duration;
 import java.util.Map;
@@ -18,27 +18,27 @@ import java.util.Map;
  * unfinished step. "register" has no check, because the registry can't tell us whether a half-done registration went
  * through: if it is interrupted, the run goes to Needs checking and a person decides.
  */
-@BaobabBot(name = "register-supplier", label = "Register supplier",
+@BaobabBot(name = "register-supplier",
         help = "Registers the supplier on the sample registry, keeps the reference and has check-supplier confirm it.",
-        documents = "SupplierRequest", uses = {"supplier-registry", PlaywrightBrowser.NAME})
+        documents = "SupplierRequest")
 public class RegisterSupplierBot implements Bot {
     private final RegistrySite site;
-    private final GenericDocumentService documents;
+    private final SupplierRequestService requests;
 
-    public RegisterSupplierBot(RegistrySite site, GenericDocumentService documents) {
+    public RegisterSupplierBot(RegistrySite site, SupplierRequestService requests) {
         this.site = site;
-        this.documents = documents;
+        this.requests = requests;
     }
 
     @Override
     public void run(BotRun run) {
-        BaobabDocument request = run.document(BaobabDocument.class);
+        SupplierRequest request = run.document(SupplierRequest.class);
         if (request == null) {
-            run.fail("Start this bot about a Supplier Request.");
+            run.fail("Start it from a Supplier Request.");
             return;
         }
-        String supplier = String.valueOf(request.getData().get("supplier_name"));
-        String email = String.valueOf(request.getData().getOrDefault("contact_email", ""));
+        String supplier = request.getSupplierName();
+        String email = request.getContactEmail() == null ? "" : request.getContactEmail();
 
         String reference = run.step("register", () -> {
             Page page = run.<PlaywrightBrowser.Session>resource(PlaywrightBrowser.NAME).page();
@@ -60,12 +60,12 @@ public class RegisterSupplierBot implements Bot {
         boolean found = check.isDone() && Boolean.TRUE.equals(check.result("found", Boolean.class));
 
         run.step("save on the request", () -> {
-            BaobabDocument stored = documents.getDocument("SupplierRequest", request.getName()).orElseThrow();
-            documents.save(documents.applyInput("SupplierRequest", stored, Map.of(
-                    "registry_reference", reference,
-                    "checked", found,
-                    "status", found ? "Registered" : "Problem",
-                    "bot_note", found ? "Registered and confirmed by " + check.id() + "." : "The registry check said " + check.state().label() + ".")));
+            SupplierRequest stored = requests.getDocument("SupplierRequest", request.getName()).orElseThrow();
+            stored.setRegistryReference(reference);
+            stored.setChecked(found);
+            stored.setStatus(found ? "Registered" : "Problem");
+            stored.setBotNote(found ? "Registered and confirmed by " + check.id() + "." : "The registry check said " + check.state().label() + ".");
+            requests.save(stored);
             return true;
         });
         run.result(Map.of("reference", reference, "checked", found));

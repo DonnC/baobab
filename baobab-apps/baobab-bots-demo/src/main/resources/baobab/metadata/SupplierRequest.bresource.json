@@ -1,57 +1,51 @@
 {
-  "resource_name": "SupplierRequest",
-  "module": "bots-demo",
-  "tenant_scoped": true,
-  "autoname": "SR-{#####}",
-  "fields": [
-    {
-      "field_id": "sr-supplier-name",
-      "fieldname": "supplier_name",
-      "label": "Supplier",
-      "fieldtype": "data",
-      "storage": "physical",
-      "required": true,
-      "in_list_view": true
-    },
-    {
-      "field_id": "sr-contact-email",
-      "fieldname": "contact_email",
-      "label": "Contact email",
-      "fieldtype": "data",
-      "storage": "physical"
-    },
-    {
-      "field_id": "sr-status",
-      "fieldname": "status",
-      "label": "Status",
-      "fieldtype": "select",
-      "storage": "physical",
-      "required": true,
-      "in_list_view": true,
-      "options": "Draft\nReady\nRegistered\nProblem",
-      "default_value": "Draft"
-    },
-    {
-      "field_id": "sr-registry-reference",
-      "fieldname": "registry_reference",
-      "label": "Registry reference",
-      "fieldtype": "data",
-      "storage": "physical",
-      "in_list_view": true
-    },
-    {
-      "field_id": "sr-checked",
-      "fieldname": "checked",
-      "label": "Checked on the registry",
-      "fieldtype": "check",
-      "storage": "physical"
-    },
-    {
-      "field_id": "sr-bot-note",
-      "fieldname": "bot_note",
-      "label": "Bot note",
-      "fieldtype": "text",
-      "storage": "jsonb"
-    }
-  ]
+  "resource_name" : "SupplierRequest",
+  "module" : "bots-demo",
+  "tenant_scoped" : true,
+  "autoname" : "SR-{#####}",
+  "track_changes" : true,
+  "fields" : [ {
+    "field_id" : "sr-supplier-name",
+    "fieldname" : "supplier_name",
+    "label" : "Supplier",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : true,
+    "in_list_view" : true
+  }, {
+    "field_id" : "sr-contact-email",
+    "fieldname" : "contact_email",
+    "label" : "Contact email",
+    "fieldtype" : "data",
+    "storage" : "physical"
+  }, {
+    "field_id" : "sr-status",
+    "fieldname" : "status",
+    "label" : "Status",
+    "fieldtype" : "select",
+    "storage" : "physical",
+    "required" : true,
+    "default_value" : "Draft",
+    "in_list_view" : true,
+    "options" : "Draft\nReady\nRegistered\nProblem"
+  }, {
+    "field_id" : "sr-registry-reference",
+    "fieldname" : "registry_reference",
+    "label" : "Registry reference",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "in_list_view" : true
+  }, {
+    "field_id" : "sr-checked",
+    "fieldname" : "checked",
+    "label" : "Checked on the registry",
+    "fieldtype" : "boolean",
+    "storage" : "physical"
+  }, {
+    "field_id" : "sr-bot-note",
+    "fieldname" : "bot_note",
+    "label" : "Bot note",
+    "fieldtype" : "text",
+    "storage" : "jsonb"
+  } ]
 }

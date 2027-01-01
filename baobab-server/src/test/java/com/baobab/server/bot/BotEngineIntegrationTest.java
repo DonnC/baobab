@@ -3,6 +3,7 @@ package com.baobab.server.bot;
 import com.baobab.core.Baobab;
 import com.baobab.core.bot.BaobabBot;
 import com.baobab.core.bot.Bot;
+import com.baobab.core.bot.BotResource;
 import com.baobab.core.bot.BotRun;
 import com.baobab.core.bot.BotRunState;
 import com.baobab.core.bot.BotRunView;
@@ -66,6 +67,7 @@ class BotEngineIntegrationTest {
         @Bean LaterBot laterBot() { return new LaterBot(); }
         @Bean FailBot failBot() { return new FailBot(); }
         @Bean CallBot callBot() { return new CallBot(); }
+        @Bean TestTarget testTarget() { return new TestTarget(); }
     }
 
     @BaobabBot(name = "test-sum", help = "Adds numbers")
@@ -94,10 +96,17 @@ class BotEngineIntegrationTest {
         }
     }
 
-    @BaobabBot(name = "test-later", uses = "test-target")
+    /** A resource the later bot opens, so a hold on it parks that bot's runs. */
+    static class TestTarget implements BotResource<String> {
+        public String name() { return "test-target"; }
+        public String open(BotRun run) { return "session"; }
+    }
+
+    @BaobabBot(name = "test-later")
     static class LaterBot implements Bot {
         public void run(BotRun run) {
             run.step("call", () -> {
+                run.resource("test-target");
                 if (TRIES.incrementAndGet() == 1) throw BaobabBotException.tryLater("Target is busy", Duration.ofSeconds(1));
                 return "ok";
             });
@@ -200,13 +209,23 @@ class BotEngineIntegrationTest {
     }
 
     @Test
-    void aHoldParksEveryBotThatUsesTheTarget() {
+    void aHoldOnAResourceParksRunsThatOpenIt() {
         TRIES.set(1);
         asAdmin(() -> { Baobab.bots().hold("test-target", Duration.ofMinutes(10), "End of day"); return null; });
         String id = asAdmin(() -> Baobab.bots().start("test-later"));
         awaitWaitingFor(id, "hold:test-target");
         assertThat(view(id).reason()).isEqualTo("Held: End of day");
         asAdmin(() -> { Baobab.bots().release("test-target"); return null; });
+        await(id, BotRunState.DONE);
+    }
+
+    @Test
+    void aHoldOnABotParksItsRuns() {
+        asAdmin(() -> { Baobab.bots().hold("test-sum", Duration.ofMinutes(10), "Target down"); return null; });
+        String id = asAdmin(() -> Baobab.bots().start("test-sum", BotStart.input(Map.of("n", 2))));
+        awaitWaitingFor(id, "hold:test-sum");
+        assertThat(view(id).reason()).isEqualTo("Held: Target down");
+        asAdmin(() -> { Baobab.bots().release("test-sum"); return null; });
         await(id, BotRunState.DONE);
     }
 
@@ -249,7 +268,6 @@ class BotEngineIntegrationTest {
     void theCodeFieldsComeFromCodeAndASaveCannotChangeThem() {
         BaobabDocument bot = system(() -> records.bot("test-sum").orElseThrow());
         assertThat(BotRecords.text(bot, "description")).isEqualTo("Adds numbers");
-        assertThat(BotRecords.text(bot, "label")).isEqualTo("Test sum");
         asAdmin(() -> documents.save(documents.applyInput("Bot", documents.getDocument("Bot", "test-sum").orElseThrow(),
                 Map.of("description", "Changed", "runs_at_once", 2))));
         BaobabDocument after = system(() -> records.bot("test-sum").orElseThrow());

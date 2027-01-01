@@ -1,338 +1,264 @@
 {
-  "name": "BotRun",
-  "module": "core",
-  "description": "One run of a bot: what it was asked, the steps it took and what it answered",
-  "version": "1",
-  "is_child_table": false,
-  "is_stepper": true,
-  "show_section_navigator": false,
-  "intro_color": "blue",
-  "metadata": {
-    "resource_label": "Bot Run",
-    "resource_type": "document",
-    "tenant_scoped": true,
-    "track_changes": false,
-    "autoname": "BR-{YYYY}{MM}{DD}-{######}",
-    "user_cannot_create": true,
-    "indexes": [
-      {
-        "fields": [
-          "bot",
-          "state"
-        ]
-      },
-      {
-        "fields": [
-          "reference_type",
-          "reference_name"
-        ]
-      },
-      {
-        "fields": [
-          "state",
-          "wake_at"
-        ]
-      },
-      {
-        "fields": [
-          "bot",
-          "run_key"
-        ]
-      }
-    ]
+  "name" : "BotRun",
+  "module" : "core",
+  "description" : "One run of a bot: what it was asked, the steps it took and what it answered",
+  "version" : "1",
+  "is_child_table" : false,
+  "is_stepper" : true,
+  "show_section_navigator" : false,
+  "intro_color" : "blue",
+  "metadata" : {
+    "resource_label" : "Bot Run",
+    "resource_type" : "document",
+    "tenant_scoped" : true,
+    "track_changes" : false,
+    "autoname" : "BR-{YYYY}{MM}{DD}-{######}",
+    "user_cannot_create" : true,
+    "indexes" : [ {
+      "fields" : [ "bot", "state" ]
+    }, {
+      "fields" : [ "reference_type", "reference_name" ]
+    }, {
+      "fields" : [ "state", "wake_at" ]
+    }, {
+      "fields" : [ "bot", "run_key" ]
+    } ]
   },
-  "sections": [],
-  "is_tabbed": true,
-  "steps": [
-    {
-      "id": "botrun-tab-main",
-      "title": "Run",
-      "sections": [
-        {
-          "id": "botrun-section-0",
-          "label": "Run",
-          "description": "",
-          "columns_count": 2,
-          "columns": [
-            {
-              "id": "botrun-section-0-0",
-              "fields": [
-                {
-                  "id": "bot-run-bot",
-                  "fieldname": "bot",
-                  "fieldtype": "Link",
-                  "label": "Bot",
-                  "mandatory": true,
-                  "indexed": true,
-                  "in_list_view": true,
-                  "options": "Bot",
-                  "read_only": true
-                },
-                {
-                  "id": "bot-run-state",
-                  "fieldname": "state",
-                  "fieldtype": "Select",
-                  "label": "State",
-                  "mandatory": true,
-                  "indexed": true,
-                  "in_list_view": true,
-                  "options": "Queued\nRunning\nWaiting\nPaused\nNeeds checking\nFailed\nDone\nStopped\nNot started",
-                  "default": "Queued",
-                  "read_only": true
-                },
-                {
-                  "id": "bot-run-reason",
-                  "fieldname": "reason",
-                  "fieldtype": "Text",
-                  "label": "Reason",
-                  "read_only": true
-                },
-                {
-                  "id": "bot-run-waiting-for",
-                  "fieldname": "waiting_for",
-                  "fieldtype": "Data",
-                  "label": "Waiting for",
-                  "read_only": true
-                },
-                {
-                  "id": "bot-run-wake-at",
-                  "fieldname": "wake_at",
-                  "fieldtype": "Datetime",
-                  "label": "Next try",
-                  "read_only": true
-                }
-              ]
-            },
-            {
-              "id": "botrun-section-0-1",
-              "fields": [
-                {
-                  "id": "bot-run-reference-type",
-                  "fieldname": "reference_type",
-                  "fieldtype": "Data",
-                  "label": "About",
-                  "in_list_view": true,
-                  "read_only": true
-                },
-                {
-                  "id": "bot-run-reference-name",
-                  "fieldname": "reference_name",
-                  "fieldtype": "Data",
-                  "label": "Record",
-                  "in_list_view": true,
-                  "read_only": true
-                },
-                {
-                  "id": "bot-run-started-by",
-                  "fieldname": "started_by",
-                  "fieldtype": "Data",
-                  "label": "Started by",
-                  "read_only": true
-                },
-                {
-                  "id": "bot-run-parent-run",
-                  "fieldname": "parent_run",
-                  "fieldtype": "Link",
-                  "label": "Started by run",
-                  "indexed": true,
-                  "options": "BotRun",
-                  "read_only": true
-                },
-                {
-                  "id": "bot-run-run-as",
-                  "fieldname": "run_as",
-                  "fieldtype": "Link",
-                  "label": "Ran as",
-                  "options": "User",
-                  "read_only": true
-                },
-                {
-                  "id": "bot-run-run-key",
-                  "fieldname": "run_key",
-                  "fieldtype": "Data",
-                  "label": "Key",
-                  "read_only": true
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "id": "botrun-section-1",
-          "label": "Progress",
-          "description": "",
-          "columns_count": 2,
-          "columns": [
-            {
-              "id": "botrun-section-1-0",
-              "fields": [
-                {
-                  "id": "bot-run-started-at",
-                  "fieldname": "started_at",
-                  "fieldtype": "Datetime",
-                  "label": "Started",
-                  "in_list_view": true,
-                  "read_only": true
-                },
-                {
-                  "id": "bot-run-finished-at",
-                  "fieldname": "finished_at",
-                  "fieldtype": "Datetime",
-                  "label": "Finished",
-                  "read_only": true
-                },
-                {
-                  "id": "bot-run-steps-count",
-                  "fieldname": "steps_count",
-                  "fieldtype": "Int",
-                  "label": "Steps",
-                  "default": "0",
-                  "read_only": true
-                }
-              ]
-            },
-            {
-              "id": "botrun-section-1-1",
-              "fields": [
-                {
-                  "id": "bot-run-progress-done",
-                  "fieldname": "progress_done",
-                  "fieldtype": "Int",
-                  "label": "Done so far",
-                  "read_only": true
-                },
-                {
-                  "id": "bot-run-progress-total",
-                  "fieldname": "progress_total",
-                  "fieldtype": "Int",
-                  "label": "Out of",
-                  "read_only": true
-                },
-                {
-                  "id": "bot-run-visits",
-                  "fieldname": "visits",
-                  "fieldtype": "Int",
-                  "label": "Visits",
-                  "default": "0",
-                  "read_only": true
-                },
-                {
-                  "id": "bot-run-try-laters",
-                  "fieldname": "try_laters",
-                  "fieldtype": "Int",
-                  "label": "Tries later",
-                  "default": "0",
-                  "read_only": true
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "id": "botrun-section-3",
-          "label": "Steps",
-          "description": "",
-          "columns_count": 1,
-          "columns": [
-            {
-              "id": "botrun-section-3-0",
-              "fields": [
-                {
-                  "id": "botrun-steps-view",
-                  "fieldname": "steps_view",
-                  "fieldtype": "Html",
-                  "label": "Steps",
-                  "virtual": true,
-                  "options": ""
-                }
-              ]
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "botrun-tab-data",
-      "title": "Input and result",
-      "sections": [
-        {
-          "id": "botrun-section-2",
-          "label": "Input and result",
-          "description": "",
-          "columns_count": 2,
-          "columns": [
-            {
-              "id": "botrun-section-2-0",
-              "fields": [
-                {
-                  "id": "bot-run-input",
-                  "fieldname": "input",
-                  "fieldtype": "Code",
-                  "label": "Input",
-                  "options": "JSON",
-                  "read_only": true
-                },
-                {
-                  "id": "bot-run-result",
-                  "fieldname": "result",
-                  "fieldtype": "Code",
-                  "label": "Result",
-                  "options": "JSON",
-                  "read_only": true
-                }
-              ]
-            },
-            {
-              "id": "botrun-section-2-1",
-              "fields": [
-                {
-                  "id": "bot-run-remembered",
-                  "fieldname": "remembered",
-                  "fieldtype": "Code",
-                  "label": "Remembered",
-                  "options": "JSON",
-                  "read_only": true
-                },
-                {
-                  "id": "bot-run-signals",
-                  "fieldname": "signals",
-                  "fieldtype": "Code",
-                  "label": "Signals",
-                  "options": "JSON",
-                  "read_only": true
-                }
-              ]
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "botrun-tab-help",
-      "title": "Help",
-      "sections": [
-        {
-          "id": "botrun_help",
-          "label": "Help",
-          "description": "",
-          "columns_count": 1,
-          "columns": [
-            {
-              "id": "botrun_help_col",
-              "fields": [
-                {
-                  "id": "botrun-help",
-                  "fieldname": "help",
-                  "fieldtype": "Html",
-                  "label": "Help",
-                  "virtual": true,
-                  "options": "<h4>A bot run</h4>\n<p>One piece of work by a bot: what it was asked (<b>Input</b>, <b>About</b>), what it did (its steps) and what it answered (<b>Result</b>). Files it kept, such as screenshots, are attached.</p>\n<h4>States</h4>\n<ul><li><b>Queued</b>, <b>Running</b>: starting or working.</li><li><b>Waiting</b>: for a signal, another run, a hold on a system, or a time to try again. <b>Waiting for</b> and <b>Next try</b> say which.</li><li><b>Needs checking</b>: a step stopped halfway, or the bot asked for a person. Check the other system, then <b>Try again</b> or <b>Stop</b>.</li><li><b>Failed</b>, <b>Done</b>, <b>Stopped</b>: finished. <b>Not started</b>: its bot was off; <b>Try again</b> starts it.</li></ul>"
-                }
-              ]
-            }
-          ]
-        }
-      ]
-    }
-  ]
+  "sections" : [ ],
+  "is_tabbed" : true,
+  "steps" : [ {
+    "id" : "botrun-tab-main",
+    "title" : "Run",
+    "sections" : [ {
+      "id" : "botrun-section-0",
+      "label" : "Run",
+      "description" : "",
+      "columns_count" : 2,
+      "columns" : [ {
+        "id" : "botrun-section-0-0",
+        "fields" : [ {
+          "id" : "bot-run-bot",
+          "fieldname" : "bot",
+          "fieldtype" : "Link",
+          "label" : "Bot",
+          "mandatory" : true,
+          "indexed" : true,
+          "in_list_view" : true,
+          "options" : "Bot",
+          "read_only" : true
+        }, {
+          "id" : "bot-run-state",
+          "fieldname" : "state",
+          "fieldtype" : "Select",
+          "label" : "State",
+          "mandatory" : true,
+          "indexed" : true,
+          "in_list_view" : true,
+          "options" : "Queued\nRunning\nWaiting\nPaused\nNeeds checking\nFailed\nDone\nStopped\nNot started",
+          "default" : "Queued",
+          "read_only" : true
+        }, {
+          "id" : "bot-run-reason",
+          "fieldname" : "reason",
+          "fieldtype" : "Text",
+          "label" : "Reason",
+          "read_only" : true
+        }, {
+          "id" : "bot-run-waiting-for",
+          "fieldname" : "waiting_for",
+          "fieldtype" : "Data",
+          "label" : "Waiting for",
+          "read_only" : true
+        }, {
+          "id" : "bot-run-wake-at",
+          "fieldname" : "wake_at",
+          "fieldtype" : "Datetime",
+          "label" : "Next try",
+          "read_only" : true
+        } ]
+      }, {
+        "id" : "botrun-section-0-1",
+        "fields" : [ {
+          "id" : "bot-run-reference-type",
+          "fieldname" : "reference_type",
+          "fieldtype" : "Data",
+          "label" : "About",
+          "in_list_view" : true,
+          "read_only" : true
+        }, {
+          "id" : "bot-run-reference-name",
+          "fieldname" : "reference_name",
+          "fieldtype" : "Data",
+          "label" : "Record",
+          "in_list_view" : true,
+          "read_only" : true
+        }, {
+          "id" : "bot-run-started-by",
+          "fieldname" : "started_by",
+          "fieldtype" : "Data",
+          "label" : "Started by",
+          "read_only" : true
+        }, {
+          "id" : "bot-run-parent-run",
+          "fieldname" : "parent_run",
+          "fieldtype" : "Link",
+          "label" : "Started by run",
+          "indexed" : true,
+          "options" : "BotRun",
+          "read_only" : true
+        }, {
+          "id" : "bot-run-run-as",
+          "fieldname" : "run_as",
+          "fieldtype" : "Link",
+          "label" : "Ran as",
+          "options" : "User",
+          "read_only" : true
+        }, {
+          "id" : "bot-run-run-key",
+          "fieldname" : "run_key",
+          "fieldtype" : "Data",
+          "label" : "Key",
+          "read_only" : true
+        } ]
+      } ]
+    }, {
+      "id" : "botrun-section-1",
+      "label" : "Progress",
+      "description" : "",
+      "columns_count" : 2,
+      "columns" : [ {
+        "id" : "botrun-section-1-0",
+        "fields" : [ {
+          "id" : "bot-run-started-at",
+          "fieldname" : "started_at",
+          "fieldtype" : "Datetime",
+          "label" : "Started",
+          "in_list_view" : true,
+          "read_only" : true
+        }, {
+          "id" : "bot-run-finished-at",
+          "fieldname" : "finished_at",
+          "fieldtype" : "Datetime",
+          "label" : "Finished",
+          "read_only" : true
+        }, {
+          "id" : "bot-run-steps-count",
+          "fieldname" : "steps_count",
+          "fieldtype" : "Int",
+          "label" : "Steps",
+          "default" : "0",
+          "read_only" : true
+        } ]
+      }, {
+        "id" : "botrun-section-1-1",
+        "fields" : [ {
+          "id" : "bot-run-progress-done",
+          "fieldname" : "progress_done",
+          "fieldtype" : "Int",
+          "label" : "Done so far",
+          "read_only" : true
+        }, {
+          "id" : "bot-run-progress-total",
+          "fieldname" : "progress_total",
+          "fieldtype" : "Int",
+          "label" : "Out of",
+          "read_only" : true
+        }, {
+          "id" : "bot-run-visits",
+          "fieldname" : "visits",
+          "fieldtype" : "Int",
+          "label" : "Visits",
+          "default" : "0",
+          "read_only" : true
+        }, {
+          "id" : "bot-run-try-laters",
+          "fieldname" : "try_laters",
+          "fieldtype" : "Int",
+          "label" : "Tries later",
+          "default" : "0",
+          "read_only" : true
+        } ]
+      } ]
+    }, {
+      "id" : "botrun-section-3",
+      "label" : "Steps",
+      "description" : "",
+      "columns_count" : 1,
+      "columns" : [ {
+        "id" : "botrun-section-3-0",
+        "fields" : [ {
+          "id" : "botrun-steps-view",
+          "fieldname" : "steps_view",
+          "fieldtype" : "Html",
+          "label" : "Steps",
+          "virtual" : true,
+          "options" : ""
+        } ]
+      } ]
+    } ]
+  }, {
+    "id" : "botrun-tab-data",
+    "title" : "Input and result",
+    "sections" : [ {
+      "id" : "botrun-section-2",
+      "label" : "Input and result",
+      "description" : "",
+      "columns_count" : 2,
+      "columns" : [ {
+        "id" : "botrun-section-2-0",
+        "fields" : [ {
+          "id" : "bot-run-input",
+          "fieldname" : "input",
+          "fieldtype" : "Code",
+          "label" : "Input",
+          "options" : "JSON",
+          "read_only" : true
+        }, {
+          "id" : "bot-run-result",
+          "fieldname" : "result",
+          "fieldtype" : "Code",
+          "label" : "Result",
+          "options" : "JSON",
+          "read_only" : true
+        } ]
+      }, {
+        "id" : "botrun-section-2-1",
+        "fields" : [ {
+          "id" : "bot-run-remembered",
+          "fieldname" : "remembered",
+          "fieldtype" : "Code",
+          "label" : "Remembered",
+          "options" : "JSON",
+          "read_only" : true
+        }, {
+          "id" : "bot-run-signals",
+          "fieldname" : "signals",
+          "fieldtype" : "Code",
+          "label" : "Signals",
+          "options" : "JSON",
+          "read_only" : true
+        } ]
+      } ]
+    } ]
+  }, {
+    "id" : "botrun-tab-help",
+    "title" : "Help",
+    "sections" : [ {
+      "id" : "botrun_help",
+      "label" : "Help",
+      "description" : "",
+      "columns_count" : 1,
+      "columns" : [ {
+        "id" : "botrun_help_col",
+        "fields" : [ {
+          "id" : "botrun-help",
+          "fieldname" : "help",
+          "fieldtype" : "Html",
+          "label" : "Help",
+          "virtual" : true,
+          "options" : "<h4>A bot run</h4>\n<p>One piece of work by a bot: what it was asked (<b>Input</b>, <b>About</b>), what it did (its steps) and what it answered (<b>Result</b>). Files it kept, such as screenshots, are attached.</p>\n<h4>States</h4>\n<ul><li><b>Queued</b>, <b>Running</b>: starting or working.</li><li><b>Waiting</b>: for a signal, another run, a hold on a system, or a time to try again. <b>Waiting for</b> and <b>Next try</b> say which.</li><li><b>Needs checking</b>: a step stopped halfway, or the bot asked for a person. Check the other system, then <b>Try again</b> or <b>Stop</b>.</li><li><b>Failed</b>, <b>Done</b>, <b>Stopped</b>: finished. <b>Not started</b>: its bot was off; <b>Try again</b> starts it.</li></ul>"
+        } ]
+      } ]
+    } ]
+  } ]
 }

@@ -1,15 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
+
     <parent>
-        <groupId>com.baobab</groupId><artifactId>baobab-parent</artifactId><version>0.4.0</version>
+        <groupId>com.baobab</groupId>
+        <artifactId>baobab-parent</artifactId>
+        <version>0.4.0</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
+
     <artifactId>baobab-bots-demo</artifactId>
+    <version>0.1.0</version>
+    <name>baobab-bots-demo</name>
+
     <properties>
         <selenium-demo.version>4.55.0</selenium-demo.version>
     </properties>
+
     <!-- Spring Boot pins Selenium's modules to an older release; keep every module on selenium-java's version. -->
     <dependencyManagement>
         <dependencies>
@@ -34,16 +43,52 @@
             <dependency><groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-support</artifactId><version>${selenium-demo.version}</version></dependency>
         </dependencies>
     </dependencyManagement>
+
     <dependencies>
-        <dependency><groupId>com.baobab</groupId><artifactId>baobab-core</artifactId><version>${project.version}</version><scope>provided</scope></dependency>
-        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-autoconfigure</artifactId><scope>provided</scope></dependency>
-        <!-- The two browser libraries are the app's own choice; the framework needs neither. -->
-        <dependency><groupId>com.microsoft.playwright</groupId><artifactId>playwright</artifactId><version>1.56.0</version></dependency>
-        <!-- Selenium's annotations-only jar is newer than Baobab's; Baobab's copy is used. -->
         <dependency>
-            <groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-java</artifactId><version>${selenium-demo.version}</version>
+            <groupId>com.baobab</groupId>
+            <artifactId>baobab-core</artifactId>
+            <version>0.4.0</version>
+            <!-- The Baobab server supplies it at run time. -->
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <!-- Your own @RestController classes; the Baobab server supplies Spring MVC at run time. -->
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-web</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <version>${lombok.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <!-- The bots' Spring configuration; the Baobab server supplies it at run time. -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <!-- The two browser libraries are the app's own choice; the framework needs neither. -->
+        <dependency>
+            <groupId>com.microsoft.playwright</groupId>
+            <artifactId>playwright</artifactId>
+            <version>1.56.0</version>
+        </dependency>
+        <dependency>
+            <!-- Selenium's annotations-only jar is newer than Baobab's; Baobab's copy is used. -->
+            <groupId>org.seleniumhq.selenium</groupId>
+            <artifactId>selenium-java</artifactId>
+            <version>${selenium-demo.version}</version>
             <exclusions><exclusion><groupId>org.jetbrains</groupId><artifactId>annotations</artifactId></exclusion></exclusions>
         </dependency>
-        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
+        <dependency>
+            <!-- Tests against a real Baobab server on an in-memory database: @BaobabAppTest. -->
+            <groupId>com.baobab</groupId>
+            <artifactId>baobab-test</artifactId>
+            <version>0.4.0</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>

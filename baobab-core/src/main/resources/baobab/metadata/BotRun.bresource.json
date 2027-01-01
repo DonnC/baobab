@@ -1,207 +1,184 @@
 {
-  "resource_name": "BotRun",
-  "module": "core",
-  "tenant_scoped": true,
-  "autoname": "BR-{YYYY}{MM}{DD}-{######}",
-  "user_cannot_create": true,
-  "indexes": [
-    {
-      "fields": [
-        "bot",
-        "state"
-      ]
-    },
-    {
-      "fields": [
-        "reference_type",
-        "reference_name"
-      ]
-    },
-    {
-      "fields": [
-        "state",
-        "wake_at"
-      ]
-    },
-    {
-      "fields": [
-        "bot",
-        "run_key"
-      ]
-    }
-  ],
-  "fields": [
-    {
-      "field_id": "bot-run-bot",
-      "fieldname": "bot",
-      "label": "Bot",
-      "fieldtype": "link",
-      "storage": "physical",
-      "required": true,
-      "indexed": true,
-      "in_list_view": true,
-      "options": "Bot"
-    },
-    {
-      "field_id": "bot-run-state",
-      "fieldname": "state",
-      "label": "State",
-      "fieldtype": "select",
-      "storage": "physical",
-      "required": true,
-      "indexed": true,
-      "in_list_view": true,
-      "options": "Queued\nRunning\nWaiting\nPaused\nNeeds checking\nFailed\nDone\nStopped\nNot started",
-      "default_value": "Queued"
-    },
-    {
-      "field_id": "bot-run-reason",
-      "fieldname": "reason",
-      "label": "Reason",
-      "fieldtype": "text",
-      "storage": "jsonb"
-    },
-    {
-      "field_id": "bot-run-reference-type",
-      "fieldname": "reference_type",
-      "label": "About",
-      "fieldtype": "data",
-      "storage": "physical",
-      "in_list_view": true
-    },
-    {
-      "field_id": "bot-run-reference-name",
-      "fieldname": "reference_name",
-      "label": "Record",
-      "fieldtype": "data",
-      "storage": "physical",
-      "in_list_view": true
-    },
-    {
-      "field_id": "bot-run-run-key",
-      "fieldname": "run_key",
-      "label": "Key",
-      "fieldtype": "data",
-      "storage": "physical"
-    },
-    {
-      "field_id": "bot-run-parent-run",
-      "fieldname": "parent_run",
-      "label": "Started by run",
-      "fieldtype": "link",
-      "storage": "physical",
-      "indexed": true,
-      "options": "BotRun"
-    },
-    {
-      "field_id": "bot-run-started-by",
-      "fieldname": "started_by",
-      "label": "Started by",
-      "fieldtype": "data",
-      "storage": "physical"
-    },
-    {
-      "field_id": "bot-run-run-as",
-      "fieldname": "run_as",
-      "label": "Ran as",
-      "fieldtype": "link",
-      "storage": "physical",
-      "options": "User"
-    },
-    {
-      "field_id": "bot-run-waiting-for",
-      "fieldname": "waiting_for",
-      "label": "Waiting for",
-      "fieldtype": "data",
-      "storage": "physical"
-    },
-    {
-      "field_id": "bot-run-wake-at",
-      "fieldname": "wake_at",
-      "label": "Next try",
-      "fieldtype": "datetime",
-      "storage": "physical"
-    },
-    {
-      "field_id": "bot-run-progress-done",
-      "fieldname": "progress_done",
-      "label": "Done so far",
-      "fieldtype": "int",
-      "storage": "physical"
-    },
-    {
-      "field_id": "bot-run-progress-total",
-      "fieldname": "progress_total",
-      "label": "Out of",
-      "fieldtype": "int",
-      "storage": "physical"
-    },
-    {
-      "field_id": "bot-run-visits",
-      "fieldname": "visits",
-      "label": "Visits",
-      "fieldtype": "int",
-      "storage": "physical",
-      "default_value": "0"
-    },
-    {
-      "field_id": "bot-run-try-laters",
-      "fieldname": "try_laters",
-      "label": "Tries later",
-      "fieldtype": "int",
-      "storage": "physical",
-      "default_value": "0"
-    },
-    {
-      "field_id": "bot-run-steps-count",
-      "fieldname": "steps_count",
-      "label": "Steps",
-      "fieldtype": "int",
-      "storage": "physical",
-      "default_value": "0"
-    },
-    {
-      "field_id": "bot-run-started-at",
-      "fieldname": "started_at",
-      "label": "Started",
-      "fieldtype": "datetime",
-      "storage": "physical",
-      "in_list_view": true
-    },
-    {
-      "field_id": "bot-run-finished-at",
-      "fieldname": "finished_at",
-      "label": "Finished",
-      "fieldtype": "datetime",
-      "storage": "physical"
-    },
-    {
-      "field_id": "bot-run-input",
-      "fieldname": "input",
-      "label": "Input",
-      "fieldtype": "text",
-      "storage": "jsonb"
-    },
-    {
-      "field_id": "bot-run-result",
-      "fieldname": "result",
-      "label": "Result",
-      "fieldtype": "text",
-      "storage": "jsonb"
-    },
-    {
-      "field_id": "bot-run-remembered",
-      "fieldname": "remembered",
-      "label": "Remembered",
-      "fieldtype": "text",
-      "storage": "jsonb"
-    },
-    {
-      "field_id": "bot-run-signals",
-      "fieldname": "signals",
-      "label": "Signals",
-      "fieldtype": "text",
-      "storage": "jsonb"
-    }
-  ]
+  "resource_name" : "BotRun",
+  "module" : "core",
+  "tenant_scoped" : true,
+  "autoname" : "BR-{YYYY}{MM}{DD}-{######}",
+  "user_cannot_create" : true,
+  "fields" : [ {
+    "field_id" : "bot-run-bot",
+    "fieldname" : "bot",
+    "label" : "Bot",
+    "fieldtype" : "link",
+    "storage" : "physical",
+    "required" : true,
+    "indexed" : true,
+    "in_list_view" : true,
+    "options" : "Bot"
+  }, {
+    "field_id" : "bot-run-state",
+    "fieldname" : "state",
+    "label" : "State",
+    "fieldtype" : "select",
+    "storage" : "physical",
+    "required" : true,
+    "default_value" : "Queued",
+    "indexed" : true,
+    "in_list_view" : true,
+    "options" : "Queued\nRunning\nWaiting\nPaused\nNeeds checking\nFailed\nDone\nStopped\nNot started"
+  }, {
+    "field_id" : "bot-run-reason",
+    "fieldname" : "reason",
+    "label" : "Reason",
+    "fieldtype" : "text",
+    "storage" : "jsonb"
+  }, {
+    "field_id" : "bot-run-waiting-for",
+    "fieldname" : "waiting_for",
+    "label" : "Waiting for",
+    "fieldtype" : "data",
+    "storage" : "physical"
+  }, {
+    "field_id" : "bot-run-wake-at",
+    "fieldname" : "wake_at",
+    "label" : "Next try",
+    "fieldtype" : "datetime",
+    "storage" : "physical"
+  }, {
+    "field_id" : "bot-run-reference-type",
+    "fieldname" : "reference_type",
+    "label" : "About",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "in_list_view" : true
+  }, {
+    "field_id" : "bot-run-reference-name",
+    "fieldname" : "reference_name",
+    "label" : "Record",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "in_list_view" : true
+  }, {
+    "field_id" : "bot-run-started-by",
+    "fieldname" : "started_by",
+    "label" : "Started by",
+    "fieldtype" : "data",
+    "storage" : "physical"
+  }, {
+    "field_id" : "bot-run-parent-run",
+    "fieldname" : "parent_run",
+    "label" : "Started by run",
+    "fieldtype" : "link",
+    "storage" : "physical",
+    "indexed" : true,
+    "options" : "BotRun"
+  }, {
+    "field_id" : "bot-run-run-as",
+    "fieldname" : "run_as",
+    "label" : "Ran as",
+    "fieldtype" : "link",
+    "storage" : "physical",
+    "options" : "User"
+  }, {
+    "field_id" : "bot-run-run-key",
+    "fieldname" : "run_key",
+    "label" : "Key",
+    "fieldtype" : "data",
+    "storage" : "physical"
+  }, {
+    "field_id" : "bot-run-started-at",
+    "fieldname" : "started_at",
+    "label" : "Started",
+    "fieldtype" : "datetime",
+    "storage" : "physical",
+    "in_list_view" : true
+  }, {
+    "field_id" : "bot-run-finished-at",
+    "fieldname" : "finished_at",
+    "label" : "Finished",
+    "fieldtype" : "datetime",
+    "storage" : "physical"
+  }, {
+    "field_id" : "bot-run-steps-count",
+    "fieldname" : "steps_count",
+    "label" : "Steps",
+    "fieldtype" : "int",
+    "storage" : "physical",
+    "default_value" : "0"
+  }, {
+    "field_id" : "bot-run-progress-done",
+    "fieldname" : "progress_done",
+    "label" : "Done so far",
+    "fieldtype" : "int",
+    "storage" : "physical"
+  }, {
+    "field_id" : "bot-run-progress-total",
+    "fieldname" : "progress_total",
+    "label" : "Out of",
+    "fieldtype" : "int",
+    "storage" : "physical"
+  }, {
+    "field_id" : "bot-run-visits",
+    "fieldname" : "visits",
+    "label" : "Visits",
+    "fieldtype" : "int",
+    "storage" : "physical",
+    "default_value" : "0"
+  }, {
+    "field_id" : "bot-run-try-laters",
+    "fieldname" : "try_laters",
+    "label" : "Tries later",
+    "fieldtype" : "int",
+    "storage" : "physical",
+    "default_value" : "0"
+  }, {
+    "field_id" : "botrun-steps-view",
+    "fieldname" : "steps_view",
+    "label" : "Steps",
+    "fieldtype" : "text",
+    "storage" : "jsonb"
+  }, {
+    "field_id" : "bot-run-input",
+    "fieldname" : "input",
+    "label" : "Input",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "options" : "JSON"
+  }, {
+    "field_id" : "bot-run-result",
+    "fieldname" : "result",
+    "label" : "Result",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "options" : "JSON"
+  }, {
+    "field_id" : "bot-run-remembered",
+    "fieldname" : "remembered",
+    "label" : "Remembered",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "options" : "JSON"
+  }, {
+    "field_id" : "bot-run-signals",
+    "fieldname" : "signals",
+    "label" : "Signals",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "options" : "JSON"
+  }, {
+    "field_id" : "botrun-help",
+    "fieldname" : "help",
+    "label" : "Help",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "options" : "<h4>A bot run</h4>\n<p>One piece of work by a bot: what it was asked (<b>Input</b>, <b>About</b>), what it did (its steps) and what it answered (<b>Result</b>). Files it kept, such as screenshots, are attached.</p>\n<h4>States</h4>\n<ul><li><b>Queued</b>, <b>Running</b>: starting or working.</li><li><b>Waiting</b>: for a signal, another run, a hold on a system, or a time to try again. <b>Waiting for</b> and <b>Next try</b> say which.</li><li><b>Needs checking</b>: a step stopped halfway, or the bot asked for a person. Check the other system, then <b>Try again</b> or <b>Stop</b>.</li><li><b>Failed</b>, <b>Done</b>, <b>Stopped</b>: finished. <b>Not started</b>: its bot was off; <b>Try again</b> starts it.</li></ul>"
+  } ],
+  "indexes" : [ {
+    "fields" : [ "bot", "state" ]
+  }, {
+    "fields" : [ "reference_type", "reference_name" ]
+  }, {
+    "fields" : [ "state", "wake_at" ]
+  }, {
+    "fields" : [ "bot", "run_key" ]
+  } ]
 }

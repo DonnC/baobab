@@ -4,7 +4,7 @@ import { finalize } from 'rxjs';
 import { BbDatetime, BbIcon } from '@baobab/ui-angular';
 import { BotChoice, BotRunRow, BotsService, runStateClass } from './bots.service';
 
-/** Bot runs about one record, beside its form, with Start for the bots that work on its document type. */
+/** Bot runs about one record, beside its form, with Run now for the bots that name its document type. */
 @Component({
   selector: 'app-document-bots',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -13,8 +13,8 @@ import { BotChoice, BotRunRow, BotsService, runStateClass } from './bots.service
     @if (bots().length) {
       <div class="flex flex-wrap gap-1.5 border-b border-border px-4 py-2.5">
         @for (bot of bots(); track bot.name) {
-          <button type="button" [disabled]="busy()" (click)="start(bot)" [title]="bot.description || ('Run ' + bot.label + ' on this record')" class="bb-btn">
-            <bb-icon name="play" [size]="11" class="text-brand"></bb-icon>{{ bot.label }}</button>
+          <button type="button" [disabled]="busy()" (click)="start(bot)" [title]="'Run now: ' + (bot.description || bot.name)" class="bb-btn">
+            <bb-icon name="play" [size]="11" class="text-brand"></bb-icon>{{ bot.name }}</button>
         }
       </div>
     }

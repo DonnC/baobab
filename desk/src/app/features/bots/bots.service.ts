@@ -8,7 +8,7 @@ import { ShellStateService } from '../shell/shell-state.service';
 /** One run as the record's bot tab shows it. */
 export interface BotRunRow { id: string; bot: string; state: string; reason: string | null; startedAt: string | null; }
 /** A bot that works on a document type, to start from that type's records. */
-export interface BotChoice { name: string; label: string; description: string | null; }
+export interface BotChoice { name: string; description: string | null; }
 
 export const FINISHED_STATES = ['Done', 'Failed', 'Stopped', 'Not started'];
 
@@ -43,7 +43,7 @@ export class BotsService {
       params: { limit: 1000, order_by: 'bot_name', order: 'asc' }, context: silentHttpContext()
     }).pipe(map(rows => rows
       .filter(row => String(row['documents'] ?? '').split(/,\s*/).includes(documentType) && row['state'] !== 'Off')
-      .map(row => ({ name: String(row['bot_name']), label: String(row['label'] || row['bot_name']), description: (row['description'] as string) ?? null } satisfies BotChoice))));
+      .map(row => ({ name: String(row['bot_name']), description: (row['description'] as string) ?? null } satisfies BotChoice))));
   }
 
   /** Starts a bot about this record; the server checks the start permission and that the record can be read. */

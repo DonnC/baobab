@@ -14,13 +14,13 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - REST `GET /api/workflow/{document}/{name}/stage`; web SDK `api.stage(document, name)`.
 
 ### Bots, rebuilt on Baobab's own parts
-- A bot is a class in an app: `@BaobabBot(name, label, help, documents, uses)` implementing `Bot`. Each start makes a
+- A bot is a class in an ordinary app: `@BaobabBot(name, help, documents)` implementing `Bot`, found in any installed app. Each start makes a
   **Bot Run** document and each step a **Bot Run Step**; each workspace has a **Bot** record per bot, where people set
   On, Paused or Off, the user it runs as, how many runs at once, auto-pause after failures in a row, and an optional
   browser and headless setting for bots that drive one.
 - `BotRun` gives steps that run once and resume after a restart (with an optional check for a step that stopped
   halfway, and tries), remembered values, progress, files, a result, waits for signals, starting other bots and
-  waiting for their answer, holds when a system is down, resources (a browser, a session) opened per visit, and
+  waiting for their answer, holds on a bot or a resource by name, resources (a browser, a session) opened per visit, and
   `needsPerson`/`fail`. `BaobabBotException.tryLater` and `.needsPerson` park or stop a run; other exceptions fail it.
 - `Baobab.bots()` starts, signals, pauses, resumes, stops, retries and holds from any code. A key keeps one unfinished
   run per key. Hooks start bots with `context.became(Stage::isApproved)`; schedules are Scheduled Jobs.
@@ -30,11 +30,17 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   wakes parked runs. Alerts are Notification Rules.
 - REST: `POST /api/bots/{bot}/runs` (needs the `start` action on Bot) and `POST /api/bots/runs/{id}/commands`
   (`operate` on Bot Run). Bots, runs and steps are read through `/api/document`.
-- Desk: **Bots** in the sidebar opens a Bots home (bots, runs, counts by state, runs that need someone), Bot and Bot Run forms with Start, recent runs, steps and controls, and a bot tab
-  on records a bot works on. `baobab bot list | start | runs | run | control`; `@baobab/web` `bots`, `startBot`,
+- Desk: **Bots** in the sidebar opens a Bots home (bots, runs, counts by state, runs that need someone), Bot and Bot Run forms with **Run now**, recent runs, steps and controls, and a bot tab
+  with **Run now** on records of the types a bot names in `documents`. `baobab bot list | start | runs | run | control`; `@baobab/web` `bots`, `startBot`,
   `run`, `runs`, `runSteps`, `controlRun`.
 - `baobab-apps/baobab-bots-demo`: a Playwright bot and a Selenium bot on a sample registry page, one starting the
-  other and waiting for its answer.
+  other and waiting for its answer. It is made like any app: `baobab app create`, then its Supplier Request document
+  through the form builder's save, with the generated class and service the bots use.
+- Saving one of Baobab's own documents in contributor mode (`baobab.runtime.allow-core-document-authoring=true`)
+  now writes its generated class into baobab-core, as saving an app's document does for the app. Bot, Bot Run and
+  Bot Run Step were saved this way.
+- `baobab app uninstall` removes the app's bots: their Bot records, runs, steps and run files, and other bots' runs
+  about the app's records (a child run elsewhere keeps its record and loses the link to its removed parent).
 - **Breaking:** the experimental automation engine is removed: `baobab.automation.*`, `AutomationManager`,
   `AutomationClient`, workers, triggers, ingress adapters, the Java and Python RPA SDKs (`baobab-rpa-sdk` is no
   longer published), the `/api/automation` endpoints, the Automation page, the Automation Run and Automation Bot

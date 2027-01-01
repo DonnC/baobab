@@ -15,16 +15,19 @@ files, or only work with Baobab records. It may sign in to something or not; a b
 ## Write a bot
 
 ```java
-@BaobabBot(name = "register-supplier", label = "Register supplier",
+@BaobabBot(name = "register-supplier",
         help = "Registers the supplier on the registry and keeps the reference.",
-        documents = "SupplierRequest",            // its tab shows on these records, with Start
-        uses = {"supplier-registry", "playwright"}) // systems it works on (for holds) and resources it opens
+        documents = "SupplierRequest") // these records get a Run now button for it
 public class RegisterSupplierBot implements Bot {
 
     @Override
     public void run(BotRun run) {
-        BaobabDocument request = run.document(BaobabDocument.class); // the record the run is about, if any
-        String supplier = String.valueOf(request.getData().get("supplier_name"));
+        SupplierRequest request = run.document(SupplierRequest.class); // the record the run is about, if any
+        if (request == null) {
+            run.fail("Start it from a Supplier Request.");
+            return;
+        }
+        String supplier = request.getSupplierName();
 
         // A step runs once. Its answer is saved, so a run that resumes gets the saved answer back.
         String reference = run.step("register", () -> registerOnTheRegistry(run, supplier));
@@ -34,8 +37,11 @@ public class RegisterSupplierBot implements Bot {
 }
 ```
 
-`@BaobabBot` makes the class a Spring bean. At start-up each bot gets a **Bot** record in every workspace. Its name,
-label, help, documents and uses come from code; people choose the rest there.
+A bot lives in an ordinary app, made with `baobab app create`, next to the documents it works on (designed in the form
+builder, with their generated classes and services). `@BaobabBot` makes the class a Spring bean, and Baobab finds it in
+any installed app. At start-up each bot gets a **Bot** record in every workspace. Its name, help and documents come
+from code; people choose the rest there. One bean serves every run of the bot at once, so keep run data in `run`, not
+in fields.
 
 ### What a run can do
 
@@ -51,7 +57,7 @@ label, help, documents and uses come from code; people choose the rest there.
 | `run.result(map)` | The run's answer, for whoever started it |
 | `run.waitFor(signal, limit)` | Wait for a signal sent to this run (see [waiting](#waiting)) |
 | `run.start(...)`, `run.startAndWait(...)`, `run.startAll(...)`, `run.waitForAll(...)` | Start other bots as children of this run |
-| `run.hold(target, time, reason)` | Tell every bot that uses `target` to wait (see [holds](#when-a-system-is-down)) |
+| `run.hold(target, time, reason)` | Make runs of the bot or resource named `target` wait (see [holds](#when-a-system-is-down)) |
 | `run.resource(name)` | A resource, opened on first use (see [resources](#resources-a-browser-or-a-session)) |
 | `run.needsPerson(reason)` | Stop here until a person checks: the run goes to **Needs checking** |
 | `run.fail(reason)` | End the run as **Failed** |
@@ -76,7 +82,7 @@ throw BaobabBotException.needsPerson("The portal shows a question we can't answe
 
 | From | How |
 |---|---|
-| A person | **Start** on the Bot record, or on a record's bot tab; `baobab bot start` |
+| A person | **Run now** on the Bot record, or on a record's bot tab; `baobab bot start` |
 | Java code | `Baobab.bots().start(...)` |
 | A hook or workflow | `if (context.became(Stage::isApproved)) Baobab.bots().start(...)` |
 | A schedule | A [Scheduled Job](/build/background-work) whose method starts the bot, keyed by its time slot |
@@ -169,18 +175,19 @@ another app are started by name; declare that app as a dependency.
 ## When a system is down
 
 ```java
-run.hold("core-system", Duration.ofHours(2), "Closed for end of day");
-Baobab.bots().hold("core-system", Duration.ofHours(2), "Maintenance");   // from code or a Scheduled Job
-Baobab.bots().release("core-system");
+run.hold("core-session", Duration.ofHours(2), "Closed for end of day"); // a resource: every bot that opens it waits
+Baobab.bots().hold("register-supplier", Duration.ofHours(2), "Maintenance"); // a bot, from code or a Scheduled Job
+Baobab.bots().release("core-session");
 ```
 
-A hold is a shared value with an expiry, seen by every server. Runs of every bot whose `uses` names the target wait
-before their next step and carry on when it ends or is lifted. Holding needs the **operate** action on Bot Run.
+A hold names a bot or a resource. It is a shared value with an expiry, seen by every server. Runs of a held bot, and
+runs that open a held resource, wait before their next step and carry on when it ends or is lifted. Holding needs the
+**operate** action on Bot Run.
 
 ## Resources: a browser or a session
 
 A resource is something a run opens once and closes when it ends or parks, such as a browser, a signed-in session or a
-connection. Implement `BotResource` as a Spring bean and name it in the bot's `uses`:
+connection. Implement `BotResource` as a Spring bean; a bot opens it by name with `run.resource(name)`:
 
 ```java
 @Component
@@ -228,9 +235,9 @@ Controls need the **operate** action on Bot Run. Starting needs **start** on Bot
 - A **Bot Run** shows its state, reason, input, result, files and steps, with Pause, Resume, Stop and Try again as its
   state allows. Reload it to see new steps.
 - A **Bot** shows what it does, its settings (State, Run as, Runs at once, Pause after failures in a row, Browser,
-  Headless), its last 10 runs with **See all runs**, and **Start**.
-- A record whose type a bot names in `documents` gets a bot tab beside its activity: its runs and a Start button for
-  each bot.
+  Headless), its last 10 runs with **See all runs**, and **Run now**.
+- A record whose type a bot names in `documents` gets a bot tab beside its activity: its runs and a **Run now** button
+  for each bot.
 
 ## REST
 

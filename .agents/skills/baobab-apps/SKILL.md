@@ -181,7 +181,7 @@ baobab app uninstall expenses      # Back up, then remove all its data; the sour
 baobab app install expenses        # Bring it back, with empty data
 ```
 
-Uninstall removes everything the app left: its tables, its rows in shared tables (comments, files, versions, permissions, pages, number sequences, bot runs about its documents), its custom fields, its migration history and stored files, so installing it again starts clean. It asks first (`--yes` in scripts) and backs up first (`--no-backup` skips it, and then nothing can be undone). It is refused while an installed app depends on it.
+Uninstall removes everything the app left: its tables, its rows in shared tables (comments, files, versions, permissions, pages, number sequences), its bots with their runs, and any bot runs about its documents, its custom fields, its migration history and stored files, so installing it again starts clean. It asks first (`--yes` in scripts) and backs up first (`--no-backup` skips it, and then nothing can be undone). It is refused while an installed app depends on it.
 
 ## Scale
 

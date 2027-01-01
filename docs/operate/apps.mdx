@@ -64,7 +64,7 @@ baobab down
 baobab app uninstall expenses
 ```
 
-`uninstall` backs up first (`--no-backup` skips that), then removes everything the app left: its tables, its rows in shared tables (comments, files, versions, permissions, pages, number sequences, bot runs about its documents), its custom fields, its migration history and its files. Its source folder stays, so `baobab app install expenses` brings it back with empty data. It is refused while an installed app depends on it.
+`uninstall` backs up first (`--no-backup` skips that), then removes everything the app left: its tables, its rows in shared tables (comments, files, versions, permissions, pages, number sequences), its bots with their runs, and any bot runs about its documents, its custom fields, its migration history and its files. Its source folder stays, so `baobab app install expenses` brings it back with empty data. It is refused while an installed app depends on it.
 
 <Warning>Leftover tables and migration history are what break a later reinstall, so removal is complete by design.</Warning>
 

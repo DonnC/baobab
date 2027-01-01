@@ -17,6 +17,7 @@ import com.baobab.core.service.BaobabExceptionLogger;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -90,7 +91,7 @@ public class BotVisits {
             end(tenant, run, entry, BotOutcome.queued("The bot is " + botState.toLowerCase() + ".", "bot:" + name, null), Map.of());
             return;
         }
-        var hold = holds.anyOf(entry.uses());
+        var hold = holds.anyOf(List.of(entry.name()));
         if (hold.isPresent()) {
             end(tenant, run, entry, BotOutcome.parked("Held: " + hold.get().reason(), "hold:" + hold.get().target(), hold.get().until()), Map.of());
             return;

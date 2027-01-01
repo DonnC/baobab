@@ -112,6 +112,47 @@ class AppDataPurgeTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE"})
+    void removesTheAppsBotsWithTheirRunsStepsAndRunFiles(String dialect) throws Exception {
+        try (Connection db = DriverManager.getConnection("jdbc:h2:mem:" + UUID.randomUUID() + dialect, "sa", "")) {
+            exec(db, "CREATE TABLE tabFile (id UUID PRIMARY KEY, attached_to_type VARCHAR(140), attached_to_id VARCHAR(140), additional_data CLOB)",
+                    "CREATE TABLE tabBot (id UUID PRIMARY KEY, bot_name VARCHAR(80), app VARCHAR(140))",
+                    "CREATE TABLE tabBotRun (id UUID PRIMARY KEY, bot UUID REFERENCES tabBot(id), reference_type VARCHAR(140),"
+                            + " parent_run UUID REFERENCES tabBotRun(id))",
+                    "CREATE TABLE tabBotRunStep (id UUID PRIMARY KEY, run UUID REFERENCES tabBotRun(id))");
+            String mine = UUID.randomUUID().toString(), other = UUID.randomUUID().toString();
+            String myRun = UUID.randomUUID().toString(), otherRun = UUID.randomUUID().toString();
+            exec(db, "INSERT INTO tabBot VALUES ('" + mine + "', 'register-supplier', 'bots-demo')",
+                    "INSERT INTO tabBot VALUES ('" + other + "', 'invoice-bot', 'billing')",
+                    "INSERT INTO tabBotRun VALUES ('" + myRun + "', '" + mine + "', NULL, NULL)",
+                    "INSERT INTO tabBotRun VALUES (RANDOM_UUID(), '" + mine + "', NULL, '" + myRun + "')",
+                    "INSERT INTO tabBotRun VALUES ('" + otherRun + "', '" + other + "', 'Invoice', '" + myRun + "')",
+                    "INSERT INTO tabBotRun VALUES (RANDOM_UUID(), '" + other + "', 'SupplierRequest', NULL)",
+                    "INSERT INTO tabBotRunStep VALUES (RANDOM_UUID(), '" + myRun + "')",
+                    "INSERT INTO tabBotRunStep VALUES (RANDOM_UUID(), '" + otherRun + "')",
+                    "INSERT INTO tabFile VALUES (RANDOM_UUID(), 'BotRun', '" + myRun + "', '{\"storage_path\":\"bots/shot.png\"}')",
+                    "INSERT INTO tabFile VALUES (RANDOM_UUID(), 'BotRun', '" + otherRun + "', '{\"storage_path\":\"bots/keep.png\"}')");
+            for (String stored : List.of("bots/shot.png", "bots/keep.png")) {
+                Files.createDirectories(files.resolve(stored).getParent());
+                Files.writeString(files.resolve(stored), stored);
+            }
+
+            AppDataPurge.purge(db, new AppDataPurge.Plan("bots-demo", "com.example.botsdemo", List.of("SupplierRequest"), List.of(),
+                    List.of(), files));
+
+            assertThat(strings(db, "SELECT bot_name FROM tabBot")).containsExactly("invoice-bot");
+            assertThat(count(db, "tabBotRun")).as("another app's run about its own record stays; one about this app's record goes")
+                    .isEqualTo(1);
+            assertThat(count(db, "tabBotRunStep")).isEqualTo(1);
+            assertThat(strings(db, "SELECT CAST(parent_run AS VARCHAR) FROM tabBotRun")).as("the kept child run loses its removed parent")
+                    .containsExactly((String) null);
+            assertThat(count(db, "tabFile")).isEqualTo(1);
+            assertThat(Files.exists(files.resolve("bots/shot.png"))).isFalse();
+            assertThat(Files.exists(files.resolve("bots/keep.png"))).isTrue();
+        }
+    }
+
     private static void exec(Connection db, String... statements) throws Exception {
         try (var statement = db.createStatement()) {
             for (String sql : statements) statement.execute(sql);

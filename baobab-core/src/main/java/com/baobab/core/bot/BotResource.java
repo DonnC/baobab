@@ -2,7 +2,7 @@ package com.baobab.core.bot;
 
 /**
  * Optional plumbing for something a bot opens and may reuse: a browser, a signed-in client, a file share. A Spring bean;
- * a bot names it in {@link BaobabBot#uses()} and gets it with {@link BotRun#resource}. Baobab opens it on first use,
+ * a bot gets it by name with {@link BotRun#resource}. Baobab opens it on first use,
  * reuses it on the same server while {@link #stillValid} says so, and closes it when the run parks or ends, or the server
  * stops. Baobab assumes nothing about logins: a resource signs in only if its own code does.
  *
@@ -17,7 +17,7 @@ package com.baobab.core.bot;
  */
 public interface BotResource<T> {
 
-    /** The name bots use in {@code uses}. */
+    /** The name bots open it by, and hold it by. */
     String name();
 
     /** Opens it for a run. */

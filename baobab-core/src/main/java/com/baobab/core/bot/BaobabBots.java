@@ -61,7 +61,7 @@ public interface BaobabBots {
     /** Whether any run of the bot is unfinished. */
     boolean busy(String bot);
 
-    /** Holds a target for every bot that uses it. */
+    /** Holds a bot or a resource by name: runs of that bot, or runs that opened that resource, wait before their next step. */
     void hold(String target, Duration time, String reason);
 
     /** Lifts a hold. */

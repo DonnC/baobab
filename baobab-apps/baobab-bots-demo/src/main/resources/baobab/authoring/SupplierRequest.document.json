@@ -1,83 +1,70 @@
 {
-  "name": "SupplierRequest",
-  "module": "bots-demo",
-  "description": "A supplier to register on the sample registry",
-  "version": "1",
-  "is_child_table": false,
-  "is_stepper": false,
-  "show_section_navigator": false,
-  "intro_color": "blue",
-  "metadata": {
-    "resource_label": "Supplier Request",
-    "resource_type": "document",
-    "tenant_scoped": true,
-    "autoname": "SR-{#####}"
+  "name" : "SupplierRequest",
+  "module" : "bots-demo",
+  "description" : "A supplier to register on the sample registry",
+  "version" : "1",
+  "is_child_table" : false,
+  "is_stepper" : false,
+  "show_section_navigator" : false,
+  "intro_color" : "blue",
+  "metadata" : {
+    "resource_label" : "Supplier Request",
+    "resource_type" : "document",
+    "tenant_scoped" : true,
+    "autoname" : "SR-{#####}"
   },
-  "sections": [
-    {
-      "id": "sr-section-0",
-      "label": "Supplier",
-      "description": "",
-      "columns_count": 2,
-      "columns": [
-        {
-          "id": "sr-section-0-0",
-          "fields": [
-            {
-              "id": "sr-supplier-name",
-              "fieldname": "supplier_name",
-              "fieldtype": "Data",
-              "label": "Supplier",
-              "mandatory": true,
-              "in_list_view": true
-            },
-            {
-              "id": "sr-contact-email",
-              "fieldname": "contact_email",
-              "fieldtype": "Data",
-              "label": "Contact email"
-            },
-            {
-              "id": "sr-status",
-              "fieldname": "status",
-              "fieldtype": "Select",
-              "label": "Status",
-              "mandatory": true,
-              "in_list_view": true,
-              "options": "Draft\nReady\nRegistered\nProblem",
-              "default": "Draft",
-              "description": "Set it to Ready to have the registration bot register the supplier."
-            }
-          ]
-        },
-        {
-          "id": "sr-section-0-1",
-          "fields": [
-            {
-              "id": "sr-registry-reference",
-              "fieldname": "registry_reference",
-              "fieldtype": "Data",
-              "label": "Registry reference",
-              "in_list_view": true,
-              "read_only": true
-            },
-            {
-              "id": "sr-checked",
-              "fieldname": "checked",
-              "fieldtype": "Check",
-              "label": "Checked on the registry",
-              "read_only": true
-            },
-            {
-              "id": "sr-bot-note",
-              "fieldname": "bot_note",
-              "fieldtype": "Text",
-              "label": "Bot note",
-              "read_only": true
-            }
-          ]
-        }
-      ]
-    }
-  ]
+  "sections" : [ {
+    "id" : "sr-section-0",
+    "label" : "Supplier",
+    "description" : "",
+    "columns_count" : 2,
+    "columns" : [ {
+      "id" : "sr-section-0-0",
+      "fields" : [ {
+        "id" : "sr-supplier-name",
+        "fieldname" : "supplier_name",
+        "fieldtype" : "Data",
+        "label" : "Supplier",
+        "mandatory" : true,
+        "in_list_view" : true
+      }, {
+        "id" : "sr-contact-email",
+        "fieldname" : "contact_email",
+        "fieldtype" : "Data",
+        "label" : "Contact email"
+      }, {
+        "id" : "sr-status",
+        "fieldname" : "status",
+        "fieldtype" : "Select",
+        "label" : "Status",
+        "mandatory" : true,
+        "in_list_view" : true,
+        "options" : "Draft\nReady\nRegistered\nProblem",
+        "default" : "Draft",
+        "description" : "Set it to Ready to have the registration bot register the supplier."
+      } ]
+    }, {
+      "id" : "sr-section-0-1",
+      "fields" : [ {
+        "id" : "sr-registry-reference",
+        "fieldname" : "registry_reference",
+        "fieldtype" : "Data",
+        "label" : "Registry reference",
+        "in_list_view" : true,
+        "read_only" : true
+      }, {
+        "id" : "sr-checked",
+        "fieldname" : "checked",
+        "fieldtype" : "Check",
+        "label" : "Checked on the registry",
+        "read_only" : true
+      }, {
+        "id" : "sr-bot-note",
+        "fieldname" : "bot_note",
+        "fieldtype" : "Text",
+        "label" : "Bot note",
+        "read_only" : true
+      } ]
+    } ]
+  } ]
 }

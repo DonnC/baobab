@@ -1,122 +1,102 @@
 {
-  "resource_name": "Bot",
-  "module": "core",
-  "tenant_scoped": true,
-  "autoname": "field:bot_name",
-  "user_cannot_create": true,
-  "fields": [
-    {
-      "field_id": "bot-bot-name",
-      "fieldname": "bot_name",
-      "label": "Bot",
-      "fieldtype": "data",
-      "storage": "physical",
-      "required": true,
-      "indexed": true,
-      "in_list_view": true
-    },
-    {
-      "field_id": "bot-label",
-      "fieldname": "label",
-      "label": "Label",
-      "fieldtype": "data",
-      "storage": "physical",
-      "in_list_view": true
-    },
-    {
-      "field_id": "bot-app",
-      "fieldname": "app",
-      "label": "App",
-      "fieldtype": "data",
-      "storage": "physical"
-    },
-    {
-      "field_id": "bot-state",
-      "fieldname": "state",
-      "label": "State",
-      "fieldtype": "select",
-      "storage": "physical",
-      "required": true,
-      "indexed": true,
-      "in_list_view": true,
-      "options": "On\nPaused\nOff",
-      "default_value": "On",
-      "description": "Paused: new runs wait until you turn it on. Off: new runs are saved as Not started."
-    },
-    {
-      "field_id": "bot-run-as",
-      "fieldname": "run_as",
-      "label": "Run as",
-      "fieldtype": "link",
-      "storage": "physical",
-      "in_list_view": true,
-      "options": "User",
-      "description": "The user the bot acts as. Its runs have this user\u2019s permissions."
-    },
-    {
-      "field_id": "bot-runs-at-once",
-      "fieldname": "runs_at_once",
-      "label": "Runs at once",
-      "fieldtype": "int",
-      "storage": "physical",
-      "default_value": "1",
-      "description": "Across all servers. Extra runs wait their turn."
-    },
-    {
-      "field_id": "bot-pause-after-failures",
-      "fieldname": "pause_after_failures",
-      "label": "Pause after failures in a row",
-      "fieldtype": "int",
-      "storage": "physical",
-      "default_value": "5",
-      "description": "0 never pauses."
-    },
-    {
-      "field_id": "bot-failures-in-a-row",
-      "fieldname": "failures_in_a_row",
-      "label": "Failures in a row",
-      "fieldtype": "int",
-      "storage": "physical",
-      "default_value": "0"
-    },
-    {
-      "field_id": "bot-browser",
-      "fieldname": "browser",
-      "label": "Browser",
-      "fieldtype": "select",
-      "storage": "physical",
-      "options": "\nChrome\nEdge\nFirefox\nSafari / WebKit",
-      "description": "Blank: the bot\u2019s own default."
-    },
-    {
-      "field_id": "bot-headless",
-      "fieldname": "headless",
-      "label": "Headless",
-      "fieldtype": "check",
-      "storage": "physical",
-      "default_value": "1",
-      "description": "Off opens a window. Use it only to watch a bot while fixing it."
-    },
-    {
-      "field_id": "bot-description",
-      "fieldname": "description",
-      "label": "What it does",
-      "fieldtype": "text",
-      "storage": "jsonb"
-    },
-    {
-      "field_id": "bot-documents",
-      "fieldname": "documents",
-      "label": "Works on",
-      "fieldtype": "data",
-      "storage": "physical"
-    },
-    {
-      "field_id": "bot-uses",
-      "fieldname": "uses",
-      "label": "Uses",
-      "fieldtype": "data",
-      "storage": "physical"
-    }
-  ]
+  "resource_name" : "Bot",
+  "module" : "core",
+  "tenant_scoped" : true,
+  "autoname" : "field:bot_name",
+  "user_cannot_create" : true,
+  "fields" : [ {
+    "field_id" : "bot-bot-name",
+    "fieldname" : "bot_name",
+    "label" : "Bot",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : true,
+    "indexed" : true,
+    "in_list_view" : true
+  }, {
+    "field_id" : "bot-app",
+    "fieldname" : "app",
+    "label" : "App",
+    "fieldtype" : "data",
+    "storage" : "physical"
+  }, {
+    "field_id" : "bot-description",
+    "fieldname" : "description",
+    "label" : "What it does",
+    "fieldtype" : "text",
+    "storage" : "jsonb"
+  }, {
+    "field_id" : "bot-documents",
+    "fieldname" : "documents",
+    "label" : "Works on",
+    "fieldtype" : "data",
+    "storage" : "physical"
+  }, {
+    "field_id" : "bot-state",
+    "fieldname" : "state",
+    "label" : "State",
+    "fieldtype" : "select",
+    "storage" : "physical",
+    "required" : true,
+    "default_value" : "On",
+    "indexed" : true,
+    "in_list_view" : true,
+    "options" : "On\nPaused\nOff"
+  }, {
+    "field_id" : "bot-run-as",
+    "fieldname" : "run_as",
+    "label" : "Run as",
+    "fieldtype" : "link",
+    "storage" : "physical",
+    "in_list_view" : true,
+    "options" : "User"
+  }, {
+    "field_id" : "bot-runs-at-once",
+    "fieldname" : "runs_at_once",
+    "label" : "Runs at once",
+    "fieldtype" : "int",
+    "storage" : "physical",
+    "default_value" : "1"
+  }, {
+    "field_id" : "bot-pause-after-failures",
+    "fieldname" : "pause_after_failures",
+    "label" : "Pause after failures in a row",
+    "fieldtype" : "int",
+    "storage" : "physical",
+    "default_value" : "5"
+  }, {
+    "field_id" : "bot-failures-in-a-row",
+    "fieldname" : "failures_in_a_row",
+    "label" : "Failures in a row",
+    "fieldtype" : "int",
+    "storage" : "physical",
+    "default_value" : "0"
+  }, {
+    "field_id" : "bot-browser",
+    "fieldname" : "browser",
+    "label" : "Browser",
+    "fieldtype" : "select",
+    "storage" : "physical",
+    "options" : "\nChrome\nEdge\nFirefox\nSafari / WebKit"
+  }, {
+    "field_id" : "bot-headless",
+    "fieldname" : "headless",
+    "label" : "Headless",
+    "fieldtype" : "boolean",
+    "storage" : "physical",
+    "default_value" : true
+  }, {
+    "field_id" : "bot-runs-view",
+    "fieldname" : "runs_view",
+    "label" : "Recent runs",
+    "fieldtype" : "text",
+    "storage" : "jsonb"
+  }, {
+    "field_id" : "bot-help",
+    "fieldname" : "help",
+    "label" : "Help",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "options" : "<h4>What a bot is</h4>\n<p>Code from an app that does work on other systems or in Baobab, and records each run. Its developer wrote what it does; here you decide whether it runs, who it acts as and how many runs go at once.</p>\n<h4>State</h4>\n<ul><li><b>On</b>: runs start when asked.</li><li><b>Paused</b>: new runs wait, and start when you turn it on again. Baobab also pauses a bot by itself after <b>Pause after failures in a row</b> runs failed one after another, and tells the people who look after bots.</li><li><b>Off</b>: new runs are saved as <b>Not started</b>, so nothing is lost; <b>Try again</b> on a run starts it later. Scheduled times are skipped.</li></ul>\n<h4>Run as</h4>\n<p>Every run acts as this user, with its permissions. Give the bot its own user, with a role that can do only what the bot needs.</p>\n<h4>Browser and Headless</h4>\n<p>For bots that drive a browser. <b>Headless</b> runs it without a window, which is faster and keeps working when nobody is signed in to the server. Turn it off only to watch a bot while fixing it.</p>\n<h4>Runs</h4>\n<p>Each run is a <b>Bot Run</b> record with its steps, files and result. Pause, Resume, Stop and Try again are on the run.</p>"
+  } ]
 }

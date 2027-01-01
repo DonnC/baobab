@@ -17,7 +17,6 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -32,17 +31,17 @@ import org.springframework.stereotype.Component;
 
 /**
  * The bots and bot resources in code. At start-up each workspace gets a Bot record per bot; the fields that come from
- * code (name, label, app, what it does, documents, uses) are rewritten from code, while the settings people choose
+ * code (app, what it does, documents) are rewritten from code, while the settings people choose
  * (state, run as, runs at once, browser) are kept. A save can never change the code's fields.
  */
 @Component
 class BotCatalog implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(BotCatalog.class);
     private static final Pattern NAME = Pattern.compile("[a-z0-9]+(-[a-z0-9]+)*");
-    static final List<String> FROM_CODE = List.of("label", "app", "description", "documents", "uses");
+    static final List<String> FROM_CODE = List.of("app", "description", "documents");
 
     /** A bot in code. */
-    record Entry(String name, String label, String help, List<String> documents, List<String> uses, Bot bot, String app) {
+    record Entry(String name, String help, List<String> documents, Bot bot, String app) {
     }
 
     private final ApplicationContext context;
@@ -87,9 +86,7 @@ class BotCatalog implements ApplicationRunner {
                 throw new BaobabConfigurationException("Two bots are named " + name + ": " + earlier.bot().getClass().getName()
                         + " and " + type.getName() + ".");
             }
-            String label = annotation.label().isBlank() ? words(name) : annotation.label();
-            found.put(name, new Entry(name, label, annotation.help(), Arrays.asList(annotation.documents()),
-                    Arrays.asList(annotation.uses()), bot, appOf(type)));
+            found.put(name, new Entry(name, annotation.help(), Arrays.asList(annotation.documents()), bot, appOf(type)));
         }
         Map<String, BotResource<?>> named = new HashMap<>();
         for (BotResource<?> resource : context.getBeansOfType(BotResource.class).values()) {
@@ -132,11 +129,6 @@ class BotCatalog implements ApplicationRunner {
         return Optional.ofNullable(resources.get(name));
     }
 
-    /** Bots whose {@code uses} names {@code target}. */
-    List<Entry> using(String target) {
-        return bots.values().stream().filter(entry -> entry.uses().contains(target)).toList();
-    }
-
     /** The fields that come from code are put back on every save except the catalog's own. */
     @BaobabHook(resource = BotRecords.BOT, event = HookEvent.BEFORE_SAVE)
     public void keepCodeFields(HookContext context) {
@@ -154,11 +146,9 @@ class BotCatalog implements ApplicationRunner {
 
     private static Map<String, Object> codeValues(Entry entry) {
         Map<String, Object> values = new LinkedHashMap<>();
-        values.put("label", entry.label());
         values.put("app", entry.app());
         values.put("description", entry.help());
         values.put("documents", String.join(", ", entry.documents()));
-        values.put("uses", String.join(", ", entry.uses()));
         return values;
     }
 
@@ -179,10 +169,5 @@ class BotCatalog implements ApplicationRunner {
             }
         }
         return app;
-    }
-
-    private static String words(String name) {
-        String spaced = name.replace('-', ' ');
-        return spaced.substring(0, 1).toUpperCase(Locale.ROOT) + spaced.substring(1);
     }
 }

@@ -234,7 +234,10 @@ The framework's own documents, which apps can link to: `User`, `UserRoleAssignme
 
 Core system DATETIME source generation uses java.time.Instant, matching UTC evidence timestamps. App
 DATETIME generation retains its existing LocalDateTime contract. Generate base classes through the existing
-generator/template; never manually patch generated accessors.
+generator/template; never manually patch generated accessors. A contributor creates or changes a core document by saving it
+(form builder or `baobab document import`) with `baobab.runtime.allow-core-document-authoring=true`
+(`BAOBAB_RUNTIME_ALLOWCOREDOCUMENTAUTHORING=true baobab up`): that writes its JSON, `document/_X.java` and, when missing,
+`document/X.java` in baobab-core. Core documents get no service class or changelog; tables come from definitions at start.
 
 Core inspection forms use real section columns in authoring JSON; columns_count alone does not distribute a single fields array. Group summary/identity/reference/diagnostics into intentional sections. Server-managed forms remain read-only with hidden save actions; do not change the physical schema for layout. Document Activity shows 20 Version rows only, with filtered continuation; global Activity owns audit actions.
 

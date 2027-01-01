@@ -257,6 +257,28 @@ public class BaobabGeneratorServiceTest {
         Mockito.verify(migrationService, Mockito.never()).executeMigration(ArgumentMatchers.anyString());
     }
 
+    @Test
+    public void aCoreDocumentGetsItsClassesInBaobabCoreAndNoServiceOrChangelog() throws Exception {
+        BaobabGeneratorTestConfiguration configuration = new BaobabGeneratorTestConfiguration();
+        BaobabGeneratorService generatorService = new BaobabGeneratorService(
+                configuration.freemarkerConfig(), mock(BaobabMigrationService.class), configuration.resourceRegistry());
+        ReflectionTestUtils.setField(generatorService, "projectRoot", tempDir.toString());
+        Files.createDirectories(tempDir.resolve("baobab-core"));
+        BResourceDefinition notice = new BResourceDefinition("Notice", "Notice", "core", "tabNotice", true, "UUID",
+                List.of(new BFieldDefinition("subject", "subject", "Subject", BFieldType.DATA,
+                        FieldStorage.JSONB, false, null, false, false)));
+        Path documents = tempDir.resolve("baobab-core/src/main/java/com/baobab/core/document");
+        Files.createDirectories(documents);
+        Files.writeString(documents.resolve("Notice.java"), "// kept");
+
+        generatorService.generateCoreDocument(notice);
+
+        assertThat(Files.readString(documents.resolve("_Notice.java"))).contains("package com.baobab.core.document;", "class _Notice");
+        assertThat(Files.readString(documents.resolve("Notice.java"))).isEqualTo("// kept");
+        assertThat(tempDir.resolve("baobab-core/src/main/java/com/baobab/core/service")).doesNotExist();
+        assertThat(tempDir.resolve("baobab-core/src/main/resources/db")).doesNotExist();
+    }
+
     private Path latestChangelog(Path updatesDir) throws Exception {
         try (Stream<Path> paths = Files.list(updatesDir)) {
             return paths

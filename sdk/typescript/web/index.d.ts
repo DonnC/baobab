@@ -83,8 +83,8 @@ export class BaobabApi {
 }
 export interface BaobabRecordReference { documentType: string; name: string; }
 export interface BaobabBot {
-  name: string; label: string | null; description: string | null; app: string; state: string;
-  documents: string[]; uses: string[];
+  name: string; description: string | null; app: string; state: string;
+  documents: string[];
 }
 /** What start and the commands answer. */
 export interface BaobabBotRunView {

@@ -11,9 +11,9 @@ import org.openqa.selenium.WebDriver;
  * Looks a registration up on the sample registry with Selenium. It needs only its input ({@code supplier} and
  * {@code reference}), so any bot, person or system can start it. A lookup changes nothing, so it is safe to repeat.
  */
-@BaobabBot(name = "check-supplier", label = "Check supplier",
+@BaobabBot(name = "check-supplier",
         help = "Looks up a supplier and reference on the sample registry and answers found or not.",
-        documents = "SupplierRequest", uses = {"supplier-registry", SeleniumBrowser.NAME})
+        documents = "SupplierRequest")
 public class CheckSupplierBot implements Bot {
     private final RegistrySite site;
 

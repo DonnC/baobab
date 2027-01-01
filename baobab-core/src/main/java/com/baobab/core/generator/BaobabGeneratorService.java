@@ -53,6 +53,10 @@ public class BaobabGeneratorService {
     public static final int VARCHAR_LENGTH = 255;
 
 
+    /** Where Baobab's own documents' classes go. */
+    private static final String CORE_MODULE = "baobab-core";
+    private static final String CORE_PACKAGE = "com.baobab.core";
+
     private final Configuration freemarkerConfig;
     private final BaobabMigrationService migrationService;
     private final BResourceRegistry resourceRegistry;
@@ -65,6 +69,21 @@ public class BaobabGeneratorService {
     @Autowired(required = false)
     public void setSourceWrites(BaobabSourceWrites sourceWrites) {
         this.sourceWrites = sourceWrites == null ? BaobabSourceWrites.NONE : sourceWrites;
+    }
+
+    /**
+     * Writes one of Baobab's own documents' classes into baobab-core: {@code document/_X.java} every time, and
+     * {@code document/X.java} when it is missing. Core documents have no service class, and their tables are built
+     * from their definitions at start, so nothing else is written. Used when a contributor saves a core document.
+     */
+    public void generateCoreDocument(BResourceDefinition definition) throws Exception {
+        Map<String, Object> model = prepareModel(definition, CORE_PACKAGE, SchemaSyncOptions.codegen());
+        Path documents = Paths.get(findModulePath(CORE_MODULE), "src/main/java", packageToPath(CORE_PACKAGE), "document");
+        generateSource(model, "_Document.ftl", documents.resolve("_" + definition.resourceName() + ".java"));
+        Path publicPath = documents.resolve(definition.resourceName() + ".java");
+        if (!Files.exists(publicPath)) {
+            generateSource(model, "Document.ftl", publicPath);
+        }
     }
 
     public void generate(BResourceDefinition definition, String basePackage, String moduleName) throws Exception {

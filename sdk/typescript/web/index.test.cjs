@@ -67,7 +67,7 @@ test('portals find, start and follow bots with the signed-in session', async () 
   const calls = [];
   global.fetch = async (url, options) => {
     calls.push({ url, method: options.method ?? 'GET', tenant: options.headers.get('X-Baobab-Tenant'), body: options.body });
-    const bot = { id: 'bot-id', bot_name: 'invoice-bot', label: 'Invoice bot', documents: 'Invoice, Order', uses: 'billing-site', app: 'billing', state: 'On' };
+    const bot = { id: 'bot-id', bot_name: 'invoice-bot', documents: 'Invoice, Order', app: 'billing', state: 'On' };
     const run = { id: 'run-id', name: 'BR-1', state: 'Waiting', run_key: 'k1', reference_type: 'Invoice', reference_name: 'INV-001', result: '{"x":1}' };
     const step = { seq: 1, step: 'open', status: 'Done', tries: 1 };
     const answer = url.startsWith('/api/document/Bot?') ? [bot] : url.startsWith('/api/document/Bot/') ? bot
@@ -76,7 +76,7 @@ test('portals find, start and follow bots with the signed-in session', async () 
     return new Response(JSON.stringify(answer));
   };
   const bots = await api.bots({ search: 'invoice', document: 'Invoice' });
-  assert.deepEqual(bots.map(b => [b.name, b.documents, b.uses]), [['invoice-bot', ['Invoice', 'Order'], ['billing-site']]]);
+  assert.deepEqual(bots.map(b => [b.name, b.documents]), [['invoice-bot', ['Invoice', 'Order']]]);
   assert.deepEqual(await api.bots({ document: 'Payment' }), []);
   assert.equal((await api.startBot('invoice-bot', { key: 'k1', record: { documentType: 'Invoice', name: 'INV-001' } })).state, 'Queued');
   const runs = await api.runs({ record: { documentType: 'Invoice', name: 'INV-001' }, bot: 'invoice-bot', state: 'Waiting' });

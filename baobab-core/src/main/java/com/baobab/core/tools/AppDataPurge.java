@@ -33,7 +33,8 @@ import java.util.Set;
  * clean. Runs offline against a stopped Baobab, on H2 or PostgreSQL. The caller takes a backup first unless told not to.
  *
  * <p>The plan names the app's id, package, document types, tables and changesets, all read from the app's own
- * files. Rows in shared framework tables are removed only when they belong to those document types or that module.
+ * files. Rows in shared framework tables are removed only when they belong to those document types, that module or
+ * the app's bots (Bot records with its app id, their runs, steps and run files).
  *
  * <pre>BAOBAB_PURGE_URL, BAOBAB_PURGE_USER, BAOBAB_PURGE_PASSWORD  java ... AppDataPurge plan.json report.json</pre>
  */
@@ -48,10 +49,6 @@ public final class AppDataPurge {
             Map.entry("tabclientscript", "document_type"), Map.entry("tabrolepermission", "document_type"),
             Map.entry("tabnamingsequence", "resource_name"), Map.entry("baobab_automation_inbox", "reference_type"));
     /** Automation tables keyed by run, cleared for runs about the app's documents. */
-    private static final List<String> RUN_CHILDREN = List.of("baobab_automation_attempt", "baobab_automation_journal",
-            "baobab_automation_receipt", "baobab_automation_event", "baobab_automation_late", "baobab_automation_delivery",
-            "baobab_automation_evidence");
-
     private AppDataPurge() {}
 
     public record Changelog(String file, List<String> ids) {}
@@ -112,6 +109,7 @@ public final class AppDataPurge {
         List<String> filePaths;
         try {
             filePaths = files(connection, tables, documents);
+            filePaths.addAll(botRunFiles(connection, tables, plan.appId(), documents));
             // Attachments on the app's comments go with them.
             if (tables.containsKey("tabcomment") && !documents.isEmpty())
                 count(rows, "tabfile (comment attachments)", delete(connection, tables, "tabfile",
@@ -126,7 +124,7 @@ public final class AppDataPurge {
             count(rows, "tabinstalledappevent", delete(connection, tables, "tabinstalledappevent", "app_id=?", List.of(plan.appId())));
             if (!plan.packageName().isBlank())
                 count(rows, "tabbackgroundjob", delete(connection, tables, "tabbackgroundjob", "job_class LIKE ?", List.of(plan.packageName() + ".%")));
-            purgeRuns(connection, tables, documents, rows);
+            purgeBots(connection, tables, plan.appId(), documents, rows);
             purgeHistory(connection, tables, plan, documents, rows);
             purgeCustomFields(connection, tables, plan, report);
             var dropped = report.putArray("tablesDropped");
@@ -151,22 +149,28 @@ public final class AppDataPurge {
 
     /** Stored files attached to the app's documents, or to the app's comments, that live in the files folder. */
     private static List<String> files(Connection connection, Map<String, String> tables, Set<String> documents) throws SQLException {
+        if (!tables.containsKey("tabfile") || documents.isEmpty()) return new ArrayList<>();
+        String where = "(attached_to_type IN (" + marks(documents.size()) + ")";
+        var args = new ArrayList<Object>(documents);
+        if (tables.containsKey("tabcomment")) {
+            where += " OR (attached_to_type='Comment' AND attached_to_id IN (SELECT CAST(id AS VARCHAR(64)) FROM "
+                    + quote(tables.get("tabcomment")) + " WHERE reference_type IN (" + marks(documents.size()) + "))))";
+            args.addAll(documents);
+        } else {
+            where += ")";
+        }
+        return storedPaths(connection, tables, where, args);
+    }
+
+    /** The files-folder paths of the File rows matching {@code where}. */
+    private static List<String> storedPaths(Connection connection, Map<String, String> tables, String where, List<?> args) throws SQLException {
         var paths = new ArrayList<String>();
-        if (!tables.containsKey("tabfile") || documents.isEmpty()) return paths;
-        String file = quote(tables.get("tabfile"));
+        if (!tables.containsKey("tabfile")) return paths;
         // storage_path is usually kept in the additional_data JSON column rather than a column of its own.
         Set<String> columns = columns(connection, tables.get("tabfile"));
         String pathColumn = columns.contains("storage_path") ? "storage_path" : columns.contains("additional_data") ? "additional_data" : null;
         if (pathColumn == null) return paths;
-        String sql = "SELECT " + pathColumn + " FROM " + file + " WHERE (attached_to_type IN (" + marks(documents.size()) + ")";
-        var args = new ArrayList<Object>(documents);
-        if (tables.containsKey("tabcomment")) {
-            sql += " OR (attached_to_type='Comment' AND attached_to_id IN (SELECT CAST(id AS VARCHAR(64)) FROM "
-                    + quote(tables.get("tabcomment")) + " WHERE reference_type IN (" + marks(documents.size()) + "))))";
-            args.addAll(documents);
-        } else {
-            sql += ")";
-        }
+        String sql = "SELECT " + pathColumn + " FROM " + quote(tables.get("tabfile")) + " WHERE " + where;
         try (var statement = prepare(connection, sql, args); ResultSet rs = statement.executeQuery()) {
             while (rs.next()) {
                 String value = rs.getString(1);
@@ -271,12 +275,54 @@ public final class AppDataPurge {
         return columns;
     }
 
-    private static void purgeRuns(Connection connection, Map<String, String> tables, Set<String> documents, ObjectNode rows) throws SQLException {
-        if (!tables.containsKey("tabautomationrun") || documents.isEmpty()) return;
-        String runs = "SELECT id FROM " + quote(tables.get("tabautomationrun")) + " WHERE reference_type IN (" + marks(documents.size()) + ")";
-        for (String child : RUN_CHILDREN)
-            count(rows, child, delete(connection, tables, child, "run_id IN (" + runs + ")", documents));
-        count(rows, "tabautomationrun", deleteIn(connection, tables, "tabautomationrun", "reference_type", documents));
+    /**
+     * The app's bots go with it: their Bot records, and the runs of its bots or about its documents (any app's bot),
+     * with their steps and the files attached to them.
+     */
+    private static void purgeBots(Connection connection, Map<String, String> tables, String appId, Set<String> documents, ObjectNode rows)
+            throws SQLException {
+        if (!tables.containsKey("tabbot")) return;
+        String runs = botRuns(tables, documents);
+        if (runs != null) {
+            List<Object> args = botRunArgs(appId, documents);
+            if (tables.containsKey("tabfile"))
+                count(rows, "tabfile (bot runs)", delete(connection, tables, "tabfile",
+                        "attached_to_type='BotRun' AND attached_to_id IN (SELECT CAST(id AS VARCHAR(64)) FROM (" + runs + ") app_runs)", args));
+            if (tables.containsKey("tabbotrunstep"))
+                count(rows, "tabbotrunstep", delete(connection, tables, "tabbotrunstep",
+                        "run IN (SELECT id FROM (" + runs + ") app_runs)", args));
+            // A run kept elsewhere may name a removed run as its parent; it loses the link, not its own record.
+            try (var statement = prepare(connection, "UPDATE " + quote(tables.get("tabbotrun")) + " SET parent_run=NULL WHERE parent_run IN (SELECT id FROM ("
+                    + runs + ") app_runs)", args)) {
+                statement.executeUpdate();
+            }
+            count(rows, "tabbotrun", delete(connection, tables, "tabbotrun", "id IN (SELECT id FROM (" + runs + ") app_runs)", args));
+        }
+        count(rows, "tabbot", delete(connection, tables, "tabbot", "app=?", List.of(appId)));
+    }
+
+    /** The ids of the runs to remove, as a query taking {@link #botRunArgs}, or null without the bot tables. */
+    private static String botRuns(Map<String, String> tables, Set<String> documents) {
+        if (!tables.containsKey("tabbot") || !tables.containsKey("tabbotrun")) return null;
+        String run = quote(tables.get("tabbotrun"));
+        return "SELECT id FROM " + run + " WHERE bot IN (SELECT id FROM " + quote(tables.get("tabbot")) + " WHERE app=?)"
+                + (documents.isEmpty() ? "" : " OR reference_type IN (" + marks(documents.size()) + ")");
+    }
+
+    private static List<Object> botRunArgs(String appId, Set<String> documents) {
+        List<Object> args = new ArrayList<>();
+        args.add(appId);
+        args.addAll(documents);
+        return args;
+    }
+
+    /** Stored files attached to the runs {@link #purgeBots} removes: screenshots and other files the bots kept. */
+    private static List<String> botRunFiles(Connection connection, Map<String, String> tables, String appId, Set<String> documents)
+            throws SQLException {
+        String runs = botRuns(tables, documents);
+        if (runs == null || !tables.containsKey("tabfile")) return new ArrayList<>();
+        return storedPaths(connection, tables, "attached_to_type='BotRun' AND attached_to_id IN (SELECT CAST(id AS VARCHAR(64)) FROM ("
+                + runs + ") app_runs)", botRunArgs(appId, documents));
     }
 
     /** Forget the app's migrations, so installing it again creates its tables again. */
