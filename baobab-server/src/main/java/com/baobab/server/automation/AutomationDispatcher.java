@@ -2,6 +2,9 @@ package com.baobab.server.automation;
 
 import com.baobab.core.automation.*;
 import com.baobab.core.security.*;
+import com.baobab.core.utils.BaobabMdcScope;
+import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 import org.slf4j.LoggerFactory;
 import java.util.*;
 import java.util.concurrent.*;
@@ -15,16 +18,16 @@ public final class AutomationDispatcher implements AutoCloseable {
     private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
     private final List<ThreadPoolExecutor> slots;
     private Runnable beforeScan = () -> {};
-    private java.util.function.BooleanSupplier executionAllowed = () -> true;
+    private BooleanSupplier executionAllowed = () -> true;
     public void beforeScan(Runnable action) { beforeScan = action; }
-    public void executionAllowed(java.util.function.BooleanSupplier allowed) { executionAllowed = allowed; }
+    public void executionAllowed(BooleanSupplier allowed) { executionAllowed = allowed; }
     private final ScheduledExecutorService scanner = Executors.newSingleThreadScheduledExecutor(r -> daemon(r, "automation-scan"));
 
     public AutomationDispatcher(JdbcAutomationStore store, AutomationEngine engine, NativeAutomationExecutor nativeExecutor,
                                 List<AutomationDelivery> destinations, int concurrency) {
         if (concurrency < 1 || concurrency > 64) throw new IllegalArgumentException("Automation concurrency must be 1..64");
         this.store = store; this.engine = engine; this.nativeExecutor = nativeExecutor;
-        this.destinations = destinations.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(AutomationDelivery::destination, d -> d));
+        this.destinations = destinations.stream().collect(Collectors.toUnmodifiableMap(AutomationDelivery::destination, d -> d));
         var workers = new ArrayList<ThreadPoolExecutor>();
         for (int slot = 0; slot < concurrency; slot++) {
             final int index = slot;
@@ -54,7 +57,7 @@ public final class AutomationDispatcher implements AutoCloseable {
                 try {
                     // No system-role escalation. App entry points must enforce their own execution authority.
                     var identity = new TenantExecution(due.tenant(), due.actor(), Set.of(), false);
-                    try (var logs = com.baobab.core.utils.BaobabMdcScope.execution(identity, "automation:" + due.id())) {
+                    try (var logs = BaobabMdcScope.execution(identity, "automation:" + due.id())) {
                         TenantContext.runAs(identity, () -> process(due.id()));
                     }
                 } catch (RuntimeException failure) {

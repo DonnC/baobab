@@ -6,11 +6,18 @@ import com.baobab.core.exception.BaobabWorkflowException;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.persistence.BaobabPages;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.ListOrder;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.security.TenantExecution;
 import com.baobab.core.service.WorkflowService;
+import com.baobab.core.siteevent.BaobabOnSiteEvent;
+import com.baobab.core.siteevent.BaobabSiteEvents;
+import com.baobab.core.siteevent.SiteEvent;
+import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.CommittedEffects;
 import com.baobab.core.workflow.Gate;
 import com.baobab.core.workflow.WorkflowApprovers;
 import com.baobab.core.workflow.WorkflowCheck;
@@ -20,7 +27,13 @@ import com.baobab.core.workflow.WorkflowDefinitionParser;
 import com.baobab.core.workflow.WorkflowScope;
 import com.baobab.server.config.BaobabSecurityBootstrapper;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
+import java.io.IOException;
+import java.util.HashSet;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.annotation.Order;
@@ -95,7 +108,7 @@ public class WorkflowCatalog implements ApplicationRunner {
     private final Map<String, WorkflowDefinition> byRecord = new ConcurrentHashMap<>();
     /** Workspaces whose shipped workflow files were recorded since this server started; files change only with a release. */
     private final Set<String> synced = ConcurrentHashMap.newKeySet();
-    private com.baobab.core.siteevent.BaobabSiteEvents siteEvents;
+    private BaobabSiteEvents siteEvents;
 
     public WorkflowCatalog(WorkspaceAppResourceLoader appResources, BaobabSecurityBootstrapper tenants, BResourceRegistry registry,
             WorkflowService workflows, ObjectMapper mapper, List<WorkflowCondition> conditions, List<WorkflowApprovers> approvers,
@@ -137,7 +150,7 @@ public class WorkflowCatalog implements ApplicationRunner {
 
     /** The published workflow of a document type as JSON, in the file format, for REST and the assistant. */
     public Optional<String> source(String documentType) {
-        return forDocument(documentType).flatMap(published -> workflows.getDocument(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW,
+        return forDocument(documentType).flatMap(published -> workflows.getDocument(BaobabConstants.Resources.WORKFLOW,
                 published.record())).map(Workflow::getDefinition);
     }
 
@@ -174,17 +187,17 @@ public class WorkflowCatalog implements ApplicationRunner {
     public void changed(String tenant) {
         if (SYNCING.get()) return;
         forget(tenant);
-        com.baobab.core.utils.CommittedEffects.run(() -> forget(tenant));
+        CommittedEffects.run(() -> forget(tenant));
         if (siteEvents != null && siteEvents.sharedBetweenServers()) siteEvents.publishAfterCommit(TOPIC, Map.of());
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void siteEvents(com.baobab.core.siteevent.BaobabSiteEvents siteEvents) {
+    @Autowired(required = false)
+    void siteEvents(BaobabSiteEvents siteEvents) {
         this.siteEvents = siteEvents;
     }
 
-    @com.baobab.core.siteevent.BaobabOnSiteEvent(TOPIC)
-    void changedElsewhere(com.baobab.core.siteevent.SiteEvent event) {
+    @BaobabOnSiteEvent(TOPIC)
+    void changedElsewhere(SiteEvent event) {
         if (!event.fromHere()) forget(event.workspace());
     }
 
@@ -196,7 +209,7 @@ public class WorkflowCatalog implements ApplicationRunner {
     /** Gives a document its state field and tracking, once, the first time any workspace uses a workflow on it. */
     void requireFields(String documentType, String stateField) {
         if (fielded.add(documentType + "|" + stateField)) {
-            com.baobab.core.metadata.BFieldDefinition field = WorkflowFields.stateField(stateField);
+            BFieldDefinition field = WorkflowFields.stateField(stateField);
             registry.require(documentType, definition -> definition.withTracking().withField(field));
         }
     }
@@ -208,13 +221,13 @@ public class WorkflowCatalog implements ApplicationRunner {
 
     private Optional<InForce> inForce() {
         if (SYNCING.get()) return Optional.empty();
-        return TenantContext.current().map(com.baobab.core.security.TenantExecution::tenantId).map(this::published);
+        return TenantContext.current().map(TenantExecution::tenantId).map(this::published);
     }
 
     /** A published version by its Workflow record, for records still running on it. */
     public WorkflowDefinition version(String record) {
         return byRecord.computeIfAbsent(record, key -> {
-            Workflow row = workflows.getDocument(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW, key)
+            Workflow row = workflows.getDocument(BaobabConstants.Resources.WORKFLOW, key)
                     .orElseThrow(() -> new BaobabWorkflowException(BaobabWorkflowException.Reason.SETUP, "Workflow version " + key + " is missing."));
             return WorkflowDefinitionParser.parsePublished(mapper.readTree(row.getDefinition()));
         });
@@ -250,7 +263,7 @@ public class WorkflowCatalog implements ApplicationRunner {
 
     /** Each rule's variants for a document type, by full name; a rule that fails to list them offers none. */
     private Map<String, WorkflowApprovers.Variant> variants(String documentType) {
-        Map<String, WorkflowApprovers.Variant> all = new java.util.TreeMap<>();
+        Map<String, WorkflowApprovers.Variant> all = new TreeMap<>();
         for (WorkflowApprovers rule : approvers.values()) {
             try {
                 rule.variants(documentType).stream().limit(MAX_VARIANTS)
@@ -268,7 +281,7 @@ public class WorkflowCatalog implements ApplicationRunner {
 
     /** The names of the app rules installed, by kind: what a workflow may name. */
     Map<String, List<String>> ruleNames(String documentType) {
-        Set<String> approverNames = new java.util.TreeSet<>(approvers.keySet());
+        Set<String> approverNames = new TreeSet<>(approvers.keySet());
         approverNames.addAll(variants(documentType).keySet());
         return Map.of("approvers", sorted(approverNames), "conditions", sorted(conditions.keySet()),
                 "checks", sorted(checks.keySet()), "scopes", sorted(scopes.keySet()));
@@ -276,7 +289,7 @@ public class WorkflowCatalog implements ApplicationRunner {
 
     /** The label and description of every installed app rule, by name, for the guided editor's lists. */
     Map<String, RuleHelp> ruleHelp(String documentType) {
-        Map<String, RuleHelp> help = new java.util.TreeMap<>();
+        Map<String, RuleHelp> help = new TreeMap<>();
         approvers.values().forEach(rule -> help.put(rule.name(), new RuleHelp(rule.label(), rule.description())));
         variants(documentType).forEach((name, variant) -> help.put(name, new RuleHelp(variant.label(), variant.description())));
         conditions.values().forEach(rule -> help.put(rule.name(), new RuleHelp(rule.label(), rule.description())));
@@ -309,14 +322,14 @@ public class WorkflowCatalog implements ApplicationRunner {
         Optional<BResourceDefinition> document = registry.find(definition.document());
         if (document.isEmpty()) return List.of("document \"" + definition.document() + "\" does not exist");
         Map<String, BFieldDefinition> fields = document.get().fieldMap();
-        java.util.function.Consumer<String> field = name -> {
+        Consumer<String> field = name -> {
             if (!fields.containsKey(name)) problems.add("document " + definition.document() + " has no field \"" + name + "\"");
         };
         definition.appliesWhen().forEach(condition -> field.accept(String.valueOf(condition.getFirst())));
         definition.materialFields().forEach(field);
         for (WorkflowDefinition.State state : definition.states()) {
             state.editable().forEach(field);
-            List<Gate.Leaf> leaves = new java.util.ArrayList<>(state.approvers() == null ? List.of() : state.approvers().leaves());
+            List<Gate.Leaf> leaves = new ArrayList<>(state.approvers() == null ? List.of() : state.approvers().leaves());
             if (state.overdue() != null) {
                 leaves.addAll(state.overdue().tell());
                 if (state.overdue().escalateTo() != null) leaves.add(state.overdue().escalateTo());
@@ -354,11 +367,11 @@ public class WorkflowCatalog implements ApplicationRunner {
                 synced.add(tenant);
             }
             Map<String, Published> active = new LinkedHashMap<>();
-            Set<String> involved = new java.util.HashSet<>();
+            Set<String> involved = new HashSet<>();
             // Every published or disabled version, a page at a time; for each type the highest published version wins.
             Map<String, Workflow> newest = new LinkedHashMap<>();
-            com.baobab.core.persistence.BaobabPages.each((filters, order, size) -> workflows.getList(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW, filters, order, size, 0),
-                    List.of(new FilterCriterion(Workflow.STATUS, SqlFilterOperator.IN, List.of(Workflow.PUBLISHED, Workflow.DISABLED))), com.baobab.core.persistence.BaobabPages.defaultSize(), page -> {
+            BaobabPages.each((filters, order, size) -> workflows.getList(BaobabConstants.Resources.WORKFLOW, filters, order, size, 0),
+                    List.of(new FilterCriterion(Workflow.STATUS, SqlFilterOperator.IN, List.of(Workflow.PUBLISHED, Workflow.DISABLED))), BaobabPages.defaultSize(), page -> {
                         for (Workflow row : page) {
                             involved.add(row.getDocumentType());
                             if (!Workflow.PUBLISHED.equals(row.getStatus())) continue;
@@ -387,13 +400,13 @@ public class WorkflowCatalog implements ApplicationRunner {
      * publishes another workflow for the document, in which case it is added as Disabled.
      */
     private void sync(Loaded file) {
-        List<Workflow> rows = workflows.getList(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW,
+        List<Workflow> rows = workflows.getList(BaobabConstants.Resources.WORKFLOW,
                 List.of(new FilterCriterion(Workflow.WORKFLOW_NAME, SqlFilterOperator.EQ, file.definition().name())),
                 ListOrder.descending("workflow_version"), 1, 0);
         Workflow newest = rows.isEmpty() ? null : rows.getFirst();
         // Only the file's own versions are compared with the file. A version made in Desk under the same name, such as
         // an edited duplicate, belongs to the workspace and is never retired or replaced by the shipped file.
-        List<Workflow> shipped = workflows.getList(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW,
+        List<Workflow> shipped = workflows.getList(BaobabConstants.Resources.WORKFLOW,
                 List.of(new FilterCriterion(Workflow.WORKFLOW_NAME, SqlFilterOperator.EQ, file.definition().name()),
                         new FilterCriterion(Workflow.APP, SqlFilterOperator.EQ, file.app())),
                 ListOrder.descending("workflow_version"), 1, 0);
@@ -414,7 +427,7 @@ public class WorkflowCatalog implements ApplicationRunner {
             return;
         }
         boolean off = deskOwn || latest != null && Workflow.DISABLED.equals(latest.getStatus())
-                || !workflows.getList(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW, List.of(
+                || !workflows.getList(BaobabConstants.Resources.WORKFLOW, List.of(
                         new FilterCriterion(Workflow.DOCUMENT_TYPE, SqlFilterOperator.EQ, file.definition().document()),
                         new FilterCriterion(Workflow.STATUS, SqlFilterOperator.EQ, Workflow.PUBLISHED),
                         new FilterCriterion(Workflow.WORKFLOW_NAME, SqlFilterOperator.NE, file.definition().name())), 1, 0).isEmpty();
@@ -423,7 +436,7 @@ public class WorkflowCatalog implements ApplicationRunner {
             workflows.save(latest);
         }
         Workflow row = new Workflow();
-        row.setResourceType(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW);
+        row.setResourceType(BaobabConstants.Resources.WORKFLOW);
         row.setWorkflowName(file.definition().name());
         row.setDocumentType(file.definition().document());
         row.setApp(file.app());
@@ -434,7 +447,7 @@ public class WorkflowCatalog implements ApplicationRunner {
         row.setDefinition(pretty(file.json()));
         row.setEditor(Workflow.JSON);
         row.setRoute(WorkflowEditor.describe(mapper.readTree(file.json())));
-        Workflow saved = workflows.insert(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW, row);
+        Workflow saved = workflows.insert(BaobabConstants.Resources.WORKFLOW, row);
         byRecord.put(saved.getName(), file.definition());
         log.info("{} workflow {} version {} from {}/{}", off ? "Added (disabled)" : "Published", saved.getWorkflowName(),
                 saved.getWorkflowVersion(), file.app(), file.file());
@@ -448,7 +461,7 @@ public class WorkflowCatalog implements ApplicationRunner {
                 String fileName = resource.getFilename() == null ? "" : resource.getFilename();
                 byName.put(fileName, new WorkspaceAppResourceLoader.AppRoleFile("classpath", fileName, mapper.readTree(resource.getInputStream())));
             }
-        } catch (java.io.IOException exception) {
+        } catch (IOException exception) {
             throw new IllegalStateException("Failed to read workflow files", exception);
         }
         for (WorkspaceAppResourceLoader.AppRoleFile file : appResources.loadInstalledAppWorkflows()) byName.put(file.fileName(), file);

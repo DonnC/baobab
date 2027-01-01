@@ -12,7 +12,6 @@
     "resource_type": "document",
     "tenant_scoped": true,
     "track_changes": true,
-    "table_name": "tabNotificationTemplate",
     "autoname": "field:template_name",
     "user_cannot_create": false
   },

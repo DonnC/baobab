@@ -12,7 +12,6 @@
     "resource_type": "document",
     "tenant_scoped": true,
     "track_changes": true,
-    "table_name": "tabTask",
     "autoname": "TSK-{YYYY}-{#####}"
   },
   "sections": [

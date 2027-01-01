@@ -1,10 +1,15 @@
 package com.baobab.server.tree;
 
 import com.baobab.core.generator.BaobabGeneratorService;
+import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabSqlDialect;
+import com.baobab.core.tree.TreePaths;
 import com.baobab.server.BaobabServerApplication;
 import com.baobab.server.authoring.WorkspaceBaobabDocumentBlueprintWriter;
 import com.jayway.jsonpath.JsonPath;
+import java.util.HashMap;
+import java.util.UUID;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,8 +53,8 @@ class BaobabTreeIntegrationTest {
     @MockitoSpyBean private BaobabGeneratorService generatorService;
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private com.baobab.core.tree.TreePaths treePaths;
-    @Autowired private com.baobab.core.metadata.BResourceRegistry registry;
+    @Autowired private TreePaths treePaths;
+    @Autowired private BResourceRegistry registry;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -82,7 +87,7 @@ class BaobabTreeIntegrationTest {
 
         as(get("/api/core/document/TreeUnit/tree/ancestors").param("name", "Harare"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.contains("Bank", "South", "North")));
+                .andExpect(jsonPath("$[*].name").value(Matchers.contains("Bank", "South", "North")));
         as(get("/api/core/document/TreeUnit/tree/child-counts").param("ids", bank + "," + north + "," + harare))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$['" + bank + "']").value(1))
@@ -138,12 +143,12 @@ class BaobabTreeIntegrationTest {
         // Someone who reads every branch but not Bank or Other: the 230 branches and Lone come back as top records.
         String readable = "SELECT id FROM " + table() + " WHERE unit_name NOT IN ('Bank', 'Other')";
         var definition = registry.getRequired("TreeUnit");
-        List<java.util.UUID> first = treePaths.underHidden(definition, readable, List.of(), "name", 200);
+        List<UUID> first = treePaths.underHidden(definition, readable, List.of(), "name", 200);
         assertThat(first).hasSize(200);
         assertThat(treePaths.underHidden(definition, readable, List.of(), "name", 500)).hasSize(231);
         // Counts stop at 101, and the paths of many records come back together.
-        assertThat(treePaths.childCounts(definition, List.of(java.util.UUID.fromString(bank)), null, List.of()))
-                .containsEntry(java.util.UUID.fromString(bank), 101L);
+        assertThat(treePaths.childCounts(definition, List.of(UUID.fromString(bank)), null, List.of()))
+                .containsEntry(UUID.fromString(bank), 101L);
         String paths = as(post("/api/core/document/TreeUnit/tree/paths").contentType(MediaType.APPLICATION_JSON)
                 .content("[\"Branch 001\", \"Lone\", \"Bank\"]")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(JsonPath.<List<String>>read(paths, "$['Branch 001'][*].name")).containsExactly("Bank");
@@ -184,8 +189,8 @@ class BaobabTreeIntegrationTest {
 
     private Map<String, Object> place(String id) {
         return jdbc.queryForObject("SELECT tree_path, tree_depth FROM " + table() + " WHERE id = ?",
-                (rs, row) -> { Map<String, Object> place = new java.util.HashMap<>(); place.put("path", rs.getString(1));
-                    place.put("depth", rs.getObject(2) == null ? null : rs.getInt(2)); return place; }, java.util.UUID.fromString(id));
+                (rs, row) -> { Map<String, Object> place = new HashMap<>(); place.put("path", rs.getString(1));
+                    place.put("depth", rs.getObject(2) == null ? null : rs.getInt(2)); return place; }, UUID.fromString(id));
     }
 
     private String create(String name, String parent, boolean group) throws Exception {

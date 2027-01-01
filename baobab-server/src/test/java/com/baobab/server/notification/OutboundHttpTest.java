@@ -1,9 +1,13 @@
 package com.baobab.server.notification;
 
 import com.baobab.core.exception.BaobabNotificationException;
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import java.net.UnknownHostException;
+import java.util.Arrays;
 import org.apache.hc.client5.http.DnsResolver;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -80,14 +84,14 @@ class OutboundHttpTest {
     @Test
     void onlyTheStartOfALongAnswerIsRead() {
         properties.getHttp().setAllowPrivateAddresses(true);
-        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(Duration.ofSeconds(5), () ->
+        Assertions.assertTimeoutPreemptively(Duration.ofSeconds(5), () ->
                 assertThat(post(http("127.0.0.1"), "/endless").body()).hasSize(OutboundHttp.MAX_ANSWER_BYTES));
     }
 
     @Test
     void anAnswerThatTricklesInIsGivenUp() {
         properties.getHttp().setAllowPrivateAddresses(true);
-        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(Duration.ofSeconds(5), () ->
+        Assertions.assertTimeoutPreemptively(Duration.ofSeconds(5), () ->
                 assertThatThrownBy(() -> post(http("127.0.0.1"), "/drip")).hasMessageContaining("took too long"));
     }
 
@@ -108,7 +112,7 @@ class OutboundHttpTest {
 
     private OutboundHttp http(String... addresses) {
         return new OutboundHttp(properties, new DnsResolver() {
-            @Override public InetAddress[] resolve(String name) throws java.net.UnknownHostException {
+            @Override public InetAddress[] resolve(String name) throws UnknownHostException {
                 lookups.incrementAndGet();
                 InetAddress[] found = new InetAddress[addresses.length];
                 for (int i = 0; i < found.length; i++) found[i] = InetAddress.getByName(addresses[i]);
@@ -118,10 +122,10 @@ class OutboundHttpTest {
         });
     }
 
-    private static void stream(com.sun.net.httpserver.HttpExchange exchange, byte[] chunk, long pause) throws IOException {
+    private static void stream(HttpExchange exchange, byte[] chunk, long pause) throws IOException {
         exchange.getRequestBody().readAllBytes();
         exchange.sendResponseHeaders(200, 0);
-        java.util.Arrays.fill(chunk, (byte) 'x');
+        Arrays.fill(chunk, (byte) 'x');
         try (var out = exchange.getResponseBody()) {
             while (true) {
                 out.write(chunk);

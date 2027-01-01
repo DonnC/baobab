@@ -2,6 +2,7 @@ package com.baobab.server.auth;
 
 import com.baobab.core.security.BaobabAuthenticatedUser;
 import com.baobab.core.security.BaobabAuthenticationRequest;
+import java.util.HashMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -24,7 +25,7 @@ class BaobabAuthenticationTest {
         assertEquals("alice", authentication.getName());
     }
     @Test void metadataAllowsOptionalNullValuesAndDoesNotRetainMutableInputMap() {
-        var metadata = new java.util.HashMap<String, Object>();
+        var metadata = new HashMap<String, Object>();
         metadata.put("optional", null);
         var identity = new BaobabAuthenticatedUser("id", "alice", null, null, "default", Set.of(), metadata);
         metadata.put("later", "change");

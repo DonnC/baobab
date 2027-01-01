@@ -1,11 +1,8 @@
 {
   "resource_name": "AutomationBot",
-  "resource_label": "Automation Bot",
   "module": "core",
-  "table_name": "baobab_automation_definition",
   "tenant_scoped": true,
   "autoname": "field:bot",
-  "track_changes": false,
   "user_cannot_create": true,
   "virtual_document": true,
   "persistence_adapter": "automation-bots",
@@ -16,7 +13,6 @@
       "label": "Bot",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
       "indexed": true,
       "in_list_view": true
     },
@@ -26,9 +22,7 @@
       "label": "Workflow",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": true,
-      "in_list_view": false
+      "indexed": true
     },
     {
       "field_id": "automation-bot-version",
@@ -36,8 +30,6 @@
       "label": "Version",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -46,8 +38,6 @@
       "label": "Title",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -56,7 +46,6 @@
       "label": "App",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
       "indexed": true,
       "in_list_view": true
     },
@@ -65,30 +54,21 @@
       "fieldname": "description",
       "label": "Description",
       "fieldtype": "text",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "automation-bot-documents",
       "fieldname": "documents",
       "label": "Works On",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "automation-bot-triggers",
       "fieldname": "triggers",
       "label": "Triggers",
       "fieldtype": "int",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "automation-bot-runtime",
@@ -96,7 +76,6 @@
       "label": "Runtime",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
       "indexed": true,
       "in_list_view": true
     },
@@ -106,8 +85,6 @@
       "label": "Worker Identity",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -116,8 +93,6 @@
       "label": "Steps",
       "fieldtype": "int",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -125,20 +100,14 @@
       "fieldname": "start_roles",
       "label": "Start Roles",
       "fieldtype": "text",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "automation-bot-definition",
       "fieldname": "definition",
       "label": "Definition",
       "fieldtype": "text",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     }
   ]
 }

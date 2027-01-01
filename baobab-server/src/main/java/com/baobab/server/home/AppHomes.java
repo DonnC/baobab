@@ -7,6 +7,7 @@ import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.generator.BaobabSourceWrites;
 import com.baobab.core.home.BaobabAppHomes;
 import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.module.AppsTurnedOff;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
@@ -15,6 +16,7 @@ import com.baobab.core.utils.BaobabConstants.Resources;
 import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
 import com.baobab.server.runtime.BaobabRuntimeModeGuard;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -138,7 +140,7 @@ public class AppHomes extends DocumentService<AppHome> implements BaobabAppHomes
 
     /** Homes Baobab ships itself rather than an app: Desk's first page and the Workflows, Users, Notifications, Jobs, Logs and Build homes. */
     private static boolean builtIn(String appId) {
-        return java.util.Set.of(DESK, WORKFLOWS, USERS, NOTIFICATIONS, JOBS, LOGS, BUILD).contains(appId);
+        return Set.of(DESK, WORKFLOWS, USERS, NOTIFICATIONS, JOBS, LOGS, BUILD).contains(appId);
     }
 
     private static Optional<String> builtInHome(String appId) {
@@ -179,8 +181,8 @@ public class AppHomes extends DocumentService<AppHome> implements BaobabAppHomes
     private void requireOpen(String appId) {
         // Everyone who signs in sees the built-in homes; each block still shows only what they may read.
         if (!builtIn(appId) && !security.hasModuleAccess(appId)) {
-            throw new BaobabPermissionDeniedException(com.baobab.core.module.AppsTurnedOff.app(appId)
-                    ? com.baobab.core.module.AppsTurnedOff.refusal(appId) : "Not permitted to open " + appId);
+            throw new BaobabPermissionDeniedException(AppsTurnedOff.app(appId)
+                    ? AppsTurnedOff.refusal(appId) : "Not permitted to open " + appId);
         }
     }
 

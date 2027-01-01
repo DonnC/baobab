@@ -1,5 +1,6 @@
 package com.baobab.server.imports;
 
+import java.util.stream.Collectors;
 import org.springframework.http.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -17,7 +18,7 @@ public class ImportController {
     @GetMapping("/fields") public Object fields(@RequestParam String document,@RequestParam(defaultValue="Insert") String mode) {return imports.fields(document,mode);}
     @GetMapping("/template") public ResponseEntity<byte[]> template(@RequestParam String document,@RequestParam(defaultValue="Insert") String mode) {
         String csv=imports.template(document,mode).stream().map(row -> row.stream().map(ImportController::quote)
-                .collect(java.util.stream.Collectors.joining(","))).collect(java.util.stream.Collectors.joining("\r\n")) + "\r\n";
+                .collect(Collectors.joining(","))).collect(Collectors.joining("\r\n")) + "\r\n";
         return download(csv,document+"-template.csv");
     }
     @GetMapping public Object list(@RequestParam String document) {return imports.list(document);}
@@ -36,7 +37,7 @@ public class ImportController {
     @PostMapping("/{id}/resume") public ResponseEntity<?> resume(@PathVariable String id) {imports.resume(id);return accepted(id);}
     @GetMapping("/{id}/errors") public ResponseEntity<byte[]> errors(@PathVariable String id) {
         var run=imports.status(id); @SuppressWarnings("unchecked") var headers=(List<String>)run.get("headers");
-        var csv=new StringBuilder("source_row,error,");csv.append(headers.stream().map(ImportController::quote).collect(java.util.stream.Collectors.joining(","))).append("\r\n");
+        var csv=new StringBuilder("source_row,error,");csv.append(headers.stream().map(ImportController::quote).collect(Collectors.joining(","))).append("\r\n");
         boolean reported = false;
         for(int offset=0;;offset+=50) {
             var page=imports.rows(id,offset); if(page.isEmpty()) break;

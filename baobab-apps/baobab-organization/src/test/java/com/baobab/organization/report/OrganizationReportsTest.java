@@ -3,6 +3,7 @@ package com.baobab.organization.report;
 import com.baobab.test.BaobabAppTest;
 import com.baobab.test.BaobabTestClient;
 import com.jayway.jsonpath.JsonPath;
+import java.util.HashMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -33,7 +34,7 @@ class OrganizationReportsTest {
         return JsonPath.read(post("Responsibility", "{\"responsibility_name\":\"" + name + "\",\"one_holder\":true,\"is_active\":true}"), "$.id");
     }
 
-    private final Map<String, String> unitNames = new java.util.HashMap<>();
+    private final Map<String, String> unitNames = new HashMap<>();
 
     private String unit(String name, String parent, boolean group) throws Exception {
         String created = post("OrganizationUnit", "{\"unit_name\":\"" + name + " " + tag + "\",\"code\":\"" + name.charAt(0) + tag

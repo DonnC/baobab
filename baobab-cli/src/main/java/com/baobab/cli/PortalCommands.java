@@ -5,6 +5,7 @@ import com.baobab.cli.support.Terminal;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.module.BaobabAppManifest;
+import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabJsonUtils;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
@@ -34,7 +35,7 @@ import java.util.stream.Stream;
         subcommands = {PortalCommands.Create.class, PortalCommands.Dev.class})
 final class PortalCommands {
 
-    private static final Set<String> RESERVED = com.baobab.core.utils.BaobabConstants.RESERVED_ADDRESSES;
+    private static final Set<String> RESERVED = BaobabConstants.RESERVED_ADDRESSES;
     private static final List<String[]> SHARED_STYLES = List.of(
             new String[]{"tailwindcss", "@import \"tailwindcss\";"},
             new String[]{"@baobab/web/tokens.css", "@import \"@baobab/web/tokens.css\";"},

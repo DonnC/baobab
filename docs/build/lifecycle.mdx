@@ -32,8 +32,7 @@ For example, inside the developer-owned `ProjectService`, a validation extension
 @Override
 protected void validate(Project project) {
     if (project.getProjectName() == null || project.getProjectName().isBlank()) {
-        throw new com.baobab.core.exception.BaobabValidationException(
-                "Project name is required.");
+        throw new BaobabValidationException("Project name is required.");
     }
 }
 ```

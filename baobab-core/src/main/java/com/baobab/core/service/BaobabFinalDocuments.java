@@ -1,5 +1,6 @@
 package com.baobab.core.service;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.audit.AuditCategory;
 import com.baobab.core.audit.AuditExecutionContext;
 import com.baobab.core.audit.AuditFields;
@@ -20,6 +21,7 @@ import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.registry.DocumentServiceRegistry;
 import com.baobab.core.security.BaobabRecordAccess;
 import com.baobab.core.utils.BaobabConstants;
+import java.util.LinkedHashMap;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -129,7 +131,7 @@ public class BaobabFinalDocuments {
             throw new BaobabValidationException(definition.resourceLabel() + " " + record.getName()
                     + " is not cancelled; cancel it before amending.");
         }
-        Map<String, Object> values = new java.util.LinkedHashMap<>(DocumentCopy.values(registry, record));
+        Map<String, Object> values = new LinkedHashMap<>(DocumentCopy.values(registry, record));
         values.put(BResourceDefinition.AMENDED_FROM, record.getId());
         DocumentService<BaobabDocument> service = service(documentType);
         BaobabDocument copy = blank(service, documentType);
@@ -166,17 +168,17 @@ public class BaobabFinalDocuments {
     }
 
     /** Submits every draft the filters match, in the background as the current person; returns the background job. */
-    public String submitAll(String documentType, java.util.List<FilterCriterion> filters) {
+    public String submitAll(String documentType, List<FilterCriterion> filters) {
         BResourceDefinition definition = finalType(documentType);
         return batch(definition, filters, BaobabConstants.DOCSTATUS_DRAFT, "submit", "Submit " + definition.resourceLabel(),
-                java.util.Map.of("document_type", documentType));
+                Map.of("document_type", documentType));
     }
 
     /** Cancels every submitted record the filters match, with one reason, in the background; returns the job. */
-    public String cancelAll(String documentType, java.util.List<FilterCriterion> filters, String reason) {
+    public String cancelAll(String documentType, List<FilterCriterion> filters, String reason) {
         BResourceDefinition definition = finalType(documentType);
         return batch(definition, filters, BaobabConstants.DOCSTATUS_SUBMITTED, "cancel", "Cancel " + definition.resourceLabel(),
-                java.util.Map.of("document_type", documentType, "reason", reason(reason)));
+                Map.of("document_type", documentType, "reason", reason(reason)));
     }
 
     private static String reason(String reason) {
@@ -185,15 +187,15 @@ public class BaobabFinalDocuments {
         return why;
     }
 
-    private String batch(BResourceDefinition definition, java.util.List<FilterCriterion> filters, int status, String step,
-            String label, java.util.Map<String, Object> arguments) {
+    private String batch(BResourceDefinition definition, List<FilterCriterion> filters, int status, String step,
+            String label, Map<String, Object> arguments) {
         // Checked for the type here so nobody starts a job that can only fail; each record is checked again as it moves.
-        if (!com.baobab.core.Baobab.can(definition.resourceName(), step)) {
+        if (!Baobab.can(definition.resourceName(), step)) {
             throw new BaobabPermissionDeniedException("You may not " + step + " " + definition.resourceLabel() + " records.");
         }
-        java.util.List<FilterCriterion> matching = new java.util.ArrayList<>(filters == null ? java.util.List.of() : filters);
-        matching.add(new FilterCriterion("docstatus", com.baobab.core.persistence.SqlFilterOperator.EQ, status));
-        return com.baobab.core.Baobab.batches().over(definition.resourceName(), matching).label(label)
+        List<FilterCriterion> matching = new ArrayList<>(filters == null ? List.of() : filters);
+        matching.add(new FilterCriterion("docstatus", SqlFilterOperator.EQ, status));
+        return Baobab.batches().over(definition.resourceName(), matching).label(label)
                 .run(FinalDocumentBatch.BEAN, step, arguments);
     }
 

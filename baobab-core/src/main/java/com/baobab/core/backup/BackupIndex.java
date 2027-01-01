@@ -2,6 +2,7 @@ package com.baobab.core.backup;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -11,6 +12,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
@@ -61,7 +63,7 @@ final class BackupIndex {
         List<Object[]> children = new ArrayList<>();
         try (DirectoryStream<Path> entries = Files.newDirectoryStream(folder)) {
             for (Path entry : entries) {
-                BasicFileAttributes attributes = Files.readAttributes(entry, BasicFileAttributes.class, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+                BasicFileAttributes attributes = Files.readAttributes(entry, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
                 if (attributes.isDirectory()) children.add(new Object[] {entry.getFileName() + "/", entry, null});
                 else if (attributes.isRegularFile()) children.add(new Object[] {entry.getFileName().toString(), entry, attributes});
             }
@@ -75,7 +77,7 @@ final class BackupIndex {
                 walk(root, entry, visit);
             } else {
                 BasicFileAttributes attributes = (BasicFileAttributes) child[2];
-                String path = root.relativize(entry).toString().replace(java.io.File.separatorChar, '/');
+                String path = root.relativize(entry).toString().replace(File.separatorChar, '/');
                 visit.accept(new Found(entry, path, attributes.size(), attributes.lastModifiedTime().toMillis()));
             }
         }

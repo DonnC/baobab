@@ -1,65 +1,37 @@
 {
   "resource_name" : "OrganizationSettings",
-  "resource_label" : "Organization Settings",
   "module" : "organization",
-  "table_name" : "tabOrganizationSettings",
   "tenant_scoped" : true,
   "autoname" : "UUID",
   "track_changes" : true,
-  "user_cannot_create" : false,
-  "virtual_document" : false,
   "single" : true,
-  "track_views" : false,
   "fields" : [ {
     "field_id" : "organization-settings-manager-responsibility",
     "fieldname" : "manager_responsibility",
     "label" : "Manager responsibility",
     "fieldtype" : "link",
     "storage" : "physical",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false,
-    "options" : "Responsibility",
-    "unique" : false,
-    "no_copy" : false
+    "options" : "Responsibility"
   }, {
     "field_id" : "organization-settings-head-responsibility",
     "fieldname" : "head_responsibility",
     "label" : "Head responsibility",
     "fieldtype" : "link",
     "storage" : "physical",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false,
-    "options" : "Responsibility",
-    "unique" : false,
-    "no_copy" : false
+    "options" : "Responsibility"
   }, {
     "field_id" : "organization-settings-unit-fields",
     "fieldname" : "unit_fields",
     "label" : "Unit fields",
     "fieldtype" : "table",
     "storage" : "jsonb",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false,
-    "options" : "OrganizationUnitField",
-    "unique" : false,
-    "no_copy" : false
+    "options" : "OrganizationUnitField"
   }, {
     "field_id" : "organization-settings-see-every-unit",
     "fieldname" : "see_every_unit",
     "label" : "Roles that see every unit",
     "fieldtype" : "table",
     "storage" : "jsonb",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false,
-    "options" : "OrganizationRole",
-    "unique" : false,
-    "no_copy" : false
-  } ],
-  "core_document" : false,
-  "authoring_editable" : true,
-  "read_only" : false
+    "options" : "OrganizationRole"
+  } ]
 }

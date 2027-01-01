@@ -3,6 +3,7 @@ package com.baobab.core.security;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabJsonUtils;
+import java.util.LinkedHashMap;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -103,7 +104,7 @@ public class BaobabFieldPolicies {
         if (requiresFullRecord()) return Map.of();
         Object parsed = changes instanceof String text ? BaobabJsonUtils.toMap(text) : changes;
         if (!(parsed instanceof Map<?,?> values)) return Map.of();
-        Map<String,Object> safe = new java.util.LinkedHashMap<>();
+        Map<String,Object> safe = new LinkedHashMap<>();
         Set<String> hidden = hiddenFields(documentType);
         values.forEach((key,value) -> { if (!hidden.contains(String.valueOf(key))) safe.put(String.valueOf(key),value); });
         return safe;

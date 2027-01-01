@@ -5,6 +5,7 @@ import com.baobab.cli.support.Terminal;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.module.InstalledAppsState.InstalledAppEntry;
+import java.util.Optional;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
@@ -144,7 +145,7 @@ final class AppCommands {
                 });
             }
             return workspace.exclusively(() -> {
-                var named = catalog == null ? java.util.Optional.<String[]>empty() : AppCatalog.named(source);
+                var named = catalog == null ? Optional.<String[]>empty() : AppCatalog.named(source);
                 Path module = named.isPresent() ? AppSources.fromCatalog(workspace, named.get()[0], named.get()[1], catalog)
                         : AppSources.fetch(workspace, source, branch);
                 BaobabAppManifest app = Apps.read(module);

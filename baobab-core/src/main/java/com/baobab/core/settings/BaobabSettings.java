@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -157,9 +158,9 @@ public record BaobabSettings(Regional regional, Security security, Files files, 
      * not count: a backup holds every workspace). Where they go and their passphrase are the server's configuration,
      * never a setting. A backup is kept {@code keepDays}, and the newest {@code keepAtLeast} always.
      */
-    public record Backups(boolean enabled, java.time.LocalTime at, boolean files, int keepDays, int keepAtLeast) {
+    public record Backups(boolean enabled, LocalTime at, boolean files, int keepDays, int keepAtLeast) {
         public static Backups defaults() {
-            return new Backups(true, java.time.LocalTime.of(1, 0), true, 30, 3);
+            return new Backups(true, LocalTime.of(1, 0), true, 30, 3);
         }
     }
 

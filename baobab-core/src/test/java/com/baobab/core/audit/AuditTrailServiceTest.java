@@ -1,6 +1,7 @@
 package com.baobab.core.audit;
 
 import com.baobab.core.document.GenericDocument;
+import com.baobab.core.hooks.AsyncHookDispatcher;
 import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.hooks.HookManager;
@@ -9,11 +10,14 @@ import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
+import com.baobab.core.metrics.InMemoryBaobabMetrics;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.SaveOptions;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
+import java.math.BigDecimal;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.mockito.ArgumentCaptor;
@@ -23,6 +27,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import org.mockito.ArgumentMatchers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -42,7 +47,7 @@ class AuditTrailServiceTest {
     void shouldPersistVersionDocumentForTrackedChanges() {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
 
-        HookManager hookManager = new HookManager(new com.baobab.core.hooks.AsyncHookDispatcher(Runnable::run));
+        HookManager hookManager = new HookManager(new AsyncHookDispatcher(Runnable::run));
         BResourceRegistry registry = mock(BResourceRegistry.class);
         BaobabDB baobabDB = mock(BaobabDB.class);
         BResourceDefinition invoiceDefinition = new BResourceDefinition(
@@ -78,7 +83,7 @@ class AuditTrailServiceTest {
         when(registry.getRequired("SalesInvoice")).thenReturn(invoiceDefinition);
         when(registry.getRequired("Version")).thenReturn(versionDefinition);
 
-        new AuditTrailService(hookManager, registry, baobabDB, new com.baobab.core.metrics.InMemoryBaobabMetrics());
+        new AuditTrailService(hookManager, registry, baobabDB, new InMemoryBaobabMetrics());
 
         GenericDocument oldDoc = new GenericDocument();
         UUID documentId = UUID.fromString("11111111-1111-1111-1111-111111111111");
@@ -125,7 +130,7 @@ class AuditTrailServiceTest {
     void shouldPreserveTenantContextWhenVersioningRunsAsync() {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
 
-        HookManager hookManager = new HookManager(new com.baobab.core.hooks.AsyncHookDispatcher(Runnable::run));
+        HookManager hookManager = new HookManager(new AsyncHookDispatcher(Runnable::run));
         BResourceRegistry registry = mock(BResourceRegistry.class);
         BaobabDB baobabDB = mock(BaobabDB.class);
         AtomicReference<String> seenTenant = new AtomicReference<>();
@@ -160,14 +165,14 @@ class AuditTrailServiceTest {
 
         when(registry.getRequired("SalesInvoice")).thenReturn(invoiceDefinition);
         when(registry.getRequired("Version")).thenReturn(versionDefinition);
-        when(baobabDB.save(eq(versionDefinition), org.mockito.ArgumentMatchers.any(GenericDocument.class), eq(SaveOptions.appendOnlyInsert())))
+        when(baobabDB.save(eq(versionDefinition), ArgumentMatchers.any(GenericDocument.class), eq(SaveOptions.appendOnlyInsert())))
                 .thenAnswer(invocation -> {
                     seenTenant.set(TenantContext.requireTenantId());
                     seenActor.set(TenantContext.requireCurrent().userId());
                     return invocation.getArgument(1);
                 });
 
-        new AuditTrailService(hookManager, registry, baobabDB, new com.baobab.core.metrics.InMemoryBaobabMetrics());
+        new AuditTrailService(hookManager, registry, baobabDB, new InMemoryBaobabMetrics());
 
         GenericDocument oldDoc = new GenericDocument();
         UUID documentId = UUID.fromString("11111111-1111-1111-1111-111111111111");
@@ -204,7 +209,7 @@ class AuditTrailServiceTest {
     void shouldSkipAuditWhenTrackingDisabledOrNoOldDocument() {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
 
-        HookManager hookManager = new HookManager(new com.baobab.core.hooks.AsyncHookDispatcher(Runnable::run));
+        HookManager hookManager = new HookManager(new AsyncHookDispatcher(Runnable::run));
         BResourceRegistry registry = mock(BResourceRegistry.class);
         BaobabDB baobabDB = mock(BaobabDB.class);
         BResourceDefinition invoiceDefinition = new BResourceDefinition(
@@ -219,7 +224,7 @@ class AuditTrailServiceTest {
 
         when(registry.getRequired("SalesInvoice")).thenReturn(invoiceDefinition);
 
-        new AuditTrailService(hookManager, registry, baobabDB, new com.baobab.core.metrics.InMemoryBaobabMetrics());
+        new AuditTrailService(hookManager, registry, baobabDB, new InMemoryBaobabMetrics());
 
         GenericDocument newDoc = new GenericDocument();
         newDoc.setName("SINV-0001");
@@ -233,14 +238,14 @@ class AuditTrailServiceTest {
 
         hookManager.fire("SalesInvoice", HookEvent.AFTER_SAVE, newDoc, context);
 
-        verify(baobabDB, never()).save(eq(invoiceDefinition), org.mockito.ArgumentMatchers.any());
+        verify(baobabDB, never()).save(eq(invoiceDefinition), ArgumentMatchers.any());
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     void aNumberReadBackWithADecimalIsNotAChange() {
-        org.junit.jupiter.api.Assertions.assertTrue(AuditTrailService.sameNumber(2, 2.0));
-        org.junit.jupiter.api.Assertions.assertTrue(AuditTrailService.sameNumber(new java.math.BigDecimal("2.50"), 2.5d));
-        org.junit.jupiter.api.Assertions.assertFalse(AuditTrailService.sameNumber(2, 3));
-        org.junit.jupiter.api.Assertions.assertFalse(AuditTrailService.sameNumber("2", 2));
+        Assertions.assertTrue(AuditTrailService.sameNumber(2, 2.0));
+        Assertions.assertTrue(AuditTrailService.sameNumber(new BigDecimal("2.50"), 2.5d));
+        Assertions.assertFalse(AuditTrailService.sameNumber(2, 3));
+        Assertions.assertFalse(AuditTrailService.sameNumber("2", 2));
     }
 }

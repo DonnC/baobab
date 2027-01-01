@@ -10,8 +10,10 @@ import com.baobab.core.module.InstalledAppsState;
 import com.baobab.core.module.InstalledAppsState.InstalledAppEntry;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.siteevent.BaobabSiteEvents;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabJsonUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -37,7 +39,7 @@ public class InstalledAppSwitch implements BaobabApps {
     private final InstalledAppStatePersistenceBootstrapper records;
     private final BaobabSecurityService security;
     private final AppSwitchboard switchboard;
-    private com.baobab.core.siteevent.BaobabSiteEvents siteEvents;
+    private BaobabSiteEvents siteEvents;
 
     public InstalledAppSwitch(BaobabWorkspaceLocator workspace, WorkspaceAppResourceLoader apps,
                               InstalledAppStatePersistenceBootstrapper records, BaobabSecurityService security,
@@ -49,8 +51,8 @@ public class InstalledAppSwitch implements BaobabApps {
         this.switchboard = switchboard;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void siteEvents(com.baobab.core.siteevent.BaobabSiteEvents siteEvents) {
+    @Autowired(required = false)
+    void siteEvents(BaobabSiteEvents siteEvents) {
         this.siteEvents = siteEvents;
     }
 

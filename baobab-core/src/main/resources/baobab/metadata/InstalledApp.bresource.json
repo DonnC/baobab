@@ -1,9 +1,6 @@
 {
   "resource_name": "InstalledApp",
-  "resource_label": "Installed App",
   "module": "core",
-  "table_name": "tabInstalledApp",
-  "tenant_scoped": false,
   "autoname": "field:app_id",
   "fields": [
     {
@@ -43,7 +40,6 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -52,9 +48,7 @@
       "label": "Package Name",
       "fieldtype": "data",
       "storage": "physical",
-      "required": true,
-      "indexed": false,
-      "in_list_view": false
+      "required": true
     },
     {
       "field_id": "installed-app-version",
@@ -72,9 +66,7 @@
       "label": "Manifest Version",
       "fieldtype": "data",
       "storage": "physical",
-      "required": true,
-      "indexed": false,
-      "in_list_view": false
+      "required": true
     },
     {
       "field_id": "installed-app-enabled",
@@ -114,8 +106,6 @@
       "label": "Author",
       "fieldtype": "data",
       "storage": "jsonb",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -123,20 +113,14 @@
       "fieldname": "author_email",
       "label": "Author Email",
       "fieldtype": "data",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "installed-app-description",
       "fieldname": "description",
       "label": "Description",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     }
   ]
 }

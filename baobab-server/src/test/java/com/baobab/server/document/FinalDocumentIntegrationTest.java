@@ -1,5 +1,7 @@
 package com.baobab.server.document;
 
+import com.baobab.core.ai.BaobabAiApproval;
+import com.baobab.core.ai.BaobabAiTool;
 import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.hooks.HookManager;
 import com.baobab.core.metadata.BFieldDefinition;
@@ -8,8 +10,18 @@ import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.security.TenantExecution;
+import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
+import java.sql.Connection;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +38,7 @@ import org.springframework.test.web.servlet.request.AbstractMockHttpServletReque
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -52,26 +65,26 @@ class FinalDocumentIntegrationTest {
     @BeforeEach
     void define() {
         if (registry.find(TYPE).isPresent()) return;
-        boolean postgres = jdbc.execute((java.sql.Connection connection) -> connection.getMetaData().getDatabaseProductName())
-                .toLowerCase(java.util.Locale.ROOT).contains("postgres");
+        boolean postgres = jdbc.execute((Connection connection) -> connection.getMetaData().getDatabaseProductName())
+                .toLowerCase(Locale.ROOT).contains("postgres");
         String json = postgres ? "jsonb" : "clob";
         String columns = "id uuid PRIMARY KEY, name varchar(140) NOT NULL, tenant_id varchar(140) NOT NULL, owner varchar(140),"
                 + " created_at timestamp with time zone NOT NULL, modified_at timestamp with time zone NOT NULL, created_by varchar(140),"
                 + " modified_by varchar(140), docstatus integer NOT NULL, version integer NOT NULL, additional_data " + json + " NOT NULL";
-        jdbc.execute("CREATE TABLE IF NOT EXISTS final_probe (" + columns + ", label varchar(255), amended_from uuid)");
-        jdbc.execute("CREATE TABLE IF NOT EXISTS final_probe_use (" + columns + ", probe uuid, amended_from uuid)");
-        jdbc.execute("CREATE TABLE IF NOT EXISTS final_probe_flow (" + columns + ", label varchar(255), amended_from uuid)");
-        registry.register(new BResourceDefinition(FLOW, "Final Probe Flow", "Test", "final_probe_flow", true, "UUID", true, false, false,
+        jdbc.execute("CREATE TABLE IF NOT EXISTS tabFinalProbe (" + columns + ", label varchar(255), amended_from uuid)");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS tabFinalProbeUse (" + columns + ", probe uuid, amended_from uuid)");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS tabFinalProbeFlow (" + columns + ", label varchar(255), amended_from uuid)");
+        registry.register(new BResourceDefinition(FLOW, "Final Probe Flow", "Test", null, true, "UUID", true, false, false,
                 null, false, false, List.of(
                 new BFieldDefinition("w-label", "label", "Label", BFieldType.DATA, FieldStorage.PHYSICAL, false, null, false, true)),
                 null, null, true));
-        registry.register(new BResourceDefinition(TYPE, "Final Probe", "Test", "final_probe", true, "UUID", true, false, false,
+        registry.register(new BResourceDefinition(TYPE, "Final Probe", "Test", null, true, "UUID", true, false, false,
                 null, false, false, List.of(
                 new BFieldDefinition("f-label", "label", "Label", BFieldType.DATA, FieldStorage.PHYSICAL, false, null, false, true),
                 new BFieldDefinition("f-hours", "hours", "Hours", BFieldType.FLOAT, FieldStorage.JSONB, false, null, false, false),
                 new BFieldDefinition("f-note", "note", "Note", BFieldType.DATA, FieldStorage.JSONB, false, null, false, false)),
                 null, null, true));
-        registry.register(new BResourceDefinition(USE, "Final Probe Use", "Test", "final_probe_use", true, "UUID", false, false, false,
+        registry.register(new BResourceDefinition(USE, "Final Probe Use", "Test", null, true, "UUID", false, false, false,
                 null, false, false, List.of(
                 new BFieldDefinition("u-probe", "probe", "Probe", BFieldType.LINK, FieldStorage.PHYSICAL, false, null, false, true, TYPE)),
                 null, null, true));
@@ -130,7 +143,7 @@ class FinalDocumentIntegrationTest {
         assertThat(linked).contains("is cancelled");
 
         // A cancelled record prints CANCELLED across the page; a submitted one prints plain.
-        assertThat(as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/print/" + TYPE + "/" + name), ADMIN)
+        assertThat(as(MockMvcRequestBuilders.get("/api/print/" + TYPE + "/" + name), ADMIN)
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).contains("id=\"print-stamp\">CANCELLED");
 
         int amendedBefore = AMENDED.get();
@@ -146,7 +159,7 @@ class FinalDocumentIntegrationTest {
         as(put("/api/document/" + TYPE + "/" + name + "-1").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"label\":\"Week 1\",\"hours\":36}"), ADMIN).andExpect(status().isOk());
         as(post("/api/document/" + TYPE + "/" + name + "-1/submit"), ADMIN).andExpect(status().isOk());
-        assertThat(as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/print/" + TYPE + "/" + name + "-1"), ADMIN)
+        assertThat(as(MockMvcRequestBuilders.get("/api/print/" + TYPE + "/" + name + "-1"), ADMIN)
                 .andReturn().getResponse().getContentAsString()).doesNotContain("print-stamp");
         // Only a cancelled record is amended.
         as(post("/api/document/" + TYPE + "/" + name + "-1/amend"), ADMIN).andExpect(status().isBadRequest());
@@ -168,7 +181,7 @@ class FinalDocumentIntegrationTest {
                 .content("{\"role_name\": \"Flow reviewers " + suffix + "\"}"), ADMIN).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString(), "$.id");
         String reviewer = person("flow-reviewer-" + suffix, reviewers);
-        String reviewerRole = JsonPath.read(as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+        String reviewerRole = JsonPath.read(as(MockMvcRequestBuilders.get(
                 "/api/document/Role/" + reviewers), ADMIN).andReturn().getResponse().getContentAsString(), "$.name");
         String definition = "{\"workflow\": \"Flow " + suffix + "\", \"document\": \"" + FLOW + "\", \"states\": ["
                 + "{\"name\": \"Draft\", \"kind\": \"draft\", \"editable_by\": \"maker\"},"
@@ -177,19 +190,19 @@ class FinalDocumentIntegrationTest {
                 + "\"transitions\": [{\"from\": \"Draft\", \"action\": \"Submit\", \"to\": \"Review\"},"
                 + "{\"from\": \"Review\", \"action\": \"Approve\", \"to\": \"Approved\"}]}";
         as(post("/api/document/Workflow").contentType(MediaType.APPLICATION_JSON).content("{\"definition\": "
-                + com.baobab.core.utils.BaobabJsonUtils.toJson(definition) + ", \"status\": \"Published\"}"), ADMIN)
+                + BaobabJsonUtils.toJson(definition) + ", \"status\": \"Published\"}"), ADMIN)
                 .andExpect(status().isCreated());
         String name = JsonPath.read(as(post("/api/document/" + FLOW).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"label\":\"Needs a yes\"}"), ADMIN).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString(), "$.name");
         as(post("/api/workflow/" + FLOW + "/" + name + "/actions").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"action\": \"Submit\"}"), ADMIN).andExpect(status().isOk());
-        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/document/" + FLOW + "/" + name), ADMIN)
+        as(MockMvcRequestBuilders.get("/api/document/" + FLOW + "/" + name), ADMIN)
                 .andExpect(jsonPath("$.docstatus").value(0));
         // The reviewer has no submit action of their own: the workflow is the authority.
         as(post("/api/workflow/" + FLOW + "/" + name + "/actions").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"action\": \"Approve\"}"), reviewer).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("Approved"));
-        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/document/" + FLOW + "/" + name), ADMIN)
+        as(MockMvcRequestBuilders.get("/api/document/" + FLOW + "/" + name), ADMIN)
                 .andExpect(jsonPath("$.docstatus").value(1));
         // The finished workflow locks the fields, but not the cancel: its reason is the lifecycle's own field.
         as(post("/api/document/" + FLOW + "/" + name + "/cancel").contentType(MediaType.APPLICATION_JSON)
@@ -197,7 +210,7 @@ class FinalDocumentIntegrationTest {
         // The amended copy starts the workflow again from its draft.
         String copy = JsonPath.read(as(post("/api/document/" + FLOW + "/" + name + "/amend"), ADMIN).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString(), "$.name");
-        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/workflow/" + FLOW + "/" + copy), ADMIN)
+        as(MockMvcRequestBuilders.get("/api/workflow/" + FLOW + "/" + copy), ADMIN)
                 .andExpect(jsonPath("$.state").value("Draft"));
     }
 
@@ -208,7 +221,7 @@ class FinalDocumentIntegrationTest {
                 + "{\"name\": \"Approved\", \"kind\": \"final\", \"outcome\": \"approved\"}],"
                 + "\"transitions\": [{\"from\": \"Draft\", \"action\": \"Submit\", \"to\": \"Approved\"}]}";
         String body = as(post("/api/document/Workflow").contentType(MediaType.APPLICATION_JSON).content("{\"definition\": "
-                + com.baobab.core.utils.BaobabJsonUtils.toJson(definition) + ", \"status\": \"Published\"}"), ADMIN)
+                + BaobabJsonUtils.toJson(definition) + ", \"status\": \"Published\"}"), ADMIN)
                 .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
         assertThat(body).contains("submits");
     }
@@ -216,7 +229,7 @@ class FinalDocumentIntegrationTest {
     @Test
     void manyDraftsAreSubmittedAndCancelledInTheBackground() throws Exception {
         String batch = "Batch " + UUID.randomUUID().toString().substring(0, 8);
-        List<String> names = new java.util.ArrayList<>();
+        List<String> names = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
             names.add(JsonPath.read(as(post("/api/document/" + TYPE).contentType(MediaType.APPLICATION_JSON)
                     .content("{\"label\":\"" + batch + "\",\"hours\":" + (i + 1) + "}"), ADMIN).andExpect(status().isCreated())
@@ -230,7 +243,7 @@ class FinalDocumentIntegrationTest {
         as(post("/api/document/" + TYPE + "/cancel-all").contentType(MediaType.APPLICATION_JSON)
                 .content(filters + ", \"reason\": \"Wrong week\"}"), ADMIN).andExpect(status().isAccepted());
         awaitStatus(batch, 2, 5);
-        assertThat(jdbc.queryForList("SELECT CAST(additional_data AS varchar) FROM final_probe WHERE label = ?", String.class, batch))
+        assertThat(jdbc.queryForList("SELECT CAST(additional_data AS varchar) FROM tabFinalProbe WHERE label = ?", String.class, batch))
                 .allMatch(data -> data.contains("Wrong week"));
     }
 
@@ -238,37 +251,37 @@ class FinalDocumentIntegrationTest {
         Integer found = 0;
         for (int tries = 0; tries < 100 && !Integer.valueOf(count).equals(found); tries++) {
             if (tries > 0) Thread.sleep(100);
-            found = jdbc.queryForObject("SELECT COUNT(*) FROM final_probe WHERE label = ? AND docstatus = ?", Integer.class, label, docstatus);
+            found = jdbc.queryForObject("SELECT COUNT(*) FROM tabFinalProbe WHERE label = ? AND docstatus = ?", Integer.class, label, docstatus);
         }
         assertThat(found).isEqualTo(count);
     }
 
-    @org.springframework.beans.factory.annotation.Autowired private List<com.baobab.core.ai.BaobabAiTool> tools;
+    @Autowired private List<BaobabAiTool> tools;
 
     @Test
     void theAssistantSubmitsOnlyWhatTheUserSaw() throws Exception {
-        com.baobab.core.ai.BaobabAiTool tool = tools.stream().filter(candidate -> candidate.name().equals("finalDocumentStep")).findFirst().orElseThrow();
+        BaobabAiTool tool = tools.stream().filter(candidate -> candidate.name().equals("finalDocumentStep")).findFirst().orElseThrow();
         String name = JsonPath.read(as(post("/api/document/" + TYPE).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"label\":\"Asked\",\"hours\":3}"), ADMIN).andReturn().getResponse().getContentAsString(), "$.name");
-        java.util.Map<String, Object> input = new java.util.HashMap<>(java.util.Map.of("document_type", TYPE, "name", name, "step", "submit"));
-        com.baobab.core.ai.BaobabAiApproval card = asAdmin(() -> tool.approval(input, null));
+        Map<String, Object> input = new HashMap<>(Map.of("document_type", TYPE, "name", name, "step", "submit"));
+        BaobabAiApproval card = asAdmin(() -> tool.approval(input, null));
         assertThat(card.pinned()).containsEntry("status", "Draft");
         assertThat(card.changes()).containsKey("Status");
         // Without the card, nothing happens.
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> asAdmin(() -> tool.execute(input, null))).hasMessageContaining("no card");
         // Someone else submits it before the user allows the card: refused.
         as(post("/api/document/" + TYPE + "/" + name + "/submit"), ADMIN).andExpect(status().isOk());
-        java.util.Map<String, Object> sent = new java.util.HashMap<>(input);
+        Map<String, Object> sent = new HashMap<>(input);
         sent.putAll(card.pinned());
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> asAdmin(() -> tool.execute(sent, null))).hasMessageContaining("is now Submitted");
         // A fresh card cancels it.
-        java.util.Map<String, Object> cancel = new java.util.HashMap<>(java.util.Map.of("document_type", TYPE, "name", name, "step", "cancel", "reason", "Duplicate"));
+        Map<String, Object> cancel = new HashMap<>(Map.of("document_type", TYPE, "name", name, "step", "cancel", "reason", "Duplicate"));
         cancel.putAll(asAdmin(() -> tool.approval(cancel, null)).pinned());
         assertThat(asAdmin(() -> tool.execute(cancel, null)).toString()).contains("Cancelled");
     }
 
-    private static <T> T asAdmin(java.util.function.Supplier<T> work) {
-        return com.baobab.core.security.TenantContext.callAs(new com.baobab.core.security.TenantExecution("default", ADMIN, java.util.Set.of(), false), work);
+    private static <T> T asAdmin(Supplier<T> work) {
+        return TenantContext.callAs(new TenantExecution("default", ADMIN, Set.of(), false), work);
     }
 
     @Test
@@ -300,7 +313,7 @@ class FinalDocumentIntegrationTest {
     }
 
     private String id(String name) {
-        return jdbc.queryForObject("SELECT CAST(id AS varchar) FROM final_probe WHERE name = ?", String.class, name);
+        return jdbc.queryForObject("SELECT CAST(id AS varchar) FROM tabFinalProbe WHERE name = ?", String.class, name);
     }
 
     private String role(String label, String actions) throws Exception {

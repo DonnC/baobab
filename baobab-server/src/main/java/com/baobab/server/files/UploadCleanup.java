@@ -5,6 +5,7 @@ import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.service.ExpiredDocumentPurger;
 import com.baobab.core.utils.BaobabConstants;
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -51,7 +52,7 @@ public class UploadCleanup {
     }
 
     int removeUnstartedImports(Instant cutoff) {
-        List<java.util.Map<String, Object>> runs;
+        List<Map<String, Object>> runs;
         try {
             runs = jdbc.queryForList("SELECT id, tenant_id, file_id FROM baobab_import_run WHERE state IN ('Uploaded','Draft','Ready') AND created_at < ?",
                     cutoff.toEpochMilli());

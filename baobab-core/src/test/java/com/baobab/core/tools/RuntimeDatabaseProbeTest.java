@@ -1,5 +1,6 @@
 package com.baobab.core.tools;
 
+import java.sql.SQLException;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import java.sql.DriverManager;
@@ -43,7 +44,7 @@ class RuntimeDatabaseProbeTest {
             connection.createStatement().execute("CREATE TABLE existing(id INT)");
             var before = RuntimeDatabaseProbe.capture(connection, null);
             connection.createStatement().execute("DROP TABLE existing");
-            assertThrows(java.sql.SQLException.class, () -> RuntimeDatabaseProbe.capture(connection, before));
+            assertThrows(SQLException.class, () -> RuntimeDatabaseProbe.capture(connection, before));
         }
     }
     @Test void capturesLowerCaseDatabaseSchema() throws Exception {

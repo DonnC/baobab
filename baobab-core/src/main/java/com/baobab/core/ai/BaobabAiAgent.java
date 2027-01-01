@@ -1,5 +1,7 @@
 package com.baobab.core.ai;
 
+import java.util.Set;
+
 /**
  * A named assistant built from the plumbing Baobab already has: the same providers, tools, approvals, guardrails,
  * audit and conversations, with its own guidance and a chosen set of tools. Baobab's own assistant is the agent
@@ -41,7 +43,7 @@ public interface BaobabAiAgent {
      * offers nothing else, so a tool an app adds later never widens it. Baobab's own assistant is the one agent that
      * offers every tool. {@code GET /api/ai/agents/{id}/tools} shows what an agent can use for the person asking.
      */
-    default java.util.Set<String> tools() { return java.util.Set.of(); }
+    default Set<String> tools() { return Set.of(); }
 
     /** Whether this agent may use {@code tool}: by default, whether {@link #tools()} names it. */
     default boolean offers(String tool) { return tools().contains(tool); }

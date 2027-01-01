@@ -8,6 +8,8 @@ import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import java.util.Set;
@@ -20,8 +22,8 @@ class WebPageServiceTest {
         var database = mock(BaobabDB.class);
         var service = new WebPageService(database, mock(BResourceRegistry.class));
         WebPage existing = new WebPage();
-        existing.setId(java.util.UUID.randomUUID());
-        when(database.getList(eq(WebPage.class), anyList(), eq(2), eq(0))).thenReturn(java.util.List.of(existing));
+        existing.setId(UUID.randomUUID());
+        when(database.getList(eq(WebPage.class), anyList(), eq(2), eq(0))).thenReturn(List.of(existing));
         WebPage page = new WebPage();
         page.setTitle("Customer"); page.setModule("task"); page.setRoutePath("/customer/");
         TenantContext.setCurrent(new TenantExecution("test", "admin", Set.of(), true));
@@ -42,7 +44,7 @@ class WebPageServiceTest {
     }
     @Test void anyRoleWithDesignRightsOnWebPageMayPublish() {
         var database = mock(BaobabDB.class);
-        when(database.getList(eq(WebPage.class), anyList(), eq(2), eq(0))).thenReturn(java.util.List.of());
+        when(database.getList(eq(WebPage.class), anyList(), eq(2), eq(0))).thenReturn(List.of());
         var security = mock(BaobabSecurityService.class);
         var service = new WebPageService(database, mock(BResourceRegistry.class));
         service.setSecurityService(security);

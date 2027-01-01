@@ -1,16 +1,29 @@
 package com.baobab.server.workflow;
 
 import com.baobab.core.Baobab;
+import com.baobab.core.ai.BaobabAiReadsRecords;
 import com.baobab.core.ai.BaobabAiTools;
+import com.baobab.core.document.Workflow;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.BaobabRecordAccess;
+import com.baobab.core.service.WorkflowService;
+import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.core.workflow.BaobabWorkflows;
+import com.baobab.server.ai.tools.AiRecords;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import tools.jackson.databind.JsonNode;
 
 /**
  * What the assistant knows and can do with workflows, as the signed-in user. Every read goes through the same service
@@ -21,14 +34,14 @@ class WorkflowTools {
     private final BaobabWorkflows workflows;
     private final WorkflowCatalog catalog;
     private final WorkflowEditorController editor;
-    private final com.baobab.core.service.WorkflowService records;
+    private final WorkflowService records;
 
-    private final com.baobab.server.ai.tools.AiRecords visible;
-    private final com.baobab.core.metadata.BResourceRegistry registry;
+    private final AiRecords visible;
+    private final BResourceRegistry registry;
 
     WorkflowTools(BaobabWorkflows workflows, WorkflowCatalog catalog, WorkflowEditorController editor,
-            com.baobab.core.service.WorkflowService records, com.baobab.server.ai.tools.AiRecords visible,
-            com.baobab.core.metadata.BResourceRegistry registry) {
+            WorkflowService records, AiRecords visible,
+            BResourceRegistry registry) {
         this.visible = visible;
         this.registry = registry;
         this.workflows = workflows;
@@ -48,7 +61,7 @@ class WorkflowTools {
     @Tool(description = "Where one record is in its workflow and why: state, round, revision, who is still needed "
             + "(\"Credit Committee 1 of 2\"), how long it has waited, what the user may do now or why not, and its "
             + "journey step by step with each decision and reason. Use it for \"why is X stuck\" and \"what happened to X\".")
-    @com.baobab.core.ai.BaobabAiReadsRecords("Read where a record is in its workflow")
+    @BaobabAiReadsRecords("Read where a record is in its workflow")
     public Map<String, Object> workflowRecord(@ToolParam(description = "Document type") String documentType,
             @ToolParam(description = "Record name") String name) {
         Map<String, Object> answer = new LinkedHashMap<>();
@@ -69,7 +82,7 @@ class WorkflowTools {
     @Tool(description = "Records waiting for the user's decision, oldest first, with how many there are in all, and the "
             + "user's five most recent decisions. Each record has a summary of up to three of its list columns, such as "
             + "the amount. Optionally only one document type, one step, or records whose title or name contains a text.")
-    @com.baobab.core.ai.BaobabAiReadsRecords("Read your approvals")
+    @BaobabAiReadsRecords("Read your approvals")
     public Map<String, Object> myApprovals(@ToolParam(description = "Document type, or empty for all", required = false) String documentType,
             @ToolParam(description = "Step name, such as Credit Committee, or empty", required = false) String step,
             @ToolParam(description = "Text the title or name contains, or empty", required = false) String search) {
@@ -89,12 +102,12 @@ class WorkflowTools {
             + "first, to find work that is stuck. problem: all, held (put on hold), overdue (past its due time), "
             + "with_maker (returned for changes), no_approver (nobody now in its groups can still get it through). Each "
             + "says where it is, who it waits for and since when. Empty when the user manages no workflows.")
-    @com.baobab.core.ai.BaobabAiReadsRecords("Read open workflow requests")
+    @BaobabAiReadsRecords("Read open workflow requests")
     public List<BaobabWorkflows.Request> workflowRequests(@ToolParam(description = "all, held, overdue, with_maker or no_approver") String problem,
             @ToolParam(description = "Document type, or empty for all", required = false) String documentType) {
         BaobabWorkflows.Problem which;
         try {
-            which = BaobabWorkflows.Problem.valueOf((problem == null || problem.isBlank() ? "all" : problem).trim().toUpperCase(java.util.Locale.ROOT));
+            which = BaobabWorkflows.Problem.valueOf((problem == null || problem.isBlank() ? "all" : problem).trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException wrong) {
             which = BaobabWorkflows.Problem.ALL;
         }
@@ -107,9 +120,9 @@ class WorkflowTools {
     // field must not come back through them: its summary entry is dropped, and the title falls back to the record's name
     // when the field it may come from is hidden.
     private Map<String, Object> summary(String documentType, Map<String, Object> summary) {
-        java.util.Set<String> hidden = visible.hidden(documentType);
+        Set<String> hidden = visible.hidden(documentType);
         if (hidden.isEmpty() || summary == null) return summary;
-        java.util.Set<String> labels = new java.util.HashSet<>();
+        Set<String> labels = new HashSet<>();
         registry.find(documentType).ifPresent(definition -> definition.fields().stream().filter(f -> hidden.contains(f.fieldname()))
                 .forEach(f -> { labels.add(f.fieldname()); if (f.label() != null) labels.add(f.label()); }));
         Map<String, Object> kept = new LinkedHashMap<>(summary);
@@ -118,7 +131,7 @@ class WorkflowTools {
     }
 
     private String title(String documentType, String name, String title) {
-        java.util.Set<String> hidden = visible.hidden(documentType);
+        Set<String> hidden = visible.hidden(documentType);
         if (hidden.isEmpty()) return title;
         boolean titleMayBeHidden = registry.find(documentType).map(definition -> {
             String autoname = definition.autoname() == null ? "" : definition.autoname().trim();
@@ -161,29 +174,29 @@ class WorkflowTools {
             @ToolParam(description = "Moves rows as a JSON list") String moves,
             @ToolParam(description = "One line on what it is for", required = false) String description,
             @ToolParam(description = "Name of the user's existing draft to update", required = false) String name) {
-        if (!Baobab.can(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW, BaobabRecordAccess.WRITE))
+        if (!Baobab.can(BaobabConstants.Resources.WORKFLOW, BaobabRecordAccess.WRITE))
             return Map.of("error", "You may not set up workflows.");
-        com.baobab.core.document.Workflow row = name == null || name.isBlank() ? new com.baobab.core.document.Workflow()
-                : records.getList(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW, List.of(new com.baobab.core.persistence.FilterCriterion(
-                        "name", com.baobab.core.persistence.SqlFilterOperator.EQ, name)), 1, 0).stream().findFirst()
-                .orElseThrow(() -> new com.baobab.core.exception.BaobabValidationException("Workflow " + name + " does not exist."));
-        if (!com.baobab.core.document.Workflow.DRAFT.equals(row.getStatus() == null ? com.baobab.core.document.Workflow.DRAFT : row.getStatus()))
+        Workflow row = name == null || name.isBlank() ? new Workflow()
+                : records.getList(BaobabConstants.Resources.WORKFLOW, List.of(new FilterCriterion(
+                        "name", SqlFilterOperator.EQ, name)), 1, 0).stream().findFirst()
+                .orElseThrow(() -> new BaobabValidationException("Workflow " + name + " does not exist."));
+        if (!Workflow.DRAFT.equals(row.getStatus() == null ? Workflow.DRAFT : row.getStatus()))
             return Map.of("error", "Only a draft can change. Duplicate the published workflow in Desk first.");
-        row.setResourceType(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW);
+        row.setResourceType(BaobabConstants.Resources.WORKFLOW);
         row.setWorkflowName(workflowName);
         row.setDocumentType(documentType);
         if (description != null) row.setDescription(description);
-        row.setEditor(com.baobab.core.document.Workflow.GUIDED);
+        row.setEditor(Workflow.GUIDED);
         row.setSteps(BaobabJsonUtils.fromJson(steps, List.class));
         row.setApprovers(BaobabJsonUtils.fromJson(approvers, List.class));
         row.setMoves(BaobabJsonUtils.fromJson(moves, List.class));
-        com.baobab.core.document.Workflow saved = row.getName() == null
-                ? records.insert(com.baobab.core.utils.BaobabConstants.Resources.WORKFLOW, row) : records.save(row);
+        Workflow saved = row.getName() == null
+                ? records.insert(BaobabConstants.Resources.WORKFLOW, row) : records.save(row);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("name", saved.getName());
         result.put("open", "/desk/documents/Workflow/" + saved.getName());
         result.put("route", saved.getRoute());
-        result.put("problems", catalog.validate(BaobabJsonUtils.fromJson(saved.getDefinition(), tools.jackson.databind.JsonNode.class)));
+        result.put("problems", catalog.validate(BaobabJsonUtils.fromJson(saved.getDefinition(), JsonNode.class)));
         return result;
     }
 }

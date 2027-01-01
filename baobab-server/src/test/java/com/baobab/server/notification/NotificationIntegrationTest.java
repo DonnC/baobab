@@ -2,6 +2,7 @@ package com.baobab.server.notification;
 
 import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.document.NotificationChannel;
+import com.baobab.core.notification.ChannelAttachment;
 import com.baobab.core.notification.NotificationOutcome;
 import com.baobab.core.notification.NotificationStatus;
 import com.baobab.core.notification.Recipient;
@@ -13,6 +14,12 @@ import com.jayway.jsonpath.JsonPath;
 import com.sun.net.httpserver.HttpServer;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
+import java.io.ByteArrayOutputStream;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +50,7 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -74,7 +82,7 @@ class NotificationIntegrationTest {
     private static final List<MimeMessage> MAIL = new CopyOnWriteArrayList<>();
     private static final List<Map<String, String>> HOOKS = new CopyOnWriteArrayList<>();
     private static final AtomicInteger HOOK_STATUS = new AtomicInteger(200);
-    private static final java.util.concurrent.atomic.AtomicReference<Runnable> SLOW = new java.util.concurrent.atomic.AtomicReference<>(() -> { });
+    private static final AtomicReference<Runnable> SLOW = new AtomicReference<>(() -> { });
     private static HttpServer hookServer;
 
     @Autowired private MockMvc mvc;
@@ -117,7 +125,7 @@ class NotificationIntegrationTest {
             exchange.sendResponseHeaders(200, -1);
             exchange.close();
         });
-        hookServer.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
+        hookServer.setExecutor(Executors.newCachedThreadPool());
         hookServer.createContext("/gateway", exchange -> {
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             HOOKS.add(Map.of("body", body, "path", exchange.getRequestURI().toString(),
@@ -368,7 +376,7 @@ class NotificationIntegrationTest {
         system(() -> { dispatcher.dispatch(delivery); return null; });
         assertThat(HOOKS).hasSize(2);
         jdbc.update("UPDATE " + db.table("NotificationDelivery") + " SET next_attempt_at = ? WHERE name = ?",
-                java.sql.Timestamp.from(Instant.now().minusSeconds(5)), delivery);
+                Timestamp.from(Instant.now().minusSeconds(5)), delivery);
         reset();
         HOOK_STATUS.set(503);
         system(() -> { dispatcher.dispatch(delivery); return null; });
@@ -396,7 +404,7 @@ class NotificationIntegrationTest {
         String channel = slowChannel();
         // Another server takes the delivery over while this one is still sending.
         SLOW.set(() -> jdbc.update("UPDATE " + db.table("NotificationDelivery") + " SET attempts = attempts + 1, lease_until = ? WHERE channel = ?",
-                java.sql.Timestamp.from(Instant.now().plusSeconds(600)), channel));
+                Timestamp.from(Instant.now().plusSeconds(600)), channel));
         NotificationOutcome outcome = system(() -> notifications.notify("slow.send").via(channel).subject("Slow").sendNow());
         Map<String, Object> row = jdbc.queryForMap("SELECT status, attempts, sent_at FROM " + db.table("NotificationDelivery") + " WHERE name = ?",
                 outcome.deliveries().get(0).name());
@@ -408,8 +416,8 @@ class NotificationIntegrationTest {
     @Test
     void aSlowSendKeepsItsLeaseSoNoOneSendsItAgain() throws Exception {
         String channel = slowChannel();
-        java.time.Duration usual = dispatcher.leaseLength;
-        dispatcher.leaseLength = java.time.Duration.ofMillis(600);
+        Duration usual = dispatcher.leaseLength;
+        dispatcher.leaseLength = Duration.ofMillis(600);
         AtomicInteger rivals = new AtomicInteger();
         SLOW.set(() -> {
             // Three lease lengths: another server's sweeper keeps finding the delivery.
@@ -420,7 +428,7 @@ class NotificationIntegrationTest {
                     return;
                 }
                 if (jdbc.queryForObject("SELECT COUNT(*) FROM " + db.table("NotificationDelivery") + " WHERE channel = ? AND lease_until < ?", Integer.class,
-                        channel, java.sql.Timestamp.from(Instant.now())) > 0) rivals.incrementAndGet();
+                        channel, Timestamp.from(Instant.now())) > 0) rivals.incrementAndGet();
             }
         });
         try {
@@ -460,7 +468,7 @@ class NotificationIntegrationTest {
         assertThat(HOOKS).singleElement().satisfies(hook -> {
             assertThat(hook.get("path")).isEqualTo("/gateway/send");
             assertThat(hook.get("auth")).isEqualTo("Bearer api-token");
-            Map<?, ?> sent = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().readValue(hook.get("body"), Map.class);
+            Map<?, ?> sent = JsonMapper.builderWithJackson2Defaults().build().readValue(hook.get("body"), Map.class);
             assertThat(sent.get("from")).isEqualTo(Map.of("email", "noreply@example.org", "name", "Ops"));
             assertThat(sent.get("to")).isEqualTo(List.of(Map.of("email", "pat@example.org")));
             assertThat(sent.get("subject")).isEqualTo("Invoice due");
@@ -482,7 +490,7 @@ class NotificationIntegrationTest {
         assertThat(HOOKS).singleElement().satisfies(hook -> {
             assertThat(hook.get("path")).isEqualTo("/gateway/sms/%2B263+77+123");
             assertThat(hook.get("type")).isEqualTo("application/x-www-form-urlencoded");
-            assertThat(hook.get("auth")).isEqualTo("Basic " + java.util.Base64.getEncoder().encodeToString("AC1:sms-secret".getBytes()));
+            assertThat(hook.get("auth")).isEqualTo("Basic " + Base64.getEncoder().encodeToString("AC1:sms-secret".getBytes()));
             assertThat(hook.get("body")).isEqualTo("To=%2B263+77+123&Body=Your+code+is+4821");
         });
 
@@ -547,7 +555,7 @@ class NotificationIntegrationTest {
 
         assertThat(MAIL).hasSize(2);
         for (MimeMessage mail : MAIL) {
-            java.io.ByteArrayOutputStream raw = new java.io.ByteArrayOutputStream();
+            ByteArrayOutputStream raw = new ByteArrayOutputStream();
             mail.writeTo(raw);
             String text = raw.toString(StandardCharsets.UTF_8);
             if (mail.getAllRecipients()[0].toString().equals(ADMIN)) {
@@ -565,16 +573,16 @@ class NotificationIntegrationTest {
                 .subject("Role sheet").body("<p>Attached</p>").sendNow());
         assertThat(MAIL).hasSize(2);
         for (MimeMessage mail : MAIL) {
-            java.io.ByteArrayOutputStream raw = new java.io.ByteArrayOutputStream();
+            ByteArrayOutputStream raw = new ByteArrayOutputStream();
             mail.writeTo(raw);
             assertThat(raw.toString(StandardCharsets.UTF_8)).contains("application/pdf");
         }
         // A caller can't ask for it through the data a request carries.
         MAIL.clear();
         system(() -> notifications.notification().channels("email").document("Role", role).attachPrintout()
-                .data(com.baobab.core.notification.ChannelAttachment.PRINTOUT_AS, com.baobab.core.notification.ChannelAttachment.WORKSPACE)
+                .data(ChannelAttachment.PRINTOUT_AS, ChannelAttachment.WORKSPACE)
                 .to(Recipient.email("sneaky-" + suffix + "@example.org")).subject("Role sheet").body("<p>x</p>").sendNow());
-        java.io.ByteArrayOutputStream sneaky = new java.io.ByteArrayOutputStream();
+        ByteArrayOutputStream sneaky = new ByteArrayOutputStream();
         MAIL.get(0).writeTo(sneaky);
         assertThat(sneaky.toString(StandardCharsets.UTF_8)).doesNotContain("application/pdf").contains("could not be attached");
 

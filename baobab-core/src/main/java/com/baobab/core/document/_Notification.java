@@ -1,5 +1,6 @@
 package com.baobab.core.document;
 
+import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -20,7 +21,7 @@ public abstract class _Notification extends BaobabDocument {
     private String referenceName;
     private String priority;
     private String dedupeKey;
-    private java.time.Instant sendAt;
+    private Instant sendAt;
     private String status;
     private String source;
 

@@ -1,8 +1,20 @@
 package com.baobab.server.workflow;
 
+import com.baobab.core.ai.BaobabAiApproval;
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.security.TenantExecution;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
+import org.hamcrest.Matchers;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,7 +51,7 @@ class WorkflowIntegrationTest {
     private static final String TYPE = "PurchaseRequest";
 
     @Autowired private MockMvc mvc;
-    @Autowired private com.baobab.core.metadata.BResourceRegistry registry;
+    @Autowired private BResourceRegistry registry;
     @Autowired private WorkflowActTool actTool;
 
     private String maker;
@@ -119,7 +131,7 @@ class WorkflowIntegrationTest {
         // The state lives in the record's JSON data and filters like any field; the type is marked in the document list.
         as(get("/api/document/" + TYPE).param("filters", "[[\"workflow_state\",\"=\",\"Approved\"]]"), maker).andExpect(jsonPath("$[*].name", hasItem(name)));
         as(get("/api/core/document"), ADMIN).andExpect(jsonPath("$[?(@.resource_name == '" + TYPE + "')].workflow", contains(true)));
-        org.junit.jupiter.api.Assertions.assertEquals(com.baobab.core.metadata.FieldStorage.JSONB,
+        Assertions.assertEquals(FieldStorage.JSONB,
                 registry.getRequired(TYPE).fieldMap().get("workflow_state").storage());
     }
 
@@ -168,13 +180,13 @@ class WorkflowIntegrationTest {
     @Test
     void aDocumentWithAWorkflowRecordsChangesAndViews() throws Exception {
         var definition = registry.getRequired(TYPE);
-        org.junit.jupiter.api.Assertions.assertTrue(definition.trackChanges() && definition.trackViews());
+        Assertions.assertTrue(definition.trackChanges() && definition.trackViews());
         // Registering it again, as a design change does, keeps tracking on.
-        registry.register(new com.baobab.core.metadata.BResourceDefinition(definition.resourceName(), definition.resourceLabel(),
+        registry.register(new BResourceDefinition(definition.resourceName(), definition.resourceLabel(),
                 definition.module(), definition.tableName(), definition.tenantScoped(), definition.autoname(), false,
                 definition.userCannotCreate(), definition.virtualDocument(), definition.persistenceAdapter(), definition.single(), false,
                 definition.fields()));
-        org.junit.jupiter.api.Assertions.assertTrue(registry.getRequired(TYPE).trackChanges() && registry.getRequired(TYPE).trackViews());
+        Assertions.assertTrue(registry.getRequired(TYPE).trackChanges() && registry.getRequired(TYPE).trackViews());
     }
 
     @Test
@@ -189,7 +201,7 @@ class WorkflowIntegrationTest {
         // The builder sees the section locked, and a design save leaves it and the state field out of the app's files.
         as(get("/api/core/document/" + TYPE + "/authoring"), ADMIN)
                 .andExpect(jsonPath("$.vant_schema.sections[0].id").value("baobab_workflow"));
-        org.junit.jupiter.api.Assertions.assertTrue(registry.getRequired(TYPE).fields().stream()
+        Assertions.assertTrue(registry.getRequired(TYPE).fields().stream()
                 .anyMatch(field -> field.fieldname().equals("workflow_state")), "the workflow adds its state field");
     }
 
@@ -205,7 +217,7 @@ class WorkflowIntegrationTest {
                         + " {\"name\": \"B\", \"kind\": \"final\", \"outcome\": \"approved\"}], \"transitions\": [{\"from\": \"A\", \"action\": \"Go\", \"to\": \"B\","
                         + " \"when\": [[\"colour\", \"=\", \"red\"]]}]}"), ADMIN)
                 .andExpect(jsonPath("$.valid").value(false))
-                .andExpect(jsonPath("$.problems[*]", hasItem(org.hamcrest.Matchers.containsString("the last move must have no \"when\""))));
+                .andExpect(jsonPath("$.problems[*]", hasItem(Matchers.containsString("the last move must have no \"when\""))));
         as(get("/api/workflow/definitions/" + TYPE), maker)
                 .andExpect(jsonPath("$.workflow").value("Purchase Approval"))
                 .andExpect(jsonPath("$.material_fields[0]").value("amount"));
@@ -218,8 +230,8 @@ class WorkflowIntegrationTest {
         String name = create("Chairs", 300);
         act(name, "Submit", null, maker);
         String read = JsonPath.read(stateOf(name, manager).andReturn().getResponse().getContentAsString(), "$.step");
-        java.util.Map<String, Object> input = new java.util.HashMap<>(java.util.Map.of("document_type", TYPE, "name", name, "action", "Approve", "step", read));
-        com.baobab.core.ai.BaobabAiApproval card = asUser(manager, () -> actTool.approval(input, null));
+        Map<String, Object> input = new HashMap<>(Map.of("document_type", TYPE, "name", name, "action", "Approve", "step", read));
+        BaobabAiApproval card = asUser(manager, () -> actTool.approval(input, null));
         org.assertj.core.api.Assertions.assertThat(card.pinned()).containsKey("step");
         org.assertj.core.api.Assertions.assertThat(card.changes()).containsKey("Step");
 
@@ -230,7 +242,7 @@ class WorkflowIntegrationTest {
         String fresh = JsonPath.read(stateOf(name, manager).andReturn().getResponse().getContentAsString(), "$.step");
 
         // The model sends the new step; the card's pin wins, so the decision is refused.
-        java.util.Map<String, Object> sent = new java.util.HashMap<>(input);
+        Map<String, Object> sent = new HashMap<>(input);
         sent.put("step", fresh);
         sent.putAll(card.pinned());
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> asUser(manager, () -> actTool.execute(sent, null)))
@@ -239,15 +251,15 @@ class WorkflowIntegrationTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> asUser(manager, () -> actTool.approval(input, null)))
                 .hasMessageContaining("moved on since it was read");
         // A call with no card behind it decides nothing.
-        java.util.Map<String, Object> bare = new java.util.HashMap<>(input);
+        Map<String, Object> bare = new HashMap<>(input);
         bare.remove("step");
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> asUser(manager, () -> actTool.execute(bare, null)))
                 .hasMessageContaining("no card");
         stateOf(name, manager).andExpect(jsonPath("$.state").value("Manager Approval"));
     }
 
-    private static <T> T asUser(String user, java.util.function.Supplier<T> work) {
-        return com.baobab.core.security.TenantContext.callAs(new com.baobab.core.security.TenantExecution(TENANT, user, java.util.Set.of(), false), work);
+    private static <T> T asUser(String user, Supplier<T> work) {
+        return TenantContext.callAs(new TenantExecution(TENANT, user, Set.of(), false), work);
     }
 
     private String create(String title, int amount) throws Exception {

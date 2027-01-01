@@ -1,13 +1,17 @@
 package com.baobab.task.hooks;
 
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.notification.NotificationRequest;
 import com.baobab.core.notification.Recipient;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
+import com.baobab.task.document.SubTaskItem;
 import com.baobab.task.document.Task;
 import static com.baobab.task.notification.SentNotifications.collecting;
+import com.baobab.task.live.TaskActivity;
+import java.time.LocalDate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -22,10 +26,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TaskHooksTest {
     /** Team numbers and project progress need a running server; these tests only check the hooks' own rules. */
-    private static final com.baobab.task.live.TaskActivity QUIET = new com.baobab.task.live.TaskActivity() {
+    private static final TaskActivity QUIET = new TaskActivity() {
         @Override
-        public void afterTaskSave(String actor, boolean becameDone, java.util.UUID assignee, java.util.UUID project,
-                                  boolean projectWorkChanged, java.util.UUID earlierProject) {
+        public void afterTaskSave(String actor, boolean becameDone, UUID assignee, UUID project,
+                                  boolean projectWorkChanged, UUID earlierProject) {
         }
     };
 
@@ -111,19 +115,19 @@ class TaskHooksTest {
     void shouldRejectDuplicateSubTaskTitles() {
         TaskDocumentListener hooks = new TaskDocumentListener(QUIET);
         Task task = new Task();
-        task.setDueDate(java.time.LocalDate.of(2026, 6, 30));
-        var first = new com.baobab.task.document.SubTaskItem();
+        task.setDueDate(LocalDate.of(2026, 6, 30));
+        var first = new SubTaskItem();
         first.setTitle("Review ledger extracts");
         first.setAssignedTo(UUID.randomUUID());
-        first.setDueDate(java.time.LocalDate.of(2026, 6, 29));
+        first.setDueDate(LocalDate.of(2026, 6, 29));
         task.getSubTaskItems().add(first);
-        var duplicate = new com.baobab.task.document.SubTaskItem();
+        var duplicate = new SubTaskItem();
         duplicate.setTitle("Review ledger extracts");
         duplicate.setAssignedTo(UUID.randomUUID());
-        duplicate.setDueDate(java.time.LocalDate.of(2026, 6, 28));
+        duplicate.setDueDate(LocalDate.of(2026, 6, 28));
         task.getSubTaskItems().add(duplicate);
 
         assertThatThrownBy(() -> hooks.onBeforeSave(HookContext.fromTenantContext(task, null, HookEvent.BEFORE_SAVE, Map.of())))
-                .isInstanceOf(com.baobab.core.exception.BaobabValidationException.class);
+                .isInstanceOf(BaobabValidationException.class);
     }
 }

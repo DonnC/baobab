@@ -2,6 +2,11 @@ package com.baobab.server.secrets;
 
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.security.BaobabSecretKeys;
+import com.baobab.core.siteevent.BaobabSiteEvents;
+import com.baobab.server.shared.TestSiteBus;
+import java.time.Duration;
+import java.util.List;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.env.MockEnvironment;
@@ -78,7 +83,7 @@ class SiteSecretKeysTest {
         assertThat(other.current()).contains(second);
         if (posix()) assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(keys.resolve("site.key")))).isEqualTo("rw-------");
 
-        assertThat(site.retire(java.util.List.of(first.id(), second.id()))).containsExactly(first.id());
+        assertThat(site.retire(List.of(first.id(), second.id()))).containsExactly(first.id());
         assertThat(Files.exists(keys.resolve("retired").resolve(first.id() + ".key"))).isTrue();
         assertThat(keys(keys, null).find(first.id())).isEmpty();
     }
@@ -86,19 +91,19 @@ class SiteSecretKeysTest {
     @Test
     void withSiteEventsTheOtherServersUseTheNewKeyAtOnce() throws Exception {
         Path keys = folder.resolve("shared-keys");
-        com.baobab.server.shared.TestSiteBus bus = new com.baobab.server.shared.TestSiteBus();
+        TestSiteBus bus = new TestSiteBus();
         SiteSecretKeys site = keys(keys, null);
         BaobabSecretKeys.Key first = site.provision().orElseThrow();
         SiteSecretKeys other = keys(keys, null);
         site.siteEvents(bus.server());
-        com.baobab.core.siteevent.BaobabSiteEvents otherEvents = bus.server();
+        BaobabSiteEvents otherEvents = bus.server();
         other.siteEvents(otherEvents);
         otherEvents.subscribe(SiteSecretKeys.TOPIC, other::rotatedElsewhere);
         assertThat(other.current()).contains(first);   // read now, so its 30-second wait starts
 
         BaobabSecretKeys.Key second = site.rotate();
 
-        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(5))
+        Awaitility.await().atMost(Duration.ofSeconds(5))
                 .until(() -> other.current().filter(second::equals).isPresent());
     }
 

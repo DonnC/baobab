@@ -1,5 +1,6 @@
 package com.baobab.server.sso;
 
+import java.util.ArrayList;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 
 import com.baobab.core.document.ConnectedApp;
@@ -69,8 +70,8 @@ class SsoClaims implements OAuth2TokenCustomizer<JwtEncodingContext> {
      * The app and Baobab's API. As an ArrayList: Spring stores the token's claims with the authorization and reads back
      * only plain collections.
      */
-    private java.util.ArrayList<String> audience(ConnectedApp app) {
-        return new java.util.ArrayList<>(List.of(app.getClientId(), audience));
+    private ArrayList<String> audience(ConnectedApp app) {
+        return new ArrayList<>(List.of(app.getClientId(), audience));
     }
 
     OidcUserInfo userInfo(OAuth2Authorization authorization) {

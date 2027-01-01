@@ -4,14 +4,20 @@ import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
@@ -21,6 +27,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
@@ -49,9 +56,9 @@ class WorkflowDeadlinesIntegrationTest {
 
     @Autowired private MockMvc mvc;
     @Autowired private WorkflowTimers timers;
-    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean private WorkflowEngine engine;
+    @MockitoSpyBean private WorkflowEngine engine;
     /** When set, the next overdue handling fails once, as a failing hook or a stopped server would. */
-    private final java.util.concurrent.atomic.AtomicBoolean failNextOverdue = new java.util.concurrent.atomic.AtomicBoolean();
+    private final AtomicBoolean failNextOverdue = new AtomicBoolean();
 
     private String suffix;
     private String purchaser;
@@ -104,10 +111,10 @@ class WorkflowDeadlinesIntegrationTest {
         journey(name).andExpect(jsonPath("$.steps[0].decisions[?(@.decision == 'reject')].by", contains("system")))
                 .andExpect(jsonPath("$.steps[0].decisions[?(@.decision == 'reject')].reason", contains("No decision within 3d")));
         assertEquals(0, again, "a handled step is not handled again");
-        for (String event : java.util.List.of("baobab.workflow.waiting", "baobab.workflow.reminder", "baobab.workflow.overdue",
+        for (String event : List.of("baobab.workflow.waiting", "baobab.workflow.reminder", "baobab.workflow.overdue",
                 "baobab.workflow.late", "baobab.workflow.escalated", "baobab.workflow.rejected"))
             as(get("/api/document/Notification").param("filters", "[[\"event\",\"=\",\"" + event + "\"],[\"reference_name\",\"=\",\"" + name + "\"]]"), ADMIN)
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.length()", org.hamcrest.Matchers.greaterThan(0)));
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.length()", Matchers.greaterThan(0)));
     }
 
     @Test
@@ -119,7 +126,7 @@ class WorkflowDeadlinesIntegrationTest {
 
         as(get("/api/workflow/pending").param("q", "desks " + suffix), manager)
                 .andExpect(jsonPath("$[*].name", contains(desks)))
-                .andExpect(jsonPath("$[0].summary.*", org.hamcrest.Matchers.hasSize(2)));
+                .andExpect(jsonPath("$[0].summary.*", Matchers.hasSize(2)));
         // A linked record the approver may not read leaves only its value out; the list still shows.
         String chairs = JsonPath.read(as(post("/api/document/" + TYPE).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"title\": \"Chairs " + suffix + "\", \"amount\": 300, \"cost_centre\": \"" + purchaser + "\"}"), ADMIN)
@@ -147,10 +154,10 @@ class WorkflowDeadlinesIntegrationTest {
 
     @Test
     void aFailedOverdueIsTriedAgainOnTheNextRun() throws Exception {
-        org.mockito.Mockito.doAnswer(call -> {
+        Mockito.doAnswer(call -> {
             if (failNextOverdue.getAndSet(false)) throw new IllegalStateException("A hook failed");
             return call.callRealMethod();
-        }).when(engine).overdue(org.mockito.ArgumentMatchers.anyString());
+        }).when(engine).overdue(ArgumentMatchers.anyString());
         String name = create("Chairs", 5000);
         act(name, "Submit", null, maker).andExpect(jsonPath("$.state").value("Manager Approval"));
         Instant start = Instant.now();
@@ -160,7 +167,7 @@ class WorkflowDeadlinesIntegrationTest {
         journey(name).andExpect(jsonPath("$.steps[0].decisions[*].decision", not(hasItem("overdue"))));
         // The failed attempt left nothing behind, so the next run handles it, once.
         run(start.plus(Duration.ofDays(2)).plusSeconds(120));
-        journey(name).andExpect(jsonPath("$.steps[0].decisions[?(@.decision == 'overdue')]", org.hamcrest.Matchers.hasSize(1)));
+        journey(name).andExpect(jsonPath("$.steps[0].decisions[?(@.decision == 'overdue')]", Matchers.hasSize(1)));
     }
 
     @Test
@@ -178,13 +185,13 @@ class WorkflowDeadlinesIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"action\": \"Submit\"}"), maker).andExpect(status().is4xxClientError());
 
         // Bulk: a record whose step is not the one the caller saw is skipped; Hold is never done in bulk.
-        java.util.List<String> seen = JsonPath.read(as(get("/api/workflow/pending").param("document", TYPE), manager).andReturn().getResponse().getContentAsString(),
+        List<String> seen = JsonPath.read(as(get("/api/workflow/pending").param("document", TYPE), manager).andReturn().getResponse().getContentAsString(),
                 "$[?(@.name == '" + first + "')].step");
         String step = seen.getFirst();
         int before = JsonPath.read(as(get("/api/workflow/pending/count"), manager).andReturn().getResponse().getContentAsString(), "$.count");
         as(post("/api/workflow/actions").contentType(MediaType.APPLICATION_JSON).content("{\"document_type\": \"" + TYPE
                 + "\", \"steps\": {\"" + first + "\": \"not-" + step + "\"}, \"action\": \"Approve\"}"), manager)
-                .andExpect(status().isOk()).andExpect(jsonPath("$[0].ok").value(false)).andExpect(jsonPath("$[0].message").value(org.hamcrest.Matchers.containsString("moved on")));
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].ok").value(false)).andExpect(jsonPath("$[0].message").value(Matchers.containsString("moved on")));
         as(post("/api/workflow/actions").contentType(MediaType.APPLICATION_JSON).content("{\"document_type\": \"" + TYPE
                 + "\", \"steps\": {\"" + first + "\": \"" + step + "\"}, \"action\": \"Approve\"}"), manager)
                 .andExpect(jsonPath("$[0].ok").value(true));
@@ -211,7 +218,7 @@ class WorkflowDeadlinesIntegrationTest {
         String choices = "/api/workflow/" + TYPE + "/" + name + "/reassign-to";
         as(get(choices), boss).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[*].id", hasItem(helper)))
-                .andExpect(jsonPath("$.items[*].id", org.hamcrest.Matchers.not(hasItem("outsider-" + suffix + "@example.org"))));
+                .andExpect(jsonPath("$.items[*].id", Matchers.not(hasItem("outsider-" + suffix + "@example.org"))));
         as(get(choices).param("q", "nobody-matches-" + suffix), boss).andExpect(jsonPath("$.items").isEmpty());
         as(get(choices), manager).andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
         as(get(choices).param("q", "outsider-" + suffix), ADMIN).andExpect(jsonPath("$.items[*].id", hasItem("outsider-" + suffix + "@example.org")));
@@ -219,7 +226,7 @@ class WorkflowDeadlinesIntegrationTest {
         as(get("/api/workflow/pending"), helper).andExpect(jsonPath("$[*].name", hasItem(name)));
         journey(name).andExpect(jsonPath("$.steps[0].decisions[*].decision", hasItem("reassign")));
         as(get("/api/document/Notification").param("filters", "[[\"event\",\"=\",\"baobab.workflow.reassigned\"],[\"reference_name\",\"=\",\"" + name + "\"]]"), ADMIN)
-                .andExpect(status().isOk()).andExpect(jsonPath("$.length()", org.hamcrest.Matchers.greaterThan(0)));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()", Matchers.greaterThan(0)));
     }
 
     @Test
@@ -262,7 +269,7 @@ class WorkflowDeadlinesIntegrationTest {
     }
 
     private void disable(String userId) throws Exception {
-        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/document/User/" + userId)
+        as(MockMvcRequestBuilders.put("/api/document/User/" + userId)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\": false}"), ADMIN).andExpect(status().isOk());
     }
 
@@ -274,7 +281,7 @@ class WorkflowDeadlinesIntegrationTest {
         // The maker may delegate only their own approvals.
         delegate(managerId, deputyId, maker).andExpect(status().isForbidden());
         delegate(managerId, deputyId, ADMIN).andExpect(status().isCreated())
-                .andExpect(jsonPath("$.title", org.hamcrest.Matchers.containsString(" for ")));
+                .andExpect(jsonPath("$.title", Matchers.containsString(" for ")));
 
         String name = create("Paper", 40);
         act(name, "Submit", null, maker);
@@ -337,7 +344,7 @@ class WorkflowDeadlinesIntegrationTest {
     }
 
     private String roleNamed(String name) throws Exception {
-        java.util.List<String> found = JsonPath.read(as(get("/api/document/Role").param("filters", "[[\"role_name\",\"=\",\"" + name + "\"]]"), ADMIN)
+        List<String> found = JsonPath.read(as(get("/api/document/Role").param("filters", "[[\"role_name\",\"=\",\"" + name + "\"]]"), ADMIN)
                 .andReturn().getResponse().getContentAsString(), "$[*].id");
         return found.isEmpty() ? role(name) : found.getFirst();
     }

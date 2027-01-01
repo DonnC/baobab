@@ -3,6 +3,7 @@ package com.baobab.server.report;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.job.JobManager;
 import com.baobab.core.job.JobOptions;
+import com.baobab.core.job.JobQueues;
 import com.baobab.core.job.JobWorkload;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
@@ -12,10 +13,12 @@ import com.baobab.core.query.BaobabQueries;
 import com.baobab.core.query.BaobabQuery;
 import com.baobab.core.report.BaobabReporting.Format;
 import com.baobab.core.security.BaobabRecordAccess;
+import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.server.api.BaobabListFilters;
 import com.baobab.server.api.RecordTitle;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
@@ -48,14 +51,14 @@ public class ListExports {
     private final BaobabRecordAccess access;
     private final JobManager jobs;
     private final LinkTitles titles;
-    private final com.baobab.core.security.BaobabSecurityService security;
-    private final com.baobab.core.job.JobQueues queues;
-    @org.springframework.beans.factory.annotation.Autowired @Lazy
+    private final BaobabSecurityService security;
+    private final JobQueues queues;
+    @Autowired @Lazy
     private ReportService reports;
 
     public ListExports(BResourceRegistry registry, BaobabQueries queries, BaobabListFilters listFilters, BaobabRecordAccess access,
-            @Lazy JobManager jobs, LinkTitles titles, @Lazy com.baobab.core.security.BaobabSecurityService security,
-            com.baobab.core.job.JobQueues queues) {
+            @Lazy JobManager jobs, LinkTitles titles, @Lazy BaobabSecurityService security,
+            JobQueues queues) {
         this.titles = titles;
         this.security = security;
         this.queues = queues;
@@ -69,7 +72,7 @@ public class ListExports {
     /** Checks the export can run, then starts it; returns the background job's name. */
     public String start(String documentType, List<Column> columns, String filters, String orderBy, boolean descending, Format format) {
         BResourceDefinition definition = definition(documentType);
-        if (!security.hasDocumentPermission(documentType, com.baobab.core.security.BaobabRecordAccess.EXPORT)) {
+        if (!security.hasDocumentPermission(documentType, BaobabRecordAccess.EXPORT)) {
             throw new BaobabPermissionDeniedException("Exporting " + definition.resourceLabel()
                     + " to a file needs its Export right. Ask an administrator to add it to one of your roles.");
         }

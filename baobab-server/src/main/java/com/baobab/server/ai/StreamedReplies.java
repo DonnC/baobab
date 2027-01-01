@@ -1,6 +1,8 @@
 package com.baobab.server.ai;
 
 import com.baobab.core.exception.BaobabAiException;
+import java.util.function.BooleanSupplier;
+import java.util.stream.Stream;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -20,14 +22,14 @@ import java.util.function.UnaryOperator;
  * their permissions.
  */
 record StreamedReplies(ChatModel model, UnaryOperator<RuntimeException> explain, Consumer<String> onText,
-                       java.util.function.BooleanSupplier stop, Runnable finished) implements ChatModel {
+                       BooleanSupplier stop, Runnable finished) implements ChatModel {
 
     StreamedReplies(ChatModel model, UnaryOperator<RuntimeException> explain, Consumer<String> onText) {
         this(model, explain, onText, () -> false, () -> {});
     }
 
     StreamedReplies(ChatModel model, UnaryOperator<RuntimeException> explain, Consumer<String> onText,
-                    java.util.function.BooleanSupplier stop) {
+                    BooleanSupplier stop) {
         this(model, explain, onText, stop, () -> {});
     }
 
@@ -37,7 +39,7 @@ record StreamedReplies(ChatModel model, UnaryOperator<RuntimeException> explain,
         Usage usage = null;
         boolean stopped = false;
         // Closing the stream cancels the provider's request: a stopped answer stops being generated, and paid for.
-        try (java.util.stream.Stream<ChatResponse> pieces = new MessageAggregator().aggregate(model.stream(prompt), whole::set).toStream()) {
+        try (Stream<ChatResponse> pieces = new MessageAggregator().aggregate(model.stream(prompt), whole::set).toStream()) {
             for (ChatResponse piece : (Iterable<ChatResponse>) pieces::iterator) {
                 if (piece.getResult() != null && piece.getResult().getOutput().getText() instanceof String text && !text.isEmpty()) {
                     onText.accept(text);

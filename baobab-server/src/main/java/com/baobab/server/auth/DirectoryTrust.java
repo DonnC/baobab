@@ -3,6 +3,16 @@ package com.baobab.server.auth;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.server.config.BaobabWorkspaceLocator;
+import java.net.Socket;
+import java.nio.file.StandardCopyOption;
+import java.security.GeneralSecurityException;
+import java.security.cert.Certificate;
+import java.security.cert.CertificateEncodingException;
+import java.security.cert.CertificateParsingException;
+import javax.naming.InvalidNameException;
+import javax.naming.NamingException;
+import javax.naming.ldap.LdapName;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import javax.naming.Context;
@@ -46,7 +56,7 @@ public class DirectoryTrust {
     private static final int TIMEOUT_MILLIS = 5000;
     private final Path path;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public DirectoryTrust(BaobabWorkspaceLocator locator) {
         this(locator.workspaceRoot().resolve(".baobab").resolve(FILE));
     }
@@ -102,7 +112,7 @@ public class DirectoryTrust {
     public synchronized List<X509Certificate> saved() {
         if (!Files.exists(path)) return List.of();
         try {
-            Collection<? extends java.security.cert.Certificate> read = CertificateFactory.getInstance("X.509")
+            Collection<? extends Certificate> read = CertificateFactory.getInstance("X.509")
                     .generateCertificates(new ByteArrayInputStream(Files.readAllBytes(path)));
             return read.stream().map(X509Certificate.class::cast).toList();
         } catch (IOException | CertificateException error) {
@@ -118,7 +128,7 @@ public class DirectoryTrust {
             SSLContext context = SSLContext.getInstance("TLS");
             context.init(null, new TrustManager[]{new DirectoryTrustManager(saved(), pinnedName)}, null);
             return context;
-        } catch (java.security.GeneralSecurityException error) {
+        } catch (GeneralSecurityException error) {
             throw new BaobabConfigurationException("Could not prepare directory trust", error);
         }
     }
@@ -152,14 +162,14 @@ public class DirectoryTrust {
         try {
             SSLContext context = SSLContext.getInstance("TLS");
             context.init(null, new TrustManager[]{reader}, null);
-            try (var plain = new java.net.Socket()) {
+            try (var plain = new Socket()) {
                 plain.connect(new InetSocketAddress(endpoint.host(), endpoint.port()), TIMEOUT_MILLIS);
                 plain.setSoTimeout(TIMEOUT_MILLIS);
                 try (SSLSocket socket = (SSLSocket) context.getSocketFactory().createSocket(plain, endpoint.host(), endpoint.port(), false)) {
                     socket.startHandshake();
                 }
             }
-        } catch (IOException | java.security.GeneralSecurityException error) {
+        } catch (IOException | GeneralSecurityException error) {
             throw new BaobabValidationException("Could not reach a secure directory at " + endpoint.host() + ":" + endpoint.port()
                     + ". Check the address and that port " + endpoint.port() + " is open from this server.", error);
         }
@@ -218,20 +228,20 @@ public class DirectoryTrust {
                     try {
                         leaf.verify(candidate.getPublicKey());
                         return Optional.of(candidate);
-                    } catch (java.security.GeneralSecurityException notThisOne) { }
+                    } catch (GeneralSecurityException notThisOne) { }
                 }
             }
             return Optional.empty();
         } catch (Exception unreadable) {
             return Optional.empty();
         } finally {
-            if (directory != null) try { directory.close(); } catch (javax.naming.NamingException ignored) { }
+            if (directory != null) try { directory.close(); } catch (NamingException ignored) { }
         }
     }
 
     private static boolean signs(X509Certificate issuer, X509Certificate leaf) {
         try { leaf.verify(issuer.getPublicKey()); return true; }
-        catch (java.security.GeneralSecurityException notTheIssuer) { return false; }
+        catch (GeneralSecurityException notTheIssuer) { return false; }
     }
 
     /** The host of an ldaps:// address, or null. */
@@ -271,11 +281,11 @@ public class DirectoryTrust {
             Path temporary = Files.createTempFile(path.getParent(), ".directory-trust-", ".tmp");
             try {
                 Files.writeString(temporary, pem.toString());
-                Files.move(temporary, path, java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } finally {
                 Files.deleteIfExists(temporary);
             }
-        } catch (IOException | java.security.cert.CertificateEncodingException error) {
+        } catch (IOException | CertificateEncodingException error) {
             throw new BaobabConfigurationException("Could not save the directory trust file", error);
         }
     }
@@ -293,7 +303,7 @@ public class DirectoryTrust {
         try {
             Collection<List<?>> all = certificate.getSubjectAlternativeNames();
             if (all != null) for (List<?> entry : all) if (Integer.valueOf(2).equals(entry.get(0))) names.add(String.valueOf(entry.get(1)));
-        } catch (java.security.cert.CertificateParsingException unreadable) { }
+        } catch (CertificateParsingException unreadable) { }
         return names;
     }
 
@@ -303,9 +313,9 @@ public class DirectoryTrust {
 
     private static String commonNameOf(String distinguishedName) {
         try {
-            for (var rdn : new javax.naming.ldap.LdapName(distinguishedName).getRdns())
+            for (var rdn : new LdapName(distinguishedName).getRdns())
                 if ("CN".equalsIgnoreCase(rdn.getType())) return String.valueOf(rdn.getValue());
-        } catch (javax.naming.InvalidNameException unreadable) { }
+        } catch (InvalidNameException unreadable) { }
         return null;
     }
 

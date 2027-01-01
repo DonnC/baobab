@@ -1,5 +1,6 @@
 package com.baobab.core.servers;
 
+import com.baobab.core.cache.CacheUse;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -22,7 +23,7 @@ import org.jspecify.annotations.Nullable;
  */
 public record BaobabServer(String id, String host, int port, String version, Instant startedAt, Instant lastSeen,
                            boolean runsJobs, @Nullable String siteKey, boolean filesShared, List<String> cannotSeeFilesOf,
-                           List<com.baobab.core.cache.CacheUse> caches) {
+                           List<CacheUse> caches) {
     public BaobabServer {
         cannotSeeFilesOf = cannotSeeFilesOf == null ? List.of() : List.copyOf(cannotSeeFilesOf);
         caches = caches == null ? List.of() : List.copyOf(caches);

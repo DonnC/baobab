@@ -5,6 +5,7 @@ import com.baobab.core.ai.BaobabAiConnection;
 import com.baobab.core.ai.BaobabAiModelOptions;
 import com.baobab.core.exception.BaobabAiException;
 import io.micrometer.observation.ObservationRegistry;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -116,7 +117,7 @@ class AnthropicAiProviderTest {
     void aRefusedKeyIsExplainedWithoutShowingIt() throws Exception {
         try (ModelServer server = new ModelServer(401, "{\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}}")) {
             ChatModel model = model(server, null);
-            RuntimeException failure = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+            RuntimeException failure = Assertions.assertThrows(RuntimeException.class,
                     () -> model.stream(ModelServer.conversation(model)).blockLast());
             assertThat(provider.explain(failure)).isInstanceOfSatisfying(BaobabAiException.class, explained -> {
                 assertThat(explained.getReason()).isEqualTo(BaobabAiException.Reason.PROVIDER_AUTHENTICATION);

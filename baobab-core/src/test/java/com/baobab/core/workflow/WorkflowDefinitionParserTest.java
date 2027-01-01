@@ -124,7 +124,7 @@ class WorkflowDefinitionParserTest {
                         + " \"on_overdue\": {\"notify\": [{\"role\": \"Regional Manager\"}], \"escalate_to\": {\"manager\": \"maker\"}, \"action\": \"Reject\"}}");
         WorkflowDefinition definition = WorkflowDefinitionParser.parse(json(timed));
         WorkflowDefinition.State branch = definition.requireState("Branch Approval");
-        assertThat(branch.remindBefore()).isEqualTo(java.time.Duration.ofHours(4));
+        assertThat(branch.remindBefore()).isEqualTo(Duration.ofHours(4));
         assertThat(branch.overdue().tell()).hasSize(1);
         assertThat(branch.overdue().escalateTo().pool()).isEqualTo(Gate.Pool.MANAGER);
         assertThat(branch.overdue().escalateTo().describe()).isEqualTo("the maker's manager");

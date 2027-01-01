@@ -1,6 +1,7 @@
 package com.baobab.core.job;
 
 import com.baobab.core.document.BackgroundJob;
+import com.baobab.core.exception.BaobabJobException;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.*;
@@ -18,13 +19,13 @@ final class JobExecutionBudget implements AutoCloseable {
         Number limit = (Number) job.getData().get(TIMEOUT_MILLIS);
         Number used = (Number) job.getData().getOrDefault(EXECUTION_MILLIS, 0L);
         remainingMillis = limit == null ? null : Math.max(0, limit.longValue() - used.longValue());
-        if (remainingMillis != null && remainingMillis == 0) throw new com.baobab.core.exception.BaobabJobException(com.baobab.core.exception.BaobabJobException.Reason.TIMEOUT, "Job execution duration exceeded");
+        if (remainingMillis != null && remainingMillis == 0) throw new BaobabJobException(BaobabJobException.Reason.TIMEOUT, "Job execution duration exceeded");
         alarm = remainingMillis == null ? null : timers.schedule(() -> {
             synchronized (this) { if (active) { expired = true; owner.interrupt(); } }
         }, remainingMillis, TimeUnit.MILLISECONDS);
     }
     boolean expired() { return expired || remainingMillis != null && TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) >= remainingMillis; }
-    void check() { if (expired()) throw new com.baobab.core.exception.BaobabJobException(com.baobab.core.exception.BaobabJobException.Reason.TIMEOUT, "Job execution duration exceeded"); }
+    void check() { if (expired()) throw new BaobabJobException(BaobabJobException.Reason.TIMEOUT, "Job execution duration exceeded"); }
     Optional<Duration> remaining() { return remainingMillis == null ? Optional.empty() : Optional.of(Duration.ofMillis(Math.max(0, remainingMillis - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)))); }
     @Override public synchronized void close() {
         active = false;

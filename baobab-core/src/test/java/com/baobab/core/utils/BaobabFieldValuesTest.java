@@ -5,6 +5,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -12,7 +13,7 @@ class BaobabFieldValuesTest {
 
     @BeforeAll
     static void mapper() {
-        new BaobabJsonUtils(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build());
+        new BaobabJsonUtils(JsonMapper.builderWithJackson2Defaults().build());
     }
 
     @Test

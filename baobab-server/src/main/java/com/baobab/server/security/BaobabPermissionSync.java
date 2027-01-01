@@ -1,8 +1,17 @@
 package com.baobab.server.security;
 
+import com.baobab.core.async.BaobabAsync;
 import com.baobab.core.cache.BaobabCaches;
+import com.baobab.core.coalesce.BaobabCoalescing;
+import com.baobab.core.exception.BaobabAsyncException;
 import com.baobab.core.security.BaobabPermissionCache;
+import com.baobab.core.siteevent.BaobabOnSiteEvent;
+import com.baobab.core.siteevent.BaobabSiteEvents;
+import com.baobab.core.siteevent.SiteEvent;
 import com.baobab.core.utils.BaobabConstants;
+import java.time.Duration;
+import java.util.Map;
+import java.util.regex.Pattern;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.slf4j.Logger;
@@ -42,16 +51,16 @@ public class BaobabPermissionSync {
     /** The most often a permission change is sent to the other servers. */
     static final long SEND_EVERY_MILLIS = 250;
 
-    private com.baobab.core.coalesce.BaobabCoalescing coalescing;
+    private BaobabCoalescing coalescing;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void coalescing(com.baobab.core.coalesce.BaobabCoalescing coalescing) {
+    @Autowired(required = false)
+    void coalescing(BaobabCoalescing coalescing) {
         this.coalescing = coalescing;
     }
 
     /** Site event sent after a permission change commits; carries nothing but the topic. */
     public static final String TOPIC = "baobab.permissions-changed";
-    private volatile com.baobab.core.siteevent.BaobabSiteEvents siteEvents;
+    private volatile BaobabSiteEvents siteEvents;
     private volatile long checkedAt;
     private volatile boolean ready;
 
@@ -69,7 +78,7 @@ public class BaobabPermissionSync {
     }
 
     @Autowired(required = false)
-    void siteEvents(com.baobab.core.siteevent.BaobabSiteEvents siteEvents) {
+    void siteEvents(BaobabSiteEvents siteEvents) {
         this.siteEvents = siteEvents;
     }
 
@@ -99,17 +108,17 @@ public class BaobabPermissionSync {
             try {
                 runner.run().name(TOPIC).background(this::announce);
                 return;
-            } catch (com.baobab.core.exception.BaobabAsyncException busy) {
+            } catch (BaobabAsyncException busy) {
                 // The server's background tasks are full: announce here instead, which is slower but never lost.
             }
         }
         announce();
     }
 
-    private com.baobab.core.async.BaobabAsync async;
+    private BaobabAsync async;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void async(com.baobab.core.async.BaobabAsync async) {
+    @Autowired(required = false)
+    void async(BaobabAsync async) {
         this.async = async;
     }
 
@@ -128,10 +137,10 @@ public class BaobabPermissionSync {
         var events = siteEvents;
         if (events != null && events.sharedBetweenServers()) {
             try {
-                Runnable send = () -> events.publishSiteWide(TOPIC, java.util.Map.of());
+                Runnable send = () -> events.publishSiteWide(TOPIC, Map.of());
                 var folding = coalescing;
                 if (folding == null) send.run();
-                else folding.named(TOPIC).siteWide().atMostEvery(java.time.Duration.ofMillis(SEND_EVERY_MILLIS)).run(send);
+                else folding.named(TOPIC).siteWide().atMostEvery(Duration.ofMillis(SEND_EVERY_MILLIS)).run(send);
             } catch (RuntimeException failure) {
                 // The counter still carries the change within the interval.
                 log.warn("Could not send a permission change to other servers at once: {}", failure.getMessage());
@@ -140,8 +149,8 @@ public class BaobabPermissionSync {
     }
 
     /** Another server changed permissions: drop this server's copies now, without waiting for the counter. */
-    @com.baobab.core.siteevent.BaobabOnSiteEvent(TOPIC)
-    void changedElsewhere(com.baobab.core.siteevent.SiteEvent event) {
+    @BaobabOnSiteEvent(TOPIC)
+    void changedElsewhere(SiteEvent event) {
         // A message may stand for several servers' changes folded together, including another server's sent from here,
         // so this server's own messages clear too: at most one extra clear per window.
         if (intervalNanos == 0 || !ready) {
@@ -182,7 +191,7 @@ public class BaobabPermissionSync {
     }
 
     /** Document types permissions are loaded from; cached records of other types are left alone. */
-    private static final java.util.regex.Pattern PERMISSION_RECORDS = java.util.regex.Pattern.compile(
+    private static final Pattern PERMISSION_RECORDS = Pattern.compile(
             "(^|[\\[, ])(" + BaobabConstants.Resources.USER + "|" + BaobabConstants.Resources.ROLE + "|"
                     + BaobabConstants.Resources.ROLE_PERMISSION + "):");
 
@@ -197,7 +206,7 @@ public class BaobabPermissionSync {
                 org.springframework.cache.Cache records = caches.shared(BaobabConstants.CacheRegions.DOCUMENTS);
                 if (records.getNativeCache() instanceof com.github.benmanes.caffeine.cache.Cache<?, ?> caffeine) {
                     caffeine.asMap().keySet().removeIf(key -> PERMISSION_RECORDS.matcher(String.valueOf(key)).find());
-                } else if (records.getNativeCache() instanceof java.util.Map<?, ?> map) {
+                } else if (records.getNativeCache() instanceof Map<?, ?> map) {
                     map.keySet().removeIf(key -> PERMISSION_RECORDS.matcher(String.valueOf(key)).find());
                 } else {
                     records.clear();

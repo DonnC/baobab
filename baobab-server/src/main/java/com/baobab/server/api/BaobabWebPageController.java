@@ -1,6 +1,8 @@
 package com.baobab.server.api;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabNotFoundException;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.BaobabSecurityService;
@@ -53,17 +55,17 @@ public class BaobabWebPageController {
                 .findFirst()
                 .orElse(null);
         if (page == null) {
-            throw new com.baobab.core.exception.BaobabNotFoundException("Page", normalizedPath);
+            throw new BaobabNotFoundException("Page", normalizedPath);
         }
 
         Map<String, Object> fields = documentService.toDocumentMap(BaobabConstants.Resources.WEB_PAGE, page);
         boolean isPublic = Boolean.TRUE.equals(fields.get("is_public"));
         String module = String.valueOf(fields.getOrDefault("module", ""));
         if (publicOnly && !isPublic) {
-            throw new com.baobab.core.exception.BaobabPermissionDeniedException("Not permitted to open this page");
+            throw new BaobabPermissionDeniedException("Not permitted to open this page");
         }
         if (!publicOnly && !securityService.hasModuleAccess(module) && !securityService.hasDocumentReadAccess(BaobabConstants.Resources.WEB_PAGE)) {
-            throw new com.baobab.core.exception.BaobabPermissionDeniedException("Not permitted to open this page");
+            throw new BaobabPermissionDeniedException("Not permitted to open this page");
         }
 
         Map<String, Object> payload = new LinkedHashMap<>();

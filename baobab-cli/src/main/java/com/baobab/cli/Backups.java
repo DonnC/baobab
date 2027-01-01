@@ -13,6 +13,7 @@ import com.baobab.core.backup.PostgresBackup;
 import com.baobab.core.backup.PostgresTools;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabValidationException;
+import java.nio.file.attribute.PosixFilePermissions;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
@@ -232,7 +233,7 @@ final class Backups {
     private static void ownerOnly(Path path) {
         try {
             if (path.getFileSystem().supportedFileAttributeViews().contains("posix")) {
-                Files.setPosixFilePermissions(path, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+                Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rwx------"));
             }
         } catch (IOException | UnsupportedOperationException ignored) {
             // The folder's own access applies where permissions cannot be set.

@@ -4,9 +4,13 @@ import com.baobab.core.ai.BaobabAiTool;
 import com.baobab.core.ai.BaobabAiToolContext;
 import com.baobab.core.document.BackgroundJob;
 import com.baobab.core.document.InstalledApp;
+import com.baobab.core.document.Role;
+import com.baobab.core.document.RolePermission;
 import com.baobab.core.document.ScheduledJob;
 import com.baobab.core.document.Workflow;
+import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.BaobabPages;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.ListOrder;
 import com.baobab.core.persistence.SqlFilterOperator;
@@ -14,9 +18,14 @@ import com.baobab.core.security.BaobabAuthenticationProvider;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.BaobabUserFields;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.auth.AdSettings;
 import com.baobab.server.auth.BaobabAuthenticationGateway;
 import com.baobab.server.auth.BaobabIdentityUsers;
+import java.util.HashMap;
+import java.util.Objects;
+import java.util.TreeSet;
+import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -39,7 +48,7 @@ public class SystemTools {
 
     @Bean
     BaobabAiTool systemFactsTool(BaobabDB db, BaobabAuthenticationGateway gateway, ObjectProvider<AdSettings> settings,
-                                 BaobabSecurityService security, BaobabIdentityUsers identities, com.baobab.core.metadata.BResourceRegistry registry) {
+                                 BaobabSecurityService security, BaobabIdentityUsers identities, BResourceRegistry registry) {
         return new BaobabAiTool() {
             public String name() { return "read_system_facts"; }
             public String description() {
@@ -58,7 +67,7 @@ public class SystemTools {
         };
     }
 
-    static Map<String, Object> facts(BaobabDB db, com.baobab.core.metadata.BResourceRegistry registry, BaobabIdentityUsers identities, BaobabAuthenticationGateway gateway, AdSettings settings, boolean managesSignIn) {
+    static Map<String, Object> facts(BaobabDB db, BResourceRegistry registry, BaobabIdentityUsers identities, BaobabAuthenticationGateway gateway, AdSettings settings, boolean managesSignIn) {
         var facts = new LinkedHashMap<String, Object>();
         var provider = gateway.current();
         boolean directory = provider.capabilities().contains(BaobabAuthenticationProvider.Capability.SYNC);
@@ -84,7 +93,7 @@ public class SystemTools {
             db.getList(BackgroundJob.class, List.of(new FilterCriterion("method_name", SqlFilterOperator.EQ, "synchronize")),
                     ListOrder.descending("created_at"), 1, 0).stream().findFirst().ifPresent(job -> {
                 sync.put("latest_sync", Map.of("status", String.valueOf(job.getStatus()), "started", String.valueOf(job.getCreatedAt()),
-                        "result", java.util.Objects.toString(job.getData().get("result_json"), "")));
+                        "result", Objects.toString(job.getData().get("result_json"), "")));
             });
             sync.put("linked_users", identities.linkedCount(provider.source()));
             sync.put("leavers", "People the directory no longer lists are disabled at the next sync, never deleted; a sync that finds under half of the linked people disables nobody");
@@ -108,31 +117,31 @@ public class SystemTools {
         return facts;
     }
 
-    private static long count(BaobabDB db, com.baobab.core.metadata.BResourceRegistry registry, String type, List<FilterCriterion> filters) {
+    private static long count(BaobabDB db, BResourceRegistry registry, String type, List<FilterCriterion> filters) {
         return registry.find(type).map(definition -> db.count(definition, filters)).orElse(0L);
     }
 
     /** Code-carrying documents: whoever can create or change them runs code, or sends HTML, as the people who open them. */
-    static final List<String> CODE_TYPES = List.of(com.baobab.core.utils.BaobabConstants.Resources.CLIENT_SCRIPT,
-            com.baobab.core.utils.BaobabConstants.Resources.WEB_PAGE, com.baobab.core.utils.BaobabConstants.Resources.NOTIFICATION_TEMPLATE,
-            com.baobab.core.utils.BaobabConstants.Resources.EMAIL_LAYOUT);
+    static final List<String> CODE_TYPES = List.of(BaobabConstants.Resources.CLIENT_SCRIPT,
+            BaobabConstants.Resources.WEB_PAGE, BaobabConstants.Resources.NOTIFICATION_TEMPLATE,
+            BaobabConstants.Resources.EMAIL_LAYOUT);
 
     /** Roles other than System Manager and Developer that may write form scripts, web pages or templates: each is a role to trust fully. */
     static List<String> codeAuthorRoles(BaobabDB db) {
-        var grants = com.baobab.core.persistence.BaobabPages.all((filters, order, size) -> db.getList(com.baobab.core.document.RolePermission.class, filters, order, size, 0),
+        var grants = BaobabPages.all((filters, order, size) -> db.getList(RolePermission.class, filters, order, size, 0),
                 List.of(new FilterCriterion("document_type", SqlFilterOperator.IN, CODE_TYPES)));
         var writing = grants.stream().filter(grant -> grant.getRole() != null && (Boolean.TRUE.equals(grant.getHasWrite())
                 || Boolean.TRUE.equals(grant.getHasCreate()) || Boolean.TRUE.equals(grant.getCanDesign()))).toList();
-        var roles = new java.util.TreeSet<String>();
+        var roles = new TreeSet<String>();
         if (writing.isEmpty()) return List.of();
-        var names = new java.util.HashMap<java.util.UUID, String>();
-        com.baobab.core.persistence.BaobabPages.all((filters, order, size) -> db.getList(com.baobab.core.document.Role.class, filters, order, size, 0),
+        var names = new HashMap<UUID, String>();
+        BaobabPages.all((filters, order, size) -> db.getList(Role.class, filters, order, size, 0),
                 List.of(new FilterCriterion("id", SqlFilterOperator.IN, writing.stream().map(grant -> grant.getRole().toString()).distinct().toList())))
                 .forEach(role -> names.put(role.getId(), role.getRoleName()));
         for (var grant : writing) {
             String name = names.get(grant.getRole());
-            if (name == null || com.baobab.core.security.BaobabSecurityService.ROLE_SYSTEM_MANAGER.equals(name)
-                    || com.baobab.core.security.BaobabSecurityService.ROLE_DEVELOPER.equals(name)) continue;
+            if (name == null || BaobabSecurityService.ROLE_SYSTEM_MANAGER.equals(name)
+                    || BaobabSecurityService.ROLE_DEVELOPER.equals(name)) continue;
             roles.add(name + " (" + grant.getDocumentType() + ")");
         }
         return List.copyOf(roles);

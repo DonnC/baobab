@@ -1,5 +1,11 @@
 package com.baobab.core.automation;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.UUID;
+import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -54,12 +60,17 @@ public final class JdbcAutomationStore {
     private static final ScopedValue<boolean[]> CHILD_WRITES = ScopedValue.newInstance();
 
     private final JdbcTemplate jdbc;
+    private final String runs;
+    private final String bots;
     private final ObjectMapper mapper;
     private final TransactionTemplate transaction;
     /** Published definitions never change, so each is read from the database once. */
     private final Map<String, AutomationDefinition> definitions = new ConcurrentHashMap<>();
 
     public JdbcAutomationStore(JdbcTemplate jdbc, ObjectMapper mapper) {
+        AutomationTables tables = AutomationTables.of(jdbc);
+        this.runs = tables.runs();
+        this.bots = tables.bots();
         this.jdbc = jdbc;
         this.mapper = mapper;
         var dataSource = Objects.requireNonNull(jdbc.getDataSource());
@@ -68,6 +79,9 @@ public final class JdbcAutomationStore {
     }
 
     JdbcTemplate jdbc() { return jdbc; }
+
+    /** The runs table, written for the connected database. */
+    public String runsTable() { return runs; }
 
     /** Runs {@code command} in one transaction, or in the caller's when there is one. */
     public <T> T atomic(Supplier<T> command) { return transaction.execute(status -> command.get()); }
@@ -78,7 +92,7 @@ public final class JdbcAutomationStore {
     public AutomationRun insert(String instanceKey, AutomationRun run) {
         run.instanceKey = instanceKey;
         // Look first: on PostgreSQL a failed insert would abort a caller's surrounding transaction.
-        var existing = jdbc.query("SELECT * FROM baobab_automation_run WHERE tenant=? AND workflow=? AND instance_key=?",
+        var existing = jdbc.query("SELECT * FROM " + runs + " WHERE tenant=? AND workflow=? AND instance_key=?",
                 this::mapRow, run.tenant, run.definition.name(), instanceKey).stream().findFirst();
         if (existing.isPresent()) return equivalent(existing.get(), run);
         try {
@@ -89,7 +103,7 @@ public final class JdbcAutomationStore {
             return run;
         } catch (DuplicateKeyException race) {
             // Another server accepted the same key at the same moment.
-            return equivalent(jdbc.query("SELECT * FROM baobab_automation_run WHERE tenant=? AND workflow=? AND instance_key=?",
+            return equivalent(jdbc.query("SELECT * FROM " + runs + " WHERE tenant=? AND workflow=? AND instance_key=?",
                     this::mapRow, run.tenant, run.definition.name(), instanceKey).stream().findFirst().orElseThrow(), run);
         }
     }
@@ -118,7 +132,7 @@ public final class JdbcAutomationStore {
         if (limit < 1 || limit > 200 || offset < 0) throw new IllegalArgumentException("Invalid page");
         var args = new ArrayList<Object>();
         args.add(tenant);
-        var sql = new StringBuilder("SELECT * FROM baobab_automation_run WHERE tenant=?");
+        var sql = new StringBuilder("SELECT * FROM " + runs + " WHERE tenant=?");
         if (state != null && !state.isBlank()) {
             State.valueOf(state); // Only a known state reaches the query.
             sql.append(" AND state=?");
@@ -141,7 +155,7 @@ public final class JdbcAutomationStore {
     /** Newest first, filtered by equality on {@link #FILTERABLE} columns. */
     public List<AutomationRun> find(String tenant, Map<String, String> filters, int limit, int offset) {
         if (limit < 1 || limit > 1000 || offset < 0) throw new IllegalArgumentException("Invalid page");
-        var sql = new StringBuilder("SELECT * FROM baobab_automation_run WHERE tenant=?");
+        var sql = new StringBuilder("SELECT * FROM " + runs + " WHERE tenant=?");
         var args = new ArrayList<Object>();
         args.add(tenant);
         for (var filter : filters.entrySet()) {
@@ -158,7 +172,7 @@ public final class JdbcAutomationStore {
 
     /** A run without child records, or empty; for document views that must not fail on an unknown id. */
     public Optional<AutomationRun> find(String tenant, String id) {
-        return jdbc.query("SELECT * FROM baobab_automation_run WHERE tenant=? AND id=?", this::mapRow, tenant, id).stream().findFirst();
+        return jdbc.query("SELECT * FROM " + runs + " WHERE tenant=? AND id=?", this::mapRow, tenant, id).stream().findFirst();
     }
 
     /** Undelivered intents per run, for listings. */
@@ -172,7 +186,7 @@ public final class JdbcAutomationStore {
     }
 
     public boolean active(String tenant, String workflow) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM baobab_automation_run WHERE tenant=? AND workflow=? AND state NOT IN " + TERMINAL,
+        return jdbc.queryForObject("SELECT COUNT(*) FROM " + runs + " WHERE tenant=? AND workflow=? AND state NOT IN " + TERMINAL,
                 Long.class, tenant, workflow) > 0;
     }
 
@@ -207,13 +221,13 @@ public final class JdbcAutomationStore {
             args.add(now);
         }
         args.add(limit);
-        return jdbc.query("SELECT tenant, id, actor FROM baobab_automation_run r WHERE " + String.join(" OR ", clauses)
+        return jdbc.query("SELECT tenant, id, actor FROM " + runs + " r WHERE " + String.join(" OR ", clauses)
                 + " ORDER BY updated_at, id LIMIT ?", (rs, row) -> new Due(rs.getString(1), rs.getString(2), rs.getString(3)), args.toArray());
     }
 
     /** Ready runs a worker for this implementation can claim, oldest first. Other bots' backlogs never get in the way. */
     public List<String> claimable(String tenant, String implementation, int limit) {
-        return jdbc.queryForList("SELECT id FROM baobab_automation_run WHERE tenant=? AND state='READY' AND control='RUN' AND implementation=? "
+        return jdbc.queryForList("SELECT id FROM " + runs + " WHERE tenant=? AND state='READY' AND control='RUN' AND implementation=? "
                 + "AND (retry_at IS NULL OR retry_at<=?) ORDER BY updated_at, id LIMIT ?",
                 String.class, tenant, implementation, timestamp(Instant.now()), limit);
     }
@@ -312,7 +326,7 @@ public final class JdbcAutomationStore {
         var existing = jdbc.queryForList("SELECT id FROM baobab_automation_inbox WHERE tenant=? AND workflow=? AND instance_key=?",
                 String.class, tenant, workflow, instanceKey);
         if (!existing.isEmpty()) return existing.get(0);
-        String id = java.util.UUID.randomUUID().toString();
+        String id = UUID.randomUUID().toString();
         var now = timestamp(Instant.now());
         origin = origin == null ? RunOrigin.NONE : origin;
         jdbc.update("INSERT INTO baobab_automation_inbox(id,tenant,actor,source,workflow,version,instance_key,input,reference_type,reference_id,"
@@ -363,7 +377,7 @@ public final class JdbcAutomationStore {
 
     /** Non-terminal runs started by {@code parentRun}, other than {@code except}. */
     public int openChildren(String tenant, String parentRun, String except) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM baobab_automation_run WHERE tenant=? AND parent_run=? AND id<>? AND state NOT IN " + TERMINAL,
+        return jdbc.queryForObject("SELECT COUNT(*) FROM " + runs + " WHERE tenant=? AND parent_run=? AND id<>? AND state NOT IN " + TERMINAL,
                 Integer.class, tenant, parentRun, except);
     }
 
@@ -381,38 +395,38 @@ public final class JdbcAutomationStore {
      * unfinished run uses that step, so code never changes under a run in progress; otherwise publish a new version.
      */
     public void pinImplementation(String implementationKey, String implementation, String digest) {
-        var previous = jdbc.queryForList("SELECT digest FROM baobab_automation_definition WHERE workflow=? AND version=?",
+        var previous = jdbc.queryForList("SELECT digest FROM " + bots + " WHERE workflow=? AND version=?",
                 String.class, implementationKey, implementation);
         if (previous.isEmpty() || previous.get(0).equals(digest)) {
             pin(implementationKey, implementation, digest, null);
             return;
         }
-        long using = jdbc.query("SELECT DISTINCT workflow, version FROM baobab_automation_run WHERE state NOT IN " + TERMINAL,
+        long using = jdbc.query("SELECT DISTINCT workflow, version FROM " + runs + " WHERE state NOT IN " + TERMINAL,
                         (rs, row) -> definition(rs.getString(1), rs.getString(2))).stream()
                 .filter(definition -> definition.nodes().values().stream().anyMatch(node -> node.implementation().equals(implementation)))
                 .count();
         if (using > 0) {
-            long runs = jdbc.queryForObject("SELECT COUNT(*) FROM baobab_automation_run r WHERE state NOT IN " + TERMINAL
-                    + " AND EXISTS (SELECT 1 FROM baobab_automation_definition d WHERE d.workflow=r.workflow AND d.version=r.version "
+            long runs = jdbc.queryForObject("SELECT COUNT(*) FROM " + this.runs + " r WHERE state NOT IN " + TERMINAL
+                    + " AND EXISTS (SELECT 1 FROM " + bots + " d WHERE d.workflow=r.workflow AND d.version=r.version "
                     + "AND d.definition LIKE ?)", Long.class, "%\"" + implementation + "\"%");
             throw new IllegalStateException("The code of " + implementation + " changed while " + runs + " unfinished run(s) use it. "
                     + "Let them finish, stop them, or publish the app under a new version.");
         }
-        jdbc.update("UPDATE baobab_automation_definition SET digest=? WHERE workflow=? AND version=?", digest, implementationKey, implementation);
-        org.slf4j.LoggerFactory.getLogger(JdbcAutomationStore.class).info("Step {} changed with no unfinished runs; pinned to its new code", implementation);
+        jdbc.update("UPDATE " + bots + " SET digest=? WHERE workflow=? AND version=?", digest, implementationKey, implementation);
+        LoggerFactory.getLogger(JdbcAutomationStore.class).info("Step {} changed with no unfinished runs; pinned to its new code", implementation);
     }
 
     private void pin(String workflow, String version, String digest, String definition) {
-        var previous = jdbc.queryForList("SELECT digest FROM baobab_automation_definition WHERE workflow=? AND version=?",
+        var previous = jdbc.queryForList("SELECT digest FROM " + bots + " WHERE workflow=? AND version=?",
                 String.class, workflow, version);
         if (!previous.isEmpty()) {
             if (!digest.equals(previous.get(0))) throw new IllegalStateException("Published workflow version changed; publish a new version");
             return;
         }
         try {
-            jdbc.update("INSERT INTO baobab_automation_definition(workflow,version,digest,definition) VALUES(?,?,?,?)", workflow, version, digest, definition);
+            jdbc.update("INSERT INTO " + bots + "(workflow,version,digest,definition) VALUES(?,?,?,?)", workflow, version, digest, definition);
         } catch (DuplicateKeyException duplicate) {
-            String raced = jdbc.queryForObject("SELECT digest FROM baobab_automation_definition WHERE workflow=? AND version=?",
+            String raced = jdbc.queryForObject("SELECT digest FROM " + bots + " WHERE workflow=? AND version=?",
                     String.class, workflow, version);
             if (!digest.equals(raced)) throw new IllegalStateException("Published workflow version changed; publish a new version");
         }
@@ -420,16 +434,16 @@ public final class JdbcAutomationStore {
 
     private AutomationDefinition definition(String workflow, String version) {
         return definitions.computeIfAbsent(definitionKey(workflow, version), key -> {
-            String stored = jdbc.queryForObject("SELECT definition FROM baobab_automation_definition WHERE workflow=? AND version=?",
+            String stored = jdbc.queryForObject("SELECT definition FROM " + bots + " WHERE workflow=? AND version=?",
                     String.class, workflow, version);
             return read(stored, AutomationDefinition.class);
         });
     }
 
     public void requireRetainedNativeImplementations(Set<String> available) {
-        var pinned = new java.util.HashSet<>(jdbc.queryForList(
-                "SELECT version FROM baobab_automation_definition WHERE workflow LIKE 'implementation.%'", String.class));
-        var activeDefinitions = jdbc.query("SELECT DISTINCT workflow, version FROM baobab_automation_run WHERE state NOT IN " + TERMINAL,
+        var pinned = new HashSet<>(jdbc.queryForList(
+                "SELECT version FROM " + bots + " WHERE workflow LIKE 'implementation.%'", String.class));
+        var activeDefinitions = jdbc.query("SELECT DISTINCT workflow, version FROM " + runs + " WHERE state NOT IN " + TERMINAL,
                 (rs, row) -> definition(rs.getString(1), rs.getString(2)));
         for (var definition : activeDefinitions)
             for (var node : definition.nodes().values())
@@ -476,7 +490,7 @@ public final class JdbcAutomationStore {
     // ------------------------------------------------------------ mapping
 
     private AutomationRun load(String tenant, String id, boolean lock) {
-        return jdbc.query("SELECT * FROM baobab_automation_run WHERE tenant=? AND id=?" + (lock ? " FOR UPDATE" : ""), this::mapRow, tenant, id)
+        return jdbc.query("SELECT * FROM " + runs + " WHERE tenant=? AND id=?" + (lock ? " FOR UPDATE" : ""), this::mapRow, tenant, id)
                 .stream().findFirst().orElseThrow(() -> new IllegalArgumentException("Automation run not found"));
     }
 
@@ -535,9 +549,9 @@ public final class JdbcAutomationStore {
         var history = jdbc.query("SELECT type, detail, actor, at FROM baobab_automation_journal WHERE run_id=? ORDER BY seq DESC LIMIT ?",
                 (rs, row) -> Map.<String, Object>of("type", rs.getString(1), "detail", rs.getString(2), "actor", rs.getString(3), "at", text(rs, 4)),
                 run.id, VIEW_HISTORY);
-        java.util.Collections.reverse(history);
+        Collections.reverse(history);
         run.history = new ArrayList<>(history);
-        run.consumedEvents = new java.util.LinkedHashSet<>(jdbc.queryForList(
+        run.consumedEvents = new LinkedHashSet<>(jdbc.queryForList(
                 "SELECT event_id FROM baobab_automation_event WHERE run_id=? AND consumed_at IS NOT NULL ORDER BY consumed_at, event_id", String.class, run.id));
         run.lateResults = new LinkedHashMap<>();
         jdbc.query("SELECT message_id, result FROM baobab_automation_late WHERE run_id=? AND result IS NOT NULL ORDER BY created_at, message_id",
@@ -570,7 +584,7 @@ public final class JdbcAutomationStore {
         values.add(run.revision);
         values.add(timestamp(run.createdAt));
         values.add(timestamp(run.updatedAt));
-        jdbc.update("INSERT INTO baobab_automation_run(id," + COLUMNS + ",revision,created_at,updated_at) VALUES("
+        jdbc.update("INSERT INTO " + runs + "(id," + COLUMNS + ",revision,created_at,updated_at) VALUES("
                 + placeholders(values.size()) + ")", values.toArray());
     }
 
@@ -581,7 +595,7 @@ public final class JdbcAutomationStore {
         values.add(timestamp(run.updatedAt));
         values.add(run.id);
         values.add(run.tenant);
-        jdbc.update("UPDATE baobab_automation_run SET " + assignments + " WHERE id=? AND tenant=?", values.toArray());
+        jdbc.update("UPDATE " + runs + " SET " + assignments + " WHERE id=? AND tenant=?", values.toArray());
     }
 
     /** Appends new attempts, evidence and history, and saves new or changed deliveries. */
@@ -631,7 +645,7 @@ public final class JdbcAutomationStore {
 
     private static String definitionKey(String workflow, String version) { return workflow + '\u0000' + version; }
 
-    private static String placeholders(int count) { return String.join(",", java.util.Collections.nCopies(count, "?")); }
+    private static String placeholders(int count) { return String.join(",", Collections.nCopies(count, "?")); }
 
     private static String truncate(String value, int length) {
         return value == null || value.length() <= length ? value : value.substring(0, length);
@@ -655,7 +669,7 @@ public final class JdbcAutomationStore {
         try {
             String encoded = mapper.writeValueAsString(value);
             // Large files and screenshots belong in Files, referenced from the run.
-            if (encoded.length() > MAX_JSON_BYTES / 4 && encoded.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_JSON_BYTES)
+            if (encoded.length() > MAX_JSON_BYTES / 4 && encoded.getBytes(StandardCharsets.UTF_8).length > MAX_JSON_BYTES)
                 throw new IllegalStateException("Automation value exceeds 1 MiB; use artifact references");
             return encoded;
         } catch (JacksonException failure) {

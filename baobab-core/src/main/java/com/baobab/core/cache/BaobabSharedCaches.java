@@ -1,7 +1,10 @@
 package com.baobab.core.cache;
 
 import com.baobab.core.shared.BaobabSharedStore;
+import com.baobab.core.shared.SharedKeys;
 import com.baobab.core.shared.SharedLimits;
+import java.util.Collection;
+import java.util.List;
 
 /** Hands out {@link BaobabCache}s; reach it through {@code Baobab.cache(name)}. */
 public class BaobabSharedCaches {
@@ -21,7 +24,7 @@ public class BaobabSharedCaches {
     }
 
     /** How each cache has been used on this server since it started. */
-    public java.util.List<CacheUse> uses() {
+    public List<CacheUse> uses() {
         return counts.snapshot();
     }
 
@@ -29,9 +32,9 @@ public class BaobabSharedCaches {
      * Drops every entry of the cache called {@code name} in the given scopes (workspace ids, or {@code site}), every
      * person's included; the number dropped. Each is worked out again when next asked for.
      */
-    public long clear(String name, java.util.Collection<String> scopes) {
+    public long clear(String name, Collection<String> scopes) {
         long dropped = 0;
-        for (String scope : scopes) dropped += store.deleteByPrefix(com.baobab.core.shared.SharedKeys.prefix(scope, "cache", name));
+        for (String scope : scopes) dropped += store.deleteByPrefix(SharedKeys.prefix(scope, "cache", name));
         return dropped;
     }
 }

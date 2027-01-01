@@ -5,7 +5,10 @@ import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.tree.BaobabTreeColumn;
 import com.baobab.core.utils.BaobabUuidUtils;
+import com.baobab.organization.access.OrganizationRecordScope;
 import com.baobab.organization.directory.OrganizationDirectory;
+import java.util.Optional;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
@@ -19,9 +22,9 @@ import java.util.UUID;
 @Component
 public class UnitPeopleColumn implements BaobabTreeColumn {
 
-    private final org.springframework.beans.factory.ObjectProvider<com.baobab.organization.access.OrganizationRecordScope> scope;
+    private final ObjectProvider<OrganizationRecordScope> scope;
 
-    public UnitPeopleColumn(org.springframework.beans.factory.ObjectProvider<com.baobab.organization.access.OrganizationRecordScope> scope) {
+    public UnitPeopleColumn(ObjectProvider<OrganizationRecordScope> scope) {
         this.scope = scope;
     }
 
@@ -68,8 +71,8 @@ public class UnitPeopleColumn implements BaobabTreeColumn {
     @Override
     public Map<String, Object> values(List<String> ids) {
         // Only units whose assignments the person may see are counted: a count is a read too.
-        com.baobab.organization.access.OrganizationRecordScope limits = scope.getObject();
-        List<UUID> units = ids.stream().map(BaobabUuidUtils::parseUuid).flatMap(java.util.Optional::stream)
+        OrganizationRecordScope limits = scope.getObject();
+        List<UUID> units = ids.stream().map(BaobabUuidUtils::parseUuid).flatMap(Optional::stream)
                 .filter(unit -> limits.allowsUnit(OrganizationDirectory.ASSIGNMENT, unit)).toList();
         if (units.isEmpty()) return Map.of();
         List<FilterCriterion> filters = new ArrayList<>(OrganizationDirectory.currentOn(LocalDate.now()));

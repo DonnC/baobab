@@ -7,6 +7,7 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.task.document.Project;
 import com.baobab.task.document.Timesheet;
+import com.baobab.task.live.TaskActivity;
 import com.baobab.task.service.ProjectService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,7 +32,7 @@ class TimesheetHooksTest {
     @BeforeEach
     void setUp() {
         projectService = mock(ProjectService.class);
-        hooks = new TimesheetHooks(projectService, new com.baobab.task.live.TaskActivity());
+        hooks = new TimesheetHooks(projectService, new TaskActivity());
     }
 
     @AfterEach

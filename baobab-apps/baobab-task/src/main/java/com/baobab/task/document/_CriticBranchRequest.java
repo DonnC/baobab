@@ -23,7 +23,7 @@ import java.util.UUID;
 public abstract class _CriticBranchRequest extends BaobabDocument {
 
     private String requestTitle;
-    private java.math.BigDecimal amount;
+    private BigDecimal amount;
     private String branch;
     private String destinationBranch;
     private Boolean exception;

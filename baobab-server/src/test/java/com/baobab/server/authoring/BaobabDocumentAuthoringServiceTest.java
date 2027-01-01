@@ -13,10 +13,15 @@ import com.baobab.core.schema.BaobabExtractedFieldContract;
 import com.baobab.core.schema.BaobabExtractedSchemaContract;
 import com.baobab.core.schema.BaobabExtractedSchemaMapper;
 import com.baobab.server.config.BaobabBootstrapProperties;
+import com.baobab.server.config.BaobabRuntimeProperties;
 import com.baobab.server.config.BaobabSecurityBootstrapper;
 import com.baobab.server.config.BaobabWorkspaceLocator;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
 import com.baobab.server.runtime.BaobabRuntimeModeGuard;
+import java.util.Optional;
+import java.util.function.BiFunction;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -25,6 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -40,7 +46,7 @@ class BaobabDocumentAuthoringServiceTest {
     @Test
     void shouldSaveAuthoringPayloadAndRefreshRuntimeSchema() throws Exception {
         InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
-        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
         BaobabDocumentAuthoringService service = new BaobabDocumentAuthoringService(
                 new InMemoryBaobabDocumentAuthoringStore(),
                 registry,
@@ -96,7 +102,7 @@ class BaobabDocumentAuthoringServiceTest {
     @Test
     void shouldRefuseADefaultThatDoesNotSuitItsFieldAndSaveNothing() throws Exception {
         InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
-        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
         WorkspaceBaobabDocumentBlueprintWriter blueprintWriter = mock(WorkspaceBaobabDocumentBlueprintWriter.class);
         BaobabDocumentAuthoringService service = new BaobabDocumentAuthoringService(
                 new InMemoryBaobabDocumentAuthoringStore(),
@@ -128,13 +134,13 @@ class BaobabDocumentAuthoringServiceTest {
                 .hasMessage("The default \"Pending\" does not suit Issue Date: it is a date field; "
                         + "write a date like 2026-12-31, or Today. Change it or clear it.");
         assertThat(registry.find("Issue")).isEmpty();
-        org.mockito.Mockito.verifyNoInteractions(blueprintWriter);
+        Mockito.verifyNoInteractions(blueprintWriter);
     }
 
     @Test
     void aSaveThatFailsBeforeTheTableChangesPutsThePreviousDefinitionBack() throws Exception {
         InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
-        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
         BaobabGeneratorService generator = mock(BaobabGeneratorService.class);
         WorkspaceBaobabDocumentBlueprintWriter writer = mock(WorkspaceBaobabDocumentBlueprintWriter.class);
         InMemoryBaobabDocumentAuthoringStore store = new InMemoryBaobabDocumentAuthoringStore();
@@ -144,14 +150,14 @@ class BaobabDocumentAuthoringServiceTest {
                 mock(BaobabSecurityBootstrapper.class), new BaobabDocumentCustomizationService(emptyAppResourceLoader(objectMapper),
                         new BaobabAuthoringContractFactory(objectMapper), registry, objectMapper),
                 ".baobab/test-runtime-schema");
-        java.util.function.BiFunction<String, List<BaobabExtractedFieldContract>, BaobabDocumentAuthoringRequest> request = (name, fields) ->
+        BiFunction<String, List<BaobabExtractedFieldContract>, BaobabDocumentAuthoringRequest> request = (name, fields) ->
                 new BaobabDocumentAuthoringRequest(objectMapper.valueToTree(Map.of("name", name, "sections", List.of())),
                         new BaobabExtractedSchemaContract(name, name, "stock", "tab" + name, true, "hash", true, false, false, null, false, fields), null);
         BaobabExtractedFieldContract note = new BaobabExtractedFieldContract("note", "note", "Note", "Data", false, null, false, false, false, false, null);
         BaobabExtractedFieldContract extra = new BaobabExtractedFieldContract("extra", "extra", "Extra", "Data", false, null, false, false, false, false, null);
         service.save("Crate", request.apply("Crate", List.of(note)));
 
-        org.mockito.Mockito.when(generator.syncSchema(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+        Mockito.when(generator.syncSchema(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any()))
                 .thenThrow(new IllegalStateException("database unreachable"));
         assertThatThrownBy(() -> service.save("Crate", request.apply("Crate", List.of(note, extra))))
                 .hasMessageContaining("previous definition was put back").hasMessageContaining("database unreachable");
@@ -161,13 +167,13 @@ class BaobabDocumentAuthoringServiceTest {
         // A new document type that fails is removed again, files included.
         assertThatThrownBy(() -> service.save("Barrel", request.apply("Barrel", List.of(note)))).hasMessageContaining("database unreachable");
         assertThat(registry.find("Barrel")).isEmpty();
-        org.mockito.Mockito.verify(writer).deleteBlueprint(org.mockito.ArgumentMatchers.argThat(d -> d.resourceName().equals("Barrel")));
+        Mockito.verify(writer).deleteBlueprint(ArgumentMatchers.argThat(d -> d.resourceName().equals("Barrel")));
     }
 
     @Test
     void refusesATableInsideTableRowsBothWays() throws Exception {
         InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
-        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
         BaobabDocumentAuthoringService service = new BaobabDocumentAuthoringService(
                 new InMemoryBaobabDocumentAuthoringStore(), registry, new BaobabExtractedSchemaMapper(),
                 new BaobabAuthoringContractFactory(objectMapper), mock(BaobabGeneratorService.class),
@@ -176,10 +182,10 @@ class BaobabDocumentAuthoringServiceTest {
                 new BaobabDocumentCustomizationService(emptyAppResourceLoader(objectMapper),
                         new BaobabAuthoringContractFactory(objectMapper), registry, objectMapper),
                 ".baobab/test-runtime-schema");
-        java.util.function.BiFunction<String, List<BaobabExtractedFieldContract>, BaobabDocumentAuthoringRequest> request = (name, fields) ->
+        BiFunction<String, List<BaobabExtractedFieldContract>, BaobabDocumentAuthoringRequest> request = (name, fields) ->
                 new BaobabDocumentAuthoringRequest(objectMapper.valueToTree(Map.of("name", name, "sections", List.of())),
                         new BaobabExtractedSchemaContract(name, name, "stock", "tab" + name, true, "hash", true, false, false, null, false, fields), null);
-        java.util.function.BiFunction<String, String, BaobabExtractedFieldContract> table = (field, rows) ->
+        BiFunction<String, String, BaobabExtractedFieldContract> table = (field, rows) ->
                 new BaobabExtractedFieldContract(field, field, field, "Table", false, null, false, false, false, false, rows);
         BaobabExtractedFieldContract text = new BaobabExtractedFieldContract("note", "note", "Note", "Data", false, null, false, false, false, false, null);
 
@@ -199,7 +205,7 @@ class BaobabDocumentAuthoringServiceTest {
     @Test
     void shouldExtractBackendContractFromRealVantSchema() throws Exception {
         InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
-        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
         BaobabDocumentAuthoringService service = new BaobabDocumentAuthoringService(
                 new InMemoryBaobabDocumentAuthoringStore(),
                 registry,
@@ -316,7 +322,7 @@ class BaobabDocumentAuthoringServiceTest {
                         null,
                         true,
                         true))));
-        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
         BaobabDocumentAuthoringService service = new BaobabDocumentAuthoringService(
                 new InMemoryBaobabDocumentAuthoringStore(),
                 registry,
@@ -366,7 +372,7 @@ class BaobabDocumentAuthoringServiceTest {
                         true)));
         registry.register(project);
         InMemoryBaobabDocumentAuthoringStore store = new InMemoryBaobabDocumentAuthoringStore();
-        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
         store.save(new BaobabDocumentAuthoringRecord("Project", objectMapper.createObjectNode(), null, null));
         WorkspaceBaobabDocumentBlueprintWriter writer = mock(WorkspaceBaobabDocumentBlueprintWriter.class);
         BaobabDB baobabDB = mock(BaobabDB.class);
@@ -417,7 +423,7 @@ class BaobabDocumentAuthoringServiceTest {
                         true,
                         true)));
         registry.register(project);
-        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
         BaobabDB baobabDB = mock(BaobabDB.class);
         when(baobabDB.count(project, List.of())).thenReturn(2L);
 
@@ -444,12 +450,12 @@ class BaobabDocumentAuthoringServiceTest {
 
     @Test
     void reservesTheCustomPrefixAndLeavesPackagedAppsToCustomization() throws Exception {
-        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
         WorkspaceAppResourceLoader loader = emptyAppResourceLoader(objectMapper);
         when(loader.isPackagedApp("quality")).thenReturn(true);
 
         assertThatThrownBy(() -> service(objectMapper, loader, false).save("Inspection", inspection(objectMapper, "custom_notes")))
-                .isInstanceOf(com.baobab.core.exception.BaobabPermissionDeniedException.class)
+                .isInstanceOf(BaobabPermissionDeniedException.class)
                 .hasMessageContaining("installed as a package");
         assertThatThrownBy(() -> service(objectMapper, loader, true).save("Inspection", inspection(objectMapper, "custom_notes")))
                 .isInstanceOf(BaobabValidationException.class)
@@ -493,12 +499,12 @@ class BaobabDocumentAuthoringServiceTest {
 
     private WorkspaceAppResourceLoader emptyAppResourceLoader(ObjectMapper objectMapper) throws Exception {
         WorkspaceAppResourceLoader loader = mock(WorkspaceAppResourceLoader.class);
-        when(loader.findConfiguredAppModule(org.mockito.ArgumentMatchers.anyString())).thenReturn(java.util.Optional.empty());
+        when(loader.findConfiguredAppModule(ArgumentMatchers.anyString())).thenReturn(Optional.empty());
         return loader;
     }
 
     private BaobabRuntimeModeGuard runtimeModeGuard(boolean allowCoreDocumentAuthoring) {
-        var properties = new com.baobab.server.config.BaobabRuntimeProperties();
+        var properties = new BaobabRuntimeProperties();
         properties.setMode("builder");
         properties.setAllowCoreDocumentAuthoring(allowCoreDocumentAuthoring);
         return new BaobabRuntimeModeGuard(properties);

@@ -1,5 +1,6 @@
 package com.baobab.server.shared;
 
+import com.baobab.core.cache.CacheUse;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.servers.BaobabServer;
 import com.baobab.core.servers.BaobabServers;
@@ -13,18 +14,23 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 
 /**
  * Every server reports itself to the others through the shared store every {@link #EVERY}; a server that stops
@@ -55,8 +61,8 @@ public class ServerRoster implements BaobabServers {
     private final int port;
     private final Clock clock;
     private final Runnable accessCheck;
-    private Supplier<List<com.baobab.core.cache.CacheUse>> cacheUses = List::of;
-    private java.util.function.BiFunction<String, java.util.Collection<String>, Long> cacheClear = (name, scopes) -> 0L;
+    private Supplier<List<CacheUse>> cacheUses = List::of;
+    private BiFunction<String, Collection<String>, Long> cacheClear = (name, scopes) -> 0L;
     private final String id = UUID.randomUUID().toString().substring(0, 8);
     private final Instant startedAt;
     private volatile BaobabServer me;
@@ -82,8 +88,8 @@ public class ServerRoster implements BaobabServers {
     }
 
     /** Where this server's cache counts come from, and how a cache is cleared. */
-    public ServerRoster caches(Supplier<List<com.baobab.core.cache.CacheUse>> uses,
-                               java.util.function.BiFunction<String, java.util.Collection<String>, Long> clear) {
+    public ServerRoster caches(Supplier<List<CacheUse>> uses,
+                               BiFunction<String, Collection<String>, Long> clear) {
         this.cacheUses = uses;
         this.cacheClear = clear;
         this.me = describe(me.cannotSeeFilesOf());
@@ -91,7 +97,7 @@ public class ServerRoster implements BaobabServers {
     }
 
     @Override
-    public List<com.baobab.core.cache.CacheUse> caches() {
+    public List<CacheUse> caches() {
         accessCheck.run();
         Map<String, long[]> sums = new LinkedHashMap<>();
         Map<String, Set<String>> scopes = new LinkedHashMap<>();
@@ -100,12 +106,12 @@ public class ServerRoster implements BaobabServers {
                 long[] sum = sums.computeIfAbsent(use.name(), name -> new long[2]);
                 sum[0] += use.hits();
                 sum[1] += use.misses();
-                scopes.computeIfAbsent(use.name(), name -> new java.util.TreeSet<>()).addAll(use.scopes());
+                scopes.computeIfAbsent(use.name(), name -> new TreeSet<>()).addAll(use.scopes());
             }
         }
         return sums.entrySet().stream()
-                .map(entry -> new com.baobab.core.cache.CacheUse(entry.getKey(), entry.getValue()[0], entry.getValue()[1], List.copyOf(scopes.get(entry.getKey()))))
-                .sorted(Comparator.comparingLong((com.baobab.core.cache.CacheUse use) -> use.hits() + use.misses()).reversed())
+                .map(entry -> new CacheUse(entry.getKey(), entry.getValue()[0], entry.getValue()[1], List.copyOf(scopes.get(entry.getKey()))))
+                .sorted(Comparator.comparingLong((CacheUse use) -> use.hits() + use.misses()).reversed())
                 .toList();
     }
 
@@ -144,7 +150,7 @@ public class ServerRoster implements BaobabServers {
     }
 
     /** Reports again, checks the others' files markers, and logs problems that are new. */
-    @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 20_000, initialDelay = 20_000)
+    @Scheduled(fixedDelay = 20_000, initialDelay = 20_000)
     public void beat() {
         List<BaobabServer> others = others();
         List<String> unseen = new ArrayList<>();
@@ -214,7 +220,7 @@ public class ServerRoster implements BaobabServers {
     static List<String> problemsOf(List<BaobabServer> servers) {
         List<String> problems = new ArrayList<>();
         Map<String, List<String>> byKey = new LinkedHashMap<>();
-        Map<String, List<String>> byVersion = new java.util.TreeMap<>();
+        Map<String, List<String>> byVersion = new TreeMap<>();
         for (BaobabServer server : servers) {
             if (server.siteKey() != null) byKey.computeIfAbsent(server.siteKey(), key -> new ArrayList<>()).add(name(server));
             byVersion.computeIfAbsent(server.version(), key -> new ArrayList<>()).add(name(server));

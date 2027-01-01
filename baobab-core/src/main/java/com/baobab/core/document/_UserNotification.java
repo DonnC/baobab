@@ -1,5 +1,6 @@
 package com.baobab.core.document;
 
+import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -20,18 +21,18 @@ public abstract class _UserNotification extends BaobabDocument {
     private String category;
     private String priority;
     private Boolean read;
-    private java.time.Instant readAt;
+    private Instant readAt;
     private Boolean dismissed;
     /** {@code banner} or {@code dialog} when the notice also shows in Desk; empty for the bell only. */
     private String display;
     /** When a banner or pop-up stops showing. */
-    private java.time.Instant showUntil;
+    private Instant showUntil;
     /** A pop-up put off with Remind me later shows again from this time. */
-    private java.time.Instant remindAt;
+    private Instant remindAt;
     /** A pop-up the person must confirm they have read; closing it is not enough. */
     private Boolean needsAcknowledgement;
     /** When the person confirmed they read it. */
-    private java.time.Instant acknowledgedAt;
+    private Instant acknowledgedAt;
     /** The text of the pop-up's button, which opens {@code actionUrl}. */
     private String actionLabel;
 

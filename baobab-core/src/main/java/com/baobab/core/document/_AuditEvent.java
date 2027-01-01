@@ -1,6 +1,7 @@
 package com.baobab.core.document;
 
 import com.baobab.core.document.BaobabDocument;
+import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -22,7 +23,7 @@ import java.util.UUID;
 @NoArgsConstructor
 public abstract class _AuditEvent extends BaobabDocument {
 
-    private java.time.Instant occurredAt;
+    private Instant occurredAt;
     private String category;
     private String action;
     private String outcome;

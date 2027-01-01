@@ -5,6 +5,7 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.service.DocumentService;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import java.nio.file.Path;
@@ -45,7 +46,7 @@ class InstalledAppStatePersistenceBootstrapperTest {
                 new InstalledAppsState.InstalledAppEntry("task", "baobab-testapp", true, true, 1),
                 manifest, Path.of("task"), List.of());
         var existing = new GenericDocument();
-        var id = java.util.UUID.randomUUID();
+        var id = UUID.randomUUID();
         existing.setId(id);
         existing.setVersion(7L);
         existing.getData().put("app_version", "1.0");

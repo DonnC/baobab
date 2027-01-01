@@ -1,17 +1,22 @@
 package com.baobab.task.portal;
 
+import com.baobab.core.Baobab;
+import com.baobab.core.cache.BaobabCached;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.ListQueryPlan;
+import com.baobab.core.query.BaobabQueries;
 import com.baobab.core.security.BaobabReadableRecords;
 import com.baobab.core.utils.BaobabUuidUtils;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -28,8 +33,10 @@ public class TaskPortalReadModel {
     private final JdbcClient jdbc;
     private final BaobabDB db;
     private final BaobabReadableRecords readable;
+    private final BaobabQueries queries;
 
-    public TaskPortalReadModel(JdbcClient jdbc, BaobabDB db, BaobabReadableRecords readable) {
+    public TaskPortalReadModel(JdbcClient jdbc, BaobabDB db, BaobabReadableRecords readable, BaobabQueries queries) {
+        this.queries = queries;
         this.jdbc = jdbc;
         this.db = db;
         this.readable = readable;
@@ -43,32 +50,38 @@ public class TaskPortalReadModel {
 
     public record TaskPage(List<TaskRow> items, long total, int limit, int offset) {}
 
+    /** The Task and Project change counts, to pass to {@link #overview(String)}. */
+    public static String changes() {
+        var counters = Baobab.counters();
+        return counters.recordChanges("Task") + "." + counters.recordChanges("Project");
+    }
+
     /**
      * The person's task numbers. Kept per person in the shared cache: {@code changes} is the Task and Project change
      * counts, so any change to either gives a new entry and the numbers are never stale, while repeated reads between
      * changes cost nothing. A change to the person's roles shows within the five minutes an entry is kept.
      */
-    /** The Task and Project change counts, to pass to {@link #overview(String)}. */
-    public static String changes() {
-        var counters = com.baobab.core.Baobab.counters();
-        return counters.recordChanges("Task") + "." + counters.recordChanges("Project");
+    @BaobabCached(name = "task.portal-overview", ttl = 300, scope = BaobabCached.Scope.USER)
+    public Overview overview(String changes) {
+        // A query applies the same permissions, record limits and hidden fields as a list, so each count is
+        // only what this person may see. One grouped query gives the total and each status.
+        long projects = number(queries.query("Project").count("n").first());
+        Set<String> hidden = readable.of("Task").hiddenFields();
+        if (hidden.contains("status")) {
+            return new Overview(number(queries.query("Task").count("n").first()), null, null, null, null, projects);
+        }
+        Map<String, Long> byStatus = new HashMap<>();
+        queries.query("Task").select("status").count("n").groupBy("status").rows()
+                .forEach(row -> byStatus.put(String.valueOf(row.get("status")), ((Number) row.get("n")).longValue()));
+        long total = byStatus.values().stream().mapToLong(Long::longValue).sum();
+        long done = byStatus.getOrDefault("Done", 0L);
+        Long overdue = hidden.contains("due_date") ? null : number(queries.query("Task")
+                .where("status", "!=", "Done").where("due_date", "<", LocalDate.now()).count("n").first());
+        return new Overview(total, total - done, done, byStatus.getOrDefault("Blocked", 0L), overdue, projects);
     }
 
-    @com.baobab.core.cache.BaobabCached(name = "task.portal-overview", ttl = 300, scope = com.baobab.core.cache.BaobabCached.Scope.USER)
-    public Overview overview(String changes) {
-        var tasks = readable.of("Task");
-        long projects = count("Project", readable.of("Project").ids(), "");
-        ListQueryPlan ids = tasks.ids();
-        Set<String> hidden = tasks.hiddenFields();
-        long total = count("Task", ids, "");
-        if (hidden.contains("status")) {
-            return new Overview(total, null, null, null, null, projects);
-        }
-        long done = count("Task", ids, " AND t.status = 'Done'");
-        long blocked = count("Task", ids, " AND t.status = 'Blocked'");
-        Long overdue = hidden.contains("due_date") ? null
-                : count("Task", ids, " AND t.status <> 'Done' AND t.due_date < ?", LocalDate.now());
-        return new Overview(total, total - done, done, blocked, overdue, projects);
+    private static long number(Optional<Map<String, Object>> row) {
+        return row.map(found -> ((Number) found.get("n")).longValue()).orElse(0L);
     }
 
     public TaskPage tasks(TaskQuery query) {
@@ -93,11 +106,6 @@ public class TaskPortalReadModel {
         var items = rows.entrySet().stream()
                 .map(entry -> row(entry.getKey(), entry.getValue(), projectRows)).toList();
         return new TaskPage(items, total, query.limit(), query.offset());
-    }
-
-    private long count(String type, ListQueryPlan ids, String condition, Object... values) {
-        return jdbc.sql("SELECT COUNT(*) FROM " + db.table(type) + " t WHERE t.id IN (" + ids.sql() + ")" + condition)
-                .params(ids.parameters()).params(Arrays.asList(values)).query(Long.class).single();
     }
 
     /** Unfinished work first, soonest due first. */

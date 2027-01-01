@@ -2,6 +2,7 @@ package com.baobab.core.automation;
 
 import com.baobab.core.security.TenantContext;
 import com.baobab.rpa.ResourceKeys;
+import java.util.function.Consumer;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -549,7 +550,7 @@ public final class AutomationEngine {
 
     // ------------------------------------------------------------------- helpers
 
-    private AutomationRun mutate(String id, java.util.function.Consumer<AutomationRun> change) {
+    private AutomationRun mutate(String id, Consumer<AutomationRun> change) {
         return store.mutate(TenantContext.requireTenantId(), id, run -> {
             boolean wasTerminal = terminal(run);
             change.accept(run);

@@ -3,6 +3,10 @@ package com.baobab.server.auth;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.server.config.BaobabWorkspaceLocator;
+import java.nio.file.attribute.PosixFileAttributeView;
+import javax.naming.InvalidNameException;
+import javax.naming.ldap.LdapName;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.*;
 import org.springframework.stereotype.Service;
 import java.io.*;
@@ -22,7 +26,7 @@ public class AdSettings {
     private final Environment environment;
     private final ConfigurableEnvironment active;
     private Properties initial;
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public AdSettings(ConfigurableEnvironment environment, BaobabWorkspaceLocator locator) {
         this(environment,locator.workspaceRoot().resolve(".baobab").resolve(FILE));
     }
@@ -107,7 +111,7 @@ public class AdSettings {
         validate(effective);
         try {
             Files.createDirectories(path.getParent());
-            Path temporary=Files.getFileAttributeView(path.getParent(),java.nio.file.attribute.PosixFileAttributeView.class)!=null
+            Path temporary=Files.getFileAttributeView(path.getParent(),PosixFileAttributeView.class)!=null
                 ?Files.createTempFile(path.getParent(),".ad-settings-",".tmp",PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
                 :Files.createTempFile(path.getParent(),".ad-settings-",".tmp");
             try {
@@ -129,9 +133,9 @@ public class AdSettings {
             var uri=URI.create(settings.getProperty(PREFIX+"url",""));
             if(!"ldaps".equals(uri.getScheme()) || uri.getHost()==null || uri.getRawUserInfo()!=null || uri.getRawQuery()!=null || uri.getRawFragment()!=null || (uri.getRawPath()!=null && !uri.getRawPath().isEmpty()))
                 throw new BaobabValidationException("Use an ldaps:// address, such as ldaps://192.168.0.10:636, without a user name or path");
-            new javax.naming.ldap.LdapName(settings.getProperty(PREFIX+"base",""));
-            new javax.naming.ldap.LdapName(settings.getProperty(PREFIX+"search-base",""));
-        } catch(IllegalArgumentException | javax.naming.InvalidNameException error) { throw new BaobabValidationException("Invalid directory endpoint or base DN",error); }
+            new LdapName(settings.getProperty(PREFIX+"base",""));
+            new LdapName(settings.getProperty(PREFIX+"search-base",""));
+        } catch(IllegalArgumentException | InvalidNameException error) { throw new BaobabValidationException("Invalid directory endpoint or base DN",error); }
         for(String key:List.of("bind-user",PASSWORD,"tenant","source","user-filter"))
             if(settings.getProperty(PREFIX+key,"").isBlank()) throw new BaobabValidationException("Required AD setting: "+key);
         if(!settings.getProperty(PREFIX+"source").matches("[a-zA-Z0-9][a-zA-Z0-9._-]{0,139}")) throw new BaobabValidationException("Invalid AD identity source");

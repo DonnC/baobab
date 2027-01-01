@@ -6,6 +6,7 @@ import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.shared.Ranked;
 import com.baobab.core.usage.BaobabUsage;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -67,9 +68,9 @@ public class UsageController {
     }
 
     /** How many people opened the record this week, for types with Track Views ({@code -1} for others). */
-    @org.springframework.web.bind.annotation.GetMapping("/seen/{documentType}/{name}")
-    public java.util.Map<String, Long> seen(@org.springframework.web.bind.annotation.PathVariable String documentType,
-                                  @org.springframework.web.bind.annotation.PathVariable String name) {
-        return java.util.Map.of("people", usage.seenThisWeek(documentType, name));
+    @GetMapping("/seen/{documentType}/{name}")
+    public Map<String, Long> seen(@PathVariable String documentType,
+                                  @PathVariable String name) {
+        return Map.of("people", usage.seenThisWeek(documentType, name));
     }
 }

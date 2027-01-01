@@ -13,7 +13,6 @@
     "tenant_scoped": true,
     "track_changes": false,
     "user_cannot_create": true,
-    "table_name": "tabIntegrationRequest",
     "autoname": "IR-{YYYY}{MM}{DD}-{######}",
     "readonly_after_save": true,
     "indexes": [

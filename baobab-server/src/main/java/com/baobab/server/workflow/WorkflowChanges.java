@@ -3,6 +3,7 @@ package com.baobab.server.workflow;
 import com.baobab.core.counter.BaobabCounter;
 import com.baobab.core.counter.BaobabCounters;
 import com.baobab.core.utils.CommittedEffects;
+import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -49,7 +50,7 @@ class WorkflowChanges {
     /** Both counts in one call, as "requests:delegations", or null when they cannot be read. */
     String both() {
         try {
-            var counts = counter.getAll(java.util.List.of(REQUESTS, DELEGATIONS));
+            var counts = counter.getAll(List.of(REQUESTS, DELEGATIONS));
             return counts.get(REQUESTS) + ":" + counts.get(DELEGATIONS);
         } catch (RuntimeException unavailable) {
             return null;

@@ -5,6 +5,7 @@ import com.baobab.core.ai.BaobabAiConnection;
 import com.baobab.core.ai.BaobabAiModelOptions;
 import com.baobab.core.exception.BaobabAiException;
 import io.micrometer.observation.ObservationRegistry;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.part.OpaquePayload;
@@ -103,7 +104,7 @@ class OpenAiCompatibleProviderTest {
     }
 
     private static RuntimeException failure(ChatModel model) {
-        return org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+        return Assertions.assertThrows(RuntimeException.class,
                 () -> model.stream(ModelServer.conversation(model)).blockLast());
     }
 

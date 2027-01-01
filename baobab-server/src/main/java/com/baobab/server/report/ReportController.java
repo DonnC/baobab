@@ -4,17 +4,20 @@ import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.report.BaobabReporting.Format;
 import com.baobab.core.report.ReportFilter;
 import com.baobab.core.report.ReportPage;
+import com.baobab.core.report.ScheduleDelivery;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Reports over REST, for Desk and any client: what the same {@code Baobab.reports()} calls do in Java.
@@ -30,9 +33,9 @@ import java.util.Map;
 public class ReportController {
     private final ReportService reports;
     private final ListExports lists;
-    private final tools.jackson.databind.ObjectMapper json;
+    private final ObjectMapper json;
 
-    public ReportController(ReportService reports, ListExports lists, tools.jackson.databind.ObjectMapper json) {
+    public ReportController(ReportService reports, ListExports lists, ObjectMapper json) {
         this.reports = reports;
         this.lists = lists;
         this.json = json;
@@ -106,8 +109,8 @@ public class ReportController {
     /** Runs a report schedule now; the file goes to its people and roles as at a scheduled time. */
     /** Who a schedule's file goes to and its last runs, newest first: the schedule form's Delivery section. */
     @GetMapping("/schedules/{schedule}/delivery")
-    public com.baobab.core.report.ScheduleDelivery delivery(@PathVariable String schedule,
-            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "10") int runs) {
+    public ScheduleDelivery delivery(@PathVariable String schedule,
+            @RequestParam(defaultValue = "10") int runs) {
         return reports.delivery(schedule, runs);
     }
 

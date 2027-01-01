@@ -18,6 +18,9 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabUuidUtils;
+import java.util.LinkedHashSet;
+import java.util.Optional;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -122,7 +125,7 @@ public class BaobabTrees {
         public Map<String, List<Ancestor>> paths(Collection<String> names) {
             String tenant = definition.tenantScoped() ? TenantContext.requireTenantId() : null;
             List<TreePaths.Node> nodes = paths.locateAll(definition, tenant, names.stream().distinct().limit(MAX_PAGE).toList());
-            java.util.Set<UUID> wanted = new java.util.LinkedHashSet<>();
+            Set<UUID> wanted = new LinkedHashSet<>();
             nodes.forEach(node -> { wanted.add(node.id()); wanted.addAll(node.ancestorIds()); });
             Map<UUID, Ancestor> visible = new LinkedHashMap<>();
             List<UUID> ids = new ArrayList<>(wanted);
@@ -155,7 +158,7 @@ public class BaobabTrees {
 
         /** How many readable records sit directly under each of these ids, counting up to 101; records with none are left out. */
         public Map<String, Long> childCounts(Collection<String> ids) {
-            List<UUID> parents = ids.stream().map(BaobabUuidUtils::parseUuid).flatMap(java.util.Optional::stream).distinct()
+            List<UUID> parents = ids.stream().map(BaobabUuidUtils::parseUuid).flatMap(Optional::stream).distinct()
                     .limit(MAX_PAGE).toList();
             String sql = null;
             List<Object> parameters = List.of();

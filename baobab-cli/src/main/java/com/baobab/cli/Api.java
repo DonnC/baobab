@@ -3,6 +3,7 @@ package com.baobab.cli;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.utils.BaobabJsonUtils;
+import java.util.List;
 import picocli.CommandLine.Option;
 
 import java.io.IOException;
@@ -101,7 +102,7 @@ final class Api {
         }
         if (answer.statusCode() >= 400) throw new BaobabValidationException(detail(text, "Baobab answered " + answer.statusCode()));
         if (text == null || text.isBlank()) return null;
-        return text.strip().startsWith("[") ? BaobabJsonUtils.fromJson(text, java.util.List.class) : BaobabJsonUtils.toMap(text);
+        return text.strip().startsWith("[") ? BaobabJsonUtils.fromJson(text, List.class) : BaobabJsonUtils.toMap(text);
     }
 
     private static String detail(String body, String fallback) {

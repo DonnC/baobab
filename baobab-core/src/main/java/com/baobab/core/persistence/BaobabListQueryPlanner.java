@@ -1,17 +1,24 @@
 package com.baobab.core.persistence;
 
 import com.baobab.core.Baobab;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.metadata.BTreeSettings;
 import com.baobab.core.metadata.FieldStorage;
 
+import com.baobab.core.utils.BaobabConstants;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Builds the safe, metadata-aware list query skeleton for tenant-scoped resources.
@@ -46,14 +53,14 @@ public class BaobabListQueryPlanner {
     public interface TreeLocator<N extends TreeLocator.Place> {
         /** A record's id and the path every record under it starts with. */
         interface Place {
-            java.util.UUID id();
+            UUID id();
             String below();
         }
 
         Optional<N> locate(BResourceDefinition definition, String tenantId, String nameOrId);
 
         /** The ids of every record under {@code place}, or empty when there are more than {@code max}. */
-        default Optional<List<java.util.UUID>> idsUnder(BResourceDefinition definition, String tenantId, Place place, int max) {
+        default Optional<List<UUID>> idsUnder(BResourceDefinition definition, String tenantId, Place place, int max) {
             return Optional.empty();
         }
 
@@ -191,14 +198,14 @@ public class BaobabListQueryPlanner {
     /** Validate stored columns for a bounded summary response. */
     public List<String> validateProjection(BResourceDefinition definition, List<String> fields) {
         if (fields.isEmpty() || fields.size() > 32 || fields.stream().distinct().count() != fields.size())
-            throw new com.baobab.core.exception.BaobabValidationException("Select 1–32 distinct fields");
-        var physical = definition.physicalFields().stream().map(BFieldDefinition::fieldname).collect(java.util.stream.Collectors.toSet());
+            throw new BaobabValidationException("Select 1–32 distinct fields");
+        var physical = definition.physicalFields().stream().map(BFieldDefinition::fieldname).collect(Collectors.toSet());
         for (String name : fields) {
-            boolean system = systemField(name).isPresent() || java.util.Set.of(
-                    com.baobab.core.utils.BaobabConstants.FIELD_ID, com.baobab.core.utils.BaobabConstants.FIELD_TENANT_ID,
-                    com.baobab.core.utils.BaobabConstants.FIELD_VERSION).contains(name);
+            boolean system = systemField(name).isPresent() || Set.of(
+                    BaobabConstants.FIELD_ID, BaobabConstants.FIELD_TENANT_ID,
+                    BaobabConstants.FIELD_VERSION).contains(name);
             if (!name.matches("[a-zA-Z_][a-zA-Z0-9_]*") || !system && !physical.contains(name))
-                throw new com.baobab.core.exception.BaobabValidationException("Summary fields must be stored columns: " + name);
+                throw new BaobabValidationException("Summary fields must be stored columns: " + name);
         }
         return List.copyOf(fields);
     }
@@ -335,9 +342,9 @@ public class BaobabListQueryPlanner {
     private void appendTreeFilter(StringBuilder sql, List<Object> parameters, BResourceDefinition definition,
             FilterCriterion filter, String tenantId) {
         BFieldDefinition link = definition.fields().stream().filter(field -> field.fieldname().equals(filter.field())).findFirst().orElse(null);
-        boolean ownTree = definition.isTree() && (com.baobab.core.utils.BaobabConstants.FIELD_NAME.equals(filter.field())
+        boolean ownTree = definition.isTree() && (BaobabConstants.FIELD_NAME.equals(filter.field())
                 || definition.tree().parentField().equals(filter.field()));
-        if (!ownTree && link != null && link.fieldtype() == com.baobab.core.metadata.BFieldType.LINK && link.storage() != FieldStorage.JSONB) {
+        if (!ownTree && link != null && link.fieldtype() == BFieldType.LINK && link.storage() != FieldStorage.JSONB) {
             BResourceDefinition target = resourceRegistry != null ? resourceRegistry.find(link.options()).orElse(null)
                     : Baobab.meta().find(link.options()).orElse(null);
             if (target == null || !target.isTree()) {
@@ -359,7 +366,7 @@ public class BaobabListQueryPlanner {
         }
         // Written into the SQL rather than bound, so PostgreSQL uses the path index for every plan, generic ones too.
         // A path holds only ids and slashes, which the check below guarantees.
-        sql.append(" AND (").append(com.baobab.core.metadata.BTreeSettings.PATH_COLUMN).append(" LIKE '")
+        sql.append(" AND (").append(BTreeSettings.PATH_COLUMN).append(" LIKE '")
                 .append(pathLiteral(place.get().below())).append("%'");
         if (filter.operator() == SqlFilterOperator.DESCENDANT_OF_OR_SELF) {
             sql.append(" OR id = ?");
@@ -382,9 +389,9 @@ public class BaobabListQueryPlanner {
         // On PostgreSQL, a subtree of at most a few thousand records is bound as ids: the planner then sees how few
         // they are, and with few matching rows the list sorts them instead of reading the whole table in order.
         if (sqlDialect == BaobabSqlDialect.POSTGRESQL) {
-            Optional<List<java.util.UUID>> under = treeLocator.idsUnder(target, targetTenant, place.get(), MAX_BOUND_TREE_IDS);
+            Optional<List<UUID>> under = treeLocator.idsUnder(target, targetTenant, place.get(), MAX_BOUND_TREE_IDS);
             if (under.isPresent()) {
-                List<java.util.UUID> ids = new ArrayList<>(under.get());
+                List<UUID> ids = new ArrayList<>(under.get());
                 if (filter.operator() == SqlFilterOperator.DESCENDANT_OF_OR_SELF) ids.add(place.get().id());
                 if (ids.isEmpty()) {
                     sql.append(" AND 1 = 0");
@@ -392,14 +399,14 @@ public class BaobabListQueryPlanner {
                 }
                 // One parameter however many units: a stable statement, and the planner still sees the ids.
                 sql.append(" AND ").append(link.fieldname()).append(" = ANY (CAST(? AS uuid[]))");
-                parameters.add(ids.stream().map(java.util.UUID::toString).collect(java.util.stream.Collectors.joining(",", "{", "}")));
+                parameters.add(ids.stream().map(UUID::toString).collect(Collectors.joining(",", "{", "}")));
                 TREE_LINK.set(true);
                 return;
             }
         }
         TREE_LINK.set(true);
         sql.append(" AND (").append(link.fieldname()).append(" IN (SELECT id FROM ").append(sqlDialect.tableName(target.tableName()))
-                .append(" WHERE ").append(com.baobab.core.metadata.BTreeSettings.PATH_COLUMN).append(" LIKE '")
+                .append(" WHERE ").append(BTreeSettings.PATH_COLUMN).append(" LIKE '")
                 .append(pathLiteral(place.get().below())).append("%'");
         if (target.tenantScoped() && targetTenant != null) {
             sql.append(" AND tenant_id = ?");
@@ -413,7 +420,7 @@ public class BaobabListQueryPlanner {
         sql.append(")");
     }
 
-    private static final java.util.regex.Pattern PATH = java.util.regex.Pattern.compile("[0-9a-fA-F/-]+");
+    private static final Pattern PATH = Pattern.compile("[0-9a-fA-F/-]+");
 
     /** A tree path, safe to write into SQL: ids and slashes only. */
     public static String pathLiteral(String path) {
@@ -430,7 +437,7 @@ public class BaobabListQueryPlanner {
                 : Baobab.meta().getRequired(selection.documentType());
         BFieldDefinition selected = resolveField(source, selection.field());
         // Record ids kept in a text column are compared as ids, so the primary key index still serves.
-        boolean id = com.baobab.core.utils.BaobabConstants.FIELD_ID.equals(filter.field());
+        boolean id = BaobabConstants.FIELD_ID.equals(filter.field());
         String left = id ? filter.field() : resolveField(definition, filter.field()).fieldname();
         String right = id && selected.fieldtype() != BFieldType.LINK
                 ? "CAST(" + selected.fieldname() + " AS UUID)" : selected.fieldname();

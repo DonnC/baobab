@@ -3,10 +3,14 @@ package com.baobab.core.async;
 import com.baobab.core.context.BaobabExecution;
 import com.baobab.core.exception.BaobabAsyncException;
 import com.baobab.core.exception.BaobabAsyncException.Reason;
+import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabException;
+import com.baobab.core.job.JobManager;
 import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.service.BaobabExceptionLogger;
 import jakarta.annotation.PreDestroy;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.CountDownLatch;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
@@ -73,7 +77,7 @@ public class BaobabAsync {
     private final Map<String, Integer> limits;
     private final Map<String, Lane> lanes = new ConcurrentHashMap<>();
     private final Map<String, LongAdder> notices = new ConcurrentHashMap<>();
-    private ObjectProvider<com.baobab.core.job.JobManager> jobs;
+    private ObjectProvider<JobManager> jobs;
     private volatile Duration queueWait = Duration.ofSeconds(30);
     private final BaobabMetrics metrics;
     private final ObjectProvider<BaobabExceptionLogger> exceptionLogger;
@@ -122,7 +126,7 @@ public class BaobabAsync {
                 if (limit < 1 || limit > 1000) throw new NumberFormatException();
                 limits.put(entry.substring(0, colon).trim(), limit);
             } catch (NumberFormatException wrong) {
-                throw new com.baobab.core.exception.BaobabConfigurationException("baobab.async.limits: \"" + entry
+                throw new BaobabConfigurationException("baobab.async.limits: \"" + entry
                         + "\" is not name:limit with a limit from 1 to 1000, such as crm.push:10.");
             }
         }
@@ -166,7 +170,7 @@ public class BaobabAsync {
     static final class Running<T> {
         final CompletableFuture<T> result = new CompletableFuture<>();
         /** Counted down when the work's thread has finished, which can be after {@link #result} was cancelled. */
-        final java.util.concurrent.CountDownLatch ended = new java.util.concurrent.CountDownLatch(1);
+        final CountDownLatch ended = new CountDownLatch(1);
         volatile Future<?> thread;
         final AtomicBoolean timedOut = new AtomicBoolean();
         String name;
@@ -391,16 +395,16 @@ public class BaobabAsync {
     }
 
     /** The job manager, for {@code job(...)}: runs a job's method in memory, or queues it when the server is full. */
-    com.baobab.core.job.JobManager jobs() {
-        com.baobab.core.job.JobManager manager = jobs == null ? null : jobs.getIfAvailable();
+    JobManager jobs() {
+        JobManager manager = jobs == null ? null : jobs.getIfAvailable();
         if (manager == null) {
-            throw new com.baobab.core.exception.BaobabConfigurationException("Baobab.async().job(...) needs background jobs, which are not set up here.");
+            throw new BaobabConfigurationException("Baobab.async().job(...) needs background jobs, which are not set up here.");
         }
         return manager;
     }
 
     @Autowired(required = false)
-    void setJobs(ObjectProvider<com.baobab.core.job.JobManager> jobs) {
+    void setJobs(ObjectProvider<JobManager> jobs) {
         this.jobs = jobs;
     }
 
@@ -464,7 +468,7 @@ public class BaobabAsync {
     }
 
     static BaobabException failure(String name, Throwable thrown) {
-        Throwable cause = thrown instanceof java.util.concurrent.CompletionException && thrown.getCause() != null ? thrown.getCause() : thrown;
+        Throwable cause = thrown instanceof CompletionException && thrown.getCause() != null ? thrown.getCause() : thrown;
         if (cause instanceof BaobabException baobab) return baobab;
         if (cause instanceof InterruptedException) {
             return new BaobabAsyncException(Reason.INTERRUPTED, name, name + " was interrupted.", cause);

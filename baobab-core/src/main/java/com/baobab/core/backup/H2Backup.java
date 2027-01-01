@@ -47,7 +47,7 @@ public final class H2Backup {
     /** Loads the script into a new file and returns the rename that puts it in place. */
     public static Runnable stage(BackupDatabase database, Path script, Path work) throws IOException {
         Path target = database.h2File();
-        if (target == null) throw new com.baobab.core.exception.BaobabConfigurationException("Only an H2 database kept in a file can be restored.");
+        if (target == null) throw new BaobabConfigurationException("Only an H2 database kept in a file can be restored.");
         Files.createDirectories(target.getParent());
         // Beside the current file, so that putting it in place is a rename.
         Path staged = target.resolveSibling("restoring-" + work.getFileName());

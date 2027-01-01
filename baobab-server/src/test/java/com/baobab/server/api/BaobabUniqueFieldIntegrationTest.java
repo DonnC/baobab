@@ -5,9 +5,15 @@ import com.baobab.core.generator.BaobabSchema;
 import com.baobab.core.generator.SchemaDifference;
 import com.baobab.core.generator.SchemaDifference.Kind;
 import com.baobab.core.persistence.BaobabSqlDialect;
+import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.server.BaobabServerApplication;
 import com.baobab.server.authoring.WorkspaceBaobabDocumentBlueprintWriter;
 import com.jayway.jsonpath.JsonPath;
+import java.sql.DatabaseMetaData;
+import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.TreeMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -158,34 +164,34 @@ class BaobabUniqueFieldIntegrationTest {
     private record IndexColumns(List<String> columns, boolean unique) {}
 
     /** Each plain index on the table by lower-case name; expression and partial indexes are left out. */
-    private java.util.Map<String, IndexColumns> getIndexColumns(String tableName) {
-        try (java.sql.Connection connection = jdbc.getDataSource().getConnection()) {
-            java.sql.DatabaseMetaData metaData = connection.getMetaData();
-            java.util.Map<String, java.util.TreeMap<Integer, String>> columns = new java.util.HashMap<>();
-            java.util.Map<String, Boolean> unique = new java.util.HashMap<>();
-            java.util.Set<String> expressions = new java.util.HashSet<>();
+    private Map<String, IndexColumns> getIndexColumns(String tableName) {
+        try (Connection connection = jdbc.getDataSource().getConnection()) {
+            DatabaseMetaData metaData = connection.getMetaData();
+            Map<String, TreeMap<Integer, String>> columns = new HashMap<>();
+            Map<String, Boolean> unique = new HashMap<>();
+            Set<String> expressions = new HashSet<>();
             for (String candidate : List.of(tableName, tableName.toUpperCase(Locale.ROOT))) {
-                try (java.sql.ResultSet resultSet = metaData.getIndexInfo(null, null, candidate, false, true)) {
+                try (ResultSet resultSet = metaData.getIndexInfo(null, null, candidate, false, true)) {
                     while (resultSet.next()) {
                         String name = resultSet.getString("INDEX_NAME");
                         if (name == null) continue;
                         name = name.toLowerCase(Locale.ROOT);
                         String column = resultSet.getString("COLUMN_NAME");
                         String filter = null;
-                        try { filter = resultSet.getString("FILTER_CONDITION"); } catch (java.sql.SQLException none) { /* not reported */ }
+                        try { filter = resultSet.getString("FILTER_CONDITION"); } catch (SQLException none) { /* not reported */ }
                         // A partial index covers only some rows, so it cannot stand in for a field index either.
                         if (column == null || column.contains("(") || (filter != null && !filter.isBlank())) {
                             expressions.add(name);
                             continue;
                         }
-                        columns.computeIfAbsent(name, key -> new java.util.TreeMap<>())
+                        columns.computeIfAbsent(name, key -> new TreeMap<>())
                                 .put(resultSet.getInt("ORDINAL_POSITION"), column.replace("\"", "").toLowerCase(Locale.ROOT));
                         unique.put(name, !resultSet.getBoolean("NON_UNIQUE"));
                     }
                 }
                 if (!columns.isEmpty() || !expressions.isEmpty()) break;
             }
-            java.util.Map<String, IndexColumns> result = new java.util.HashMap<>();
+            Map<String, IndexColumns> result = new HashMap<>();
             columns.forEach((name, ordered) -> {
                 if (!expressions.contains(name)) result.put(name, new IndexColumns(List.copyOf(ordered.values()), unique.get(name)));
             });
@@ -211,7 +217,7 @@ class BaobabUniqueFieldIntegrationTest {
 
     private ResultActions as(String tenant, MockHttpServletRequestBuilder request) throws Exception {
         // The new document's role permissions exist where it was designed; elsewhere the administrator acts.
-        String actor = "tenant-alpha".equals(tenant) ? ACTOR : com.baobab.core.security.BaobabSecurityService.ADMIN_EMAIL;
+        String actor = "tenant-alpha".equals(tenant) ? ACTOR : BaobabSecurityService.ADMIN_EMAIL;
         return mvc.perform(request.header("X-Baobab-Tenant", tenant).header("X-Baobab-Actor", actor));
     }
 

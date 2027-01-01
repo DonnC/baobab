@@ -1,5 +1,6 @@
 package com.baobab.core.tools;
 
+import java.util.ArrayList;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -129,7 +130,7 @@ class AppDataPurgeTest {
     }
 
     private static List<String> strings(Connection db, String sql) throws Exception {
-        var values = new java.util.ArrayList<String>();
+        var values = new ArrayList<String>();
         try (var statement = db.createStatement(); var rs = statement.executeQuery(sql)) {
             while (rs.next()) values.add(rs.getString(1));
         }

@@ -1,13 +1,19 @@
 package com.baobab.core.security;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import java.io.Serializable;
+import java.security.Principal;
+import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.stream.Collectors;
 
 /** Provider-neutral identity. Metadata is public application data, never credentials. */
 public record BaobabAuthenticatedUser(String id, String username, String email, String displayName,
-                                      String tenantId, Set<String> roles, Map<String, Object> metadata) implements java.security.Principal, java.io.Serializable {
+                                      String tenantId, Set<String> roles, Map<String, Object> metadata) implements Principal, Serializable {
     public BaobabAuthenticatedUser {
         if (id == null || id.isBlank() || username == null || username.isBlank()
                 || tenantId == null || tenantId.isBlank()) {
@@ -28,34 +34,34 @@ public record BaobabAuthenticatedUser(String id, String username, String email, 
     public static final String GRANT_CLIENT_CREDENTIALS = "client_credentials";
 
     /** The Connected App this identity came through, as "Name (client id) · grant"; empty for every other caller. */
-    @com.fasterxml.jackson.annotation.JsonIgnore
-    public java.util.Optional<String> connectedApp() {
+    @JsonIgnore
+    public Optional<String> connectedApp() {
         Object client = metadata.get(CONNECTED_APP_CLIENT);
-        if (client == null) return java.util.Optional.empty();
-        return java.util.Optional.of(metadata.getOrDefault(CONNECTED_APP_NAME, client) + " (" + client + ") · "
+        if (client == null) return Optional.empty();
+        return Optional.of(metadata.getOrDefault(CONNECTED_APP_NAME, client) + " (" + client + ") · "
                 + metadata.getOrDefault(CONNECTED_APP_GRANT, "authorization_code"));
     }
 
     /** True when a Server app is calling as itself, with its service user. */
-    @com.fasterxml.jackson.annotation.JsonIgnore
+    @JsonIgnore
     public boolean isServiceCall() {
         return GRANT_CLIENT_CREDENTIALS.equals(metadata.get(CONNECTED_APP_GRANT));
     }
 
     /** The document types this token may reach, when its Connected App names some; empty when it isn't limited. */
-    @com.fasterxml.jackson.annotation.JsonIgnore
-    public java.util.Optional<java.util.Set<String>> connectedAppDocuments() {
-        return metadata.get(CONNECTED_APP_DOCUMENTS) instanceof java.util.Collection<?> types
-                ? java.util.Optional.of(types.stream().map(String::valueOf).collect(java.util.stream.Collectors.toUnmodifiableSet()))
-                : java.util.Optional.empty();
+    @JsonIgnore
+    public Optional<Set<String>> connectedAppDocuments() {
+        return metadata.get(CONNECTED_APP_DOCUMENTS) instanceof Collection<?> types
+                ? Optional.of(types.stream().map(String::valueOf).collect(Collectors.toUnmodifiableSet()))
+                : Optional.empty();
     }
 
     /** True when the call came with a Connected App token that may only read. */
-    @com.fasterxml.jackson.annotation.JsonIgnore
+    @JsonIgnore
     public boolean isReadOnlyToken() {
         return Boolean.TRUE.equals(metadata.get(CONNECTED_APP_READ_ONLY));
     }
 
-    @Override @com.fasterxml.jackson.annotation.JsonIgnore
+    @Override @JsonIgnore
     public String getName() { return username; }
 }

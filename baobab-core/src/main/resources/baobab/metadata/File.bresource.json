@@ -1,8 +1,6 @@
 {
   "resource_name": "File",
-  "resource_label": "File",
   "module": "core",
-  "table_name": "tabFile",
   "tenant_scoped": true,
   "autoname": "UUID",
   "fields": [
@@ -22,9 +20,7 @@
       "label": "File Url",
       "fieldtype": "data",
       "storage": "physical",
-      "required": true,
-      "indexed": false,
-      "in_list_view": false
+      "required": true
     },
     {
       "field_id": "file-private",
@@ -33,7 +29,6 @@
       "fieldtype": "boolean",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -62,8 +57,6 @@
       "label": "Storage Provider",
       "fieldtype": "data",
       "storage": "jsonb",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -71,10 +64,7 @@
       "fieldname": "storage_path",
       "label": "Storage Path",
       "fieldtype": "data",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "file-content-type",
@@ -82,8 +72,6 @@
       "label": "Content Type",
       "fieldtype": "data",
       "storage": "jsonb",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -92,8 +80,6 @@
       "label": "File Size",
       "fieldtype": "int",
       "storage": "jsonb",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -101,20 +87,14 @@
       "fieldname": "folder_path",
       "label": "Folder Path",
       "fieldtype": "data",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "file-original-file-name",
       "fieldname": "original_file_name",
       "label": "Original File Name",
       "fieldtype": "data",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "file-attachment-draft-id",
@@ -122,9 +102,7 @@
       "label": "Attachment Draft ID",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": true,
-      "in_list_view": false
+      "indexed": true
     }
   ]
 }

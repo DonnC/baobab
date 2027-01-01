@@ -3,6 +3,7 @@ package com.baobab.server.automation;
 import com.baobab.core.automation.*;
 import com.baobab.core.security.*;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
+import org.junit.jupiter.api.extension.ExtendWith;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -10,22 +11,23 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import java.time.Clock;
 import java.util.*;
+import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
 
-@org.junit.jupiter.api.extension.ExtendWith(AutomationRoles.class)
+@ExtendWith(AutomationRoles.class)
 class AutomationAccessTest {
     AutomationController controller;
     AutomationEngine engine;
     AutomationDefinition definition;
     @BeforeEach void setup() {
-        var mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        var mapper = JsonMapper.builderWithJackson2Defaults().build();
         var store = new JdbcAutomationStore(new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "")), mapper);
         engine = new AutomationEngine(store, mapper, Clock.systemUTC());
         definition = new AutomationDefinition("sample", "1", "lookup", Map.of("lookup", new AutomationDefinition.Node("lookup@1", Map.of("FOUND", "done"))), Set.of("done"));
         var beans = new StaticListableBeanFactory(Map.of("definition", definition,
             "grant", new AutomationWorkerGrant("tenant-a", "worker", Set.of("lookup@1"))));
         controller = new AutomationController(engine, store, beans.getBeanProvider(AutomationDefinition.class),
-            beans.getBeanProvider(AutomationWorkerGrant.class), tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build());
+            beans.getBeanProvider(AutomationWorkerGrant.class), JsonMapper.builderWithJackson2Defaults().build());
         identity("operator", "tenant-a", Set.of("System Manager"));
     }
     @AfterEach void clear() { TenantContext.clear(); }

@@ -1,6 +1,8 @@
 package com.baobab.core.shared;
 
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -36,7 +38,7 @@ public interface BaobabSharedStore {
     long deleteByPrefix(String prefix);
 
     /** Several values in one round trip, in the order asked; null where a key is missing. */
-    java.util.List<@Nullable String> getAll(java.util.List<String> keys);
+    List<@Nullable String> getAll(List<String> keys);
 
     /** Adds {@code by} to a whole-number value (0 when missing) in one step; a new value expires after {@code ttl}. */
     long increment(String key, long by, Duration ttl);
@@ -69,7 +71,7 @@ public interface BaobabSharedStore {
     void entryPut(String key, String entry, String value, Duration ttl);
 
     /** A group's live entries, entry to value; empty when there are none. */
-    java.util.Map<String, String> entries(String key);
+    Map<String, String> entries(String key);
 
     /** Removes one entry from a group. */
     boolean entryDelete(String key, String entry);
@@ -89,16 +91,16 @@ public interface BaobabSharedStore {
      * Entries the group has not been given yet, at most {@code count}, now pending for {@code consumer} until acknowledged.
      * A group is created at the stream's end the first time it reads, so it starts with what is added from then on.
      */
-    java.util.List<StreamEntry> streamRead(String key, String group, String consumer, int count);
+    List<StreamEntry> streamRead(String key, String group, String consumer, int count);
 
     /** Entries given to any consumer of the group at least {@code idle} ago and never acknowledged, now given to {@code consumer}. */
-    java.util.List<StreamEntry> streamClaim(String key, String group, String consumer, Duration idle, int count);
+    List<StreamEntry> streamClaim(String key, String group, String consumer, Duration idle, int count);
 
     /** The group is done with these entries. */
-    void streamAck(String key, String group, java.util.List<String> ids);
+    void streamAck(String key, String group, List<String> ids);
 
     /** Entries after {@code after} (from the start when null), oldest first, at most {@code count}. */
-    java.util.List<StreamEntry> streamRange(String key, @Nullable String after, int count);
+    List<StreamEntry> streamRange(String key, @Nullable String after, int count);
 
         boolean sharedBetweenServers();
 
@@ -111,7 +113,7 @@ public interface BaobabSharedStore {
     double rankAdd(String key, String member, double delta, int keep, Duration ttl);
 
     /** The highest-scored members, highest first; at most {@code count}. */
-    java.util.List<Ranked> rankTop(String key, int count);
+    List<Ranked> rankTop(String key, int count);
 
     /** A member's score, or {@code null} when it is not ranked. */
     @Nullable Double rankScore(String key, String member);
@@ -126,5 +128,5 @@ public interface BaobabSharedStore {
      * How many different members the counts hold together, each counted once. Redis estimates this (about 0.8%
      * error, a fixed 12 KB per count, whatever the number of members); the memory store counts exactly.
      */
-    long uniqueCount(java.util.List<String> keys);
+    long uniqueCount(List<String> keys);
 }

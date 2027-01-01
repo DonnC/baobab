@@ -11,11 +11,18 @@ import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.module.InstalledAppsState.InstalledAppEntry;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.security.BaobabSecuritySnapshot;
+import com.baobab.core.siteevent.BaobabSiteEvents;
+import com.baobab.core.utils.BaobabConstants;
+import com.baobab.server.shared.TestSiteBus;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.ObjectProvider;
 
 /** An app turned off stays loaded and is closed at once: its documents, its module and its code, even to the system. */
@@ -87,22 +94,22 @@ class AppSwitchboardTest {
         apps(true);
         BaobabDB database = mock(BaobabDB.class);
         BResourceDefinition installedApp = mock(BResourceDefinition.class);
-        when(registry.find(com.baobab.core.utils.BaobabConstants.Resources.INSTALLED_APP)).thenReturn(java.util.Optional.of(installedApp));
-        when(database.getProjectedList(org.mockito.ArgumentMatchers.eq(installedApp), org.mockito.ArgumentMatchers.anyList(),
-                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyInt(),
-                org.mockito.ArgumentMatchers.anyInt()))
+        when(registry.find(BaobabConstants.Resources.INSTALLED_APP)).thenReturn(Optional.of(installedApp));
+        when(database.getProjectedList(ArgumentMatchers.eq(installedApp), ArgumentMatchers.anyList(),
+                ArgumentMatchers.any(), ArgumentMatchers.anyList(), ArgumentMatchers.anyInt(),
+                ArgumentMatchers.anyInt()))
                 .thenReturn(List.of(Map.of("name", "task", "enabled", 1), Map.of("name", "loans", "enabled", 0)));
         AppSwitchboard here = new AppSwitchboard(loader, registry, database, locator, mock(ObjectProvider.class));
         here.run(null);
         assertThat(AppsTurnedOff.any()).isFalse();
 
-        com.baobab.server.shared.TestSiteBus bus = new com.baobab.server.shared.TestSiteBus();
-        com.baobab.core.siteevent.BaobabSiteEvents there = bus.server();
-        com.baobab.core.siteevent.BaobabSiteEvents mine = bus.server();
+        TestSiteBus bus = new TestSiteBus();
+        BaobabSiteEvents there = bus.server();
+        BaobabSiteEvents mine = bus.server();
         mine.subscribe(AppSwitchboard.TOPIC, here::switchedElsewhere);
         switchboard.announce("loans", there);   // the other server turned Loans off and recorded it
 
-        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(5)).until(AppsTurnedOff::any);
+        Awaitility.await().atMost(Duration.ofSeconds(5)).until(AppsTurnedOff::any);
         assertThat(AppsTurnedOff.refusal("loans")).isEqualTo("The Loans app is turned off.");
     }
 

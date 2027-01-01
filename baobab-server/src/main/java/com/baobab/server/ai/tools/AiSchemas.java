@@ -1,5 +1,6 @@
 package com.baobab.server.ai.tools;
 
+import com.baobab.core.exception.BaobabValidationException;
 import java.util.*;
 
 /** Small helpers for tool input schemas and inputs. */
@@ -36,7 +37,7 @@ final class AiSchemas {
 
     static String requireText(Map<String, Object> input, String key) {
         String value = text(input, key);
-        if (value == null) throw new com.baobab.core.exception.BaobabValidationException(key + " is required.");
+        if (value == null) throw new BaobabValidationException(key + " is required.");
         return value;
     }
 

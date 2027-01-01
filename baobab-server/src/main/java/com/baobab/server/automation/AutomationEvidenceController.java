@@ -1,14 +1,21 @@
 package com.baobab.server.automation;
 
 import com.baobab.core.automation.*;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.BaobabExceptionLogger;
 import com.baobab.server.files.BaobabFileService;
+import java.security.MessageDigest;
+import java.time.temporal.ChronoUnit;
+import java.util.HexFormat;
+import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
 import java.time.Instant;
 import java.util.*;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Run references reuse normal File and asynchronously written ExceptionLog records. */
 @RestController
@@ -19,7 +26,7 @@ public class AutomationEvidenceController extends AutomationEndpoint {
     private final JdbcAutomationStore store;
     private final ObjectProvider<AutomationWorkerGrant> grants;
     private AutomationCatalog catalog;
-    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    @Autowired(required=false)
     void catalog(AutomationCatalog value) { catalog = value; }
     private final BaobabExceptionLogger logger;
     private final BaobabFileService files;
@@ -41,11 +48,11 @@ public class AutomationEvidenceController extends AutomationEndpoint {
             throw new IllegalArgumentException("Invalid evidence payload");
         AutomationAuthorization.assigned(engine,grants,catalog,id,body.assignmentId());
         String fingerprint;
-        try { fingerprint=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(
-            tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().writeValueAsBytes(List.of(kind,body)))); }
+        try { fingerprint=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(
+            JsonMapper.builderWithJackson2Defaults().build().writeValueAsBytes(List.of(kind,body)))); }
         catch(Exception e) { throw new IllegalArgumentException("Invalid evidence",e); }
-        var result=new java.util.concurrent.atomic.AtomicReference<AutomationRun.Evidence>();
-        var log=new java.util.concurrent.atomic.AtomicReference<BaobabExceptionLogger.ExceptionLogCommand>();
+        var result=new AtomicReference<AutomationRun.Evidence>();
+        var log=new AtomicReference<BaobabExceptionLogger.ExceptionLogCommand>();
         store.mutate(TenantContext.requireTenantId(),id,run -> {
             var previous=run.evidence.stream().filter(e -> e.messageId().equals(body.messageId())).findFirst();
             if(previous.isPresent()) {
@@ -61,7 +68,7 @@ public class AutomationEvidenceController extends AutomationEndpoint {
                 var fileId=UUID.fromString(body.fileId());
                 var access=files.access(fileId); // Tenant-scoped normal file storage.
                 if(!TenantContext.requireCurrent().userId().equals(access.owner()) || !access.privateFile())
-                    throw new com.baobab.core.exception.BaobabPermissionDeniedException("Only the worker's own private files can be referenced");
+                    throw new BaobabPermissionDeniedException("Only the worker's own private files can be referenced");
                 reference=fileId.toString();
             } else {
                 UUID entryId=UUID.randomUUID(); reference=entryId.toString();
@@ -70,7 +77,7 @@ public class AutomationEvidenceController extends AutomationEndpoint {
                     .exceptionClass(body.exceptionClass()).stackTrace(body.stackTrace())
                     .requestDetails(Map.of("runId",id,"node",run.node,"worker",run.active.worker(),"operationKey",run.operationKey)).build());
             }
-            var entry=new AutomationRun.Evidence(body.messageId(),fingerprint,kind,body.title(),reference,run.node,Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS).toString(),run.active.worker());
+            var entry=new AutomationRun.Evidence(body.messageId(),fingerprint,kind,body.title(),reference,run.node,Instant.now().truncatedTo(ChronoUnit.MICROS).toString(),run.active.worker());
             run.evidence.add(entry); result.set(entry);
         });
         if(log.get()!=null) logger.logAsync(log.get()); // Published only after the run-reference transaction commits.

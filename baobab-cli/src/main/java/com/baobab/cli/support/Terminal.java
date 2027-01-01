@@ -1,5 +1,6 @@
 package com.baobab.cli.support;
 
+import com.baobab.core.exception.BaobabValidationException;
 import picocli.CommandLine;
 import picocli.CommandLine.Help.Ansi;
 
@@ -58,11 +59,11 @@ public final class Terminal {
         boolean hasSuggestion = suggestion != null && !suggestion.isBlank();
         if (!interactive()) {
             if (hasSuggestion) return suggestion;
-            throw new com.baobab.core.exception.BaobabValidationException(question + " is needed. No terminal is attached, so pass " + option + ".");
+            throw new BaobabValidationException(question + " is needed. No terminal is attached, so pass " + option + ".");
         }
         while (true) {
             String answer = System.console().readLine("%s%s: ", question, hasSuggestion ? " [" + suggestion + "]" : "");
-            if (answer == null) throw new com.baobab.core.exception.BaobabValidationException(question + " is needed; pass " + option + ".");
+            if (answer == null) throw new BaobabValidationException(question + " is needed; pass " + option + ".");
             if (!answer.isBlank()) return answer.strip();
             if (hasSuggestion) return suggestion;
         }
@@ -71,7 +72,7 @@ public final class Terminal {
     /** A yes or no question; without a terminal it stops and names the option that answers it. */
     public static boolean confirm(String question, boolean suggestion, String option) {
         if (!interactive()) {
-            throw new com.baobab.core.exception.BaobabValidationException(question + " No terminal is attached to answer, so pass " + option + ".");
+            throw new BaobabValidationException(question + " No terminal is attached to answer, so pass " + option + ".");
         }
         String answer = System.console().readLine("%s [%s]: ", question, suggestion ? "Y/n" : "y/N");
         if (answer == null || answer.isBlank()) return suggestion;

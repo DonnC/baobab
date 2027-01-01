@@ -1,6 +1,7 @@
 package com.baobab.core.security;
 
 import com.baobab.core.exception.BaobabConfigurationException;
+import java.util.Collections;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -66,7 +67,7 @@ public class BaobabRelationRules {
     /** Replaces every document's rules at once, as the files were read. */
     public void replace(Map<String, Map<String, RelationRule>> rules) {
         Map<String, Map<String, RelationRule>> copy = new LinkedHashMap<>();
-        rules.forEach((document, relations) -> copy.put(document, java.util.Collections.unmodifiableMap(new LinkedHashMap<>(relations))));
+        rules.forEach((document, relations) -> copy.put(document, Collections.unmodifiableMap(new LinkedHashMap<>(relations))));
         byDocument = Map.copyOf(copy);
     }
 

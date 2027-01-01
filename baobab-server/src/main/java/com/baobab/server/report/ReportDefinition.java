@@ -5,8 +5,10 @@ import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.query.BaobabQuery;
 import com.baobab.core.report.ReportFilter;
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import java.util.function.BiFunction;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
@@ -31,9 +33,9 @@ record ReportDefinition(String name, String title, String source, String documen
 
     /** A Query report's columns, groups, order and fixed filters, as written in its Columns field. */
     @JsonIgnoreProperties(ignoreUnknown = false)
-    record QueryPart(@JsonProperty("columns") @com.fasterxml.jackson.annotation.JsonAlias("cols") List<BaobabQuery.Column> columns,
-            @JsonProperty("group_by") @com.fasterxml.jackson.annotation.JsonAlias("group") List<String> groupBy,
-            @JsonProperty("order_by") @com.fasterxml.jackson.annotation.JsonAlias("order") List<BaobabQuery.Order> orderBy, @JsonProperty("filters") JsonNode filters) {
+    record QueryPart(@JsonProperty("columns") @JsonAlias("cols") List<BaobabQuery.Column> columns,
+            @JsonProperty("group_by") @JsonAlias("group") List<String> groupBy,
+            @JsonProperty("order_by") @JsonAlias("order") List<BaobabQuery.Order> orderBy, @JsonProperty("filters") JsonNode filters) {
     }
 
     static ReportDefinition of(BaobabDocument report, ObjectMapper json) {
@@ -85,7 +87,7 @@ record ReportDefinition(String name, String title, String source, String documen
     }
 
     /** The fixed filters a Query report always applies, beside those a person fills in. */
-    List<FilterCriterion> fixed(java.util.function.BiFunction<String, String, List<FilterCriterion>> parse) {
+    List<FilterCriterion> fixed(BiFunction<String, String, List<FilterCriterion>> parse) {
         if (query == null || query.filters() == null || query.filters().isNull()) return List.of();
         return parse.apply(documentType, query.filters().toString());
     }

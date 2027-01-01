@@ -3,6 +3,7 @@ package com.baobab.server.branding;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -62,7 +63,7 @@ class BrandingIntegrationTest {
                 {"name": "Anything", "product_name": "Tidewater", "brand_color": "#1d4ed8",
                  "show_powered_by": false, "logo": {"fileId": "%s"}}
                 """.formatted(logo))).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        org.junit.jupiter.api.Assertions.assertEquals("Branding", JsonPath.read(created, "$.name"));
+        Assertions.assertEquals("Branding", JsonPath.read(created, "$.name"));
 
         as(get("/api/branding"))
                 .andExpect(jsonPath("$.productName").value("Tidewater"))

@@ -5,7 +5,11 @@ import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.hooks.BaobabHook;
 import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
+import com.baobab.core.notification.Recipient;
 import com.baobab.core.utils.BaobabConstants;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import org.springframework.stereotype.Component;
 
 /**
@@ -19,8 +23,8 @@ public class AnnouncementRules {
     @BaobabHook(resource = BaobabConstants.Resources.ANNOUNCEMENT, event = HookEvent.BEFORE_VALIDATE)
     public void defaults(HookContext context) {
         if (!(context.document() instanceof Announcement announcement) || context.oldDocument() != null) return;
-        if (announcement.getRecipients().isEmpty()) announcement.setRecipients(java.util.List.of(com.baobab.core.notification.Recipient.EVERYONE));
-        if (announcement.getShowUntil() == null) announcement.setShowUntil(java.time.Instant.now().plus(java.time.Duration.ofDays(7)));
+        if (announcement.getRecipients().isEmpty()) announcement.setRecipients(List.of(Recipient.EVERYONE));
+        if (announcement.getShowUntil() == null) announcement.setShowUntil(Instant.now().plus(Duration.ofDays(7)));
     }
 
     @BaobabHook(resource = BaobabConstants.Resources.ANNOUNCEMENT, event = HookEvent.BEFORE_SAVE)

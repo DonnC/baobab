@@ -1,7 +1,19 @@
 package com.baobab.server.imports;
 
 import com.baobab.core.importing.ImportStore;
+import com.baobab.core.job.JobWorker;
+import com.baobab.core.persistence.BaobabListQueryPlanner;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.progress.BaobabProgressTracker;
+import com.baobab.core.progress.ProgressState;
+import com.baobab.core.security.BaobabFieldPolicy;
+import com.baobab.core.security.BaobabRecordScope;
+import com.baobab.core.security.TenantContext;
 import com.baobab.server.BaobabServerApplication;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import tools.jackson.databind.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,31 +36,31 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(classes=BaobabServerApplication.class,properties={"baobab.jobs.initial-delay=3600000"})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@org.springframework.context.annotation.Import(ImportIntegrationTest.Policies.class)
+@Import(ImportIntegrationTest.Policies.class)
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 class ImportIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
-    @Autowired com.baobab.core.job.JobWorker backgroundWorker;
+    @Autowired JobWorker backgroundWorker;
     final WorkerDrain worker = new WorkerDrain();
     class WorkerDrain { void poll() { for (int i=0; i<100 && backgroundWorker.runNext(); i++) { } } }
     @Autowired ImportService imports;
     @Autowired ImportStore store;
-    @Autowired com.baobab.core.progress.BaobabProgressTracker progress;
-    @Autowired com.baobab.core.persistence.BaobabListQueryPlanner dialect;
+    @Autowired BaobabProgressTracker progress;
+    @Autowired BaobabListQueryPlanner dialect;
     static final String ACTOR="developer@baobab.local",TENANT="tenant-alpha";
 
     static volatile boolean restrictTask, protectDescription, restrictProject;
-    @org.springframework.boot.test.context.TestConfiguration
+    @TestConfiguration
     static class Policies {
-        @org.springframework.context.annotation.Bean
-        com.baobab.core.security.BaobabRecordScope importScope() {
+        @Bean
+        BaobabRecordScope importScope() {
             return type -> (restrictTask && type.equals("Task")) || (restrictProject && type.equals("Project"))
-                ? List.of(new com.baobab.core.persistence.FilterCriterion(type.equals("Task")?"subject":"project_name",com.baobab.core.persistence.SqlFilterOperator.LIKE,"Visible%")) : List.of();
+                ? List.of(new FilterCriterion(type.equals("Task")?"subject":"project_name",SqlFilterOperator.LIKE,"Visible%")) : List.of();
         }
-        @org.springframework.context.annotation.Bean
-        com.baobab.core.security.BaobabFieldPolicy importPolicy() {
-            return new com.baobab.core.security.BaobabFieldPolicy() {
+        @Bean
+        BaobabFieldPolicy importPolicy() {
+            return new BaobabFieldPolicy() {
                 public Set<String> protectedFields(String type) {return protectDescription && type.equals("Task")?Set.of("description"):Set.of();}
             };
         }
@@ -82,9 +94,9 @@ class ImportIntegrationTest {
         start(projectRun);worker.poll();
         assertThat(run(projectRun).path("state").asString("")).isEqualTo("Completed");
         // The job told the importer how far it got, live, and the last word is that it finished.
-        var shown = com.baobab.core.security.TenantContext.callAs(com.baobab.core.security.TenantContext.system(TENANT),
+        var shown = TenantContext.callAs(TenantContext.system(TENANT),
                 () -> progress.of("import:" + projectRun).read()).orElseThrow();
-        assertThat(shown.state()).isEqualTo(com.baobab.core.progress.ProgressState.State.DONE);
+        assertThat(shown.state()).isEqualTo(ProgressState.State.DONE);
         assertThat(shown.message()).isEqualTo("Project import finished");
         assertThat(shown.owner()).isEqualTo(ACTOR);
         JsonNode saved=getRecord("Project",project);

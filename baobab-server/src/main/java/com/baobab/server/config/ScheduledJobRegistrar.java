@@ -4,8 +4,10 @@ import com.baobab.core.document.ScheduledJob;
 import com.baobab.core.job.BackgroundJobService;
 import com.baobab.core.job.BaobabJob;
 import com.baobab.core.job.ScheduledJobService;
+import com.baobab.core.persistence.BaobabPages;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
+import java.time.Instant;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
@@ -81,7 +83,7 @@ public class ScheduledJobRegistrar implements ApplicationRunner {
                     continue;
                 }
                 try {
-                    ScheduledJobService.nextRun(job.schedule(), java.time.Instant.now());
+                    ScheduledJobService.nextRun(job.schedule(), Instant.now());
                     registrations.add(new Registration(beanName, method.getName(), job.schedule().trim(), job.description()));
                 } catch (RuntimeException invalid) {
                     log.error("Skipping scheduled job {}.{}: {}", beanName, method.getName(), invalid.getMessage());
@@ -122,7 +124,7 @@ public class ScheduledJobRegistrar implements ApplicationRunner {
     }
 
     private void switchOffMissing(Set<String> registered) {
-        for (ScheduledJob job : com.baobab.core.persistence.BaobabPages.all(
+        for (ScheduledJob job : BaobabPages.all(
                 (filters, order, size) -> scheduledJobService.getList(BaobabConstants.Resources.SCHEDULED_JOB, filters, order, size, 0), List.of())) {
             if (!registered.contains(job.getJobName()) && !NOT_IN_CODE.equals(job.getLastStatus())) {
                 job.setEnabled(false);

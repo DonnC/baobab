@@ -1,6 +1,8 @@
 package com.baobab.server.workflow;
 
 import com.baobab.core.workflow.WorkflowDefinition;
+import java.math.BigDecimal;
+import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
@@ -250,9 +252,9 @@ final class WorkflowWords {
     }
 
     /** A number as people write it: 5000 for 5E+3, 12.5 for 12.50, grouped when whole: 1,000,000. */
-    static String number(java.math.BigDecimal raw) {
-        java.math.BigDecimal plain = raw.stripTrailingZeros();
-        return plain.scale() <= 0 ? String.format(java.util.Locale.ROOT, "%,d", plain.toBigInteger()) : plain.toPlainString();
+    static String number(BigDecimal raw) {
+        BigDecimal plain = raw.stripTrailingZeros();
+        return plain.scale() <= 0 ? String.format(Locale.ROOT, "%,d", plain.toBigInteger()) : plain.toPlainString();
     }
 
     private static String when(JsonNode when) {
@@ -263,7 +265,7 @@ final class WorkflowWords {
             JsonNode raw = condition.path(2);
             String value = raw.isArray() ? join(raw) : raw.isNumber() ? number(raw.decimalValue()) : raw.asString("");
             // Large whole numbers read better grouped: 1,000,000.
-            if (value.matches("\\d{4,15}")) value = String.format(java.util.Locale.ROOT, "%,d", Long.parseLong(value));
+            if (value.matches("\\d{4,15}")) value = String.format(Locale.ROOT, "%,d", Long.parseLong(value));
             String op = switch (condition.path(1).asString("")) {
                 case ">" -> "is more than";
                 case ">=" -> "is at least";

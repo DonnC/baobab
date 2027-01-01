@@ -1,5 +1,6 @@
 package com.baobab.organization.access;
 
+import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.BaobabRecordScope;
@@ -8,6 +9,8 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.organization.directory.OrganizationSettingsCache;
 import com.baobab.organization.workflow.UnitPeople;
+import java.util.Optional;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -48,7 +51,7 @@ public class OrganizationRecordScope implements BaobabRecordScope {
         if (mine.isEmpty()) return List.of(new FilterCriterion(rule.field(), SqlFilterOperator.EQ, UUID.fromString(NOTHING)));
         if (!rule.includeBelow()) return List.of(new FilterCriterion(rule.field(), SqlFilterOperator.IN, List.copyOf(mine)));
         // Below their units: the unit ids themselves when there are not too many, which the field's index serves directly.
-        java.util.Optional<List<UUID>> covered = people.coveredUnits(user.userId());
+        Optional<List<UUID>> covered = people.coveredUnits(user.userId());
         if (covered.isPresent()) return List.of(new FilterCriterion(rule.field(), SqlFilterOperator.IN, covered.get()));
         List<List<FilterCriterion>> groups = new ArrayList<>();
         for (UUID unit : mine) groups.add(List.of(new FilterCriterion(rule.field(), SqlFilterOperator.DESCENDANT_OF_OR_SELF, unit.toString())));
@@ -79,8 +82,8 @@ public class OrganizationRecordScope implements BaobabRecordScope {
     }
 
     /** The field holding the unit on {@code documentType}, when its records are limited by unit. */
-    public java.util.Optional<String> limitedField(String documentType) {
-        return java.util.Optional.ofNullable(settings.limitedTypes().get(documentType)).map(OrganizationSettingsCache.UnitField::field);
+    public Optional<String> limitedField(String documentType) {
+        return Optional.ofNullable(settings.limitedTypes().get(documentType)).map(OrganizationSettingsCache.UnitField::field);
     }
 
     private static final ThreadLocal<UUID> PREAPPROVED = new ThreadLocal<>();
@@ -89,9 +92,9 @@ public class OrganizationRecordScope implements BaobabRecordScope {
      * Runs {@code work} with {@code unit} judged once, up front, by the units the person has now: a transfer ends their
      * old assignment before it adds the new one, and in between they would have no unit left to judge by.
      */
-    public <T> T withUnitJudgedNow(String documentType, UUID unit, java.util.function.Supplier<T> work) {
+    public <T> T withUnitJudgedNow(String documentType, UUID unit, Supplier<T> work) {
         if (!allowsUnit(documentType, unit)) {
-            throw new com.baobab.core.exception.BaobabPermissionDeniedException("You can only assign people to units you work with.");
+            throw new BaobabPermissionDeniedException("You can only assign people to units you work with.");
         }
         UUID before = PREAPPROVED.get();
         PREAPPROVED.set(unit);

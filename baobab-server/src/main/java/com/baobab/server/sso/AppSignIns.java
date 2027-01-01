@@ -7,13 +7,22 @@ import com.baobab.core.audit.AuditOutcome;
 import com.baobab.core.audit.AuditRecorder;
 import com.baobab.core.document.ConnectedApp;
 import com.baobab.core.job.BaobabJob;
+import com.baobab.core.security.BaobabAuthenticatedUser;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.auth.BaobabSignIn;
+import java.security.Principal;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Objects;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
@@ -35,7 +44,7 @@ public class AppSignIns {
     private final SigningKeys keys;
     private final SsoPeople people;
     private final SignOutNotices notices;
-    private final org.springframework.beans.factory.ObjectProvider<org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService> authorizations;
+    private final ObjectProvider<OAuth2AuthorizationService> authorizations;
 
     /** Apps one person's list shows at most; a person signed in to more sees the first ones by client. */
     static final int MOST_SHOWN = 200;
@@ -49,7 +58,7 @@ public class AppSignIns {
                         ORDER BY registered_client_id FETCH FIRST %d ROWS ONLY""".formatted(MOST_SHOWN), String.class, username, username)
                 .stream().filter(clientId -> tenant.equals(ConnectedAppService.workspaceOf(clientId)))
                 .map(apps::byClientId).flatMap(Optional::stream)
-                .sorted(java.util.Comparator.comparing(ConnectedApp::getAppName, String.CASE_INSENSITIVE_ORDER)).toList();
+                .sorted(Comparator.comparing(ConnectedApp::getAppName, String.CASE_INSENSITIVE_ORDER)).toList();
     }
 
     /** What an app may use of someone's account now, by what they allowed and the tokens it holds. */
@@ -89,8 +98,8 @@ public class AppSignIns {
             if (page.isEmpty()) break;
             List<String> told = subjects(app, page);
             jdbc.update("DELETE FROM oauth2_authorization WHERE registered_client_id = ? AND principal_name IN ("
-                    + String.join(",", java.util.Collections.nCopies(page.size(), "?")) + ")",
-                    java.util.stream.Stream.concat(java.util.stream.Stream.of(app.getClientId()), page.stream()).toArray());
+                    + String.join(",", Collections.nCopies(page.size(), "?")) + ")",
+                    Stream.concat(Stream.of(app.getClientId()), page.stream()).toArray());
             notify(app, told);
             ended += page.size();
             after = page.getLast();
@@ -114,14 +123,14 @@ public class AppSignIns {
     private List<String> subjects(ConnectedApp app, List<String> usernames) {
         var stored = authorizations == null ? null : authorizations.getIfAvailable();
         if (app.signOutNoticeAddress() == null || stored == null || usernames.isEmpty()) return List.of();
-        List<Object> args = new java.util.ArrayList<>();
+        List<Object> args = new ArrayList<>();
         args.add(app.getClientId());
         args.addAll(usernames);
         return jdbc.queryForList("SELECT id FROM oauth2_authorization WHERE registered_client_id = ? AND principal_name IN ("
-                        + String.join(",", java.util.Collections.nCopies(usernames.size(), "?")) + ")", String.class, args.toArray())
-                .stream().map(stored::findById).filter(java.util.Objects::nonNull)
-                .map(found -> people.read(found.getAttribute(java.security.Principal.class.getName())))
-                .filter(java.util.Objects::nonNull).map(com.baobab.core.security.BaobabAuthenticatedUser::id).distinct().toList();
+                        + String.join(",", Collections.nCopies(usernames.size(), "?")) + ")", String.class, args.toArray())
+                .stream().map(stored::findById).filter(Objects::nonNull)
+                .map(found -> people.read(found.getAttribute(Principal.class.getName())))
+                .filter(Objects::nonNull).map(BaobabAuthenticatedUser::id).distinct().toList();
     }
 
     @Transactional

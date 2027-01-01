@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /** Reads field values that arrive in more than one shape. Usable by apps as well as the framework. */
@@ -21,7 +22,7 @@ public final class BaobabFieldValues {
         if (value instanceof Boolean bool) return bool;
         if (value instanceof Number number) return number.doubleValue() != 0;
         if (value == null) return false;
-        String text = value.toString().trim().toLowerCase(java.util.Locale.ROOT);
+        String text = value.toString().trim().toLowerCase(Locale.ROOT);
         return text.equals("1") || text.equals("true") || text.equals("yes");
     }
 
@@ -59,9 +60,9 @@ public final class BaobabFieldValues {
     public static List<String> optionValuesMatching(String options, String text) {
         List<String> matching = new ArrayList<>();
         if (options == null || text == null || text.isBlank()) return matching;
-        String wanted = text.trim().toLowerCase(java.util.Locale.ROOT);
+        String wanted = text.trim().toLowerCase(Locale.ROOT);
         for (String line : options.split("\\R")) {
-            if (!line.toLowerCase(java.util.Locale.ROOT).contains(wanted)) continue;
+            if (!line.toLowerCase(Locale.ROOT).contains(wanted)) continue;
             int bar = line.indexOf('|');
             String value = (bar < 0 ? line : line.substring(0, bar)).trim();
             if (!value.isEmpty() && !matching.contains(value)) matching.add(value);

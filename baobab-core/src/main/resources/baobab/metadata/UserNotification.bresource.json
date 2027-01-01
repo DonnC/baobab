@@ -1,13 +1,9 @@
 {
   "resource_name": "UserNotification",
-  "resource_label": "User Notification",
   "module": "core",
-  "table_name": "tabUserNotification",
   "tenant_scoped": true,
   "autoname": "UUID",
-  "track_changes": false,
   "user_cannot_create": true,
-  "virtual_document": false,
   "fields": [
     {
       "field_id": "user-notification-notification",
@@ -15,9 +11,7 @@
       "label": "Notification",
       "fieldtype": "link",
       "storage": "physical",
-      "required": false,
       "indexed": true,
-      "in_list_view": false,
       "options": "Notification"
     },
     {
@@ -26,8 +20,6 @@
       "label": "Title",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -35,40 +27,28 @@
       "fieldname": "message",
       "label": "Message",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "user-notification-action-url",
       "fieldname": "action_url",
       "label": "Link",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "user-notification-reference-type",
       "fieldname": "reference_type",
       "label": "Document Type",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "user-notification-reference-name",
       "fieldname": "reference_name",
       "label": "Document",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "user-notification-category",
@@ -76,8 +56,6 @@
       "label": "Category",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -85,10 +63,7 @@
       "fieldname": "priority",
       "label": "Priority",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "user-notification-read",
@@ -96,7 +71,6 @@
       "label": "Read",
       "fieldtype": "check",
       "storage": "physical",
-      "required": false,
       "indexed": true,
       "in_list_view": true,
       "default_value": "0"
@@ -106,10 +80,7 @@
       "fieldname": "read_at",
       "label": "Read At",
       "fieldtype": "datetime",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "user-notification-dismissed",
@@ -117,9 +88,7 @@
       "label": "Dismissed",
       "fieldtype": "check",
       "storage": "physical",
-      "required": false,
       "indexed": true,
-      "in_list_view": false,
       "default_value": "0"
     },
     {
@@ -127,72 +96,49 @@
       "fieldname": "display",
       "label": "Display",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "user-notification-show-until",
       "fieldname": "show_until",
       "label": "Show Until",
       "fieldtype": "datetime",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "user-notification-remind-at",
       "fieldname": "remind_at",
       "label": "Remind At",
       "fieldtype": "datetime",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "user-notification-needs-acknowledgement",
       "fieldname": "needs_acknowledgement",
       "label": "Needs Acknowledgement",
       "fieldtype": "check",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "user-notification-acknowledged-at",
       "fieldname": "acknowledged_at",
       "label": "Acknowledged At",
       "fieldtype": "datetime",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "user-notification-action-label",
       "fieldname": "action_label",
       "label": "Action Label",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "user-notification-body",
       "fieldname": "body",
       "label": "Body",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     }
-  ],
-  "authoring_editable": false,
-  "core_document": true
+  ]
 }

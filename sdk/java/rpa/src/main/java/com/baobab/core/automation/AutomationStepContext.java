@@ -1,29 +1,31 @@
 package com.baobab.core.automation;
 
+import com.baobab.rpa.JsonSnapshot;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /** A run-scoped context; no shared static data or browser state. */
 public record AutomationStepContext(Map<String, Object> input, Map<String, Object> checkpoint,
                                     Map<String, Map<String, Object>> outputs,
                                     String operationKey, Object resource, Runnable controlCheck,
-                                    java.util.function.Consumer<Map<String, Object>> checkpointWriter,
+                                    Consumer<Map<String, Object>> checkpointWriter,
                                     Map<String, Object> data, Map<String,Object> metadata) {
     public AutomationStepContext(Map<String,Object> input, Map<String,Object> checkpoint,
             Map<String,Map<String,Object>> outputs, String operationKey, Object resource, Runnable controlCheck,
-            java.util.function.Consumer<Map<String,Object>> checkpointWriter, Map<String,Object> data) {
+            Consumer<Map<String,Object>> checkpointWriter, Map<String,Object> data) {
         this(input,checkpoint,outputs,operationKey,resource,controlCheck,checkpointWriter,data,Map.of());
     }
     public AutomationStepContext(Map<String, Object> input, Map<String, Object> checkpoint,
             Map<String, Map<String, Object>> outputs, String operationKey, Object resource, Runnable controlCheck,
-            java.util.function.Consumer<Map<String, Object>> checkpointWriter) {
+            Consumer<Map<String, Object>> checkpointWriter) {
         this(input, checkpoint, outputs, operationKey, resource, controlCheck, checkpointWriter, Map.of(), Map.of());
     }
     public AutomationStepContext {
-        input = com.baobab.rpa.JsonSnapshot.copy(input);
-        checkpoint = com.baobab.rpa.JsonSnapshot.copy(checkpoint);
-        outputs = com.baobab.rpa.JsonSnapshot.copy(outputs);
-        data = com.baobab.rpa.JsonSnapshot.copy(data);
-        metadata = com.baobab.rpa.JsonSnapshot.copy(metadata);
+        input = JsonSnapshot.copy(input);
+        checkpoint = JsonSnapshot.copy(checkpoint);
+        outputs = JsonSnapshot.copy(outputs);
+        data = JsonSnapshot.copy(data);
+        metadata = JsonSnapshot.copy(metadata);
     }
     public void checkControl() { controlCheck.run(); }
     public <T> T resource(Class<T> type) { return type.cast(resource); }

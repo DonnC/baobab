@@ -6,6 +6,7 @@ import com.baobab.core.batch.BatchPage;
 import com.baobab.core.notification.NotificationRequest;
 import com.baobab.core.notification.ResolvedRecipient;
 import com.baobab.core.utils.BaobabJsonUtils;
+import java.util.UUID;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
@@ -77,7 +78,7 @@ public class NotificationAudience implements BaobabBatchSource {
         if (!(arguments.get("roles") instanceof List<?> list)) return List.of();
         return list.stream().map(id -> {
             try {
-                return (Object) java.util.UUID.fromString(String.valueOf(id));
+                return (Object) UUID.fromString(String.valueOf(id));
             } catch (IllegalArgumentException notUuid) {
                 return (Object) String.valueOf(id);
             }

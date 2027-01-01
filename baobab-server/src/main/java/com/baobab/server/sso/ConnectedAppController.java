@@ -9,6 +9,7 @@ import com.baobab.core.audit.AuditFields;
 import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.api.AuthorizedDocumentWriter;
+import java.util.LinkedHashMap;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.beans.factory.ObjectProvider;
@@ -57,7 +58,7 @@ class ConnectedAppController {
         Object clientId = writer.find(TYPE, name).orElseThrow(() -> new BaobabNotFoundException(TYPE, name)).fieldValue("client_id");
         String secret = apps.newSecret(name);
         String until = apps.previousSecretUntil(name);
-        Map<String, String> body = new java.util.LinkedHashMap<>(Map.of("client_id", String.valueOf(clientId), "client_secret", secret));
+        Map<String, String> body = new LinkedHashMap<>(Map.of("client_id", String.valueOf(clientId), "client_secret", secret));
         if (until != null) body.put("previous_secret_until", String.valueOf(until));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
     }

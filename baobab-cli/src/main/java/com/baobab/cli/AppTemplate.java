@@ -1,5 +1,6 @@
 package com.baobab.cli;
 
+import com.baobab.cli.support.Shell;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.utils.BaobabJsonUtils;
@@ -84,7 +85,7 @@ record AppTemplate(String name, String slug, String description, String javaPack
                 """.formatted(javaPackage));
         write(module.resolve(".gitignore"), "target/\nnode_modules/\n.angular/\ndist/\n.env*\n");
         // Each app is its own repository; the framework clone ignores baobab-apps/.
-        com.baobab.cli.support.Shell.output("git", "init", "--quiet", "--initial-branch=main", module.toString());
+        Shell.output("git", "init", "--quiet", "--initial-branch=main", module.toString());
         return module;
     }
 

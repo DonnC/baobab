@@ -3,14 +3,21 @@ package com.baobab.server.usage;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.ranking.BaobabRankings;
+import com.baobab.core.ranking.Ranking;
+import com.baobab.core.security.BaobabRecordAccess;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.BaobabSignInEvent;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.shared.Ranked;
 import com.baobab.core.unique.BaobabUniques;
 import com.baobab.core.usage.BaobabUsage;
+import com.baobab.server.audit.DocumentViews;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
@@ -34,18 +41,18 @@ public class DeskUsage implements BaobabUsage {
     private final BaobabRankings rankings;
     private final BaobabSecurityService security;
 
-    private com.baobab.server.audit.DocumentViews views;
-    private com.baobab.core.security.BaobabRecordAccess access;
+    private DocumentViews views;
+    private BaobabRecordAccess access;
 
-    @org.springframework.beans.factory.annotation.Autowired
-    void views(com.baobab.server.audit.DocumentViews views, com.baobab.core.security.BaobabRecordAccess access) {
+    @Autowired
+    void views(DocumentViews views, BaobabRecordAccess access) {
         this.views = views;
         this.access = access;
     }
 
     @Override
     public long seenThisWeek(String documentType, String name) {
-        if (documentType == null || name == null || !access.allows(documentType, com.baobab.core.security.BaobabRecordAccess.READ, name)) {
+        if (documentType == null || name == null || !access.allows(documentType, BaobabRecordAccess.READ, name)) {
             throw new BaobabPermissionDeniedException("You cannot open this record.");
         }
         return views.seenThisWeek(documentType, name);
@@ -62,7 +69,7 @@ public class DeskUsage implements BaobabUsage {
     public void on(BaobabSignInEvent event) {
         if (event.outcome() != BaobabSignInEvent.Outcome.SUCCEEDED || BaobabSignInEvent.API_SECRET.equals(event.method())) return;
         if (event.username() == null || event.username().isBlank()) return;
-        uniques.named(SIGNED_IN).keepingDays(31).add(event.username().toLowerCase(java.util.Locale.ROOT));
+        uniques.named(SIGNED_IN).keepingDays(31).add(event.username().toLowerCase(Locale.ROOT));
     }
 
     @Override
@@ -92,11 +99,11 @@ public class DeskUsage implements BaobabUsage {
         mine().add(documentType);
     }
 
-    private com.baobab.core.ranking.Ranking mine() {
+    private Ranking mine() {
         String user = TenantContext.current().map(execution -> execution.userId()).orElse(null);
         if (user == null || user.isBlank()) throw new BaobabPermissionDeniedException("Sign in first.");
         // A fixed-length id from the person's name, so any name fits a key.
-        return rankings.named(OPENED_BY + java.util.UUID.nameUUIDFromBytes(user.toLowerCase(java.util.Locale.ROOT).getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+        return rankings.named(OPENED_BY + UUID.nameUUIDFromBytes(user.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8)))
                 .keeping(KEPT_PER_PERSON).keptFor(KEPT_FOR);
     }
 

@@ -1,5 +1,7 @@
 package com.baobab.core.notification;
 
+import java.util.Map;
+
 /**
  * Sends notifications of one channel type through one provider: SMTP email, a signed webhook, an SMS gateway, a
  * message queue. Register it as a Spring bean. A Notification Channel record selects it by type and provider and
@@ -48,7 +50,7 @@ public interface BaobabNotificationChannel {
         };
         return send(new ChannelMessage("test", "test", null, "baobab.test", recipient, to,
                 "Test notification", "<p>This is a test from Baobab.</p>", "This is a test from Baobab.",
-                null, null, null, "normal", java.util.Map.of()), settings);
+                null, null, null, "normal", Map.of()), settings);
     }
 
     /** True when the channel can send files with a message, such as email. Others get the message and its link. */

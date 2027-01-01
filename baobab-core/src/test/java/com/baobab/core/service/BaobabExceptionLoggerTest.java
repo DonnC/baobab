@@ -4,14 +4,20 @@ import com.baobab.core.document.ExceptionLog;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.utils.BaobabConstants;
+import java.sql.SQLException;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -59,7 +65,7 @@ class BaobabExceptionLoggerTest {
     @Test
     void shouldCaptureTenantExecutionWhenQueueingAsyncExceptionLog() {
         ExceptionLogService exceptionLogService = mock(ExceptionLogService.class);
-        tools.jackson.databind.ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
         ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
         BaobabExceptionLogger logger = new BaobabExceptionLogger(exceptionLogService, objectMapper, eventPublisher);
 
@@ -83,7 +89,7 @@ class BaobabExceptionLoggerTest {
     @Test
     void shouldFallbackToDefaultTenantExecutionWhenQueueingOutsideTenantContext() {
         ExceptionLogService exceptionLogService = mock(ExceptionLogService.class);
-        tools.jackson.databind.ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
         ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
         BaobabExceptionLogger logger = new BaobabExceptionLogger(exceptionLogService, objectMapper, eventPublisher);
 
@@ -102,12 +108,12 @@ class BaobabExceptionLoggerTest {
     @Test
     void shouldPersistExceptionLogWithFallbackTenantExecutionWhenCalledOutsideTenantContext() {
         ExceptionLogService exceptionLogService = mock(ExceptionLogService.class);
-        tools.jackson.databind.ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
         ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
         BaobabExceptionLogger logger = new BaobabExceptionLogger(exceptionLogService, objectMapper, eventPublisher);
         when(exceptionLogService.insert(
-                org.mockito.ArgumentMatchers.eq(BaobabConstants.Resources.EXCEPTION_LOG),
-                org.mockito.ArgumentMatchers.any(ExceptionLog.class)))
+                ArgumentMatchers.eq(BaobabConstants.Resources.EXCEPTION_LOG),
+                ArgumentMatchers.any(ExceptionLog.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
         TenantContext.clear();
@@ -127,14 +133,14 @@ class BaobabExceptionLoggerTest {
     void shouldCountARepeatOnTheRecentEntryInsteadOfAddingAnother() {
         ExceptionLogService exceptionLogService = mock(ExceptionLogService.class);
         BaobabExceptionLogger logger = new BaobabExceptionLogger(exceptionLogService,
-                tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), mock(ApplicationEventPublisher.class));
+                JsonMapper.builderWithJackson2Defaults().build(), mock(ApplicationEventPublisher.class));
         ExceptionLog recent = new ExceptionLog();
         recent.setName("log-1");
         recent.setOccurrences(4);
-        when(exceptionLogService.findRecent(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any()))
-                .thenReturn(java.util.Optional.of(recent));
-        when(exceptionLogService.recordRepeat(org.mockito.ArgumentMatchers.eq(recent), org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.eq("req-9"), org.mockito.ArgumentMatchers.eq("10.0.0.7"))).thenReturn(true);
+        when(exceptionLogService.findRecent(ArgumentMatchers.anyString(), ArgumentMatchers.any()))
+                .thenReturn(Optional.of(recent));
+        when(exceptionLogService.recordRepeat(ArgumentMatchers.eq(recent), ArgumentMatchers.any(),
+                ArgumentMatchers.eq("req-9"), ArgumentMatchers.eq("10.0.0.7"))).thenReturn(true);
 
         ExceptionLog logged = logger.logSync(BaobabExceptionLogger.ExceptionLogCommand.builder("Unhandled API Exception")
                 .source("api")
@@ -143,41 +149,41 @@ class BaobabExceptionLoggerTest {
                 .build());
 
         assertThat(logged).isSameAs(recent);
-        org.mockito.Mockito.verify(exceptionLogService, org.mockito.Mockito.never())
-                .insert(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(ExceptionLog.class));
+        Mockito.verify(exceptionLogService, Mockito.never())
+                .insert(ArgumentMatchers.anyString(), ArgumentMatchers.any(ExceptionLog.class));
     }
 
     @Test
     void shouldLogEveryOccurrenceWhenTheWindowIsOff() {
         ExceptionLogService exceptionLogService = mock(ExceptionLogService.class);
         BaobabExceptionLogger logger = new BaobabExceptionLogger(exceptionLogService,
-                tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), mock(ApplicationEventPublisher.class));
+                JsonMapper.builderWithJackson2Defaults().build(), mock(ApplicationEventPublisher.class));
         logger.setRepeatWindowSeconds(0);
-        when(exceptionLogService.insert(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(ExceptionLog.class)))
+        when(exceptionLogService.insert(ArgumentMatchers.anyString(), ArgumentMatchers.any(ExceptionLog.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
         ExceptionLog logged = logger.logSync(BaobabExceptionLogger.ExceptionLogCommand.builder("Failure").source("api").message("x").build());
 
         assertThat(logged.getOccurrences()).isEqualTo(1);
-        org.mockito.Mockito.verify(exceptionLogService, org.mockito.Mockito.never())
-                .findRecent(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any());
+        Mockito.verify(exceptionLogService, Mockito.never())
+                .findRecent(ArgumentMatchers.anyString(), ArgumentMatchers.any());
     }
 
     @Test
     void shouldRecordWhatBrokeWhereAndForWhomWithSecretsMaskedAtEveryDepth() {
         ExceptionLogService exceptionLogService = mock(ExceptionLogService.class);
         BaobabExceptionLogger logger = new BaobabExceptionLogger(exceptionLogService,
-                tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), mock(ApplicationEventPublisher.class));
-        when(exceptionLogService.insert(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(ExceptionLog.class)))
+                JsonMapper.builderWithJackson2Defaults().build(), mock(ApplicationEventPublisher.class));
+        when(exceptionLogService.insert(ArgumentMatchers.anyString(), ArgumentMatchers.any(ExceptionLog.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
-        java.util.Map<String, Object> headers = new java.util.LinkedHashMap<>();
+        Map<String, Object> headers = new LinkedHashMap<>();
         headers.put("Authorization", "Bearer abc");
         headers.put("Cookie", "baobab_session=xyz");
         headers.put("User-Agent", "Mozilla/5.0");
 
         ExceptionLog logged = logger.logSync(BaobabExceptionLogger.ExceptionLogCommand.builder("Unhandled API Exception")
                 .source("api")
-                .throwable(new IllegalStateException("save failed", new java.sql.SQLException("column \"user\" does not exist")))
+                .throwable(new IllegalStateException("save failed", new SQLException("column \"user\" does not exist")))
                 .requestContext("POST", "/api/document/Task", null, headers)
                 .caller("req-1", "10.0.0.7", null)
                 .build());

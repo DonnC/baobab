@@ -1,5 +1,10 @@
 package com.baobab.server.auth;
 
+import com.baobab.core.hooks.BaobabHook;
+import com.baobab.core.hooks.HookContext;
+import com.baobab.core.hooks.HookEvent;
+import com.baobab.core.settings.BaobabSettingsProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.core.JacksonException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabValidationException;
@@ -31,11 +36,11 @@ public final class LocalBaobabCredentials implements BaobabCredentialManager {
     private final ObjectMapper mapper;
     private final String dummyHash;
     private final int minimumLength;
-    private com.baobab.core.settings.BaobabSettingsProvider settings;
+    private BaobabSettingsProvider settings;
 
     /** Lets a workspace's System Settings ask for longer passwords than the server does. */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void useSettings(com.baobab.core.settings.BaobabSettingsProvider settings) {
+    @Autowired(required = false)
+    void useSettings(BaobabSettingsProvider settings) {
         this.settings = settings;
     }
 
@@ -131,8 +136,8 @@ public final class LocalBaobabCredentials implements BaobabCredentialManager {
     }
 
     /** Keep credentials attached to the same User when its primary email/name changes. */
-    @com.baobab.core.hooks.BaobabHook(resource = "User", event = com.baobab.core.hooks.HookEvent.BEFORE_SAVE)
-    public void userRenamed(com.baobab.core.hooks.HookContext context) {
+    @BaobabHook(resource = "User", event = HookEvent.BEFORE_SAVE)
+    public void userRenamed(HookContext context) {
         if (context.oldDocument() == null) return;
         String previous = String.valueOf(context.oldDocument().fieldValue("email"));
         String current = String.valueOf(context.document().fieldValue("email"));

@@ -10,6 +10,8 @@ import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.service.BaobabFinalDocuments;
 import com.baobab.server.api.AuthorizedDocumentWriter;
+import java.util.Collection;
+import java.util.Locale;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -99,7 +101,7 @@ class FinalDocumentStepTool implements BaobabAiTool {
     }
 
     private static String step(Map<String, Object> input) {
-        String step = text(input, "step", true).toLowerCase(java.util.Locale.ROOT);
+        String step = text(input, "step", true).toLowerCase(Locale.ROOT);
         if (!STEPS.contains(step)) throw new BaobabValidationException("step is submit, cancel or amend.");
         return step;
     }
@@ -114,7 +116,7 @@ class FinalDocumentStepTool implements BaobabAiTool {
             if (out.size() >= SHOWN) break;
             if (listed && !field.inListView()) continue;
             Object value = view.get(field.fieldname());
-            if (value == null || value instanceof Map<?, ?> || value instanceof java.util.Collection<?> || String.valueOf(value).isBlank()) continue;
+            if (value == null || value instanceof Map<?, ?> || value instanceof Collection<?> || String.valueOf(value).isBlank()) continue;
             out.put(field.label() == null || field.label().isBlank() ? field.fieldname() : field.label(), value);
         }
         return out;

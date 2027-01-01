@@ -3,6 +3,8 @@ package com.baobab.server.imports;
 import com.baobab.core.job.JobQueues;
 import com.baobab.core.job.JobWorker;
 import com.baobab.server.BaobabServerApplication;
+import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import tools.jackson.databind.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -28,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @EnabledIfEnvironmentVariable(named="BAOBAB_IMPORT_PERFORMANCE",matches="1")
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 class ImportPerformanceIntegrationTest {
-    @Autowired MockMvc mvc; @Autowired ObjectMapper mapper; @Autowired JobWorker worker; @Autowired javax.sql.DataSource dataSource;
+    @Autowired MockMvc mvc; @Autowired ObjectMapper mapper; @Autowired JobWorker worker; @Autowired DataSource dataSource;
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {
         if(System.getenv("BAOBAB_IMPORT_TEST_URL")!=null)ImportPostgresIntegrationTest.database(registry);
     }
@@ -70,7 +72,7 @@ class ImportPerformanceIntegrationTest {
         try(var connection=dataSource.getConnection()){var meta=connection.getMetaData();return meta.getDatabaseProductName()+" "+meta.getDatabaseProductVersion();}
     }
     private void await(Map<String,String> runs,String expected,Measure measure) throws Exception {
-        long end=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(120);
+        long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(120);
         while(System.nanoTime()<end) {
             boolean done=true;
             for(var entry:runs.entrySet()) {

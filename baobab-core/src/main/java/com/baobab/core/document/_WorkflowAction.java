@@ -1,5 +1,6 @@
 package com.baobab.core.document;
 
+import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -24,7 +25,7 @@ public abstract class _WorkflowAction extends BaobabDocument {
     private Integer revision;
     private String decision;
     private String idempotencyKey;
-    private java.time.Instant actedAt;
+    private Instant actedAt;
 
     public String getReason() {
         return readDataValue("reason", String.class);

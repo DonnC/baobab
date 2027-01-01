@@ -1,5 +1,7 @@
 package com.baobab.core.context;
 
+import java.util.ArrayList;
+import java.util.List;
 import lombok.Builder;
 import lombok.Data;
 
@@ -28,7 +30,7 @@ public class BaobabLocal {
         private String userEmail;
         private String userName;
         private String tenantId;
-        @lombok.Builder.Default
-        private java.util.List<String> roles = new java.util.ArrayList<>();
+        @Builder.Default
+        private List<String> roles = new ArrayList<>();
     }
 }

@@ -6,6 +6,10 @@ import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.utils.BaobabConstants;
+import java.sql.Clob;
+import java.sql.Date;
+import java.sql.Timestamp;
+import java.time.Duration;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.BeanWrapper;
@@ -81,7 +85,7 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
 
                 Object value = rs.getObject(i);
                 // H2 returns long text columns as CLOBs; read them as text, as PostgreSQL returns them.
-                if (value instanceof java.sql.Clob) value = com.baobab.core.utils.BaobabJsonUtils.columnText(value);
+                if (value instanceof Clob) value = BaobabJsonUtils.columnText(value);
                 String propertyName = convertSnakeToCamel(columnName);
                 if (wrapper.isWritableProperty(propertyName)) {
                     wrapper.setPropertyValue(propertyName, convertValue(value, wrapper.getPropertyType(propertyName)));
@@ -96,8 +100,8 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
             if (metrics != null) {
                 metrics.recordTimer(
                         BaobabConstants.Metrics.ROW_MORPH,
-                        java.time.Duration.ofNanos(System.nanoTime() - startedAt).toMillis(),
-                        java.util.Map.of("documentClass", targetClass.getSimpleName()));
+                        Duration.ofNanos(System.nanoTime() - startedAt).toMillis(),
+                        Map.of("documentClass", targetClass.getSimpleName()));
             }
 
             return instance;
@@ -137,16 +141,16 @@ public class BaobabRowMapper<T extends BaobabDocument> implements RowMapper<T> {
             return BaobabTimeUtils.toInstant(value);
         }
         if (targetType == LocalDate.class) {
-            if (value instanceof java.sql.Date sqlDate) {
+            if (value instanceof Date sqlDate) {
                 return sqlDate.toLocalDate();
             }
-            if (value instanceof java.sql.Timestamp timestamp) {
+            if (value instanceof Timestamp timestamp) {
                 return timestamp.toLocalDateTime().toLocalDate();
             }
             return LocalDate.parse(value.toString());
         }
         if (targetType == LocalDateTime.class) {
-            if (value instanceof java.sql.Timestamp timestamp) {
+            if (value instanceof Timestamp timestamp) {
                 return timestamp.toLocalDateTime();
             }
             if (value instanceof OffsetDateTime offsetDateTime) {

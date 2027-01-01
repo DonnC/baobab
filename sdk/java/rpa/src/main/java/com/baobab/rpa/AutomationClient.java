@@ -3,12 +3,24 @@ package com.baobab.rpa;
 import com.baobab.core.automation.AutomationException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.*;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Flow;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /** Ordinary Java 17 HTTP client, usable without Spring or Baobab runtime classes. No automatic write retries. */
 public final class AutomationClient implements AutomationManager {
@@ -18,7 +30,7 @@ public final class AutomationClient implements AutomationManager {
     private final HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER)
         .connectTimeout(Duration.ofSeconds(15)).build();
     public AutomationClient(URI base, String tenant, String token) {
-        boolean local = java.util.Set.of("localhost", "127.0.0.1", "::1", "[::1]").contains(base.getHost());
+        boolean local = Set.of("localhost", "127.0.0.1", "::1", "[::1]").contains(base.getHost());
         if (!("https".equals(base.getScheme()) || local && "http".equals(base.getScheme()))
                 || base.getUserInfo() != null || base.getQuery() != null || base.getFragment() != null)
             throw new IllegalArgumentException("Use HTTPS or loopback HTTP without URL credentials/query");
@@ -43,13 +55,13 @@ public final class AutomationClient implements AutomationManager {
             var exchange = client.sendAsync(builder.build(), info -> new LimitedBody(MAX_RESPONSE));
             HttpResponse<byte[]> response;
             try {
-                response = exchange.get(requestLimit.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
-            } catch (java.util.concurrent.TimeoutException late) {
+                response = exchange.get(requestLimit.toMillis(), TimeUnit.MILLISECONDS);
+            } catch (TimeoutException late) {
                 exchange.cancel(true);
                 throw new AutomationException("TRANSPORT_TIMEOUT", "Automation manager did not answer in full within " + requestLimit.toSeconds() + " s; effect not inferred", AutomationException.Effect.UNKNOWN, late);
-            } catch (java.util.concurrent.ExecutionException failed) {
+            } catch (ExecutionException failed) {
                 if (failed.getCause() instanceof TooLarge) throw new AutomationException("RESPONSE_TOO_LARGE", "Manager response exceeds 1 MiB", AutomationException.Effect.UNKNOWN);
-                if (failed.getCause() instanceof java.io.IOException io) throw io;
+                if (failed.getCause() instanceof IOException io) throw io;
                 throw new AutomationException("TRANSPORT_FAILURE", "Automation request failed; effect not inferred", AutomationException.Effect.UNKNOWN, failed.getCause());
             }
             byte[] bytes = response.body();
@@ -59,7 +71,7 @@ public final class AutomationClient implements AutomationManager {
         } catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
             throw new AutomationException("TRANSPORT_INTERRUPTED", "Automation request interrupted; effect not inferred", AutomationException.Effect.UNKNOWN, failure);
-        } catch (java.io.IOException failure) {
+        } catch (IOException failure) {
             throw new AutomationException("TRANSPORT_FAILURE", "Automation request failed; effect not inferred", AutomationException.Effect.UNKNOWN, failure);
         }
     }
@@ -79,21 +91,21 @@ public final class AutomationClient implements AutomationManager {
 
     /** Collects a response body up to {@code limit} bytes and gives up, cancelling the exchange, past it. */
     private static final class LimitedBody implements HttpResponse.BodySubscriber<byte[]> {
-        private final java.util.concurrent.CompletableFuture<byte[]> body = new java.util.concurrent.CompletableFuture<>();
-        private final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        private final CompletableFuture<byte[]> body = new CompletableFuture<>();
+        private final ByteArrayOutputStream out = new ByteArrayOutputStream();
         private final int limit;
-        private java.util.concurrent.Flow.Subscription subscription;
+        private Flow.Subscription subscription;
 
         LimitedBody(int limit) { this.limit = limit; }
 
-        @Override public java.util.concurrent.CompletionStage<byte[]> getBody() { return body; }
-        @Override public void onSubscribe(java.util.concurrent.Flow.Subscription subscription) {
+        @Override public CompletionStage<byte[]> getBody() { return body; }
+        @Override public void onSubscribe(Flow.Subscription subscription) {
             this.subscription = subscription;
             subscription.request(Long.MAX_VALUE);
         }
-        @Override public void onNext(java.util.List<java.nio.ByteBuffer> buffers) {
+        @Override public void onNext(List<ByteBuffer> buffers) {
             if (body.isDone()) return;
-            for (java.nio.ByteBuffer buffer : buffers) {
+            for (ByteBuffer buffer : buffers) {
                 if (out.size() + buffer.remaining() > limit) {
                     subscription.cancel();
                     body.completeExceptionally(new TooLarge());
@@ -112,20 +124,20 @@ public final class AutomationClient implements AutomationManager {
     public String scope() { return base + "\n" + tenant; }
     public URI runUrl(String id) { return URI.create(base + "/desk/automation?run=" + URLEncoder.encode(id,StandardCharsets.UTF_8)); }
     public Map<String, Object> start(String workflow, String version, String key, Map<String, Object> input, StartOptions options) {
-        var body = new java.util.LinkedHashMap<String, Object>(Map.of("workflow", workflow, "version", version, "instanceKey", key, "input", input));
+        var body = new LinkedHashMap<String, Object>(Map.of("workflow", workflow, "version", version, "instanceKey", key, "input", input));
         if (options.referenceType() != null) { body.put("referenceType", options.referenceType()); body.put("reference", options.reference()); }
         if (options.parentRun() != null) body.put("parentRun", options.parentRun());
         return request("/api/automation/runs", body);
     }
     public Map<String, Object> get(String id) { return request(path(id), null); }
     @SuppressWarnings("unchecked")
-    public java.util.List<Map<String, Object>> bots(String search, String document) {
+    public List<Map<String, Object>> bots(String search, String document) {
         var query = new StringBuilder();
         if (search != null && !search.isBlank()) query.append("search=").append(URLEncoder.encode(search, StandardCharsets.UTF_8));
         if (document != null && !document.isBlank())
             query.append(query.length() == 0 ? "" : "&").append("document=").append(URLEncoder.encode(document, StandardCharsets.UTF_8));
         Object bots = requestAny("/api/automation/bots" + (query.length() == 0 ? "" : "?" + query));
-        return (java.util.List<Map<String, Object>>) bots;
+        return (List<Map<String, Object>>) bots;
     }
     public Map<String, Object> pause(String id) { return request(path(id) + "/control/PAUSE", Map.of()); }
     public Map<String, Object> resume(String id) { return request(path(id) + "/control/RUN", Map.of()); }

@@ -286,3 +286,21 @@ databaseChangeLog:
               - column: { name: trigger_key, type: VARCHAR(400), constraints: { primaryKey: true, primaryKeyName: baobab_automation_poll_pk } }
               - column: { name: next_at, type: TIMESTAMP WITH TIME ZONE, constraints: { nullable: false } }
               - column: { name: lease_until, type: TIMESTAMP WITH TIME ZONE }
+
+  # The runs and bots tables are also documents, so they take a document's table name: tab and the document name.
+  - changeSet:
+      id: automation-006-document-table-names
+      author: baobab
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: ALTER TABLE IF EXISTS baobab_automation_run RENAME TO "tabAutomationRun"
+        - sql:
+            dbms: postgresql
+            sql: ALTER TABLE IF EXISTS baobab_automation_definition RENAME TO "tabAutomationBot"
+        - sql:
+            dbms: "!postgresql"
+            sql: ALTER TABLE IF EXISTS baobab_automation_run RENAME TO tabAutomationRun
+        - sql:
+            dbms: "!postgresql"
+            sql: ALTER TABLE IF EXISTS baobab_automation_definition RENAME TO tabAutomationBot

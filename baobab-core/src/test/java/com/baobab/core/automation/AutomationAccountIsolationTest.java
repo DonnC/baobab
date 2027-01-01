@@ -8,13 +8,14 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import java.time.Clock;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AutomationAccountIsolationTest {
     @Test void sameWorkflowRunsWithDifferentAccountsKeepPrivateSessionsWhileTheSameAccountIsExclusive() {
         TenantContext.setCurrent(new TenantExecution("tenant-a","operator",Set.of(),false));
         try {
-            var mapper=tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+            var mapper=JsonMapper.builderWithJackson2Defaults().build();
             var engine=new AutomationEngine(new JdbcAutomationStore(new JdbcTemplate(new DriverManagerDataSource(
                 "jdbc:h2:mem:"+UUID.randomUUID()+";MODE=PostgreSQL;DB_CLOSE_DELAY=-1","sa","")),mapper),mapper,Clock.systemUTC());
             var options=new AutomationDefinition.Options(Set.of(),Set.of(),0,0,"credentialRef");

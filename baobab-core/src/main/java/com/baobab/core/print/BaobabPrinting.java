@@ -1,5 +1,6 @@
 package com.baobab.core.print;
 
+import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.util.List;
 
@@ -57,7 +58,7 @@ public interface BaobabPrinting {
 
     /** The record's PDF in memory, for small documents; use {@link #pdf(String, String, String, OutputStream)} for large. */
     default byte[] pdf(String documentType, String name, String layout) {
-        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
         pdf(documentType, name, layout, out);
         return out.toByteArray();
     }

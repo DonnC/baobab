@@ -1,12 +1,13 @@
 package com.example.playwrightdemo.steps;
 
 import com.baobab.core.automation.*;
+import com.baobab.rpa.WorkflowIdentity;
 import com.example.playwrightdemo.browser.BrowserSession;
 import java.util.Map;
 
 public final class LoginStep implements AutomationStep {
-    private final com.baobab.rpa.WorkflowIdentity identity;
-    public LoginStep(com.baobab.rpa.WorkflowIdentity identity) { this.identity = identity; }
+    private final WorkflowIdentity identity;
+    public LoginStep(WorkflowIdentity identity) { this.identity = identity; }
     public static final String TARGET = "https://the-internet.herokuapp.com";
     public String implementation() { return identity.step("login"); }
     public StepResult execute(AutomationStepContext ctx) {

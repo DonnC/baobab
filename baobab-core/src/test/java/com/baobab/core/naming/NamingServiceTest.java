@@ -1,5 +1,6 @@
 package com.baobab.core.naming;
 
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
@@ -160,7 +161,7 @@ class NamingServiceTest {
                 List.of(new BFieldDefinition("project-customer", "customer", "Customer", BFieldType.DATA, FieldStorage.PHYSICAL, true, null, true, true)));
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> namingService.nextName(definition, "tenant-a", fieldname -> ""))
-                .isInstanceOf(com.baobab.core.exception.BaobabValidationException.class)
+                .isInstanceOf(BaobabValidationException.class)
                 .hasMessageContaining("customer");
     }
 }

@@ -2,6 +2,7 @@ package com.baobab.server.authoring;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.util.List;
@@ -46,7 +47,7 @@ final class ChildTableColumns {
 
     /** The child form's fields in order, each with its section as a heading and the section's condition added to its own. */
     private static ArrayNode columns(JsonNode child) {
-        ArrayNode columns = tools.jackson.databind.node.JsonNodeFactory.instance.arrayNode();
+        ArrayNode columns = JsonNodeFactory.instance.arrayNode();
         for (JsonNode section : child.path("sections")) {
             String label = section.path("label").asString("");
             boolean heading = !label.isBlank() && !(section.path("id").asString("").startsWith("generated_") && label.equals("Main"));

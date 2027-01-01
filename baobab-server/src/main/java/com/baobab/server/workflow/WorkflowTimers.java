@@ -1,6 +1,7 @@
 package com.baobab.server.workflow;
 
 import com.baobab.core.security.TenantContext;
+import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -57,7 +58,7 @@ class WorkflowTimers {
     }
 
     /** Attempts that failed, per step and marker; a step is tried on at most {@link #ATTEMPTS} runs, then left. */
-    private final Map<String, Integer> failures = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Integer> failures = new ConcurrentHashMap<>();
     static final int ATTEMPTS = 3;
 
     /**

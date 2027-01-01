@@ -3,6 +3,7 @@ package com.baobab.cli;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.sun.net.httpserver.HttpServer;
+import java.io.ByteArrayOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -150,7 +151,7 @@ class ProjectTest {
     }
 
     private static byte[] runtimeZip(String... files) throws IOException {
-        var bytes = new java.io.ByteArrayOutputStream();
+        var bytes = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
             for (String file : files) {
                 zip.putNextEntry(new ZipEntry(file));

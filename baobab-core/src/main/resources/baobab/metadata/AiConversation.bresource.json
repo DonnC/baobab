@@ -2,12 +2,9 @@
   "resource_name": "AiConversation",
   "resource_label": "AI Conversation",
   "module": "core",
-  "table_name": "tabAiConversation",
   "tenant_scoped": true,
   "autoname": "UUID",
-  "track_changes": false,
   "user_cannot_create": true,
-  "virtual_document": false,
   "fields": [
     {
       "field_id": "ai-conversation-title",
@@ -15,8 +12,6 @@
       "label": "Title",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -25,9 +20,7 @@
       "label": "Mode",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
       "default_value": "global",
-      "indexed": false,
       "in_list_view": true,
       "options": "global\nrecord\ndraft"
     },
@@ -36,10 +29,7 @@
       "fieldname": "agent",
       "label": "Agent",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "ai-conversation-document-type",
@@ -47,9 +37,7 @@
       "label": "Document Type",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": true,
-      "in_list_view": false
+      "indexed": true
     },
     {
       "field_id": "ai-conversation-record-name",
@@ -57,29 +45,21 @@
       "label": "Record",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": true,
-      "in_list_view": false
+      "indexed": true
     },
     {
       "field_id": "ai-conversation-provider",
       "fieldname": "provider",
       "label": "Provider",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "ai-conversation-model",
       "fieldname": "model",
       "label": "Model",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "ai-conversation-input-tokens",
@@ -87,10 +67,7 @@
       "label": "Input Tokens",
       "fieldtype": "int",
       "storage": "physical",
-      "required": false,
-      "default_value": "0",
-      "indexed": false,
-      "in_list_view": false
+      "default_value": "0"
     },
     {
       "field_id": "ai-conversation-output-tokens",
@@ -98,10 +75,7 @@
       "label": "Output Tokens",
       "fieldtype": "int",
       "storage": "physical",
-      "required": false,
-      "default_value": "0",
-      "indexed": false,
-      "in_list_view": false
+      "default_value": "0"
     },
     {
       "field_id": "ai-conversation-archived",
@@ -109,9 +83,7 @@
       "label": "Archived",
       "fieldtype": "boolean",
       "storage": "physical",
-      "required": false,
       "default_value": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -119,12 +91,7 @@
       "fieldname": "allowed_reads",
       "label": "Allowed Reads",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     }
-  ],
-  "authoring_editable": false,
-  "core_document": true
+  ]
 }

@@ -1,5 +1,7 @@
 package com.baobab.server.home;
 
+import com.baobab.core.Baobab;
+import com.baobab.core.counter.BaobabCounters;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabValidationException;
@@ -16,15 +18,29 @@ import com.baobab.core.security.BaobabFieldPolicies;
 import com.baobab.core.security.BaobabReadableRecords;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.DocumentService;
+import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.server.api.AuthorizedDocumentWriter;
 import com.baobab.server.api.BaobabDocumentResponseFormatter;
 import com.baobab.server.api.BaobabListFilters;
 import com.baobab.server.api.RecordTitle;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Locale;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -62,7 +78,7 @@ class HomeData {
     private final BaobabListQueryPlanner planner;
     private final BaobabDB db;
     private final JdbcTemplate jdbc;
-    private final com.baobab.core.counter.BaobabCounters counters;
+    private final BaobabCounters counters;
 
     Map<String, Map<String, Object>> answer(List<Map<String, Object>> blocks) {
         if (blocks == null || blocks.size() > MAX_BLOCKS) {
@@ -116,7 +132,7 @@ class HomeData {
         String op = text(row.get("op")).isBlank() ? "=" : text(row.get("op"));
         Object value = row.get("value") instanceof List<?> list ? list : text(row.get("value")).trim();
         if (value instanceof String words && "in".equals(op)) {
-            value = java.util.Arrays.stream(words.split(",")).map(String::trim).filter(word -> !word.isEmpty()).toList();
+            value = Arrays.stream(words.split(",")).map(String::trim).filter(word -> !word.isEmpty()).toList();
         } else if (value instanceof String words && "like".equals(op)) {
             value = "%" + words + "%";
         }
@@ -130,11 +146,11 @@ class HomeData {
      * again and again does not count again, yet shows a save at once on every server. Record scopes are in the
      * criteria, so nobody sees another person's number. The minute's expiry catches changes made without Baobab.
      */
-    private final com.github.benmanes.caffeine.cache.Cache<String, Object> numbers = com.github.benmanes.caffeine.cache.Caffeine
-            .newBuilder().expireAfterWrite(java.time.Duration.ofMinutes(1)).maximumSize(10_000).build();
+    private final Cache<String, Object> numbers = Caffeine
+            .newBuilder().expireAfterWrite(Duration.ofMinutes(1)).maximumSize(10_000).build();
 
     private Object number(BResourceDefinition definition, List<FilterCriterion> criteria, Map<?, ?> settings) {
-        var signedIn = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        var signedIn = SecurityContextHolder.getContext().getAuthentication();
         String key = String.join("|", definition.tenantScoped() ? TenantContext.requireTenantId() : "",
                 signedIn == null ? "" : signedIn.getName(), definition.resourceName(), text(settings.get("sum")), criteria.toString(),
                 Long.toString(changes(definition.resourceName())));
@@ -154,7 +170,7 @@ class HomeData {
         if (sum.isBlank()) {
             long count = documents.countUpTo(definition.resourceName(), criteria, NUMBER_CAP + 1)
                     .orElseThrow(() -> new BaobabValidationException(definition.resourceLabel() + " cannot be counted."));
-            return count > NUMBER_CAP ? String.format(java.util.Locale.ROOT, "%,d+", NUMBER_CAP) : count;
+            return count > NUMBER_CAP ? String.format(Locale.ROOT, "%,d+", NUMBER_CAP) : count;
         }
         BFieldDefinition field = field(definition, sum);
         if (!NUMBERS.contains(field.fieldtype()) || field.storage() != FieldStorage.PHYSICAL) {
@@ -176,8 +192,8 @@ class HomeData {
         Map<String, String> badges = shown(definition, text(settings.get("badge")), records);
         Map<String, String> changed = changedRecords(type, records);
         // Rows that would read the same (copies of one workflow, say) also say when each was last changed.
-        Map<String, Long> sameTitle = records.stream().collect(java.util.stream.Collectors.groupingBy(
-                record -> RecordTitle.of(definition, record), java.util.stream.Collectors.counting()));
+        Map<String, Long> sameTitle = records.stream().collect(Collectors.groupingBy(
+                record -> RecordTitle.of(definition, record), Collectors.counting()));
         List<Map<String, Object>> rows = records.stream().map(record -> {
             String name = text(record.get("name"));
             Map<String, Object> row = new LinkedHashMap<>();
@@ -185,7 +201,7 @@ class HomeData {
             if (changed.containsKey(name)) {
                 // A record change has no title of its own: it reads as the record it changed, then what, who and when.
                 row.put("label", changed.get(name));
-                row.put("description", String.join(" · ", java.util.stream.Stream.of(words(text(record.get("ref_type"))),
+                row.put("description", String.join(" · ", Stream.of(words(text(record.get("ref_type"))),
                         text(record.get("changed_by")), readableTime(text(record.get("created_at")))).filter(part -> !part.isBlank()).toList()));
                 return row;
             }
@@ -222,17 +238,17 @@ class HomeData {
         return values;
     }
 
-    private static final java.time.format.DateTimeFormatter DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH);
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
     /** A date reads as "30 Dec 2026" on a second line or badge, not as stored ("2026-12-30T00:00:00"). */
     private static String readable(BFieldDefinition field, String value) {
         if (value.length() < 10 || (field.fieldtype() != BFieldType.DATE && field.fieldtype() != BFieldType.DATETIME)) return value;
         try {
-            String text = field.fieldtype() == BFieldType.DATE ? java.time.LocalDate.parse(value.substring(0, 10)).format(DAY)
-                    : java.time.LocalDateTime.parse(value.length() > 19 ? value.substring(0, 19) : value).format(DAY)
+            String text = field.fieldtype() == BFieldType.DATE ? LocalDate.parse(value.substring(0, 10)).format(DAY)
+                    : LocalDateTime.parse(value.length() > 19 ? value.substring(0, 19) : value).format(DAY)
                       + " " + value.substring(11, Math.min(16, value.length()));
             return text;
-        } catch (java.time.format.DateTimeParseException notADate) {
+        } catch (DateTimeParseException notADate) {
             return value;
         }
     }
@@ -242,7 +258,7 @@ class HomeData {
      * only where the person may read that record; otherwise the document type, never an id.
      */
     private Map<String, String> changedRecords(String type, List<Map<String, Object>> records) {
-        if (!com.baobab.core.utils.BaobabConstants.Resources.VERSION.equals(type)) return Map.of();
+        if (!BaobabConstants.Resources.VERSION.equals(type)) return Map.of();
         Map<String, List<Map<String, Object>>> byType = records.stream()
                 .collect(Collectors.groupingBy(record -> text(record.get("ref_type")), LinkedHashMap::new, Collectors.toList()));
         Map<String, String> labels = new LinkedHashMap<>();
@@ -265,13 +281,13 @@ class HomeData {
     private static String readableTime(String value) {
         if (value.length() < 16) return value;
         try {
-            return com.baobab.core.Baobab.settings().regional().dateTime(java.time.OffsetDateTime.parse(value).toInstant());
-        } catch (java.time.format.DateTimeParseException notATime) {
+            return Baobab.settings().regional().dateTime(OffsetDateTime.parse(value).toInstant());
+        } catch (DateTimeParseException notATime) {
             return value;
         }
     }
 
-    private Map<String, String> titles(String type, java.util.Collection<String> ids) {
+    private Map<String, String> titles(String type, Collection<String> ids) {
         if (!access.canRead(type)) {
             return Map.of();
         }

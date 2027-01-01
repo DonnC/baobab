@@ -1,9 +1,6 @@
 {
   "resource_name": "ScheduledJob",
-  "resource_label": "Scheduled Job",
   "module": "core",
-  "table_name": "tabScheduledJob",
-  "tenant_scoped": false,
   "autoname": "field:job_name",
   "user_cannot_create": true,
   "fields": [
@@ -22,10 +19,7 @@
       "fieldname": "description",
       "label": "Description",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "scheduled-job-schedule",
@@ -34,7 +28,6 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -43,8 +36,6 @@
       "label": "Enabled",
       "fieldtype": "boolean",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true,
       "default_value": true
     },
@@ -54,7 +45,6 @@
       "label": "Next Run",
       "fieldtype": "datetime",
       "storage": "physical",
-      "required": false,
       "indexed": true,
       "in_list_view": true
     },
@@ -64,8 +54,6 @@
       "label": "Last Run",
       "fieldtype": "datetime",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -74,8 +62,6 @@
       "label": "Last Status",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -83,10 +69,7 @@
       "fieldname": "last_job",
       "label": "Last Background Job",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "scheduled-job-bean-name",
@@ -94,9 +77,7 @@
       "label": "Bean",
       "fieldtype": "data",
       "storage": "physical",
-      "required": true,
-      "indexed": false,
-      "in_list_view": false
+      "required": true
     },
     {
       "field_id": "scheduled-job-method-name",
@@ -104,19 +85,14 @@
       "label": "Method",
       "fieldtype": "data",
       "storage": "physical",
-      "required": true,
-      "indexed": false,
-      "in_list_view": false
+      "required": true
     },
     {
       "field_id": "scheduled-job-default-schedule",
       "fieldname": "default_schedule",
       "label": "Default Schedule",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     }
   ]
 }

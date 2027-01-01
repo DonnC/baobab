@@ -1,13 +1,9 @@
 {
   "resource_name": "PurchaseRequest",
-  "resource_label": "Purchase Request",
   "module": "testapp",
-  "table_name": "tabPurchaseRequest",
   "tenant_scoped": true,
   "autoname": "UUID",
   "track_changes": true,
-  "user_cannot_create": false,
-  "virtual_document": false,
   "fields": [
     {
       "field_id": "purchase-request-title",
@@ -16,7 +12,6 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -25,8 +20,6 @@
       "label": "Amount",
       "fieldtype": "float",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -34,18 +27,13 @@
       "fieldname": "notes",
       "label": "Notes",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "fieldname": "cost_centre",
       "label": "Cost Centre",
       "fieldtype": "link",
       "storage": "jsonb",
-      "required": false,
-      "indexed": false,
       "in_list_view": true,
       "options": "Role",
       "field_id": "purchase-request-cost-centre"

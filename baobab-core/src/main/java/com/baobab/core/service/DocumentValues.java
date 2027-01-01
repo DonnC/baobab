@@ -1,5 +1,6 @@
 package com.baobab.core.service;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.exception.BaobabConfigurationException;
@@ -10,9 +11,21 @@ import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.security.BaobabSecrets;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabFieldValues;
 import com.baobab.core.utils.BaobabUuidUtils;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
 import tools.jackson.core.JacksonException;
@@ -101,7 +114,7 @@ final class DocumentValues {
             return null;
         }
         // A form's date-and-time picker sends local time without a zone ("2027-01-01T17:42"): it is the workspace's time.
-        if (targetType == java.time.Instant.class && value instanceof String textValue) {
+        if (targetType == Instant.class && value instanceof String textValue) {
             return localInstant(textValue.strip());
         }
         if (service.objectMapper != null) {
@@ -115,24 +128,24 @@ final class DocumentValues {
     }
 
     /** An instant with a zone or offset as written; one without, in the workspace's time zone (System Settings → Regional). */
-    private static java.time.Instant localInstant(String text) {
+    private static Instant localInstant(String text) {
         try {
-            return java.time.OffsetDateTime.parse(text).toInstant();
-        } catch (java.time.format.DateTimeParseException noOffset) {
+            return OffsetDateTime.parse(text).toInstant();
+        } catch (DateTimeParseException noOffset) {
             try {
-                return java.time.Instant.parse(text);
-            } catch (java.time.format.DateTimeParseException noZone) {
-                java.time.LocalDateTime local;
+                return Instant.parse(text);
+            } catch (DateTimeParseException noZone) {
+                LocalDateTime local;
                 try {
-                    local = java.time.LocalDateTime.parse(text.replace(' ', 'T'));
-                } catch (java.time.format.DateTimeParseException unreadable) {
+                    local = LocalDateTime.parse(text.replace(' ', 'T'));
+                } catch (DateTimeParseException unreadable) {
                     throw new IllegalArgumentException("\"" + text + "\" is not a valid date and time.", unreadable);
                 }
-                java.time.ZoneId zone;
+                ZoneId zone;
                 try {
-                    zone = com.baobab.core.Baobab.settings().regional().timeZone();
+                    zone = Baobab.settings().regional().timeZone();
                 } catch (RuntimeException notStarted) {
-                    zone = java.time.ZoneOffset.UTC;
+                    zone = ZoneOffset.UTC;
                 }
                 return local.atZone(zone).toInstant();
             }
@@ -192,7 +205,7 @@ final class DocumentValues {
             return BaobabUuidUtils.parseUuid(value).map(uuid -> (Object) uuid).orElse(value);
         }
         if (field.fieldtype() == BFieldType.MULTISELECT) {
-            List<String> values = com.baobab.core.utils.BaobabFieldValues.stringList(value);
+            List<String> values = BaobabFieldValues.stringList(value);
             return values.isEmpty() ? null : values;
         }
         return value;
@@ -413,10 +426,10 @@ final class DocumentValues {
                 }
                 continue;
             }
-            List<String> refused = notOffered(field, java.util.Collections.singletonList(read(doc, field)));
+            List<String> refused = notOffered(field, Collections.singletonList(read(doc, field)));
             if (refused.isEmpty() || scriptSetsOptions(definition, field)) continue;
             refuse(field.label(), field, refused,
-                    notOffered(field, java.util.Collections.singletonList(stored.get().map(old -> read(old, field)).orElse(null))));
+                    notOffered(field, Collections.singletonList(stored.get().map(old -> read(old, field)).orElse(null))));
         }
     }
 
@@ -433,17 +446,17 @@ final class DocumentValues {
             Object before = stored.get().map(old -> read(old, field)).orElse(null);
             if (chosen.equals(BaobabUuidUtils.parseUuid(before))) continue;
             BResourceDefinition target = service.resourceRegistry.getRequired(field.options());
-            List<com.baobab.core.persistence.FilterCriterion> filters = new ArrayList<>(List.of(new com.baobab.core.persistence.FilterCriterion(
-                    BaobabConstants.FIELD_ID, com.baobab.core.persistence.SqlFilterOperator.EQ, chosen.get())));
+            List<FilterCriterion> filters = new ArrayList<>(List.of(new FilterCriterion(
+                    BaobabConstants.FIELD_ID, SqlFilterOperator.EQ, chosen.get())));
             List<String> rules = new ArrayList<>();
             field.linkFilters().forEach((name, value) -> {
                 BFieldDefinition limited = target.fields().stream().filter(candidate -> candidate.fieldname().equals(name)).findFirst()
                         .orElseThrow(() -> new BaobabValidationException(field.label() + " is limited by " + name
                                 + ", which " + target.resourceLabel() + " does not have."));
-                filters.add(new com.baobab.core.persistence.FilterCriterion(name, com.baobab.core.persistence.SqlFilterOperator.EQ,
-                        limited.fieldtype() == BFieldType.BOOLEAN ? com.baobab.core.utils.BaobabFieldValues.isTruthy(value) : value));
+                filters.add(new FilterCriterion(name, SqlFilterOperator.EQ,
+                        limited.fieldtype() == BFieldType.BOOLEAN ? BaobabFieldValues.isTruthy(value) : value));
                 rules.add(limited.fieldtype() == BFieldType.BOOLEAN
-                        ? limited.label() + (com.baobab.core.utils.BaobabFieldValues.isTruthy(value) ? " is ticked" : " is not ticked")
+                        ? limited.label() + (BaobabFieldValues.isTruthy(value) ? " is ticked" : " is not ticked")
                         : limited.label() + " is " + value);
             });
             if (service.baobabDB.countMatching(target, filters, 1) == 0) {
@@ -473,9 +486,9 @@ final class DocumentValues {
                 if (!column.required()) continue;
                 List<?> empty = rows.stream().filter(row -> isEmpty(column, cell(row, column))).toList();
                 if (empty.isEmpty() || scriptDecides(definition, column) || scriptDecides(definition, field)) continue;
-                java.util.Set<String> emptyBefore = stored.get().map(old -> read(old, field) instanceof List<?> list ? list : List.of())
+                Set<String> emptyBefore = stored.get().map(old -> read(old, field) instanceof List<?> list ? list : List.of())
                         .orElse(List.of()).stream().filter(row -> isEmpty(column, cell(row, column))).map(this::rowId)
-                        .collect(java.util.stream.Collectors.toSet());
+                        .collect(Collectors.toSet());
                 if (empty.stream().map(this::rowId).anyMatch(id -> id.isEmpty() || !emptyBefore.contains(id))) {
                     missing.add(field.label() + ": " + column.label());
                 }
@@ -490,7 +503,7 @@ final class DocumentValues {
     /** An unset checkbox means no, so it is never empty. */
     private static boolean isEmpty(BFieldDefinition field, Object value) {
         return field.fieldtype() != BFieldType.BOOLEAN && (value == null || value instanceof String text && text.isBlank()
-                || value instanceof java.util.Collection<?> values && values.isEmpty());
+                || value instanceof Collection<?> values && values.isEmpty());
     }
 
     private String rowId(Object row) {
@@ -523,8 +536,8 @@ final class DocumentValues {
         if (!several && field.fieldtype() != BFieldType.SELECT) return List.of();
         List<String> offered = BaobabFieldValues.optionValues(field.options());
         if (offered.isEmpty()) return List.of();
-        return given.stream().filter(java.util.Objects::nonNull)
-                .flatMap(value -> several ? BaobabFieldValues.stringList(value).stream() : java.util.stream.Stream.of(value.toString()))
+        return given.stream().filter(Objects::nonNull)
+                .flatMap(value -> several ? BaobabFieldValues.stringList(value).stream() : Stream.of(value.toString()))
                 .filter(value -> !value.isBlank() && !offered.contains(value)).distinct().toList();
     }
 
@@ -544,7 +557,7 @@ final class DocumentValues {
         for (BFieldDefinition field : definition.fields()) {
             if (field.fieldtype() == BFieldType.SECRET) {
                 Object value = read(doc, field);
-                if (value instanceof String text && !text.isEmpty() && !com.baobab.core.security.BaobabSecrets.isSealed(text)) {
+                if (value instanceof String text && !text.isEmpty() && !BaobabSecrets.isSealed(text)) {
                     write(doc, field, requireSecrets().seal(text, doc.getTenantId(), documentType, doc.getId(), field.fieldname()));
                 } else if (value != null && !(value instanceof String)) {
                     throw new BaobabValidationException(field.label() + " must be text.");
@@ -559,7 +572,7 @@ final class DocumentValues {
                         if (column.fieldtype() != BFieldType.SECRET) continue;
                         Object value = row instanceof BaobabDocument rowDocument ? read(rowDocument, column)
                                 : row instanceof Map<?, ?> map ? map.get(column.fieldname()) : null;
-                        if (!(value instanceof String text) || text.isEmpty() || com.baobab.core.security.BaobabSecrets.isSealed(text)) continue;
+                        if (!(value instanceof String text) || text.isEmpty() || BaobabSecrets.isSealed(text)) continue;
                         String sealed = requireSecrets().seal(text, doc.getTenantId(), documentType, doc.getId(), field.fieldname() + "." + column.fieldname());
                         if (row instanceof BaobabDocument rowDocument) write(rowDocument, column, sealed);
                         else if (row instanceof Map<?, ?> map) ((Map<String, Object>) map).put(column.fieldname(), sealed);
@@ -569,7 +582,7 @@ final class DocumentValues {
         }
     }
 
-    private com.baobab.core.security.BaobabSecrets requireSecrets() {
+    private BaobabSecrets requireSecrets() {
         if (service.secrets == null) throw new BaobabConfigurationException("Secret fields are not available in this server.");
         return service.secrets;
     }

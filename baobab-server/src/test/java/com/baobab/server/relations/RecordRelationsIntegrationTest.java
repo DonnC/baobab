@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -90,9 +91,9 @@ class RecordRelationsIntegrationTest {
         call(mine, nobody).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("Active"));
         call(other, nobody).andExpect(status().is4xxClientError());
         // A relation never gives editing or deleting.
-        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/document/Project/" + mine)
+        as(MockMvcRequestBuilders.put("/api/document/Project/" + mine)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"description\": \"changed\"}"), nobody).andExpect(status().is4xxClientError());
-        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/document/Project/" + mine), nobody)
+        as(MockMvcRequestBuilders.delete("/api/document/Project/" + mine), nobody)
                 .andExpect(status().is4xxClientError());
 
         // The same check guards app code with @BaobabCan.

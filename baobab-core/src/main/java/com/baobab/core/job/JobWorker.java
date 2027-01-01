@@ -3,11 +3,35 @@ package com.baobab.core.job;
 import static com.baobab.core.utils.BaobabConstants.*;
 import static com.baobab.core.utils.BaobabConstants.JobFields.*;
 
+import com.baobab.core.audit.AuditCapturePolicy;
+import com.baobab.core.audit.AuditCategory;
+import com.baobab.core.audit.AuditEventRequest;
+import com.baobab.core.audit.AuditExecutionContext;
+import com.baobab.core.audit.AuditFields;
+import com.baobab.core.audit.AuditRecorder;
+import com.baobab.core.audit.BaobabReference;
 import com.baobab.core.document.BackgroundJob;
+import com.baobab.core.exception.BaobabException;
+import com.baobab.core.module.AppsTurnedOff;
+import com.baobab.core.notification.BaobabNotifications;
+import com.baobab.core.notification.Recipient;
+import com.baobab.core.notification.SystemEvents;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.context.BaobabExecution;
 import com.baobab.core.service.BaobabExceptionLogger;
 import com.baobab.core.utils.BaobabUpgradeMaintenance;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import javax.sql.DataSource;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.event.TransactionalEventListener;
 import tools.jackson.core.type.TypeReference;
 import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.core.exception.BaobabJobException;
@@ -41,8 +65,8 @@ public class JobWorker {
     private final BaobabJsonUtils json;
     private final BackgroundJobQueue queue;
     private final ExecutorService executor;
-    private final java.util.Map<String, Semaphore> slots = new java.util.LinkedHashMap<>();
-    private final java.util.Map<String, Integer> queueWorkers = new java.util.LinkedHashMap<>();
+    private final Map<String, Semaphore> slots = new LinkedHashMap<>();
+    private final Map<String, Integer> queueWorkers = new LinkedHashMap<>();
     private final ScheduledExecutorService timeouts = Executors.newSingleThreadScheduledExecutor(task -> { Thread thread = new Thread(task, "baobab-job-timeouts"); thread.setDaemon(true); return thread; });
     private final int workerLimit;
     /** Jobs running at once over all queues. */
@@ -55,9 +79,9 @@ public class JobWorker {
     public JobWorker(ApplicationContext context, BaobabJsonUtils json, BackgroundJobQueue queue, int workers) {
         this(context, json, queue, new JobQueues("normal:" + workers), null);
     }
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public JobWorker(ApplicationContext context, BaobabJsonUtils json, BackgroundJobQueue queue, JobQueues queues,
-            @org.springframework.beans.factory.annotation.Autowired(required = false) javax.sql.DataSource dataSource) {
+            @Autowired(required = false) DataSource dataSource) {
         this.context = context; this.json = json; this.queue = queue;
         Integer poolSize = JobCapacity.poolSize(dataSource);
         JobCapacity capacity = JobCapacity.fit(queues.workers(), poolSize);
@@ -75,8 +99,8 @@ public class JobWorker {
     @EventListener(ContextRefreshedEvent.class) public void ready() { ready = true; }
 
     /** One waiting wake-up at a time: jobs added together are dispatched together. */
-    private final java.util.concurrent.atomic.AtomicBoolean waking = new java.util.concurrent.atomic.AtomicBoolean();
-    private final java.util.concurrent.ExecutorService wakes = Executors.newSingleThreadExecutor(task -> {
+    private final AtomicBoolean waking = new AtomicBoolean();
+    private final ExecutorService wakes = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "baobab-job-wake"); thread.setDaemon(true); return thread;
     });
 
@@ -84,7 +108,7 @@ public class JobWorker {
      * A job added on this server starts once its transaction commits, without waiting for the next check, so the
      * regular check can be rare and an idle server barely touches the database.
      */
-    @org.springframework.transaction.event.TransactionalEventListener(fallbackExecution = true)
+    @TransactionalEventListener(fallbackExecution = true)
     public void onQueued(JobQueuedEvent queued) {
         wake();
     }
@@ -100,7 +124,7 @@ public class JobWorker {
         if (!started || !waking.compareAndSet(false, true)) return;
         try {
             wakes.execute(() -> { waking.set(false); executeQueuedJobs(); });
-        } catch (java.util.concurrent.RejectedExecutionException closed) {
+        } catch (RejectedExecutionException closed) {
             waking.set(false);
         }
     }
@@ -109,8 +133,8 @@ public class JobWorker {
     /** While nothing waits, the regular check backs off: 10, 20, 40, then every {@code idle-poll-max} milliseconds. */
     private volatile long idleUntil;
     private volatile long idleFor;
-    @org.springframework.beans.factory.annotation.Value("${baobab.jobs.poll-interval:10000}") private long pollInterval = 10000;
-    @org.springframework.beans.factory.annotation.Value("${baobab.jobs.idle-poll-max:60000}") private long idlePollMax = 60000;
+    @Value("${baobab.jobs.poll-interval:10000}") private long pollInterval = 10000;
+    @Value("${baobab.jobs.idle-poll-max:60000}") private long idlePollMax = 60000;
 
     /**
      * The regular check, a fallback for jobs added on other servers and jobs that become due. It first asks once
@@ -135,8 +159,8 @@ public class JobWorker {
     public void executeQueuedJobs() {
         if (!ready || !schedulingEnabled || BaobabUpgradeMaintenance.isActive(Path.of(workspaceRoot))) return;
         // Start with another queue each time, so none is last whenever the queues share fewer slots than they have.
-        var names = new java.util.ArrayList<>(slots.keySet());
-        java.util.Collections.rotate(names, firstQueue.updateAndGet(index -> (index + 1) % names.size()));
+        var names = new ArrayList<>(slots.keySet());
+        Collections.rotate(names, firstQueue.updateAndGet(index -> (index + 1) % names.size()));
         names.forEach(name -> dispatch(name, slots.get(name)));
     }
     private void dispatch(String name, Semaphore capacity) {
@@ -160,25 +184,25 @@ public class JobWorker {
         for (String name : slots.keySet()) { var claim = queue.next(name); if (claim != null) { execute(claim); return true; } }
         return false;
     }
-    private com.baobab.core.audit.AuditRecorder audit;
-    private java.util.List<com.baobab.core.audit.AuditCapturePolicy> auditPolicies = java.util.List.of();
-    @org.springframework.beans.factory.annotation.Autowired
-    public void setAuditRecorder(com.baobab.core.audit.AuditRecorder recorder, org.springframework.beans.factory.ObjectProvider<com.baobab.core.audit.AuditCapturePolicy> policies) {
+    private AuditRecorder audit;
+    private List<AuditCapturePolicy> auditPolicies = List.of();
+    @Autowired
+    public void setAuditRecorder(AuditRecorder recorder, ObjectProvider<AuditCapturePolicy> policies) {
         this.audit=recorder;this.auditPolicies=policies.orderedStream().toList();
     }
     private ObservationRegistry observations = ObservationRegistry.NOOP;
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Autowired(required = false)
     public void setObservations(ObservationRegistry observations) { this.observations = observations; }
     private void execute(BackgroundJobQueue.Claim claim) {
         // A job resolves its owner's permissions itself; it never inherits those of whoever dispatched it.
         try { BaobabExecution.current().withPermissions(null).run(() -> queue.execute(claim, job -> {
-            var auditContext=com.baobab.core.audit.AuditExecutionContext.job();
+            var auditContext=AuditExecutionContext.job();
             BaobabExecution.current().withAudit(auditContext).run(() -> {
                 auditContext.operationId=job.getName();auditContext.initiator=job.getOwner();
                 if(audit!=null && auditPolicies.stream().allMatch(policy->policy.captureDocument(Resources.BACKGROUND_JOB))
                         && !Boolean.TRUE.equals(job.getData().putIfAbsent(AUDIT_STARTED,true))) {
-                    audit.record(com.baobab.core.audit.AuditEventRequest.builder()
-                        .action(com.baobab.core.audit.AuditFields.JOB_STARTED).category(com.baobab.core.audit.AuditCategory.JOB)
+                    audit.record(AuditEventRequest.builder()
+                        .action(AuditFields.JOB_STARTED).category(AuditCategory.JOB)
                         .referenceType(Resources.BACKGROUND_JOB).referenceId(job.getId().toString()).referenceName(job.getName())
                         .operationId(job.getName()).initiator(job.getOwner()).source("job").build());
                 }
@@ -197,8 +221,8 @@ public class JobWorker {
         Observation.Scope scope = observation.openScope();
         try {
             Object bean = context.getBean(job.getJobClass());
-            java.util.Optional<String> off = com.baobab.core.module.AppsTurnedOff.appOfCode(ClassUtils.getUserClass(bean).getName());
-            if (off.isPresent()) throw new BaobabJobException(INVALID_HANDLER, com.baobab.core.module.AppsTurnedOff.refusal(off.get()));
+            Optional<String> off = AppsTurnedOff.appOfCode(ClassUtils.getUserClass(bean).getName());
+            if (off.isPresent()) throw new BaobabJobException(INVALID_HANDLER, AppsTurnedOff.refusal(off.get()));
             Method method = JobMethods.find(bean, job.getMethodName());
             BaobabJob contract = AnnotatedElementUtils.findMergedAnnotation(method, BaobabJob.class);
             if (recovered && !contract.resumable()) throw new BaobabJobException(INTERRUPTED, "Interrupted ordinary job; reconcile its effects before queuing it again");
@@ -221,7 +245,7 @@ public class JobWorker {
             budget.check();
         } catch (Exception error) {
             Throwable failure = error instanceof InvocationTargetException invocation && invocation.getCause() != null ? invocation.getCause() : error;
-            if (!(failure instanceof com.baobab.core.exception.BaobabException)) failure = new BaobabJobException(EXECUTION_FAILED, "Background job execution failed", failure);
+            if (!(failure instanceof BaobabException)) failure = new BaobabJobException(EXECUTION_FAILED, "Background job execution failed", failure);
             if (budget != null && budget.expired()) failure = new BaobabJobException(TIMEOUT, "Job execution duration exceeded", failure);
             observation.error(failure);
             job.getData().remove(RESULT_JSON);
@@ -247,15 +271,15 @@ public class JobWorker {
         String owner = job.getOwner();
         if (owner == null || !owner.contains("@") || BaobabConstants.DEFAULT_ACTOR.equals(owner)) return;
         try {
-            var sender = context.getBeanProvider(com.baobab.core.notification.BaobabNotifications.class).getIfAvailable();
+            var sender = context.getBeanProvider(BaobabNotifications.class).getIfAvailable();
             if (sender == null) return;
             Object label = job.getData().get(BaobabConstants.JobFields.LABEL);
-            sender.notify(com.baobab.core.notification.SystemEvents.JOB_FAILED)
-                    .to(com.baobab.core.notification.Recipient.user(owner))
+            sender.notify(SystemEvents.JOB_FAILED)
+                    .to(Recipient.user(owner))
                     .document(BaobabConstants.Resources.BACKGROUND_JOB, job.getName())
                     .data("label", label != null ? label.toString() : job.getMethodName())
                     .data("error", (failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage())
-                            + com.baobab.core.audit.BaobabReference.current().map(reference -> " (" + reference + ")").orElse(""))
+                            + BaobabReference.current().map(reference -> " (" + reference + ")").orElse(""))
                     .source("system")
                     .key("job-failed:" + job.getName())
                     .send();

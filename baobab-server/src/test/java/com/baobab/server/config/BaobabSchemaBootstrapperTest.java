@@ -1,5 +1,6 @@
 package com.baobab.server.config;
 
+import com.baobab.core.generator.BaobabMigrationService;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
@@ -117,7 +118,7 @@ class BaobabSchemaBootstrapperTest {
                 SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS
                 WHERE LOWER(TABLE_NAME) = LOWER(?) AND LOWER(COLUMN_NAME) = LOWER(?)
                 """, String.class, table, column);
-        return com.baobab.core.generator.BaobabMigrationService.typeFamily(type);
+        return BaobabMigrationService.typeFamily(type);
     }
 
     private int retiredCopiesOf(String table, String column) {

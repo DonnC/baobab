@@ -10,6 +10,7 @@ import com.baobab.core.security.TenantExecution;
 import com.baobab.server.BaobabServerApplication;
 import com.baobab.server.authoring.WorkspaceBaobabDocumentBlueprintWriter;
 import com.jayway.jsonpath.JsonPath;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -106,7 +107,7 @@ class FetchFromIntegrationTest {
     void aFieldSentEmptyStaysEmpty() throws Exception {
         String name = JsonPath.read(note(ADMIN_EMAIL, "{\"task\": \"" + first + "\", \"subject\": \"\", \"project\": null}")
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.state").value("Blocked"))
-                .andExpect(jsonPath("$.subject", org.hamcrest.Matchers.blankOrNullString()))
+                .andExpect(jsonPath("$.subject", Matchers.blankOrNullString()))
                 .andExpect(jsonPath("$.project").doesNotExist()).andReturn().getResponse().getContentAsString(), "$.name");
         change(name, "{\"task\": \"" + second + "\", \"state\": null}").andExpect(jsonPath("$.state").doesNotExist())
                 .andExpect(jsonPath("$.subject", containsString("Other")));

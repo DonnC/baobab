@@ -53,7 +53,7 @@ public abstract class HttpGatewayChannel implements BaobabNotificationChannel {
     @Override public String provider() { return "http"; }
     @Override public String label() { return "HTTP gateway"; }
     @Override public String settingsExample() {
-        Map<String, Object> example = new java.util.LinkedHashMap<>();
+        Map<String, Object> example = new LinkedHashMap<>();
         example.put("url", "https://api.example.com/send");
         example.put("auth", "bearer");
         example.put("body", defaultBody());

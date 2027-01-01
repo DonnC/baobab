@@ -4,7 +4,19 @@ import static com.baobab.core.utils.BaobabConstants.*;
 import static com.baobab.core.utils.BaobabConstants.JobFields.*;
 
 import com.baobab.core.document.BackgroundJob;
+import com.baobab.core.exception.BaobabJobException;
 import com.baobab.core.exception.BaobabPersistenceException;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.module.AppsTurnedOff;
+import com.baobab.core.utils.BaobabJsonUtils;
+import java.lang.reflect.InvocationTargetException;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Optional;
+import org.springframework.context.ApplicationContext;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.ClassUtils;
 import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -20,31 +32,31 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class JobManager {
 
-    private final com.baobab.core.utils.BaobabJsonUtils json;
+    private final BaobabJsonUtils json;
     private final BackgroundJobService jobService;
     private final JobQueues queues;
-    private final org.springframework.context.ApplicationContext context;
+    private final ApplicationContext context;
 
     public String enqueue(String beanName, String methodName) { return enqueue(beanName, methodName, Map.of()); }
 
     /** Whether the job bean belongs to an app that is turned off; its schedules then wait without queueing. */
     public boolean turnedOff(String beanName) {
-        if (!com.baobab.core.module.AppsTurnedOff.any() || beanName == null || !context.containsBean(beanName)) return false;
+        if (!AppsTurnedOff.any() || beanName == null || !context.containsBean(beanName)) return false;
         Class<?> type = context.getType(beanName);
-        return type != null && com.baobab.core.module.AppsTurnedOff.code(org.springframework.util.ClassUtils.getUserClass(type));
+        return type != null && AppsTurnedOff.code(ClassUtils.getUserClass(type));
     }
 
     public String enqueue(String beanName, String methodName, Map<String, Object> args) {
         var method = JobMethods.find(context, beanName, methodName);
-        var contract = org.springframework.core.annotation.AnnotatedElementUtils.findMergedAnnotation(method, BaobabJob.class);
+        var contract = AnnotatedElementUtils.findMergedAnnotation(method, BaobabJob.class);
         return enqueue(beanName, methodName, args, JobOptions.builder().queue(contract.queue())
                 .label(contract.label().isBlank() ? null : contract.label())
-                .timeout(contract.timeoutMillis() == 0 ? null : java.time.Duration.ofMillis(contract.timeoutMillis())).build());
+                .timeout(contract.timeoutMillis() == 0 ? null : Duration.ofMillis(contract.timeoutMillis())).build());
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @Transactional
     public String enqueue(String beanName, String methodName, Map<String, Object> args, JobOptions options) {
-        if (beanName == null || beanName.isBlank() || beanName.length() > 140 || methodName == null || methodName.isBlank() || methodName.length() > 140) throw new com.baobab.core.exception.BaobabValidationException("A job needs a valid bean and method name");
+        if (beanName == null || beanName.isBlank() || beanName.length() > 140 || methodName == null || methodName.isBlank() || methodName.length() > 140) throw new BaobabValidationException("A job needs a valid bean and method name");
         if (options == null) options = JobOptions.defaults();
         JobMethods.find(context, beanName, methodName);
         queues.require(options.queue());
@@ -80,27 +92,27 @@ public class JobManager {
     public Runnable inMemory(String beanName, String methodName, Map<String, Object> args) {
         var method = JobMethods.find(context, beanName, methodName);
         if (method.getParameterCount() == 1 && method.getParameterTypes()[0] == JobContext.class) return null;
-        Map<String, Object> copy = args == null ? Map.of() : new java.util.LinkedHashMap<>(args);
+        Map<String, Object> copy = args == null ? Map.of() : new LinkedHashMap<>(args);
         json.writeBounded(copy, JobContext.MAX_JSON_BYTES);
         Object bean = context.getBean(beanName);
         return () -> {
             try {
                 if (method.getParameterCount() == 0) method.invoke(bean);
                 else method.invoke(bean, copy);
-            } catch (java.lang.reflect.InvocationTargetException failed) {
+            } catch (InvocationTargetException failed) {
                 if (failed.getCause() instanceof RuntimeException runtime) throw runtime;
-                throw new com.baobab.core.exception.BaobabJobException(com.baobab.core.exception.BaobabJobException.Reason.EXECUTION_FAILED,
+                throw new BaobabJobException(BaobabJobException.Reason.EXECUTION_FAILED,
                         beanName + "." + methodName + " failed: " + failed.getCause().getMessage(), failed.getCause());
             } catch (IllegalAccessException refused) {
-                throw new com.baobab.core.exception.BaobabJobException(com.baobab.core.exception.BaobabJobException.Reason.INVALID_HANDLER,
+                throw new BaobabJobException(BaobabJobException.Reason.INVALID_HANDLER,
                         beanName + "." + methodName + " can't be called", refused);
             }
         };
     }
 
-    public java.util.Optional<BackgroundJob> find(String name) { return jobService.getDocument(Resources.BACKGROUND_JOB, name); }
+    public Optional<BackgroundJob> find(String name) { return jobService.getDocument(Resources.BACKGROUND_JOB, name); }
 
-    public java.util.Optional<JobResult> result(String name) {
+    public Optional<JobResult> result(String name) {
         return find(name).filter(job -> JOB_STATUS_COMPLETED.equals(job.getStatus())).map(job -> job.getData().get(RESULT_JSON))
                 .map(value -> json.read(value.toString(), JobResult.class));
     }

@@ -53,15 +53,10 @@ Requirements and warnings:
 ```json
 {
   "resource_name": "Expense",
-  "resource_label": "Expense",
   "module": "expenses",
-  "table_name": "tabExpense",
   "tenant_scoped": true,
   "autoname": "EXP-{YYYY}-{#####}",
   "track_changes": true,
-  "user_cannot_create": false,
-  "virtual_document": false,
-  "persistence_adapter": null,
   "fields": [
     {
       "field_id": "expense-title",
@@ -70,10 +65,8 @@ Requirements and warnings:
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "default_value": null,
       "indexed": true,
-      "in_list_view": true,
-      "options": null
+      "in_list_view": true
     }
   ]
 }
@@ -105,7 +98,7 @@ Requirements and warnings:
   step's transaction. Saves never change docstatus; submitted records refuse changes and deletes; links
   refuse cancelled targets; cancel is refused while submitted records link to it. Turning it off is refused while
   submitted records exist. Not for child tables, single types or master data. See `docs/build/final-documents.mdx`.
-- `table_name`: `tab` plus the document name.
+- Baobab names the table `tab` plus the document name; leave `table_name` out: no definition may choose another, from a file, the builder or Java. `resource_label` defaults to the name in words; add it only to differ. Files keep only what was chosen: switches that are off and empty values are left out, and Desk's form builder writes them that way (`BResourceFiles`).
 - `indexed`: adds a database index to a physical column (runtime schema sync; never written into app changelogs).
 - `indexes` (on the document type): `[{"fields": ["unit", "to_date", "from_date"]}]`, an index over 2–4 physical fields in that order (after `tenant_id`), at most 5 per type, named `cidx_<document>_<columns>`, built and dropped concurrently on PostgreSQL. Use it when lists filter on one field and narrow by others, so reads follow matching rows, not table history (`BIndexDefinition`, `definition.withIndexes(...)`). In authoring JSON: `metadata.indexes`.
 - `unique`: saves refuse a second record of the tenant with the same non-empty value (`BaobabValidationException` naming the field); blank values are stored as NULL. Physical fields also get a `(tenant_id, column)` unique index named `fuq_<document>_<column>`; existing duplicates hold the index back (logged) until they are fixed. Checked after `beforeSave`, so hooks that set the value are covered. Child-table rows saved with their parent rely on the index only.

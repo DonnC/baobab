@@ -1,15 +1,9 @@
 {
   "resource_name": "WorkflowDelegation",
-  "resource_label": "Workflow Delegation",
   "module": "core",
-  "table_name": "tabWorkflowDelegation",
   "tenant_scoped": true,
   "autoname": "UUID",
   "track_changes": true,
-  "user_cannot_create": false,
-  "virtual_document": false,
-  "authoring_editable": false,
-  "core_document": true,
   "fields": [
     {
       "field_id": "workflow-delegation-title",
@@ -17,9 +11,6 @@
       "label": "Title",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "read_only": true
     },
     {
@@ -51,7 +42,6 @@
       "fieldtype": "date",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -61,7 +51,6 @@
       "fieldtype": "date",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -70,8 +59,6 @@
       "label": "Only for",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -79,10 +66,7 @@
       "fieldname": "reason",
       "label": "Reason",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-delegation-enabled",
@@ -90,8 +74,6 @@
       "label": "Active",
       "fieldtype": "check",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     }
   ]

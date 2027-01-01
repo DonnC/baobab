@@ -1,5 +1,7 @@
 package com.baobab.core.batch;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -23,7 +25,7 @@ public interface BaobabBatchSource {
     /** Items, and where the next call starts: null when these are the last. */
     record Slice(List<?> items, String nextAfter) {
         public Slice {
-            items = items == null ? List.of() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(items));
+            items = items == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(items));
         }
 
         public static Slice last(List<?> items) {

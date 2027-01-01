@@ -1,11 +1,15 @@
 package com.baobab.core.metadata;
 
 import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.utils.BaobabConstants;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -24,10 +28,10 @@ public record BResourceDefinition(
         @JsonProperty("track_views") boolean trackViews,
         @JsonProperty("fields") List<BFieldDefinition> fields,
         @JsonProperty("tree") BTreeSettings tree,
-        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+        @JsonInclude(JsonInclude.Include.NON_EMPTY)
         @JsonProperty("indexes") List<BIndexDefinition> indexes,
         // Final documents: records go Draft -> Submitted -> Cancelled, and amend makes a new draft. See BaobabFinalDocuments.
-        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT)
+        @JsonInclude(JsonInclude.Include.NON_DEFAULT)
         @JsonProperty("submittable") boolean submittable) {
     /** The field holding the record an amended copy replaces. */
     public static final String AMENDED_FROM = "amended_from";
@@ -40,11 +44,18 @@ public record BResourceDefinition(
      */
     public BResourceDefinition {
         resourceName = requireText(resourceName, "resource_name");
-        resourceLabel = requireText(resourceLabel, "resource_label");
-        // A label left as the code name reads as words: LeaveRequest is shown as "Leave Request".
-        if (resourceLabel.equals(resourceName)) resourceLabel = resourceName.replaceAll("(?<=[a-z0-9])(?=[A-Z])", " ");
+        // A label left out, or left as the code name, reads as words: LeaveRequest is shown as "Leave Request".
+        resourceLabel = resourceLabel == null || resourceLabel.isBlank() || resourceLabel.trim().equals(resourceName)
+                ? words(resourceName) : resourceLabel.trim();
         module = requireText(module, "module");
-        tableName = requireText(tableName, "table_name");
+        // Baobab names the table when none is given; definition files are held to that by BResourceFiles.check.
+        // Every document's table is "tab" + its name; nothing chooses its own.
+        String derived = tableFor(resourceName);
+        if (tableName != null && !tableName.isBlank() && !tableName.trim().equals(derived)) {
+            throw new BaobabConfigurationException(resourceName + ": table_name is chosen by Baobab (" + derived
+                    + "); remove it from the definition.");
+        }
+        tableName = derived;
         autoname = autoname == null ? null : autoname.trim();
         persistenceAdapter = persistenceAdapter == null || persistenceAdapter.isBlank() ? null : persistenceAdapter.trim();
         fields = List.copyOf(Objects.requireNonNull(fields, "fields must not be null"));
@@ -78,8 +89,8 @@ public record BResourceDefinition(
 
     /** {@code fields} with the two fields every final document has, when a design left them out. */
     private static List<BFieldDefinition> withFinalFields(String resourceName, List<BFieldDefinition> fields) {
-        java.util.Set<String> names = fields.stream().map(BFieldDefinition::fieldname).collect(Collectors.toSet());
-        List<BFieldDefinition> all = new java.util.ArrayList<>(fields);
+        Set<String> names = fields.stream().map(BFieldDefinition::fieldname).collect(Collectors.toSet());
+        List<BFieldDefinition> all = new ArrayList<>(fields);
         if (!names.contains(AMENDED_FROM)) {
             all.add(new BFieldDefinition(AMENDED_FROM, AMENDED_FROM, "Amended From", BFieldType.LINK, FieldStorage.PHYSICAL,
                     false, null, true, false, resourceName, false, null, true));
@@ -249,12 +260,22 @@ public record BResourceDefinition(
 
     @JsonProperty("read_only")
     public boolean readOnly() {
-        return coreDocument() && com.baobab.core.utils.BaobabConstants.Resources.SERVER_MANAGED.contains(resourceName);
+        return coreDocument() && BaobabConstants.Resources.SERVER_MANAGED.contains(resourceName);
     }
 
     /** Whether one record can be shared with a user or role: an app's own saved, tenant-owned records. */
     public boolean shareable() {
         return tenantScoped && !coreDocument() && !virtualDocument && !single && persistenceAdapter == null;
+    }
+
+    /** The table of a document type: {@code tab} and its name, as Baobab always makes it. */
+    public static String tableFor(String resourceName) {
+        return "tab" + resourceName.replaceAll("[^A-Za-z0-9]", "");
+    }
+
+    /** A code name as words, the label when none is given: {@code SupplierPayment} is "Supplier Payment". */
+    public static String words(String resourceName) {
+        return resourceName.replaceAll("(?<=[a-z0-9])(?=[A-Z])", " ");
     }
 
     private static String requireText(String value, String fieldName) {
@@ -274,7 +295,7 @@ public record BResourceDefinition(
     /** This definition with {@code field} added at the end, unless a field of that name is already there. */
     public BResourceDefinition withField(BFieldDefinition field) {
         if (fields.stream().anyMatch(existing -> existing.fieldname().equals(field.fieldname()))) return this;
-        List<BFieldDefinition> more = new java.util.ArrayList<>(fields);
+        List<BFieldDefinition> more = new ArrayList<>(fields);
         more.add(field);
         return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges,
                 userCannotCreate, virtualDocument, persistenceAdapter, single, trackViews, more, tree, indexes, submittable);

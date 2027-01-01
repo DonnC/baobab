@@ -1,8 +1,11 @@
 package com.baobab.server.api;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.service.BaobabFinalDocuments;
 import com.baobab.core.service.DocumentService;
+import com.baobab.core.utils.BaobabJsonUtils;
+import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -66,9 +69,9 @@ public class FinalDocumentController {
                 steps.cancelAll(documentType, filters(documentType, body), reason == null ? null : reason.toString())));
     }
 
-    private java.util.List<com.baobab.core.persistence.FilterCriterion> filters(String documentType, Map<String, Object> body) {
+    private List<FilterCriterion> filters(String documentType, Map<String, Object> body) {
         Object filters = body == null ? null : body.get("filters");
-        String json = filters == null ? "[]" : filters instanceof String text ? text : com.baobab.core.utils.BaobabJsonUtils.toJson(filters);
+        String json = filters == null ? "[]" : filters instanceof String text ? text : BaobabJsonUtils.toJson(filters);
         return listFilters.parse(documentType, json);
     }
 

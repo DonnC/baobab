@@ -4,14 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.security.TenantExecution;
 import com.baobab.task.service.ProjectService;
 import com.baobab.test.BaobabAppTest;
 import com.baobab.test.BaobabTestClient;
 import com.jayway.jsonpath.JsonPath;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
  * Finishing a task reaches the project's shared progress through a stream and coalesce, and the team numbers through a
@@ -66,16 +70,16 @@ class ProjectProgressTest {
 
     /** As the site's administrator, who may read every project: progress is checked with @BaobabCan first. */
     private ProjectService.Progress progress(String project) {
-        var context = org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
-        var auth = new org.springframework.security.authentication.TestingAuthenticationToken(BaobabTestClient.ADMIN, "n/a");
+        var context = SecurityContextHolder.createEmptyContext();
+        var auth = new TestingAuthenticationToken(BaobabTestClient.ADMIN, "n/a");
         auth.setAuthenticated(true);
         context.setAuthentication(auth);
-        org.springframework.security.core.context.SecurityContextHolder.setContext(context);
+        SecurityContextHolder.setContext(context);
         try {
-            return TenantContext.callAs(new com.baobab.core.security.TenantExecution("default", BaobabTestClient.ADMIN,
-                    java.util.Set.of("System Manager"), false), () -> projects.progress(project));
+            return TenantContext.callAs(new TenantExecution("default", BaobabTestClient.ADMIN,
+                    Set.of("System Manager"), false), () -> projects.progress(project));
         } finally {
-            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+            SecurityContextHolder.clearContext();
         }
     }
 }

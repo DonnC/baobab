@@ -6,7 +6,13 @@ import com.baobab.core.audit.AuditFields;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.unique.BaobabUniques;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -20,15 +26,15 @@ public class DocumentViews {
     static final int SEEN_DAYS = 8;
     private final BResourceRegistry registry;
     private final Set<String> tracked;
-    private com.baobab.core.unique.BaobabUniques uniques;
+    private BaobabUniques uniques;
 
     public DocumentViews(BResourceRegistry registry, @Value("${baobab.audit.track-views:}") Set<String> tracked) {
         this.registry = registry;
         this.tracked = tracked;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void uniques(com.baobab.core.unique.BaobabUniques uniques) {
+    @Autowired(required = false)
+    void uniques(BaobabUniques uniques) {
         this.uniques = uniques;
     }
 
@@ -45,7 +51,7 @@ public class DocumentViews {
 
     /** One count per record, under a fixed-length name whatever the record is called. */
     static String seenName(String documentType, String name) {
-        return "baobab.seen." + java.util.UUID.nameUUIDFromBytes((documentType + "/" + name).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return "baobab.seen." + UUID.nameUUIDFromBytes((documentType + "/" + name).getBytes(StandardCharsets.UTF_8));
     }
 
     /** The request filter writes it with the request's outcome, as the one event of this read. */
@@ -53,11 +59,11 @@ public class DocumentViews {
         if (document.getId() != null && tracks(documentType)) {
             AuditExecutionContext.action(AuditFields.DOCUMENT_VIEWED, AuditCategory.DOCUMENT);
             AuditExecutionContext.target(documentType, document);
-            String person = com.baobab.core.security.TenantContext.current().map(execution -> execution.userId()).orElse(null);
+            String person = TenantContext.current().map(execution -> execution.userId()).orElse(null);
             if (uniques != null && person != null && document.getName() != null) {
                 try {
                     uniques.named(seenName(documentType, document.getName())).keepingDays(SEEN_DAYS)
-                            .add(person.toLowerCase(java.util.Locale.ROOT));
+                            .add(person.toLowerCase(Locale.ROOT));
                 } catch (RuntimeException unavailable) {
                     // A courtesy count; the opening is still recorded in the audit trail.
                 }

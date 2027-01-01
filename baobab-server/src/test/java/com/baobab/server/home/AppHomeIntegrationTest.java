@@ -9,6 +9,9 @@ import com.baobab.core.security.TenantExecution;
 import com.baobab.core.utils.BaobabConstants.RealtimeDestinations;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +25,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
@@ -145,10 +149,10 @@ class AppHomeIntegrationTest {
         as(get(HOME), designer).andExpect(jsonPath("$.can_design").value(true));
         as(get(desk), designer).andExpect(jsonPath("$.can_design").value(false));
         for (String person : new String[] {clerk, designer}) {
-            as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(desk).param("level", "SITE")
+            as(MockMvcRequestBuilders.put(desk).param("level", "SITE")
                     .contentType(MediaType.APPLICATION_JSON).content(page), person).andExpect(status().isForbidden());
         }
-        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(desk)
+        as(MockMvcRequestBuilders.put(desk)
                 .contentType(MediaType.APPLICATION_JSON).content(page), clerk).andExpect(status().isOk()).andExpect(jsonPath("$.level").value("USER"));
         as(get(desk), ADMIN).andExpect(jsonPath("$.can_design").value(true)).andExpect(jsonPath("$.can_ship").value(false));
     }
@@ -168,7 +172,7 @@ class AppHomeIntegrationTest {
                 .andExpect(jsonPath("$.page.blocks[0].settings.document").value("ExceptionLog"));
         // A record change reads as the record it changed, then its document type, who changed it and when; never an id.
         String task = create("Task", "{\"subject\": \"Changes " + suffix + "\"}", "$.id");
-        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/document/Task/" + task)
+        as(MockMvcRequestBuilders.put("/api/document/Task/" + task)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"subject\": \"Changed " + suffix + "\"}"), ADMIN).andExpect(status().isOk());
         as(post("/api/system/apps/home/data").contentType(MediaType.APPLICATION_JSON).content(
                 "{\"blocks\": [" + block("changes", "List", "Version", "\"limit\": \"20\"") + "]}"), ADMIN)
@@ -181,7 +185,7 @@ class AppHomeIntegrationTest {
         as(post("/api/system/apps/home/data").contentType(MediaType.APPLICATION_JSON).content(
                 "{\"blocks\": [" + block("twins", "List", "Task", "\"filters\": " + twins) + "]}"), ADMIN)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.twins.value[*].description", org.hamcrest.Matchers.everyItem(containsString("changed "))));
+                .andExpect(jsonPath("$.twins.value[*].description", Matchers.everyItem(containsString("changed "))));
     }
 
     @Test
@@ -212,7 +216,7 @@ class AppHomeIntegrationTest {
                 .andExpect(jsonPath("$.next.value", hasSize(1)))
                 .andExpect(jsonPath("$.next.value[0].label").value("Late " + suffix))
                 .andExpect(jsonPath("$.next.value[0].badge").value("High"))
-                .andExpect(jsonPath("$.next.value[0].description").value(LocalDate.now().minusDays(1).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH))))
+                .andExpect(jsonPath("$.next.value[0].description").value(LocalDate.now().minusDays(1).format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH))))
                 .andExpect(jsonPath("$.projects.error", containsString("access")))
                 .andExpect(jsonPath("$.projects.denied").value(true))
                 .andExpect(jsonPath("$.wrong.error").exists())
@@ -272,12 +276,12 @@ class AppHomeIntegrationTest {
     }
 
     private ResultActions save(String level, String title, String block, String actor) throws Exception {
-        return as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(HOME).param("level", level).contentType(MediaType.APPLICATION_JSON)
+        return as(MockMvcRequestBuilders.put(HOME).param("level", level).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"title\": \"" + title + "\", \"blocks\": [" + block + "]}"), actor);
     }
 
     private ResultActions put(String actor, String page) throws Exception {
-        return as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(HOME)
+        return as(MockMvcRequestBuilders.put(HOME)
                 .contentType(MediaType.APPLICATION_JSON).content(page), actor);
     }
 

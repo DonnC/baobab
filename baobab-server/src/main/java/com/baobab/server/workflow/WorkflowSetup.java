@@ -1,5 +1,6 @@
 package com.baobab.server.workflow;
 
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.Document;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.document.Workflow;
@@ -11,18 +12,30 @@ import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.hooks.HookManager;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.persistence.BaobabPages;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.ListOrder;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.service.GenericDocumentService;
 import com.baobab.core.service.WorkflowService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.workflow.WorkflowDefinition;
+import com.baobab.server.api.RecordTitle;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import com.baobab.server.authoring.BaobabDocumentDefinitionService;
 import com.baobab.core.cache.BaobabCaches;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -49,11 +62,11 @@ class WorkflowSetup {
     private final ObjectMapper mapper;
     private final WorkflowEditor editor;
 
-    private final com.baobab.core.service.GenericDocumentService documents;
+    private final GenericDocumentService documents;
 
     WorkflowSetup(WorkflowCatalog catalog, WorkflowService workflows, BResourceRegistry registry, BaobabSecurityService security,
             BaobabDocumentDefinitionService definitions, BaobabCaches caches, ObjectMapper mapper, WorkflowEditor editor,
-            com.baobab.core.service.GenericDocumentService documents, HookManager hooks) {
+            GenericDocumentService documents, HookManager hooks) {
         this.documents = documents;
         this.editor = editor;
         this.catalog = catalog;
@@ -187,7 +200,7 @@ class WorkflowSetup {
             return new Compiled(null, List.of(), List.of(WorkflowWords.plain(invalid.getMessage())), List.of(), List.of());
         }
         List<String> problems = WorkflowWords.plain(catalog.validate(definition));
-        List<WorkflowWords.Warning> warnings = new java.util.ArrayList<>(WorkflowWords.warnings(definition));
+        List<WorkflowWords.Warning> warnings = new ArrayList<>(WorkflowWords.warnings(definition));
         warnings.addAll(documentWarnings(documentType));
         return new Compiled(definition, problems.isEmpty() ? lines(catalog.parse(definition.toString())) : roughLines(definition), problems,
                 warnings, WorkflowWords.steps(definition));
@@ -199,13 +212,13 @@ class WorkflowSetup {
      */
     private List<WorkflowWords.Warning> documentWarnings(String documentType) {
         if (documentType == null || documentType.isBlank()) return List.of();
-        com.baobab.core.metadata.BResourceDefinition definition = registry.find(documentType).orElse(null);
+        BResourceDefinition definition = registry.find(documentType).orElse(null);
         if (definition == null) return List.of();
-        List<WorkflowWords.Warning> warnings = new java.util.ArrayList<>();
-        if (!com.baobab.server.api.RecordTitle.hasTitleField(definition))
+        List<WorkflowWords.Warning> warnings = new ArrayList<>();
+        if (!RecordTitle.hasTitleField(definition))
             warnings.add(new WorkflowWords.Warning(null, documentType + " has no field named Title, Name, Subject, Label or Description, "
                     + "so My approvals and lists call its records by their id. Add one in the form builder, or name records by a field."));
-        List<com.baobab.core.document.BaobabDocument> creating = com.baobab.core.persistence.BaobabPages.all(
+        List<BaobabDocument> creating = BaobabPages.all(
                         (filters, order, size) -> documents.getList(BaobabConstants.Resources.ROLE_PERMISSION, filters, order, size, 0),
                         List.of(new FilterCriterion("document_type", SqlFilterOperator.EQ, documentType))).stream()
                 .filter(permission -> truthy(permission.fieldValue("has_create"))).toList();
@@ -230,14 +243,14 @@ class WorkflowSetup {
 
     private static boolean truthy(Object value) {
         return value instanceof Boolean flag ? flag : value instanceof Number number ? number.intValue() != 0
-                : value != null && List.of("1", "true").contains(value.toString().toLowerCase(java.util.Locale.ROOT));
+                : value != null && List.of("1", "true").contains(value.toString().toLowerCase(Locale.ROOT));
     }
 
     private static List<Line> lines(WorkflowDefinition parsed) {
-        List<Line> lines = new java.util.ArrayList<>();
+        List<Line> lines = new ArrayList<>();
         for (WorkflowDefinition.Transition move : parsed.transitions())
             for (String from : move.from())
-                lines.add(new Line(from, move.action(), move.to(), parsed.decision(move, from).name().toLowerCase(java.util.Locale.ROOT),
+                lines.add(new Line(from, move.action(), move.to(), parsed.decision(move, from).name().toLowerCase(Locale.ROOT),
                         move.when(), move.reason(), move.by()));
         return lines;
     }
@@ -248,14 +261,14 @@ class WorkflowSetup {
      */
     @SuppressWarnings("unchecked")
     private List<Line> roughLines(JsonNode definition) {
-        java.util.Map<String, String> kinds = new java.util.HashMap<>();
-        java.util.Set<String> rejected = new java.util.HashSet<>();
+        Map<String, String> kinds = new HashMap<>();
+        Set<String> rejected = new HashSet<>();
         for (JsonNode state : definition.path("states")) {
             String name = state.path("name").asString("");
             kinds.put(name, state.path("kind").asString(""));
             if ("rejected".equals(WorkflowDefinition.outcomeOf(state.path("outcome").asString(null)))) rejected.add(name);
         }
-        List<Line> lines = new java.util.ArrayList<>();
+        List<Line> lines = new ArrayList<>();
         for (JsonNode move : definition.path("transitions")) {
             String to = move.path("to").asString("");
             List<String> from = move.path("from").isArray() ? mapper.convertValue(move.path("from"), List.class) : List.of(move.path("from").asString(""));
@@ -292,8 +305,8 @@ class WorkflowSetup {
      * read back in another form are not.
      */
     /** The guided tables for a definition, ready for the form's pickers, or what they cannot show. */
-    record GuidedTables(List<java.util.Map<String, Object>> steps, List<java.util.Map<String, Object>> approvers,
-            List<java.util.Map<String, Object>> moves, List<String> unsupported) {}
+    record GuidedTables(List<Map<String, Object>> steps, List<Map<String, Object>> approvers,
+            List<Map<String, Object>> moves, List<String> unsupported) {}
 
     /** Fills the guided tables when someone switches a JSON workflow to Guided, before anything is saved. */
     @SuppressWarnings("unchecked")
@@ -301,9 +314,9 @@ class WorkflowSetup {
         if (definition == null || !definition.isObject() || definition.path("states").isEmpty())
             return new GuidedTables(List.of(), List.of(), List.of(), List.of());
         WorkflowEditor.Tables tables = editor.decompile(definition, this::personId);
-        List<java.util.Map<String, Object>> steps = mapper.convertValue(tables.steps(), List.class);
-        List<java.util.Map<String, Object>> approvers = mapper.convertValue(tables.approvers(), List.class);
-        List<java.util.Map<String, Object>> moves = mapper.convertValue(tables.moves(), List.class);
+        List<Map<String, Object>> steps = mapper.convertValue(tables.steps(), List.class);
+        List<Map<String, Object>> approvers = mapper.convertValue(tables.approvers(), List.class);
+        List<Map<String, Object>> moves = mapper.convertValue(tables.moves(), List.class);
         choices(approvers, "who", "person", "who");
         choices(steps, "escalate_to", "escalate_person", "escalate");
         return new GuidedTables(steps, approvers, moves, tables.unsupported());
@@ -372,8 +385,8 @@ class WorkflowSetup {
     private static void plainTimes(Object steps) {
         if (!(steps instanceof List<?> list)) return;
         for (Object item : list) {
-            java.util.Map<String, Object> data = item instanceof com.baobab.core.document.BaobabDocument document ? document.getData()
-                    : item instanceof java.util.Map<?, ?> map ? (java.util.Map<String, Object>) map : null;
+            Map<String, Object> data = item instanceof BaobabDocument document ? document.getData()
+                    : item instanceof Map<?, ?> map ? (Map<String, Object>) map : null;
             if (data == null) continue;
             for (String key : List.of("due", "remind_before"))
                 if (data.get(key) instanceof String time && !time.isBlank())
@@ -385,19 +398,19 @@ class WorkflowSetup {
     private static void choices(Object rows, String whoKey, String personKey, String prefix) {
         if (!(rows instanceof List<?> list)) return;
         for (Object item : list) {
-            java.util.Map<String, Object> data = item instanceof com.baobab.core.document.BaobabDocument document ? document.getData()
-                    : item instanceof java.util.Map<?, ?> map ? (java.util.Map<String, Object>) map : null;
+            Map<String, Object> data = item instanceof BaobabDocument document ? document.getData()
+                    : item instanceof Map<?, ?> map ? (Map<String, Object>) map : null;
             if (data != null) WorkflowEditor.sortChoice(data, whoKey, personKey, prefix);
         }
     }
 
     @SuppressWarnings("unchecked")
     private List<GenericDocument> childRows(JsonNode rows, String type) {
-        List<GenericDocument> documents = new java.util.ArrayList<>();
+        List<GenericDocument> documents = new ArrayList<>();
         for (JsonNode row : rows) {
             GenericDocument document = new GenericDocument();
             document.setResourceType(type);
-            document.setData(mapper.convertValue(row, java.util.Map.class));
+            document.setData(mapper.convertValue(row, Map.class));
             documents.add(document);
         }
         return documents;
@@ -412,10 +425,10 @@ class WorkflowSetup {
     }
 
     private String personId(String email) {
-        return user("email", email.toLowerCase(java.util.Locale.ROOT)).map(com.baobab.core.document.BaobabDocument::getName).orElse(email);
+        return user("email", email.toLowerCase(Locale.ROOT)).map(BaobabDocument::getName).orElse(email);
     }
 
-    private java.util.Optional<com.baobab.core.document.BaobabDocument> user(String field, String value) {
+    private Optional<BaobabDocument> user(String field, String value) {
         return documents.getList(BaobabConstants.Resources.USER, List.of(new FilterCriterion(field, SqlFilterOperator.EQ, value)), 1, 0)
                 .stream().findFirst();
     }
@@ -453,7 +466,7 @@ class WorkflowSetup {
             JsonNode json = mapper.readTree(row.getDefinition() == null ? "" : row.getDefinition());
             if (json == null || !json.isObject()) throw new BaobabValidationException("The definition must be a JSON object.");
             return json;
-        } catch (tools.jackson.core.JacksonException invalid) {
+        } catch (JacksonException invalid) {
             throw new BaobabValidationException("The definition is not valid JSON: " + invalid.getOriginalMessage());
         }
     }
@@ -463,10 +476,10 @@ class WorkflowSetup {
      * form. With {@code replace}, the workflow published for the same document is disabled first, in the same
      * transaction, so publishing never leaves the document with none or two. Answers the workflow it disabled, if any.
      */
-    @org.springframework.transaction.annotation.Transactional
+    @Transactional
     @Nullable String changeStatus(String name, String status, boolean replace) {
         if (!security.hasDocumentPermission(BaobabConstants.Resources.WORKFLOW, "write"))
-            throw new com.baobab.core.exception.BaobabPermissionDeniedException("You may not change workflows.");
+            throw new BaobabPermissionDeniedException("You may not change workflows.");
         if (!List.of(Workflow.PUBLISHED, Workflow.DISABLED).contains(status))
             throw new BaobabValidationException("A workflow can be published or disabled here.");
         Workflow row = workflows.getDocument(BaobabConstants.Resources.WORKFLOW, name)
@@ -474,7 +487,7 @@ class WorkflowSetup {
         requireAllowed(row.getDocumentType());
         String disabled = null;
         if (replace && Workflow.PUBLISHED.equals(status)) {
-            java.util.Optional<Workflow> other = otherPublished(row);
+            Optional<Workflow> other = otherPublished(row);
             if (other.isPresent()) {
                 other.get().setStatus(Workflow.DISABLED);
                 workflows.save(other.get());
@@ -486,7 +499,7 @@ class WorkflowSetup {
         return disabled;
     }
 
-    private java.util.Optional<Workflow> otherPublished(Workflow row) {
+    private Optional<Workflow> otherPublished(Workflow row) {
         return workflows.getList(BaobabConstants.Resources.WORKFLOW, List.of(
                 new FilterCriterion(Workflow.DOCUMENT_TYPE, SqlFilterOperator.EQ, row.getDocumentType()),
                 new FilterCriterion(Workflow.STATUS, SqlFilterOperator.EQ, Workflow.PUBLISHED),

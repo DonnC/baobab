@@ -1,5 +1,7 @@
 package com.baobab.core.workflow;
 
+import java.util.List;
+
 /**
  * Who a superior may hand someone's waiting approval to, for review states with {@code "reassign_by": "superiors"}.
  * Baobab's own allows the people who report to the superior (by {@link WorkflowSuperiors}); an app, such as an
@@ -14,7 +16,7 @@ public interface WorkflowTeams {
      * active users and by the search. Return an empty list when the team can't be listed: Baobab then offers the
      * people who report to the superior, and {@link #inTeam} still decides.
      */
-    default java.util.List<String> members(String superior, int limit) {
-        return java.util.List.of();
+    default List<String> members(String superior, int limit) {
+        return List.of();
     }
 }

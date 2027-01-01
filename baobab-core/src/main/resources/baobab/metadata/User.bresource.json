@@ -1,12 +1,9 @@
 {
   "resource_name": "User",
-  "resource_label": "User",
   "module": "core",
-  "table_name": "tabUser",
   "tenant_scoped": true,
   "autoname": "field:email",
   "track_changes": true,
-  "virtual_document": false,
   "fields": [
     {
       "field_id": "user-email",
@@ -23,10 +20,7 @@
       "fieldname": "display_name",
       "label": "Display Name",
       "fieldtype": "data",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "user-first-name",
@@ -43,10 +37,7 @@
       "fieldname": "phone",
       "label": "Mobile Number",
       "fieldtype": "data",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "user-last-name",
@@ -54,8 +45,6 @@
       "label": "Last Name",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -63,10 +52,7 @@
       "fieldname": "last_login_at",
       "label": "Last Login At",
       "fieldtype": "datetime",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "user-role",
@@ -74,7 +60,6 @@
       "label": "Primary Role",
       "fieldtype": "link",
       "storage": "physical",
-      "required": false,
       "indexed": true,
       "in_list_view": true,
       "options": "Role"
@@ -85,9 +70,6 @@
       "label": "Reports To",
       "fieldtype": "link",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "User"
     },
     {
@@ -96,7 +78,6 @@
       "label": "Status",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
       "default_value": "Active",
       "indexed": true,
       "in_list_view": true,
@@ -108,7 +89,6 @@
       "label": "Enabled",
       "fieldtype": "boolean",
       "storage": "physical",
-      "required": false,
       "default_value": true,
       "indexed": true,
       "in_list_view": true
@@ -119,9 +99,6 @@
       "label": "Additional Roles",
       "fieldtype": "table",
       "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "UserRoleAssignment"
     },
     {
@@ -130,10 +107,8 @@
       "label": "API Access Enabled",
       "fieldtype": "boolean",
       "storage": "physical",
-      "required": false,
       "default_value": false,
-      "indexed": true,
-      "in_list_view": false
+      "indexed": true
     },
     {
       "field_id": "user-client-id",
@@ -141,49 +116,35 @@
       "label": "API key",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": true,
-      "in_list_view": false
+      "indexed": true
     },
     {
       "field_id": "user-client-label",
       "fieldname": "client_label",
       "label": "API label",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "user-client-secret-hash",
       "fieldname": "client_secret_hash",
       "label": "Client Secret Hash",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "user-client-secret-rotated-at",
       "fieldname": "client_secret_rotated_at",
       "label": "Secret Rotated At",
       "fieldtype": "datetime",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "user-client-last-used-at",
       "fieldname": "client_last_used_at",
       "label": "Client Last Used At",
       "fieldtype": "datetime",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "user-login-enabled",
@@ -191,9 +152,6 @@
       "label": "Interactive Login",
       "fieldtype": "boolean",
       "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "default_value": true
     },
     {
@@ -202,8 +160,6 @@
       "label": "Identity Source",
       "fieldtype": "data",
       "storage": "jsonb",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -211,22 +167,14 @@
       "fieldname": "external_id",
       "label": "External Identity",
       "fieldtype": "data",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "user-last-sync-at",
       "fieldname": "last_sync_at",
       "label": "Last Refreshed",
       "fieldtype": "datetime",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     }
-  ],
-  "authoring_editable": false,
-  "core_document": true
+  ]
 }

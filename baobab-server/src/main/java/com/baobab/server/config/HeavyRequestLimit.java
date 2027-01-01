@@ -1,5 +1,6 @@
 package com.baobab.server.config;
 
+import com.baobab.core.exception.BaobabErrors;
 import com.baobab.core.limit.BaobabLimit;
 import com.baobab.core.limit.BaobabLimits;
 import com.baobab.core.limit.LimitResult;
@@ -8,9 +9,11 @@ import com.baobab.core.exception.BaobabLimitReachedException;
 import com.baobab.core.security.TenantContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.util.AntPathMatcher;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -35,7 +38,7 @@ class HeavyRequestLimit implements HandlerInterceptor, WebMvcConfigurer {
 
     private final BaobabLimits limits;
     private final BaobabLimit heavy;
-    private final org.springframework.util.AntPathMatcher paths = new org.springframework.util.AntPathMatcher();
+    private final AntPathMatcher paths = new AntPathMatcher();
 
     HeavyRequestLimit(BaobabLimits limits, @Value("${baobab.security.heavy-requests-per-minute:30}") int perMinute) {
         this.limits = limits;
@@ -48,7 +51,7 @@ class HeavyRequestLimit implements HandlerInterceptor, WebMvcConfigurer {
     }
 
     @Override
-    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws java.io.IOException {
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws IOException {
         if (handler instanceof HandlerMethod method && RateLimitedMethods.of(method.getMethod()) != null) {
             try {
                 headers(response, RateLimitedMethods.check(limits, method.getMethod(), request.getRemoteAddr()));
@@ -68,7 +71,7 @@ class HeavyRequestLimit implements HandlerInterceptor, WebMvcConfigurer {
         response.setStatus(429);
         response.setContentType("application/problem+json");
         response.getWriter().write("{\"title\":\"Too Many Requests\",\"status\":429,\"code\":\""
-                + com.baobab.core.exception.BaobabErrors.LIMIT_REACHED.code() + "\",\"detail\":\"Too many heavy requests in a minute. Wait "
+                + BaobabErrors.LIMIT_REACHED.code() + "\",\"detail\":\"Too many heavy requests in a minute. Wait "
                 + result.retryAfterSeconds() + " seconds and try again.\"}");
         return false;
     }

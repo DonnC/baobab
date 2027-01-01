@@ -5,6 +5,7 @@ import com.baobab.core.report.BaobabReportSource;
 import com.baobab.core.report.ReportFilter;
 import com.baobab.core.report.ReportPage;
 import com.baobab.organization.directory.OrganizationDirectory;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -51,7 +52,7 @@ public class WhoReportsToWhomReport implements BaobabReportSource {
         for (Map<String, Object> row : page.rows()) {
             Map<String, Object> filled = new LinkedHashMap<>(row);
             Object email = row.get("person");
-            (email == null ? java.util.Optional.<OrganizationDirectory.Superior>empty() : directory.superiorOf(email.toString())).ifPresentOrElse(superior -> {
+            (email == null ? Optional.<OrganizationDirectory.Superior>empty() : directory.superiorOf(email.toString())).ifPresentOrElse(superior -> {
                 filled.put("reports_to", superior.email());
                 filled.put("found_by", superior.how());
             }, () -> {

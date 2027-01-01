@@ -5,6 +5,7 @@ import com.baobab.core.exception.BaobabValidationException;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +42,7 @@ final class HomePageRules {
             throw new BaobabValidationException("A home page can have at most " + MAX_BLOCKS + " blocks.");
         }
         List<Map<String, Object>> kept = new ArrayList<>();
-        Set<String> names = new java.util.HashSet<>();
+        Set<String> names = new HashSet<>();
         for (Object item : blocks) {
             Map<String, Object> block = pick(item, BLOCK_KEYS);
             String fieldname = text(block.get("fieldname"));

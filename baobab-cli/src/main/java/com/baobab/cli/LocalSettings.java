@@ -1,5 +1,6 @@
 package com.baobab.cli;
 
+import com.baobab.core.exception.BaobabConfigurationException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -26,7 +27,7 @@ final class LocalSettings {
             try (InputStream in = Files.newInputStream(file)) {
                 values.load(in);
             } catch (IOException unreadable) {
-                throw new com.baobab.core.exception.BaobabConfigurationException("Cannot read " + file + ": " + unreadable.getMessage());
+                throw new BaobabConfigurationException("Cannot read " + file + ": " + unreadable.getMessage());
             }
         }
     }

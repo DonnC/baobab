@@ -1,6 +1,10 @@
 package com.baobab.server.print;
 
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.print.BaobabPrinting;
+import com.baobab.core.utils.BaobabJsonUtils;
+import java.util.Arrays;
+import java.util.Map;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -8,6 +12,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -39,16 +45,16 @@ public class PrintController {
     }
 
     /** Emails the record's printout: {@code to}, optional {@code subject}, {@code message} and {@code layout}. */
-    @org.springframework.web.bind.annotation.PostMapping("/{documentType}/{name}/send")
+    @PostMapping("/{documentType}/{name}/send")
     @PreAuthorize("hasPermission(#documentType, 'READ_RECORDS')")
-    public java.util.Map<String, String> send(@PathVariable String documentType, @PathVariable String name,
-            @org.springframework.web.bind.annotation.RequestBody java.util.Map<String, Object> body) {
+    public Map<String, String> send(@PathVariable String documentType, @PathVariable String name,
+            @RequestBody Map<String, Object> body) {
         Object to = body.get("to");
         List<String> recipients = to instanceof List<?> list ? list.stream().map(String::valueOf).toList()
-                : to == null ? List.of() : java.util.Arrays.stream(String.valueOf(to).split("[,;\\n]")).toList();
+                : to == null ? List.of() : Arrays.stream(String.valueOf(to).split("[,;\\n]")).toList();
         String notification = printing.send(documentType, name,
                 new BaobabPrinting.Sending(recipients, text(body, "subject"), text(body, "message"), text(body, "layout")));
-        return java.util.Map.of("notification", notification);
+        return Map.of("notification", notification);
     }
 
     /** A starter design for the document from its form, as Print Layout {@code design} JSON, for a new layout. */
@@ -62,32 +68,32 @@ public class PrintController {
      * A Print Layout as typed in its form, printed with one record the caller may read, as HTML in JSON for a sandboxed
      * frame. For people who may change Print Layouts.
      */
-    @org.springframework.web.bind.annotation.PostMapping("/preview")
+    @PostMapping("/preview")
     @PreAuthorize("hasPermission('PrintLayout', 'WRITE')")
-    public java.util.Map<String, String> preview(@org.springframework.web.bind.annotation.RequestBody java.util.Map<String, Object> draft) {
+    public Map<String, String> preview(@RequestBody Map<String, Object> draft) {
         String documentType = text(draft, "document_type");
         String record = text(draft, "record");
         if (documentType.isBlank() || record.isBlank()) {
-            throw new com.baobab.core.exception.BaobabValidationException("Choose the document, and save a record of it, to preview a layout.");
+            throw new BaobabValidationException("Choose the document, and save a record of it, to preview a layout.");
         }
         Object margin = draft.get("margin_mm");
         BaobabPrinting.Draft layout = new BaobabPrinting.Draft(text(draft, "title"), text(draft, "paper"), text(draft, "orientation"),
                 margin instanceof Number number ? number.intValue() : 15,
                 text(draft, "header"), text(draft, "body"), text(draft, "footer"), text(draft, "styles"),
                 draft.get("design") instanceof String design ? design
-                        : draft.get("design") == null ? "" : com.baobab.core.utils.BaobabJsonUtils.toJson(draft.get("design")),
+                        : draft.get("design") == null ? "" : BaobabJsonUtils.toJson(draft.get("design")),
                 text(draft, "letterhead"));
-        return java.util.Map.of("html", printing.preview(documentType, record, layout));
+        return Map.of("html", printing.preview(documentType, record, layout));
     }
 
     /** A Letterhead's header and footer as typed, on a sample page, as HTML in JSON for a sandboxed frame. */
-    @org.springframework.web.bind.annotation.PostMapping("/letterhead-preview")
+    @PostMapping("/letterhead-preview")
     @PreAuthorize("hasPermission('Letterhead', 'WRITE')")
-    public java.util.Map<String, String> letterheadPreview(@org.springframework.web.bind.annotation.RequestBody java.util.Map<String, Object> draft) {
-        return java.util.Map.of("html", printing.previewLetterhead(text(draft, "header"), text(draft, "footer")));
+    public Map<String, String> letterheadPreview(@RequestBody Map<String, Object> draft) {
+        return Map.of("html", printing.previewLetterhead(text(draft, "header"), text(draft, "footer")));
     }
 
-    private static String text(java.util.Map<String, Object> map, String key) {
+    private static String text(Map<String, Object> map, String key) {
         Object value = map.get(key);
         return value == null ? "" : String.valueOf(value);
     }

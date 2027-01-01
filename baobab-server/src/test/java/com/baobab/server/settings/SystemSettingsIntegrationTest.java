@@ -10,6 +10,9 @@ import com.baobab.core.security.TenantExecution;
 import com.baobab.core.service.GenericDocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.BaobabServerApplication;
+import com.jayway.jsonpath.JsonPath;
+import java.time.LocalDate;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,8 +20,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -39,7 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 // A fresh context, so Baobab's static calls (Baobab.settings() in the framework itself) reach this one.
-@org.springframework.test.annotation.DirtiesContext(classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.BEFORE_CLASS)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class SystemSettingsIntegrationTest {
     private static final String ADMIN = BaobabSecurityService.ADMIN_EMAIL;
     private static final TenantExecution MANAGER = new TenantExecution("default", ADMIN, Set.of(BaobabSecurityService.ROLE_SYSTEM_MANAGER), true);
@@ -70,7 +76,7 @@ class SystemSettingsIntegrationTest {
         assertThat(current.regional().timeZone()).isEqualTo(ZoneId.of("Africa/Harare"));
         assertThat(current.regional().datePattern()).isEqualTo("dd/MM/yyyy");
         assertThat(current.regional().currencyPrecision()).isZero();
-        assertThat(current.today()).isEqualTo(java.time.LocalDate.now(ZoneId.of("Africa/Harare")));
+        assertThat(current.today()).isEqualTo(LocalDate.now(ZoneId.of("Africa/Harare")));
     }
 
     @Test
@@ -88,8 +94,8 @@ class SystemSettingsIntegrationTest {
 
     @Test
     void inMaintenanceAPersonStillReadsHomeBlocksAndAChangeSaysWhy() throws Exception {
-        String suffix = java.util.UUID.randomUUID().toString().substring(0, 8);
-        String role = com.jayway.jsonpath.JsonPath.read(as(post("/api/document/Role").contentType(MediaType.APPLICATION_JSON)
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String role = JsonPath.read(as(post("/api/document/Role").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"role_name\": \"Reader " + suffix + "\"}"), ADMIN).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString(), "$.id");
         as(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON).content(
@@ -113,8 +119,8 @@ class SystemSettingsIntegrationTest {
                 .andExpect(jsonPath("$.detail").value("Month end, back at 6"));
     }
 
-    private org.springframework.test.web.servlet.ResultActions as(
-            org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request, String actor) throws Exception {
+    private ResultActions as(
+            MockHttpServletRequestBuilder request, String actor) throws Exception {
         return mvc.perform(request.header(BaobabConstants.HEADER_TENANT, "default").header(BaobabConstants.HEADER_ACTOR, actor));
     }
 

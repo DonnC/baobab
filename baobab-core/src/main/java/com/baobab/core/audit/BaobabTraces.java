@@ -19,14 +19,17 @@ import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabConstants.Resources;
 import com.baobab.core.utils.BaobabJsonUtils;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Component;
 
 /**
@@ -171,7 +174,7 @@ public class BaobabTraces {
         }
         List<FilterCriterion> filters = new ArrayList<>(access.conditions(type, BaobabRecordAccess.READ));
         filters.addAll(requested);
-        java.util.function.Supplier<List<Map<String, Object>>> read = () -> documents
+        Supplier<List<Map<String, Object>>> read = () -> documents
                 .getList(type, filters, ListOrder.descending(newestBy), LIMIT, 0).stream()
                 .map(document -> policies.beforeResponse(type, new LinkedHashMap<>(documents.toDocumentMap(type, document))))
                 .toList();
@@ -193,8 +196,8 @@ public class BaobabTraces {
     static Instant instant(Object value) {
         return switch (value) {
             case Instant instant -> instant;
-            case java.time.OffsetDateTime moment -> moment.toInstant();
-            case java.util.Date date -> Instant.ofEpochMilli(date.getTime());
+            case OffsetDateTime moment -> moment.toInstant();
+            case Date date -> Instant.ofEpochMilli(date.getTime());
             case String text when !text.isBlank() -> Instant.parse(text);
             case null, default -> Instant.EPOCH;
         };

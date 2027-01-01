@@ -1,16 +1,24 @@
 package com.baobab.server.persistence;
 
+import com.baobab.core.generator.BaobabMigrationService;
+import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.metadata.BaobabSearchFields;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -27,9 +35,9 @@ class TypedValuesIntegrationTest {
     private static final String ADMIN = BaobabSecurityService.ADMIN_EMAIL;
 
     @Autowired private MockMvc mvc;
-    @Autowired protected com.baobab.core.generator.BaobabMigrationService migrations;
-    @Autowired private com.baobab.core.metadata.BResourceRegistry registry;
-    @Autowired protected javax.sql.DataSource dataSource;
+    @Autowired protected BaobabMigrationService migrations;
+    @Autowired private BResourceRegistry registry;
+    @Autowired protected DataSource dataSource;
 
     @Test
     void everyTableHasItsListIndexAndRowsHaveTheirRecordIndex() {
@@ -80,7 +88,7 @@ class TypedValuesIntegrationTest {
         // "lock" is in the Blocked option, not in any subject: found through the dropdown as an exact match.
         String found = send(get("/api/document/Task").param("search", "lock").param("fields", "name,status").param("limit", "500"), 200);
         assertThat(found).contains(blocked);
-        assertThat(com.baobab.core.metadata.BaobabSearchFields.of(registry.getRequired("Task")))
+        assertThat(BaobabSearchFields.of(registry.getRequired("Task")))
                 .startsWith("name").contains("subject").doesNotContain("status", "priority", "due_date", "project");
         String picker = send(get("/api/core/document/Task/options").param("q", "quokka"), 200);
         assertThat(picker).contains(blocked);
@@ -97,21 +105,21 @@ class TypedValuesIntegrationTest {
         send(post("/api/document/User").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"" + otherEmail + "\",\"first_name\":\"Ann\",\"display_name\":\"" + other + " Moyo\"}"), 201);
         assertThat(send(get("/api/document/User").param("search", other.toLowerCase()).param("fields", "name"), 200)).contains(otherEmail);
-        assertThat(com.baobab.core.metadata.BaobabSearchFields.of(registry.getRequired("User")))
+        assertThat(BaobabSearchFields.of(registry.getRequired("User")))
                 .containsExactlyInAnyOrder("name", "display_name", "first_name", "last_name");
     }
 
     @Test
     void aMigrationLockLeftByAKilledStartIsReleasedButAFreshOneIsKept() {
-        var jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+        var jdbc = new JdbcTemplate(dataSource);
         try {
             jdbc.update("UPDATE databasechangeloglock SET locked = TRUE, lockedby = 'gone', lockgranted = ?",
-                    java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusHours(15)));
+                    Timestamp.valueOf(LocalDateTime.now().minusHours(15)));
             migrations.releaseStaleLock(30);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM databasechangeloglock WHERE locked = TRUE", Integer.class)).isZero();
             // Taken a minute ago (H2 is one local process, so its stamps are local time): kept.
             jdbc.update("UPDATE databasechangeloglock SET locked = TRUE, lockedby = 'busy', lockgranted = ?",
-                    java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusMinutes(1)));
+                    Timestamp.valueOf(LocalDateTime.now().minusMinutes(1)));
             migrations.releaseStaleLock(30);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM databasechangeloglock WHERE locked = TRUE", Integer.class)).isOne();
         } finally {
@@ -119,7 +127,7 @@ class TypedValuesIntegrationTest {
         }
     }
 
-    private String send(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request, int expected) throws Exception {
+    private String send(MockHttpServletRequestBuilder request, int expected) throws Exception {
         request.header("X-Baobab-Tenant", "default").header("X-Baobab-Actor", ADMIN);
         return mvc.perform(request).andExpect(status().is(expected)).andReturn().getResponse().getContentAsString();
     }

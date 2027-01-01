@@ -1,10 +1,17 @@
 package com.baobab.server.api;
 
+import com.baobab.core.security.BaobabConfirmations;
 import com.baobab.server.auth.AdSettings;
 import com.baobab.core.security.*;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.audit.*;
+import com.baobab.server.auth.BaobabAuthenticationGateway;
+import com.baobab.server.auth.DirectoryTrust;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 
@@ -13,12 +20,12 @@ import java.util.Map;
 public class AdSettingsController {
     private final AdSettings settings;
     private final BaobabSecurityService security;
-    private final com.baobab.server.auth.BaobabAuthenticationGateway gateway;
-    private final com.baobab.core.security.BaobabConfirmations confirmation;
-    private final com.baobab.server.auth.DirectoryTrust trust;
+    private final BaobabAuthenticationGateway gateway;
+    private final BaobabConfirmations confirmation;
+    private final DirectoryTrust trust;
     public AdSettingsController(AdSettings settings,BaobabSecurityService security,
-            com.baobab.server.auth.BaobabAuthenticationGateway gateway,com.baobab.core.security.BaobabConfirmations confirmation,
-            com.baobab.server.auth.DirectoryTrust trust) {
+            BaobabAuthenticationGateway gateway,BaobabConfirmations confirmation,
+            DirectoryTrust trust) {
         this.settings=settings;this.security=security;this.gateway=gateway;this.confirmation=confirmation;this.trust=trust;
         trust.apply(settings.running("certificate-name"));
     }
@@ -34,7 +41,7 @@ public class AdSettingsController {
         String url=input!=null && input.get("url")!=null && !input.get("url").isBlank()?input.get("url"):settings.saved("url");
         var probe=trust.probe(url);
         String pinned=settings.saved("certificate-name");
-        var body=new java.util.LinkedHashMap<String,Object>();
+        var body=new LinkedHashMap<String,Object>();
         body.put("host",probe.host());body.put("port",probe.port());
         body.put("certificateName",probe.certificateName());body.put("names",probe.names());
         body.put("issuer",probe.issuer());body.put("fingerprint",probe.fingerprint());body.put("expires",probe.expires().toString());
@@ -46,7 +53,7 @@ public class AdSettingsController {
         body.put("ready",probe.trusted() && (matches || pinnedMatches));
         body.put("pinnedName",pinned);
         body.put("suggestedUrl",probe.suggestedUrl());
-        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(body);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
     }
     /**
      * Trusts the directory's certificate issuer for directory connections only, after the person confirms it is them. The fingerprint must still match what they were shown. Optionally saves the certificate's name, used to
@@ -54,29 +61,29 @@ public class AdSettingsController {
      */
     @PostMapping("/trust")
     public ResponseEntity<Map<String,Object>> trust(@RequestBody Map<String,String> input,
-            org.springframework.security.core.Authentication authentication) {
+            Authentication authentication) {
         require();
         AuditExecutionContext.action(AuditFields.AUTHENTICATION_SETTINGS_UPDATE,AuditCategory.SECURITY);
         confirmation.require();
         String url=input.get("url")!=null && !input.get("url").isBlank()?input.get("url"):settings.saved("url");
         // The lookup password is only ever sent to the directory already configured, never to an address in the request.
         String known=settings.running("url").isBlank()?settings.saved("url"):settings.running("url");
-        String host=com.baobab.server.auth.DirectoryTrust.hostOf(url), knownHost=com.baobab.server.auth.DirectoryTrust.hostOf(known);
+        String host=DirectoryTrust.hostOf(url), knownHost=DirectoryTrust.hostOf(known);
         boolean sameDirectory=host!=null && host.equalsIgnoreCase(knownHost);
         String trusted=trust.trust(url,input.get("fingerprint"),settings.saved("base"),
                 sameDirectory?settings.saved("bind-user"):null,sameDirectory?settings.bindPassword():null);
         // Saved here, not left to a later Save: the certificate's name always (it then works by IP or by name), and the
         // new address when the person chose the certificate's name. Applied at once, like Apply now.
-        var changes=new java.util.HashMap<String,String>();
+        var changes=new HashMap<String,String>();
         String name=input.get("certificateName");
         if(name!=null && !name.isBlank()) changes.put("certificate-name",name.trim());
         String address=input.get("address");
         if(address!=null && !address.isBlank()) changes.put("url",address.trim());
         if(!changes.isEmpty()) { settings.save(changes); settings.reload(); gateway.rebuild(); }
         trust.apply(settings.running("certificate-name"));
-        var body=new java.util.LinkedHashMap<String,Object>(settings.view());
+        var body=new LinkedHashMap<String,Object>(settings.view());
         body.put("trusted",trusted);
-        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(body);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
     }
 
     /**
@@ -84,23 +91,23 @@ public class AdSettingsController {
      */
     @PostMapping("/apply")
     public ResponseEntity<Map<String,Object>> apply(@RequestBody Map<String,String> input,
-            org.springframework.security.core.Authentication authentication) {
+            Authentication authentication) {
         require();
         AuditExecutionContext.action(AuditFields.AUTHENTICATION_SETTINGS_APPLY,AuditCategory.SECURITY);
         confirmation.require();
         settings.reload();
         trust.apply(settings.running("certificate-name"));
         gateway.rebuild();
-        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(settings.view());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(settings.view());
     }
     public static boolean allowed(AdSettings settings,BaobabSecurityService security) {
         return settings.manageable() && settings.managementTenant().equals(TenantContext.requireTenantId())
             && security.hasDocumentPermission("User",BaobabUserFields.MANAGE_AUTHENTICATION);
     }
     private void require() { if(!allowed(settings,security)) throw new BaobabPermissionDeniedException("Authentication settings are managed by the deployment administrator"); }
-    @GetMapping public ResponseEntity<Map<String,Object>> get() { require();return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(settings.view()); }
+    @GetMapping public ResponseEntity<Map<String,Object>> get() { require();return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(settings.view()); }
     @PutMapping public ResponseEntity<Map<String,Object>> save(@RequestBody Map<String,String> input) {
         require();AuditExecutionContext.action(AuditFields.AUTHENTICATION_SETTINGS_UPDATE,AuditCategory.SECURITY);
-        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(settings.save(input));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(settings.save(input));
     }
 }

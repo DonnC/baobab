@@ -2,6 +2,7 @@ package com.baobab.server.ai.tools;
 
 import com.baobab.core.ai.BaobabAiExecution;
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
@@ -13,6 +14,8 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.DocumentService;
 import com.baobab.server.ai.AiSettingsService;
 import com.baobab.server.api.BaobabDocumentResponseFormatter;
+import java.util.HashSet;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
@@ -137,7 +140,7 @@ public class AiRecords {
                 throw BaobabAiExecution.denied("set the system field " + key);
             }
             if (!fields.containsKey(key) && !key.equals("name")) {
-                throw new com.baobab.core.exception.BaobabValidationException(documentType + " has no field the assistant may set named " + key + ".");
+                throw new BaobabValidationException(documentType + " has no field the assistant may set named " + key + ".");
             }
             // Rows follow the same rule as the record: a cell the model cannot see, it cannot set.
             BFieldDefinition field = fields.get(key);
@@ -146,13 +149,13 @@ public class AiRecords {
                 Set<String> hidden = hidden(field.options().trim());
                 Set<String> innerTables = fields(field.options().trim()).values().stream()
                         .filter(column -> column.fieldtype() == BFieldType.TABLE).map(BFieldDefinition::fieldname)
-                        .collect(java.util.stream.Collectors.toSet());
+                        .collect(Collectors.toSet());
                 for (Object row : rows) {
                     if (row instanceof Map<?, ?> cells) for (Object cell : cells.keySet()) {
                         if (hidden.contains(String.valueOf(cell))) throw BaobabAiExecution.denied("set the hidden field " + key + "." + cell);
                         // Refused before a card is shown: rows inside table rows would not be kept.
                         if (innerTables.contains(String.valueOf(cell)) && hasValue(cells.get(cell)))
-                            throw new com.baobab.core.exception.BaobabValidationException("Rows of " + field.label() + " cannot hold rows in "
+                            throw new BaobabValidationException("Rows of " + field.label() + " cannot hold rows in "
                                     + cell + ": a table inside table rows is not supported yet.");
                     }
                 }
@@ -182,11 +185,11 @@ public class AiRecords {
             Set<String> hidden = registry.find(childType).isPresent() ? hidden(childType) : Set.of();
             if (hidden.isEmpty()) return;
             // A set Secret is known to be there; only values the assistant was not shown at all block removing a row.
-            Set<String> blocking = new java.util.HashSet<>(hidden);
+            Set<String> blocking = new HashSet<>(hidden);
             fields(childType).values().forEach(column -> { if (column.fieldtype() == BFieldType.SECRET) blocking.remove(column.fieldname()); });
             Map<String, Map<String, Object>> byId = new LinkedHashMap<>();
             storedRows.forEach(row -> { if (row instanceof Map<?, ?> cells && cells.get("id") != null) byId.put(String.valueOf(cells.get("id")), (Map<String, Object>) cells); });
-            Set<String> sent = new java.util.HashSet<>();
+            Set<String> sent = new HashSet<>();
             for (Object row : incoming) {
                 if (!(row instanceof Map<?, ?> cells) || cells.get("id") == null) continue;
                 sent.add(String.valueOf(cells.get("id")));
@@ -198,7 +201,7 @@ public class AiRecords {
             // that would erase what it was never shown (this is also what happens when rows are sent without their ids).
             byId.forEach((id, original) -> {
                 if (!sent.contains(id) && blocking.stream().anyMatch(cell -> hasValue(original.get(cell))))
-                    throw new com.baobab.core.exception.BaobabValidationException("A row of " + field.label()
+                    throw new BaobabValidationException("A row of " + field.label()
                             + " holds values hidden from the assistant, so it cannot remove or replace it. Keep each row's id, or change this table in Desk.");
             });
         });

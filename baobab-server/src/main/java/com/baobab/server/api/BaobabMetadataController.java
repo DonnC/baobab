@@ -1,5 +1,10 @@
 package com.baobab.server.api;
 
+import com.baobab.core.exception.BaobabNotFoundException;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.security.BaobabRecordAccess;
 import com.baobab.core.utils.BaobabConstants;
 
 import com.baobab.core.security.BaobabFieldPolicies;
@@ -11,6 +16,7 @@ import com.baobab.core.security.BaobabReadableRecords;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.core.service.DocumentService;
+import com.baobab.server.audit.DesignChanges;
 import com.baobab.server.authoring.BaobabClientScriptDefinition;
 import com.baobab.server.authoring.BaobabClientScriptService;
 import com.baobab.server.authoring.BaobabDocumentAuthoringRequest;
@@ -19,6 +25,12 @@ import com.baobab.server.authoring.BaobabDocumentAuthoringService;
 import com.baobab.server.authoring.BaobabDocumentRuntimeService;
 import com.baobab.server.authoring.BaobabDocumentRuntimeDescriptor;
 import com.baobab.server.runtime.BaobabRuntimeModeGuard;
+import com.baobab.server.workflow.WorkflowForm;
+import java.util.ArrayList;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -59,11 +71,11 @@ public class BaobabMetadataController {
     private final AuthorizedDocumentWriter writer;
     private final BaobabReadableRecords readableRecords;
     private final BaobabListFilters listFilters;
-    private com.baobab.server.workflow.WorkflowForm workflowForm;
+    private WorkflowForm workflowForm;
 
     /** The workflow owns its Approval section: the builder shows it locked, and a save leaves it out. */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setWorkflowForm(com.baobab.server.workflow.WorkflowForm workflowForm) {
+    @Autowired(required = false)
+    void setWorkflowForm(WorkflowForm workflowForm) {
         this.workflowForm = workflowForm;
     }
 
@@ -130,7 +142,7 @@ public class BaobabMetadataController {
                     cache.put(documentType, schema);
                     return ResponseEntity.ok(schema);
                 })
-                .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException("Document type", documentType));
+                .orElseThrow(() -> new BaobabNotFoundException("Document type", documentType));
     }
 
     /**
@@ -140,11 +152,11 @@ public class BaobabMetadataController {
     @GetMapping("/{documentType}/titles")
     public Map<String, String> titles(@PathVariable String documentType, @RequestParam List<String> ids) {
         if (ids.size() > MAX_TITLES) {
-            throw new com.baobab.core.exception.BaobabValidationException("Ask for at most " + MAX_TITLES + " titles at a time.");
+            throw new BaobabValidationException("Ask for at most " + MAX_TITLES + " titles at a time.");
         }
         BResourceDefinition definition = resourceRegistry.find(documentType)
-                .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException("Document type", documentType));
-        List<java.util.UUID> found = ids.stream().map(BaobabUuidUtils::parseUuid).flatMap(java.util.Optional::stream).distinct().toList();
+                .orElseThrow(() -> new BaobabNotFoundException("Document type", documentType));
+        List<UUID> found = ids.stream().map(BaobabUuidUtils::parseUuid).flatMap(Optional::stream).distinct().toList();
         Map<String, String> titles = new LinkedHashMap<>();
         if (!found.isEmpty()) {
             readableRecords.of(documentType).load(found)
@@ -195,21 +207,21 @@ public class BaobabMetadataController {
         }
 
         if (!writer.canRead(normalizedType)) {
-            throw new com.baobab.core.exception.BaobabPermissionDeniedException("Not permitted to read " + normalizedType);
+            throw new BaobabPermissionDeniedException("Not permitted to read " + normalizedType);
         }
 
         BResourceDefinition definition = resourceRegistry.find(normalizedType).orElse(null);
         if (definition == null) {
-            throw new com.baobab.core.exception.BaobabNotFoundException("Document type", normalizedType);
+            throw new BaobabNotFoundException("Document type", normalizedType);
         }
 
         boolean users = BaobabConstants.Resources.USER.equals(definition.resourceName());
         // The database searches before the page limit, so a match past the first page is still offered.
-        List<com.baobab.core.persistence.FilterCriterion> criteria = new java.util.ArrayList<>();
+        List<FilterCriterion> criteria = new ArrayList<>();
         if (query != null && !query.isBlank()) criteria.add(listFilters.searchPicker(normalizedType, query));
         criteria.addAll(writer.conditions(normalizedType, criteria));
         List<BaobabOptionItemResponse> items = documentService.getList(normalizedType, criteria, pageSize, 0).stream()
-                .map(document -> new java.util.LinkedHashMap<>(documentService.toDocumentMap(normalizedType, document)))
+                .map(document -> new LinkedHashMap<>(documentService.toDocumentMap(normalizedType, document)))
                 // A picker offers people who can still act; a disabled user stays readable where already named.
                 .filter(payload -> !users || !(Boolean.FALSE.equals(payload.get("enabled")) || "Disabled".equals(payload.get("status"))))
                 .map(payload -> fieldPolicies.beforeResponse(normalizedType, payload))
@@ -237,7 +249,7 @@ public class BaobabMetadataController {
         }
         var before = resourceRegistry.find(documentType).orElse(null);
         BaobabDocumentAuthoringRecord record = authoringService.save(documentType, request);
-        resourceRegistry.find(documentType).ifPresent(after -> com.baobab.server.audit.DesignChanges.saved(before, after));
+        resourceRegistry.find(documentType).ifPresent(after -> DesignChanges.saved(before, after));
         if (record.clientScript() != null) {
             clientScriptService.save(documentType, record.clientScript());
         }
@@ -279,7 +291,7 @@ public class BaobabMetadataController {
             return cached;
         }
         BaobabDocumentAuthoringRecord record = authoringService.find(documentType)
-                .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException("Document type", documentType));
+                .orElseThrow(() -> new BaobabNotFoundException("Document type", documentType));
         cache.put(documentType, record);
         return record;
     }
@@ -306,7 +318,7 @@ public class BaobabMetadataController {
     public ResponseEntity<BaobabClientScriptDefinition> getClientScript(@PathVariable String documentType) {
         return clientScriptService.find(documentType)
                 .map(ResponseEntity::ok)
-                .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException("Document type", documentType));
+                .orElseThrow(() -> new BaobabNotFoundException("Document type", documentType));
     }
 
     @PutMapping("/{documentType}/client-script")
@@ -329,16 +341,16 @@ public class BaobabMetadataController {
     @GetMapping("/actions")
     @PreAuthorize("hasPermission('RolePermission', 'READ')")
     public ResponseEntity<Map<String, List<String>>> getAllActions() {
-        Map<String, List<String>> byDocument = new java.util.TreeMap<>();
+        Map<String, List<String>> byDocument = new TreeMap<>();
         for (BResourceDefinition definition : resourceRegistry.listAll()) {
-            List<String> custom = new java.util.ArrayList<>(documentService.declaredActions(definition.resourceName()));
+            List<String> custom = new ArrayList<>(documentService.declaredActions(definition.resourceName()));
             // Sharing a record is granted like a document's own action, so it's offered beside them instead of typed in.
-            if (definition.shareable() && !custom.contains(com.baobab.core.security.BaobabRecordAccess.SHARE)) {
-                custom.add(com.baobab.core.security.BaobabRecordAccess.SHARE);
+            if (definition.shareable() && !custom.contains(BaobabRecordAccess.SHARE)) {
+                custom.add(BaobabRecordAccess.SHARE);
             }
             // Exporting rows to a file is granted per type too, apart from reading: a list on screen is not a file to keep.
-            if (!custom.contains(com.baobab.core.security.BaobabRecordAccess.EXPORT)) {
-                custom.add(com.baobab.core.security.BaobabRecordAccess.EXPORT);
+            if (!custom.contains(BaobabRecordAccess.EXPORT)) {
+                custom.add(BaobabRecordAccess.EXPORT);
             }
             if (!custom.isEmpty()) {
                 byDocument.put(definition.resourceName(), List.copyOf(custom));
@@ -355,11 +367,11 @@ public class BaobabMetadataController {
     @PreAuthorize("hasPermission(#documentType, 'SCHEMA')")
     public ResponseEntity<List<Map<String, Object>>> getActions(@PathVariable String documentType) {
         if (resourceRegistry.find(documentType).isEmpty()) {
-            throw new com.baobab.core.exception.BaobabNotFoundException("Document type", documentType);
+            throw new BaobabNotFoundException("Document type", documentType);
         }
-        List<Map<String, Object>> actions = new java.util.ArrayList<>();
+        List<Map<String, Object>> actions = new ArrayList<>();
         documentService.declaredMethods(documentType).forEach((method, permission) -> {
-            Map<String, Object> action = new java.util.LinkedHashMap<>();
+            Map<String, Object> action = new LinkedHashMap<>();
             action.put("method", method);
             action.put("permission", permission);
             action.put("custom", !DocumentService.isStandardPermission(permission));
@@ -384,7 +396,7 @@ public class BaobabMetadataController {
                     cache.put(documentType, descriptor);
                     return ResponseEntity.ok(descriptor);
                 })
-                .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException("Document type", documentType));
+                .orElseThrow(() -> new BaobabNotFoundException("Document type", documentType));
     }
 
     private void requireAuthoringEditable(String documentType) {

@@ -2,7 +2,10 @@ package com.baobab.core.backup;
 
 import com.baobab.core.exception.BaobabConfigurationException;
 
+import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -12,6 +15,7 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -126,7 +130,7 @@ public final class PostgresTools {
     String read(String tool, List<String> arguments) {
         try {
             Process process = builder(tool, arguments).redirectErrorStream(true).start();
-            String text = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            String text = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             if (process.waitFor() != 0) throw new BaobabConfigurationException(tool + " failed: " + text.strip());
             return text;
         } catch (IOException error) {
@@ -207,7 +211,7 @@ public final class PostgresTools {
         String path = System.getenv("PATH");
         if (path == null) return Optional.empty();
         List<String> names = isWindows() ? List.of(tool + ".exe", tool + ".cmd", tool + ".bat", tool) : List.of(tool);
-        for (String folder : path.split(java.io.File.pathSeparator)) {
+        for (String folder : path.split(File.pathSeparator)) {
             if (folder.isBlank()) continue;
             for (String name : names) {
                 Path candidate = Path.of(folder).resolve(name);
@@ -221,7 +225,7 @@ public final class PostgresTools {
     private static String output(String... command) {
         try {
             Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-            String text = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            String text = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             process.waitFor();
             return text;
         } catch (IOException unavailable) {
@@ -236,16 +240,16 @@ public final class PostgresTools {
         try {
             List<String> all = Files.readAllLines(log);
             return all.subList(Math.max(0, all.size() - lines), all.size());
-        } catch (IOException | java.io.UncheckedIOException unreadable) {
+        } catch (IOException | UncheckedIOException unreadable) {
             return List.of();
         }
     }
 
     private static boolean isWindows() {
-        return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("windows");
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows");
     }
 
     private static boolean isLinux() {
-        return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("linux");
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("linux");
     }
 }

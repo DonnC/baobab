@@ -1,5 +1,6 @@
 package com.baobab.pdf;
 
+import com.baobab.core.print.BaobabPdfOptions;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
@@ -40,7 +41,7 @@ class BaobabPdfTest {
         String html = "<html lang=\"en\"><head><title>Ticket</title></head><body><h1>Ticket 7</h1><img src=\"" + DOT + "\" alt=\"dot\"/></body></html>";
         byte[] tagged = new BaobabPdf("").render(html);
         ByteArrayOutputStream plain = new ByteArrayOutputStream();
-        new BaobabPdf("").render(html, com.baobab.core.print.BaobabPdfOptions.DEFAULT.accessibleToo(), plain);
+        new BaobabPdf("").render(html, BaobabPdfOptions.DEFAULT.accessibleToo(), plain);
         assertThat(new String(plain.toByteArray(), StandardCharsets.ISO_8859_1)).contains("StructTreeRoot");
         assertThat(new String(tagged, 0, 5, StandardCharsets.ISO_8859_1)).isEqualTo("%PDF-");
 

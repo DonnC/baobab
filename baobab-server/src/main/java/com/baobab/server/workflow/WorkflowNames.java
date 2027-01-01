@@ -1,5 +1,6 @@
 package com.baobab.server.workflow;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
@@ -44,7 +45,7 @@ class WorkflowNames {
 
     /** A field's label on a document type, or null when it has none or isn't known. */
     private static String fieldLabel(String documentType, String fieldname) {
-        return com.baobab.core.Baobab.meta().find(documentType).flatMap(definition -> definition.fields().stream()
+        return Baobab.meta().find(documentType).flatMap(definition -> definition.fields().stream()
                 .filter(field -> fieldname.equals(field.fieldname()) && field.label() != null && !field.label().isBlank())
                 .map(field -> field.label().trim()).findFirst()).orElse(null);
     }

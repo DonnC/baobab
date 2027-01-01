@@ -2,12 +2,40 @@ package com.baobab.server.shared;
 
 import com.baobab.core.cache.BaobabSharedCaches;
 import com.baobab.core.cache.SiteWideCacheManager;
+import com.baobab.core.coalesce.BaobabCoalescing;
+import com.baobab.core.counter.BaobabCounters;
+import com.baobab.core.ephemeral.BaobabEphemeral;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.idempotency.BaobabIdempotencies;
+import com.baobab.core.limit.BaobabLimits;
+import com.baobab.core.presence.BaobabPresence;
+import com.baobab.core.progress.BaobabProgressTracker;
+import com.baobab.core.ranking.BaobabRankings;
+import com.baobab.core.realtime.RealtimeService;
+import com.baobab.core.redis.BaobabRedisApps;
+import com.baobab.core.security.BaobabSecretKeys;
+import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.TenantContext;
 import com.baobab.core.siteevent.BaobabSiteEvents;
 import com.baobab.core.siteevent.MemorySiteEventTransport;
 import com.baobab.core.siteevent.SiteEventTransport;
+import com.baobab.core.stream.BaobabStreams;
+import com.baobab.core.unique.BaobabUniques;
+import com.baobab.core.utils.BaobabConstants;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.Objects;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.cache.CacheManager;
+import org.springframework.context.event.EventListener;
+import org.springframework.core.env.Environment;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.lock.BaobabLocks;
@@ -44,38 +72,38 @@ public class BaobabSharedStoreConfiguration {
      */
     @Bean(destroyMethod = "stop")
     public ServerRoster baobabServerRoster(BaobabSharedStore store, BaobabSharedCaches caches,
-            org.springframework.beans.factory.ObjectProvider<com.baobab.core.security.BaobabSecretKeys> keys,
-            org.springframework.beans.factory.ObjectProvider<com.baobab.core.security.BaobabSecurityService> security,
-            org.springframework.core.env.Environment environment) {
-        String provider = environment.getProperty("baobab.files.storage-provider", com.baobab.core.utils.BaobabConstants.FileStorage.DEFAULT_PROVIDER);
-        java.nio.file.Path files = com.baobab.core.utils.BaobabConstants.FileStorage.DEFAULT_PROVIDER.equals(provider.trim())
-                ? java.nio.file.Path.of(environment.getProperty("baobab.files.root-path", ".baobab/files")) : null;
-        String version = java.util.Objects.requireNonNullElse(ServerRoster.class.getPackage().getImplementationVersion(), "unknown");
+            ObjectProvider<BaobabSecretKeys> keys,
+            ObjectProvider<BaobabSecurityService> security,
+            Environment environment) {
+        String provider = environment.getProperty("baobab.files.storage-provider", BaobabConstants.FileStorage.DEFAULT_PROVIDER);
+        Path files = BaobabConstants.FileStorage.DEFAULT_PROVIDER.equals(provider.trim())
+                ? Path.of(environment.getProperty("baobab.files.root-path", ".baobab/files")) : null;
+        String version = Objects.requireNonNullElse(ServerRoster.class.getPackage().getImplementationVersion(), "unknown");
         String host;
         try {
-            host = java.net.InetAddress.getLocalHost().getHostName();
-        } catch (java.io.IOException unknown) {
-            host = java.util.Objects.requireNonNullElse(System.getenv("HOSTNAME"), "unknown");
+            host = InetAddress.getLocalHost().getHostName();
+        } catch (IOException unknown) {
+            host = Objects.requireNonNullElse(System.getenv("HOSTNAME"), "unknown");
         }
         return new ServerRoster(store,
-                () -> { var source = keys.getIfAvailable(); return source == null ? null : source.current().map(com.baobab.core.security.BaobabSecretKeys.Key::id).orElse(null); },
+                () -> { var source = keys.getIfAvailable(); return source == null ? null : source.current().map(BaobabSecretKeys.Key::id).orElse(null); },
                 files, environment.getProperty("baobab.scheduling.enabled", Boolean.class, true), version, host,
-                environment.getProperty("server.port", Integer.class, 8080), java.time.Clock.systemUTC(),
+                environment.getProperty("server.port", Integer.class, 8080), Clock.systemUTC(),
                 () -> requireMainManager(security.getObject()))
                 .caches(caches::uses, caches::clear);
     }
 
-    private static void requireMainManager(com.baobab.core.security.BaobabSecurityService security) {
+    private static void requireMainManager(BaobabSecurityService security) {
         var snapshot = security.currentSnapshot();
         if (snapshot.systemMode()) return;
-        if (!snapshot.roles().contains(com.baobab.core.security.BaobabSecurityService.ROLE_SYSTEM_MANAGER)
-                || !com.baobab.core.utils.BaobabConstants.DEFAULT_TENANT.equals(com.baobab.core.security.TenantContext.requireTenantId())) {
-            throw new com.baobab.core.exception.BaobabPermissionDeniedException("Only a System Manager of the main workspace can see the servers: they run every workspace.");
+        if (!snapshot.roles().contains(BaobabSecurityService.ROLE_SYSTEM_MANAGER)
+                || !BaobabConstants.DEFAULT_TENANT.equals(TenantContext.requireTenantId())) {
+            throw new BaobabPermissionDeniedException("Only a System Manager of the main workspace can see the servers: they run every workspace.");
         }
     }
 
-    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
-    public void joinServers(org.springframework.boot.context.event.ApplicationReadyEvent ready) {
+    @EventListener(ApplicationReadyEvent.class)
+    public void joinServers(ApplicationReadyEvent ready) {
         ready.getApplicationContext().getBean(ServerRoster.class).start();
     }
 
@@ -95,22 +123,22 @@ public class BaobabSharedStoreConfiguration {
     }
 
     @Bean
-    public com.baobab.core.ephemeral.BaobabEphemeral baobabEphemeral(BaobabSharedStore store) {
-        return new com.baobab.core.ephemeral.BaobabEphemeral(store);
+    public BaobabEphemeral baobabEphemeral(BaobabSharedStore store) {
+        return new BaobabEphemeral(store);
     }
 
     @Bean
-    public com.baobab.core.ranking.BaobabRankings baobabRankings(BaobabSharedStore store) {
-        return new com.baobab.core.ranking.BaobabRankings(store);
+    public BaobabRankings baobabRankings(BaobabSharedStore store) {
+        return new BaobabRankings(store);
     }
 
     @Bean
-    public com.baobab.core.unique.BaobabUniques baobabUniques(BaobabSharedStore store) {
-        return new com.baobab.core.unique.BaobabUniques(store);
+    public BaobabUniques baobabUniques(BaobabSharedStore store) {
+        return new BaobabUniques(store);
     }
 
     @Bean
-    public com.baobab.core.redis.BaobabRedisApps baobabRedisApps(ObjectProvider<org.springframework.data.redis.core.StringRedisTemplate> redis,
+    public BaobabRedisApps baobabRedisApps(ObjectProvider<StringRedisTemplate> redis,
                                                                 BaobabRedisProperties properties) {
         var scripts = ScopedRedis.scriptCache();
         String prefix = properties.keyPrefix() + ':';
@@ -118,22 +146,22 @@ public class BaobabSharedStoreConfiguration {
     }
 
     @Bean(destroyMethod = "close")
-    public com.baobab.core.coalesce.BaobabCoalescing baobabCoalescing(BaobabSharedStore store) {
-        return new com.baobab.core.coalesce.BaobabCoalescing(store);
+    public BaobabCoalescing baobabCoalescing(BaobabSharedStore store) {
+        return new BaobabCoalescing(store);
     }
 
     @Bean(destroyMethod = "close")
-    public com.baobab.core.stream.BaobabStreams baobabStreams(BaobabSharedStore store) {
-        return new com.baobab.core.stream.BaobabStreams(store);
+    public BaobabStreams baobabStreams(BaobabSharedStore store) {
+        return new BaobabStreams(store);
     }
 
     @Bean
-    static CachedMethods baobabCachedMethods(ObjectProvider<com.baobab.core.cache.BaobabSharedCaches> caches) {
+    static CachedMethods baobabCachedMethods(ObjectProvider<BaobabSharedCaches> caches) {
         return new CachedMethods(caches);
     }
 
     @Bean
-    static StreamMethods baobabStreamMethods(ObjectProvider<com.baobab.core.stream.BaobabStreams> streams) {
+    static StreamMethods baobabStreamMethods(ObjectProvider<BaobabStreams> streams) {
         return new StreamMethods(streams);
     }
 
@@ -155,42 +183,42 @@ public class BaobabSharedStoreConfiguration {
     }
 
     @Bean
-    public com.baobab.core.idempotency.BaobabIdempotencies baobabIdempotencies(BaobabSharedStore store, SharedLimits limits) {
-        return new com.baobab.core.idempotency.BaobabIdempotencies(store, limits);
+    public BaobabIdempotencies baobabIdempotencies(BaobabSharedStore store, SharedLimits limits) {
+        return new BaobabIdempotencies(store, limits);
     }
 
     /** After Spring Security (order -100), so the person and workspace are known. */
     @Bean
     public org.springframework.boot.web.servlet.FilterRegistrationBean<IdempotencyFilter> baobabIdempotencyFilter(
-            com.baobab.core.idempotency.BaobabIdempotencies idempotencies,
-            @org.springframework.beans.factory.annotation.Value("${baobab.api.idempotency-hours:24}") long hours) {
+            BaobabIdempotencies idempotencies,
+            @Value("${baobab.api.idempotency-hours:24}") long hours) {
         var registration = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(
-                new IdempotencyFilter(idempotencies, java.time.Duration.ofHours(Math.max(1, Math.min(hours, 168)))));
+                new IdempotencyFilter(idempotencies, Duration.ofHours(Math.max(1, Math.min(hours, 168)))));
         registration.addUrlPatterns("/api/*");
         registration.setOrder(-90);
         return registration;
     }
 
     @Bean
-    public com.baobab.core.presence.BaobabPresence baobabPresence(BaobabSharedStore store,
-            org.springframework.beans.factory.ObjectProvider<com.baobab.core.realtime.RealtimeService> realtime) {
-        return new com.baobab.core.presence.BaobabPresence(store, realtime.getIfAvailable());
+    public BaobabPresence baobabPresence(BaobabSharedStore store,
+            ObjectProvider<RealtimeService> realtime) {
+        return new BaobabPresence(store, realtime.getIfAvailable());
     }
 
     @Bean
-    public com.baobab.core.progress.BaobabProgressTracker baobabProgressTracker(BaobabSharedStore store,
-            org.springframework.beans.factory.ObjectProvider<com.baobab.core.realtime.RealtimeService> realtime) {
-        return new com.baobab.core.progress.BaobabProgressTracker(store, realtime.getIfAvailable());
+    public BaobabProgressTracker baobabProgressTracker(BaobabSharedStore store,
+            ObjectProvider<RealtimeService> realtime) {
+        return new BaobabProgressTracker(store, realtime.getIfAvailable());
     }
 
     @Bean
-    public com.baobab.core.counter.BaobabCounters baobabCounters(BaobabSharedStore store, SharedLimits limits) {
-        return new com.baobab.core.counter.BaobabCounters(store, limits);
+    public BaobabCounters baobabCounters(BaobabSharedStore store, SharedLimits limits) {
+        return new BaobabCounters(store, limits);
     }
 
     @Bean
-    public com.baobab.core.limit.BaobabLimits baobabLimits(BaobabSharedStore store) {
-        return new com.baobab.core.limit.BaobabLimits(store);
+    public BaobabLimits baobabLimits(BaobabSharedStore store) {
+        return new BaobabLimits(store);
     }
 
     @Bean
@@ -249,7 +277,7 @@ public class BaobabSharedStoreConfiguration {
 
         @Bean
         public SiteEventTransport baobabSiteEventTransport(StringRedisTemplate redis,
-                @org.springframework.beans.factory.annotation.Qualifier("baobabRedisListeners") RedisMessageListenerContainer listeners,
+                @Qualifier("baobabRedisListeners") RedisMessageListenerContainer listeners,
                                                            BaobabRedisProperties properties) {
             return new RedisSiteEventTransport(redis, listeners, properties.keyPrefix());
         }

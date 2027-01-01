@@ -1,8 +1,6 @@
 {
   "resource_name": "Comment",
-  "resource_label": "Comment",
   "module": "core",
-  "table_name": "tabComment",
   "tenant_scoped": true,
   "autoname": "UUID",
   "fields": [
@@ -52,9 +50,7 @@
       "label": "Content",
       "fieldtype": "text",
       "storage": "jsonb",
-      "required": true,
-      "indexed": false,
-      "in_list_view": false
+      "required": true
     }
   ]
 }

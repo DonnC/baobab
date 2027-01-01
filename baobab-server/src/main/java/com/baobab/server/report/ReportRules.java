@@ -1,6 +1,9 @@
 package com.baobab.server.report;
 
+import com.baobab.core.controller.BaobabActions;
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.exception.BaobabConflictException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.hooks.BaobabHook;
@@ -27,7 +30,7 @@ import java.util.stream.Collectors;
  * right, and an App report names one registered on this server.
  */
 @Component
-@com.baobab.core.controller.BaobabActions(document = BaobabConstants.Resources.REPORT,
+@BaobabActions(document = BaobabConstants.Resources.REPORT,
         value = {ReportService.WRITE_SQL, ReportService.RUN_SQL})
 class ReportRules {
     private final ReportService reports;
@@ -80,9 +83,9 @@ class ReportRules {
                     reports.checkSql(definition);
                 } catch (BaobabValidationException refused) {
                     throw new BaobabValidationException("SQL: " + refused.getMessage());
-                } catch (com.baobab.core.exception.BaobabConfigurationException unavailable) {
+                } catch (BaobabConfigurationException unavailable) {
                     throw new BaobabValidationException("SQL: " + unavailable.getMessage());
-                } catch (com.baobab.core.exception.BaobabConflictException busy) {
+                } catch (BaobabConflictException busy) {
                     // Setup is under way or too many reports run: worth trying again, not a mistake in the SQL.
                     throw busy;
                 } catch (RuntimeException failed) {

@@ -3,6 +3,7 @@ package com.baobab.server.imports;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.job.BaobabJob;
 import com.baobab.core.job.JobContinuation;
+import com.baobab.core.progress.BaobabProgressTracker;
 import org.springframework.stereotype.Component;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -11,8 +12,8 @@ import java.util.concurrent.TimeUnit;
 @Component("documentImports")
 public class ImportWorker {
     private final ImportService imports;
-    private final com.baobab.core.progress.BaobabProgressTracker progress;
-    public ImportWorker(ImportService imports, com.baobab.core.progress.BaobabProgressTracker progress) {
+    private final BaobabProgressTracker progress;
+    public ImportWorker(ImportService imports, BaobabProgressTracker progress) {
         this.imports = imports;
         this.progress = progress;
     }

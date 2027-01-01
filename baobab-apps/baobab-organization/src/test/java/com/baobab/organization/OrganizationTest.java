@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -18,7 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @BaobabAppTest
 class OrganizationTest {
     @Autowired private BaobabTestClient client;
-    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired private JdbcTemplate jdbc;
 
     private String post(String type, String json) throws Exception {
         return client.asAdmin().post("/api/document/" + type, json).andExpect(status().isCreated())
@@ -53,7 +54,7 @@ class OrganizationTest {
 
     @Test
     void currentPeopleOfAUnitAreReadThroughOneIndexNotYearsOfHistory() {
-        java.util.List<String> names = jdbc.queryForList(
+        List<String> names = jdbc.queryForList(
                 "SELECT LOWER(index_name) FROM information_schema.indexes WHERE LOWER(table_name) = 'tabassignment'", String.class);
         org.assertj.core.api.Assertions.assertThat(names).contains("cidx_assignment_unit_to_date_from_date")
                 .contains("fidx_assignment_from_date", "fidx_assignment_to_date");

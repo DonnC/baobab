@@ -1,5 +1,8 @@
 package com.baobab.core.schema;
 
+import com.baobab.core.metadata.BIndexDefinition;
+import com.baobab.core.metadata.BTreeSettings;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
@@ -19,10 +22,10 @@ public record BaobabExtractedSchemaContract(
         @JsonProperty("single") boolean single,
         @JsonProperty("track_views") boolean trackViews,
         @JsonProperty("fields") List<BaobabExtractedFieldContract> fields,
-        @JsonProperty("tree") com.baobab.core.metadata.BTreeSettings tree,
-        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
-        @JsonProperty("indexes") List<com.baobab.core.metadata.BIndexDefinition> indexes,
-        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT)
+        @JsonProperty("tree") BTreeSettings tree,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY)
+        @JsonProperty("indexes") List<BIndexDefinition> indexes,
+        @JsonInclude(JsonInclude.Include.NON_DEFAULT)
         @JsonProperty("submittable") boolean submittable) {
 
     public BaobabExtractedSchemaContract {
@@ -33,8 +36,8 @@ public record BaobabExtractedSchemaContract(
                                          boolean tenantScoped, String autoname, boolean trackChanges,
                                          boolean userCannotCreate, boolean virtualDocument, String persistenceAdapter,
                                          boolean isChildTable, boolean single, boolean trackViews,
-                                         List<BaobabExtractedFieldContract> fields, com.baobab.core.metadata.BTreeSettings tree,
-                                         List<com.baobab.core.metadata.BIndexDefinition> indexes) {
+                                         List<BaobabExtractedFieldContract> fields, BTreeSettings tree,
+                                         List<BIndexDefinition> indexes) {
         this(documentType, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges, userCannotCreate,
                 virtualDocument, persistenceAdapter, isChildTable, single, trackViews, fields, tree, indexes, false);
     }
@@ -43,7 +46,7 @@ public record BaobabExtractedSchemaContract(
                                          boolean tenantScoped, String autoname, boolean trackChanges,
                                          boolean userCannotCreate, boolean virtualDocument, String persistenceAdapter,
                                          boolean isChildTable, boolean single, boolean trackViews,
-                                         List<BaobabExtractedFieldContract> fields, com.baobab.core.metadata.BTreeSettings tree) {
+                                         List<BaobabExtractedFieldContract> fields, BTreeSettings tree) {
         this(documentType, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges, userCannotCreate,
                 virtualDocument, persistenceAdapter, isChildTable, single, trackViews, fields, tree, null);
     }

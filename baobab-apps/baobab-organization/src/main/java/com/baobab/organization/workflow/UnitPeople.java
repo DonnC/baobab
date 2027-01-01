@@ -1,11 +1,18 @@
 package com.baobab.organization.workflow;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.hooks.BaobabHook;
 import com.baobab.core.hooks.HookEvent;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.siteevent.BaobabOnSiteEvent;
+import com.baobab.core.siteevent.SiteEvent;
 import com.baobab.core.utils.BaobabUuidUtils;
+import com.baobab.organization.directory.OrganizationChanges;
 import com.baobab.organization.directory.OrganizationDirectory;
 import com.baobab.organization.directory.OrganizationSettingsCache;
+import java.util.Locale;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -14,6 +21,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * What workflow approvers and scopes need: a record's unit, its manager or head, a person's units and the units
@@ -74,7 +83,7 @@ public class UnitPeople {
 
     /** The person's current units. */
     public Set<UUID> unitsOf(String email) {
-        String key = com.baobab.core.Baobab.tenant() + "|" + (email == null ? "" : email.trim().toLowerCase(java.util.Locale.ROOT));
+        String key = Baobab.tenant() + "|" + (email == null ? "" : email.trim().toLowerCase(Locale.ROOT));
         Kept kept = units.get(key);
         if (kept == null || System.currentTimeMillis() - kept.at() > KEEP_MILLIS) {
             if (units.size() > MAX_KEPT) units.clear();
@@ -89,7 +98,7 @@ public class UnitPeople {
      * read on the unit tree's path index, kept with their units.
      */
     public Optional<List<UUID>> coveredUnits(String email) {
-        String key = com.baobab.core.Baobab.tenant() + "|" + (email == null ? "" : email.trim().toLowerCase(java.util.Locale.ROOT));
+        String key = Baobab.tenant() + "|" + (email == null ? "" : email.trim().toLowerCase(Locale.ROOT));
         KeptCover kept = covers.get(key);
         if (kept == null || System.currentTimeMillis() - kept.at() > KEEP_MILLIS) {
             if (covers.size() > MAX_KEPT) covers.clear();
@@ -98,14 +107,14 @@ public class UnitPeople {
             if (own.isEmpty()) {
                 units = Optional.of(List.of());
             } else {
-                List<List<com.baobab.core.persistence.FilterCriterion>> groups = own.stream()
-                        .map(unit -> List.of(new com.baobab.core.persistence.FilterCriterion("name",
-                                com.baobab.core.persistence.SqlFilterOperator.DESCENDANT_OF_OR_SELF, unit.toString()))).toList();
+                List<List<FilterCriterion>> groups = own.stream()
+                        .map(unit -> List.of(new FilterCriterion("name",
+                                SqlFilterOperator.DESCENDANT_OF_OR_SELF, unit.toString()))).toList();
                 @SuppressWarnings("unchecked")
-                List<com.baobab.core.persistence.FilterCriterion>[] array = groups.toArray(new List[0]);
-                List<com.baobab.core.persistence.FilterCriterion> filters = List.of(com.baobab.core.persistence.FilterCriterion.anyOf(array));
-                List<UUID> found = com.baobab.core.Baobab.asSystem(() -> com.baobab.core.Baobab.db().getList(
-                                com.baobab.core.Baobab.meta().getRequired(OrganizationDirectory.UNIT), filters, MAX_COVERED + 1, 0))
+                List<FilterCriterion>[] array = groups.toArray(new List[0]);
+                List<FilterCriterion> filters = List.of(FilterCriterion.anyOf(array));
+                List<UUID> found = Baobab.asSystem(() -> Baobab.db().getList(
+                                Baobab.meta().getRequired(OrganizationDirectory.UNIT), filters, MAX_COVERED + 1, 0))
                         .stream().map(unit -> BaobabUuidUtils.toUuid(unit.getId())).toList();
                 units = found.size() > MAX_COVERED ? Optional.empty() : Optional.of(found);
             }
@@ -117,7 +126,7 @@ public class UnitPeople {
 
     /** The unit and every unit above it, nearest first. */
     public List<UUID> lineOf(UUID unit) {
-        String key = com.baobab.core.Baobab.tenant() + "|" + unit;
+        String key = Baobab.tenant() + "|" + unit;
         KeptLine kept = lines.get(key);
         if (kept == null || System.currentTimeMillis() - kept.at() > KEEP_MILLIS) {
             if (lines.size() > MAX_KEPT) lines.clear();
@@ -136,8 +145,8 @@ public class UnitPeople {
         covers.clear();
     }
 
-    @com.baobab.core.siteevent.BaobabOnSiteEvent(TOPIC)
-    void changedElsewhere(com.baobab.core.siteevent.SiteEvent event) {
+    @BaobabOnSiteEvent(TOPIC)
+    void changedElsewhere(SiteEvent event) {
         forget();   // also when sent from here: a folded message can stand for another server's change
     }
 
@@ -147,10 +156,10 @@ public class UnitPeople {
      */
     private void forgetAfterCommit() {
         forget();
-        com.baobab.organization.directory.OrganizationChanges.tell(TOPIC);
-        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
-            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
-                    new org.springframework.transaction.support.TransactionSynchronization() {
+        OrganizationChanges.tell(TOPIC);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
                         @Override
                         public void afterCompletion(int status) {
                             forget();

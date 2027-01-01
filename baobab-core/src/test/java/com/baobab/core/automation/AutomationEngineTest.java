@@ -2,6 +2,13 @@ package com.baobab.core.automation;
 
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -23,7 +31,7 @@ class AutomationEngineTest {
     JdbcTemplate jdbc;
     AutomationEngine engine;
     Clock clock = Clock.fixed(Instant.parse("2026-11-29T10:00:00Z"), ZoneOffset.UTC);
-    ObjectMapper mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+    ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
 
     @BeforeEach void setup() {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of(), false));
@@ -56,7 +64,7 @@ class AutomationEngineTest {
     @Test void aParentWaitingForItsChildrenWakesWhenTheLastOneFinishes() {
         var parent = submit();
         var a = engine.claim(parent.id, "worker-1", "process-1", "customer.lookup@1", 30);
-        var children = java.util.stream.IntStream.range(0, 2)
+        var children = IntStream.range(0, 2)
             .mapToObj(i -> engine.submit(flow(), "child-" + i, Map.of("item", i), RunOrigin.child(parent.id))).toList();
         assertThat(children.get(0).parentRun).isEqualTo(parent.id);
         assertThat(children.get(0).rootRun).isEqualTo(parent.id);
@@ -186,7 +194,7 @@ class AutomationEngineTest {
     }
 
     @Test void jsonNullValuesAndMalformedResultValidationAreHandledExplicitly() {
-        var output = new java.util.LinkedHashMap<String, Object>(); output.put("optional", null);
+        var output = new LinkedHashMap<String, Object>(); output.put("optional", null);
         var run = submit(); var a = engine.claim(run.id, "w", "p", "customer.lookup@1", 30);
         engine.result(run.id, a.id(), "w", "p", "nullable", StepResult.completed("FOUND", output));
         assertThat(engine.get(run.id).state).isEqualTo(AutomationRun.State.COMPLETED);
@@ -213,10 +221,10 @@ class AutomationEngineTest {
     }
     @Test void additiveOptionalFieldsPreserveAnEquivalentLegacySubmissionReceipt() throws Exception {
         var original = submit();
-        jdbc.update("UPDATE baobab_automation_run SET submission_digest='pre-extension-digest' WHERE id=?", original.id);
+        jdbc.update("UPDATE tabAutomationRun SET submission_digest='pre-extension-digest' WHERE id=?", original.id);
         assertThat(submit().id).isEqualTo(original.id);
         assertThat(mapper.writeValueAsString(StepResult.completed("FOUND", Map.of()))).doesNotContain("intents");
-        var options = new AutomationDefinition.Options(new java.util.LinkedHashSet<>(List.of("z", "a")), new java.util.LinkedHashSet<>(List.of("reference", "account")), 0, 0);
+        var options = new AutomationDefinition.Options(new LinkedHashSet<>(List.of("z", "a")), new LinkedHashSet<>(List.of("reference", "account")), 0, 0);
         assertThat(options.requirements()).containsExactly("a", "z");
         assertThat(options.requiredOutput()).containsExactly("account", "reference");
     }
@@ -269,9 +277,9 @@ class AutomationEngineTest {
 
     @Test void twoManagersCannotClaimTheSameRun() throws Exception {
         var run = submit();
-            var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+            var pool = Executors.newFixedThreadPool(2);
             try {
-                var tasks = List.<java.util.concurrent.Callable<Boolean>>of(() -> attemptClaim(run.id, "w1"), () -> attemptClaim(run.id, "w2"));
+                var tasks = List.<Callable<Boolean>>of(() -> attemptClaim(run.id, "w1"), () -> attemptClaim(run.id, "w2"));
                 var results = pool.invokeAll(tasks);
                 assertThat(List.of(results.get(0).get(), results.get(1).get())).containsExactlyInAnyOrder(true, false);
             } finally { pool.shutdownNow(); }
@@ -283,7 +291,7 @@ class AutomationEngineTest {
         });
     }
 
-    @Test void actualFileDatabaseRetainsWaitAndCheckpointAcrossShutdown(@org.junit.jupiter.api.io.TempDir java.nio.file.Path folder) {
+    @Test void actualFileDatabaseRetainsWaitAndCheckpointAcrossShutdown(@TempDir Path folder) {
         var disk = new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:file:" + folder.resolve("automation").toString().replace('\\', '/'), "sa", ""));
         var first = new AutomationEngine(new JdbcAutomationStore(disk, mapper), mapper, clock);
         var run = first.submit(flow(), "disk", Map.of("customer", "synthetic"));

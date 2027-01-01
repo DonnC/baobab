@@ -1,13 +1,9 @@
 {
   "resource_name" : "Project",
-  "resource_label" : "Project",
   "module" : "testapp",
-  "table_name" : "tabProject",
   "tenant_scoped" : true,
   "autoname" : "field:project_name",
   "track_changes" : true,
-  "user_cannot_create" : false,
-  "virtual_document" : false,
   "fields" : [ {
     "field_id" : "project-name",
     "fieldname" : "project_name",
@@ -23,7 +19,6 @@
     "label" : "End Date",
     "fieldtype" : "date",
     "storage" : "physical",
-    "required" : false,
     "indexed" : true,
     "in_list_view" : true
   }, {
@@ -31,10 +26,7 @@
     "fieldname" : "description",
     "label" : "Description",
     "fieldtype" : "text",
-    "storage" : "jsonb",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false
+    "storage" : "jsonb"
   }, {
     "field_id" : "project-status",
     "fieldname" : "status",
@@ -52,7 +44,6 @@
     "label" : "Start Date",
     "fieldtype" : "date",
     "storage" : "physical",
-    "required" : false,
     "indexed" : true,
     "in_list_view" : true
   }, {
@@ -61,7 +52,6 @@
     "label" : "Primary Task",
     "fieldtype" : "link",
     "storage" : "physical",
-    "required" : false,
     "indexed" : true,
     "in_list_view" : true,
     "options" : "Task"
@@ -70,29 +60,18 @@
     "fieldname" : "sign_off",
     "label" : "Sign Off",
     "fieldtype" : "data",
-    "storage" : "jsonb",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false
+    "storage" : "jsonb"
   }, {
     "field_id" : "id_5_ffb23",
     "fieldname" : "brd",
     "label" : "BRD",
     "fieldtype" : "data",
-    "storage" : "jsonb",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false
+    "storage" : "jsonb"
   }, {
     "field_id" : "id_4_q1ydw",
     "fieldname" : "ops_terminal",
     "label" : "Tasks at a glance",
     "fieldtype" : "text",
-    "storage" : "jsonb",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false
-  } ],
-  "core_document" : false,
-  "authoring_editable" : true
+    "storage" : "jsonb"
+  } ]
 }

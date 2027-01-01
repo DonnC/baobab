@@ -1,8 +1,12 @@
 package com.baobab.server.report;
 
 import com.baobab.core.Baobab;
+import com.baobab.core.audit.ActivityStep;
+import com.baobab.core.controller.BaobabActions;
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.document.NotificationRule;
 import com.baobab.core.exception.BaobabNotFoundException;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.hooks.BaobabHook;
 import com.baobab.core.hooks.HookContext;
@@ -17,25 +21,37 @@ import com.baobab.core.job.JobWorkload;
 import com.baobab.core.job.ScheduledJobService;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.notification.Recipient;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.BaobabPages;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.RawSqlMode;
 import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.report.ScheduleDelivery;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.report.BaobabReporting.Format;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.RecordGrant;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.settings.BaobabSettingsProvider;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabTimeUtils;
 import com.baobab.core.utils.BaobabUpgradeMaintenance;
+import com.baobab.server.notification.NotificationRecipients;
+import com.baobab.server.notification.NotificationRules;
+import java.sql.Timestamp;
+import java.time.ZoneId;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.file.Path;
@@ -56,7 +72,7 @@ import java.util.Set;
  * update, so each run starts once however many servers sweep.
  */
 @Component(ReportSchedules.BEAN)
-@com.baobab.core.controller.BaobabActions(document = BaobabConstants.Resources.REPORT_SCHEDULE, value = ReportSchedules.RUN_AS_WORKSPACE)
+@BaobabActions(document = BaobabConstants.Resources.REPORT_SCHEDULE, value = ReportSchedules.RUN_AS_WORKSPACE)
 public class ReportSchedules {
     /**
      * The right to save a schedule that runs as the workspace: its report reads every record, and its file goes to
@@ -84,15 +100,15 @@ public class ReportSchedules {
     private final JobManager jobs;
     private final JobQueues queues;
     private final BaobabSecurityService security;
-    private final com.baobab.server.notification.NotificationRules rules;
-    private final com.baobab.server.notification.NotificationRecipients people;
+    private final NotificationRules rules;
+    private final NotificationRecipients people;
     private final ObjectMapper json;
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.baobab.core.settings.BaobabSettingsProvider settings;
+    @Autowired(required = false)
+    private BaobabSettingsProvider settings;
 
     /** The current workspace's time zone, in which schedules' times are read. */
-    private java.time.ZoneId zone() {
-        return settings == null ? java.time.ZoneId.systemDefault() : settings.current().regional().timeZone();
+    private ZoneId zone() {
+        return settings == null ? ZoneId.systemDefault() : settings.current().regional().timeZone();
     }
 
     /** How long sent report files are kept: System Settings → Housekeeping in the main workspace, or the server's. */
@@ -109,8 +125,8 @@ public class ReportSchedules {
 
     ReportSchedules(@Lazy ReportService reports, @Lazy ReportExports exports, BaobabDB db, JdbcTemplate jdbc, BResourceRegistry registry,
                     @Lazy DocumentService<BaobabDocument> documents, @Lazy JobManager jobs, JobQueues queues, @Lazy BaobabSecurityService security,
-                    @Lazy com.baobab.server.notification.NotificationRules rules,
-                    @Lazy com.baobab.server.notification.NotificationRecipients people, ObjectMapper json,
+                    @Lazy NotificationRules rules,
+                    @Lazy NotificationRecipients people, ObjectMapper json,
                     @Value("${baobab.reports.keep-files-days:30}") int keepDays) {
         this.reports = reports;
         this.exports = exports;
@@ -160,7 +176,7 @@ public class ReportSchedules {
         // Any save of a schedule that runs as the workspace needs the right, not only the one that chose it: whoever
         // saves it decides what it sends.
         if (AS_WORKSPACE.equals(scope) && !context.systemMode() && !security.hasDocumentPermission(TYPE, RUN_AS_WORKSPACE))
-            throw new com.baobab.core.exception.BaobabPermissionDeniedException(
+            throw new BaobabPermissionDeniedException(
                     "Runs as: running a schedule as the workspace needs the Run as workspace right on Report Schedule. Choose " + AS_PERSON + ", or ask an administrator to add the right to one of your roles.");
         if (!context.systemMode() && context.userId() != null) data.put("run_as", context.userId());
         if (text(data.get("run_as")).isEmpty()) throw new BaobabValidationException("A schedule runs as the person who saves it; save it as a person.");
@@ -206,7 +222,7 @@ public class ReportSchedules {
         List<String> tenants;
         try {
             tenants = jdbc.queryForList("SELECT DISTINCT tenant_id FROM " + db.table(TYPE) + " WHERE enabled = ? AND next_run_at <= ?",
-                    String.class, true, java.sql.Timestamp.from(now));
+                    String.class, true, Timestamp.from(now));
         } catch (RuntimeException unavailable) {
             LOG.debug("Report schedules not checked: {}", unavailable.getMessage());
             return;
@@ -227,7 +243,7 @@ public class ReportSchedules {
         // A schedule it queues moves its next run on, so the next read starts with the ones still due, until none are.
         // A schedule that can't be claimed (another server took it) also leaves the due set.
         for (int round = 0; round < MAX_ROUNDS; round++) {
-            int page = com.baobab.core.persistence.BaobabPages.defaultSize();
+            int page = BaobabPages.defaultSize();
             List<Map<String, Object>> due = db.getRawList(definition, List.of(
                     new FilterCriterion("enabled", SqlFilterOperator.EQ, true),
                     new FilterCriterion("next_run_at", SqlFilterOperator.LTE, now)), page, 0, RawSqlMode.PRIVILEGED, true);
@@ -253,7 +269,7 @@ public class ReportSchedules {
             }
             String title = text(row.get("title"));
             // Claimed and queued in one transaction: a stop between the two can no longer lose this run.
-            java.util.function.Supplier<Boolean> claimAndQueue = () -> {
+            Supplier<Boolean> claimAndQueue = () -> {
                 boolean claimed = db.updateIf(definition, name, Map.of("next_run_at", BaobabTimeUtils.toInstant(stored)),
                         Map.of("next_run_at", following, "last_run_at", now, "last_status", "Queued"));
                 if (!claimed) return false;
@@ -270,11 +286,11 @@ public class ReportSchedules {
         return queued;
     }
 
-    private org.springframework.transaction.support.TransactionTemplate transactions;
+    private TransactionTemplate transactions;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setTransactions(org.springframework.transaction.PlatformTransactionManager transactionManager) {
-        this.transactions = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+    @Autowired(required = false)
+    void setTransactions(PlatformTransactionManager transactionManager) {
+        this.transactions = new TransactionTemplate(transactionManager);
     }
 
     // ------------------------------------------------------------------ a run
@@ -282,7 +298,7 @@ public class ReportSchedules {
     /** Starts a run now, for "Run now" and {@code Baobab.reports().runSchedule(name)}: as the caller, who must be able to change the schedule. */
     String runNow(String name) {
         if (!security.hasDocumentPermission(TYPE, "WRITE")) {
-            throw new com.baobab.core.exception.BaobabPermissionDeniedException("Running a schedule now needs the right to change report schedules.");
+            throw new BaobabPermissionDeniedException("Running a schedule now needs the right to change report schedules.");
         }
         BaobabDocument schedule = documents.getDocument(TYPE, name).orElseThrow(() -> new BaobabNotFoundException(TYPE, name));
         String title = text(schedule.fieldValue("title"));
@@ -304,18 +320,18 @@ public class ReportSchedules {
      * Who the schedule's file goes to and how its last runs went, for someone who may read the schedule. Rules are
      * shown only to someone who may read Notification Rules; a run's file only to someone who may open it.
      */
-    com.baobab.core.report.ScheduleDelivery delivery(String name, int runs) {
+    ScheduleDelivery delivery(String name, int runs) {
         BaobabDocument schedule = Baobab.get(TYPE, name).orElseThrow(() -> new BaobabNotFoundException(TYPE, name));
-        List<com.baobab.core.document.NotificationRule> matched = Baobab.asSystem(() -> rules.reportSent(schedule));
+        List<NotificationRule> matched = Baobab.asSystem(() -> rules.reportSent(schedule));
         boolean seesRules = security.hasDocumentPermission(BaobabConstants.Resources.NOTIFICATION_RULE, "READ");
-        List<com.baobab.core.report.ScheduleDelivery.Rule> shown = seesRules ? matched.stream().map(rule ->
-                new com.baobab.core.report.ScheduleDelivery.Rule(rule.getName(), text(rule.getRuleName()),
-                        rules.recipients(rule).stream().map(recipient -> com.baobab.core.notification.Recipient.OWNER.equals(recipient.kind())
+        List<ScheduleDelivery.Rule> shown = seesRules ? matched.stream().map(rule ->
+                new ScheduleDelivery.Rule(rule.getName(), text(rule.getRuleName()),
+                        rules.recipients(rule).stream().map(recipient -> Recipient.OWNER.equals(recipient.kind())
                                 ? recipient.kind() : recipient.kind() + ":" + recipient.value()).toList(),
                         rule.getChannels() == null ? List.of() : List.copyOf(rule.getChannels()))).toList() : List.of();
         int limit = Math.max(1, Math.min(runs, MAX_RUNS_SHOWN));
-        List<com.baobab.core.audit.ActivityStep> steps = Baobab.asSystem(() -> Baobab.activity().history(schedule, RAN, limit));
-        List<com.baobab.core.report.ScheduleDelivery.Run> ran = steps.stream().map(step -> {
+        List<ActivityStep> steps = Baobab.asSystem(() -> Baobab.activity().history(schedule, RAN, limit));
+        List<ScheduleDelivery.Run> ran = steps.stream().map(step -> {
             Map<String, Object> details = step.details() == null ? Map.of() : step.details();
             String file = text(details.get("file"));
             // The file is listed only when the reader could open it: shared with them, or theirs.
@@ -323,11 +339,11 @@ public class ReportSchedules {
             Object rows = details.get("rows");
             String result = text(details.get("result"));
             if (result.isEmpty()) result = afterTitle(step.label(), text(schedule.fieldValue("title")));
-            return new com.baobab.core.report.ScheduleDelivery.Run(step.at(), result,
+            return new ScheduleDelivery.Run(step.at(), result,
                     rows instanceof Number number ? number.longValue() : null, opens ? file : null,
                     blankToNull(details.get("run_as")), blankToNull(details.get("run_scope")));
         }).toList();
-        return new com.baobab.core.report.ScheduleDelivery(shown, seesRules ? 0 : matched.size(), ran);
+        return new ScheduleDelivery(shown, seesRules ? 0 : matched.size(), ran);
     }
 
     private static boolean readable(String file) {
@@ -366,7 +382,7 @@ public class ReportSchedules {
             ReportExports.Written[] written = {null};
             String[] reportTitle = {report};
             boolean asWorkspace = AS_WORKSPACE.equals(text(schedule.fieldValue("run_scope")));
-            java.util.function.Supplier<JobResult> export = () -> {
+            Supplier<JobResult> export = () -> {
                 ReportDefinition loaded = reports.load(report);
                 reports.requireExport(loaded);
                 return exports.exportReport(context, report, format, values, (asRun, file) -> {
@@ -378,7 +394,7 @@ public class ReportSchedules {
             // stops the schedule instead of receiving every record. callAsUser refuses a disabled person.
             if (asWorkspace && !security.callAsUser(context.tenant(), runAs,
                     () -> security.hasDocumentPermission(TYPE, RUN_AS_WORKSPACE)))
-                throw new com.baobab.core.exception.BaobabPermissionDeniedException(runAs + " no longer has the Run as workspace right on Report Schedule,"
+                throw new BaobabPermissionDeniedException(runAs + " no longer has the Run as workspace right on Report Schedule,"
                         + " so this schedule did not run. Give the right back, or have someone who holds it save the schedule.");
             // As the workspace: every record, as the framework reads; otherwise as the person in Saved by.
             JobResult result = asWorkspace
@@ -413,7 +429,7 @@ public class ReportSchedules {
      */
     private String send(BaobabDocument schedule, String reportTitle, ReportExports.Written file, String runAs) {
         String link = "/api/core/files/" + file.file() + "/download";
-        List<com.baobab.core.document.NotificationRule> matched = Baobab.asSystem(() -> rules.reportSent(schedule));
+        List<NotificationRule> matched = Baobab.asSystem(() -> rules.reportSent(schedule));
         if (matched.isEmpty()) {
             // A run as the workspace wrote the file as the framework; the person in Saved by is given it to open.
             if (AS_WORKSPACE.equals(text(schedule.fieldValue("run_scope")))) {
@@ -439,17 +455,17 @@ public class ReportSchedules {
         for (var rule : matched) {
             try {
                 Baobab.asSystem(() -> {
-                    List<com.baobab.core.notification.Recipient> named = rules.recipients(rule);
+                    List<Recipient> named = rules.recipients(rule);
                     BaobabDocument stored = Baobab.get(BaobabConstants.Resources.FILE, file.file().toString())
                             .orElseThrow(() -> new BaobabNotFoundException(BaobabConstants.Resources.FILE, file.file().toString()));
                     String because = "Scheduled report " + text(schedule.fieldValue("title"));
                     // A role gets one grant, however many people hold it; people named one by one get their own.
                     for (var recipient : named) {
-                        if (!com.baobab.core.notification.Recipient.ROLE.equals(recipient.kind())) continue;
+                        if (!Recipient.ROLE.equals(recipient.kind())) continue;
                         Object role = people.roleId(recipient.value());
                         if (roles.add(role)) Baobab.sharing().share(stored, RecordGrant.role(recipient.value()).until(until).because(because));
                     }
-                    for (var person : people.resolve(named.stream().filter(recipient -> !com.baobab.core.notification.Recipient.ROLE.equals(recipient.kind())).toList(), schedule)) {
+                    for (var person : people.resolve(named.stream().filter(recipient -> !Recipient.ROLE.equals(recipient.kind())).toList(), schedule)) {
                         if (person.user() == null || !users.add(person.user())) continue;
                         Baobab.sharing().share(stored, RecordGrant.user(person.user()).until(until).because(because));
                     }

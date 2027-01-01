@@ -1,5 +1,9 @@
 package com.baobab.cli;
 
+import com.baobab.core.backup.BackupArchive;
+import com.baobab.core.backup.BackupTar;
+import com.github.luben.zstd.ZstdInputStream;
+import com.github.luben.zstd.ZstdOutputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -52,7 +56,7 @@ class BackupPostgresTest {
     @Test
     void aBackupPutsTheDatabaseBackAsItWasAndKeepsTheReplacedOne() throws Exception {
         Path backup = Backups.create(workspace, database, root.resolve("backups"), true);
-        assertThat(com.baobab.core.backup.BackupArchive.names(backup)).contains("database/postgres/toc.dat");
+        assertThat(BackupArchive.names(backup)).contains("database/postgres/toc.dat");
         sql(database, "UPDATE tabparent SET label = 'changed'", "DELETE FROM tabchild WHERE id > 10", "CREATE TABLE tablater (id INT)");
 
         Backups.restore(workspace, database, backup);
@@ -113,7 +117,7 @@ class BackupPostgresTest {
     void anEncryptedBackupRestoresWithItsPassphrase() throws Exception {
         char[] passphrase = "a long backup passphrase".toCharArray();
         Path backup = Backups.create(workspace, database, root.resolve("backups"), true, passphrase);
-        assertThat(com.baobab.core.backup.BackupArchive.names(backup)).filteredOn(name -> name.startsWith("database/"))
+        assertThat(BackupArchive.names(backup)).filteredOn(name -> name.startsWith("database/"))
                 .isNotEmpty().allMatch(name -> name.endsWith(".enc"));
         sql(database, "UPDATE tabparent SET label = 'changed'");
         Backups.restore(workspace, database, backup, passphrase);
@@ -123,8 +127,8 @@ class BackupPostgresTest {
     /** A copy of {@code archive} whose table data files hold junk, so pg_restore fails part way. */
     private Path spoilTableData(Path archive) throws Exception {
         Path spoiled = archive.resolveSibling("spoiled-" + archive.getFileName());
-        try (var reader = new com.baobab.core.backup.BackupTar.Reader(new com.github.luben.zstd.ZstdInputStream(Files.newInputStream(archive)));
-             var writer = new com.baobab.core.backup.BackupTar.Writer(new com.github.luben.zstd.ZstdOutputStream(Files.newOutputStream(spoiled)))) {
+        try (var reader = new BackupTar.Reader(new ZstdInputStream(Files.newInputStream(archive)));
+             var writer = new BackupTar.Writer(new ZstdOutputStream(Files.newOutputStream(spoiled)))) {
             for (var entry = reader.next(); entry != null; entry = reader.next()) {
                 byte[] bytes = entry.stream().readAllBytes();
                 if (entry.name().startsWith("database/postgres/") && !entry.name().endsWith("toc.dat")) bytes = "not a table".getBytes();

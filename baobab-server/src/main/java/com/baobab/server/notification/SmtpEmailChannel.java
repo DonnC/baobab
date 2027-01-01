@@ -2,12 +2,18 @@ package com.baobab.server.notification;
 
 import com.baobab.core.exception.BaobabNotificationException;
 import com.baobab.core.notification.BaobabNotificationChannel;
+import com.baobab.core.notification.ChannelAttachment;
 import com.baobab.core.notification.ChannelMessage;
 import com.baobab.core.notification.ChannelSettings;
 import com.baobab.core.notification.DeliveryResult;
 import com.baobab.core.notification.NotificationAddress;
+import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.annotation.Order;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailParseException;
 import org.springframework.mail.MailPreparationException;
@@ -26,7 +32,7 @@ import java.util.Properties;
  */
 /** Listed first among email providers, so a new channel starts on plain SMTP. */
 @Component
-@org.springframework.core.annotation.Order(0)
+@Order(0)
 public class SmtpEmailChannel implements BaobabNotificationChannel {
 
     /** Builds the mail sender for a channel's settings; replaceable in tests. */
@@ -37,14 +43,14 @@ public class SmtpEmailChannel implements BaobabNotificationChannel {
     private final MailSenders senders;
     private final OutboundHttp outbound;
 
-    @org.springframework.beans.factory.annotation.Autowired
-    public SmtpEmailChannel(org.springframework.beans.factory.ObjectProvider<MailSenders> senders,
-            org.springframework.beans.factory.ObjectProvider<OutboundHttp> outbound) {
+    @Autowired
+    public SmtpEmailChannel(ObjectProvider<MailSenders> senders,
+            ObjectProvider<OutboundHttp> outbound) {
         this.senders = senders.getIfAvailable(() -> SmtpEmailChannel::smtp);
         this.outbound = outbound.getIfAvailable();
     }
 
-    public SmtpEmailChannel(org.springframework.beans.factory.ObjectProvider<MailSenders> senders) {
+    public SmtpEmailChannel(ObjectProvider<MailSenders> senders) {
         this.senders = senders.getIfAvailable(() -> SmtpEmailChannel::smtp);
         this.outbound = null;
     }
@@ -84,10 +90,10 @@ public class SmtpEmailChannel implements BaobabNotificationChannel {
             String text = message.text() == null ? "" : message.text();
             if (message.body() == null || message.body().isBlank()) helper.setText(text, false);
             else helper.setText(text, message.body());
-            for (com.baobab.core.notification.ChannelAttachment file : message.attachments()) {
-                helper.addAttachment(file.fileName(), new org.springframework.core.io.ByteArrayResource(file.content()), file.contentType());
+            for (ChannelAttachment file : message.attachments()) {
+                helper.addAttachment(file.fileName(), new ByteArrayResource(file.content()), file.contentType());
             }
-        } catch (jakarta.mail.internet.AddressException invalid) {
+        } catch (AddressException invalid) {
             throw new BaobabNotificationException(BaobabNotificationException.Reason.REJECTED,
                     "Not a valid email address: " + message.address(), invalid);
         }

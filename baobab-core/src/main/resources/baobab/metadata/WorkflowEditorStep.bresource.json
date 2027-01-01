@@ -2,11 +2,8 @@
   "resource_name": "WorkflowEditorStep",
   "resource_label": "Workflow Step Row",
   "module": "core",
-  "table_name": "tabWorkflowEditorStep",
   "tenant_scoped": true,
   "autoname": "UUID",
-  "track_changes": false,
-  "virtual_document": false,
   "fields": [
     {
       "field_id": "workflow-editor-step-step-name",
@@ -15,7 +12,6 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -25,7 +21,6 @@
       "fieldtype": "select",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true,
       "options": "Draft\nReview\nCorrections\nFinal"
     },
@@ -35,8 +30,6 @@
       "label": "Approvers must",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true,
       "options": "All agree\nAny one group agree"
     },
@@ -46,8 +39,6 @@
       "label": "Due in",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -55,50 +46,35 @@
       "fieldname": "editable_fields",
       "label": "Approvers may change",
       "fieldtype": "multiselect",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "workflow-editor-step-help",
       "fieldname": "help",
       "label": "Hint for this step",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-step-remind-before",
       "fieldname": "remind_before",
       "label": "Remind before due",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-step-escalate-to",
       "fieldname": "escalate_to",
       "label": "If overdue, also ask",
       "fieldtype": "select",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-step-overdue-action",
       "fieldname": "overdue_action",
       "label": "If overdue, press",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-step-escalate-person",
@@ -106,9 +82,6 @@
       "label": "Or one person",
       "fieldtype": "link",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "User"
     },
     {
@@ -117,9 +90,6 @@
       "label": "If overdue, also ask",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "Role\nPerson\nField on the request\nManager\nApp rule"
     },
     {
@@ -127,40 +97,28 @@
       "fieldname": "escalate_role",
       "label": "Role",
       "fieldtype": "select",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-step-escalate-field",
       "fieldname": "escalate_field",
       "label": "Field on the request",
       "fieldtype": "select",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-step-escalate-manager",
       "fieldname": "escalate_manager",
       "label": "Manager of",
       "fieldtype": "select",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-step-escalate-rule",
       "fieldname": "escalate_rule",
       "label": "App rule",
       "fieldtype": "select",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-step-outcome",
@@ -168,12 +126,8 @@
       "label": "Ends as",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true,
       "options": "Approved\nRejected"
     }
-  ],
-  "authoring_editable": false,
-  "core_document": true
+  ]
 }

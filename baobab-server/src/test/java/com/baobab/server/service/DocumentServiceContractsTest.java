@@ -2,6 +2,7 @@ package com.baobab.server.service;
 
 import com.baobab.core.Baobab;
 import com.baobab.core.hooks.*;
+import com.baobab.core.persistence.BaobabSqlDialect;
 import com.baobab.core.registry.DocumentServiceRegistry;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.exception.BaobabValidationException;
@@ -40,7 +41,7 @@ class DocumentServiceContractsTest {
     }
 
     private int rows(String name) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM " + com.baobab.core.persistence.BaobabSqlDialect.H2.tableName("tabProject")
+        return jdbc.queryForObject("SELECT COUNT(*) FROM " + BaobabSqlDialect.H2.tableName("tabProject")
                 + " WHERE name = ?", Integer.class, name);
     }
 

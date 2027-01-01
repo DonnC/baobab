@@ -3,6 +3,7 @@ package com.baobab.server.api;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BResourceDefinition;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -54,7 +55,7 @@ public final class RecordTitle {
 
     /** The fields that name a record, most telling first: the naming field, then title-like fields. */
     public static List<String> titleFields(BResourceDefinition definition) {
-        List<String> found = new java.util.ArrayList<>();
+        List<String> found = new ArrayList<>();
         String autoname = definition.autoname() == null ? "" : definition.autoname().trim();
         if (autoname.startsWith("field:")) found.add(autoname.substring("field:".length()).trim());
         for (BFieldDefinition field : definition.fields()) {

@@ -5,6 +5,7 @@ import com.baobab.core.audit.*;
 import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.security.*;
 import com.baobab.core.utils.BaobabConstants;
+import java.util.concurrent.atomic.AtomicLong;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
@@ -18,7 +19,7 @@ import java.util.concurrent.Executor;
 public class AuditRequestWriter {
     private final AuditRecorder recorder;
     private final BaobabMetrics metrics;
-    private final java.util.concurrent.atomic.AtomicLong lastFailureLog = new java.util.concurrent.atomic.AtomicLong();
+    private final AtomicLong lastFailureLog = new AtomicLong();
     public AuditRequestWriter(AuditRecorder recorder,BaobabMetrics metrics) {this.recorder=recorder;this.metrics=metrics;}
 
     public void submit(AuditExecutionContext.State snapshot,AuditEventRequest event) {

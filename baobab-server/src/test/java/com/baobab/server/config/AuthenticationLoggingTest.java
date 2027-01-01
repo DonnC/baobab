@@ -1,5 +1,6 @@
 package com.baobab.server.config;
 
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -32,7 +33,7 @@ class AuthenticationLoggingTest {
                         (req, response) -> req.getInputStream().readAllBytes());
             }
             String messages = events.list.stream().map(ILoggingEvent::getFormattedMessage)
-                    .collect(java.util.stream.Collectors.joining("\n"));
+                    .collect(Collectors.joining("\n"));
             assertEquals(3, events.list.stream().filter(event -> event.getFormattedMessage().contains("[REQUEST BODY OMITTED]")).count());
             assertFalse(messages.contains("never-print-this-password"));
         } finally {

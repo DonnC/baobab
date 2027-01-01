@@ -1,5 +1,6 @@
 package com.baobab.cli;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -43,7 +44,7 @@ final class LocalRedis {
         return uri.getHost() + ":" + port(uri);
     }
 
-    private static String firstLine(InputStream in) throws java.io.IOException {
+    private static String firstLine(InputStream in) throws IOException {
         StringBuilder line = new StringBuilder();
         for (int c = in.read(); c != -1 && c != '\n' && line.length() < 200; c = in.read()) line.append((char) c);
         return line.toString();

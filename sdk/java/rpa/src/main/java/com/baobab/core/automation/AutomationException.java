@@ -1,5 +1,7 @@
 package com.baobab.core.automation;
 
+import java.util.Locale;
+
 /** Expected, classified automation failure. Effect certainty must be explicit, never guessed. */
 public class AutomationException extends RuntimeException {
     public enum Effect { NONE, UNKNOWN }
@@ -13,5 +15,5 @@ public class AutomationException extends RuntimeException {
     }
     public String code() { return code; }
     public Effect effect() { return effect; }
-    public StepResult result() { return StepResult.failed(code, effect.name().toLowerCase(java.util.Locale.ROOT)); }
+    public StepResult result() { return StepResult.failed(code, effect.name().toLowerCase(Locale.ROOT)); }
 }

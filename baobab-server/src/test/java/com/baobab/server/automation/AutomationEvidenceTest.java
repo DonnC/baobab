@@ -1,6 +1,7 @@
 package com.baobab.server.automation;
 
 import com.baobab.core.automation.*;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.security.*;
 import com.baobab.core.service.BaobabExceptionLogger;
 import com.baobab.server.files.BaobabFileService;
@@ -11,6 +12,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import java.time.Clock;
 import java.util.*;
+import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -18,7 +20,7 @@ class AutomationEvidenceTest {
     AutomationEvidenceController controller; AutomationEngine engine; AutomationRun run; AutomationRun.Assignment assignment;
     BaobabExceptionLogger logger; BaobabFileService files;
     @BeforeEach void setup() {
-        var mapper=tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        var mapper=JsonMapper.builderWithJackson2Defaults().build();
         var store=new JdbcAutomationStore(new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:"+UUID.randomUUID()+";DB_CLOSE_DELAY=-1","sa","")),mapper);
         engine=new AutomationEngine(store,mapper,Clock.systemUTC()); logger=mock(BaobabExceptionLogger.class); files=mock(BaobabFileService.class);
         var beans=new StaticListableBeanFactory(Map.of("grant",new AutomationWorkerGrant("a","worker",Set.of("bot@1"))));
@@ -41,7 +43,7 @@ class AutomationEvidenceTest {
     @Test void filesMustBePrivateAndOwnedAndOtherTenantsCannotAttach() {
         String file=UUID.randomUUID().toString();
         when(files.access(UUID.fromString(file))).thenReturn(new BaobabFileService.FileAccess("File",null,"other",true));
-        assertThatThrownBy(() -> controller.artifact(run.id,message("file","process",file))).isInstanceOf(com.baobab.core.exception.BaobabPermissionDeniedException.class);
+        assertThatThrownBy(() -> controller.artifact(run.id,message("file","process",file))).isInstanceOf(BaobabPermissionDeniedException.class);
         when(files.access(UUID.fromString(file))).thenReturn(new BaobabFileService.FileAccess("File",null,"worker",true));
         assertThat(controller.artifact(run.id,message("file","process",file)).reference()).isEqualTo(file);
         TenantContext.setCurrent(new TenantExecution("b","worker",Set.of(),false));

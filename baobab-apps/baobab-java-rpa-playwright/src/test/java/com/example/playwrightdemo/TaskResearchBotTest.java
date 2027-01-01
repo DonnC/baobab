@@ -2,6 +2,7 @@ package com.example.playwrightdemo;
 
 import com.example.playwrightdemo.automation.TaskResearchBot;
 import com.example.playwrightdemo.steps.ResearchStep;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -24,7 +25,7 @@ class TaskResearchBotTest {
     }
 
     @Test void picksASearchTagFromTheSubject() {
-        assertEquals(java.util.List.of("inspirational"), ResearchStep.tags("Fix it"));
-        assertEquals(java.util.List.of("friendship", "workshop", "inspirational"), ResearchStep.tags("Plan a friendship workshop"));
+        assertEquals(List.of("inspirational"), ResearchStep.tags("Fix it"));
+        assertEquals(List.of("friendship", "workshop", "inspirational"), ResearchStep.tags("Plan a friendship workshop"));
     }
 }

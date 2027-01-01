@@ -1,13 +1,9 @@
 {
   "resource_name": "RecordShare",
-  "resource_label": "Record Share",
   "module": "core",
-  "table_name": "tabRecordShare",
   "tenant_scoped": true,
   "autoname": "UUID",
-  "track_changes": false,
   "user_cannot_create": true,
-  "virtual_document": false,
   "fields": [
     {
       "field_id": "record-share-ref-type",
@@ -26,8 +22,7 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": true,
-      "in_list_view": false
+      "indexed": true
     },
     {
       "field_id": "record-share-ref-name",
@@ -36,7 +31,6 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -46,7 +40,6 @@
       "fieldtype": "select",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true,
       "options": "User\nRole"
     },
@@ -57,8 +50,7 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": true,
-      "in_list_view": false
+      "indexed": true
     },
     {
       "field_id": "record-share-recipient-name",
@@ -67,7 +59,6 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -77,7 +68,6 @@
       "fieldtype": "select",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true,
       "options": "Read\nEdit"
     },
@@ -87,8 +77,6 @@
       "label": "Ends",
       "fieldtype": "datetime",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -97,8 +85,6 @@
       "label": "Shared By",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -106,20 +92,14 @@
       "fieldname": "reason",
       "label": "Reason",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "record-share-relation",
       "fieldname": "relation",
       "label": "Relation",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     }
   ],
   "indexes": [
@@ -130,7 +110,5 @@
         "ref_id"
       ]
     }
-  ],
-  "authoring_editable": false,
-  "core_document": true
+  ]
 }

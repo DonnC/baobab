@@ -4,8 +4,11 @@ import com.baobab.core.exception.BaobabAsyncException;
 import com.baobab.core.exception.BaobabAsyncException.Reason;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.job.JobManager;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.BaobabExceptionLogger;
+import java.util.ArrayList;
+import java.util.Collections;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -206,7 +209,7 @@ class BaobabAsyncTest {
     @Test
     void aBurstFromOneWorkspaceNeverHoldsUpAnother() throws Exception {
         BaobabAsync fair = new BaobabAsync(500, BaobabAsync.parseLimits("crm.push:1"), null, null);
-        List<String> order = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        List<String> order = Collections.synchronizedList(new ArrayList<>());
         CountDownLatch done = new CountDownLatch(21);
         try {
             TenantContext.runAs(TenantContext.system("busy"), () -> {
@@ -281,14 +284,14 @@ class BaobabAsyncTest {
     @Test
     @SuppressWarnings("unchecked")
     void aJobRunsInMemoryAndBecomesABackgroundJobWhenTheServerIsFull() throws Exception {
-        com.baobab.core.job.JobManager jobs = mock(com.baobab.core.job.JobManager.class);
+        JobManager jobs = mock(JobManager.class);
         CountDownLatch ran = new CountDownLatch(1);
-        List<String> as = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        List<String> as = Collections.synchronizedList(new ArrayList<>());
         when(jobs.inMemory(any(), any(), any())).thenReturn(() -> {
             as.add(TenantContext.requireTenantId());
             ran.countDown();
         });
-        ObjectProvider<com.baobab.core.job.JobManager> provider = mock(ObjectProvider.class);
+        ObjectProvider<JobManager> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(jobs);
         BaobabAsync small = new BaobabAsync(1, Map.of(), null, null);
         small.setJobs(provider);

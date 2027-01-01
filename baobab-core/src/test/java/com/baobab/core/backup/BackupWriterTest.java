@@ -1,5 +1,7 @@
 package com.baobab.core.backup;
 
+import java.nio.charset.StandardCharsets;
+import java.sql.DriverManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -31,7 +33,7 @@ class BackupWriterTest {
     @BeforeEach
     void site() throws Exception {
         database = new BackupDatabase("jdbc:h2:file:" + root.resolve("db/site") + ";MODE=PostgreSQL", "sa", "");
-        try (Connection connection = java.sql.DriverManager.getConnection(database.url(), "sa", ""); Statement statement = connection.createStatement()) {
+        try (Connection connection = DriverManager.getConnection(database.url(), "sa", ""); Statement statement = connection.createStatement()) {
             statement.execute("CREATE TABLE tabnote (id INT PRIMARY KEY, body VARCHAR(100))");
             statement.execute("INSERT INTO tabnote VALUES (1, 'kept')");
         }
@@ -107,7 +109,7 @@ class BackupWriterTest {
         Path archive = root.resolve("backups/" + made.archive());
 
         assertThat(BackupArchive.names(archive)).allMatch(name -> name.equals(BackupManifest.ENTRY) || name.endsWith(BackupArchive.SEALED));
-        String plain = new String(BackupArchive.stream(archive).readAllBytes(), java.nio.charset.StandardCharsets.ISO_8859_1);
+        String plain = new String(BackupArchive.stream(archive).readAllBytes(), StandardCharsets.ISO_8859_1);
         assertThat(plain).doesNotContain("first report", "report.pdf", "a2V5LW9uZQ==", "tabnote");
 
         assertThatThrownBy(() -> BackupArchive.extract(archive, root.resolve("work"), root.resolve("restored"), null)).hasMessageContaining("encrypted");

@@ -1,26 +1,32 @@
 package com.baobab.core.automation;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import java.time.Instant;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** JSON result contract shared by native and independently hosted workers. */
 public record StepResult(String status, String code, Map<String, Object> output,
                          String eventKey, String wakeAt, String effect, Map<String, Object> checkpoint,
-                         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY) java.util.List<DeliveryIntent> intents) {
+                         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<DeliveryIntent> intents) {
     public StepResult(String status, String code, Map<String, Object> output, String eventKey, String wakeAt, String effect, Map<String, Object> checkpoint) {
-        this(status, code, output, eventKey, wakeAt, effect, checkpoint, java.util.List.of());
+        this(status, code, output, eventKey, wakeAt, effect, checkpoint, List.of());
     }
     public StepResult {
         if (status == null || effect == null
-                || !java.util.Set.of("completed", "waiting", "failed", "outcome_unknown").contains(status)
-                || !java.util.Set.of("none", "confirmed", "unknown").contains(effect))
+                || !Set.of("completed", "waiting", "failed", "outcome_unknown").contains(status)
+                || !Set.of("none", "confirmed", "unknown").contains(effect))
             throw new IllegalArgumentException("Invalid result status or effect certainty");
-        output = output == null ? Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(output));
-        checkpoint = checkpoint == null ? Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(checkpoint));
-        intents = intents == null ? java.util.List.of() : java.util.List.copyOf(intents);
+        output = output == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(output));
+        checkpoint = checkpoint == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(checkpoint));
+        intents = intents == null ? List.of() : List.copyOf(intents);
         if (!status.equals("completed") && !intents.isEmpty()) throw new IllegalArgumentException("Only completed effects can create delivery intents");
         if (status.equals("waiting") && ((eventKey == null) == (wakeAt == null)))
             throw new IllegalArgumentException("A wait needs exactly one event key or timer");
-        if (wakeAt != null) java.time.Instant.parse(wakeAt);
+        if (wakeAt != null) Instant.parse(wakeAt);
         if ((status.equals("completed") || status.equals("failed")) && (code == null || code.isBlank()))
             throw new IllegalArgumentException("Result code required");
     }

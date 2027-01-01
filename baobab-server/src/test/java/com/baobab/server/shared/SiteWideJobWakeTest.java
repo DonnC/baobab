@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import com.baobab.core.job.JobQueuedEvent;
 import com.baobab.core.job.JobWorker;
 import com.baobab.core.siteevent.BaobabSiteEvents;
+import com.baobab.core.siteevent.MemorySiteEventTransport;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
@@ -40,7 +41,7 @@ class SiteWideJobWakeTest {
     @Test
     void withoutRedisNothingIsSent() {
         JobWorker worker = mock(JobWorker.class);
-        BaobabSiteEvents local = new BaobabSiteEvents(new com.baobab.core.siteevent.MemorySiteEventTransport());
+        BaobabSiteEvents local = new BaobabSiteEvents(new MemorySiteEventTransport());
         SiteWideJobWake wake = wake(local, worker);
         wake.queued(new JobQueuedEvent("x"));
         assertThat(local.sharedBetweenServers()).isFalse();

@@ -1,6 +1,8 @@
 package com.baobab.server.api;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.module.AppsTurnedOff;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.BaobabSecurityService;
@@ -46,8 +48,8 @@ public class BaobabAppPagesController {
     public ResponseEntity<Map<String, Object>> pages(@PathVariable String appId) {
         if (!securityService.hasModuleAccess(appId)
                 && !securityService.hasDocumentReadAccess(BaobabConstants.Resources.WEB_PAGE)) {
-            throw new com.baobab.core.exception.BaobabPermissionDeniedException(com.baobab.core.module.AppsTurnedOff.app(appId)
-                    ? com.baobab.core.module.AppsTurnedOff.refusal(appId) : "Not permitted to open " + appId);
+            throw new BaobabPermissionDeniedException(AppsTurnedOff.app(appId)
+                    ? AppsTurnedOff.refusal(appId) : "Not permitted to open " + appId);
         }
         List<Map<String, Object>> webPages = documentService.getList(
                         BaobabConstants.Resources.WEB_PAGE,

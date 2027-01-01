@@ -1,8 +1,13 @@
 package com.baobab.server.automation;
 
 import com.baobab.core.automation.*;
+import com.baobab.core.cache.BaobabCaches;
+import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.module.BaobabAppRegistry;
 import com.baobab.core.security.*;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.rpa.AutomationManager;
+import org.junit.jupiter.api.extension.ExtendWith;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
@@ -10,11 +15,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import java.time.Clock;
 import java.util.*;
+import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
-@org.junit.jupiter.api.extension.ExtendWith(AutomationRoles.class)
+@ExtendWith(AutomationRoles.class)
 class AutomationCatalogTest {
-    private final ObjectMapper mapper=tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+    private final ObjectMapper mapper=JsonMapper.builderWithJackson2Defaults().build();
     private final DefaultListableBeanFactory beans=new DefaultListableBeanFactory();
     private JdbcTemplate jdbc;
     private AutomationEngine engine;
@@ -28,7 +34,7 @@ class AutomationCatalogTest {
         jdbc=new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:"+UUID.randomUUID()+";MODE=PostgreSQL;DB_CLOSE_DELAY=-1","sa",""));
         store=new JdbcAutomationStore(jdbc,mapper);
         engine=new AutomationEngine(store,mapper,Clock.systemUTC());
-        catalog=new AutomationCatalog(store,jdbc,mapper,beans.getBeanProvider(AutomationDefinition.class),beans.getBeanProvider(AutomationWorkerGrant.class),beans.getBeanProvider(com.baobab.core.cache.BaobabCaches.class));
+        catalog=new AutomationCatalog(store,jdbc,mapper,beans.getBeanProvider(AutomationDefinition.class),beans.getBeanProvider(AutomationWorkerGrant.class),beans.getBeanProvider(BaobabCaches.class));
         identity("tenant-a","admin",Set.of("Developer"));
     }
     @AfterEach void clear(){TenantContext.clear();}
@@ -40,7 +46,7 @@ class AutomationCatalogTest {
         assertThrows(BaobabPermissionDeniedException.class,()->catalog.register(request,engine));
         identity("tenant-a","admin",Set.of("Developer"));
         catalog.register(request,engine);
-        var restarted=new AutomationCatalog(store,jdbc,mapper,beans.getBeanProvider(AutomationDefinition.class),beans.getBeanProvider(AutomationWorkerGrant.class),beans.getBeanProvider(com.baobab.core.cache.BaobabCaches.class));
+        var restarted=new AutomationCatalog(store,jdbc,mapper,beans.getBeanProvider(AutomationDefinition.class),beans.getBeanProvider(AutomationWorkerGrant.class),beans.getBeanProvider(BaobabCaches.class));
         assertEquals(definition(),restarted.definitions().get(0));
         identity("tenant-a","worker",Set.of());
         assertDoesNotThrow(()->AutomationAuthorization.worker(beans.getBeanProvider(AutomationWorkerGrant.class),restarted,"external-demo.run@0.1.0"));
@@ -61,7 +67,7 @@ class AutomationCatalogTest {
     }
     @Test void anyAuthorizedAppCanManageAnotherBotButDataWritesRequireSafeBoundaryAndRevision() {
         catalog.register(new AutomationCatalog.Registration(definition(),"worker","java"),engine);
-        com.baobab.rpa.AutomationManager manager=new AutomationManagement(engine,catalog,new AutomationBots(catalog,beans.getBeanProvider(AutomationStep.class),beans.getBeanProvider(com.baobab.core.module.BaobabAppRegistry.class),beans.getBeanProvider(com.baobab.core.metadata.BResourceRegistry.class)),mapper);
+        AutomationManager manager=new AutomationManagement(engine,catalog,new AutomationBots(catalog,beans.getBeanProvider(AutomationStep.class),beans.getBeanProvider(BaobabAppRegistry.class),beans.getBeanProvider(BResourceRegistry.class)),mapper);
         var run=manager.start("external-demo","0.1.0","business-key",Map.of("customer","synthetic"));
         String id=(String)run.get("id");
         assertThrows(AutomationValidationException.class,()->manager.updateData(id,((Number)run.get("revision")).longValue(),Map.of("review",true)));
@@ -69,7 +75,7 @@ class AutomationCatalogTest {
         var updated=manager.updateData(id,((Number)paused.get("revision")).longValue(),Map.of("review",true));
         assertEquals(Map.of("review",true),manager.status(id).data());
         identity("tenant-a","viewer",Set.of("Automation Viewer"));
-        var controller=new AutomationController(engine,store,beans.getBeanProvider(AutomationDefinition.class),beans.getBeanProvider(AutomationWorkerGrant.class), tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build());
+        var controller=new AutomationController(engine,store,beans.getBeanProvider(AutomationDefinition.class),beans.getBeanProvider(AutomationWorkerGrant.class), JsonMapper.builderWithJackson2Defaults().build());
         assertTrue(controller.read(id).data.isEmpty());
         identity("tenant-a","admin",Set.of("Developer"));
         assertThrows(AutomationValidationException.class,()->manager.updateData(id,((Number)paused.get("revision")).longValue(),Map.of()));

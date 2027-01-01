@@ -13,7 +13,6 @@
     "tenant_scoped": true,
     "track_changes": false,
     "user_cannot_create": true,
-    "table_name": "tabExceptionLog",
     "autoname": "UUID",
     "readonly_after_save": true
   },

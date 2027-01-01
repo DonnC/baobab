@@ -1,6 +1,7 @@
 package com.baobab.rpa;
 
 import com.baobab.core.automation.*;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -35,7 +36,7 @@ class ContractsTest {
         assertThrows(AutomationValidationException.class,()->new WorkflowIdentity("bot","${project.version}"));
     }
     @Test void unusedResourceBindingDoesNotChangeExistingDefinitionJsonPins() throws Exception {
-        String json=new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(AutomationDefinition.Options.defaults());
+        String json=new ObjectMapper().writeValueAsString(AutomationDefinition.Options.defaults());
         assertFalse(json.contains("resourceKeyInput"));
     }
 }

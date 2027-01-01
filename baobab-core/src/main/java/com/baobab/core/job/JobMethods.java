@@ -1,6 +1,8 @@
 package com.baobab.core.job;
 
 import com.baobab.core.exception.BaobabJobException;
+import org.springframework.beans.BeansException;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.util.ClassUtils;
 import java.lang.reflect.Method;
@@ -10,9 +12,9 @@ import static com.baobab.core.exception.BaobabJobException.Reason.INVALID_HANDLE
 /** Submission and execution share exactly the same handler contract. */
 final class JobMethods {
     private JobMethods() {}
-    static Method find(org.springframework.context.ApplicationContext context, String bean, String method) {
+    static Method find(ApplicationContext context, String bean, String method) {
         try { return find(context.getBean(bean), method); }
-        catch (org.springframework.beans.BeansException error) { throw new BaobabJobException(INVALID_HANDLER, "No background job bean " + bean, error); }
+        catch (BeansException error) { throw new BaobabJobException(INVALID_HANDLER, "No background job bean " + bean, error); }
     }
     static Method find(Object bean, String name) {
         List<Method> matches = Arrays.stream(ClassUtils.getUserClass(bean).getMethods())

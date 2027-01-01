@@ -1,9 +1,6 @@
 {
   "resource_name": "SystemMetric",
-  "resource_label": "System Metric",
   "module": "core",
-  "table_name": "tabSystemMetric",
-  "tenant_scoped": false,
   "autoname": "field:metric_key",
   "user_cannot_create": true,
   "fields": [
@@ -14,8 +11,7 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": true,
-      "in_list_view": false
+      "indexed": true
     },
     {
       "field_id": "system-metric-metric",
@@ -33,8 +29,6 @@
       "label": "Tags",
       "fieldtype": "data",
       "storage": "jsonb",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -53,8 +47,6 @@
       "label": "Count",
       "fieldtype": "int",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -63,8 +55,6 @@
       "label": "Average ms",
       "fieldtype": "float",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -73,8 +63,6 @@
       "label": "Max ms",
       "fieldtype": "int",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -82,10 +70,7 @@
       "fieldname": "since",
       "label": "Counting Since",
       "fieldtype": "datetime",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     }
   ]
 }

@@ -13,6 +13,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -77,7 +78,7 @@ final class AppPackage {
 
     /** Records in the package's manifest which Baobab version it was built with. */
     private static void stamp(Path manifest, String version) throws IOException {
-        Map<String, Object> fields = new java.util.LinkedHashMap<>(BaobabJsonUtils.toMap(Files.readString(manifest)));
+        Map<String, Object> fields = new LinkedHashMap<>(BaobabJsonUtils.toMap(Files.readString(manifest)));
         fields.put("baobab_version", version);
         Files.writeString(manifest, BaobabJsonUtils.toPrettyJson(fields) + "\n");
     }

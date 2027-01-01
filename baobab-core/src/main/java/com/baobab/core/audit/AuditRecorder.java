@@ -1,18 +1,40 @@
 package com.baobab.core.audit;
 
 import com.baobab.core.document.GenericDocument;
+import com.baobab.core.exception.BaobabPersistenceException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.SaveOptions;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
+import com.baobab.core.shared.BaobabSharedStore;
+import com.baobab.core.stream.BaobabOnStream;
+import com.baobab.core.stream.BaobabStreams;
+import com.baobab.core.stream.StreamEvent;
 import com.baobab.core.utils.*;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicLong;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import static com.baobab.core.audit.AuditFields.*;
 
 /** Async append by default, with an explicit transactional writer for trusted callers. */
@@ -22,21 +44,21 @@ public class AuditRecorder {
     private final BaobabDB db;
     private final BResourceRegistry registry;
     private final BaobabJsonUtils json;
-    private final java.util.concurrent.Executor executor;
-    private final com.baobab.core.metrics.BaobabMetrics metrics;
-    private final org.springframework.transaction.support.TransactionTemplate independent, joined;
-    private final java.util.concurrent.atomic.AtomicLong lastFailureLog = new java.util.concurrent.atomic.AtomicLong();
+    private final Executor executor;
+    private final BaobabMetrics metrics;
+    private final TransactionTemplate independent, joined;
+    private final AtomicLong lastFailureLog = new AtomicLong();
 
     public AuditRecorder(BaobabDB db, BResourceRegistry registry, BaobabJsonUtils json,
-            @org.springframework.beans.factory.annotation.Qualifier("baobabAuditExecutor") java.util.concurrent.Executor executor,
-            com.baobab.core.metrics.BaobabMetrics metrics, org.springframework.transaction.PlatformTransactionManager transactions) {
+            @Qualifier("baobabAuditExecutor") Executor executor,
+            BaobabMetrics metrics, PlatformTransactionManager transactions) {
         this.db=db;this.registry=registry;this.json=json;this.executor=executor;this.metrics=metrics;
-        joined=new org.springframework.transaction.support.TransactionTemplate(transactions);
-        independent=new org.springframework.transaction.support.TransactionTemplate(transactions);
-        independent.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        joined=new TransactionTemplate(transactions);
+        independent=new TransactionTemplate(transactions);
+        independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
     private static final String PROCESS_INSTANCE = UUID.randomUUID().toString();
-    @org.springframework.beans.factory.annotation.Value("${baobab.audit.instance:}")
+    @Value("${baobab.audit.instance:}")
     private String configuredInstance = "";
     /** A default per-JVM identity; operators may assign a stable deployment instance label. */
     public String instanceId() {return configuredInstance.isBlank()?PROCESS_INSTANCE:bound(configuredInstance);}
@@ -48,11 +70,11 @@ public class AuditRecorder {
      * ones push them out; only if the writers fell this far behind would unwritten ones be lost.
      */
     static final long STREAM_KEEP = 100_000;
-    private com.baobab.core.stream.BaobabStreams streams;
-    private com.baobab.core.shared.BaobabSharedStore shared;
+    private BaobabStreams streams;
+    private BaobabSharedStore shared;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void streams(com.baobab.core.stream.BaobabStreams streams, com.baobab.core.shared.BaobabSharedStore shared) {
+    @Autowired(required = false)
+    void streams(BaobabStreams streams, BaobabSharedStore shared) {
         this.streams = streams;
         this.shared = shared;
     }
@@ -67,7 +89,7 @@ public class AuditRecorder {
     }
 
     /** Whether automatic and submitted events are saved in the caller's transaction, at the cost of its time. */
-    @org.springframework.beans.factory.annotation.Value("${baobab.audit.with-transaction:false}")
+    @Value("${baobab.audit.with-transaction:false}")
     private boolean withTransaction;
 
     public String record(AuditEventRequest request) {
@@ -84,10 +106,10 @@ public class AuditRecorder {
                 });
             } catch (RuntimeException failure) { failed("queue",failure); }
         };
-        if(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()
-                && org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
-            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
-                new org.springframework.transaction.support.TransactionSynchronization() {
+        if(TransactionSynchronizationManager.isActualTransactionActive()
+                && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
                     @Override public void afterCommit() {submit.run();}
                 });
         } else submit.run();
@@ -97,9 +119,9 @@ public class AuditRecorder {
     private boolean streamed(TenantExecution execution, GenericDocument entry) {
         if (streams == null || shared == null || !shared.sharedBetweenServers()) return false;
         try {
-            java.util.Map<String, Object> values = new java.util.LinkedHashMap<>(entry.getData());
+            Map<String, Object> values = new LinkedHashMap<>(entry.getData());
             if (values.get(OCCURRED_AT) instanceof Instant at) values.put(OCCURRED_AT, at.toEpochMilli());
-            java.util.Map<String, Object> event = new java.util.LinkedHashMap<>();
+            Map<String, Object> event = new LinkedHashMap<>();
             event.put("id", entry.getId().toString());
             event.put("by", entry.getCreatedBy());
             event.put("at", entry.getCreatedAt().toEpochMilli());
@@ -113,10 +135,10 @@ public class AuditRecorder {
     }
 
     /** Writes an audit event taken from the stream, on whichever server took it. Written once, however often it is read. */
-    @com.baobab.core.stream.BaobabOnStream(stream = STREAM, group = "audit-writer")
-    public void writeFromStream(com.baobab.core.stream.StreamEvent event) {
-        java.util.Map<String, Object> data = event.data();
-        if (!(data.get("values") instanceof java.util.Map<?, ?> values) || data.get("id") == null || event.workspace() == null) return;
+    @BaobabOnStream(stream = STREAM, group = "audit-writer")
+    public void writeFromStream(StreamEvent event) {
+        Map<String, Object> data = event.data();
+        if (!(data.get("values") instanceof Map<?, ?> values) || data.get("id") == null || event.workspace() == null) return;
         var entry = new GenericDocument();
         entry.setResourceType(BaobabConstants.Resources.AUDIT_EVENT);
         entry.setId(UUID.fromString(String.valueOf(data.get("id"))));
@@ -133,13 +155,13 @@ public class AuditRecorder {
         entry.setOwner(by);
         values.forEach((key, value) -> entry.getData().put(String.valueOf(key), value));
         if (entry.getData().get(OCCURRED_AT) instanceof Number millis) entry.getData().put(OCCURRED_AT, Instant.ofEpochMilli(millis.longValue()));
-        for (String whole : java.util.List.of(SCHEMA_VERSION, HTTP_STATUS)) {
+        for (String whole : List.of(SCHEMA_VERSION, HTTP_STATUS)) {
             if (entry.getData().get(whole) instanceof Number number) entry.getData().put(whole, number.intValue());
         }
         try {
             independent.executeWithoutResult(status -> insert(entry));
-        } catch (com.baobab.core.exception.BaobabPersistenceException failure) {
-            if (failure.getCause() instanceof org.springframework.dao.DuplicateKeyException) return;   // already written
+        } catch (BaobabPersistenceException failure) {
+            if (failure.getCause() instanceof DuplicateKeyException) return;   // already written
             throw failure;   // tried again in a minute, on any server
         }
     }
@@ -179,17 +201,17 @@ public class AuditRecorder {
             values.put(REQUEST_ID,context.requestId);values.put(EXTERNAL_REQUEST_ID,context.externalId);
             values.put(HTTP_METHOD,context.method);values.put(REQUEST_PATH,context.path);
             values.put(CLIENT_IP,context.ip);values.put(USER_AGENT,context.userAgent);
-            if(context.actorKind!=null && java.util.Objects.equals(context.actor,execution.userId()) && java.util.Objects.equals(context.tenant,execution.tenantId()))
+            if(context.actorKind!=null && Objects.equals(context.actor,execution.userId()) && Objects.equals(context.tenant,execution.tenantId()))
                 values.put(ACTOR_KIND,context.actorKind.name());
             if(context.initiator!=null) values.put(INITIATOR,bound(context.initiator));
-            else if(context.actor!=null && !java.util.Objects.equals(context.actor,execution.userId())) values.put(INITIATOR,bound(context.actor));
+            else if(context.actor!=null && !Objects.equals(context.actor,execution.userId())) values.put(INITIATOR,bound(context.actor));
         }
         if(request.initiator()!=null) values.put(INITIATOR,bound(request.initiator()));
         if("anonymous".equals(execution.userId())) values.put(ACTOR_KIND,AuditActorKind.ANONYMOUS.name());
         if(request.httpStatus()!=null) values.put(HTTP_STATUS,request.httpStatus());
         if(request.requestPath()!=null) values.put(REQUEST_PATH,AuditExecutionContext.bounded(request.requestPath(),1024));
         if(request.details()!=null) {
-            var bounded=json.read(json.writeBounded(request.details(),DETAILS_MAX_BYTES),java.util.Map.class);
+            var bounded=json.read(json.writeBounded(request.details(),DETAILS_MAX_BYTES),Map.class);
             values.put(DETAILS,json.writeBounded(BaobabSecretUtils.mask(bounded),DETAILS_MAX_BYTES));
         }
         return entry;
@@ -198,13 +220,13 @@ public class AuditRecorder {
     private String insert(GenericDocument entry) {
         try {
             db.save(registry.getRequired(BaobabConstants.Resources.AUDIT_EVENT),entry,SaveOptions.appendOnlyInsert());
-        } catch(org.springframework.dao.DataAccessException failure) {
-            throw new com.baobab.core.exception.BaobabPersistenceException("Could not append audit event",failure);
+        } catch(DataAccessException failure) {
+            throw new BaobabPersistenceException("Could not append audit event",failure);
         }
         return entry.getName();
     }
     private void failed(String reason,RuntimeException failure) {
-        metrics.incrementCounter(BaobabConstants.Metrics.AUDIT_CAPTURE_FAILURE,java.util.Map.of("source","ledger","reason",reason));
+        metrics.incrementCounter(BaobabConstants.Metrics.AUDIT_CAPTURE_FAILURE,Map.of("source","ledger","reason",reason));
         long now=System.currentTimeMillis(), previous=lastFailureLog.get();
         if (now-previous>=60000 && lastFailureLog.compareAndSet(previous,now))
             log.error("Audit async capture unavailable; reason={} failureType={}; see audit failure metrics",reason,failure.getClass().getSimpleName());

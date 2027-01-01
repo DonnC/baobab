@@ -6,6 +6,7 @@ import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -17,7 +18,7 @@ class BaobabRowMapperExtraColumnTest {
 
     @Test
     void columnsWithoutAPropertyAreKept() {
-        ObjectMapper mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
         new BaobabJsonUtils(mapper);
         JdbcTemplate jdbc = new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:extra_column_mapper;MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", ""));
         jdbc.execute("CREATE TABLE settings (id UUID, tenant_id VARCHAR(100), name VARCHAR(140), owner VARCHAR(140), "

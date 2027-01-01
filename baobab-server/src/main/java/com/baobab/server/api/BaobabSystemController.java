@@ -4,12 +4,14 @@ import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.module.BaobabAppRegistry;
+import com.baobab.core.security.BaobabSecurityPosture;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.BaobabSecuritySnapshot;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.api.dto.BaobabAppSummaryResponse;
 import com.baobab.server.api.mapper.BaobabAppSummaryMapper;
 import com.baobab.server.runtime.BaobabRuntimeModeGuard;
+import com.baobab.server.security.SecurityPosture;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -39,11 +41,11 @@ public class BaobabSystemController {
     private final BaobabAppSummaryMapper appSummaryMapper;
     private final BaobabRuntimeModeGuard runtimeModeGuard;
     private final BaobabSecurityService securityService;
-    private final com.baobab.server.security.SecurityPosture securityPosture;
+    private final SecurityPosture securityPosture;
 
     /** How the workspace is protected, without secret values; System Managers of the main workspace. */
     @GetMapping("/security/posture")
-    public com.baobab.core.security.BaobabSecurityPosture securityPosture() {
+    public BaobabSecurityPosture securityPosture() {
         return securityPosture.read();
     }
 

@@ -8,11 +8,16 @@ import com.baobab.core.security.TenantExecution;
 import com.baobab.core.shared.SharedKeys;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.redis.connection.DataType;
+import org.springframework.data.redis.core.RedisCallback;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -128,30 +133,30 @@ final class ScopedRedis implements BaobabRedis {
         StringRedisTemplate template = template();
         String base = key("_");
         base = base.substring(0, base.length() - 1);
-        List<String> found = new java.util.ArrayList<>();
-        var options = org.springframework.data.redis.core.ScanOptions.scanOptions().match(glob(base) + "*").count(200).build();
+        List<String> found = new ArrayList<>();
+        var options = ScanOptions.scanOptions().match(glob(base) + "*").count(200).build();
         try (var cursor = template.scan(options)) {
             while (cursor.hasNext() && found.size() < limit) found.add(cursor.next());
         }
         if (found.isEmpty()) return List.of();
-        List<Object> replies = template.executePipelined((org.springframework.data.redis.core.RedisCallback<Object>) connection -> {
+        List<Object> replies = template.executePipelined((RedisCallback<Object>) connection -> {
             var keys = connection.keyCommands();
             for (String key : found) {
-                byte[] raw = key.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                byte[] raw = key.getBytes(StandardCharsets.UTF_8);
                 keys.type(raw);
                 keys.pTtl(raw);
             }
             return null;
         });
-        List<KeyInfo> out = new java.util.ArrayList<>(found.size());
+        List<KeyInfo> out = new ArrayList<>(found.size());
         for (int i = 0; i < found.size(); i++) {
             Object type = replies.get(2 * i);
             Object left = replies.get(2 * i + 1);
-            String typeName = type instanceof org.springframework.data.redis.connection.DataType data ? data.code() : String.valueOf(type);
+            String typeName = type instanceof DataType data ? data.code() : String.valueOf(type);
             long millis = left instanceof Number number ? number.longValue() : -1;
             out.add(new KeyInfo(found.get(i).substring(base.length()), typeName, millis < 0 ? -1 : millis));
         }
-        out.sort(java.util.Comparator.comparing(KeyInfo::name));
+        out.sort(Comparator.comparing(KeyInfo::name));
         return out;
     }
 

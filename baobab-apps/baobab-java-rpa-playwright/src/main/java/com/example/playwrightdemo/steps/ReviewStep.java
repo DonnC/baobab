@@ -1,13 +1,14 @@
 package com.example.playwrightdemo.steps;
 
 import com.baobab.core.automation.*;
+import com.baobab.rpa.WorkflowIdentity;
 import java.time.Clock;
 import java.util.Map;
 
 public final class ReviewStep implements AutomationStep {
     private final Clock clock;
-    private final com.baobab.rpa.WorkflowIdentity identity;
-    public ReviewStep(Clock clock, com.baobab.rpa.WorkflowIdentity identity) { this.clock = clock; this.identity = identity; }
+    private final WorkflowIdentity identity;
+    public ReviewStep(Clock clock, WorkflowIdentity identity) { this.clock = clock; this.identity = identity; }
     public String implementation() { return identity.step("review"); }
     public StepResult execute(AutomationStepContext ctx) {
         ctx.checkControl();

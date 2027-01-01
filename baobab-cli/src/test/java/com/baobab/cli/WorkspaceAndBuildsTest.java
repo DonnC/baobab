@@ -1,6 +1,8 @@
 package com.baobab.cli;
 
 import com.baobab.core.exception.BaobabConfigurationException;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -104,7 +106,7 @@ class WorkspaceAndBuildsTest {
         Path layout = root.resolve("baobab-apps/baobab-task/src/main/java/B.java");
         Files.writeString(layout, "class B { int saved; }");
         Files.setLastModifiedTime(layout, FileTime.fromMillis(System.currentTimeMillis() + 5000));
-        String hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(layout)));
+        String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(layout)));
         Files.createDirectories(root.resolve(".baobab/dev"));
         Files.writeString(root.resolve(".baobab/dev/server-writes.log"), hash + "\t" + layout + "\n");
         assertThat(Watcher.changed(workspace, before, Watcher.look(builds, false))).isEmpty();

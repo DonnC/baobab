@@ -4,8 +4,13 @@ import com.baobab.core.exception.BaobabValidationException;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * An SQL report's {@code :fieldname} placeholders turned into bound {@code ?} values, in order. Quoted text, quoted
@@ -23,16 +28,16 @@ final class ReportSql {
     }
 
     static Bound bind(String sql, Map<String, Object> values, Set<String> known) {
-        return bind(sql, values, known.stream().collect(java.util.stream.Collectors.toMap(name -> name, name -> "Data")));
+        return bind(sql, values, known.stream().collect(Collectors.toMap(name -> name, name -> "Data")));
     }
 
     /** {@code types} maps each filter to its field type: Data, Date, Datetime, Int, Float, Currency, Check, Select or Link. */
     static Bound bind(String sql, Map<String, Object> values, Map<String, String> types) {
-        return bind(sql, values, types, java.util.function.UnaryOperator.identity());
+        return bind(sql, values, types, UnaryOperator.identity());
     }
 
     /** As above, with {@code tables} writing a document table's name ({@code tabTask}) as the database needs it. */
-    static Bound bind(String sql, Map<String, Object> values, Map<String, String> types, java.util.function.UnaryOperator<String> tables) {
+    static Bound bind(String sql, Map<String, Object> values, Map<String, String> types, UnaryOperator<String> tables) {
         Set<String> known = types.keySet();
         StringBuilder out = new StringBuilder(sql.length());
         List<Object> parameters = new ArrayList<>();
@@ -78,7 +83,7 @@ final class ReportSql {
                 if (value != null && "link".equalsIgnoreCase(String.valueOf(types.get(name)).trim())) {
                     // Link columns hold record ids, so the filter's value must be one.
                     try {
-                        java.util.UUID.fromString(value.toString());
+                        UUID.fromString(value.toString());
                     } catch (IllegalArgumentException notAnId) {
                         throw new BaobabValidationException("The filter " + name + " needs a record picked from its list.");
                     }
@@ -94,7 +99,7 @@ final class ReportSql {
     }
 
     private static String sqlType(String fieldtype) {
-        return switch (fieldtype == null ? "" : fieldtype.trim().toLowerCase(java.util.Locale.ROOT)) {
+        return switch (fieldtype == null ? "" : fieldtype.trim().toLowerCase(Locale.ROOT)) {
             case "date" -> "DATE";
             case "datetime" -> "TIMESTAMP";
             case "int" -> "BIGINT";
@@ -114,7 +119,7 @@ final class ReportSql {
     }
 
     /** A document table: {@code tab} and a capital, so {@code table}, {@code tab_order} and the like are left alone. */
-    private static final java.util.regex.Pattern TABLE = java.util.regex.Pattern.compile("tab[A-Z][A-Za-z0-9_]*");
+    private static final Pattern TABLE = Pattern.compile("tab[A-Z][A-Za-z0-9_]*");
 
     private static boolean word(char c) {
         return Character.isLetterOrDigit(c) || c == '_' || c == '$';

@@ -5,6 +5,8 @@ import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.FieldStorage;
+import com.baobab.core.utils.BaobabConstants;
+import java.util.Locale;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -44,7 +46,7 @@ public class BaobabExtractedSchemaMapper {
         // A sibling-selected target is a presentation hint, not a fixed UUID relationship.
         // Preserve string names/draft references and do not generate foreign keys for these fields.
         if (mappedType == BFieldType.LINK && field.options() != null
-                && field.options().startsWith(com.baobab.core.utils.BaobabConstants.Metadata.DYNAMIC_LINK_PREFIX)) {
+                && field.options().startsWith(BaobabConstants.Metadata.DYNAMIC_LINK_PREFIX)) {
             mappedType = BFieldType.DATA;
         }
         return new BFieldDefinition(
@@ -73,7 +75,7 @@ public class BaobabExtractedSchemaMapper {
         if (value instanceof Number number) {
             return number.doubleValue() != 0;
         }
-        String text = value.toString().trim().toLowerCase(java.util.Locale.ROOT);
+        String text = value.toString().trim().toLowerCase(Locale.ROOT);
         return text.equals("1") || text.equals("true") || text.equals("yes");
     }
 
@@ -129,10 +131,7 @@ public class BaobabExtractedSchemaMapper {
     }
 
     private String defaultTableName(BaobabExtractedSchemaContract contract) {
-        if (hasText(contract.tableName())) {
-            return contract.tableName();
-        }
-        return "tab" + contract.documentType().replaceAll("[^A-Za-z0-9]", "");
+        return BResourceDefinition.tableFor(contract.documentType());
     }
 
     private boolean isAlwaysVirtualField(String fieldtype) {

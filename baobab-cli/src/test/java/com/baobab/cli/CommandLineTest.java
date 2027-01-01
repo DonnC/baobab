@@ -1,5 +1,7 @@
 package com.baobab.cli;
 
+import com.baobab.cli.support.Terminal;
+import java.util.ArrayList;
 import org.junit.jupiter.api.Test;
 import picocli.CommandLine;
 import picocli.CommandLine.Model.CommandSpec;
@@ -37,9 +39,9 @@ class CommandLineTest {
         CommandLine root = new CommandLine(new BaobabCli());
         root.setOut(new PrintWriter(out));
         root.setErr(new PrintWriter(err));
-        com.baobab.cli.support.Terminal.use(root);
+        Terminal.use(root);
         root.setExecutionExceptionHandler((error, line, parsed) -> {
-            com.baobab.cli.support.Terminal.error(error.getMessage());
+            Terminal.error(error.getMessage());
             return 1;
         });
         assertThat(root.execute("document", "import", "no-such-layout.json")).isEqualTo(1);
@@ -66,7 +68,7 @@ class CommandLineTest {
                 "java.lang.IllegalStateException: boom",
                 "\tat com.example.Hook.run(Hook.java:1)",
                 "[2026-12-19 00:00:03.000] INFO  [baobab-task] c.b.t.Hook [requestId=B] - saved");
-        List<String> shown = new java.util.ArrayList<>();
+        List<String> shown = new ArrayList<>();
         LogsCommand.entries(lines, LogsCommand.filter("baobab-task", LogsCommand.Level.warn), shown::add);
         assertThat(shown).containsExactly(String.join("\n", lines.subList(1, 4)));
         shown.clear();

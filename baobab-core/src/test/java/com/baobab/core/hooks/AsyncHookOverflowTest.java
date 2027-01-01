@@ -2,8 +2,15 @@ package com.baobab.core.hooks;
 
 import com.baobab.core.async.BaobabAsync;
 import com.baobab.core.document.GenericDocument;
+import com.baobab.core.registry.DocumentServiceRegistry;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.service.DocumentService;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.ObjectProvider;
 
 import java.util.List;
@@ -67,12 +74,12 @@ class AsyncHookOverflowTest {
             ranAs.set(TenantContext.requireTenantId() + "/" + context.userId());
             ranOn.set(document);
         });
-        when(hooks.asyncRegistration("Invoice", HookEvent.AFTER_SAVE, "crm#push")).thenReturn(java.util.Optional.of(registration));
+        when(hooks.asyncRegistration("Invoice", HookEvent.AFTER_SAVE, "crm#push")).thenReturn(Optional.of(registration));
         GenericDocument current = invoice();
-        com.baobab.core.service.DocumentService service = mock(com.baobab.core.service.DocumentService.class);
-        when(service.getDocument("Invoice", "INV-1")).thenReturn(java.util.Optional.of(current));
-        com.baobab.core.registry.DocumentServiceRegistry documents = mock(com.baobab.core.registry.DocumentServiceRegistry.class);
-        when(documents.getServiceByName("Invoice")).thenReturn(java.util.Optional.of(service));
+        DocumentService service = mock(DocumentService.class);
+        when(service.getDocument("Invoice", "INV-1")).thenReturn(Optional.of(current));
+        DocumentServiceRegistry documents = mock(DocumentServiceRegistry.class);
+        when(documents.getServiceByName("Invoice")).thenReturn(Optional.of(service));
         AsyncHookDispatcher dispatcher = new AsyncHookDispatcher(Runnable::run);
         AsyncHookReplay replay = new AsyncHookReplay(provider(hooks), provider(dispatcher), provider(documents), provider(null));
         replay.replay(Map.of("resource", "Invoice", "event", "AFTER_SAVE", "hook", "crm#push", "record", "INV-1",
@@ -80,7 +87,7 @@ class AsyncHookOverflowTest {
         assertThat(ranAs.get()).isEqualTo("acme/clerk@example.org");
         assertThat(ranOn.get()).isSameAs(current);
         // A record deleted while its hook waited is skipped.
-        when(service.getDocument("Invoice", "INV-1")).thenReturn(java.util.Optional.empty());
+        when(service.getDocument("Invoice", "INV-1")).thenReturn(Optional.empty());
         ranOn.set(null);
         replay.replay(Map.of("resource", "Invoice", "event", "AFTER_SAVE", "hook", "crm#push", "record", "INV-1",
                 "tenant", "acme", "user", "clerk@example.org", "roles", List.of("Clerk"), "system", false));
@@ -115,7 +122,7 @@ class AsyncHookOverflowTest {
     @Test
     void eachAnnotatedHookHasItsOwnKeySoAJobRunsTheRightOne() {
         HookManager hooks = new HookManager();
-        java.util.List<String> ran = new java.util.ArrayList<>();
+        List<String> ran = new ArrayList<>();
         hooks.registerAsync("Invoice", HookEvent.AFTER_SAVE, 10, (document, context) -> ran.add("first"), "acme.Hooks#first");
         hooks.registerAsync("Invoice", HookEvent.AFTER_SAVE, 20, (document, context) -> ran.add("second"), "acme.Hooks#second");
         hooks.asyncRegistration("Invoice", HookEvent.AFTER_SAVE, "acme.Hooks#second").orElseThrow().handler().run(invoice(), null);
@@ -135,13 +142,13 @@ class AsyncHookOverflowTest {
                     action.set(context.metadata().get("action"));
                     throw new IllegalStateException("CRM is down");
                 }, "crm#push", 0, 1);
-        when(hooks.asyncRegistration("Invoice", HookEvent.WORKFLOW_TRANSITIONED, "crm#push")).thenReturn(java.util.Optional.of(registration));
-        com.baobab.core.service.DocumentService service = mock(com.baobab.core.service.DocumentService.class);
-        when(service.getDocument("Invoice", "INV-1")).thenReturn(java.util.Optional.of(invoice()));
-        com.baobab.core.registry.DocumentServiceRegistry documents = mock(com.baobab.core.registry.DocumentServiceRegistry.class);
-        when(documents.getServiceByName("Invoice")).thenReturn(java.util.Optional.of(service));
+        when(hooks.asyncRegistration("Invoice", HookEvent.WORKFLOW_TRANSITIONED, "crm#push")).thenReturn(Optional.of(registration));
+        DocumentService service = mock(DocumentService.class);
+        when(service.getDocument("Invoice", "INV-1")).thenReturn(Optional.of(invoice()));
+        DocumentServiceRegistry documents = mock(DocumentServiceRegistry.class);
+        when(documents.getServiceByName("Invoice")).thenReturn(Optional.of(service));
         AsyncHookReplay replay = new AsyncHookReplay(provider(hooks), provider(new AsyncHookDispatcher(Runnable::run)), provider(documents), provider(null));
-        Map<String, Object> kept = AsyncHookReplay.plain(Map.of("action", "Approve", "from", "Review", "when", java.time.Instant.EPOCH, "bean", new Object()));
+        Map<String, Object> kept = AsyncHookReplay.plain(Map.of("action", "Approve", "from", "Review", "when", Instant.EPOCH, "bean", new Object()));
         assertThat(kept).containsEntry("action", "Approve").containsEntry("from", "Review").containsEntry("when", "1970-01-01T00:00:00Z")
                 .doesNotContainKey("bean");
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> replay.replay(Map.of("resource", "Invoice", "event", "WORKFLOW_TRANSITIONED",
@@ -159,8 +166,8 @@ class AsyncHookOverflowTest {
         AsyncHookReplay replay = mock(AsyncHookReplay.class);
         when(replay.canMove(any(), any())).thenReturn(true);
         // Like the real replay, which writes a background job: it needs a workspace, which the stopping thread lacks.
-        java.util.concurrent.atomic.AtomicInteger outsideWorkspace = new java.util.concurrent.atomic.AtomicInteger();
-        org.mockito.Mockito.doAnswer(call -> {
+        AtomicInteger outsideWorkspace = new AtomicInteger();
+        Mockito.doAnswer(call -> {
             if (!"acme".equals(TenantContext.current().map(execution -> execution.tenantId()).orElse(null))) outsideWorkspace.incrementAndGet();
             return null;
         }).when(replay).move(any(), any(), any());
@@ -168,7 +175,7 @@ class AsyncHookOverflowTest {
         when(provider.getIfAvailable()).thenReturn(replay);
         AsyncHookDispatcher dispatcher = new AsyncHookDispatcher(async, null, null);
         dispatcher.setReplay(provider);
-        java.util.concurrent.atomic.AtomicInteger ran = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger ran = new AtomicInteger();
         HookRegistration slow = hook((document, context) -> {
             ran.incrementAndGet();
             try {
@@ -183,9 +190,9 @@ class AsyncHookOverflowTest {
                     dispatcher.dispatch(List.of(slow), invoice(), HookContext.fromTenantContext(Map.of()));
             });
             // One runs, 200 wait in memory, the other 10 became jobs straight away.
-            verify(replay, org.mockito.Mockito.times(10)).move(any(), any(), any());
+            verify(replay, Mockito.times(10)).move(any(), any(), any());
             dispatcher.handOver();
-            verify(replay, org.mockito.Mockito.times(10 + AsyncHookDispatcher.MAX_WAITING)).move(any(), any(), any());
+            verify(replay, Mockito.times(10 + AsyncHookDispatcher.MAX_WAITING)).move(any(), any(), any());
             assertThat(outsideWorkspace.get()).as("hooks handed over outside their workspace").isZero();
         } finally {
             release.countDown();

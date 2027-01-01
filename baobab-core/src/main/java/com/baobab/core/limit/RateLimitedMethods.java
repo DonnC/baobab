@@ -5,20 +5,21 @@ import com.baobab.core.security.TenantContext;
 import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
 
 /** Applies {@link BaobabRateLimit} to a method before it runs; shared by REST methods and server methods. */
 public final class RateLimitedMethods {
 
-    private static final Map<Method, java.util.Optional<BaobabRateLimit>> FOUND = new ConcurrentHashMap<>();
+    private static final Map<Method, Optional<BaobabRateLimit>> FOUND = new ConcurrentHashMap<>();
 
     private RateLimitedMethods() {
     }
 
     /** The method's limit, if it has one. */
     public static @Nullable BaobabRateLimit of(Method method) {
-        return FOUND.computeIfAbsent(method, found -> java.util.Optional.ofNullable(found.getAnnotation(BaobabRateLimit.class)))
+        return FOUND.computeIfAbsent(method, found -> Optional.ofNullable(found.getAnnotation(BaobabRateLimit.class)))
                 .orElse(null);
     }
 

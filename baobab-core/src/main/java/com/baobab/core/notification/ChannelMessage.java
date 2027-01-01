@@ -1,5 +1,6 @@
 package com.baobab.core.notification;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -21,10 +22,10 @@ public record ChannelMessage(
         String referenceName,
         String priority,
         Map<String, Object> data,
-        java.util.List<ChannelAttachment> attachments) {
+        List<ChannelAttachment> attachments) {
     public ChannelMessage {
         data = data == null ? Map.of() : data;
-        attachments = attachments == null ? java.util.List.of() : java.util.List.copyOf(attachments);
+        attachments = attachments == null ? List.of() : List.copyOf(attachments);
     }
 
     /** A message without files. */
@@ -32,6 +33,6 @@ public record ChannelMessage(
             String address, String subject, String body, String text, String actionUrl, String referenceType,
             String referenceName, String priority, Map<String, Object> data) {
         this(deliveryId, notification, tenant, event, recipient, address, subject, body, text, actionUrl, referenceType,
-                referenceName, priority, data, java.util.List.of());
+                referenceName, priority, data, List.of());
     }
 }

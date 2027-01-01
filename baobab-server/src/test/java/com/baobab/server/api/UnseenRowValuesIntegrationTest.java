@@ -5,6 +5,7 @@ import com.baobab.core.security.BaobabFieldPolicy;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.DocumentService;
+import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 import java.util.Map;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -79,7 +81,7 @@ class UnseenRowValuesIntegrationTest {
         rows.get(0).put("status", "Done");
 
         mvc.perform(put("/api/document/Task/" + name).header("X-Baobab-Tenant", "default").header("X-Baobab-Actor", ADMIN)
-                        .contentType(MediaType.APPLICATION_JSON).content(com.baobab.core.utils.BaobabJsonUtils.toJson(Map.of("sub_task_items", rows))))
+                        .contentType(MediaType.APPLICATION_JSON).content(BaobabJsonUtils.toJson(Map.of("sub_task_items", rows))))
                 .andExpect(status().isOk());
 
         Map<String, Object> stored = TenantContext.callAs(TenantContext.system("default"),
@@ -102,7 +104,7 @@ class UnseenRowValuesIntegrationTest {
         // An unchanged save keeps the hidden row; a new row cannot carry a hidden note; an id from elsewhere starts a new row.
         String other = JsonPath.read(send(post("/api/document/Task"), "{\"subject\":\"Other\",\"sub_task_items\":[{\"title\":\"X\",\"status\":\"Todo\"}]}", 201), "$.name");
         String foreignId = String.valueOf(((List<Map<String, Object>>) JsonPath.read(send(get("/api/document/Task/" + other), null, 200), "$.sub_task_items")).get(0).get("id"));
-        send(put("/api/document/Task/" + name), com.baobab.core.utils.BaobabJsonUtils.toJson(Map.of("sub_task_items", List.of(
+        send(put("/api/document/Task/" + name), BaobabJsonUtils.toJson(Map.of("sub_task_items", List.of(
                 shown.get(0), Map.of("title", "New", "status", "Todo", "notes", "PLANTED"), Map.of("id", foreignId, "title", "Borrowed", "status", "Todo")))), 200);
         List<Map<String, Object>> rows = (List<Map<String, Object>>) stored(name).get("sub_task_items");
         assertThat(rows).extracting(row -> row.get("title")).containsExactlyInAnyOrder("Seen", "HIDDEN fraud flag", "New", "Borrowed");
@@ -124,7 +126,7 @@ class UnseenRowValuesIntegrationTest {
         assertThat((List<Map<String, Object>>) stored(fresh).get("sub_task_items")).singleElement().satisfies(row -> assertThat(row.get("notes")).isNull());
 
         // One id twice is refused.
-        send(put("/api/document/Task/" + name), com.baobab.core.utils.BaobabJsonUtils.toJson(Map.of("sub_task_items", List.of(
+        send(put("/api/document/Task/" + name), BaobabJsonUtils.toJson(Map.of("sub_task_items", List.of(
                 Map.of("id", "dup", "title", "A", "status", "Todo"), Map.of("id", "dup", "title", "B", "status", "Todo")))), 400);
     }
 
@@ -140,7 +142,7 @@ class UnseenRowValuesIntegrationTest {
         assertThat((List<Map<String, Object>>) stored(name).get("sub_task_items")).extracting(row -> row.get("status")).contains("Done");
     }
 
-    private String send(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request, String body, int expected) throws Exception {
+    private String send(MockHttpServletRequestBuilder request, String body, int expected) throws Exception {
         request.header("X-Baobab-Tenant", "default").header("X-Baobab-Actor", ADMIN);
         if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(body);
         return mvc.perform(request).andExpect(status().is(expected)).andReturn().getResponse().getContentAsString();

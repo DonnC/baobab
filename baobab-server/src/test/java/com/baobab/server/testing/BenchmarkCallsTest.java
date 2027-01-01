@@ -6,7 +6,10 @@ import com.baobab.core.persistence.*;
 import com.baobab.core.realtime.*;
 import com.baobab.core.security.*;
 import com.baobab.core.service.GenericDocumentService;
+import java.time.LocalDate;
 import org.junit.jupiter.api.*;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -46,14 +49,14 @@ class BenchmarkCallsTest {
         calls.write("db-append", 1);
         verify(db).save(any(), argThat(doc -> "tenant-alpha".equals(doc.getTenantId())
                 && doc.getId() != null && doc.getCreatedAt() != null
-                && doc.getData().get("start_date") instanceof java.time.LocalDate
+                && doc.getData().get("start_date") instanceof LocalDate
                 && "tester".equals(doc.getOwner()) && doc.getName().startsWith("benchmark-")),
                 eq(SaveOptions.appendOnlyInsert()));
         verifyNoInteractions(documents);
     }
     @Test void rawSqlBindsTenantAndNeverRunsLifecycle() {
         calls.write("sql-single", 1);
-        var args = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        var args = ArgumentCaptor.forClass(Object[].class);
         verify(jdbc).update(contains("INSERT INTO tabProject"), args.capture());
         assertTrue(Arrays.asList(args.getValue()).contains("tenant-alpha"));
         verifyNoInteractions(documents, db);
@@ -85,7 +88,7 @@ class BenchmarkCallsTest {
         verifyNoInteractions(jdbc);
     }
     @Test void benchmarksAndSqlInstrumentationAreAbsentInNormalProfiles() {
-        try (var context = new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+        try (var context = new AnnotationConfigApplicationContext()) {
             context.getEnvironment().setActiveProfiles("production");
             context.register(BenchmarkCalls.class, BenchmarkSqlCounters.class);
             context.refresh();

@@ -24,7 +24,7 @@ public abstract class _VehicleBookingTn extends BaobabDocument {
 
     private String purpose;
     private String branch;
-    private java.math.BigDecimal cost;
+    private BigDecimal cost;
 
     public String getNotes() {
         return readDataValue("notes", String.class);

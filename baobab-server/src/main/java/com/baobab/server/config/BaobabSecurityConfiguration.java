@@ -4,6 +4,7 @@ import com.baobab.core.exception.BaobabErrors;
 import com.baobab.core.security.BaobabPermissionEvaluator;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.BaobabTokenAuthenticator;
+import com.baobab.core.settings.BaobabSettingsProvider;
 import com.baobab.server.api.BaobabProblem;
 import com.baobab.server.auth.ApiCredentials;
 import com.baobab.server.auth.BaobabAuthenticationGateway;
@@ -13,15 +14,19 @@ import com.baobab.server.auth.BaobabSignIn;
 import com.baobab.server.auth.LoginRateLimitFilter;
 import com.baobab.server.auth.LoginRateLimiter;
 import com.baobab.server.auth.SignInAuthenticationProvider;
+import com.baobab.server.auth.SignInEvents;
 import com.baobab.server.portal.PortalRegistry;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.Arrays;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.expression.method.DefaultMethodSecurityExpressionHandler;
 import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
@@ -98,8 +103,8 @@ public class BaobabSecurityConfiguration {
             HttpSecurity http,
             BaobabSecurityService security,
             ObjectProvider<BaobabTokenAuthenticator> tokenAuthenticators,
-            ObjectProvider<com.baobab.server.auth.LoginRateLimiter> limits,
-            ObjectProvider<com.baobab.server.auth.SignInEvents> signInEvents,
+            ObjectProvider<LoginRateLimiter> limits,
+            ObjectProvider<SignInEvents> signInEvents,
             BaobabRequestContextFilter requestContext,
             LoginRateLimiter loginRateLimiter,
             PortalRegistry portals,
@@ -141,8 +146,8 @@ public class BaobabSecurityConfiguration {
     BaobabRequestContextFilter baobabRequestContextFilter(BaobabSecurityService security, ObjectMapper mapper,
             BaobabSessionProperties sessions, PortalRegistry portals,
             @Value("${baobab.security.development-actor-auth-enabled:false}") boolean developmentActorEnabled,
-            org.springframework.core.env.Environment environment,
-            com.baobab.core.settings.BaobabSettingsProvider settings) {
+            Environment environment,
+            BaobabSettingsProvider settings) {
         requireLoopbackForDevelopmentSwitches(environment, developmentActorEnabled);
         return new BaobabRequestContextFilter(security, mapper, sessions.maxLifetime(), developmentActorEnabled,
                 SIGN_IN_REQUESTS, portals, new OrRequestMatcher(HEALTH, H2_CONSOLE, SSO_PAGES), settings);
@@ -153,7 +158,7 @@ public class BaobabSecurityConfiguration {
      * unless the server listens on this machine only (or under the test profile, which has no listener), so a single
      * stray setting on a real server cannot open them to the network.
      */
-    static void requireLoopbackForDevelopmentSwitches(org.springframework.core.env.Environment environment, boolean actorHeaders) {
+    static void requireLoopbackForDevelopmentSwitches(Environment environment, boolean actorHeaders) {
         // The framework strategy trusts X-Forwarded-For from anyone, so a caller would choose the address that
         // sign-in limits count. Native reads it only from server.tomcat.remoteip.internal-proxies.
         if ("framework".equalsIgnoreCase(environment.getProperty("server.forward-headers-strategy", "").trim())) {
@@ -162,7 +167,7 @@ public class BaobabSecurityConfiguration {
         }
         boolean console = environment.getProperty("spring.h2.console.enabled", Boolean.class, false);
         if (!actorHeaders && !console) return;
-        if (java.util.Arrays.asList(environment.getActiveProfiles()).contains("test")) return;
+        if (Arrays.asList(environment.getActiveProfiles()).contains("test")) return;
         String address = environment.getProperty("server.address", "").trim();
         boolean loopback = address.equals("127.0.0.1") || address.equals("::1") || address.equals("localhost")
                 || address.startsWith("127.");
@@ -187,7 +192,7 @@ public class BaobabSecurityConfiguration {
 
     private static AuthenticationFilter apiCredentialsFilter(BaobabSecurityService security,
             ObjectProvider<BaobabTokenAuthenticator> tokenAuthenticators, ObjectMapper mapper, LoginRateLimiter limits,
-            com.baobab.server.auth.SignInEvents signInEvents) {
+            SignInEvents signInEvents) {
         ApiCredentials credentials = new ApiCredentials(security, () -> tokenAuthenticators.orderedStream().toList(), limits);
         credentials.events(signInEvents);
         AuthenticationFilter filter = new AuthenticationFilter(credentials, credentials);
@@ -222,15 +227,15 @@ public class BaobabSecurityConfiguration {
     @Bean
     public BaobabSignIn baobabSignIn(BaobabAuthenticationGateway gateway, LoginRateLimiter limits, BaobabSecurityService security,
             ObjectMapper mapper, CookieCsrfTokenRepository csrfTokens, FindByIndexNameSessionRepository<? extends Session> sessions,
-            ApplicationEventPublisher events, com.baobab.server.auth.SignInEvents signInEvents) {
+            ApplicationEventPublisher events, SignInEvents signInEvents) {
         AuthenticationManager people = new ProviderManager(new SignInAuthenticationProvider(gateway, limits, security, mapper, signInEvents));
         return new BaobabSignIn(people, csrfTokens, sessions, events, signInEvents);
     }
 
     @Bean
-    public com.baobab.server.auth.SignInEvents signInEvents(ApplicationEventPublisher events,
-            org.springframework.beans.factory.ObjectProvider<io.micrometer.core.instrument.MeterRegistry> meters) {
-        return new com.baobab.server.auth.SignInEvents(events, meters);
+    public SignInEvents signInEvents(ApplicationEventPublisher events,
+            ObjectProvider<MeterRegistry> meters) {
+        return new SignInEvents(events, meters);
     }
 
     @Bean

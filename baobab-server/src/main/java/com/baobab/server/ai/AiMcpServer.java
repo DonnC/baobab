@@ -7,6 +7,7 @@ import com.baobab.core.exception.BaobabAiException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.ai.tools.FormTools;
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
@@ -22,6 +23,7 @@ import org.springframework.context.annotation.Configuration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The assistant's tools for AI clients outside Baobab, at {@code /mcp}. Spring AI speaks the protocol; a call runs as
@@ -43,7 +45,7 @@ class AiMcpServer {
     }
 
     /** Writes the arguments with JSON nulls kept, so `null` (clearing a field) reaches the tool. */
-    private static final tools.jackson.databind.json.JsonMapper ARGUMENTS = tools.jackson.databind.json.JsonMapper.builder().build();
+    private static final JsonMapper ARGUMENTS = JsonMapper.builder().build();
 
     /** The library's spec, with a call handler that does not drop null arguments when it turns them back into text. */
     private static SyncToolSpecification keepingNulls(SyncToolSpecification spec, Guarded guarded) {
@@ -69,7 +71,7 @@ class AiMcpServer {
         public String call(String input) {
             if (!site.isEnabled()) throw new BaobabAiException(BaobabAiException.Reason.DISABLED, "The assistant is turned off on this site.");
             // The workspace's own switch in AI Settings covers MCP too, not only the chat.
-            if (!settings.resolve(com.baobab.core.security.TenantContext.requireTenantId()).enabled())
+            if (!settings.resolve(TenantContext.requireTenantId()).enabled())
                 throw new BaobabAiException(BaobabAiException.Reason.DISABLED,
                         "The assistant is not turned on for this workspace. An administrator can turn it on in AI Settings.");
             if (!security.hasDocumentPermission(BaobabConstants.Resources.AI_CONVERSATION, "CREATE")) {

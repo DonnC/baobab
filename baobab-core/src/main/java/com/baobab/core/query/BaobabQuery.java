@@ -1,16 +1,23 @@
 package com.baobab.core.query;
 
 import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.persistence.BaobabPages;
 import com.baobab.core.persistence.ListQueryPlan;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.persistence.FilterCriterion;
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import com.fasterxml.jackson.annotation.JsonValue;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
@@ -47,18 +54,18 @@ public final class BaobabQuery {
         COUNT, COUNT_DISTINCT, SUM, AVG, MIN, MAX;
 
         /** {@code "sum"}, {@code "count_distinct"} and so on, in any case. */
-        @com.fasterxml.jackson.annotation.JsonCreator
+        @JsonCreator
         public static Aggregate fromValue(String value) {
             try {
-                return value == null || value.isBlank() ? null : valueOf(value.trim().toUpperCase(java.util.Locale.ROOT));
+                return value == null || value.isBlank() ? null : valueOf(value.trim().toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
                 throw new BaobabValidationException("Unknown total \"" + value + "\". Use count, count_distinct, sum, avg, min or max.");
             }
         }
 
-        @com.fasterxml.jackson.annotation.JsonValue
+        @JsonValue
         public String toValue() {
-            return name().toLowerCase(java.util.Locale.ROOT);
+            return name().toLowerCase(Locale.ROOT);
         }
     }
 
@@ -68,20 +75,20 @@ public final class BaobabQuery {
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Column(@JsonProperty("as") String as,
-            @JsonProperty("expression") @com.fasterxml.jackson.annotation.JsonAlias("expr") String expression,
-            @JsonProperty("aggregate") @com.fasterxml.jackson.annotation.JsonAlias({"aggr", "agg"}) Aggregate aggregate) {
+            @JsonProperty("expression") @JsonAlias("expr") String expression,
+            @JsonProperty("aggregate") @JsonAlias({"aggr", "agg"}) Aggregate aggregate) {
     }
 
     /** Sorting by a column, named by its {@code as}. */
-    public record Order(@JsonProperty("column") @com.fasterxml.jackson.annotation.JsonAlias("col") String column,
-            @JsonProperty("descending") @com.fasterxml.jackson.annotation.JsonAlias("desc") boolean descending) {
+    public record Order(@JsonProperty("column") @JsonAlias("col") String column,
+            @JsonProperty("descending") @JsonAlias("desc") boolean descending) {
     }
 
     /** Everything a query asks for, as plain data: what a saved report, REST and the Java builder share. */
     public record Spec(@JsonProperty("document_type") String documentType, @JsonProperty("columns") List<Column> columns,
             @JsonProperty("where") List<FilterCriterion> where,
-            @JsonProperty("group_by") @com.fasterxml.jackson.annotation.JsonAlias("group") List<String> groupBy,
-            @JsonProperty("order_by") @com.fasterxml.jackson.annotation.JsonAlias("order") List<Order> orderBy, @JsonProperty("limit") int limit,
+            @JsonProperty("group_by") @JsonAlias("group") List<String> groupBy,
+            @JsonProperty("order_by") @JsonAlias("order") List<Order> orderBy, @JsonProperty("limit") int limit,
             @JsonProperty("offset") int offset) {
         public Spec {
             columns = columns == null ? List.of() : List.copyOf(columns);
@@ -135,9 +142,9 @@ public final class BaobabQuery {
      * values such as an end date that is empty or still ahead.
      */
     public BaobabQuery where(String field, String operator, Object value) {
-        String spelled = operator == null ? "" : operator.trim().toLowerCase(java.util.Locale.ROOT);
+        String spelled = operator == null ? "" : operator.trim().toLowerCase(Locale.ROOT);
         if (spelled.equals("is")) {
-            String state = value == null ? "" : value.toString().trim().toLowerCase(java.util.Locale.ROOT);
+            String state = value == null ? "" : value.toString().trim().toLowerCase(Locale.ROOT);
             if (!state.equals("set") && !state.equals("not set")) throw new BaobabValidationException("Use \"set\" or \"not set\" with is.");
             where.add(new FilterCriterion(field, state.equals("set") ? SqlFilterOperator.NE : SqlFilterOperator.EQ, null));
             return this;
@@ -156,7 +163,7 @@ public final class BaobabQuery {
         return this;
     }
 
-    private static final Map<String, SqlFilterOperator> OPERATORS = new java.util.LinkedHashMap<>();
+    private static final Map<String, SqlFilterOperator> OPERATORS = new LinkedHashMap<>();
     static {
         OPERATORS.put("=", SqlFilterOperator.EQ);
         OPERATORS.put("!=", SqlFilterOperator.NE);
@@ -280,12 +287,12 @@ public final class BaobabQuery {
     public QueryPage pageAfter(String after, int size) {
         if (!groupBy.isEmpty() || columns.stream().anyMatch(column -> column.aggregate() != null))
             throw new BaobabValidationException("pageAfter reads rows; a grouped or totalled query uses limit and offset.");
-        int page = com.baobab.core.persistence.BaobabPages.size(size);
+        int page = BaobabPages.size(size);
         List<Column> picked = new ArrayList<>(columns);
         if (picked.stream().noneMatch(column -> "id".equals(column.as()))) picked.add(new Column("id", "id", null));
         List<FilterCriterion> filters = new ArrayList<>(where);
         if (after != null && !after.isBlank())
-            filters.add(new FilterCriterion("id", com.baobab.core.persistence.SqlFilterOperator.GT, java.util.UUID.fromString(after)));
+            filters.add(new FilterCriterion("id", SqlFilterOperator.GT, UUID.fromString(after)));
         List<Map<String, Object>> rows = queries.rows(new Spec(documentType, picked, filters, List.of(), List.of(new Order("id", false)), page, 0));
         String next = rows.isEmpty() ? null : String.valueOf(rows.get(rows.size() - 1).get("id"));
         return new QueryPage(rows, rows.size() < page ? null : next, rows.size() >= page);

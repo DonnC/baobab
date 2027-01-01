@@ -5,18 +5,19 @@ import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.hooks.BaobabDocumentListener;
 import com.baobab.core.hooks.HookContext;
 import com.baobab.task.document.Task;
-import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
-
+import com.baobab.task.live.TaskActivity;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
+import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 @Component
 public class TaskDocumentListener implements BaobabDocumentListener<Task> {
 
-    private final com.baobab.task.live.TaskActivity activity;
+    private final TaskActivity activity;
 
-    public TaskDocumentListener(com.baobab.task.live.TaskActivity activity) {
+    public TaskDocumentListener(TaskActivity activity) {
         this.activity = activity;
     }
 
@@ -82,9 +83,9 @@ public class TaskDocumentListener implements BaobabDocumentListener<Task> {
         boolean becameDone = context.hasChanged("status") && "Done".equalsIgnoreCase(task.getStatus());
         boolean projectWork = context.hasChanged("status") || context.hasChanged("project");
         String actor = context.userId();
-        java.util.UUID assignee = task.getAssignedTo();
-        java.util.UUID project = task.getProject();
-        java.util.UUID earlierProject = context.oldValue("project", java.util.UUID.class);
+        UUID assignee = task.getAssignedTo();
+        UUID project = task.getProject();
+        UUID earlierProject = context.oldValue("project", UUID.class);
         activity.afterTaskSave(actor, becameDone, assignee, project, projectWork, earlierProject);
 
         if (Boolean.TRUE.equals(context.sharedState().get("task.completionArtifactQueued"))) {

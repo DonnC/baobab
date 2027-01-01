@@ -1,6 +1,14 @@
 package com.baobab.server.config;
 
 import com.baobab.core.module.InstalledAppsState;
+import com.baobab.core.utils.BaobabConstants;
+import java.util.ArrayList;
+import java.util.Optional;
+import java.util.SortedMap;
+import java.util.TreeMap;
+import java.util.zip.ZipFile;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import tools.jackson.core.JacksonException;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.module.BaobabAppManifest;
@@ -125,7 +133,7 @@ public class WorkspaceAppResourceLoader {
     }
 
     /** The home page an installed app ships as {@code baobab/home.page.json}. */
-    public java.util.Optional<JsonNode> loadAppHome(String appId) {
+    public Optional<JsonNode> loadAppHome(String appId) {
         return installedAppModules().stream()
                 .filter(module -> module.manifest().appId().equals(appId))
                 .flatMap(module -> Stream.of(module.moduleDir().resolve(HOME_FILE), module.moduleDir().resolve(DEPLOYED_HOME_FILE)))
@@ -135,7 +143,7 @@ public class WorkspaceAppResourceLoader {
     }
 
     /** Where an app kept as source here has its home page, whether or not it has one yet. */
-    public java.util.Optional<Path> appHomeSource(String appId) {
+    public Optional<Path> appHomeSource(String appId) {
         return findConfiguredAppModule(appId).map(ConfiguredAppModule::moduleDir)
                 .filter(WorkspaceAppResourceLoader::hasSource).map(module -> module.resolve(HOME_FILE));
     }
@@ -183,19 +191,19 @@ public class WorkspaceAppResourceLoader {
     public static final String FRAMEWORK_APP_ID = "baobab";
 
     public List<AppData> loadAppData() {
-        List<AppData> data = new java.util.ArrayList<>();
-        java.util.SortedMap<String, JsonNode> framework = frameworkData();
+        List<AppData> data = new ArrayList<>();
+        SortedMap<String, JsonNode> framework = frameworkData();
         if (!framework.isEmpty())
-            data.add(new AppData(FRAMEWORK_APP_ID, "baobab-server", framework, new java.util.TreeMap<>(), false));
+            data.add(new AppData(FRAMEWORK_APP_ID, "baobab-server", framework, new TreeMap<>(), false));
         data.addAll(installedAppData());
         return data;
     }
 
-    private java.util.SortedMap<String, JsonNode> frameworkData() {
-        java.util.SortedMap<String, JsonNode> files = new java.util.TreeMap<>();
+    private SortedMap<String, JsonNode> frameworkData() {
+        SortedMap<String, JsonNode> files = new TreeMap<>();
         try {
-            for (org.springframework.core.io.Resource resource
-                    : new org.springframework.core.io.support.PathMatchingResourcePatternResolver().getResources(FRAMEWORK_DATA_PATTERN)) {
+            for (Resource resource
+                    : new PathMatchingResourcePatternResolver().getResources(FRAMEWORK_DATA_PATTERN)) {
                 try (var input = resource.getInputStream()) {
                     files.put(resource.getFilename(), objectMapper.readTree(input));
                 }
@@ -220,12 +228,12 @@ public class WorkspaceAppResourceLoader {
     }
 
     /** An app's seed and sample files, each by file name, and whether its sample records were asked for. */
-    public record AppData(String appId, String artifactId, java.util.SortedMap<String, JsonNode> seed,
-                          java.util.SortedMap<String, JsonNode> sample, boolean sampleRequested) {
+    public record AppData(String appId, String artifactId, SortedMap<String, JsonNode> seed,
+                          SortedMap<String, JsonNode> sample, boolean sampleRequested) {
     }
 
-    private java.util.SortedMap<String, JsonNode> dataFiles(Path moduleDir, String kind) {
-        java.util.SortedMap<String, JsonNode> files = new java.util.TreeMap<>();
+    private SortedMap<String, JsonNode> dataFiles(Path moduleDir, String kind) {
+        SortedMap<String, JsonNode> files = new TreeMap<>();
         Path source = moduleDir.resolve(DATA_DIRECTORY).resolve(kind);
         if (Files.isDirectory(moduleDir.resolve(DATA_DIRECTORY))) {
             resourceFiles(source, ".json").forEach(path -> files.put(path.getFileName().toString(), readJson(path)));
@@ -233,7 +241,7 @@ public class WorkspaceAppResourceLoader {
         }
         String prefix = DEPLOYED_DATA_PREFIX + kind + "/";
         for (Path jar : resourceFiles(moduleDir, ".jar")) {
-            try (java.util.zip.ZipFile archive = new java.util.zip.ZipFile(jar.toFile())) {
+            try (ZipFile archive = new ZipFile(jar.toFile())) {
                 var entries = archive.entries();
                 while (entries.hasMoreElements()) {
                     var entry = entries.nextElement();
@@ -256,11 +264,11 @@ public class WorkspaceAppResourceLoader {
      * section, under {@code baobab/customizations/<Document>/}.
      */
     public List<AppCustomizationFile> loadInstalledAppCustomizations() {
-        List<AppCustomizationFile> files = new java.util.ArrayList<>();
+        List<AppCustomizationFile> files = new ArrayList<>();
         for (InstalledAppModule module : installedAppModules()) {
             Path root = firstExistingDirectory(
-                    module.moduleDir().resolve(com.baobab.core.utils.BaobabConstants.Customization.SOURCE_DIRECTORY),
-                    module.moduleDir().resolve(com.baobab.core.utils.BaobabConstants.Customization.DEPLOYED_DIRECTORY));
+                    module.moduleDir().resolve(BaobabConstants.Customization.SOURCE_DIRECTORY),
+                    module.moduleDir().resolve(BaobabConstants.Customization.DEPLOYED_DIRECTORY));
             for (Path documentDir : subdirectories(root)) {
                 String documentType = documentDir.getFileName().toString();
                 for (Path file : resourceFiles(documentDir, ".json")) {
@@ -280,12 +288,12 @@ public class WorkspaceAppResourceLoader {
      * Where an app's customizations are written: only an app whose source is in this workspace has one. Packaged
      * apps are changed by releasing a new version, never edited in place.
      */
-    public java.util.Optional<Path> customizationSourceDirectory(String appId) {
+    public Optional<Path> customizationSourceDirectory(String appId) {
         return installedAppModules().stream()
                 .filter(module -> module.manifest().appId().equals(appId))
                 .map(InstalledAppModule::moduleDir)
                 .filter(WorkspaceAppResourceLoader::hasSource)
-                .map(moduleDir -> moduleDir.resolve(com.baobab.core.utils.BaobabConstants.Customization.SOURCE_DIRECTORY))
+                .map(moduleDir -> moduleDir.resolve(BaobabConstants.Customization.SOURCE_DIRECTORY))
                 .findFirst();
     }
 
@@ -350,9 +358,9 @@ public class WorkspaceAppResourceLoader {
                 .toList();
     }
 
-    public java.util.Optional<ConfiguredAppModule> findConfiguredAppModule(String moduleKey) {
+    public Optional<ConfiguredAppModule> findConfiguredAppModule(String moduleKey) {
         if (moduleKey == null || moduleKey.isBlank()) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
         return configuredAppModules().stream()
                 .filter(configured -> matchesModuleKey(configured.manifest(), moduleKey))

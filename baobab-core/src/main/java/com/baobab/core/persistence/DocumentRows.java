@@ -10,6 +10,8 @@ import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.core.utils.BaobabTimeUtils;
 import com.baobab.core.utils.BaobabUuidUtils;
+import java.sql.Clob;
+import java.sql.Date;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
 import tools.jackson.core.JacksonException;
@@ -113,8 +115,8 @@ final class DocumentRows {
      * day before.
      */
     private static Object columnValue(Object value) throws SQLException {
-        if (value instanceof java.sql.Date date) return date.toLocalDate();
-        return value instanceof java.sql.Clob ? BaobabJsonUtils.columnText(value) : value;
+        if (value instanceof Date date) return date.toLocalDate();
+        return value instanceof Clob ? BaobabJsonUtils.columnText(value) : value;
     }
 
     private Map<String, Object> readAdditionalData(Object value) {

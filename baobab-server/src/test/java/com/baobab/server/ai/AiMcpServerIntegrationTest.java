@@ -2,6 +2,7 @@ package com.baobab.server.ai;
 
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.server.BaobabServerApplication;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -11,6 +12,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItems;
@@ -30,7 +32,7 @@ class AiMcpServerIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private BaobabAiProperties site;
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void turnOn() throws Exception {
         workspaceSwitch(true);
     }
@@ -38,14 +40,14 @@ class AiMcpServerIntegrationTest {
     // Saved as people save it, so the server's own rules for AI Settings apply.
     private void workspaceSwitch(boolean on) throws Exception {
         String body = "{\"enabled\":" + on + "}";
-        int found = mvc.perform(as(ADMIN, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+        int found = mvc.perform(as(ADMIN, MockMvcRequestBuilders.get(
                 "/api/document/AiSettings/" + AiSettingsService.NAME))).andReturn().getResponse().getStatus();
         if (found == 200) {
-            mvc.perform(as(ADMIN, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/document/AiSettings/" + AiSettingsService.NAME)
-                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(body))).andExpect(status().isOk());
+            mvc.perform(as(ADMIN, MockMvcRequestBuilders.put("/api/document/AiSettings/" + AiSettingsService.NAME)
+                    .contentType(MediaType.APPLICATION_JSON).content(body))).andExpect(status().isOk());
         } else {
-            mvc.perform(as(ADMIN, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/document/AiSettings")
-                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(body))).andExpect(status().isCreated());
+            mvc.perform(as(ADMIN, MockMvcRequestBuilders.post("/api/document/AiSettings")
+                    .contentType(MediaType.APPLICATION_JSON).content(body))).andExpect(status().isCreated());
         }
     }
 

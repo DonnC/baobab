@@ -1,17 +1,20 @@
 package com.baobab.organization.rules;
 
 import com.baobab.core.Baobab;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.hooks.BaobabHook;
 import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.organization.access.OrganizationRecordScope;
 import com.baobab.organization.directory.OrganizationDirectory;
 import com.baobab.organization.document.Assignment;
 import com.baobab.organization.document.Responsibility;
 import com.baobab.organization.service.AssignmentService;
 import com.baobab.organization.service.ResponsibilityService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
@@ -32,12 +35,12 @@ import java.util.List;
 public class AssignmentRules {
     private final AssignmentService assignments;
     private final ResponsibilityService responsibilities;
-    private final com.baobab.organization.access.OrganizationRecordScope scope;
-    private final org.springframework.beans.factory.ObjectProvider<OrganizationDirectory> directory;
+    private final OrganizationRecordScope scope;
+    private final ObjectProvider<OrganizationDirectory> directory;
 
     public AssignmentRules(AssignmentService assignments, ResponsibilityService responsibilities,
-                           com.baobab.organization.access.OrganizationRecordScope scope,
-                           org.springframework.beans.factory.ObjectProvider<OrganizationDirectory> directory) {
+                           OrganizationRecordScope scope,
+                           ObjectProvider<OrganizationDirectory> directory) {
         this.assignments = assignments;
         this.responsibilities = responsibilities;
         this.scope = scope;
@@ -59,7 +62,7 @@ public class AssignmentRules {
                 && (context.oldDocument() == null || context.hasChanged("unit") || context.hasChanged("person"))
                 && !scope.preapproved(assignment.getUnit())
                 && !scope.allowsUnit(OrganizationDirectory.ASSIGNMENT, assignment.getUnit())) {
-            throw new com.baobab.core.exception.BaobabPermissionDeniedException("You can only assign people to units you work with.");
+            throw new BaobabPermissionDeniedException("You can only assign people to units you work with.");
         }
         // Authority: an Own Approval Limit is set by people who may change responsibilities (where limits live), and
         // nobody changes the responsibility or limit on their own assignment, which would raise what they may approve.
@@ -67,13 +70,13 @@ public class AssignmentRules {
             boolean limit = context.oldDocument() == null ? assignment.getApprovalLimit() != null : context.hasChanged(OrganizationDirectory.LIMIT);
             boolean duty = context.oldDocument() != null && context.hasChanged("responsibility") || context.oldDocument() == null && assignment.getResponsibility() != null;
             if (limit && !Baobab.can("Responsibility", "WRITE")) {
-                throw new com.baobab.core.exception.BaobabPermissionDeniedException(
+                throw new BaobabPermissionDeniedException(
                         "Only people who may change responsibilities can set an Own Approval Limit.");
             }
             if ((limit || duty) && assignment.getPerson() != null && context.userId() != null
                     && directory.getObject().personOf(assignment.getPerson().toString())
                             .filter(person -> person.equalsIgnoreCase(context.userId().trim())).isPresent()) {
-                throw new com.baobab.core.exception.BaobabPermissionDeniedException(
+                throw new BaobabPermissionDeniedException(
                         "You can't change the responsibility or approval limit on your own assignment. Ask someone else.");
             }
         }

@@ -1,5 +1,6 @@
 package com.baobab.core.document;
 
+import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -27,8 +28,8 @@ public abstract class _WorkflowInstance extends BaobabDocument {
     private String currentStep;
     private String maker;
     private String returnTo;
-    private java.time.Instant startedAt;
-    private java.time.Instant finishedAt;
+    private Instant startedAt;
+    private Instant finishedAt;
 
     public String getMaterialSnapshot() {
         return readDataValue("material_snapshot", String.class);

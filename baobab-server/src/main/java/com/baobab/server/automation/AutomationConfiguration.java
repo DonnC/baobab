@@ -1,6 +1,16 @@
 package com.baobab.server.automation;
 
 import com.baobab.core.automation.*;
+import com.baobab.core.service.BaobabExceptionLogger;
+import com.baobab.core.utils.BaobabUpgradeMaintenance;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.ApplicationListener;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -19,27 +29,27 @@ public class AutomationConfiguration {
     @Bean AutomationEngine automationEngine(JdbcAutomationStore store, ObjectMapper mapper) { return new AutomationEngine(store, mapper, Clock.systemUTC()); }
     @Bean @Lazy NativeAutomationExecutor nativeAutomationExecutor(AutomationEngine engine, JdbcAutomationStore store,
             ObjectProvider<AutomationStep> handlers, ObjectProvider<AutomationResourceProvider> providers,
-            ObjectProvider<com.baobab.core.service.BaobabExceptionLogger> exceptionLoggers,
-            @org.springframework.beans.factory.annotation.Value("${baobab.automation.environments:}") String environments) {
+            ObjectProvider<BaobabExceptionLogger> exceptionLoggers,
+            @Value("${baobab.automation.environments:}") String environments) {
         var resources = providers.orderedStream().toList();
         resources.forEach(provider -> store.registerResource(provider.key()));
         return new NativeAutomationExecutor(engine, handlers.orderedStream().toList(), resources,
-            java.util.Arrays.stream(environments.split(",")).map(String::trim).filter(s -> !s.isEmpty()).collect(java.util.stream.Collectors.toSet()))
+            Arrays.stream(environments.split(",")).map(String::trim).filter(s -> !s.isEmpty()).collect(Collectors.toSet()))
             .onFailure((context,failure)->{
                 var logger=exceptionLoggers.getIfAvailable();
-                if (logger!=null) logger.logAsync(com.baobab.core.service.BaobabExceptionLogger.ExceptionLogCommand.builder("Automation step failed")
+                if (logger!=null) logger.logAsync(BaobabExceptionLogger.ExceptionLogCommand.builder("Automation step failed")
                     .source("automation").errorCode(failure instanceof AutomationException expected?expected.code():"HANDLER_EXCEPTION")
-                    .throwable(failure).referenceType("AutomationRun").referenceId(java.util.UUID.fromString(context.runId()))
-                    .snapshot(java.util.Map.of("operationKey",context.operationKey())).build());
+                    .throwable(failure).referenceType("AutomationRun").referenceId(UUID.fromString(context.runId()))
+                    .snapshot(Map.of("operationKey",context.operationKey())).build());
             });
     }
     @Bean(destroyMethod = "close") @Lazy AutomationDispatcher automationDispatcher(JdbcAutomationStore store, AutomationEngine engine,
             NativeAutomationExecutor executor, ObjectProvider<AutomationDelivery> destinations,
             ObjectProvider<AutomationSchedule> schedules, ObjectProvider<AutomationTriggers> automationTriggers,
-            @org.springframework.beans.factory.annotation.Value("${baobab.bootstrap.workspaceRoot:${baobab.bootstrap.workspace-root:}}") String workspaceRoot,
-            @org.springframework.beans.factory.annotation.Value("${baobab.automation.concurrency:4}") int concurrency) {
+            @Value("${baobab.bootstrap.workspaceRoot:${baobab.bootstrap.workspace-root:}}") String workspaceRoot,
+            @Value("${baobab.automation.concurrency:4}") int concurrency) {
         var dispatcher = new AutomationDispatcher(store, engine, executor, destinations.orderedStream().toList(), concurrency);
-        dispatcher.executionAllowed(() -> !com.baobab.core.utils.BaobabUpgradeMaintenance.isActive(java.nio.file.Path.of(workspaceRoot)));
+        dispatcher.executionAllowed(() -> !BaobabUpgradeMaintenance.isActive(Path.of(workspaceRoot)));
         var timed = new AutomationSchedules(store, engine, schedules.orderedStream().toList(), Clock.systemUTC());
         dispatcher.beforeScan(() -> {
             timed.tick();
@@ -48,10 +58,10 @@ public class AutomationConfiguration {
         });
         return dispatcher;
     }
-    @Bean org.springframework.context.ApplicationListener<org.springframework.boot.context.event.ApplicationReadyEvent> automationStarter(
+    @Bean ApplicationListener<ApplicationReadyEvent> automationStarter(
             ObjectProvider<AutomationDispatcher> dispatcher,
-            @org.springframework.beans.factory.annotation.Value("${baobab.automation.dispatch-enabled:true}") boolean enabled,
-            @org.springframework.beans.factory.annotation.Value("${baobab.automation.scan-interval-ms:1000}") long interval) {
+            @Value("${baobab.automation.dispatch-enabled:true}") boolean enabled,
+            @Value("${baobab.automation.scan-interval-ms:1000}") long interval) {
         return event -> { if (enabled) dispatcher.getObject().start(interval); };
     }
 }

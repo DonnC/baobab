@@ -1,5 +1,6 @@
 package com.baobab.core.automation;
 
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import tools.jackson.databind.ObjectMapper;
@@ -9,13 +10,14 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import java.time.Clock;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
 
 class NativeAutomationExecutorTest {
     @Test void classifiesExpectedAutomationFailuresWithoutPretendingUnexpectedEffectsAreSafe() {
         TenantContext.setCurrent(new TenantExecution("tenant-a","alice",Set.of(),false));
         try {
-            var mapper=tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+            var mapper=JsonMapper.builderWithJackson2Defaults().build();
             var store=new JdbcAutomationStore(new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:"+UUID.randomUUID()+";DB_CLOSE_DELAY=-1","sa","")),mapper);
             var engine=new AutomationEngine(store,mapper,Clock.systemUTC());
             List<AutomationStep> handlers=new ArrayList<>();
@@ -23,7 +25,7 @@ class NativeAutomationExecutorTest {
                 public String implementation(){return "typed."+mode+"@1";}
                 public StepResult execute(AutomationStepContext context){
                     if (mode.equals("validation")) throw new AutomationValidationException("INVALID_CUSTOMER","Known before external effects");
-                    if (mode.equals("framework")) throw new com.baobab.core.exception.BaobabValidationException("Could have happened after an external action");
+                    if (mode.equals("framework")) throw new BaobabValidationException("Could have happened after an external action");
                     throw new RuntimeException("Unexpected target failure");
                 }
             });
@@ -42,7 +44,7 @@ class NativeAutomationExecutorTest {
     private void exercise(boolean pause) {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of(), false));
         try {
-            var mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+            var mapper = JsonMapper.builderWithJackson2Defaults().build();
             var store = new JdbcAutomationStore(new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "")), mapper);
             store.registerResource("practice-identity");
             var engine = new AutomationEngine(store, mapper, Clock.systemUTC());

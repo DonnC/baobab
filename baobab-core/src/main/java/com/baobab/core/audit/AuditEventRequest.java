@@ -1,5 +1,6 @@
 package com.baobab.core.audit;
 
+import java.time.Instant;
 import java.util.Map;
 import lombok.Builder;
 
@@ -7,4 +8,4 @@ import lombok.Builder;
 @Builder
 public record AuditEventRequest(String action, AuditCategory category, AuditOutcome outcome,
         String label, String referenceType, String referenceId, String referenceName, String source, String operationId,
-        String reasonCode, java.time.Instant occurredAt, String initiator, Integer httpStatus, String requestPath, Map<String,Object> details) {}
+        String reasonCode, Instant occurredAt, String initiator, Integer httpStatus, String requestPath, Map<String,Object> details) {}

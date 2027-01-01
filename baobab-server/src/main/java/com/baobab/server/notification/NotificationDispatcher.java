@@ -7,12 +7,14 @@ import com.baobab.core.exception.BaobabNotificationException;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.notification.BaobabNotificationChannel;
+import com.baobab.core.notification.ChannelAttachment;
 import com.baobab.core.notification.ChannelMessage;
 import com.baobab.core.notification.ChannelSettings;
 import com.baobab.core.notification.DeliveryResult;
 import com.baobab.core.notification.NotificationStatus;
 import com.baobab.core.notification.ResolvedRecipient;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.BaobabPages;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.TenantContext;
@@ -21,10 +23,26 @@ import com.baobab.core.utils.BaobabJsonUtils;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import jakarta.annotation.PreDestroy;
+import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.TaskRejectedException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -124,7 +142,7 @@ public class NotificationDispatcher {
 
     /** How many deliveries of a notification have each status: read from the (workspace, notification, status) index. */
     Map<String, Long> deliveryCounts(Object notificationId) {
-        Map<String, Long> counts = new java.util.HashMap<>();
+        Map<String, Long> counts = new HashMap<>();
         jdbc.query("SELECT status, COUNT(*) FROM " + db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY)
                         + " WHERE tenant_id = ? AND notification = ? GROUP BY status",
                 row -> { counts.put(row.getString(1), row.getLong(2)); }, TenantContext.requireTenantId(), notificationId);
@@ -135,9 +153,9 @@ public class NotificationDispatcher {
      * Which of these recipients already have a delivery of this notification, as "channel type|recipient": one query
      * per page through the (workspace, notification, recipient) index.
      */
-    java.util.Set<String> written(Object notificationId, List<String> recipientKeys) {
-        java.util.Set<String> found = new java.util.HashSet<>();
-        List<String> keys = recipientKeys.stream().filter(java.util.Objects::nonNull).distinct().toList();
+    Set<String> written(Object notificationId, List<String> recipientKeys) {
+        Set<String> found = new HashSet<>();
+        List<String> keys = recipientKeys.stream().filter(Objects::nonNull).distinct().toList();
         if (keys.isEmpty()) return found;
         jdbc.query("SELECT channel_type, recipient FROM " + db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY)
                         + " WHERE tenant_id = ? AND notification = ? AND recipient = ANY(?)",
@@ -205,9 +223,9 @@ public class NotificationDispatcher {
     record DueQuery(String sql, List<Object> args) {}
 
     /** The due deliveries after (afterTime, afterName), leaving out the paced channels' own (they have their lanes). */
-    static DueQuery dueQuery(String table, java.sql.Timestamp at, List<Paced> paced, String afterName, java.sql.Timestamp afterTime, int page) {
+    static DueQuery dueQuery(String table, Timestamp at, List<Paced> paced, String afterName, Timestamp afterTime, int page) {
         String open = " WHERE status IN (?, ?, ?) AND ((status IN (?, ?) AND next_attempt_at <= ?) OR (status = ? AND lease_until < ?))";
-        List<Object> args = new java.util.ArrayList<>(List.of(NotificationStatus.QUEUED, NotificationStatus.RETRYING, NotificationStatus.SENDING,
+        List<Object> args = new ArrayList<>(List.of(NotificationStatus.QUEUED, NotificationStatus.RETRYING, NotificationStatus.SENDING,
                 NotificationStatus.QUEUED, NotificationStatus.RETRYING, at, NotificationStatus.SENDING, at));
         StringBuilder after = new StringBuilder();
         if (!paced.isEmpty() && paced.size() <= MOST_PACED_IN_SQL) {
@@ -244,7 +262,7 @@ public class NotificationDispatcher {
     private static final int MOST_PACED = 1000;
 
     private List<Paced> pacedAccounts() {
-        List<Paced> paced = new java.util.ArrayList<>();
+        List<Paced> paced = new ArrayList<>();
         try {
             jdbc.query("SELECT tenant_id, name, additional_data FROM " + db.table(BaobabConstants.Resources.NOTIFICATION_CHANNEL)
                     + " ORDER BY tenant_id, name FETCH FIRST " + MOST_PACED + " ROWS ONLY", row -> {
@@ -252,7 +270,7 @@ public class NotificationDispatcher {
                 if (data == null) return;
                 Object rate;
                 try {
-                    rate = com.baobab.core.utils.BaobabJsonUtils.toMap(com.baobab.core.utils.BaobabJsonUtils.columnText(data)).get("sends_per_second");
+                    rate = BaobabJsonUtils.toMap(BaobabJsonUtils.columnText(data)).get("sends_per_second");
                 } catch (RuntimeException notJson) {
                     return;
                 }
@@ -263,7 +281,7 @@ public class NotificationDispatcher {
                     // not paced
                 }
             });
-        } catch (org.springframework.dao.DataAccessException notReady) {
+        } catch (DataAccessException notReady) {
             // the table is created by schema sync
         }
         return paced;
@@ -273,12 +291,12 @@ public class NotificationDispatcher {
     private static final int MOST_PACED_IN_SQL = 100;
 
     private void sweepShared(List<Paced> paced) {
-        java.util.Set<String> pacedKeys = new java.util.HashSet<>();
+        Set<String> pacedKeys = new HashSet<>();
         for (Paced account : paced) pacedKeys.add(account.key());
-        int page = com.baobab.core.persistence.BaobabPages.defaultSize();
+        int page = BaobabPages.defaultSize();
         Instant now = Instant.now();
-        java.sql.Timestamp at = java.sql.Timestamp.from(now);
-        java.sql.Timestamp afterTime = null;
+        Timestamp at = Timestamp.from(now);
+        Timestamp afterTime = null;
         String afterName = null;
         backlog.set(false);
         for (int round = 0; round < MAX_SWEEP_ROUNDS; round++) {
@@ -286,7 +304,7 @@ public class NotificationDispatcher {
             try {
                 DueQuery query = dueQuery(db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY), at, paced, afterName, afterTime, page);
                 due = jdbc.queryForList(query.sql(), query.args().toArray());
-            } catch (org.springframework.dao.DataAccessException notReady) {
+            } catch (DataAccessException notReady) {
                 // Before schema sync the table is missing and there is nothing to send; any other failure is a bug to see.
                 log.warn("Notification sweep could not read waiting deliveries: {}", notReady.getMostSpecificCause().getMessage());
                 return;
@@ -303,19 +321,19 @@ public class NotificationDispatcher {
             if (due.size() < page) return;
             Map<String, Object> last = due.get(due.size() - 1);
             afterName = String.valueOf(last.get("name"));
-            afterTime = last.get("next_attempt_at") instanceof java.sql.Timestamp stamp ? stamp
-                    : last.get("next_attempt_at") == null ? null : java.sql.Timestamp.from(Instant.parse(String.valueOf(last.get("next_attempt_at"))));
+            afterTime = last.get("next_attempt_at") instanceof Timestamp stamp ? stamp
+                    : last.get("next_attempt_at") == null ? null : Timestamp.from(Instant.parse(String.valueOf(last.get("next_attempt_at"))));
             if (afterTime == null) return;   // an interrupted send has no next attempt; the next sweep takes the rest
         }
         backlog.set(true);   // more pages than one sweep takes: carry on when the queue drains
     }
 
     /** Deliveries handed to this server's workers and not finished yet, so a sweep never queues one twice. */
-    private final java.util.Set<String> queuedHere = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Set<String> queuedHere = ConcurrentHashMap.newKeySet();
     /** Set when due deliveries were left because the queue was full; the queue draining then starts a sweep. */
-    private final java.util.concurrent.atomic.AtomicBoolean backlog = new java.util.concurrent.atomic.AtomicBoolean();
-    private final java.util.concurrent.atomic.AtomicBoolean sweeping = new java.util.concurrent.atomic.AtomicBoolean();
-    private final java.util.concurrent.ExecutorService refills = Executors.newSingleThreadExecutor(task -> {
+    private final AtomicBoolean backlog = new AtomicBoolean();
+    private final AtomicBoolean sweeping = new AtomicBoolean();
+    private final ExecutorService refills = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "BaobabNotifyRefill");
         thread.setDaemon(true);
         return thread;
@@ -326,14 +344,14 @@ public class NotificationDispatcher {
         if (!backlog.get() || sweeping.get() || !executor.getThreadPoolExecutor().getQueue().isEmpty()) return;
         try {
             refills.execute(this::sweep);
-        } catch (java.util.concurrent.RejectedExecutionException stopping) {
+        } catch (RejectedExecutionException stopping) {
             // the server is stopping; the next start sweeps
         }
     }
 
 
     /** Lanes being fed now, so a lane that drains while it is fed is not fed twice at once. */
-    private final java.util.Set<String> feeding = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Set<String> feeding = ConcurrentHashMap.newKeySet();
 
     /**
      * Gives one paced channel's lane the deliveries it has room for, oldest first: one query of at most its free room,
@@ -341,11 +359,11 @@ public class NotificationDispatcher {
      * sweep; it is fed again when it drains. So a backlog of any size costs one small read per lane refill.
      */
     private void feedLane(Paced account) {
-        java.util.concurrent.ThreadPoolExecutor lane = lane(account.key());
+        ThreadPoolExecutor lane = lane(account.key());
         int room = lane.getQueue().remainingCapacity();
         if (room <= 0 || !feeding.add(account.key())) return;
         try {
-            java.sql.Timestamp at = java.sql.Timestamp.from(Instant.now());
+            Timestamp at = Timestamp.from(Instant.now());
             // Those already in the lane come first in this order, so read past them.
             int read = room + lane.getQueue().size() + 1;
             List<String> due;
@@ -356,7 +374,7 @@ public class NotificationDispatcher {
                                 + " ORDER BY next_attempt_at, name FETCH FIRST " + read + " ROWS ONLY", String.class,
                         account.tenant(), account.channel(), NotificationStatus.QUEUED, NotificationStatus.RETRYING, NotificationStatus.SENDING,
                         NotificationStatus.QUEUED, NotificationStatus.RETRYING, at, NotificationStatus.SENDING, at);
-            } catch (org.springframework.dao.DataAccessException notReady) {
+            } catch (DataAccessException notReady) {
                 return;
             }
             int given = 0;
@@ -377,7 +395,7 @@ public class NotificationDispatcher {
     }
 
     /** When each paced channel may send next, on this server, by workspace and channel. */
-    private final Map<String, java.util.concurrent.atomic.AtomicLong> nextSend = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, AtomicLong> nextSend = new ConcurrentHashMap<>();
 
     /**
      * Keeps a channel to its Sends per second: each send takes the next free slot and waits for it, so a provider with a
@@ -389,10 +407,10 @@ public class NotificationDispatcher {
         if (perSecond <= 0) return;
         long gap = 1_000_000_000L / perSecond;
         long now = System.nanoTime();
-        long slot = nextSend.computeIfAbsent(laneKey(account.getTenantId() == null ? TenantContext.requireTenantId() : account.getTenantId(), account.getName()), ignored -> new java.util.concurrent.atomic.AtomicLong(now))
+        long slot = nextSend.computeIfAbsent(laneKey(account.getTenantId() == null ? TenantContext.requireTenantId() : account.getTenantId(), account.getName()), ignored -> new AtomicLong(now))
                 .getAndAccumulate(gap, (next, step) -> Math.max(next, now) + step);
         long wait = Math.max(slot, now) - now;
-        if (wait > 0) java.util.concurrent.locks.LockSupport.parkNanos(wait);
+        if (wait > 0) LockSupport.parkNanos(wait);
     }
 
     private static int sendsPerSecond(NotificationChannel account) {
@@ -409,17 +427,17 @@ public class NotificationDispatcher {
     /** Shortened by tests, before a lane is first used. */
     int laneCapacity = LANE_CAPACITY;
     /** One thread per paced channel on this server: its sends wait for their slot there, not on the shared workers. */
-    private final Map<String, java.util.concurrent.ThreadPoolExecutor> lanes = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, ThreadPoolExecutor> lanes = new ConcurrentHashMap<>();
     /** When a lane last tried each delivery; a delivery tried within {@link #REFEED_PAUSE_MS} is not fed again. */
-    private final Map<String, Long> triedAt = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Long> triedAt = new ConcurrentHashMap<>();
     static final long REFEED_PAUSE_MS = 5_000;
     /** Deliveries waiting in a lane, so a sweep never adds one twice. */
-    private final java.util.Set<String> inLane = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Set<String> inLane = ConcurrentHashMap.newKeySet();
 
-    private java.util.concurrent.ThreadPoolExecutor lane(String account) {
+    private ThreadPoolExecutor lane(String account) {
         return lanes.computeIfAbsent(account, name -> {
-            java.util.concurrent.ThreadPoolExecutor pool = new java.util.concurrent.ThreadPoolExecutor(1, 1, 60, java.util.concurrent.TimeUnit.SECONDS,
-                    new java.util.concurrent.LinkedBlockingQueue<>(laneCapacity), task -> {
+            ThreadPoolExecutor pool = new ThreadPoolExecutor(1, 1, 60, TimeUnit.SECONDS,
+                    new LinkedBlockingQueue<>(laneCapacity), task -> {
                 Thread thread = new Thread(task, "BaobabNotifyPaced-" + name);
                 thread.setDaemon(true);
                 return thread;
@@ -467,7 +485,7 @@ public class NotificationDispatcher {
                 }
             });
             return true;
-        } catch (java.util.concurrent.RejectedExecutionException full) {
+        } catch (RejectedExecutionException full) {
             inLane.remove(name);
             return false;
         }
@@ -478,7 +496,7 @@ public class NotificationDispatcher {
         if (feeding.contains(account.key())) return;
         try {
             refills.execute(() -> feedLane(account));
-        } catch (java.util.concurrent.RejectedExecutionException stopping) {
+        } catch (RejectedExecutionException stopping) {
             // the server is stopping; the next start sweeps
         }
     }
@@ -655,7 +673,7 @@ public class NotificationDispatcher {
                 m.subject(), body, m.text(), m.actionUrl(), m.referenceType(), m.referenceName(), m.priority(), m.data());
     }
 
-    private static ChannelMessage withAttachments(ChannelMessage m, List<com.baobab.core.notification.ChannelAttachment> files) {
+    private static ChannelMessage withAttachments(ChannelMessage m, List<ChannelAttachment> files) {
         return new ChannelMessage(m.deliveryId(), m.notification(), m.tenant(), m.event(), m.recipient(), m.address(),
                 m.subject(), m.body(), m.text(), m.actionUrl(), m.referenceType(), m.referenceName(), m.priority(), m.data(), files);
     }

@@ -6,8 +6,10 @@ import com.baobab.core.metadata.BResourceDefinition;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -34,7 +36,7 @@ public record BaobabDocumentSummary(
 
     /** As {@link #of(Collection, Set)}, marking the types a workflow governs. */
     public static List<BaobabDocumentSummary> of(Collection<BResourceDefinition> all, Set<String> visible,
-            java.util.function.Predicate<String> workflow) {
+            Predicate<String> workflow) {
         Set<String> held = all.stream().flatMap(definition -> definition.fields().stream())
                 .filter(field -> field.fieldtype() == BFieldType.TABLE && field.options() != null)
                 .map(field -> field.options().trim())
@@ -46,7 +48,7 @@ public record BaobabDocumentSummary(
                         definition.virtualDocument(), held.contains(definition.resourceName())
                                 || definition.fields().stream().map(BFieldDefinition::fieldname).anyMatch(CHILD_FIELDS::contains),
                         workflow.test(definition.resourceName())))
-                .sorted(java.util.Comparator.comparing(BaobabDocumentSummary::resourceName))
+                .sorted(Comparator.comparing(BaobabDocumentSummary::resourceName))
                 .toList();
     }
 }

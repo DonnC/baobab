@@ -1,15 +1,9 @@
 {
   "resource_name" : "Assignment",
-  "resource_label" : "Assignment",
   "module" : "organization",
-  "table_name" : "tabAssignment",
   "tenant_scoped" : true,
   "autoname" : "ASG-{#####}",
   "track_changes" : true,
-  "user_cannot_create" : false,
-  "virtual_document" : false,
-  "single" : false,
-  "track_views" : false,
   "fields" : [ {
     "field_id" : "assignment-person",
     "fieldname" : "person",
@@ -19,9 +13,7 @@
     "required" : true,
     "indexed" : true,
     "in_list_view" : true,
-    "options" : "User",
-    "unique" : false,
-    "no_copy" : false
+    "options" : "User"
   }, {
     "field_id" : "assignment-unit",
     "fieldname" : "unit",
@@ -32,8 +24,6 @@
     "indexed" : true,
     "in_list_view" : true,
     "options" : "OrganizationUnit",
-    "unique" : false,
-    "no_copy" : false,
     "link_filters" : {
       "is_active" : 1
     }
@@ -43,35 +33,23 @@
     "label" : "Primary",
     "fieldtype" : "boolean",
     "storage" : "physical",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : true,
-    "unique" : false,
-    "no_copy" : false
+    "in_list_view" : true
   }, {
     "field_id" : "assignment-reports-to",
     "fieldname" : "reports_to",
     "label" : "Reports To",
     "fieldtype" : "link",
     "storage" : "physical",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false,
-    "options" : "User",
-    "unique" : false,
-    "no_copy" : false
+    "options" : "User"
   }, {
     "field_id" : "assignment-responsibility",
     "fieldname" : "responsibility",
     "label" : "Responsibility",
     "fieldtype" : "link",
     "storage" : "physical",
-    "required" : false,
     "indexed" : true,
     "in_list_view" : true,
     "options" : "Responsibility",
-    "unique" : false,
-    "no_copy" : false,
     "link_filters" : {
       "is_active" : 1
     }
@@ -80,12 +58,7 @@
     "fieldname" : "is_acting",
     "label" : "Acting",
     "fieldtype" : "boolean",
-    "storage" : "physical",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false,
-    "unique" : false,
-    "no_copy" : false
+    "storage" : "physical"
   }, {
     "field_id" : "assignment-from-date",
     "fieldname" : "from_date",
@@ -95,36 +68,23 @@
     "required" : true,
     "default_value" : "Today",
     "indexed" : true,
-    "in_list_view" : true,
-    "unique" : false,
-    "no_copy" : false
+    "in_list_view" : true
   }, {
     "field_id" : "assignment-to-date",
     "fieldname" : "to_date",
     "label" : "To",
     "fieldtype" : "date",
     "storage" : "physical",
-    "required" : false,
     "indexed" : true,
-    "in_list_view" : true,
-    "unique" : false,
-    "no_copy" : false
+    "in_list_view" : true
   }, {
     "field_id" : "assignment-approval-limit",
     "fieldname" : "approval_limit",
     "label" : "Own Approval Limit",
     "fieldtype" : "float",
-    "storage" : "physical",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false,
-    "unique" : false,
-    "no_copy" : false
+    "storage" : "physical"
   } ],
   "indexes" : [ {
     "fields" : [ "unit", "to_date", "from_date" ]
-  } ],
-  "core_document" : false,
-  "authoring_editable" : true,
-  "read_only" : false
+  } ]
 }

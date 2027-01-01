@@ -2,12 +2,21 @@ package com.baobab.server.api;
 
 import com.baobab.core.Baobab;
 import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.ListOrder;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.BaobabFieldPolicy;
 import com.baobab.core.security.BaobabRecordScope;
 import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.security.TenantExecution;
+import com.baobab.core.service.GenericDocumentService;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +35,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
@@ -48,7 +58,7 @@ class BaobabListFiltersIntegrationTest {
     private static final String ADMIN = BaobabSecurityService.ADMIN_EMAIL;
 
     @Autowired private MockMvc mvc;
-    @Autowired private com.baobab.core.service.GenericDocumentService genericDocuments;
+    @Autowired private GenericDocumentService genericDocuments;
 
     private String suffix;
     private String northOneId;
@@ -114,17 +124,17 @@ class BaobabListFiltersIntegrationTest {
         String mine = "?filters=" + filters("[\"subject\",\"like\",\"%" + suffix + "\"]");
         for (String order : List.of("", "&order_by=due_date", "&order_by=due_date&order=desc", "&order_by=subject&order=desc")) {
             for (String fields : List.of("", "&fields=subject")) {
-                List<String> byOffset = new java.util.ArrayList<>();
+                List<String> byOffset = new ArrayList<>();
                 for (int offset = 0; offset < 4; offset++)
-                    byOffset.add(com.jayway.jsonpath.JsonPath.read(list(mine + order + fields + "&limit=1&offset=" + offset, ADMIN)
+                    byOffset.add(JsonPath.read(list(mine + order + fields + "&limit=1&offset=" + offset, ADMIN)
                             .andReturn().getResponse().getContentAsString(), "$[0].subject"));
                 // One row a page, so every page but the last carries a cursor, and the due dates include an empty one.
-                List<String> byCursor = new java.util.ArrayList<>();
+                List<String> byCursor = new ArrayList<>();
                 String after = null;
                 for (int page = 0; page < 6; page++) {
                     var response = list(mine + order + fields + "&limit=1&count=false" + (after == null ? "" : "&after=" + after), ADMIN)
                             .andExpect(status().isOk()).andReturn().getResponse();
-                    List<String> subjects = com.jayway.jsonpath.JsonPath.read(response.getContentAsString(), "$[*].subject");
+                    List<String> subjects = JsonPath.read(response.getContentAsString(), "$[*].subject");
                     byCursor.addAll(subjects);
                     after = response.getHeader(BaobabDocumentController.NEXT_CURSOR_HEADER);
                     if (after == null || subjects.isEmpty()) break;
@@ -139,25 +149,25 @@ class BaobabListFiltersIntegrationTest {
             createTask(extra[0] + " " + suffix, extra[1], "Low");
         for (String order : List.of("&order_by=due_date", "&order_by=due_date&order=desc", "&order_by=subject"))
             for (int size : List.of(1, 2, 3)) {
-                List<String> all = com.jayway.jsonpath.JsonPath.read(list(mine + order + "&limit=50", ADMIN).andReturn().getResponse().getContentAsString(), "$[*].subject");
+                List<String> all = JsonPath.read(list(mine + order + "&limit=50", ADMIN).andReturn().getResponse().getContentAsString(), "$[*].subject");
                 org.assertj.core.api.Assertions.assertThat(all).hasSize(9);
-                List<String> byCursor = new java.util.ArrayList<>();
+                List<String> byCursor = new ArrayList<>();
                 String after = null;
                 for (int page = 0; page < 20; page++) {
                     var response = list(mine + order + "&fields=subject&count=false&limit=" + size + (after == null ? "" : "&after=" + after), ADMIN)
                             .andExpect(status().isOk()).andReturn().getResponse();
-                    byCursor.addAll(com.jayway.jsonpath.JsonPath.read(response.getContentAsString(), "$[*].subject"));
+                    byCursor.addAll(JsonPath.read(response.getContentAsString(), "$[*].subject"));
                     after = response.getHeader(BaobabDocumentController.NEXT_CURSOR_HEADER);
                     if (after == null) break;
                 }
                 org.assertj.core.api.Assertions.assertThat(byCursor).as(order + " by " + size).containsExactlyElementsOf(all);
             }
         // The Java reader pages the same way.
-        com.baobab.core.persistence.ListOrder byDue = com.baobab.core.persistence.ListOrder.ascending("due_date");
-        List<String> javaPages = new java.util.ArrayList<>();
+        ListOrder byDue = ListOrder.ascending("due_date");
+        List<String> javaPages = new ArrayList<>();
         List<FilterCriterion> javaFilter = List.of(new FilterCriterion("subject", SqlFilterOperator.LIKE, "%" + suffix));
-        com.baobab.core.security.TenantContext.runAs(new com.baobab.core.security.TenantExecution(TENANT, ADMIN,
-                java.util.Set.of(BaobabSecurityService.ROLE_SYSTEM_MANAGER), true), () -> {
+        TenantContext.runAs(new TenantExecution(TENANT, ADMIN,
+                Set.of(BaobabSecurityService.ROLE_SYSTEM_MANAGER), true), () -> {
             String next = null;
             do {
                 var page = genericDocuments.getPage("Task", javaFilter, byDue, next, 2);
@@ -165,7 +175,7 @@ class BaobabListFiltersIntegrationTest {
                 next = page.next();
             } while (next != null);
         });
-        List<String> ascending = com.jayway.jsonpath.JsonPath.read(list(mine + "&order_by=due_date&limit=50", ADMIN).andReturn().getResponse().getContentAsString(), "$[*].subject");
+        List<String> ascending = JsonPath.read(list(mine + "&order_by=due_date&limit=50", ADMIN).andReturn().getResponse().getContentAsString(), "$[*].subject");
         org.assertj.core.api.Assertions.assertThat(javaPages).containsExactlyElementsOf(ascending);
 
         // A cursor belongs to its order.
@@ -195,9 +205,9 @@ class BaobabListFiltersIntegrationTest {
     void aSaveWithoutARequiredValueIsRefused() throws Exception {
         as(post("/api/document/Task").contentType(MediaType.APPLICATION_JSON).content("{\"priority\": \"Low\"}"), ADMIN)
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail", containsString("Subject is required.")));
-        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/document/Task/" + northOneId)
+        as(MockMvcRequestBuilders.put("/api/document/Task/" + northOneId)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"subject\": \" \"}"), ADMIN).andExpect(status().isBadRequest());
-        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/document/Task/" + northOneId)
+        as(MockMvcRequestBuilders.put("/api/document/Task/" + northOneId)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"priority\": \"High\"}"), ADMIN).andExpect(status().isOk());
     }
 
@@ -206,8 +216,8 @@ class BaobabListFiltersIntegrationTest {
     void findsRecordsByTheirIds() throws Exception {
         String found = list("?filters=" + filters("[\"subject\",\"=\",\"North one " + suffix + "\"]"), ADMIN)
                 .andReturn().getResponse().getContentAsString();
-        String id = com.jayway.jsonpath.JsonPath.read(found, "$[0].id");
-        list("?filters=" + filters("[\"id\",\"in\",[\"" + id + "\",\"" + java.util.UUID.randomUUID() + "\"]]"), ADMIN)
+        String id = JsonPath.read(found, "$[0].id");
+        list("?filters=" + filters("[\"id\",\"in\",[\"" + id + "\",\"" + UUID.randomUUID() + "\"]]"), ADMIN)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].subject", contains("North one " + suffix)));
         list("?filters=" + filters("[\"id\",\"=\",\"not-an-id\"]"), ADMIN).andExpect(status().isBadRequest());
@@ -254,11 +264,11 @@ class BaobabListFiltersIntegrationTest {
     }
 
     private static String filters(String... triples) {
-        return java.net.URLEncoder.encode("[" + String.join(",", triples) + "]", java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        return URLEncoder.encode("[" + String.join(",", triples) + "]", StandardCharsets.UTF_8).replace("+", "%20");
     }
 
     private ResultActions list(String query, String actor) throws Exception {
-        return as(get(java.net.URI.create("/api/document/Task" + query)), actor);
+        return as(get(URI.create("/api/document/Task" + query)), actor);
     }
 
     private String createTask(String subject, String dueDate, String priority) throws Exception {

@@ -1,8 +1,15 @@
 package com.baobab.core.shared;
 
 import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
@@ -29,7 +36,7 @@ public final class MemorySharedStore implements BaobabSharedStore {
     private final Map<String, Map<String, Entry>> groups = new ConcurrentHashMap<>();
     private final Map<String, MemoryStream> streams = new ConcurrentHashMap<>();
     private final Map<String, Kept<Map<String, Double>>> rankings = new ConcurrentHashMap<>();
-    private final Map<String, Kept<java.util.Set<String>>> uniques = new ConcurrentHashMap<>();
+    private final Map<String, Kept<Set<String>>> uniques = new ConcurrentHashMap<>();
 
     /** A ranking or unique count, and when it lapses. */
     private static final class Kept<T> {
@@ -47,9 +54,9 @@ public final class MemorySharedStore implements BaobabSharedStore {
 
     /** A stream kept in memory: its entries oldest first, and each group's place and pending entries. */
     private static final class MemoryStream {
-        final java.util.ArrayDeque<StreamEntry> entries = new java.util.ArrayDeque<>();
-        final Map<String, String> delivered = new java.util.HashMap<>();
-        final Map<String, Map<String, long[]>> pending = new java.util.HashMap<>();
+        final ArrayDeque<StreamEntry> entries = new ArrayDeque<>();
+        final Map<String, String> delivered = new HashMap<>();
+        final Map<String, Map<String, long[]>> pending = new HashMap<>();
         long lastMillis;
         long sequence;
     }
@@ -140,8 +147,8 @@ public final class MemorySharedStore implements BaobabSharedStore {
     }
 
     @Override
-    public java.util.List<@Nullable String> getAll(java.util.List<String> keys) {
-        java.util.List<@Nullable String> values = new java.util.ArrayList<>(keys.size());
+    public List<@Nullable String> getAll(List<String> keys) {
+        List<@Nullable String> values = new ArrayList<>(keys.size());
         for (String key : keys) values.add(get(key));
         return values;
     }
@@ -221,7 +228,7 @@ public final class MemorySharedStore implements BaobabSharedStore {
         Map<String, Entry> group = groups.get(key);
         if (group == null) return Map.of();
         long now = System.nanoTime();
-        Map<String, String> live = new java.util.LinkedHashMap<>();
+        Map<String, String> live = new LinkedHashMap<>();
         group.forEach((entry, stored) -> {
             if (stored.expired(now)) group.remove(entry, stored);
             else live.put(entry, stored.value());
@@ -271,18 +278,18 @@ public final class MemorySharedStore implements BaobabSharedStore {
     }
 
     @Override
-    public java.util.List<StreamEntry> streamRead(String key, String group, String consumer, int count) {
+    public List<StreamEntry> streamRead(String key, String group, String consumer, int count) {
         MemoryStream stream = streams.computeIfAbsent(key, k -> new MemoryStream());
         synchronized (stream) {
             String last = stream.delivered.computeIfAbsent(group, g -> stream.entries.isEmpty() ? "0-0" : stream.entries.getLast().id());
-            java.util.List<StreamEntry> found = new java.util.ArrayList<>();
+            List<StreamEntry> found = new ArrayList<>();
             for (StreamEntry entry : stream.entries) {
                 if (found.size() >= count) break;
                 if (compareIds(entry.id(), last) > 0) found.add(entry);
             }
             if (!found.isEmpty()) {
                 stream.delivered.put(group, found.getLast().id());
-                Map<String, long[]> pending = stream.pending.computeIfAbsent(group, g -> new java.util.LinkedHashMap<>());
+                Map<String, long[]> pending = stream.pending.computeIfAbsent(group, g -> new LinkedHashMap<>());
                 long now = System.currentTimeMillis();
                 found.forEach(entry -> pending.put(entry.id() + " " + consumer, new long[] {now}));
             }
@@ -291,16 +298,16 @@ public final class MemorySharedStore implements BaobabSharedStore {
     }
 
     @Override
-    public java.util.List<StreamEntry> streamClaim(String key, String group, String consumer, Duration idle, int count) {
+    public List<StreamEntry> streamClaim(String key, String group, String consumer, Duration idle, int count) {
         MemoryStream stream = streams.get(key);
-        if (stream == null) return java.util.List.of();
+        if (stream == null) return List.of();
         synchronized (stream) {
             Map<String, long[]> pending = stream.pending.getOrDefault(group, Map.of());
             long now = System.currentTimeMillis();
-            Map<String, StreamEntry> byId = new java.util.HashMap<>();
+            Map<String, StreamEntry> byId = new HashMap<>();
             stream.entries.forEach(entry -> byId.put(entry.id(), entry));
-            java.util.List<StreamEntry> claimed = new java.util.ArrayList<>();
-            for (String held : java.util.List.copyOf(pending.keySet())) {
+            List<StreamEntry> claimed = new ArrayList<>();
+            for (String held : List.copyOf(pending.keySet())) {
                 if (claimed.size() >= count) break;
                 if (now - pending.get(held)[0] < idle.toMillis()) continue;
                 String id = held.substring(0, held.indexOf(' '));
@@ -315,22 +322,22 @@ public final class MemorySharedStore implements BaobabSharedStore {
     }
 
     @Override
-    public void streamAck(String key, String group, java.util.List<String> ids) {
+    public void streamAck(String key, String group, List<String> ids) {
         MemoryStream stream = streams.get(key);
         if (stream == null) return;
         synchronized (stream) {
             Map<String, long[]> pending = stream.pending.getOrDefault(group, Map.of());
-            java.util.Set<String> done = java.util.Set.copyOf(ids);
+            Set<String> done = Set.copyOf(ids);
             pending.keySet().removeIf(held -> done.contains(held.substring(0, held.indexOf(' '))));
         }
     }
 
     @Override
-    public java.util.List<StreamEntry> streamRange(String key, @Nullable String after, int count) {
+    public List<StreamEntry> streamRange(String key, @Nullable String after, int count) {
         MemoryStream stream = streams.get(key);
-        if (stream == null) return java.util.List.of();
+        if (stream == null) return List.of();
         synchronized (stream) {
-            java.util.List<StreamEntry> found = new java.util.ArrayList<>();
+            List<StreamEntry> found = new ArrayList<>();
             for (StreamEntry entry : stream.entries) {
                 if (found.size() >= count) break;
                 if (after == null || compareIds(entry.id(), after) > 0) found.add(entry);
@@ -393,9 +400,9 @@ public final class MemorySharedStore implements BaobabSharedStore {
     }
 
     @Override
-    public java.util.List<Ranked> rankTop(String key, int count) {
+    public List<Ranked> rankTop(String key, int count) {
         Kept<Map<String, Double>> kept = rankings.get(key);
-        if (kept == null || kept.expired(System.nanoTime())) return java.util.List.of();
+        if (kept == null || kept.expired(System.nanoTime())) return List.of();
         return kept.value.entrySet().stream()
                 .sorted(Map.Entry.<String, Double>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
                 .limit(count).map(entry -> new Ranked(entry.getKey(), entry.getValue())).toList();
@@ -426,7 +433,7 @@ public final class MemorySharedStore implements BaobabSharedStore {
             if (uniques.size() >= maxEntries) return false;
         }
         uniques.compute(key, (k, kept) -> {
-            Kept<java.util.Set<String>> live = kept == null || kept.expired(now) ? new Kept<>(ConcurrentHashMap.newKeySet()) : kept;
+            Kept<Set<String>> live = kept == null || kept.expired(now) ? new Kept<>(ConcurrentHashMap.newKeySet()) : kept;
             added[0] = live.value.add(member);
             live.expiresAt = expiry(ttl);
             return live;
@@ -435,11 +442,11 @@ public final class MemorySharedStore implements BaobabSharedStore {
     }
 
     @Override
-    public long uniqueCount(java.util.List<String> keys) {
+    public long uniqueCount(List<String> keys) {
         long now = System.nanoTime();
-        java.util.Set<String> all = new java.util.HashSet<>();
+        Set<String> all = new HashSet<>();
         for (String key : keys) {
-            Kept<java.util.Set<String>> kept = uniques.get(key);
+            Kept<Set<String>> kept = uniques.get(key);
             if (kept != null && !kept.expired(now)) all.addAll(kept.value);
         }
         return all.size();

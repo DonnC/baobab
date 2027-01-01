@@ -9,6 +9,7 @@ import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabListQueryPlanner;
 import com.baobab.core.security.TenantContext;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -84,7 +85,7 @@ public class BackgroundJobQueue {
         try {
             return !jdbc.queryForList("SELECT 1 FROM " + table() + " WHERE status IN ('" + JOB_STATUS_QUEUED + "','" + JOB_STATUS_RUNNING
                     + "') FETCH FIRST 1 ROWS ONLY").isEmpty();
-        } catch (org.springframework.dao.DataAccessException notReady) {
+        } catch (DataAccessException notReady) {
             return false;
         }
     }

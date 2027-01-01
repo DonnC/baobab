@@ -5,8 +5,12 @@ import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.FieldStorage;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.file.Files;
@@ -214,8 +218,8 @@ public class BaobabGeneratorServiceTest {
                 true, "UUID", List.of(new BFieldDefinition("serial-from", "serial_from", "From", BFieldType.DATA,
                         FieldStorage.PHYSICAL, true, null, false, true)));
         resourceRegistry.register(child);
-        org.mockito.ArgumentCaptor<String> inputs = org.mockito.ArgumentCaptor.forClass(String.class);
-        org.mockito.Mockito.when(migrationService.alreadyApplied(org.mockito.ArgumentMatchers.anyString(), inputs.capture()))
+        ArgumentCaptor<String> inputs = ArgumentCaptor.forClass(String.class);
+        Mockito.when(migrationService.alreadyApplied(ArgumentMatchers.anyString(), inputs.capture()))
                 .thenReturn(true);
 
         generatorService.syncSchema(child, tempDir, BaobabGeneratorService.SchemaSyncOptions.runtimePrepare());
@@ -240,17 +244,17 @@ public class BaobabGeneratorServiceTest {
         BResourceDefinition depot = new BResourceDefinition("Depot", "Depot", "stock", "tabDepot", true, "UUID",
                 List.of(new BFieldDefinition("depot_code", "depot_code", "Depot Code", BFieldType.DATA,
                         FieldStorage.PHYSICAL, true, null, false, true)));
-        org.mockito.Mockito.when(migrationService.getExistingColumns("tabDepot")).thenReturn(List.of(
+        Mockito.when(migrationService.getExistingColumns("tabDepot")).thenReturn(List.of(
                 "id", "name", "tenant_id", "owner", "created_at", "modified_at", "created_by", "modified_by",
                 "docstatus", "version", "additional_data", "depot_code"));
-        org.mockito.Mockito.when(migrationService.getExistingColumnTypes("tabDepot")).thenReturn(java.util.Map.of("depot_code", "text"));
+        Mockito.when(migrationService.getExistingColumnTypes("tabDepot")).thenReturn(Map.of("depot_code", "text"));
 
         generatorService.generate(depot, "com.example.stock", "baobab-stock");
 
         Path updates = tempDir.resolve("baobab-stock/src/main/resources/db/changelog/updates");
         assertThat(!Files.exists(updates) || Files.list(updates).findAny().isEmpty()).isTrue();
         assertThat(tempDir.resolve("baobab-stock/src/main/java/com/example/stock/document/_Depot.java")).exists();
-        org.mockito.Mockito.verify(migrationService, org.mockito.Mockito.never()).executeMigration(org.mockito.ArgumentMatchers.anyString());
+        Mockito.verify(migrationService, Mockito.never()).executeMigration(ArgumentMatchers.anyString());
     }
 
     private Path latestChangelog(Path updatesDir) throws Exception {

@@ -1,5 +1,6 @@
 package com.baobab.core.document;
 
+import java.util.List;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -29,6 +30,6 @@ public abstract class _NotificationRule extends BaobabDocument {
     public String getBody() { Object value = getData().get("body"); return value == null ? null : value.toString(); }
     public void setBody(String value) { putDataValue("body", value); }
     /** Channel types to send through, such as {@code system} and {@code email}. */
-    public java.util.List<String> getChannels() { return readStringListDataValue("channels"); }
-    public void setChannels(java.util.List<String> value) { putDataValue("channels", value == null || value.isEmpty() ? null : value); }
+    public List<String> getChannels() { return readStringListDataValue("channels"); }
+    public void setChannels(List<String> value) { putDataValue("channels", value == null || value.isEmpty() ? null : value); }
 }

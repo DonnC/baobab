@@ -1,7 +1,12 @@
 package com.baobab.server.report;
 
 import com.baobab.server.BaobabServerApplication;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -16,8 +21,10 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -66,7 +73,7 @@ class ReportSqlPostgresIntegrationTest {
             // The first SQL report of a fresh workspace saves: its login is made and committed apart from the save.
             String name = report(tenant, "Roles " + tenant, tenant.equals("default") ? "SELECT tenant_id, role_name FROM tabRole" : "SELECT tenant_id, role_name FROM \"tabRole\"", "[]");
             as(tenant, post("/api/reports/" + name + "/rows").contentType(MediaType.APPLICATION_JSON).content("{}"))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.rows.length()").value(org.hamcrest.Matchers.greaterThan(0)));
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.rows.length()").value(Matchers.greaterThan(0)));
         }
         // Even SQL that claims another workspace's id reads only its own rows: the row policy decides, not the wrapper.
         String sneaky = report("tenant-alpha", "Claims default", "SELECT 'tenant-alpha' AS tenant_id, r.tenant_id AS real_workspace FROM tabRole r", "[]");
@@ -83,7 +90,7 @@ class ReportSqlPostgresIntegrationTest {
         String byRole = report("default", "Users by role", "SELECT tenant_id, email FROM tabUser WHERE (:role IS NULL OR primary_role = :role)",
                 "[{\"fieldname\": \"role\", \"label\": \"Role\", \"fieldtype\": \"Link\", \"options\": \"Role\"}]");
         as("default", post("/api/reports/" + byRole + "/rows").contentType(MediaType.APPLICATION_JSON).content("{\"filters\": {\"role\": \"" + role + "\"}}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.rows.length()").value(org.hamcrest.Matchers.lessThan(2)));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rows.length()").value(Matchers.lessThan(2)));
         as("default", post("/api/reports/" + byRole + "/rows").contentType(MediaType.APPLICATION_JSON).content("{\"filters\": {\"role\": \"No such role\"}}"))
                 .andExpect(status().isBadRequest()).andExpect(content("picked from its list"));
 
@@ -122,9 +129,9 @@ class ReportSqlPostgresIntegrationTest {
         jdbc.execute("REVOKE SELECT ON \"tabRole\" FROM baobab_reports");
         // Twenty saves needing setup at once, while people read lists: one save sets the table up on setup's own
         // connections, the others are told to try again; no save waits on the connections other saves hold.
-        var threads = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
-        List<java.util.concurrent.Future<Integer>> saves = new java.util.ArrayList<>();
-        List<java.util.concurrent.Future<Long>> lists = new java.util.ArrayList<>();
+        var threads = Executors.newVirtualThreadPerTaskExecutor();
+        List<Future<Integer>> saves = new ArrayList<>();
+        List<Future<Long>> lists = new ArrayList<>();
         for (int i = 0; i < 20; i++) {
             int n = i;
             saves.add(threads.submit(() -> as("default", post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content("""
@@ -138,9 +145,9 @@ class ReportSqlPostgresIntegrationTest {
                 return (System.nanoTime() - started) / 1_000_000L;
             }));
         }
-        List<Integer> statuses = new java.util.ArrayList<>();
-        for (var save : saves) statuses.add(save.get(60, java.util.concurrent.TimeUnit.SECONDS));
-        for (var list : lists) assertThat(list.get(60, java.util.concurrent.TimeUnit.SECONDS)).isLessThan(5_000L);
+        List<Integer> statuses = new ArrayList<>();
+        for (var save : saves) statuses.add(save.get(60, TimeUnit.SECONDS));
+        for (var list : lists) assertThat(list.get(60, TimeUnit.SECONDS)).isLessThan(5_000L);
         threads.shutdown();
         assertThat(statuses).isSubsetOf(201, 409).contains(201);
         // Set up again, so a save afterwards works.
@@ -193,14 +200,14 @@ class ReportSqlPostgresIntegrationTest {
         var response = as(tenant, post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andReturn().getResponse();
         assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(201);
-        return new tools.jackson.databind.ObjectMapper().readTree(response.getContentAsString()).path("name").asString();
+        return new ObjectMapper().readTree(response.getContentAsString()).path("name").asString();
     }
 
     private static String quote(String value) {
         return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
-    private static org.springframework.test.web.servlet.ResultMatcher content(String part) {
+    private static ResultMatcher content(String part) {
         return org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(containsString(part));
     }
 

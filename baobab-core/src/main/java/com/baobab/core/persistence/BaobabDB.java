@@ -1,5 +1,7 @@
 package com.baobab.core.persistence;
 
+import com.baobab.core.Baobab;
+import com.baobab.core.security.TenantExecution;
 import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
@@ -16,6 +18,14 @@ import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabTimeUtils;
+import java.util.Locale;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import javax.sql.DataSource;
+import org.springframework.core.ResolvableType;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
@@ -153,8 +163,8 @@ public class BaobabDB {
      * the supported way, written for whichever database runs. True when the record exists in this workspace.
      */
     public boolean lock(String documentType, String name) {
-        if (!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
-            throw new com.baobab.core.exception.BaobabPersistenceException("A record lock lasts until its transaction ends, so lock "
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new BaobabPersistenceException("A record lock lasts until its transaction ends, so lock "
                     + documentType + " inside one: Baobab.transaction(() -> ...) or a @Transactional method.");
         }
         List<Object> found = jdbcTemplate.queryForList("SELECT id FROM " + table(documentType)
@@ -175,7 +185,7 @@ public class BaobabDB {
         if (saveOptions.runDeltaEngine()) childRows.requireStorable(definition, resource);
         // One transaction for the record and its rows (or the caller's, when there is one), so a refused or failed
         // row save never leaves the record half written.
-        javax.sql.DataSource dataSource = jdbcTemplate.getDataSource();
+        DataSource dataSource = jdbcTemplate.getDataSource();
         if (dataSource == null) return saveInTransaction(definition, resource, saveOptions); // a template without a data source, as in unit tests
         TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         return transaction.execute(status -> saveInTransaction(definition, resource, saveOptions));
@@ -299,7 +309,7 @@ public class BaobabDB {
                         + " WHERE parent_id = ? AND parenttype = ? AND parentfield = ? ORDER BY idx ASC";
 
                 try {
-                    org.springframework.beans.BeanWrapper wrapper = org.springframework.beans.PropertyAccessorFactory
+                    BeanWrapper wrapper = PropertyAccessorFactory
                             .forBeanPropertyAccess(doc);
                     String propertyName = toCamelCase(fetch.field());
                     Class<? extends BaobabDocument> childClass = resolveRelatedDocumentClass(pkg, childResourceType);
@@ -307,7 +317,7 @@ public class BaobabDB {
                     // be loaded outside core's loader; do not assign GenericDocument rows to List<Child>.
                     if (wrapper.isReadableProperty(propertyName)) {
                         var getter = wrapper.getPropertyDescriptor(propertyName).getReadMethod();
-                        Class<?> elementClass = org.springframework.core.ResolvableType.forMethodReturnType(getter)
+                        Class<?> elementClass = ResolvableType.forMethodReturnType(getter)
                                 .asCollection().getGeneric(0).resolve();
                         // Use the declared element type when it names the child, or when the resolved class would
                         // not fit it (a List<GenericDocument> property, as on User.role_assignments).
@@ -330,7 +340,7 @@ public class BaobabDB {
             } else {
                 Object linkValue = doc.getAdditionalData().get(fetch.field());
                 if (linkValue == null) {
-                    org.springframework.beans.BeanWrapper wrapper = org.springframework.beans.PropertyAccessorFactory
+                    BeanWrapper wrapper = PropertyAccessorFactory
                             .forBeanPropertyAccess(doc);
                     String propertyName = toCamelCase(fetch.field());
                     if (wrapper.isReadableProperty(propertyName)) {
@@ -354,7 +364,7 @@ public class BaobabDB {
                             linkedDoc = get(linkedClass, linkValue.toString());
                         }
 
-                        org.springframework.beans.BeanWrapper wrapper = org.springframework.beans.PropertyAccessorFactory
+                        BeanWrapper wrapper = PropertyAccessorFactory
                                 .forBeanPropertyAccess(doc);
                         String docProp = toCamelCase(fetch.field()) + "Doc";
                         if (wrapper.isWritableProperty(docProp)) {
@@ -516,14 +526,14 @@ public class BaobabDB {
      * framework loops that must not stop at a page size, such as scheduled jobs and repairs.
      */
     public long eachRawPage(BResourceDefinition definition, List<FilterCriterion> filters, RawSqlMode mode, int size,
-                            java.util.function.Consumer<List<Map<String, Object>>> work) {
+                            Consumer<List<Map<String, Object>>> work) {
         requireJdbcTemplate();
         int pageSize = BaobabPages.size(size);
         String tenantId = mode == RawSqlMode.TENANT_SCOPED ? currentTenantId(definition) : null;
         Object after = null;
         long seen = 0;
         while (true) {
-            List<FilterCriterion> paged = new java.util.ArrayList<>(filters);
+            List<FilterCriterion> paged = new ArrayList<>(filters);
             if (after != null) paged.add(new FilterCriterion(BaobabConstants.FIELD_ID, SqlFilterOperator.GT, after));
             ListQueryPlan plan = listQueryPlanner.planListQuery(definition, paged, ListOrder.ascending(BaobabConstants.FIELD_ID),
                     pageSize, tenantId, mode == RawSqlMode.TENANT_SCOPED);
@@ -609,12 +619,12 @@ public class BaobabDB {
     public void lockUntilCommit(String key) {
         requireJdbcTemplate();
         if (sqlDialect != BaobabSqlDialect.POSTGRESQL) return;
-        String tenant = com.baobab.core.security.TenantContext.current().map(com.baobab.core.security.TenantExecution::tenantId).orElse("");
+        String tenant = TenantContext.current().map(TenantExecution::tenantId).orElse("");
         try {
             jdbcTemplate.query("SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))", resultSet -> null,
                     "baobab-app:" + (tenant == null ? "" : tenant), key);
-        } catch (org.springframework.dao.PessimisticLockingFailureException busy) {
-            throw new com.baobab.core.exception.BaobabConflictException(
+        } catch (PessimisticLockingFailureException busy) {
+            throw new BaobabConflictException(
                     "Someone else was saving related records at the same moment, so nothing was saved. Try again.", busy);
         }
     }
@@ -630,7 +640,7 @@ public class BaobabDB {
     public Map<Object, Long> countBy(BResourceDefinition definition, List<FilterCriterion> filters, String field) {
         requireJdbcTemplate();
         ListQueryPlan plan = listQueryPlanner.planGroupCountQuery(definition, filters, field, currentTenantId(definition), MAX_GROUPS);
-        Map<Object, Long> counts = new java.util.LinkedHashMap<>();
+        Map<Object, Long> counts = new LinkedHashMap<>();
         jdbcTemplate.query(plan.sql(), resultSet -> {
             Object group = resultSet.getObject("grp");
             if (group != null) counts.put(group instanceof UUID || group instanceof String ? group : String.valueOf(group), resultSet.getLong("cnt"));
@@ -910,7 +920,7 @@ public class BaobabDB {
 
         // Without a definition the query may read any table, so it is scoped like a tenant-owned one.
         if ((definition == null || definition.tenantScoped()) && mode == RawSqlMode.TENANT_SCOPED) {
-            if (!sql.toLowerCase(java.util.Locale.ROOT).contains("tenant_id")) {
+            if (!sql.toLowerCase(Locale.ROOT).contains("tenant_id")) {
                 throw new BaobabValidationException(
                         "Tenant-scoped raw SQL must project tenant_id so it can be wrapped safely");
             }
@@ -928,10 +938,10 @@ public class BaobabDB {
      * above 0 reads one page from {@code offset}. For SQL reports. Rows keep their {@code tenant_id} column.
      */
     public void tenantQuery(String sql, List<?> parameters, long offset, int limit, int timeoutSeconds, int fetchSize,
-            org.springframework.jdbc.core.RowCallbackHandler rows) {
+            RowCallbackHandler rows) {
         Objects.requireNonNull(sql, "sql must not be null");
         ReadOnlySql.requireReadOnly(sql);
-        if (!sql.toLowerCase(java.util.Locale.ROOT).contains("tenant_id")) {
+        if (!sql.toLowerCase(Locale.ROOT).contains("tenant_id")) {
             throw new BaobabValidationException("The SQL must select tenant_id, so only this workspace's rows are read.");
         }
         List<Object> all = new ArrayList<>(parameters);
@@ -944,7 +954,7 @@ public class BaobabDB {
     /** How many rows {@link #tenantQuery} would read across every page. */
     public long tenantQueryCount(String sql, List<?> parameters, int timeoutSeconds) {
         ReadOnlySql.requireReadOnly(sql);
-        if (!sql.toLowerCase(java.util.Locale.ROOT).contains("tenant_id")) {
+        if (!sql.toLowerCase(Locale.ROOT).contains("tenant_id")) {
             throw new BaobabValidationException("The SQL must select tenant_id, so only this workspace's rows are read.");
         }
         List<Object> all = new ArrayList<>(parameters);
@@ -967,7 +977,7 @@ public class BaobabDB {
 
     /** {@link #explain} for a {@link #tenantQuery}. */
     public void tenantExplain(String sql, List<?> parameters, int timeoutSeconds) {
-        if (!sql.toLowerCase(java.util.Locale.ROOT).contains("tenant_id")) {
+        if (!sql.toLowerCase(Locale.ROOT).contains("tenant_id")) {
             throw new BaobabValidationException("The SQL must select tenant_id, so only this workspace's rows are read.");
         }
         ReadOnlySql.requireReadOnly(sql);
@@ -988,7 +998,7 @@ public class BaobabDB {
      * SQL must come from a planner, never from a request.
      */
     public void readOnlyQuery(String sql, List<?> parameters, int timeoutSeconds, int fetchSize,
-            org.springframework.jdbc.core.RowCallbackHandler rows) {
+            RowCallbackHandler rows) {
         requireJdbcTemplate();
         readOnly(() -> {
             jdbcTemplate.query(connection -> {
@@ -1006,7 +1016,7 @@ public class BaobabDB {
      * Runs a raw read so that nothing it does can last: in its own transaction, or a savepoint
      * inside the caller's, which is always rolled back. PostgreSQL also refuses writes outright.
      */
-    private <T> T readOnly(java.util.function.Supplier<T> read) {
+    private <T> T readOnly(Supplier<T> read) {
         TransactionTemplate transaction = new TransactionTemplate(
                 new DataSourceTransactionManager(Objects.requireNonNull(jdbcTemplate.getDataSource())));
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
@@ -1083,7 +1093,7 @@ public class BaobabDB {
         if (resourceRegistry != null) {
             return resourceRegistry;
         }
-        return com.baobab.core.Baobab.meta();
+        return Baobab.meta();
     }
 
     private void recordDbSaveMetric(long startedAt, int statementCount, String resourceName) {

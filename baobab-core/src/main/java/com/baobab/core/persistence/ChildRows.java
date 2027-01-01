@@ -1,12 +1,14 @@
 package com.baobab.core.persistence;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabUuidUtils;
+import java.util.Collection;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -158,8 +160,8 @@ final class ChildRows {
                 String property = toCamelCase(inner.fieldname());
                 Object value = wrapper.isReadableProperty(property) ? wrapper.getPropertyValue(property)
                         : child.getAdditionalData().get(inner.fieldname());
-                if (value instanceof java.util.Collection<?> rows && !rows.isEmpty()) {
-                    throw new com.baobab.core.exception.BaobabValidationException("Rows of " + field.label() + " cannot hold rows in "
+                if (value instanceof Collection<?> rows && !rows.isEmpty()) {
+                    throw new BaobabValidationException("Rows of " + field.label() + " cannot hold rows in "
                             + inner.label() + ": a table inside table rows is not supported yet, so they would not be kept.");
                 }
             }

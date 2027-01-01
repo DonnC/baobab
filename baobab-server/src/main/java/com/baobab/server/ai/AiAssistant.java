@@ -18,6 +18,7 @@ import com.baobab.server.ai.tools.AiRecords;
 import com.baobab.server.api.AuthorizedDocumentWriter;
 import com.baobab.server.runtime.BaobabRuntimeModeGuard;
 import io.micrometer.observation.ObservationRegistry;
+import java.time.Instant;
 import org.springframework.ai.chat.messages.part.TextPart;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
@@ -128,7 +129,7 @@ public class AiAssistant {
     public AiConversation conversation(String id) { return chats.conversation(id); }
 
     /** One page of the conversation for showing it, newest last. */
-    public AiChats.Page page(AiConversation conversation, java.time.Instant before) {
+    public AiChats.Page page(AiConversation conversation, Instant before) {
         return chats.page(conversation, before, AiChats.RECENT);
     }
 
@@ -311,7 +312,7 @@ public class AiAssistant {
         BaobabAiAgent agent = agents.find(id, context);
         return toolbox.usable(context).values().stream().filter(tool -> agent.offers(AiToolbox.name(tool)))
                 .map(tool -> Map.of("name", AiToolbox.name(tool), "description",
-                        java.util.Objects.requireNonNullElse(tool.getToolDefinition().description(), "")))
+                        Objects.requireNonNullElse(tool.getToolDefinition().description(), "")))
                 .toList();
     }
 

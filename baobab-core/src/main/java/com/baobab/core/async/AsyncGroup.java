@@ -11,9 +11,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import org.slf4j.LoggerFactory;
 
 /**
  * Several pieces of work at once, all or nothing. {@link #fork} starts each; {@link #join} waits for all of them, and
@@ -127,7 +130,7 @@ public final class AsyncGroup implements AutoCloseable {
             if (running.thread == null) continue; // never started: it returns at once if it ever does
             try {
                 long left = deadline - System.nanoTime();
-                if (left <= 0 || !running.ended.await(left, java.util.concurrent.TimeUnit.NANOSECONDS)) still++;
+                if (left <= 0 || !running.ended.await(left, TimeUnit.NANOSECONDS)) still++;
             } catch (InterruptedException stop) {
                 interrupted = true;
                 still++;
@@ -135,7 +138,7 @@ public final class AsyncGroup implements AutoCloseable {
         }
         if (interrupted) Thread.currentThread().interrupt();
         if (still > 0) {
-            org.slf4j.LoggerFactory.getLogger(AsyncGroup.class).warn(
+            LoggerFactory.getLogger(AsyncGroup.class).warn(
                     "{}: {} fork(s) did not end within {} s of being stopped; they ignore interruption and still hold their places.",
                     name, still, CLOSE_WAIT.toSeconds());
         }
@@ -151,9 +154,9 @@ public final class AsyncGroup implements AutoCloseable {
         try {
             done.result.join();
             return BaobabAsync.failure(name, new IllegalStateException("no failure"));
-        } catch (java.util.concurrent.CompletionException failed) {
+        } catch (CompletionException failed) {
             return BaobabAsync.failure(name, failed.getCause());
-        } catch (java.util.concurrent.CancellationException stopped) {
+        } catch (CancellationException stopped) {
             return BaobabAsync.timedOut(name, within, null);
         }
     }

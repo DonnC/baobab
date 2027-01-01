@@ -2,6 +2,9 @@ package com.baobab.core.security;
 
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.utils.BaobabSecretUtils;
+import java.util.Base64;
+import java.util.HashMap;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
@@ -24,9 +27,9 @@ class BaobabSecretsTest {
     @Test
     void maskHidesStoredAndStagedValuesInsideAnyText() {
         String json = "{\"api_key\": \"bsec:v1:k1:QUJD+/=\", \"ref\": \"bstg:v1:abc.def\", \"name\": \"Mail\"}";
-        assertThat(com.baobab.core.utils.BaobabSecretUtils.maskText(json)).isEqualTo("{\"api_key\": \"[secret]\", \"ref\": \"[secret]\", \"name\": \"Mail\"}");
-        assertThat(com.baobab.core.utils.BaobabSecretUtils.maskText("plain text")).isEqualTo("plain text");
-        assertThat(com.baobab.core.utils.BaobabSecretUtils.maskText(null)).isNull();
+        assertThat(BaobabSecretUtils.maskText(json)).isEqualTo("{\"api_key\": \"[secret]\", \"ref\": \"[secret]\", \"name\": \"Mail\"}");
+        assertThat(BaobabSecretUtils.maskText("plain text")).isEqualTo("plain text");
+        assertThat(BaobabSecretUtils.maskText(null)).isNull();
     }
 
     @Test
@@ -89,7 +92,7 @@ class BaobabSecretsTest {
     @Test
     void theKeyIdIsAFingerprintNotTheKey() {
         assertThat(FIRST.id()).hasSize(16).matches("[0-9a-f]+").isNotEqualTo(SECOND.id());
-        assertThat(BaobabSecretKeys.Key.of(java.util.Base64.getDecoder().decode("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=")).id())
+        assertThat(BaobabSecretKeys.Key.of(Base64.getDecoder().decode("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=")).id())
                 .isEqualTo("630dcd2966c43366");
     }
 
@@ -100,7 +103,7 @@ class BaobabSecretsTest {
     }
 
     private static BaobabSecretKeys keys(BaobabSecretKeys.Key current, BaobabSecretKeys.Key... older) {
-        Map<String, BaobabSecretKeys.Key> all = new java.util.HashMap<>();
+        Map<String, BaobabSecretKeys.Key> all = new HashMap<>();
         all.put(current.id(), current);
         for (BaobabSecretKeys.Key key : older) all.put(key.id(), key);
         return new BaobabSecretKeys() {

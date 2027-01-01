@@ -1,5 +1,6 @@
 package com.baobab.core.document;
 
+import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -20,13 +21,13 @@ public abstract class _WorkflowStep extends BaobabDocument {
     private Integer revision;
     private String status;
     private String outcome;
-    private java.time.Instant enteredAt;
-    private java.time.Instant dueAt;
-    private java.time.Instant closedAt;
-    private java.time.Instant remindAt;
-    private java.time.Instant remindedAt;
-    private java.time.Instant overdueAt;
-    private java.time.Instant heldSince;
+    private Instant enteredAt;
+    private Instant dueAt;
+    private Instant closedAt;
+    private Instant remindAt;
+    private Instant remindedAt;
+    private Instant overdueAt;
+    private Instant heldSince;
 
     public String getSnapshot() {
         return readDataValue("snapshot", String.class);

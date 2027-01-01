@@ -2,6 +2,7 @@ package com.baobab.server.notification;
 
 import com.baobab.core.Baobab;
 import com.baobab.core.controller.BaobabMethod;
+import com.baobab.core.notification.NotificationStatus;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.document.Announcement;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
@@ -16,6 +17,7 @@ import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
+import java.sql.Timestamp;
 import org.jsoup.Jsoup;
 import org.jsoup.safety.Safelist;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -111,13 +113,13 @@ public class AnnouncementService extends DocumentService<Announcement> {
         if (announcement.getNotification() != null) {
             stopped = jdbc.update("UPDATE " + db.table(BaobabConstants.Resources.USER_NOTIFICATION)
                             + " SET show_until = ? WHERE tenant_id = ? AND notification = ? AND display IN (?, ?) AND show_until > ?",
-                    java.sql.Timestamp.from(now), tenant, announcement.getNotification(), NotificationBuilder.BANNER, NotificationBuilder.DIALOG,
-                    java.sql.Timestamp.from(now));
+                    Timestamp.from(now), tenant, announcement.getNotification(), NotificationBuilder.BANNER, NotificationBuilder.DIALOG,
+                    Timestamp.from(now));
             // Copies written later (a scheduled send, or a large audience still being written) stop at once too.
             jdbc.update("UPDATE " + db.table(BaobabConstants.Resources.NOTIFICATION_DELIVERY)
                             + " SET status = ? WHERE tenant_id = ? AND notification = ? AND status IN (?, ?)",
-                    com.baobab.core.notification.NotificationStatus.SKIPPED, tenant, announcement.getNotification(),
-                    com.baobab.core.notification.NotificationStatus.QUEUED, com.baobab.core.notification.NotificationStatus.RETRYING);
+                    NotificationStatus.SKIPPED, tenant, announcement.getNotification(),
+                    NotificationStatus.QUEUED, NotificationStatus.RETRYING);
         }
         announcement.setStatus(Announcement.WITHDRAWN);
         announcement.setShowUntil(now);

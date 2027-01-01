@@ -1,5 +1,16 @@
 package com.baobab.server.config;
 
+import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.generator.BaobabSchema;
+import com.baobab.core.generator.BaobabSourceWrites;
+import com.baobab.core.siteevent.BaobabSiteEvents;
+import com.baobab.server.ai.BaobabAiProperties;
+import com.baobab.server.branding.BaobabBrandingProperties;
+import com.baobab.server.realtime.SiteWideRealtimePublisher;
+import com.baobab.server.realtime.StompRealtimePublisher;
+import freemarker.template.TemplateExceptionHandler;
+import java.sql.SQLException;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import com.baobab.core.controller.ControllerRegistry;
 import com.baobab.core.generator.BaobabGeneratorService;
@@ -37,6 +48,7 @@ import com.baobab.server.authoring.InMemoryBaobabDocumentAuthoringStore;
 import com.baobab.core.files.BaobabFileStorageProvider;
 import com.baobab.server.files.BaobabFileStorageProviderRegistry;
 import com.baobab.server.files.FilesystemBaobabFileStorageProvider;
+import org.springframework.context.annotation.Primary;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -65,8 +77,8 @@ import java.util.List;
         BaobabRequestLoggingProperties.class,
         BaobabBootstrapProperties.class,
         BaobabExceptionLogProperties.class,
-        com.baobab.server.branding.BaobabBrandingProperties.class,
-        com.baobab.server.ai.BaobabAiProperties.class
+        BaobabBrandingProperties.class,
+        BaobabAiProperties.class
 })
 public class BaobabCoreConfiguration {
 
@@ -128,7 +140,7 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
-    public com.baobab.core.generator.BaobabSourceWrites baobabSourceWrites(BaobabWorkspaceLocator workspaceLocator) {
+    public BaobabSourceWrites baobabSourceWrites(BaobabWorkspaceLocator workspaceLocator) {
         return new WorkspaceSourceWrites(workspaceLocator);
     }
 
@@ -158,14 +170,14 @@ public class BaobabCoreConfiguration {
 
     @Bean
     public RealtimePublisher realtimePublisher(ObjectProvider<SimpMessagingTemplate> messagingTemplateProvider,
-                                               ObjectProvider<com.baobab.core.siteevent.BaobabSiteEvents> siteEvents) {
+                                               ObjectProvider<BaobabSiteEvents> siteEvents) {
         SimpMessagingTemplate messagingTemplate = messagingTemplateProvider.getIfAvailable();
         if (messagingTemplate == null) {
             return new NoOpRealtimePublisher();
         }
-        RealtimePublisher local = new com.baobab.server.realtime.StompRealtimePublisher(messagingTemplate);
-        com.baobab.core.siteevent.BaobabSiteEvents events = siteEvents.getIfAvailable();
-        return events == null ? local : new com.baobab.server.realtime.SiteWideRealtimePublisher(local, events);
+        RealtimePublisher local = new StompRealtimePublisher(messagingTemplate);
+        BaobabSiteEvents events = siteEvents.getIfAvailable();
+        return events == null ? local : new SiteWideRealtimePublisher(local, events);
     }
 
     @Bean
@@ -184,7 +196,7 @@ public class BaobabCoreConfiguration {
     @Bean
     @ConditionalOnProperty(prefix = "baobab.datasource", name = "url")
     @ConditionalOnMissingBean(DataSource.class)
-    @org.springframework.context.annotation.Primary
+    @Primary
     public DataSource baobabDataSource(@Qualifier("baobabConnectionPool") DataSource pool) {
         // A transaction takes a connection at its first statement, not while it waits for something else.
         return new LazyConnectionDataSourceProxy(pool);
@@ -212,7 +224,7 @@ public class BaobabCoreConfiguration {
             String timeout = properties.getStatementTimeout();
             if (timeout != null && !timeout.isBlank() && !"0".equals(timeout.trim())) {
                 if (!timeout.trim().matches("[0-9]+(ms|s|min|h)?")) {
-                    throw new com.baobab.core.exception.BaobabConfigurationException("baobab.datasource.statement-timeout is a duration such as 15min.");
+                    throw new BaobabConfigurationException("baobab.datasource.statement-timeout is a duration such as 15min.");
                 }
                 dataSource.addDataSourceProperty("options", "-c statement_timeout=" + timeout.trim());
             }
@@ -284,7 +296,7 @@ public class BaobabCoreConfiguration {
                 freemarker.template.Configuration.VERSION_2_3_32);
         cfg.setClassForTemplateLoading(this.getClass(), "/templates");
         cfg.setDefaultEncoding("UTF-8");
-        cfg.setTemplateExceptionHandler(freemarker.template.TemplateExceptionHandler.RETHROW_HANDLER);
+        cfg.setTemplateExceptionHandler(TemplateExceptionHandler.RETHROW_HANDLER);
         cfg.setLogTemplateExceptions(false);
         cfg.setWrapUncheckedExceptions(true);
         cfg.setFallbackOnNullLoopVariable(false);
@@ -293,7 +305,7 @@ public class BaobabCoreConfiguration {
 
     @Bean
     public BaobabMigrationService baobabMigrationService(DataSource dataSource,
-            @org.springframework.beans.factory.annotation.Value("${baobab.schema.skip-unchanged:true}") boolean skipUnchanged) {
+            @Value("${baobab.schema.skip-unchanged:true}") boolean skipUnchanged) {
         return new BaobabMigrationService(dataSource, skipUnchanged);
     }
 
@@ -306,9 +318,9 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
-    public com.baobab.core.generator.BaobabSchema baobabSchema(BResourceRegistry resourceRegistry,
+    public BaobabSchema baobabSchema(BResourceRegistry resourceRegistry,
             BaobabGeneratorService generatorService, BaobabMigrationService migrationService) {
-        return new com.baobab.core.generator.BaobabSchema(resourceRegistry, generatorService, migrationService);
+        return new BaobabSchema(resourceRegistry, generatorService, migrationService);
     }
 
     private BaobabSqlDialect resolveSqlDialect(DataSource dataSource) {
@@ -319,8 +331,8 @@ public class BaobabCoreConfiguration {
             BaobabSqlDialect dialect = BaobabSqlDialect.fromShortName(connection.getMetaData().getDatabaseProductName());
             try {
                 dialect.prepare(connection);
-            } catch (java.sql.SQLException unprepared) {
-                org.slf4j.LoggerFactory.getLogger(BaobabCoreConfiguration.class)
+            } catch (SQLException unprepared) {
+                LoggerFactory.getLogger(BaobabCoreConfiguration.class)
                         .warn("Could not prepare the {} database; filters on JSON-stored fields may fail", dialect, unprepared);
             }
             return dialect;

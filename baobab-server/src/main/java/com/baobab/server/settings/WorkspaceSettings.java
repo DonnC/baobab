@@ -5,10 +5,20 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.settings.BaobabSettings;
 import com.baobab.core.settings.BaobabSettingsProvider;
+import com.baobab.core.siteevent.BaobabOnSiteEvent;
+import com.baobab.core.siteevent.BaobabSiteEvents;
+import com.baobab.core.siteevent.SiteEvent;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabTimeUtils;
+import com.baobab.core.utils.CommittedEffects;
 import com.baobab.server.auth.BaobabSessionProperties;
 import com.baobab.server.config.BaobabExceptionLogProperties;
+import java.math.BigDecimal;
+import java.time.LocalTime;
+import java.util.Collection;
+import java.util.Currency;
+import java.util.HashMap;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
@@ -38,7 +48,7 @@ public class WorkspaceSettings implements BaobabSettingsProvider {
     static final Duration KEEP = Duration.ofSeconds(30);
     /** Site event sent once saved System Settings commit: carries the workspace id only. */
     public static final String TOPIC = "baobab.settings-changed";
-    private volatile com.baobab.core.siteevent.BaobabSiteEvents siteEvents;
+    private volatile BaobabSiteEvents siteEvents;
     private static final int MAX_CACHED = 10_000;
 
     private final Map<String, Cached> cache = new ConcurrentHashMap<>();
@@ -97,7 +107,7 @@ public class WorkspaceSettings implements BaobabSettingsProvider {
      */
     public void saved(String tenantId) {
         forget(tenantId);
-        com.baobab.core.utils.CommittedEffects.run(() -> {
+        CommittedEffects.run(() -> {
             forget(tenantId);
             var events = siteEvents;
             if (events == null || !events.sharedBetweenServers() || tenantId == null) return;
@@ -109,13 +119,13 @@ public class WorkspaceSettings implements BaobabSettingsProvider {
         });
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void siteEvents(com.baobab.core.siteevent.BaobabSiteEvents siteEvents) {
+    @Autowired(required = false)
+    void siteEvents(BaobabSiteEvents siteEvents) {
         this.siteEvents = siteEvents;
     }
 
-    @com.baobab.core.siteevent.BaobabOnSiteEvent(TOPIC)
-    void savedElsewhere(com.baobab.core.siteevent.SiteEvent event) {
+    @BaobabOnSiteEvent(TOPIC)
+    void savedElsewhere(SiteEvent event) {
         if (!event.fromHere()) forget(event.text("workspace"));
     }
 
@@ -124,7 +134,7 @@ public class WorkspaceSettings implements BaobabSettingsProvider {
             BaobabDocument document = TenantContext.callAs(TenantContext.system(tenant),
                     () -> Baobab.single(BaobabConstants.Resources.SYSTEM_SETTINGS));
             if (document == null) return Map.of();
-            Map<String, Object> values = new java.util.HashMap<>(document.getData());
+            Map<String, Object> values = new HashMap<>(document.getData());
             Object minutes = document.fieldValue("confirmation_minutes");
             if (minutes != null) values.put("confirmation_minutes", minutes);
             return values;
@@ -203,7 +213,7 @@ public class WorkspaceSettings implements BaobabSettingsProvider {
         Object value = values.get(field);
         if (value instanceof Number number) return number.intValue();
         try {
-            return value == null || value.toString().isBlank() ? 0 : new java.math.BigDecimal(value.toString().trim()).intValue();
+            return value == null || value.toString().isBlank() ? 0 : new BigDecimal(value.toString().trim()).intValue();
         } catch (NumberFormatException notANumber) {
             return 0;
         }
@@ -219,9 +229,9 @@ public class WorkspaceSettings implements BaobabSettingsProvider {
     }
 
     /** A time of day such as 01:00; anything else is the default. */
-    private static java.time.LocalTime time(String value, java.time.LocalTime otherwise) {
+    private static LocalTime time(String value, LocalTime otherwise) {
         try {
-            return value.isEmpty() ? otherwise : java.time.LocalTime.parse(value.length() == 4 ? "0" + value : value);
+            return value.isEmpty() ? otherwise : LocalTime.parse(value.length() == 4 ? "0" + value : value);
         } catch (DateTimeException unreadable) {
             return otherwise;
         }
@@ -246,7 +256,7 @@ public class WorkspaceSettings implements BaobabSettingsProvider {
 
     private static String currency(String value) {
         try {
-            return value.isEmpty() ? "" : java.util.Currency.getInstance(value).getCurrencyCode();
+            return value.isEmpty() ? "" : Currency.getInstance(value).getCurrencyCode();
         } catch (IllegalArgumentException unknown) {
             return "";
         }
@@ -255,7 +265,7 @@ public class WorkspaceSettings implements BaobabSettingsProvider {
     /** The blocked types as lower-case extensions without dots. A MultiSelect stores them one per line or as a list. */
     static Set<String> types(Object value) {
         if (value == null) return Set.of();
-        String joined = value instanceof java.util.Collection<?> list
+        String joined = value instanceof Collection<?> list
                 ? list.stream().map(Objects::toString).collect(Collectors.joining("\n")) : value.toString();
         return Arrays.stream(joined.split("[\\n,]"))
                 .map(type -> type.trim().replaceFirst("^\\.", "").toLowerCase(Locale.ROOT))

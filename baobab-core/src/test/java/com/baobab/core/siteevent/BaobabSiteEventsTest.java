@@ -12,6 +12,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class BaobabSiteEventsTest {
 
@@ -82,18 +83,18 @@ class BaobabSiteEventsTest {
         assertThat(got.poll(2, TimeUnit.SECONDS).workspace()).isEqualTo("alpha");
 
         for (boolean commits : new boolean[] {true, false}) {
-            org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);
-            org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+            TransactionSynchronizationManager.setActualTransactionActive(true);
+            TransactionSynchronizationManager.initSynchronization();
             try {
                 serverA.publishAfterCommit("billing.rates-changed", Map.of("pair", commits ? "commits" : "rolls back"));
                 assertThat(got.poll(200, TimeUnit.MILLISECONDS)).as("nothing before the commit").isNull();
-                for (var step : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
+                for (var step : TransactionSynchronizationManager.getSynchronizations()) {
                     if (commits) step.afterCommit();
                     step.afterCompletion(commits ? 0 : 1);
                 }
             } finally {
-                org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
-                org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(false);
+                TransactionSynchronizationManager.clearSynchronization();
+                TransactionSynchronizationManager.setActualTransactionActive(false);
             }
             SiteEvent after = got.poll(commits ? 2_000 : 300, TimeUnit.MILLISECONDS);
             if (commits) assertThat(after.text("pair")).isEqualTo("commits");

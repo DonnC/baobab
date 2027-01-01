@@ -2,6 +2,7 @@ package com.baobab.organization.workflow;
 
 import com.baobab.core.workflow.WorkflowTeams;
 import com.baobab.organization.directory.OrganizationDirectory;
+import java.util.LinkedHashSet;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -38,7 +39,7 @@ public class OrganizationTeams implements WorkflowTeams {
     /** People in the superior's units and the units below, for the Reassign list; Baobab adds direct reports when this is empty. */
     @Override
     public List<String> members(String superior, int limit) {
-        java.util.Set<String> found = new java.util.LinkedHashSet<>();
+        Set<String> found = new LinkedHashSet<>();
         for (UUID unit : people.unitsOf(superior)) {
             if (found.size() >= limit) break;
             directory.people(unit.toString(), true, limit, 0).forEach(member -> {

@@ -8,17 +8,22 @@ import com.baobab.core.job.JobResult;
 import com.baobab.core.notification.BaobabNotifications;
 import com.baobab.core.notification.Recipient;
 import com.baobab.core.notification.SystemEvents;
+import com.baobab.core.progress.BaobabProgressTracker;
 import com.baobab.core.report.BaobabReporting.Format;
 import com.baobab.core.report.ReportPage;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.files.BaobabFileService;
 import com.baobab.server.print.PrintService;
+import java.util.function.BiConsumer;
 import org.dhatim.fastexcel.Workbook;
 import org.dhatim.fastexcel.Worksheet;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
@@ -67,8 +72,8 @@ public class ReportExports {
     /** Data rows per sheet ({@code baobab.reports.excel-sheet-rows}, at most {@link #EXCEL_SHEET_ROWS}). */
     private int sheetRows = EXCEL_SHEET_ROWS;
 
-    @org.springframework.beans.factory.annotation.Autowired
-    void setSheetRows(@org.springframework.beans.factory.annotation.Value("${baobab.reports.excel-sheet-rows:1048575}") int rows) {
+    @Autowired
+    void setSheetRows(@Value("${baobab.reports.excel-sheet-rows:1048575}") int rows) {
         this.sheetRows = Math.max(1, Math.min(EXCEL_SHEET_ROWS, rows));
     }
 
@@ -101,11 +106,11 @@ public class ReportExports {
         this.notifications = notifications;
     }
 
-    private com.baobab.core.progress.BaobabProgressTracker progress;
+    private BaobabProgressTracker progress;
 
     /** Rows written so far, live in the Desk of the person who asked: {@code Baobab.progress("export:<job>")}. */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setProgress(com.baobab.core.progress.BaobabProgressTracker progress) {
+    @Autowired(required = false)
+    void setProgress(BaobabProgressTracker progress) {
         this.progress = progress;
     }
 
@@ -178,7 +183,7 @@ public class ReportExports {
      * {@code after}: the person who asked is told for an export, a schedule's recipients for a scheduled run.
      */
     JobResult exportReport(JobContext context, String report, Format format, Map<String, Object> filters,
-                           java.util.function.BiConsumer<ReportDefinition, Written> after) {
+                           BiConsumer<ReportDefinition, Written> after) {
         ReportDefinition definition = reports.load(report);
         Map<String, Object> values = reports.checked(definition, filters);
         String title = definition.title().isEmpty() ? "Report" : definition.title();
@@ -246,7 +251,7 @@ public class ReportExports {
     }
 
     private long csv(Rows source, Shape shape, Path file, JobContext context,
-                     com.baobab.core.progress.@org.jspecify.annotations.Nullable BaobabProgress shown) throws IOException {
+                     com.baobab.core.progress.@Nullable BaobabProgress shown) throws IOException {
         try (Writer out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
             out.write('\uFEFF'); // so Excel reads the file as UTF-8
             List<String> columns = new ArrayList<>();
@@ -268,7 +273,7 @@ public class ReportExports {
     }
 
     private long excel(Rows source, Shape shape, Path file, JobContext context, String[] note,
-                       com.baobab.core.progress.@org.jspecify.annotations.Nullable BaobabProgress shown) throws IOException {
+                       com.baobab.core.progress.@Nullable BaobabProgress shown) throws IOException {
         try (OutputStream out = Files.newOutputStream(file); Workbook workbook = new Workbook(out, "Baobab", "1.0")) {
             // A sheet holds sheetRows data rows under its heading (Excel's limit is 1,048,576 rows); the next rows go on
             // a new sheet with the same heading, so a large export is complete, not cut or refused.

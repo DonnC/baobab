@@ -21,6 +21,10 @@ import com.baobab.core.query.BaobabQuery.Spec;
 import com.baobab.core.query.QueryFormula.Kind;
 import com.baobab.core.security.BaobabFieldPolicies;
 import com.baobab.core.security.BaobabRecordAccess;
+import java.sql.Date;
+import java.sql.Timestamp;
+import java.time.OffsetDateTime;
+import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -142,10 +146,10 @@ public class BaobabQueries {
     }
 
     private static Object value(Object value) {
-        if (value instanceof java.sql.Date date) return date.toLocalDate();
-        if (value instanceof java.sql.Timestamp timestamp) return timestamp.toLocalDateTime();
-        if (value instanceof java.time.OffsetDateTime time) return time.toLocalDateTime();
-        if (value instanceof java.util.UUID id) return id.toString();
+        if (value instanceof Date date) return date.toLocalDate();
+        if (value instanceof Timestamp timestamp) return timestamp.toLocalDateTime();
+        if (value instanceof OffsetDateTime time) return time.toLocalDateTime();
+        if (value instanceof UUID id) return id.toString();
         if (value instanceof BigDecimal number) {
             BigDecimal plain = number.stripTrailingZeros();
             return plain.scale() < 0 ? plain.setScale(0) : plain;

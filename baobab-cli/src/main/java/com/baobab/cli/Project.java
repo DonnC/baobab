@@ -8,6 +8,7 @@ import com.baobab.core.utils.BaobabJsonUtils;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -15,8 +16,10 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
+import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -25,6 +28,8 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -187,7 +192,7 @@ final class Project {
     }
 
     /** An app's reference to the framework: the parent and baobab-core, by version. */
-    private static final java.util.regex.Pattern FRAMEWORK_VERSION = java.util.regex.Pattern.compile(
+    private static final Pattern FRAMEWORK_VERSION = Pattern.compile(
             "(<groupId>com\\.github\\.DonnC\\.baobab</groupId>\\s*<artifactId>baobab-(?:parent|core|test)</artifactId>\\s*<version>)([^<]+)(</version>)");
 
     /**
@@ -199,7 +204,7 @@ final class Project {
         Map<Path, String> moved = new LinkedHashMap<>();
         for (AppPom app : appPoms(workspace)) {
             String text = app.text();
-            java.util.regex.Matcher matcher = FRAMEWORK_VERSION.matcher(text);
+            Matcher matcher = FRAMEWORK_VERSION.matcher(text);
             boolean differs = false;
             while (matcher.find()) differs |= !matcher.group(2).equals(version);
             if (differs) moved.put(app.pom(), FRAMEWORK_VERSION.matcher(text).replaceAll("$1" + version + "$3"));
@@ -290,7 +295,7 @@ final class Project {
                 resume(http, url, download);
                 MessageDigest sha = MessageDigest.getInstance("SHA-256");
                 try (InputStream in = new DigestInputStream(Files.newInputStream(download), sha)) {
-                    in.transferTo(java.io.OutputStream.nullOutputStream());
+                    in.transferTo(OutputStream.nullOutputStream());
                 }
                 if (!HexFormat.of().formatHex(sha.digest()).equalsIgnoreCase(expected)) {
                     throw new BaobabConfigurationException("The download of Baobab " + version + " does not match its checksum. Try again.");
@@ -331,8 +336,8 @@ final class Project {
                 boolean append = status == 206;
                 long total = response.headers().firstValueAsLong("Content-Length").orElse(-1) + (append ? have : 0);
                 try (InputStream in = response.body();
-                     var out = Files.newOutputStream(file, append ? new java.nio.file.OpenOption[]{java.nio.file.StandardOpenOption.APPEND}
-                             : new java.nio.file.OpenOption[]{java.nio.file.StandardOpenOption.TRUNCATE_EXISTING})) {
+                     var out = Files.newOutputStream(file, append ? new OpenOption[]{StandardOpenOption.APPEND}
+                             : new OpenOption[]{StandardOpenOption.TRUNCATE_EXISTING})) {
                     byte[] buffer = new byte[1 << 16];
                     long written = append ? have : 0;
                     long shown = 0;

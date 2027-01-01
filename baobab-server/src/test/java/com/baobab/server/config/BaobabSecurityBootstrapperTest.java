@@ -8,6 +8,7 @@ import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.service.DocumentService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.core.env.Environment;
 import java.util.Map;
 import java.util.Optional;
@@ -46,7 +47,7 @@ class BaobabSecurityBootstrapperTest {
     }
     @Test void normalStartupSeedsTwoIdentitiesWithoutKnownDemoCredentials() {
         new BaobabSecurityBootstrapper(documents, resources, apps, false, environment).run(null);
-        var captured = org.mockito.ArgumentCaptor.forClass(BaobabDocument.class);
+        var captured = ArgumentCaptor.forClass(BaobabDocument.class);
         verify(documents, times(2)).insert(eq("User"), captured.capture());
         assertThat(captured.getAllValues()).allSatisfy(user -> {
             assertThat(user.getData()).doesNotContainKeys("client_secret", "client_secret_hash", "client_id");
@@ -62,7 +63,7 @@ class BaobabSecurityBootstrapperTest {
         when(documents.toDocumentMap("User", admin)).thenReturn(Map.of("display_name", "Custom Admin", "client_secret_hash", "hash"));
         when(documents.save(any())).thenAnswer(call -> call.getArgument(0));
         new BaobabSecurityBootstrapper(documents, resources, apps, false, environment).run(null);
-        var captured = org.mockito.ArgumentCaptor.forClass(BaobabDocument.class);
+        var captured = ArgumentCaptor.forClass(BaobabDocument.class);
         verify(documents).save(captured.capture());
         assertThat(captured.getValue().getData()).containsEntry("display_name", "Custom Admin")
                 .containsEntry("client_secret_hash", "hash").containsEntry("enabled", true)

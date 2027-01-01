@@ -11,6 +11,7 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabTimeUtils;
 import com.baobab.core.utils.BaobabUpgradeMaintenance;
+import java.util.ArrayList;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -76,7 +77,7 @@ public class ScheduledJobRunner {
         BResourceDefinition definition = resourceRegistry.getRequired(BaobabConstants.Resources.SCHEDULED_JOB);
         int queued = 0;
         // Every enabled job, a page at a time: none is left out however many there are.
-        List<Map<String, Object>> rows = new java.util.ArrayList<>();
+        List<Map<String, Object>> rows = new ArrayList<>();
         baobabDB.eachRawPage(definition, List.of(new FilterCriterion("enabled", SqlFilterOperator.EQ, true)), RawSqlMode.PRIVILEGED, BaobabPages.defaultSize(), rows::addAll);
         for (Map<String, Object> row : rows) {
             String name = (String) row.get(BaobabConstants.FIELD_NAME);

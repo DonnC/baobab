@@ -16,6 +16,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.authority.FactorGrantedAuthority;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -114,8 +116,8 @@ public class SignInAuthenticationProvider implements AuthenticationProvider {
                 user.roles(), metadata);
     }
     private static String clientAddress() {
-        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
-        return attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servlet
+        var attributes = RequestContextHolder.getRequestAttributes();
+        return attributes instanceof ServletRequestAttributes servlet
                 ? servlet.getRequest().getRemoteAddr() : "unknown";
     }
 }

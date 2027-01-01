@@ -1,10 +1,14 @@
 package com.baobab.server.config;
 
 import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.module.AppsTurnedOff;
 import com.baobab.server.portal.PortalRegistry;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.method.HandlerMethod;
@@ -20,9 +24,9 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 class TurnedOffAppGuard implements WebMvcConfigurer, HandlerInterceptor {
 
     private final PortalRegistry portals;
-    private final com.baobab.core.metadata.BResourceRegistry registry;
+    private final BResourceRegistry registry;
 
-    TurnedOffAppGuard(PortalRegistry portals, com.baobab.core.metadata.BResourceRegistry registry) {
+    TurnedOffAppGuard(PortalRegistry portals, BResourceRegistry registry) {
         this.portals = portals;
         this.registry = registry;
     }
@@ -61,14 +65,14 @@ class TurnedOffAppGuard implements WebMvcConfigurer, HandlerInterceptor {
             if (path.startsWith(prefix)) {
                 String rest = path.substring(prefix.length());
                 int slash = rest.indexOf('/');
-                String type = java.net.URLDecoder.decode(slash < 0 ? rest : rest.substring(0, slash), java.nio.charset.StandardCharsets.UTF_8);
+                String type = URLDecoder.decode(slash < 0 ? rest : rest.substring(0, slash), StandardCharsets.UTF_8);
                 return type.isBlank() ? null : type;
             }
         }
         return null;
     }
 
-    private static final java.util.List<String> DOCUMENT_ROUTES = java.util.List.of("/api/document/", "/api/resource/", "/api/core/document/");
+    private static final List<String> DOCUMENT_ROUTES = List.of("/api/document/", "/api/resource/", "/api/core/document/");
 
     private boolean documentOf(String app, String documentType) {
         return registry.find(documentType).map(definition -> app.equalsIgnoreCase(definition.module())).orElse(false);

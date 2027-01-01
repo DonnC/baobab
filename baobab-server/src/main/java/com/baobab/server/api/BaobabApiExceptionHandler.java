@@ -1,13 +1,21 @@
 package com.baobab.server.api;
 
+import com.baobab.core.audit.BaobabReference;
+import com.baobab.core.automation.AutomationException;
+import com.baobab.core.exception.BaobabConflictException;
 import com.baobab.core.exception.BaobabErrors;
 import com.baobab.core.exception.BaobabException;
 import com.baobab.core.exception.BaobabHookInvocationException;
+import com.baobab.core.exception.BaobabLimitReachedException;
+import com.baobab.core.exception.BaobabMaintenanceException;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.service.BaobabExceptionLogger;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -47,7 +55,7 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
             BaobabException exception,
             WebRequest request,
             HttpServletRequest servletRequest) {
-        if (exception instanceof com.baobab.core.exception.BaobabLimitReachedException limited) {
+        if (exception instanceof BaobabLimitReachedException limited) {
             return ResponseEntity.status(429).headers(headers -> {
                 headers.set("Retry-After", Long.toString(limited.result().retryAfterSeconds()));
                 headers.set("RateLimit-Limit", Long.toString(limited.result().limit()));
@@ -55,18 +63,18 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
                 headers.set("RateLimit-Reset", Long.toString(Math.max(1, (limited.result().resetAfter().toMillis() + 999) / 1000)));
             }).body(BaobabProblem.response(exception, exception.getMessage()).getBody());
         }
-        if (exception instanceof com.baobab.core.exception.BaobabPermissionDeniedException && paused(servletRequest) != null) {
-            return BaobabProblem.response(new com.baobab.core.exception.BaobabMaintenanceException(paused(servletRequest)), paused(servletRequest));
+        if (exception instanceof BaobabPermissionDeniedException && paused(servletRequest) != null) {
+            return BaobabProblem.response(new BaobabMaintenanceException(paused(servletRequest)), paused(servletRequest));
         }
         if (exception instanceof BaobabHookInvocationException
-                && exception.getCause() instanceof com.baobab.core.automation.AutomationException automation) {
+                && exception.getCause() instanceof AutomationException automation) {
             return handleAutomationException(automation, request);
         }
         // A rule that waited on another save (a deadlock inside a hook) is a conflict to retry, not a server fault.
         if (exception instanceof BaobabHookInvocationException && lockConflict(exception)) {
             // A rule's own conflict keeps its message; a database deadlock gets the plain "try again".
-            com.baobab.core.exception.BaobabConflictException own = ownConflict(exception);
-            return handleBaobabException(own != null ? own : new com.baobab.core.exception.BaobabConflictException(
+            BaobabConflictException own = ownConflict(exception);
+            return handleBaobabException(own != null ? own : new BaobabConflictException(
                     "Someone else was saving related records at the same moment, so nothing was saved. Try again."), request, servletRequest);
         }
         if (exception.getStatusCode() >= 500
@@ -102,16 +110,16 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
      * Two saves waited for each other (a deadlock) or a lock could not be had: nothing was saved, and trying again
      * normally works. A conflict, not a server fault.
      */
-    @ExceptionHandler(org.springframework.dao.PessimisticLockingFailureException.class)
-    public ResponseEntity<ProblemDetail> handleLockConflict(org.springframework.dao.PessimisticLockingFailureException exception,
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<ProblemDetail> handleLockConflict(PessimisticLockingFailureException exception,
             WebRequest request, HttpServletRequest servletRequest) {
-        return handleBaobabException(new com.baobab.core.exception.BaobabConflictException(
+        return handleBaobabException(new BaobabConflictException(
                 "Someone else was saving related records at the same moment, so nothing was saved. Try again."), request, servletRequest);
     }
 
-    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ProblemDetail> handleDataIntegrity(
-            org.springframework.dao.DataIntegrityViolationException exception,
+            DataIntegrityViolationException exception,
             WebRequest request) {
         BaobabUserMessages.Translation translation = BaobabUserMessages.translate(exception);
         return BaobabProblem.response(
@@ -120,10 +128,10 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
                 translation.code());
     }
 
-    @ExceptionHandler(com.baobab.core.automation.AutomationException.class)
+    @ExceptionHandler(AutomationException.class)
     public ResponseEntity<ProblemDetail> handleAutomationException(
-            com.baobab.core.automation.AutomationException exception, WebRequest request) {
-        HttpStatus status=exception.effect()==com.baobab.core.automation.AutomationException.Effect.NONE
+            AutomationException exception, WebRequest request) {
+        HttpStatus status=exception.effect()==AutomationException.Effect.NONE
             ? HttpStatus.BAD_REQUEST : HttpStatus.CONFLICT;
         ProblemDetail problem = BaobabProblem.of(status, exception.getMessage(), BaobabErrors.ofStatus(status.value()));
         problem.setProperty("reason", exception.code());
@@ -164,7 +172,7 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler({ AccessDeniedException.class, AuthorizationDeniedException.class })
     public ResponseEntity<ProblemDetail> handleAccessDenied(Exception exception, WebRequest request, HttpServletRequest servletRequest) {
         String maintenance = paused(servletRequest);
-        if (maintenance != null) return BaobabProblem.response(new com.baobab.core.exception.BaobabMaintenanceException(maintenance), maintenance);
+        if (maintenance != null) return BaobabProblem.response(new BaobabMaintenanceException(maintenance), maintenance);
         String message = exception.getMessage() != null && !exception.getMessage().isBlank()
                 ? exception.getMessage()
                 : "You are not allowed to perform this action.";
@@ -217,7 +225,7 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
                                             (left, right) -> left,
                                             LinkedHashMap::new)))
                     .snapshot(snapshotOf(servletRequest))
-                    .caller(com.baobab.core.audit.BaobabReference.current().orElse(null),
+                    .caller(BaobabReference.current().orElse(null),
                             servletRequest.getRemoteAddr(),
                             servletRequest.getHeader("User-Agent"))
                     .build());
@@ -230,27 +238,27 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
         LinkedHashMap<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("uri", request.getRequestURI());
         snapshot.put("query", request.getQueryString());
-        snapshot.put("request_id", com.baobab.core.audit.BaobabReference.current().orElse(null));
+        snapshot.put("request_id", BaobabReference.current().orElse(null));
         return snapshot;
     }
 
-    private static com.baobab.core.exception.BaobabConflictException ownConflict(Throwable error) {
+    private static BaobabConflictException ownConflict(Throwable error) {
         for (Throwable cause = error.getCause(); cause != null && cause != cause.getCause(); cause = cause.getCause()) {
-            if (cause instanceof com.baobab.core.exception.BaobabConflictException conflict) return conflict;
+            if (cause instanceof BaobabConflictException conflict) return conflict;
         }
         return null;
     }
 
     /** The maintenance message when this request's change was paused, else null. */
     private static String paused(HttpServletRequest request) {
-        return request != null && request.getAttribute(com.baobab.core.exception.BaobabMaintenanceException.REQUEST_ATTRIBUTE) instanceof String message
+        return request != null && request.getAttribute(BaobabMaintenanceException.REQUEST_ATTRIBUTE) instanceof String message
                 ? message : null;
     }
 
     private static boolean lockConflict(Throwable error) {
         for (Throwable cause = error.getCause(); cause != null && cause != cause.getCause(); cause = cause.getCause()) {
-            if (cause instanceof org.springframework.dao.PessimisticLockingFailureException) return true;
-            if (cause instanceof com.baobab.core.exception.BaobabConflictException) return true;
+            if (cause instanceof PessimisticLockingFailureException) return true;
+            if (cause instanceof BaobabConflictException) return true;
         }
         return false;
     }

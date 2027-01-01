@@ -1,5 +1,11 @@
 package com.baobab.core.registry;
 
+import java.util.Deque;
+import java.util.concurrent.ConcurrentLinkedDeque;
+import org.springframework.beans.factory.DisposableBean;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.stereotype.Component;
 import jakarta.annotation.PostConstruct;
 
@@ -8,14 +14,14 @@ import jakarta.annotation.PostConstruct;
  * never reaches the services of a context that has closed (tests may hold several contexts).
  */
 @Component
-public class DocumentServiceProvider implements org.springframework.beans.factory.DisposableBean,
-        org.springframework.context.ApplicationListener<org.springframework.context.event.ContextClosedEvent> {
+public class DocumentServiceProvider implements DisposableBean,
+        ApplicationListener<ContextClosedEvent> {
 
-    private static final java.util.Deque<DocumentServiceRegistry> OPEN = new java.util.concurrent.ConcurrentLinkedDeque<>();
+    private static final Deque<DocumentServiceRegistry> OPEN = new ConcurrentLinkedDeque<>();
     private final DocumentServiceRegistry registry;
-    private final org.springframework.context.ApplicationContext context;
+    private final ApplicationContext context;
 
-    public DocumentServiceProvider(DocumentServiceRegistry registry, org.springframework.context.ApplicationContext context) {
+    public DocumentServiceProvider(DocumentServiceRegistry registry, ApplicationContext context) {
         this.registry = registry;
         this.context = context;
     }
@@ -27,7 +33,7 @@ public class DocumentServiceProvider implements org.springframework.beans.factor
 
     /** Leaves as soon as the context starts closing, before its beans are destroyed. */
     @Override
-    public void onApplicationEvent(org.springframework.context.event.ContextClosedEvent event) {
+    public void onApplicationEvent(ContextClosedEvent event) {
         if (event.getApplicationContext() == context) destroy();
     }
 

@@ -8,8 +8,12 @@ import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabSecretUtils;
 import com.baobab.server.ai.AiConversationService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.stereotype.Component;
 
 import java.sql.*;
@@ -40,8 +44,8 @@ public class SqlQueryTool implements BaobabAiTool {
     private final BaobabSecurityService security;
     private final String workspace;
 
-    @org.springframework.beans.factory.annotation.Autowired
-    public SqlQueryTool(org.springframework.core.env.Environment env, BaobabSecurityService security) {
+    @Autowired
+    public SqlQueryTool(Environment env, BaobabSecurityService security) {
         this(connection(env.getProperty("baobab.ai.sql.url", ""), env.getProperty("baobab.ai.sql.username", ""),
                 env.getProperty("baobab.ai.sql.password", "")), security, env.getProperty("baobab.ai.sql.workspace", "default"));
     }
@@ -55,7 +59,7 @@ public class SqlQueryTool implements BaobabAiTool {
     /** The deployment's own connection for SQL, or null when there is none or it is H2. */
     static JdbcTemplate connection(String url, String username, String password) {
         if (url == null || url.isBlank() || url.trim().toLowerCase(Locale.ROOT).startsWith("jdbc:h2:")) return null;
-        var source = new org.springframework.jdbc.datasource.DriverManagerDataSource(url.trim(), username, password);
+        var source = new DriverManagerDataSource(url.trim(), username, password);
         return new JdbcTemplate(source);
     }
 
@@ -133,7 +137,7 @@ public class SqlQueryTool implements BaobabAiTool {
             for (int i = 1; i <= columns.size(); i++) {
                 Object value = rows.getObject(i);
                 if (value != null && !(value instanceof Number) && !(value instanceof Boolean)) {
-                    String text = com.baobab.core.utils.BaobabSecretUtils.maskText(value.toString());
+                    String text = BaobabSecretUtils.maskText(value.toString());
                     value = text.length() > AiRecords.MAX_VALUE ? text.substring(0, AiRecords.MAX_VALUE) + "… (shortened)" : text;
                 }
                 row.add(value);

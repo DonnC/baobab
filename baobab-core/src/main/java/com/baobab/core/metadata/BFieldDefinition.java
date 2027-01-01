@@ -2,6 +2,10 @@ package com.baobab.core.metadata;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 
 public record BFieldDefinition(
@@ -25,7 +29,7 @@ public record BFieldDefinition(
         @JsonProperty("precision") Integer precision,
         // Link: only records where each of these fields has this value may be chosen, such as {"is_group": 1}.
         // Checked on save; Desk's picker offers only those records.
-        @JsonProperty("link_filters") java.util.Map<String, Object> linkFilters) {
+        @JsonProperty("link_filters") Map<String, Object> linkFilters) {
     /** Most conditions a Link's choices can be limited by. */
     public static final int MAX_LINK_FILTERS = 5;
     /** Decimal places kept when none are set. */
@@ -42,14 +46,14 @@ public record BFieldDefinition(
             throw new IllegalArgumentException("Decimals of " + fieldname + " must be from 0 to " + MAX_PRECISION + ".");
         }
         linkFilters = linkFilters == null || linkFilters.isEmpty() || fieldtype != BFieldType.LINK ? null
-                : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(linkFilters));
+                : Collections.unmodifiableMap(new LinkedHashMap<>(linkFilters));
         if (linkFilters != null && linkFilters.size() > MAX_LINK_FILTERS) {
             throw new IllegalArgumentException(label + " can be limited by at most " + MAX_LINK_FILTERS + " conditions.");
         }
         if (linkFilters != null) {
             for (var condition : linkFilters.entrySet()) {
-                if (!condition.getKey().matches("[a-z][a-z0-9_]*") || condition.getValue() instanceof java.util.Map
-                        || condition.getValue() instanceof java.util.Collection) {
+                if (!condition.getKey().matches("[a-z][a-z0-9_]*") || condition.getValue() instanceof Map
+                        || condition.getValue() instanceof Collection) {
                     throw new IllegalArgumentException(label + ": a choice limit needs a field name and one value each.");
                 }
             }

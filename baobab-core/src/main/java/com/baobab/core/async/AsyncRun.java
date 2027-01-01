@@ -7,12 +7,15 @@ import com.baobab.core.async.BaobabAsync.Work;
 import com.baobab.core.context.BaobabExecution;
 import com.baobab.core.exception.BaobabAsyncException;
 import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.job.JobManager;
+import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.CommittedEffects;
 
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
@@ -208,10 +211,10 @@ public final class AsyncRun {
      * Baobab.async().job("crmSync", "push", Map.of("invoice", invoice.getName()));
      * }</pre>
      */
-    public void job(String bean, String method, java.util.Map<String, Object> args) {
-        com.baobab.core.job.JobManager jobs = engine.jobs();
+    public void job(String bean, String method, Map<String, Object> args) {
+        JobManager jobs = engine.jobs();
         Runnable inMemory = jobs.inMemory(bean, method, args);
-        String workspace = com.baobab.core.security.TenantContext.requireTenantId();
+        String workspace = TenantContext.requireTenantId();
         String jobName = "async".equals(name) ? bean + "." + method : name;
         BaobabExecution context = BaobabExecution.capture();
         CommittedEffects.run(() -> {
@@ -228,7 +231,7 @@ public final class AsyncRun {
                 return;
             }
             engine.start(jobName, context, () -> {
-                com.baobab.core.security.TenantContext.runAs(com.baobab.core.security.TenantContext.system(workspace), inMemory);
+                TenantContext.runAs(TenantContext.system(workspace), inMemory);
                 return null;
             }, null, failure -> engine.report(jobName, failure), engine::releaseBackgroundPlace, within);
         });

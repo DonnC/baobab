@@ -1,6 +1,8 @@
 package com.baobab.server.api;
 
 import com.baobab.server.BaobabServerApplication;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,6 +15,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -52,8 +55,8 @@ class BaobabFileControllerTest {
                 .header("X-Baobab-Tenant",TENANT).header("X-Baobab-Actor",ACTOR)
                 .param("documentType","File").param("isPrivate","true"))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        String id = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().readTree(json).get("fileId").asString("");
-        org.junit.jupiter.api.Assertions.assertEquals(ACTOR,jdbcTemplate.queryForObject("SELECT owner FROM tabFile WHERE id=?",String.class,UUID.fromString(id)));
+        String id = JsonMapper.builderWithJackson2Defaults().build().readTree(json).get("fileId").asString("");
+        Assertions.assertEquals(ACTOR,jdbcTemplate.queryForObject("SELECT owner FROM tabFile WHERE id=?",String.class,UUID.fromString(id)));
     }
 
     @Test
@@ -94,7 +97,7 @@ class BaobabFileControllerTest {
                 .getResponse()
                 .getContentAsString();
 
-        String fileId = com.jayway.jsonpath.JsonPath.read(uploadResponse, "$.fileId");
+        String fileId = JsonPath.read(uploadResponse, "$.fileId");
 
         String saveResponse = mockMvc.perform(post("/api/document/Task")
                         .header("X-Baobab-Tenant", TENANT)
@@ -114,13 +117,13 @@ class BaobabFileControllerTest {
                 .getResponse()
                 .getContentAsString();
 
-        String savedDocumentId = com.jayway.jsonpath.JsonPath.read(saveResponse, "$.id");
+        String savedDocumentId = JsonPath.read(saveResponse, "$.id");
 
         String attachedToId = jdbcTemplate.queryForObject(
                 "SELECT attached_to_id FROM tabFile WHERE id = ?",
                 String.class,
                 UUID.fromString(fileId));
-        org.junit.jupiter.api.Assertions.assertEquals(savedDocumentId, attachedToId);
+        Assertions.assertEquals(savedDocumentId, attachedToId);
 
         mockMvc.perform(get("/api/core/files/{fileId}", fileId)
                         .header("X-Baobab-Tenant", TENANT)
@@ -160,8 +163,8 @@ class BaobabFileControllerTest {
                 .getResponse()
                 .getContentAsString();
 
-        String fileId = com.jayway.jsonpath.JsonPath.read(uploadResponse, "$.fileId");
-        String publicUrl = com.jayway.jsonpath.JsonPath.read(uploadResponse, "$.url");
+        String fileId = JsonPath.read(uploadResponse, "$.fileId");
+        String publicUrl = JsonPath.read(uploadResponse, "$.url");
         String relativePath = publicUrl.replace("http://localhost", "");
 
         mockMvc.perform(get(relativePath))
@@ -197,11 +200,11 @@ class BaobabFileControllerTest {
                 .getResponse()
                 .getContentAsString();
 
-        String fileId = com.jayway.jsonpath.JsonPath.read(uploadResponse, "$.fileId");
+        String fileId = JsonPath.read(uploadResponse, "$.fileId");
         String attachedToId = jdbcTemplate.queryForObject(
                 "SELECT attached_to_id FROM tabFile WHERE id = ?",
                 String.class,
                 UUID.fromString(fileId));
-        org.junit.jupiter.api.Assertions.assertEquals(fileId, attachedToId);
+        Assertions.assertEquals(fileId, attachedToId);
     }
 }

@@ -3,12 +3,16 @@ package com.baobab.server.shared;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.baobab.core.cache.CacheUse;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.servers.BaobabServer;
 import com.baobab.core.shared.MemorySharedStore;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -96,17 +100,17 @@ class ServerRosterTest {
 
     @Test
     void cacheUseIsAddedUpAcrossServersAndClearedWhereverItWasUsed() {
-        java.util.List<java.util.Collection<String>> cleared = new java.util.ArrayList<>();
+        List<Collection<String>> cleared = new ArrayList<>();
         ServerRoster one = server(1, "key-a", null, true, "0.4.0").caches(
-                () -> java.util.List.of(new com.baobab.core.cache.CacheUse("billing.rates", 8, 2, java.util.List.of("alpha"))),
+                () -> List.of(new CacheUse("billing.rates", 8, 2, List.of("alpha"))),
                 (name, scopes) -> { cleared.add(scopes); return 5L; });
         ServerRoster two = server(2, "key-a", null, true, "0.4.0").caches(
-                () -> java.util.List.of(new com.baobab.core.cache.CacheUse("billing.rates", 1, 1, java.util.List.of("beta")),
-                        new com.baobab.core.cache.CacheUse("task.progress", 0, 1, java.util.List.of("alpha"))),
+                () -> List.of(new CacheUse("billing.rates", 1, 1, List.of("beta")),
+                        new CacheUse("task.progress", 0, 1, List.of("alpha"))),
                 (name, scopes) -> 0L);
         one.start();
         two.start();
-        assertThat(one.caches()).extracting(com.baobab.core.cache.CacheUse::name).containsExactly("billing.rates", "task.progress");
+        assertThat(one.caches()).extracting(CacheUse::name).containsExactly("billing.rates", "task.progress");
         assertThat(one.caches().get(0).hits()).isEqualTo(9);
         assertThat(one.caches().get(0).misses()).isEqualTo(3);
         assertThat(one.clearCache("billing.rates")).isEqualTo(5);

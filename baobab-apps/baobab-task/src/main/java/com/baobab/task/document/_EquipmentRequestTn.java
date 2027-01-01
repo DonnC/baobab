@@ -24,7 +24,7 @@ public abstract class _EquipmentRequestTn extends BaobabDocument {
 
     private String item;
     private String branch;
-    private java.math.BigDecimal amount;
+    private BigDecimal amount;
     private String currency;
 
     public String getReason() {

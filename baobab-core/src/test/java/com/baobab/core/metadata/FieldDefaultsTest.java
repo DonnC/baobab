@@ -1,6 +1,7 @@
 package com.baobab.core.metadata;
 
 import com.baobab.core.exception.BaobabValidationException;
+import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -31,7 +32,7 @@ class FieldDefaultsTest {
         assertThat(FieldDefaults.problem(field(BFieldType.DATETIME, "now", null))).isNull();
         assertThat(FieldDefaults.problem(field(BFieldType.DATE, "Now", null))).contains("or Today");
 
-        String today = java.time.LocalDate.now().toString();
+        String today = LocalDate.now().toString();
         assertThat(FieldDefaults.resolve(field(BFieldType.DATE, " today ", null))).isEqualTo(today);
         assertThat(FieldDefaults.resolve(field(BFieldType.DATETIME, "Today", null)).toString()).endsWith("T00:00");
         assertThat(FieldDefaults.resolve(field(BFieldType.DATETIME, "Now", null)).toString()).contains("T");

@@ -1,5 +1,13 @@
 package com.baobab.server.workflow;
 
+import com.baobab.core.service.BaobabFinalDocuments;
+import com.baobab.core.utils.BaobabConstants;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.util.HashSet;
+import java.util.HexFormat;
 import org.jspecify.annotations.Nullable;
 
 import com.baobab.core.document.BaobabDocument;
@@ -25,6 +33,9 @@ import com.baobab.core.workflow.Gate;
 import com.baobab.core.workflow.GateEvaluator;
 import com.baobab.core.workflow.WorkflowDefinition;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -53,7 +64,7 @@ public class WorkflowEngine implements BaobabWorkflows {
     private static final int MAX_REASON = 2000;
 
     /** Set while the engine itself writes a record, so the save guard lets the state field change. */
-    private static final org.slf4j.Logger failures = org.slf4j.LoggerFactory.getLogger(WorkflowEngine.class);
+    private static final Logger failures = LoggerFactory.getLogger(WorkflowEngine.class);
 
     /**
      * The message for an app rule that threw: what failed, in words a person may see. The exception itself, which may
@@ -217,10 +228,10 @@ public class WorkflowEngine implements BaobabWorkflows {
     static @Nullable String storedKey(@Nullable String key, String actor) {
         if (key == null || key.isBlank()) return null;
         try {
-            byte[] hash = java.security.MessageDigest.getInstance("SHA-256")
-                    .digest((actor + "\n" + key.trim()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            return java.util.HexFormat.of().formatHex(hash);
-        } catch (java.security.NoSuchAlgorithmException impossible) {
+            byte[] hash = MessageDigest.getInstance("SHA-256")
+                    .digest((actor + "\n" + key.trim()).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
     }
@@ -381,10 +392,10 @@ public class WorkflowEngine implements BaobabWorkflows {
     }
 
     /** Writes the state into the record's state field, if its document has one, through the normal save. */
-    private com.baobab.core.service.BaobabFinalDocuments finalDocuments;
+    private BaobabFinalDocuments finalDocuments;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void finalDocuments(com.baobab.core.service.BaobabFinalDocuments finalDocuments) {
+    @Autowired(required = false)
+    void finalDocuments(BaobabFinalDocuments finalDocuments) {
         this.finalDocuments = finalDocuments;
     }
 
@@ -484,7 +495,7 @@ public class WorkflowEngine implements BaobabWorkflows {
         if (instance == null) return List.of();
         WorkflowSteps.Situation now = steps.situation(instance, catalog.version(instance.getWorkflow()), record);
         if (!manage(instance, now).contains(REASSIGN)) return List.of();
-        Set<String> excluded = new java.util.HashSet<>(now.excluded());
+        Set<String> excluded = new HashSet<>(now.excluded());
         if (instance.getMaker() != null) excluded.add(WorkflowPeople.normal(instance.getMaker()));
         boolean manager = steps.me().isEmpty() || security.hasDocumentPermission(instance.getReferenceType(), WorkflowSetup.ACTION);
         List<String> team = manager ? null : people.team(steps.me().get().email());
@@ -508,7 +519,7 @@ public class WorkflowEngine implements BaobabWorkflows {
 
     /** Everyone who decided a step since this run of the workflow started (approved, rejected, returned or moved it), except {@code actor}. */
     private List<String> deciders(WorkflowInstance instance, BaobabDocument record, String actor) {
-        Set<String> found = new java.util.LinkedHashSet<>();
+        Set<String> found = new LinkedHashSet<>();
         for (WorkflowAction action : store.history(instance.getReferenceType(), String.valueOf(record.getId())))
             if ((instance.getStartedAt() == null || action.getActedAt() == null || !action.getActedAt().isBefore(instance.getStartedAt()))
                     && WorkflowSteps.VOTES.contains(action.getDecision()) && action.getCompletedBy() != null)
@@ -540,7 +551,7 @@ public class WorkflowEngine implements BaobabWorkflows {
                 return new Result(instance.getReferenceType(), record.getName(), action, true, false, state.name(), null, "On hold.");
             }
             case RELEASE -> {
-                java.time.Duration held = java.time.Duration.between(step.getHeldSince(), moment);
+                Duration held = Duration.between(step.getHeldSince(), moment);
                 if (step.getDueAt() != null) step.setDueAt(step.getDueAt().plus(held));
                 if (step.getRemindAt() != null && step.getRemindedAt() == null) step.setRemindAt(step.getRemindAt().plus(held));
                 step.setHeldSince(null);
@@ -556,7 +567,7 @@ public class WorkflowEngine implements BaobabWorkflows {
             default -> {
                 String to = act.to() == null ? "" : act.to().trim();
                 if (!to.isEmpty() && !to.contains("@"))  // a user picked in Desk arrives by id
-                    to = documents.getDocument(com.baobab.core.utils.BaobabConstants.Resources.USER, to).map(user -> user.fieldValue("email"))
+                    to = documents.getDocument(BaobabConstants.Resources.USER, to).map(user -> user.fieldValue("email"))
                             .map(Object::toString).orElse("");
                 to = WorkflowPeople.normal(to);
                 if (to.isEmpty() || !to.contains("@"))
@@ -691,7 +702,7 @@ public class WorkflowEngine implements BaobabWorkflows {
         return emails;
     }
 
-    private static String formatted(java.time.Duration due) {
+    private static String formatted(Duration due) {
         if (due == null) return "the due time";
         if (due.toDays() > 0 && due.toHours() % 24 == 0) return due.toDays() + "d";
         if (due.toHours() > 0 && due.toMinutes() % 60 == 0) return due.toHours() + "h";

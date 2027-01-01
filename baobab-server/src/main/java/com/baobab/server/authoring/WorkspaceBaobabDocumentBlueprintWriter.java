@@ -1,9 +1,13 @@
 package com.baobab.server.authoring;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.core.JacksonException;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.generator.BaobabSourceWrites;
 import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.BResourceFiles;
 import com.baobab.server.config.BaobabWorkspaceLocator;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
 import tools.jackson.databind.ObjectMapper;
@@ -34,7 +38,7 @@ public class WorkspaceBaobabDocumentBlueprintWriter {
         this.appResourceLoader = appResourceLoader;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Autowired(required = false)
     public void setSourceWrites(BaobabSourceWrites sourceWrites) {
         this.sourceWrites = sourceWrites == null ? BaobabSourceWrites.NONE : sourceWrites;
     }
@@ -48,8 +52,8 @@ public class WorkspaceBaobabDocumentBlueprintWriter {
         try {
             Files.createDirectories(metadataPath.getParent());
             Files.createDirectories(authoringPath.getParent());
-            objectMapper.writerWithDefaultPrettyPrinter().writeValue(metadataPath.toFile(), definition);
-            objectMapper.writerWithDefaultPrettyPrinter().writeValue(authoringPath.toFile(), record.vantSchema());
+            objectMapper.writerWithDefaultPrettyPrinter().writeValue(metadataPath.toFile(), BResourceFiles.content(definition, objectMapper));
+            objectMapper.writerWithDefaultPrettyPrinter().writeValue(authoringPath.toFile(), form(record.vantSchema()));
             sourceWrites.record(metadataPath);
             sourceWrites.record(authoringPath);
         } catch (IOException | JacksonException exception) {
@@ -57,6 +61,17 @@ public class WorkspaceBaobabDocumentBlueprintWriter {
                     "Failed to persist document blueprint for " + definition.resourceName(),
                     exception);
         }
+    }
+
+    /** The form file without the table name, which Baobab chooses. */
+    private static JsonNode form(JsonNode schema) {
+        if (!(schema instanceof ObjectNode object) || !(object.get("metadata") instanceof ObjectNode metadata)
+                || !metadata.has("table_name")) {
+            return schema;
+        }
+        ObjectNode copy = object.deepCopy();
+        ((ObjectNode) copy.get("metadata")).remove("table_name");
+        return copy;
     }
 
     public void deleteBlueprint(BResourceDefinition definition) {

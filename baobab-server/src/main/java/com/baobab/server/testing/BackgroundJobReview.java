@@ -1,5 +1,7 @@
 package com.baobab.server.testing;
 
+import com.baobab.core.exception.BaobabJobException;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.job.BaobabJob;
 import com.baobab.core.job.JobContinuation;
 import com.baobab.core.job.JobManager;
@@ -7,6 +9,9 @@ import com.baobab.core.job.JobOptions;
 import com.baobab.core.job.JobWorkload;
 import com.baobab.core.job.JobResult;
 import com.baobab.core.job.JobContext;
+import com.baobab.core.service.BaobabExceptionLogger;
+import com.baobab.core.service.ExceptionLogService;
+import java.time.Duration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,9 +23,9 @@ import java.util.*;
 @Profile("load-test")
 public class BackgroundJobReview {
     private final JobManager jobs;
-    private final com.baobab.core.service.BaobabExceptionLogger logger;
-    private final com.baobab.core.service.ExceptionLogService exceptions;
-    public BackgroundJobReview(JobManager jobs, com.baobab.core.service.BaobabExceptionLogger logger, com.baobab.core.service.ExceptionLogService exceptions) { this.jobs = jobs; this.logger = logger; this.exceptions = exceptions; }
+    private final BaobabExceptionLogger logger;
+    private final ExceptionLogService exceptions;
+    public BackgroundJobReview(JobManager jobs, BaobabExceptionLogger logger, ExceptionLogService exceptions) { this.jobs = jobs; this.logger = logger; this.exceptions = exceptions; }
 
     @PostMapping("/api/testing/jobs/review")
     @PreAuthorize("hasPermission('BackgroundJob', 'READ') and hasPermission('BackgroundJob', 'WRITE')")
@@ -28,7 +33,7 @@ public class BackgroundJobReview {
         List<String> names = new ArrayList<>();
         for (int i = 0; i < 28; i++) names.add(jobs.enqueue("backgroundJobReview", "quickTask", Map.of("label", "Review task " + (i + 1), "kind", "simulation", "recordCount", (i + 1) * 25), JobOptions.builder().label("Review task " + (i + 1)).workload(JobWorkload.SHORT).build()));
         for (int i = 0; i < 4; i++) names.add(jobs.enqueue("backgroundJobReview", "failureExample", Map.of("label", "Failure example " + (i + 1), "kind", "simulation"), JobOptions.builder().label("Failure example " + (i + 1)).workload(JobWorkload.SHORT).build()));
-        for (int i = 0; i < 4; i++) names.add(jobs.enqueue("backgroundJobReview", "chunkedTask", Map.of("label", "Chunked task " + (i + 1), "kind", "simulation", "step", 0), JobOptions.builder().label("Chunked task " + (i + 1)).queue(i == 0 ? "reports" : JobWorkload.LONG.queueName()).timeout(java.time.Duration.ofMinutes(5)).build()));
+        for (int i = 0; i < 4; i++) names.add(jobs.enqueue("backgroundJobReview", "chunkedTask", Map.of("label", "Chunked task " + (i + 1), "kind", "simulation", "step", 0), JobOptions.builder().label("Chunked task " + (i + 1)).queue(i == 0 ? "reports" : JobWorkload.LONG.queueName()).timeout(Duration.ofMinutes(5)).build()));
         return Map.of("jobs", names, "exceptions", seedExceptions(), "scope", "Simulated work on the disposable review server; no notifications or external requests are sent");
     }
 
@@ -40,9 +45,9 @@ public class BackgroundJobReview {
         for (int index=0; index<36; index++) {
             String key=""+(char)('A'+index/26)+(char)('A'+index%26);
             String title="[Review] "+titles.get(index%titles.size())+" — "+key;
-            var command=com.baobab.core.service.BaobabExceptionLogger.ExceptionLogCommand.builder(title)
+            var command=BaobabExceptionLogger.ExceptionLogCommand.builder(title)
                     .source(sources.get(index%sources.size())).level(levels.get(index%levels.size()).name())
-                    .errorCode("REVIEW-"+key).exceptionClass(com.baobab.core.exception.BaobabValidationException.class.getName())
+                    .errorCode("REVIEW-"+key).exceptionClass(BaobabValidationException.class.getName())
                     .message("Simulated diagnostic record for the disposable review workspace")
                     .rootCause("Required project reference was missing in the review fixture")
                     .origin("com.baobab.review.TaskProcessor.process(TaskProcessor.java:42)")
@@ -59,7 +64,7 @@ public class BackgroundJobReview {
     }
 
     @BaobabJob public JobResult quickTask(Map<String, Object> args) { return JobResult.json(Map.of("processed", args.get("recordCount"), "kind", "simulation")); }
-    @BaobabJob public void failureExample(Map<String, Object> args) { throw new com.baobab.core.exception.BaobabJobException(com.baobab.core.exception.BaobabJobException.Reason.EXECUTION_FAILED, "Simulated request failure for Desk review; no external request was sent."); }
+    @BaobabJob public void failureExample(Map<String, Object> args) { throw new BaobabJobException(BaobabJobException.Reason.EXECUTION_FAILED, "Simulated request failure for Desk review; no external request was sent."); }
 
     @BaobabJob(resumable = true)
     public JobContinuation chunkedTask(JobContext context) throws InterruptedException {

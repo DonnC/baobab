@@ -2,15 +2,25 @@ package com.baobab.server.workflow;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.siteevent.SiteEvent;
+import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
+import java.time.Instant;
+import java.util.Map;
+import java.util.function.Supplier;
+import org.hamcrest.Matchers;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -39,8 +49,8 @@ class WorkflowSetupIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private WorkflowStore store;
     @Autowired private WorkflowCatalog catalog;
-    @Autowired private com.baobab.core.persistence.BaobabDB db;
-    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired private BaobabDB db;
+    @Autowired private JdbcTemplate jdbc;
 
     private static String definition(String name, String approverRole, String extra) {
         return ("{\"workflow\": \"" + name + "\", \"document\": \"Project\", \"states\": ["
@@ -52,7 +62,7 @@ class WorkflowSetupIntegrationTest {
     }
 
     private static String body(String definition, String status) {
-        return "{\"definition\": " + com.baobab.core.utils.BaobabJsonUtils.toJson(definition) + (status == null ? "" : ", \"status\": \"" + status + "\"") + "}";
+        return "{\"definition\": " + BaobabJsonUtils.toJson(definition) + (status == null ? "" : ", \"status\": \"" + status + "\"") + "}";
     }
 
     @Test
@@ -141,10 +151,10 @@ class WorkflowSetupIntegrationTest {
                 .andExpect(jsonPath("$.steps[1].step_name").value("Review"));
         // The dropdowns come from one narrow read.
         as(get("/api/workflow/editor/options").param("document", "Project"), ADMIN).andExpect(status().isOk())
-                .andExpect(jsonPath("$.document_types[*].name", org.hamcrest.Matchers.hasItem("Project")))
-                .andExpect(jsonPath("$.document_types[*].name", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("User"))))
-                .andExpect(jsonPath("$.roles", org.hamcrest.Matchers.hasItem("Leads " + suffix)))
-                .andExpect(jsonPath("$.fields[*].fieldname", org.hamcrest.Matchers.hasItem("project_name")))
+                .andExpect(jsonPath("$.document_types[*].name", Matchers.hasItem("Project")))
+                .andExpect(jsonPath("$.document_types[*].name", Matchers.not(Matchers.hasItem("User"))))
+                .andExpect(jsonPath("$.roles", Matchers.hasItem("Leads " + suffix)))
+                .andExpect(jsonPath("$.fields[*].fieldname", Matchers.hasItem("project_name")))
                 .andExpect(jsonPath("$.rules.approvers").isArray());
         as(put("/api/document/Workflow/" + guided).contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"Published\"}"), ADMIN)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.workflow_version").value(1));
@@ -179,7 +189,7 @@ class WorkflowSetupIntegrationTest {
             // Another server turned it off: this server still holds what it read until it is told.
             jdbc.update("UPDATE " + table + " SET status = ? WHERE id = ?", "Disabled", UUID.fromString(shipped));
             assertThat(inTenant(() -> catalog.forDocument("PurchaseRequest").isPresent())).isTrue();
-            catalog.changedElsewhere(new com.baobab.core.siteevent.SiteEvent(WorkflowCatalog.TOPIC, TENANT, java.util.Map.of(), false, java.time.Instant.now()));
+            catalog.changedElsewhere(new SiteEvent(WorkflowCatalog.TOPIC, TENANT, Map.of(), false, Instant.now()));
             assertThat(inTenant(() -> catalog.forDocument("PurchaseRequest").isEmpty())).isTrue();
         } finally {
             jdbc.update("UPDATE " + table + " SET status = ? WHERE id = ?", "Published", UUID.fromString(shipped));
@@ -224,14 +234,14 @@ class WorkflowSetupIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.problems").isEmpty())
                 .andExpect(jsonPath("$.definition.states.length()").value(5))
-                .andExpect(jsonPath("$.lines[?(@.action == 'Approve')].decision").value(org.hamcrest.Matchers.hasItem("approve")))
-                .andExpect(jsonPath("$.lines[?(@.action == 'Return')].decision").value(org.hamcrest.Matchers.hasItem("return")))
-                .andExpect(jsonPath("$.lines[?(@.action == 'Reject')].decision").value(org.hamcrest.Matchers.hasItem("reject")));
+                .andExpect(jsonPath("$.lines[?(@.action == 'Approve')].decision").value(Matchers.hasItem("approve")))
+                .andExpect(jsonPath("$.lines[?(@.action == 'Return')].decision").value(Matchers.hasItem("return")))
+                .andExpect(jsonPath("$.lines[?(@.action == 'Reject')].decision").value(Matchers.hasItem("reject")));
         // A definition alone is read for drawing, as for a shipped workflow.
         String given = "{\"definition\": " + definition("Drawn", "Project Lead", "") + "}";
         as(post("/api/workflow/editor/compile").contentType(MediaType.APPLICATION_JSON).content(given), ADMIN)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.problems").isEmpty())
-                .andExpect(jsonPath("$.lines[?(@.action == 'Submit')].decision").value(org.hamcrest.Matchers.hasItem("move")));
+                .andExpect(jsonPath("$.lines[?(@.action == 'Submit')].decision").value(Matchers.hasItem("move")));
         // A broken table comes back as problems, not an error.
         String broken = tables.replace("\"to_step\": \"Approved\"", "\"to_step\": \"Nowhere\"");
         as(post("/api/workflow/editor/compile").contentType(MediaType.APPLICATION_JSON).content(broken), ADMIN)
@@ -240,8 +250,8 @@ class WorkflowSetupIntegrationTest {
         String unfinished = tables.replace("[{\"step\": \"Review\", \"who\": \"role:Project Lead\", \"how_many\": \"1\"}]", "[]");
         as(post("/api/workflow/editor/compile").contentType(MediaType.APPLICATION_JSON).content(unfinished), ADMIN)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.problems").isNotEmpty())
-                .andExpect(jsonPath("$.lines[?(@.action == 'Reject')].decision").value(org.hamcrest.Matchers.hasItem("reject")))
-                .andExpect(jsonPath("$.lines[?(@.action == 'Return')].decision").value(org.hamcrest.Matchers.hasItem("return")));
+                .andExpect(jsonPath("$.lines[?(@.action == 'Reject')].decision").value(Matchers.hasItem("reject")))
+                .andExpect(jsonPath("$.lines[?(@.action == 'Return')].decision").value(Matchers.hasItem("return")));
 
         // Switching a JSON workflow to the guided editor fills its tables from the definition.
         as(post("/api/workflow/editor/tables").contentType(MediaType.APPLICATION_JSON).content(given), ADMIN)
@@ -297,9 +307,9 @@ class WorkflowSetupIntegrationTest {
             as(get("/api/workflow/Project/" + small), ADMIN).andExpect(jsonPath("$.state").value("Draft"));
 
             // A deleted draft takes its workflow with it.
-            org.junit.jupiter.api.Assertions.assertTrue(inTenant(() -> store.instance("Project", small).isPresent()));
+            Assertions.assertTrue(inTenant(() -> store.instance("Project", small).isPresent()));
             as(delete("/api/document/Project/" + small), ADMIN).andExpect(status().isNoContent());
-            org.junit.jupiter.api.Assertions.assertTrue(inTenant(() -> store.instance("Project", small).isEmpty()));
+            Assertions.assertTrue(inTenant(() -> store.instance("Project", small).isEmpty()));
 
             // The route preview needs read access to the document.
             String outsider = user("outsider-" + suffix, role("Outsiders " + suffix));
@@ -317,7 +327,7 @@ class WorkflowSetupIntegrationTest {
                 .andReturn().getResponse().getContentAsString(), "$[*].id").getFirst();
         String file = JsonPath.read(as(get("/api/document/Workflow/" + shipped), ADMIN).andReturn().getResponse().getContentAsString(), "$.definition");
         String changed = file.replace("Manager, then two of the committee above 1,000", "Changed in Desk");
-        org.junit.jupiter.api.Assertions.assertNotEquals(file, changed);
+        Assertions.assertNotEquals(file, changed);
         String mine = id(as(post("/api/document/Workflow").contentType(MediaType.APPLICATION_JSON).content(body(changed, null)), ADMIN)
                 .andExpect(status().isCreated()));
         as(post("/api/workflow/editor/" + mine + "/status").contentType(MediaType.APPLICATION_JSON)
@@ -335,8 +345,8 @@ class WorkflowSetupIntegrationTest {
         }
     }
 
-    private static boolean inTenant(java.util.function.Supplier<Boolean> check) {
-        return com.baobab.core.security.TenantContext.callAs(com.baobab.core.security.TenantContext.system(TENANT), check);
+    private static boolean inTenant(Supplier<Boolean> check) {
+        return TenantContext.callAs(TenantContext.system(TENANT), check);
     }
 
     private String id(ResultActions result) throws Exception {

@@ -1,6 +1,8 @@
 package com.baobab.core.automation;
 
 import com.baobab.core.security.*;
+import java.time.OffsetDateTime;
+import java.util.concurrent.atomic.AtomicBoolean;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.*;
@@ -11,6 +13,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
+import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
 import static com.baobab.core.automation.AutomationRun.*;
 
@@ -21,7 +24,7 @@ class AutomationScenarioTest {
         + "CTRL-01 CTRL-02 CTRL-03 REC-01 REC-02 REC-03 REC-04 REC-05 EFFECT-01 EFFECT-02 EFFECT-03 VER-01 SEC-01 SEC-02").split(" ");
     static Stream<Arguments> scenarios() { return Arrays.stream(IDS).flatMap(id -> Stream.of(Arguments.of(id, ""), Arguments.of(id, ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH"))); }
     JdbcTemplate jdbc; JdbcAutomationStore store; AutomationEngine engine;
-    final ObjectMapper mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+    final ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
     final Instant now = Instant.parse("2026-11-29T10:00:00Z");
     AutomationDefinition flow;
     AutomationEngine later(long seconds) { return new AutomationEngine(new JdbcAutomationStore(jdbc, mapper), mapper, Clock.fixed(now.plusSeconds(seconds), ZoneOffset.UTC)); }
@@ -81,7 +84,7 @@ class AutomationScenarioTest {
                         var latest = new AutomationSchedule("latest-" + policy, "tenant-a", "scheduler", flow, now, 60, policy, AutomationSchedule.CatchUp.LATEST);
                         new AutomationSchedules(store, engine, List.of(latest), Clock.fixed(now.plusSeconds(121), ZoneOffset.UTC)).tick();
                         assertThat(jdbc.queryForObject("SELECT outcome FROM baobab_automation_schedule WHERE name=?", String.class, latest.name())).isEqualTo(policy.name());
-                        assertThat(jdbc.queryForObject("SELECT next_at FROM baobab_automation_schedule WHERE name=?", java.time.OffsetDateTime.class, latest.name()).toInstant()).isEqualTo(now.plusSeconds(180));
+                        assertThat(jdbc.queryForObject("SELECT next_at FROM baobab_automation_schedule WHERE name=?", OffsetDateTime.class, latest.name()).toInstant()).isEqualTo(now.plusSeconds(180));
                         assertThat(store.list("tenant-a", 20, 0)).hasSize(2);
                     }
                 }
@@ -156,7 +159,7 @@ class AutomationScenarioTest {
                     else { engine.event(run.id, "approved-event", "approved"); engine.event(run.id, "approved-event", "approved"); state(run, State.READY); complete(run); state(run, State.COMPLETED); }
                 }
                 case "WAIT-06" -> {
-                    var targetActive = new java.util.concurrent.atomic.AtomicBoolean();
+                    var targetActive = new AtomicBoolean();
                     var executor = new NativeAutomationExecutor(engine, List.of(step("lookup@1", c -> targetActive.get() ? StepResult.completed("FOUND", Map.of("targetStatus", "active")) : StepResult.waitFor("authorization-hint", null))), List.of());
                     var run = run(); executor.execute(run.id); engine.event(run.id, "hint-before-target", "authorization-hint");
                     executor.execute(run.id); state(run, State.WAITING); // Callback alone is not target authorization.

@@ -4,7 +4,13 @@ import com.baobab.core.exception.BaobabHookInvocationException;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metrics.BaobabMetrics;
+import com.baobab.core.module.AppsTurnedOff;
 import com.baobab.core.utils.BaobabConstants;
+import java.time.Duration;
+import java.util.Comparator;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
@@ -90,7 +96,7 @@ public class HookManager {
 
     /** Set while an app's hook on every document type runs, so what it saves does not call it again. */
     private static final ThreadLocal<Boolean> IN_EVERY_DOCUMENT = new ThreadLocal<>();
-    private final java.util.Set<String> everyDocumentKeys = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Set<String> everyDocumentKeys = ConcurrentHashMap.newKeySet();
 
     /**
      * An app's hook on every document type, from {@code @BaobabHook(resource = "*", mode = ASYNC)}: after save or after
@@ -159,8 +165,8 @@ public class HookManager {
 
     /** A hook of an app that is turned off does not run; its description starts with its class name. */
     private static boolean turnedOff(HookRegistration registration) {
-        return com.baobab.core.module.AppsTurnedOff.any() && registration.description() != null
-                && com.baobab.core.module.AppsTurnedOff.appOfCode(registration.description()).isPresent();
+        return AppsTurnedOff.any() && registration.description() != null
+                && AppsTurnedOff.appOfCode(registration.description()).isPresent();
     }
 
     public void fire(String documentType, HookEvent event, BaobabDocument document, HookContext context) {
@@ -250,11 +256,11 @@ public class HookManager {
 
     /** The async hook of this description on this type and event, for running a hook that waited as a job. */
     /** The one async hook with this key; empty when none, or when several share it and the right one can't be told. */
-    java.util.Optional<HookRegistration> asyncRegistration(String documentType, HookEvent event, String description) {
+    Optional<HookRegistration> asyncRegistration(String documentType, HookEvent event, String description) {
         List<HookRegistration> found = registrationsFor(documentType, event).stream()
-                .filter(registration -> registration.executionMode() == HookExecutionMode.ASYNC && java.util.Objects.equals(description, registration.description()))
+                .filter(registration -> registration.executionMode() == HookExecutionMode.ASYNC && Objects.equals(description, registration.description()))
                 .limit(2).toList();
-        return found.size() == 1 ? java.util.Optional.of(found.get(0)) : java.util.Optional.empty();
+        return found.size() == 1 ? Optional.of(found.get(0)) : Optional.empty();
     }
 
     private List<HookRegistration> registrationsFor(String documentType, HookEvent event) {
@@ -267,7 +273,7 @@ public class HookManager {
         if (specific != null) {
             registrations.addAll(specific);
         }
-        registrations.sort(java.util.Comparator
+        registrations.sort(Comparator
                 .comparingInt((HookRegistration registration) -> registration.source().precedence())
                 .thenComparingInt(HookRegistration::order)
                 .thenComparingLong(HookRegistration::registrationSequence));
@@ -314,7 +320,7 @@ public class HookManager {
         }
         metrics.recordTimer(
                 BaobabConstants.Metrics.HOOK_EXECUTION,
-                java.time.Duration.ofNanos(System.nanoTime() - startedAt).toMillis(),
+                Duration.ofNanos(System.nanoTime() - startedAt).toMillis(),
                 registration.metricTags());
     }
 

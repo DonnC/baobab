@@ -1,11 +1,14 @@
 package com.baobab.server.notification;
 
 import com.baobab.core.job.BaobabJob;
+import com.baobab.core.notification.NotificationBuilder;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.service.ExpiredDocumentPurger;
 import com.baobab.core.settings.BaobabSettingsProvider;
 import com.baobab.core.utils.BaobabConstants;
+import java.time.Duration;
+import java.time.Instant;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -35,13 +38,13 @@ class ReadNotificationCleanup {
         int purged = purgeReadBefore(LocalDateTime.now().minusDays(Math.max(1, days)));
         if (purged > 0) log.info("Deleted {} read notification(s) older than {} day(s)", purged, days);
         int bannerDays = settings.of(BaobabConstants.DEFAULT_TENANT).housekeeping().endedBannerDays();
-        int banners = purgeBannersEndedBefore(java.time.Instant.now().minus(java.time.Duration.ofDays(Math.max(1, bannerDays))));
+        int banners = purgeBannersEndedBefore(Instant.now().minus(Duration.ofDays(Math.max(1, bannerDays))));
         if (banners > 0) log.info("Deleted {} banner notification(s) that ended over {} day(s) ago", banners, bannerDays);
     }
 
-    int purgeBannersEndedBefore(java.time.Instant cutoff) {
+    int purgeBannersEndedBefore(Instant cutoff) {
         return purger.purge(BaobabConstants.Resources.USER_NOTIFICATION, List.of(
-                new FilterCriterion("display", SqlFilterOperator.EQ, com.baobab.core.notification.NotificationBuilder.BANNER),
+                new FilterCriterion("display", SqlFilterOperator.EQ, NotificationBuilder.BANNER),
                 new FilterCriterion("show_until", SqlFilterOperator.LT, cutoff)));
     }
 

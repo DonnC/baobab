@@ -1,10 +1,14 @@
 package com.baobab.core.security;
 
+import com.baobab.core.exception.BaobabConfigurationException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Where a site's secret-field keys come from. The default is the site's key folder, which Baobab creates and backups
@@ -30,7 +34,7 @@ public interface BaobabSecretKeys {
      * again. Sources whose keys the deployment supplies cannot, and say so.
      */
     default Key rotate() {
-        throw new com.baobab.core.exception.BaobabConfigurationException("The site key comes from " + describe()
+        throw new BaobabConfigurationException("The site key comes from " + describe()
                 + ", which the deployment manages: supply a new key there, keep the old one available, then re-encrypt.");
     }
 
@@ -40,16 +44,16 @@ public interface BaobabSecretKeys {
     }
 
     /** The ids of every key this source holds, the current one included. */
-    default java.util.Set<String> ids() {
-        return current().map(key -> java.util.Set.of(key.id())).orElse(java.util.Set.of());
+    default Set<String> ids() {
+        return current().map(key -> Set.of(key.id())).orElse(Set.of());
     }
 
     /**
      * Takes keys out of use: no longer loaded at the next start. Never the current key. Returns the ids taken out;
      * sources that cannot retire keys return none.
      */
-    default java.util.List<String> retire(java.util.Collection<String> ids) {
-        return java.util.List.of();
+    default List<String> retire(Collection<String> ids) {
+        return List.of();
     }
 
     /** Where the keys come from, for messages. Never the key itself. */

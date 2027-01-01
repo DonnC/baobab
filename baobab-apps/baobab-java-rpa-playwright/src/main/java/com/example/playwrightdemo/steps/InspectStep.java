@@ -1,12 +1,13 @@
 package com.example.playwrightdemo.steps;
 
 import com.baobab.core.automation.*;
+import com.baobab.rpa.WorkflowIdentity;
 import com.example.playwrightdemo.browser.BrowserSession;
 import java.util.Map;
 
 public final class InspectStep implements AutomationStep {
-    private final com.baobab.rpa.WorkflowIdentity identity;
-    public InspectStep(com.baobab.rpa.WorkflowIdentity identity) { this.identity = identity; }
+    private final WorkflowIdentity identity;
+    public InspectStep(WorkflowIdentity identity) { this.identity = identity; }
     public String implementation() { return identity.step("inspect"); }
     public StepResult execute(AutomationStepContext ctx) {
         ctx.checkControl();

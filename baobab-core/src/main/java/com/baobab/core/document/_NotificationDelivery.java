@@ -1,5 +1,6 @@
 package com.baobab.core.document;
 
+import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -20,9 +21,9 @@ public abstract class _NotificationDelivery extends BaobabDocument {
     private String subject;
     private String status;
     private Integer attempts;
-    private java.time.Instant nextAttemptAt;
-    private java.time.Instant leaseUntil;
-    private java.time.Instant sentAt;
+    private Instant nextAttemptAt;
+    private Instant leaseUntil;
+    private Instant sentAt;
     private String providerMessageId;
 
     public String getBody() { Object value = getData().get("body"); return value == null ? null : value.toString(); }

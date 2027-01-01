@@ -2,9 +2,11 @@ package com.baobab.server.print;
 
 import com.baobab.core.generator.BaobabGeneratorService;
 import com.baobab.core.persistence.BaobabSqlDialect;
+import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.server.BaobabServerApplication;
 import com.baobab.server.authoring.WorkspaceBaobabDocumentBlueprintWriter;
 import com.jayway.jsonpath.JsonPath;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,7 +64,7 @@ class PrintIntegrationTest {
 
         String html = as(get("/api/print/PrintNote/Fuel claim"))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Content-Security-Policy", org.hamcrest.Matchers.containsString("default-src 'none'")))
+                .andExpect(header().string("Content-Security-Policy", Matchers.containsString("default-src 'none'")))
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(html).contains("Fuel claim", "Amount", "<b>now</b>").doesNotContain("internal only", "<script", "alert(1)");
 
@@ -78,7 +80,7 @@ class PrintIntegrationTest {
         byte[] pdf = as(get("/api/print/PrintNote/Taxi claim").param("format", "pdf").param("download", "true"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", "application/pdf"))
-                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("attachment")))
+                .andExpect(header().string("Content-Disposition", Matchers.startsWith("attachment")))
                 .andReturn().getResponse().getContentAsByteArray();
         assertThat(new String(pdf, 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
     }
@@ -135,7 +137,7 @@ class PrintIntegrationTest {
         String created = as(post("/api/document/Letterhead").contentType(MediaType.APPLICATION_JSON).content(
                 "{\"title\": \"Campaign\", \"is_default\": 0, \"header\": " + quote(header) + ", \"footer\": \"<b>Registered</b> no. 1234\"}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
-        String letterhead = String.valueOf(com.baobab.core.utils.BaobabJsonUtils.toMap(created).get("name"));
+        String letterhead = String.valueOf(BaobabJsonUtils.toMap(created).get("name"));
         as(post("/api/document/PrintLayout").contentType(MediaType.APPLICATION_JSON).content("""
                 {"title": "Lettered", "document_type": "PrintSteps", "enabled": 1, "is_default": 0, "paper": "A4",
                  "orientation": "Portrait", "margin_mm": 15, "letterhead": %s}
@@ -153,7 +155,7 @@ class PrintIntegrationTest {
         // One default letterhead: making a second one default is refused while the first is.
         as(put("/api/document/Letterhead/" + letterhead).contentType(MediaType.APPLICATION_JSON).content("{\"is_default\": 1}"))
                 .andExpect(status().is4xxClientError())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("is already the default letterhead")));
+                .andExpect(content().string(Matchers.containsString("is already the default letterhead")));
         // The form's Preview shows a letterhead as typed, on a sample page.
         String preview = as(post("/api/print/letterhead-preview").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"header\": \"<b>Top</b> {{ branding.name }}\", \"footer\": \"Bottom\"}"))
@@ -227,21 +229,21 @@ class PrintIntegrationTest {
                 + " {\"type\": \"html\", \"html\": \"<p class='own'>${doc.title} for <#if doc.title?length gt 3>a lot<#else>a little</#if></p>\"}]}")
                 .andExpect(status().isCreated());
         as(get("/api/print/PrintNote/Html claim").param("layout", "Html design")).andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("<h2>Claim</h2>")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("<p class='own'>Html claim for a lot</p>")));
+                .andExpect(content().string(Matchers.containsString("<h2>Claim</h2>")))
+                .andExpect(content().string(Matchers.containsString("<p class='own'>Html claim for a lot</p>")));
         designLayout("Html unsafe", "{\"body\": [{\"type\": \"html\", \"html\": \"<#assign x = 'freemarker.template.utility.Execute'?new()>${x('id')}\"}]}")
                 .andExpect(status().isBadRequest());
         designLayout("Html empty", "{\"body\": [{\"type\": \"html\", \"html\": \" \"}]}")
                 .andExpect(status().isBadRequest())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("write the HTML it prints")));
+                .andExpect(content().string(Matchers.containsString("write the HTML it prints")));
     }
 
     @Test
     void aDesignWithAPasswordOrAnUnknownFieldIsRefused() throws Exception {
         designLayout("Pin", "{\"body\": [{\"type\": \"field\", \"field\": \"pin\"}]}").andExpect(status().isBadRequest())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("is a password and never prints")));
+                .andExpect(content().string(Matchers.containsString("is a password and never prints")));
         designLayout("Nope", "{\"body\": [{\"type\": \"field\", \"field\": \"nothing\"}]}").andExpect(status().isBadRequest())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("nothing is not a field of")));
+                .andExpect(content().string(Matchers.containsString("nothing is not a field of")));
         designLayout("Odd", "{\"body\": [{\"type\": \"chart\"}]}").andExpect(status().isBadRequest());
     }
 
@@ -255,7 +257,7 @@ class PrintIntegrationTest {
         designLayout("From form", design).andExpect(status().isCreated());
         create("Bus claim", "5", "x", "<p>ok</p>");
         as(get("/api/print/PrintNote/Bus claim").param("layout", "From form")).andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Bus claim")));
+                .andExpect(content().string(Matchers.containsString("Bus claim")));
     }
 
     private ResultActions designLayout(String title, String design) throws Exception {
@@ -307,7 +309,7 @@ class PrintIntegrationTest {
                 .andExpect(status().isCreated());
         as(get("/api/print/PrintNote/Lookup claim").param("layout", "Greedy slip"))
                 .andExpect(status().is4xxClientError())
-                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("at most 20 other records")));
+                .andExpect(jsonPath("$.detail").value(Matchers.containsString("at most 20 other records")));
     }
 
     @Test
@@ -338,24 +340,24 @@ class PrintIntegrationTest {
         layout("Coded", "<img data-barcode=\"qr\" data-value=\"https://example.com/v/${document.name}&amp;x=1\" data-size=\"25\">"
                 + "<img data-barcode=\"ean_13\" data-value=\"ABC\">", false).andExpect(status().isCreated());
         as(get("/api/print/PrintNote/Coded claim").param("layout", "Coded")).andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("src=\"data:image/png;base64,")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("width:25.0mm")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("12 or 13 digits")))
-                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("data-barcode"))));
+                .andExpect(content().string(Matchers.containsString("src=\"data:image/png;base64,")))
+                .andExpect(content().string(Matchers.containsString("width:25.0mm")))
+                .andExpect(content().string(Matchers.containsString("12 or 13 digits")))
+                .andExpect(content().string(Matchers.not(Matchers.containsString("data-barcode"))));
 
         designLayout("Coded design", "{\"body\": [{\"type\": \"barcode\", \"format\": \"code_128\", \"field\": \"title\","
                 + " \"size\": 50, \"show_value\": true}, {\"type\": \"barcode\", \"text\": \"ref {{ title }}\"}]}")
                 .andExpect(status().isCreated());
         as(get("/api/print/PrintNote/Coded claim").param("layout", "Coded design")).andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("width:50.0mm")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("letter-spacing:1px\">Coded claim</span>")));
+                .andExpect(content().string(Matchers.containsString("width:50.0mm")))
+                .andExpect(content().string(Matchers.containsString("letter-spacing:1px\">Coded claim</span>")));
         designLayout("Bad code", "{\"body\": [{\"type\": \"barcode\", \"format\": \"aztec\", \"text\": \"x\"}]}")
                 .andExpect(status().isBadRequest());
 
         as(get("/api/barcode").param("text", "INV-1").param("size", "120")).andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.IMAGE_PNG));
         as(get("/api/barcode").param("text", "INV-1").param("format", "code_128").param("type", "svg")).andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.startsWith("<svg")));
+                .andExpect(content().string(Matchers.startsWith("<svg")));
         as(get("/api/barcode").param("text", "ABC").param("format", "ean_13")).andExpect(status().isBadRequest());
     }
 
@@ -368,11 +370,11 @@ class PrintIntegrationTest {
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(byDefault).contains("HOUSE <p><b>Rich</b> words</p>", "src=\"data:image/png;base64,").doesNotContain("data-barcode");
         as(get("/api/print/PrintNote/Chosen claim").param("layout", "form")).andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("HOUSE"))))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Chosen claim")));
+                .andExpect(content().string(Matchers.not(Matchers.containsString("HOUSE"))))
+                .andExpect(content().string(Matchers.containsString("Chosen claim")));
         as(get("/api/print/PrintNote/layouts")).andExpect(status().isOk()).andExpect(jsonPath("$[0].name").value("form"));
         layout("From the form", "<p>x</p>", false).andExpect(status().isBadRequest())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("kept for printing from the form")));
+                .andExpect(content().string(Matchers.containsString("kept for printing from the form")));
     }
 
     private void create(String title, String amount, String secret, String body) throws Exception {

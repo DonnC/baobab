@@ -1,5 +1,10 @@
 package com.baobab.server.automation;
 
+import com.baobab.core.controller.BaobabActions;
+import com.baobab.core.utils.BaobabConstants;
+import com.baobab.server.config.BaobabSecurityBootstrapper;
+import java.nio.charset.StandardCharsets;
+import java.util.Objects;
 import tools.jackson.core.JacksonException;
 import com.baobab.core.automation.AutomationRun;
 import com.baobab.core.automation.JdbcAutomationStore;
@@ -35,10 +40,10 @@ import java.util.UUID;
  */
 @Configuration
 @ConditionalOnProperty(name = "baobab.automation.enabled", havingValue = "true")
-@com.baobab.core.controller.BaobabActions(document = AutomationDocuments.RUN, value = AutomationAuthorization.OPERATE)
+@BaobabActions(document = AutomationDocuments.RUN, value = AutomationAuthorization.OPERATE)
 public class AutomationDocuments {
-    static final String RUN = com.baobab.core.utils.BaobabConstants.Resources.AUTOMATION_RUN;
-    static final String BOT = com.baobab.core.utils.BaobabConstants.Resources.AUTOMATION_BOT;
+    static final String RUN = BaobabConstants.Resources.AUTOMATION_RUN;
+    static final String BOT = BaobabConstants.Resources.AUTOMATION_BOT;
     private static final int LIST_LIMIT = 1000;
 
     /** Registered after core metadata loads (50) and before permissions are seeded (225). */
@@ -60,7 +65,7 @@ public class AutomationDocuments {
      * in Desk, or give the same permissions to roles of their own.
      */
     @Bean @Order(230)
-    ApplicationRunner automationRoles(com.baobab.server.config.BaobabSecurityBootstrapper security) {
+    ApplicationRunner automationRoles(BaobabSecurityBootstrapper security) {
         return ignored -> {
             for (String tenant : security.seededTenants()) {
                 security.ensureRole(tenant, "Automation Operator", "Start, pause, resume, stop and reconcile automation runs.",
@@ -71,12 +76,12 @@ public class AutomationDocuments {
         };
     }
 
-    private static com.baobab.server.config.BaobabSecurityBootstrapper.RoleGrant module() {
-        return new com.baobab.server.config.BaobabSecurityBootstrapper.RoleGrant("core", null, false, false, false, false, false, Set.of());
+    private static BaobabSecurityBootstrapper.RoleGrant module() {
+        return new BaobabSecurityBootstrapper.RoleGrant("core", null, false, false, false, false, false, Set.of());
     }
 
-    private static com.baobab.server.config.BaobabSecurityBootstrapper.RoleGrant read(String document, Set<String> actions) {
-        return new com.baobab.server.config.BaobabSecurityBootstrapper.RoleGrant("core", document, true, false, false, false, false, actions);
+    private static BaobabSecurityBootstrapper.RoleGrant read(String document, Set<String> actions) {
+        return new BaobabSecurityBootstrapper.RoleGrant("core", document, true, false, false, false, false, actions);
     }
 
     @Bean DocumentPersistenceAdapter automationRunDocuments(JdbcAutomationStore store, ObjectMapper mapper) {
@@ -186,7 +191,7 @@ public class AutomationDocuments {
             values.put("data", operator ? text(run.data) : null);
             values.put("outputs", operator ? text(run.outputs) : null);
             values.put("checkpoint", operator ? text(run.checkpoint) : null);
-            values.values().removeIf(java.util.Objects::isNull);
+            values.values().removeIf(Objects::isNull);
             T document = document(type, run.id, UUID.fromString(run.id), values);
             document.setOwner(run.actor);
             document.setCreatedBy(run.actor);
@@ -256,14 +261,14 @@ public class AutomationDocuments {
                 values.put("steps", bot.steps());
                 values.put("start_roles", bot.startRoles().isEmpty() ? null : String.join(", ", bot.startRoles()));
                 values.put("definition", text(bot.definition()));
-                values.values().removeIf(java.util.Objects::isNull);
+                values.values().removeIf(Objects::isNull);
                 return (Map<String, Object>) values;
             }).toList();
         }
 
         private <T extends BaobabDocument> T toDocument(Class<T> type, Map<String, Object> bot) {
             String name = String.valueOf(bot.get("bot"));
-            return document(type, name, UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8)), bot);
+            return document(type, name, UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)), bot);
         }
     }
 }

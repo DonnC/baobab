@@ -1,8 +1,6 @@
 {
   "resource_name": "WorkflowAction",
-  "resource_label": "Workflow Action",
   "module": "core",
-  "table_name": "tabWorkflowAction",
   "tenant_scoped": true,
   "autoname": "UUID",
   "fields": [
@@ -33,7 +31,6 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -42,8 +39,6 @@
       "label": "Next State",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -53,7 +48,6 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -63,7 +57,6 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -72,8 +65,6 @@
       "label": "Record",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -81,30 +72,21 @@
       "fieldname": "step",
       "label": "Workflow Step",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-action-round",
       "fieldname": "round",
       "label": "Round",
       "fieldtype": "int",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-action-revision",
       "fieldname": "revision",
       "label": "Revision",
       "fieldtype": "int",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-action-decision",
@@ -112,8 +94,6 @@
       "label": "Decision",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -121,20 +101,14 @@
       "fieldname": "reason",
       "label": "Reason",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "workflow-action-idempotency-key",
       "fieldname": "idempotency_key",
       "label": "Request Key",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-action-acted-at",
@@ -142,8 +116,6 @@
       "label": "Acted At",
       "fieldtype": "datetime",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -151,10 +123,7 @@
       "fieldname": "acted_by",
       "label": "Acted By",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     }
   ]
 }

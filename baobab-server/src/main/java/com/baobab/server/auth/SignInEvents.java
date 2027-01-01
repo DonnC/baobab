@@ -2,6 +2,7 @@ package com.baobab.server.auth;
 
 import com.baobab.core.security.BaobabSignInEvent;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.utils.BaobabConstants;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
@@ -59,7 +60,7 @@ public class SignInEvents {
         try {
             delivery.execute(() -> {
                 try {
-                    TenantContext.runAs(TenantContext.system(event.tenantId().isBlank() ? com.baobab.core.utils.BaobabConstants.DEFAULT_TENANT : event.tenantId()),
+                    TenantContext.runAs(TenantContext.system(event.tenantId().isBlank() ? BaobabConstants.DEFAULT_TENANT : event.tenantId()),
                             () -> publisher.publishEvent(event));
                 } catch (RuntimeException failure) {
                     log.warn("A sign-in event listener failed: {}", failure.getMessage());

@@ -1,11 +1,16 @@
 package com.baobab.server.audit;
 
+import com.baobab.core.audit.AuditCategory;
 import com.baobab.core.audit.AuditFields;
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.persistence.*;
 import com.baobab.core.security.*;
+import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.exception.*;
 import com.baobab.server.api.AuthorizedDocumentWriter;
+import com.baobab.server.api.BaobabDocumentResponseFormatter;
+import com.baobab.server.api.BaobabListFilters;
 import com.baobab.server.api.DocumentListProjection;
 import org.springframework.web.bind.annotation.*;
 import java.util.*;
@@ -17,16 +22,16 @@ public class AuditReadController {
     private final AuthorizedDocumentWriter writer;
     private final BaobabSecurityService security;
     private final DocumentListProjection projection;
-    private final com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument> documents;
-    private final com.baobab.server.api.BaobabDocumentResponseFormatter formatter;
+    private final DocumentService<BaobabDocument> documents;
+    private final BaobabDocumentResponseFormatter formatter;
     private final BaobabFieldPolicies policies;
-    private final com.baobab.server.api.BaobabListFilters listFilters;
+    private final BaobabListFilters listFilters;
     public static final String SUMMARY=String.join(",","name",AuditFields.OCCURRED_AT,AuditFields.ACTION,AuditFields.CATEGORY,AuditFields.OUTCOME,
             AuditFields.ACTOR,AuditFields.ACTOR_KIND,AuditFields.REFERENCE_TYPE,AuditFields.REFERENCE_ID,AuditFields.REFERENCE_NAME,AuditFields.REQUEST_ID);
     public AuditReadController(AuthorizedDocumentWriter writer,BaobabSecurityService security,DocumentListProjection projection,
-            com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument> documents,
-            com.baobab.server.api.BaobabDocumentResponseFormatter formatter, BaobabFieldPolicies policies,
-            com.baobab.server.api.BaobabListFilters listFilters) {
+            DocumentService<BaobabDocument> documents,
+            BaobabDocumentResponseFormatter formatter, BaobabFieldPolicies policies,
+            BaobabListFilters listFilters) {
         this.writer=writer;this.security=security;this.projection=projection;this.documents=documents;this.formatter=formatter;this.policies=policies;this.listFilters=listFilters;
     }
     @GetMapping("/installation")
@@ -59,7 +64,7 @@ public class AuditReadController {
                 formatter.format(BaobabConstants.Resources.AUDIT_EVENT,documents.toDocumentMap(BaobabConstants.Resources.AUDIT_EVENT,
                     writer.find(BaobabConstants.Resources.AUDIT_EVENT,name).orElseThrow(()->new BaobabNotFoundException("AuditEvent",name)))));
     }
-    private com.baobab.core.document.BaobabDocument target(String type,String name) {
+    private BaobabDocument target(String type,String name) {
         writer.require(type,"READ");
         return writer.find(type,name).orElseThrow(()->new BaobabNotFoundException(type,name));
     }
@@ -69,7 +74,7 @@ public class AuditReadController {
         if(offset<0 || offset>1000000) throw new BaobabValidationException("Invalid activity offset");
         var target=target(type,name);
         var filters=new ArrayList<>(writer.conditions(BaobabConstants.Resources.AUDIT_EVENT));
-        filters.add(new FilterCriterion(AuditFields.CATEGORY,SqlFilterOperator.NE,com.baobab.core.audit.AuditCategory.REQUEST.name()));
+        filters.add(new FilterCriterion(AuditFields.CATEGORY,SqlFilterOperator.NE,AuditCategory.REQUEST.name()));
         filters.add(new FilterCriterion(AuditFields.REFERENCE_TYPE,SqlFilterOperator.EQ,type));
         filters.add(new FilterCriterion(AuditFields.REFERENCE_ID,SqlFilterOperator.EQ,target.getId().toString()));
         return projection.read(BaobabConstants.Resources.AUDIT_EVENT,SUMMARY,filters,ListOrder.descending(AuditFields.OCCURRED_AT),25,offset);

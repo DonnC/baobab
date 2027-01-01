@@ -3,10 +3,14 @@ package com.baobab.server.notification;
 import com.baobab.core.document.NotificationPreference;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.BaobabPages;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -44,17 +48,17 @@ public class NotificationPreferenceService extends DocumentService<NotificationP
     }
 
     public List<NotificationPreference> records(String user) {
-        return com.baobab.core.persistence.BaobabPages.all((filters, order, size) -> getList(BaobabConstants.Resources.NOTIFICATION_PREFERENCE, filters, order, size, 0),
+        return BaobabPages.all((filters, order, size) -> getList(BaobabConstants.Resources.NOTIFICATION_PREFERENCE, filters, order, size, 0),
                 List.of(new FilterCriterion("owner", SqlFilterOperator.EQ, user)));
     }
 
     /** What each of these people muted, read for all of them at once (a page of a notification's audience). */
-    public java.util.Map<String, Set<Muted>> mutedFor(java.util.Collection<String> users) {
-        java.util.Map<String, Set<Muted>> muted = new java.util.HashMap<>();
+    public Map<String, Set<Muted>> mutedFor(Collection<String> users) {
+        Map<String, Set<Muted>> muted = new HashMap<>();
         if (users.isEmpty()) return muted;
         for (String user : users) muted.put(user, new LinkedHashSet<>());
-        com.baobab.core.persistence.BaobabPages.each((filters, order, size) -> getList(BaobabConstants.Resources.NOTIFICATION_PREFERENCE, filters, order, size, 0),
-                List.of(new FilterCriterion("owner", SqlFilterOperator.IN, List.copyOf(users))), com.baobab.core.persistence.BaobabPages.defaultSize(), page -> {
+        BaobabPages.each((filters, order, size) -> getList(BaobabConstants.Resources.NOTIFICATION_PREFERENCE, filters, order, size, 0),
+                List.of(new FilterCriterion("owner", SqlFilterOperator.IN, List.copyOf(users))), BaobabPages.defaultSize(), page -> {
                     for (NotificationPreference record : page) {
                         if (Boolean.FALSE.equals(record.getMuted())) continue;
                         muted.computeIfAbsent(String.valueOf(record.getOwner()), ignored -> new LinkedHashSet<>())

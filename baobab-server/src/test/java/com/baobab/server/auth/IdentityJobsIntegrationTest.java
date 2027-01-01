@@ -1,5 +1,9 @@
 package com.baobab.server.auth;
 
+import com.baobab.core.ai.BaobabAiTool;
+import com.baobab.core.ai.BaobabAiToolContext;
+import com.baobab.core.document.User;
+import com.baobab.core.exception.BaobabAuthenticationException;
 import com.baobab.server.BaobabServerApplication;
 import com.baobab.core.job.*;
 import com.baobab.core.security.*;
@@ -9,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.*;
 import org.springframework.context.annotation.*;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.annotation.DirtiesContext;
 import java.util.*;
@@ -27,8 +32,8 @@ class IdentityJobsIntegrationTest {
     @Autowired Probe provider;
     @Autowired BaobabIdentityUsers identities;
     @Autowired BaobabSecurityService security;
-    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
-    @Autowired List<com.baobab.core.ai.BaobabAiTool> tools;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired List<BaobabAiTool> tools;
     @TestConfiguration static class Config { @Bean Probe provider() { return new Probe(); } }
     static class Probe implements BaobabAuthenticationProvider {
         String external=UUID.randomUUID().toString();
@@ -90,7 +95,7 @@ class IdentityJobsIntegrationTest {
     @Test void firstDirectorySignInLinksAnAdministratorsUserAndKeepsTheirRoles() {
         TenantContext.runAs(TenantContext.system("default"),()->{
             String email="added-"+UUID.randomUUID()+"@example.org";
-            var added=new com.baobab.core.document.User(); added.setEmail(email); added.setName(email); added.setFirstName("Added");
+            var added=new User(); added.setEmail(email); added.setName(email); added.setFirstName("Added");
             UUID role=UUID.fromString(jdbc.queryForObject("SELECT id FROM tabRole WHERE tenant_id='default' AND role_name NOT IN ('System Manager','Developer') ORDER BY role_name LIMIT 1",String.class));
             added.setPrimaryRole(role); added.setEnabled(true); added.setStatus("Active"); users.save(added);
             var linked=identities.upsert("directory",new BaobabUserProfile(UUID.randomUUID().toString(),email,"Directory"));
@@ -98,7 +103,7 @@ class IdentityJobsIntegrationTest {
             assertThat(users.getDocument("User",email).orElseThrow().getPrimaryRole()).isEqualTo(role);
             // Now linked: another directory identity with the same email is a conflict.
             assertThatThrownBy(()->identities.upsert("directory",new BaobabUserProfile(UUID.randomUUID().toString(),email,"Other")))
-                    .isInstanceOf(com.baobab.core.exception.BaobabAuthenticationException.class);
+                    .isInstanceOf(BaobabAuthenticationException.class);
         });
     }
     @Test void theDirectoryEnablesOnlyWhatItDisabledAndLeaversAreDisabledNotDeleted() {
@@ -129,7 +134,7 @@ class IdentityJobsIntegrationTest {
         var tool=tools.stream().filter(t->t.name().equals("read_system_facts")).findFirst().orElseThrow();
         @SuppressWarnings("unchecked")
         var facts=(Map<String,Object>)TenantContext.callAs(new TenantExecution("default","developer@baobab.local",Set.of(),false),
-                ()->tool.execute(Map.of(),new com.baobab.core.ai.BaobabAiToolContext("c",null,null,false)));
+                ()->tool.execute(Map.of(),new BaobabAiToolContext("c",null,null,false)));
         assertThat(facts).containsKeys("sign_in","directory_sync","background_jobs","errors_last_day","published_workflows","installed_apps","roles_writing_code_others_run");
         assertThat(((Map<?,?>)facts.get("sign_in")).get("identity_source")).isEqualTo("test-directory");
         assertThat(facts.toString().toLowerCase()).doesNotContain("password").doesNotContain("bind-user");
@@ -142,7 +147,7 @@ class IdentityJobsIntegrationTest {
             users.delete(users.getDocument("User",email).orElseThrow());
             assertThat(hasPassword(email)).isFalse();
             assertThat(identities.isLinked(email)).isFalse();
-            var again=new com.baobab.core.document.User(); again.setEmail(email); again.setName(email); again.setFirstName("New"); users.save(again);
+            var again=new User(); again.setEmail(email); again.setName(email); again.setFirstName("New"); users.save(again);
             assertThat(hasPassword(email)).isFalse();
             assertThat(user.getId()).isNotEqualTo(again.getId());
         });
@@ -150,15 +155,15 @@ class IdentityJobsIntegrationTest {
     @Test void privilegedAccountsAreNeverLinkedByEmailAndLinkedPeopleLoseBaobabPasswords() {
         TenantContext.runAs(TenantContext.system("default"),()->{
             assertThatThrownBy(()->identities.upsert("directory",new BaobabUserProfile(UUID.randomUUID().toString(),"admin@baobab.local","Mallory")))
-                    .isInstanceOf(com.baobab.core.exception.BaobabAuthenticationException.class);
+                    .isInstanceOf(BaobabAuthenticationException.class);
             assertThat(identities.isLinked("admin@baobab.local")).isFalse();
             String dev="dev-"+UUID.randomUUID()+"@example.org";
-            var developer=new com.baobab.core.document.User(); developer.setEmail(dev); developer.setName(dev); developer.setFirstName("Dev");
+            var developer=new User(); developer.setEmail(dev); developer.setName(dev); developer.setFirstName("Dev");
             developer.setPrimaryRole(UUID.fromString(jdbc.queryForObject("SELECT id FROM tabRole WHERE tenant_id='default' AND role_name='Developer'",String.class))); users.save(developer);
             assertThatThrownBy(()->identities.upsert("directory",new BaobabUserProfile(UUID.randomUUID().toString(),dev,"Dev")))
-                    .isInstanceOf(com.baobab.core.exception.BaobabAuthenticationException.class);
+                    .isInstanceOf(BaobabAuthenticationException.class);
             String email="plain-"+UUID.randomUUID()+"@example.org";
-            var added=new com.baobab.core.document.User(); added.setEmail(email); added.setName(email); added.setFirstName("Plain"); users.save(added);
+            var added=new User(); added.setEmail(email); added.setName(email); added.setFirstName("Plain"); users.save(added);
             storePassword(email);
             identities.upsert("directory",new BaobabUserProfile(UUID.randomUUID().toString(),email,"Plain"));
             assertThat(hasPassword(email)).isFalse();

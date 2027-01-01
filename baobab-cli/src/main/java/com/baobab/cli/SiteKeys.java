@@ -9,8 +9,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -132,7 +134,7 @@ final class SiteKeys {
                     try (Stream<Path> files = Files.list(folder)) {
                         for (Path file : files.filter(f -> f.toString().endsWith(".key")).toList()) {
                             byte[] old = before.get(file.getFileName().toString());
-                            if (old == null || !java.util.Arrays.equals(old, Files.readAllBytes(file))) Files.delete(file);
+                            if (old == null || !Arrays.equals(old, Files.readAllBytes(file))) Files.delete(file);
                         }
                     }
                 }
@@ -159,7 +161,7 @@ final class SiteKeys {
     }
 
     private static void write(Path file, String material) throws IOException {
-        Files.writeString(file, material + "\n", StandardCharsets.US_ASCII, java.nio.file.StandardOpenOption.CREATE_NEW);
+        Files.writeString(file, material + "\n", StandardCharsets.US_ASCII, StandardOpenOption.CREATE_NEW);
         ownerOnly(file, "rw-------");
     }
 

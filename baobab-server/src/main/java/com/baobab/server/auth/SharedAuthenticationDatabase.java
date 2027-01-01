@@ -1,5 +1,6 @@
 package com.baobab.server.auth;
 
+import java.util.Objects;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -11,7 +12,7 @@ public final class SharedAuthenticationDatabase {
     final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     public SharedAuthenticationDatabase(JdbcTemplate template) {
-        this.jdbc = new JdbcTemplate(java.util.Objects.requireNonNull(template.getDataSource()));
+        this.jdbc = new JdbcTemplate(Objects.requireNonNull(template.getDataSource()));
         jdbc.setQueryTimeout(5);
         transactions = new TransactionTemplate(new DataSourceTransactionManager(template.getDataSource()));
         transactions.setTimeout(5);

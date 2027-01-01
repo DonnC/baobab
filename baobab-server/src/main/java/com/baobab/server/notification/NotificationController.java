@@ -3,15 +3,22 @@ package com.baobab.server.notification;
 import com.baobab.core.Baobab;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.NotificationChannel;
+import com.baobab.core.document.NotificationRule;
 import com.baobab.core.document.UserNotification;
 import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.exception.BaobabNotificationException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.notification.BaobabNotificationChannel;
 import com.baobab.core.notification.DeliveryResult;
+import com.baobab.core.notification.NotificationBuilder;
+import com.baobab.core.notification.NotificationEvent;
 import com.baobab.core.notification.NotificationPriority;
 import com.baobab.core.notification.NotificationRequest;
 import com.baobab.core.notification.Recipient;
+import com.baobab.core.notification.SimpleTemplate;
+import com.baobab.core.persistence.BaobabPages;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.ListOrder;
 import com.baobab.core.persistence.SqlFilterOperator;
@@ -19,6 +26,12 @@ import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.sharing.People;
+import java.time.Duration;
+import java.time.format.DateTimeParseException;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -49,7 +62,7 @@ public class NotificationController {
     /** Pop-ups shown one after another when Desk opens; the rest wait for the next time. */
     static final int DIALOGS_SHOWN = 3;
     /** How long Remind me later puts a pop-up off. */
-    static final java.time.Duration REMIND_LATER = java.time.Duration.ofHours(4);
+    static final Duration REMIND_LATER = Duration.ofHours(4);
     private static final String ROLE_PREFIX = Recipient.ROLE + ":";
 
     private final NotificationService notifications;
@@ -60,7 +73,7 @@ public class NotificationController {
     private final NotificationRateLimiter rateLimiter;
     private final BaobabSecurityService security;
     private final NotificationEvents events;
-    private final com.baobab.core.metadata.BResourceRegistry registry;
+    private final BResourceRegistry registry;
     private final NotificationPreferenceService preferences;
     private final NotificationRuleService rules;
     private final People people;
@@ -68,7 +81,7 @@ public class NotificationController {
     public NotificationController(NotificationService notifications, NotificationDispatcher dispatcher, UserNotificationService inbox,
                                   NotificationChannelService channelRecords, NotificationChannels channels,
                                   NotificationRateLimiter rateLimiter, BaobabSecurityService security,
-                                  NotificationEvents events, com.baobab.core.metadata.BResourceRegistry registry,
+                                  NotificationEvents events, BResourceRegistry registry,
                                   NotificationPreferenceService preferences, NotificationRuleService rules, People people) {
         this.people = people;
         this.preferences = preferences;
@@ -108,7 +121,7 @@ public class NotificationController {
         if (unread) filters.add(new FilterCriterion("read", SqlFilterOperator.EQ, false));
         // Announcements only: the notices that showed, or still show, as banners.
         if (announcements) filters.add(new FilterCriterion("display", SqlFilterOperator.IN, List.of(
-                com.baobab.core.notification.NotificationBuilder.BANNER, com.baobab.core.notification.NotificationBuilder.DIALOG)));
+                NotificationBuilder.BANNER, NotificationBuilder.DIALOG)));
         List<Map<String, Object>> items = new ArrayList<>();
         for (UserNotification item : inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, filters,
                 ListOrder.descending("created_at"), Math.max(1, Math.min(limit, MAX_INBOX_PAGE)), Math.max(0, offset))) {
@@ -130,7 +143,7 @@ public class NotificationController {
     @GetMapping("/banners")
     public Map<String, Object> banners() {
         List<FilterCriterion> filters = new ArrayList<>(mine());
-        filters.add(new FilterCriterion("display", SqlFilterOperator.EQ, com.baobab.core.notification.NotificationBuilder.BANNER));
+        filters.add(new FilterCriterion("display", SqlFilterOperator.EQ, NotificationBuilder.BANNER));
         filters.add(new FilterCriterion("read", SqlFilterOperator.EQ, false));
         filters.add(new FilterCriterion("show_until", SqlFilterOperator.GT, Instant.now()));
         long count = inbox.count(BaobabConstants.Resources.USER_NOTIFICATION, filters).orElse(0);
@@ -139,7 +152,7 @@ public class NotificationController {
             List<UserNotification> newest = inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, filters,
                     ListOrder.descending("created_at"), BANNERS_SHOWN * 4, 0);
             newest.stream()
-                    .sorted(java.util.Comparator.comparing((UserNotification item) -> !"HIGH".equalsIgnoreCase(item.getPriority())))
+                    .sorted(Comparator.comparing((UserNotification item) -> !"HIGH".equalsIgnoreCase(item.getPriority())))
                     .limit(BANNERS_SHOWN).forEach(item -> items.add(view(item)));
         }
         return Map.of("items", items, "count", count);
@@ -153,7 +166,7 @@ public class NotificationController {
     @GetMapping("/dialogs")
     public Map<String, Object> dialogs() {
         List<FilterCriterion> filters = new ArrayList<>(mine());
-        filters.add(new FilterCriterion("display", SqlFilterOperator.EQ, com.baobab.core.notification.NotificationBuilder.DIALOG));
+        filters.add(new FilterCriterion("display", SqlFilterOperator.EQ, NotificationBuilder.DIALOG));
         filters.add(new FilterCriterion("acknowledged_at", SqlFilterOperator.EQ, null));
         filters.add(new FilterCriterion("show_until", SqlFilterOperator.GT, Instant.now()));
         Instant now = Instant.now();
@@ -163,7 +176,7 @@ public class NotificationController {
                 .stream()
                 .filter(item -> Boolean.TRUE.equals(item.getNeedsAcknowledgement()) || !Boolean.TRUE.equals(item.getRead()))
                 .filter(item -> item.getRemindAt() == null || !item.getRemindAt().isAfter(now))
-                .sorted(java.util.Comparator.comparing((UserNotification item) -> !"HIGH".equalsIgnoreCase(item.getPriority())))
+                .sorted(Comparator.comparing((UserNotification item) -> !"HIGH".equalsIgnoreCase(item.getPriority())))
                 .limit(DIALOGS_SHOWN).forEach(item -> items.add(view(item)));
         return Map.of("items", items);
     }
@@ -212,8 +225,8 @@ public class NotificationController {
         filters.add(new FilterCriterion("read", SqlFilterOperator.EQ, false));
         // Every unread notice, a page at a time, however many there are.
         Instant now = Instant.now();
-        long changed = com.baobab.core.persistence.BaobabPages.each(
-                (where, order, size) -> inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, where, order, size, 0), filters, com.baobab.core.persistence.BaobabPages.defaultSize(),
+        long changed = BaobabPages.each(
+                (where, order, size) -> inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, where, order, size, 0), filters, BaobabPages.defaultSize(),
                 page -> page.forEach(item -> {
                     item.setRead(true);
                     item.setReadAt(now);
@@ -263,7 +276,7 @@ public class NotificationController {
         if (list.size() > 200)
             throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST, "Too many muted entries.");
         Map<String, Map<String, Object>> known = mutableEvents();
-        java.util.Set<NotificationPreferenceService.Muted> wanted = new java.util.LinkedHashSet<>();
+        Set<NotificationPreferenceService.Muted> wanted = new LinkedHashSet<>();
         for (Object item : list) {
             if (!(item instanceof Map<?, ?> entry))
                 throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST,
@@ -294,14 +307,14 @@ public class NotificationController {
     /** Declared events and enabled rules, by name. */
     private Map<String, Map<String, Object>> mutableEvents() {
         Map<String, Map<String, Object>> known = new LinkedHashMap<>();
-        for (com.baobab.core.notification.NotificationEvent event : events.all()) {
+        for (NotificationEvent event : events.all()) {
             Map<String, Object> view = new LinkedHashMap<>();
             view.put("name", event.name());
             view.put("label", event.label());
             view.put("mandatory", event.mandatory());
             known.put(event.name(), view);
         }
-        for (com.baobab.core.document.NotificationRule rule : com.baobab.core.persistence.BaobabPages.all(
+        for (NotificationRule rule : BaobabPages.all(
                 (where, order, size) -> rules.getList(BaobabConstants.Resources.NOTIFICATION_RULE, where, order, size, 0),
                 List.of(new FilterCriterion("enabled", SqlFilterOperator.EQ, true)))) {
             String name = "rule:" + rule.getRuleName();
@@ -352,7 +365,7 @@ public class NotificationController {
         if (ordered.remove(NotificationChannels.SYSTEM)) ordered.add(0, NotificationChannels.SYSTEM);
         for (String type : ordered) {
             List<Map<String, Object>> providers = new ArrayList<>();
-            for (com.baobab.core.notification.BaobabNotificationChannel channel : channels.ofType(type)) {
+            for (BaobabNotificationChannel channel : channels.ofType(type)) {
                 Map<String, Object> provider = new LinkedHashMap<>();
                 provider.put("provider", channel.provider());
                 provider.put("label", channel.label());
@@ -366,7 +379,7 @@ public class NotificationController {
             types.add(view);
         }
         List<Map<String, Object>> declared = new ArrayList<>();
-        for (com.baobab.core.notification.NotificationEvent event : events.all()) {
+        for (NotificationEvent event : events.all()) {
             Map<String, Object> view = new LinkedHashMap<>();
             view.put("name", event.name());
             view.put("label", event.label());
@@ -374,9 +387,9 @@ public class NotificationController {
             view.put("document_type", event.documentType());
             view.put("mandatory", event.mandatory());
             // What the event's own wording uses, so a template for it can show which values it can count on.
-            java.util.LinkedHashSet<String> values = new java.util.LinkedHashSet<>();
-            for (String part : java.util.Arrays.asList(event.subject(), event.body(), event.text()))
-                values.addAll(com.baobab.core.notification.SimpleTemplate.placeholders(part));
+            LinkedHashSet<String> values = new LinkedHashSet<>();
+            for (String part : Arrays.asList(event.subject(), event.body(), event.text()))
+                values.addAll(SimpleTemplate.placeholders(part));
             view.put("values", List.copyOf(values));
             declared.add(view);
         }
@@ -384,7 +397,7 @@ public class NotificationController {
                 .filter(definition -> !definition.resourceName().startsWith("Notification")
                         && !BaobabConstants.Resources.USER_NOTIFICATION.equals(definition.resourceName()))
                 .filter(definition -> security.hasDocumentReadAccess(definition.resourceName()))
-                .sorted(java.util.Comparator.comparing(definition -> definition.resourceLabel() == null
+                .sorted(Comparator.comparing(definition -> definition.resourceLabel() == null
                         ? definition.resourceName() : definition.resourceLabel()))
                 .map(definition -> Map.<String, Object>of("name", definition.resourceName(),
                         "label", definition.resourceLabel() == null ? definition.resourceName() : definition.resourceLabel()))
@@ -449,7 +462,7 @@ public class NotificationController {
 
     private UserNotification dialog(String name) {
         UserNotification item = own(name);
-        if (!com.baobab.core.notification.NotificationBuilder.DIALOG.equals(item.getDisplay()))
+        if (!NotificationBuilder.DIALOG.equals(item.getDisplay()))
             throw new BaobabValidationException("This notice is not a pop-up.");
         return item;
     }
@@ -517,7 +530,7 @@ public class NotificationController {
         Instant sendAt;
         try {
             sendAt = text(body.get("send_at")) == null ? null : Instant.parse(text(body.get("send_at")));
-        } catch (java.time.format.DateTimeParseException invalid) {
+        } catch (DateTimeParseException invalid) {
             throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST,
                     "send_at must be an ISO-8601 time, such as 2026-12-11T08:00:00Z.");
         }

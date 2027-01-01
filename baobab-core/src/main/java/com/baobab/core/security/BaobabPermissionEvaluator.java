@@ -1,7 +1,9 @@
 package com.baobab.core.security;
 
 import com.baobab.core.context.BaobabLocal;
+import com.baobab.core.metadata.BResourceRegistry;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.PermissionEvaluator;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
@@ -23,11 +25,11 @@ public class BaobabPermissionEvaluator implements PermissionEvaluator {
     private final BaobabSecurityService securityService;
     private final BaobabRecordAccess recordAccess;
 
-    private final com.baobab.core.metadata.BResourceRegistry registry;
+    private final BResourceRegistry registry;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public BaobabPermissionEvaluator(BaobabSecurityService securityService, BaobabRecordAccess recordAccess,
-            com.baobab.core.metadata.BResourceRegistry registry) {
+            BResourceRegistry registry) {
         this.recordAccess = recordAccess;
         this.securityService = securityService;
         this.registry = registry;

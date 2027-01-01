@@ -9,6 +9,7 @@ import freemarker.template.SimpleObjectWrapper;
 import freemarker.template.TemplateExceptionHandler;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -63,7 +64,7 @@ public final class SandboxedTemplates {
         String line = lines[0];
         // FreeMarker names the missing value on the next line ("==> raw.items  [in template ...]"): keep it.
         if (line.endsWith(":") && lines.length > 1) {
-            String next = java.util.Arrays.stream(lines).skip(1).map(String::strip).filter(text -> !text.isEmpty()).findFirst().orElse("");
+            String next = Arrays.stream(lines).skip(1).map(String::strip).filter(text -> !text.isEmpty()).findFirst().orElse("");
             line = line + " " + next.replaceFirst("^==>\\s*", "").replaceFirst("\\s*\\[in template.*$", "");
         }
         return line.length() > 300 ? line.substring(0, 299) + "…" : line;

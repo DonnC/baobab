@@ -1,5 +1,6 @@
 package com.baobab.core.document;
 
+import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -19,7 +20,7 @@ public abstract class _RecordShare extends BaobabDocument {
     private String recipientId;
     private String recipientName;
     private String access;
-    private java.time.Instant expiresAt;
+    private Instant expiresAt;
     private String sharedBy;
     private String reason;
     private String relation;

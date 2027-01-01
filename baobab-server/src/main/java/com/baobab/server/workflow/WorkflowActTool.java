@@ -5,11 +5,13 @@ import com.baobab.core.ai.BaobabAiTool;
 import com.baobab.core.ai.BaobabAiToolContext;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.exception.BaobabWorkflowException;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.workflow.BaobabWorkflows;
 import com.baobab.server.ai.tools.AiRecords;
 import com.baobab.server.api.AuthorizedDocumentWriter;
+import java.util.Collection;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -74,7 +76,7 @@ class WorkflowActTool implements BaobabAiTool {
         // The decision is about the request as the caller read it: if it moved on since, nobody is asked about it.
         String read = text(input, "step", true);
         if (!read.equals(status.step()))
-            throw new com.baobab.core.exception.BaobabWorkflowException(com.baobab.core.exception.BaobabWorkflowException.Reason.STALE,
+            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.STALE,
                     "This request moved on since it was read. Read it again with workflowRecord.");
         Map<String, Object> shown = new LinkedHashMap<>();
         shown.put("Step", pair(status.state() + " (revision " + status.revision() + ")"));
@@ -105,7 +107,7 @@ class WorkflowActTool implements BaobabAiTool {
             if (out.size() >= SHOWN) break;
             if (listed && !field.inListView()) continue;
             Object value = view.get(field.fieldname());
-            if (value == null || value instanceof Map<?, ?> || value instanceof java.util.Collection<?> || String.valueOf(value).isBlank()) continue;
+            if (value == null || value instanceof Map<?, ?> || value instanceof Collection<?> || String.valueOf(value).isBlank()) continue;
             out.put(field.label() == null || field.label().isBlank() ? field.fieldname() : field.label(), value);
         }
         return out;

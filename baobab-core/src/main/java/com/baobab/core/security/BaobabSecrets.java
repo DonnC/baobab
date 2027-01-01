@@ -1,8 +1,11 @@
 package com.baobab.core.security;
 
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabValidationException;
 
+import com.baobab.core.utils.BaobabTextUtils;
+import java.util.Arrays;
 import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
@@ -16,6 +19,7 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.Objects;
 import java.util.function.Consumer;
+import org.springframework.beans.PropertyAccessorFactory;
 
 /**
  * Encrypts and opens Secret field values with AES-256-GCM (Java's standard implementation).
@@ -80,10 +84,10 @@ public final class BaobabSecrets {
      * The plain value of a Secret field on a saved record, for trusted server code such as an app service that must
      * use a stored credential. For a column of a table field pass {@code "table.column"} and the row's stored value.
      */
-    public String reveal(com.baobab.core.document.BaobabDocument document, String field) {
+    public String reveal(BaobabDocument document, String field) {
         Object value;
-        var wrapper = org.springframework.beans.PropertyAccessorFactory.forBeanPropertyAccess(document);
-        String property = com.baobab.core.utils.BaobabTextUtils.toCamelCase(field);
+        var wrapper = PropertyAccessorFactory.forBeanPropertyAccess(document);
+        String property = BaobabTextUtils.toCamelCase(field);
         value = wrapper.isReadableProperty(property) ? wrapper.getPropertyValue(property) : document.getData().get(field);
         if (value == null || (value instanceof String text && text.isEmpty())) return null;
         return reveal(value.toString(), document.getTenantId(), document.getResourceType(), document.getId(), field);
@@ -137,7 +141,7 @@ public final class BaobabSecrets {
         try {
             byte[] packed = Base64.getUrlDecoder().decode(body.substring(separator + 1));
             if (packed.length <= NONCE_BYTES) throw new BaobabValidationException("The value is not an encrypted secret");
-            byte[] nonce = java.util.Arrays.copyOfRange(packed, 0, NONCE_BYTES);
+            byte[] nonce = Arrays.copyOfRange(packed, 0, NONCE_BYTES);
             Cipher cipher = cipher(Cipher.DECRYPT_MODE, key, nonce, associated);
             return new String(cipher.doFinal(packed, NONCE_BYTES, packed.length - NONCE_BYTES), StandardCharsets.UTF_8);
         } catch (AEADBadTagException | IllegalArgumentException tampered) {

@@ -1,6 +1,7 @@
 package com.baobab.server.auth;
 
 import com.baobab.core.security.*;
+import org.springframework.security.authentication.BadCredentialsException;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -9,6 +10,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import java.nio.file.*;
 import java.util.*;
+import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -18,7 +20,7 @@ class LocalBaobabCredentialsTest {
             "jdbc:h2:mem:local_" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", ""));
     final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
     final BaobabSecurityService security = mock(BaobabSecurityService.class);
-    final ObjectMapper mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+    final ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
     LocalBaobabCredentials store() { return new LocalBaobabCredentials(jdbc, encoder, security, mapper); }
     Path bootstrap(String password) throws Exception {
         Path file = directory.resolve("bootstrap.json");
@@ -43,7 +45,7 @@ class LocalBaobabCredentialsTest {
         assertThat(user.roles()).contains("System Manager");
         assertThat(mapper.writeValueAsString(user)).doesNotContain("password", "$2");
         assertThatThrownBy(() -> first.authenticate("default", BaobabSecurityService.ADMIN_EMAIL, "replacement-password-123"))
-                .isInstanceOf(org.springframework.security.authentication.BadCredentialsException.class);
+                .isInstanceOf(BadCredentialsException.class);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM baobab_auth_credentials", Integer.class)).isEqualTo(2);
     }
     @Test void theDemoDeveloperGetsAPasswordOnceAndKeepsAChosenOne() {
@@ -58,10 +60,10 @@ class LocalBaobabCredentialsTest {
     @Test void passwordsAreTenantBoundAndDisabledUsersCannotLogin() throws Exception {
         var store = store(); store.bootstrap("default", bootstrap("admin-password-123")); active(true);
         assertThatThrownBy(() -> store.authenticate("another", BaobabSecurityService.ADMIN_EMAIL, "admin-password-123"))
-                .isInstanceOf(org.springframework.security.authentication.BadCredentialsException.class);
+                .isInstanceOf(BadCredentialsException.class);
         active(false);
         assertThatThrownBy(() -> store.authenticate("default", BaobabSecurityService.ADMIN_EMAIL, "admin-password-123"))
-                .isInstanceOf(org.springframework.security.authentication.BadCredentialsException.class);
+                .isInstanceOf(BadCredentialsException.class);
     }
     @Test void malformedBootstrapCannotPartiallyInitializeAccounts() throws Exception {
         var store = store(); Path file = directory.resolve("invalid.json");

@@ -7,6 +7,7 @@ import com.baobab.core.security.BaobabAuthenticationRequest;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
+import com.baobab.core.service.GenericDocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
@@ -44,7 +45,7 @@ class IdentityConfirmationIntegrationTest {
 
     @Autowired MockMvc mvc;
     @MockitoBean BaobabAuthenticationProvider people;
-    @Autowired com.baobab.core.service.GenericDocumentService documents;
+    @Autowired GenericDocumentService documents;
 
     @Test
     void aSensitiveChangeWaitsForARecentConfirmation() throws Exception {

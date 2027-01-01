@@ -1,5 +1,9 @@
 package com.baobab.server.notification;
 
+import com.baobab.core.Baobab;
+import com.baobab.core.notification.ChannelAttachment;
+import com.baobab.core.notification.Recipient;
+import com.baobab.core.persistence.BaobabPages;
 import com.baobab.core.utils.BaobabConditions;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.Document;
@@ -17,8 +21,11 @@ import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.GenericDocumentService;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabFieldValues;
+import java.util.LinkedHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -33,6 +40,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Runs Notification Rules. Change rules run inside the save, so the notification is recorded with the change and sent
@@ -51,7 +61,7 @@ public class NotificationRules {
     private final JdbcTemplate jdbc;
     private final BaobabDB db;
     /** Each change rule sends inside a savepoint, so a broken rule rolls back only its own notification. */
-    private final org.springframework.transaction.support.TransactionTemplate ruleSavepoint;
+    private final TransactionTemplate ruleSavepoint;
     private final Map<String, Cached> byTenant = new ConcurrentHashMap<>();
 
     private record Cached(Instant until, long generation, List<NotificationRule> rules) {
@@ -59,15 +69,15 @@ public class NotificationRules {
 
     public NotificationRules(NotificationRuleService rules, NotificationService notifications, GenericDocumentService documents,
                              BResourceRegistry registry, JdbcTemplate jdbc, BaobabDB db, HookManager hooks,
-                             org.springframework.transaction.PlatformTransactionManager transactions) {
+                             PlatformTransactionManager transactions) {
         this.rules = rules;
         this.notifications = notifications;
         this.documents = documents;
         this.registry = registry;
         this.jdbc = jdbc;
         this.db = db;
-        this.ruleSavepoint = new org.springframework.transaction.support.TransactionTemplate(transactions);
-        this.ruleSavepoint.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_NESTED);
+        this.ruleSavepoint = new TransactionTemplate(transactions);
+        this.ruleSavepoint.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
         hooks.registerSystemHook(HookEvent.AFTER_SAVE, this::onSave);
         hooks.registerSystemHook(HookEvent.AFTER_DELETE, this::onDelete);
     }
@@ -90,7 +100,7 @@ public class NotificationRules {
             try {
                 if (fires(rule, document, context.oldDocument(), deleted))
                     ruleSavepoint.executeWithoutResult(status -> send(rule, document, null));
-            } catch (org.springframework.dao.DataAccessException failure) {
+            } catch (DataAccessException failure) {
                 throw failure;   // the notification commits with the change, or neither does
             } catch (RuntimeException failure) {
                 log.warn("Notification Rule {} skipped for {} {}: {}", rule.getRuleName(), type, document.getName(), failure.getMessage());
@@ -133,7 +143,7 @@ public class NotificationRules {
     private void send(NotificationRule rule, BaobabDocument document, String dedupeKey, Map<String, Object> data, String link) {
         String type = rule.getDocumentType();
         String event = "rule:" + rule.getRuleName();
-        Map<String, Object> values = new java.util.LinkedHashMap<>(data);
+        Map<String, Object> values = new LinkedHashMap<>(data);
         values.putAll(printout(rule));
         notifications.send(new NotificationRequest(event, rules.channelTypes(rule), null, rules.recipients(rule),
                 blank(rule.getTemplate()) ? rule.getSubject() : null, blank(rule.getTemplate()) ? rule.getBody() : null, null, link,
@@ -159,7 +169,7 @@ public class NotificationRules {
     }
 
     /** Who a rule names, before people are looked up. */
-    public List<com.baobab.core.notification.Recipient> recipients(NotificationRule rule) {
+    public List<Recipient> recipients(NotificationRule rule) {
         return rules.recipients(rule);
     }
 
@@ -170,7 +180,7 @@ public class NotificationRules {
 
     /** True when the rule attaches its printout printed as the workspace: one complete PDF for every recipient. */
     static boolean asWorkspace(NotificationRule rule) {
-        return com.baobab.core.utils.BaobabFieldValues.isTruthy(rule.fieldValue("attach_printout"))
+        return BaobabFieldValues.isTruthy(rule.fieldValue("attach_printout"))
                 && PRINTED_AS_WORKSPACE.equals(String.valueOf(rule.fieldValue("printout_as")));
     }
 
@@ -179,9 +189,9 @@ public class NotificationRules {
 
     /** Asks for the record's printout when the rule attaches it. */
     private static Map<String, Object> printout(NotificationRule rule) {
-        if (!com.baobab.core.utils.BaobabFieldValues.isTruthy(rule.fieldValue("attach_printout"))) return Map.of();
+        if (!BaobabFieldValues.isTruthy(rule.fieldValue("attach_printout"))) return Map.of();
         Object layout = rule.fieldValue("printout_layout");
-        return Map.of(com.baobab.core.notification.ChannelAttachment.PRINTOUT, layout == null ? "" : String.valueOf(layout).trim());
+        return Map.of(ChannelAttachment.PRINTOUT, layout == null ? "" : String.valueOf(layout).trim());
     }
 
     private List<NotificationRule> rules(String tenant) {
@@ -200,12 +210,12 @@ public class NotificationRules {
         try {
             due = jdbc.queryForList("SELECT DISTINCT tenant_id FROM " + db.table(BaobabConstants.Resources.NOTIFICATION_RULE) + " WHERE enabled = ? AND trigger_type IN (?, ?)",
                     true, NotificationRuleService.DAYS_BEFORE, NotificationRuleService.DAYS_AFTER);
-        } catch (org.springframework.dao.DataAccessException notReady) {
+        } catch (DataAccessException notReady) {
             return;
         }
         for (Map<String, Object> row : due) {
             String tenant = String.valueOf(row.get("tenant_id"));
-            TenantContext.runAs(TenantContext.system(tenant), () -> runDateRules(com.baobab.core.Baobab.settings().today()));
+            TenantContext.runAs(TenantContext.system(tenant), () -> runDateRules(Baobab.settings().today()));
         }
     }
 
@@ -218,8 +228,8 @@ public class NotificationRules {
                 int days = rule.getDays() == null ? 0 : rule.getDays();
                 LocalDate target = before ? today.plusDays(days) : today.minusDays(days);
                 // Every record dated that day, a page at a time: none is left without its notice.
-                com.baobab.core.persistence.BaobabPages.each((filters, order, size) -> documents.getList(rule.getDocumentType(), filters, order, size, 0),
-                        dated(rule, target), com.baobab.core.persistence.BaobabPages.defaultSize(), page -> {
+                BaobabPages.each((filters, order, size) -> documents.getList(rule.getDocumentType(), filters, order, size, 0),
+                        dated(rule, target), BaobabPages.defaultSize(), page -> {
                             for (BaobabDocument document : page) {
                                 if (!matches(rules.conditions(rule), document)) continue;
                                 send(rule, document, "rule:" + rule.getRuleName() + ":" + document.getName() + ":" + target);
@@ -233,7 +243,7 @@ public class NotificationRules {
 
     /** Every enabled rule of the workspace, read a page at a time. */
     private List<NotificationRule> enabledRules() {
-        return com.baobab.core.persistence.BaobabPages.all((filters, order, size) -> rules.getList(BaobabConstants.Resources.NOTIFICATION_RULE, filters, order, size, 0),
+        return BaobabPages.all((filters, order, size) -> rules.getList(BaobabConstants.Resources.NOTIFICATION_RULE, filters, order, size, 0),
                 List.of(new FilterCriterion("enabled", SqlFilterOperator.EQ, true)));
     }
 
@@ -245,7 +255,7 @@ public class NotificationRules {
         if (type == BFieldType.DATE) {
             filters.add(new FilterCriterion(rule.getField(), SqlFilterOperator.EQ, day));
         } else {
-            ZoneId zone = com.baobab.core.Baobab.settings().regional().timeZone();
+            ZoneId zone = Baobab.settings().regional().timeZone();
             filters.add(new FilterCriterion(rule.getField(), SqlFilterOperator.GTE, day.atStartOfDay(zone).toInstant()));
             filters.add(new FilterCriterion(rule.getField(), SqlFilterOperator.LT, day.plusDays(1).atStartOfDay(zone).toInstant()));
         }

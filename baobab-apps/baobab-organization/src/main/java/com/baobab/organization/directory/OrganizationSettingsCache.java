@@ -2,6 +2,7 @@ package com.baobab.organization.directory;
 
 import com.baobab.core.Baobab;
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.hooks.BaobabHook;
 import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.metadata.BFieldDefinition;
@@ -9,12 +10,19 @@ import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.siteevent.BaobabOnSiteEvent;
+import com.baobab.core.siteevent.SiteEvent;
 import com.baobab.core.utils.BaobabUuidUtils;
+import com.baobab.core.utils.CommittedEffects;
 import com.baobab.organization.document.OrganizationRole;
 import com.baobab.organization.document.OrganizationSettings;
 import com.baobab.organization.document.OrganizationUnitField;
 import com.baobab.organization.document.Responsibility;
 import com.baobab.organization.service.ResponsibilityService;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Objects;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -72,7 +80,7 @@ public class OrganizationSettingsCache {
     public Optional<UUID> responsibilityId(String nameOrId) {
         Snapshot snapshot = snapshot();
         return BaobabUuidUtils.parseUuid(nameOrId).filter(snapshot.dutyNames()::containsKey)
-                .or(() -> Optional.ofNullable(snapshot.dutyIds().get(nameOrId == null ? "" : nameOrId.trim().toLowerCase(java.util.Locale.ROOT))));
+                .or(() -> Optional.ofNullable(snapshot.dutyIds().get(nameOrId == null ? "" : nameOrId.trim().toLowerCase(Locale.ROOT))));
     }
 
     public Optional<String> responsibilityName(UUID id) {
@@ -130,11 +138,11 @@ public class OrganizationSettingsCache {
             String type = row.getDocumentType() == null ? "" : row.getDocumentType().trim();
             String field = row.getUnitField() == null ? "" : row.getUnitField().trim();
             BResourceDefinition definition = Baobab.meta().find(type).orElseThrow(() ->
-                    new com.baobab.core.exception.BaobabValidationException("Unit fields: there is no document type called \"" + type + "\"."));
+                    new BaobabValidationException("Unit fields: there is no document type called \"" + type + "\"."));
             boolean link = definition.fields().stream().anyMatch(candidate -> candidate.fieldname().equals(field)
                     && candidate.fieldtype() == BFieldType.LINK && OrganizationDirectory.UNIT.equals(candidate.options()));
             if (!link) {
-                throw new com.baobab.core.exception.BaobabValidationException("Unit fields: " + type + " has no field \"" + field
+                throw new BaobabValidationException("Unit fields: " + type + " has no field \"" + field
                         + "\" that links to Organization Unit. Name one of its Link fields to Organization Unit.");
             }
         }
@@ -145,12 +153,12 @@ public class OrganizationSettingsCache {
 
     private void forget() {
         byTenant.clear();
-        com.baobab.core.utils.CommittedEffects.run(byTenant::clear);
+        CommittedEffects.run(byTenant::clear);
         OrganizationChanges.tell(TOPIC);
     }
 
-    @com.baobab.core.siteevent.BaobabOnSiteEvent(TOPIC)
-    void changedElsewhere(com.baobab.core.siteevent.SiteEvent event) {
+    @BaobabOnSiteEvent(TOPIC)
+    void changedElsewhere(SiteEvent event) {
         byTenant.clear();   // also when sent from here: a folded message can stand for another server's change
     }
 
@@ -167,12 +175,12 @@ public class OrganizationSettingsCache {
         List<Responsibility> duties = responsibilities.getList("Responsibility", List.of(), 500, 0);
         Map<String, UUID> ids = new ConcurrentHashMap<>();
         Map<UUID, String> names = new ConcurrentHashMap<>();
-        List<UUID> leads = new java.util.ArrayList<>();
-        Set<UUID> oneHolder = new java.util.HashSet<>();
+        List<UUID> leads = new ArrayList<>();
+        Set<UUID> oneHolder = new HashSet<>();
         for (Responsibility duty : duties) {
             if (duty.getResponsibilityName() == null || duty.getId() == null) continue;
             UUID id = BaobabUuidUtils.toUuid(duty.getId());
-            ids.put(duty.getResponsibilityName().trim().toLowerCase(java.util.Locale.ROOT), id);
+            ids.put(duty.getResponsibilityName().trim().toLowerCase(Locale.ROOT), id);
             names.put(id, duty.getResponsibilityName());
             if (Boolean.TRUE.equals(duty.getOneHolder())) oneHolder.add(id);
             if (Boolean.TRUE.equals(duty.getLeadsUnit()) && !Boolean.FALSE.equals(duty.getIsActive())) leads.add(id);
@@ -188,7 +196,7 @@ public class OrganizationSettingsCache {
                     Boolean.TRUE.equals(row.getRecordsByUnit()), Boolean.TRUE.equals(row.getIncludeBelow())));
         }
         List<UUID> roleIds = (settings.getSeeEveryUnit() == null ? List.<OrganizationRole>of() : settings.getSeeEveryUnit()).stream()
-                .map(OrganizationRole::getRole).filter(java.util.Objects::nonNull).toList();
+                .map(OrganizationRole::getRole).filter(Objects::nonNull).toList();
         Set<String> roles = roleIds.isEmpty() ? Set.of() : Baobab.db().getList(Baobab.meta().getRequired("Role"),
                 List.of(new FilterCriterion("id", SqlFilterOperator.IN, roleIds)), roleIds.size(), 0).stream()
                 .map(BaobabDocument::getName).collect(Collectors.toUnmodifiableSet());

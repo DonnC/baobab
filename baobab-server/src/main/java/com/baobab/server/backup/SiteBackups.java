@@ -25,6 +25,7 @@ import com.baobab.core.job.JobResult;
 import com.baobab.core.job.JobWorkload;
 import com.baobab.core.notification.Recipient;
 import com.baobab.core.notification.SystemEvents;
+import com.baobab.core.progress.BaobabProgressTracker;
 import com.baobab.core.security.BaobabSecretKeys;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
@@ -36,6 +37,7 @@ import com.baobab.server.config.BaobabWorkspaceLocator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.env.Environment;
@@ -136,11 +138,11 @@ public class SiteBackups implements BaobabBackups, ApplicationRunner {
                 chosen.keepAtLeast(), passphrase() != null, on ? nextSlot(chosen, site.regional().timeZone(), Instant.now()) : null, stored, runs);
     }
 
-    private com.baobab.core.progress.BaobabProgressTracker progress;
+    private BaobabProgressTracker progress;
 
     /** The steps of a backup someone asked for, live in their Desk: {@code Baobab.progress("backup:<job>")}. */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setProgress(com.baobab.core.progress.BaobabProgressTracker progress) {
+    @Autowired(required = false)
+    void setProgress(BaobabProgressTracker progress) {
         this.progress = progress;
     }
 

@@ -4,6 +4,8 @@ import com.baobab.core.document.WebPage;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
+import java.util.Objects;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -51,7 +53,7 @@ public class WebPageService extends DocumentService<WebPage> {
         doc.setIsPublic(doc.getIsPublic() == null ? Boolean.FALSE : doc.getIsPublic());
         var collisions = baobabDB.getList(WebPage.class,
                 List.of(new FilterCriterion("route_path", SqlFilterOperator.EQ, doc.getRoutePath())), 2, 0);
-        if (collisions.stream().anyMatch(existing -> doc.getId() == null || !java.util.Objects.equals(existing.getId(), doc.getId()))) {
+        if (collisions.stream().anyMatch(existing -> doc.getId() == null || !Objects.equals(existing.getId(), doc.getId()))) {
             throw new BaobabValidationException("Route Path is already used by another Web Page.");
         }
     }
@@ -65,7 +67,7 @@ public class WebPageService extends DocumentService<WebPage> {
             normalized = normalized.substring(0, normalized.length() - 1);
         }
         if (!normalized.matches("/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*")
-                || java.util.Set.of("api", "desk", "login", "signup", "files", "actuator", "h2-console", "ws", "baobab-ws", "error", "swagger-ui", "v3")
+                || Set.of("api", "desk", "login", "signup", "files", "actuator", "h2-console", "ws", "baobab-ws", "error", "swagger-ui", "v3")
                 .contains(normalized.substring(1).split("/")[0].toLowerCase(Locale.ROOT))) {
             throw new BaobabValidationException("Route Path must use non-reserved URL segments.");
         }

@@ -5,6 +5,7 @@ import org.springframework.core.env.Environment;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.UUID;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Runs before bean creation or any database connection; the load profile never accepts a user database. */
 public final class LoadTestSafety {
@@ -31,7 +32,7 @@ public final class LoadTestSafety {
     private static boolean ownedPostgres(Environment environment, BaobabDataSourceProperties properties, Path root, String id) {
         if (!"postgres".equals(environment.getProperty("baobab.testing.database"))) return false;
         try {
-            var marker = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().readTree(root.resolve("postgres.json").toFile());
+            var marker = JsonMapper.builderWithJackson2Defaults().build().readTree(root.resolve("postgres.json").toFile());
             int port = marker.path("host_port").asInt(0);
             String database = "baobab_load_" + id.replace("-", "");
             return id.equals(marker.path("run_id").asString("")) && marker.path("container_id").asString("").matches("[0-9a-f]{64}")

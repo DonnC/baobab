@@ -2,6 +2,7 @@ package com.baobab.core.persistence;
 
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
+import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabConflictException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.*;
@@ -21,6 +22,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -29,7 +31,7 @@ class BaobabDBIntegrationTest {
 
     private static final String JDBC_URL = "jdbc:h2:mem:baobab_core_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
 
-    private final ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+    private final ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
     private final BResourceRegistry resourceRegistry = new InMemoryBResourceRegistry();
 
     private JdbcTemplate jdbcTemplate;
@@ -263,7 +265,7 @@ class BaobabDBIntegrationTest {
                 .containsEntry("status", "Submitted");
         assertThatThrownBy(() -> baobabDB.updateIf(salesInvoiceDefinition, "SINV-2026-00001",
                 Map.of(), Map.of("remarks", "jsonb field")))
-                .isInstanceOf(com.baobab.core.exception.BaobabConfigurationException.class);
+                .isInstanceOf(BaobabConfigurationException.class);
     }
 
     @Test

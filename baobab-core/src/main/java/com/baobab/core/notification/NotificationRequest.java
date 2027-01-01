@@ -1,6 +1,9 @@
 package com.baobab.core.notification;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -35,7 +38,7 @@ public record NotificationRequest(
         String dedupeKey,
         Duration dedupeWindow,
         String source,
-        java.time.Instant sendAt,
+        Instant sendAt,
         String template,
         boolean mandatory,
         boolean printoutAsWorkspace) {
@@ -44,7 +47,7 @@ public record NotificationRequest(
     public NotificationRequest(String event, List<String> channels, String via, List<Recipient> recipients, String subject,
                                String body, String text, String actionUrl, String referenceType, String referenceName,
                                Map<String, Object> data, NotificationPriority priority, String dedupeKey, Duration dedupeWindow,
-                               String source, java.time.Instant sendAt, String template, boolean mandatory) {
+                               String source, Instant sendAt, String template, boolean mandatory) {
         this(event, channels, via, recipients, subject, body, text, actionUrl, referenceType, referenceName, data, priority,
                 dedupeKey, dedupeWindow, source, sendAt, template, mandatory, false);
     }
@@ -52,7 +55,7 @@ public record NotificationRequest(
     public NotificationRequest {
         channels = channels == null ? List.of() : List.copyOf(channels);
         recipients = recipients == null ? List.of() : List.copyOf(recipients);
-        data = data == null ? Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(data));
+        data = data == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(data));
         priority = priority == null ? NotificationPriority.NORMAL : priority;
         dedupeWindow = dedupeWindow == null ? Duration.ofHours(1) : dedupeWindow;
         source = source == null || source.isBlank() ? "code" : source;

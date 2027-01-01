@@ -2,13 +2,32 @@ package com.baobab.server.imports;
 
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.*;
+import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.importing.*;
+import com.baobab.core.job.JobManager;
 import com.baobab.core.metadata.*;
+import com.baobab.core.notification.BaobabNotifications;
+import com.baobab.core.notification.DeskLinks;
+import com.baobab.core.notification.Recipient;
+import com.baobab.core.notification.SystemEvents;
 import com.baobab.core.persistence.BaobabListQueryPlanner;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.*;
+import com.baobab.core.security.BaobabReadableRecords;
+import com.baobab.core.utils.BaobabFieldValues;
+import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.server.api.AuthorizedDocumentWriter;
+import com.baobab.server.api.RecordTitle;
 import com.baobab.server.authoring.BaobabDocumentAuthoringService;
 import com.baobab.server.files.*;
+import java.net.URLEncoder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -19,17 +38,18 @@ import java.security.MessageDigest;
 import java.time.*;
 import java.util.*;
 import java.util.function.Supplier;
+import tools.jackson.databind.JsonNode;
 
 @Service
 public class ImportService {
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ImportService.class);
+    private static final Logger LOG = LoggerFactory.getLogger(ImportService.class);
     static final int MAX_UNSTARTED = 10;
     private static final Set<String> SYSTEM = Set.of("id","name","tenant_id","owner","created_by","created_at","modified_by","modified_at","docstatus","version","parent_id","parenttype","parentfield","idx");
     private static final Set<String> ACTIVE = Set.of("Uploaded","Checking","Running");
     private final ImportStore store;
-    private final com.baobab.core.security.BaobabReadableRecords readableRecords;
-    private final com.baobab.core.job.JobManager jobs;
-    private final com.baobab.core.utils.BaobabJsonUtils json;
+    private final BaobabReadableRecords readableRecords;
+    private final JobManager jobs;
+    private final BaobabJsonUtils json;
     private final ImportFileReader reader;
     private final BResourceRegistry registry;
     private final AuthorizedDocumentWriter writer;
@@ -39,9 +59,9 @@ public class ImportService {
     private final BaobabListQueryPlanner sql;
     private final BaobabDocumentAuthoringService authoring;
 
-    public ImportService(com.baobab.core.security.BaobabReadableRecords readableRecords, ImportStore store, com.baobab.core.utils.BaobabJsonUtils json, ImportFileReader reader, BResourceRegistry registry,
+    public ImportService(BaobabReadableRecords readableRecords, ImportStore store, BaobabJsonUtils json, ImportFileReader reader, BResourceRegistry registry,
             AuthorizedDocumentWriter writer, BaobabFieldPolicies policies, BaobabSecurityService security,
-            BaobabFileService files, BaobabListQueryPlanner sql, BaobabDocumentAuthoringService authoring, com.baobab.core.job.JobManager jobs) {
+            BaobabFileService files, BaobabListQueryPlanner sql, BaobabDocumentAuthoringService authoring, JobManager jobs) {
         this.readableRecords = readableRecords; this.jobs = jobs; this.store=store; this.json=json; this.reader=reader; this.registry=registry; this.writer=writer;
         this.policies=policies; this.security=security; this.files=files; this.sql=sql; this.authoring=authoring;
     }
@@ -103,7 +123,7 @@ public class ImportService {
         return rows;
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @Transactional
     public Map<String,Object> create(String type, String mode, MultipartFile file) {
         authorize(type,mode);
         if (file.getSize()<=0 || file.getSize()>ImportFileReader.MAX_BYTES) throw bad("Choose a non-empty file up to 5 MiB");
@@ -246,7 +266,7 @@ public class ImportService {
                                 throw bad("A record with this name already exists or repeats in this file");
                         }
                         store.jdbc.update("UPDATE baobab_import_row SET state='Planned',plan_json=?,target_id=?,result_name=?,title_key=? WHERE run_id=? AND row_number=?",json(plan),write.targetId(),predicted,
-                                titleKey(com.baobab.server.api.RecordTitle.of(registry.getRequired(type),write.values())),id,rowNumber[0]);
+                                titleKey(RecordTitle.of(registry.getRequired(type),write.values())),id,rowNumber[0]);
                     } else {
                         ImportPlan plan=read(str(row,"plan_json"),new TypeReference<ImportPlan>(){}); var write=plan.writes().get(0);
                         var values=new LinkedHashMap<>(write.values());
@@ -347,7 +367,7 @@ public class ImportService {
     }
     private static boolean integrityFailure(Throwable failure) {
         for(Throwable cause=failure;cause!=null;cause=cause.getCause())
-            if(cause instanceof org.springframework.dao.DataIntegrityViolationException) return true;
+            if(cause instanceof DataIntegrityViolationException) return true;
         return false;
     }
     private Object convert(BFieldDefinition f,String text) {
@@ -359,8 +379,8 @@ public class ImportService {
                 case DATE -> LocalDate.parse(text.trim()).toString();
                 case DATETIME -> OffsetDateTime.parse(text.trim()).toString();
                 case LINK -> resolveLink(f,text.trim());
-                case MULTISELECT -> { List<String> values = com.baobab.core.utils.BaobabFieldValues.stringList(text); List<String> allowed = com.baobab.core.utils.BaobabFieldValues.optionValues(f.options()); if(!allowed.isEmpty() && !allowed.containsAll(values)) throw bad("Invalid value for " + f.label()); yield values; }
-                case SELECT -> { if(f.options()!=null && !f.options().isBlank() && !com.baobab.core.utils.BaobabFieldValues.optionValues(f.options()).contains(text)) throw bad("Invalid value for " + f.label()); yield text; }
+                case MULTISELECT -> { List<String> values = BaobabFieldValues.stringList(text); List<String> allowed = BaobabFieldValues.optionValues(f.options()); if(!allowed.isEmpty() && !allowed.containsAll(values)) throw bad("Invalid value for " + f.label()); yield values; }
+                case SELECT -> { if(f.options()!=null && !f.options().isBlank() && !BaobabFieldValues.optionValues(f.options()).contains(text)) throw bad("Invalid value for " + f.label()); yield text; }
                 case TABLE -> throw bad("Invalid value for " + f.label());
                 default -> text;
             };
@@ -382,9 +402,9 @@ public class ImportService {
         if(direct.isPresent()) return direct.get().getId().toString();
         var target=registry.getRequired(field.options());
         var readable=readableRecords.of(field.options());
-        for(String title:com.baobab.server.api.RecordTitle.titleFields(target)) {
+        for(String title:RecordTitle.titleFields(target)) {
             if(readable.hiddenFields().contains(title)) continue;
-            var ids=readable.idsWhere(List.of(new com.baobab.core.persistence.FilterCriterion(title,com.baobab.core.persistence.SqlFilterOperator.EQ,key)),2);
+            var ids=readable.idsWhere(List.of(new FilterCriterion(title,SqlFilterOperator.EQ,key)),2);
             if(ids.size()==1) return ids.get(0).toString();
             if(ids.size()>1) throw bad(field.label()+": more than one "+target.resourceName()+" is called "+key+"; use its ID");
         }
@@ -410,7 +430,7 @@ public class ImportService {
         authoring.find(type).ifPresent(a->unsupported(a.vantSchema(),hidden));
         return registry.getRequired(type).fields().stream().filter(f->f.fieldtype()!=BFieldType.TABLE && f.storage()!=FieldStorage.SYSTEM && !SYSTEM.contains(f.fieldname()) && !hidden.contains(f.fieldname())).toList();
     }
-    private void unsupported(tools.jackson.databind.JsonNode node,Set<String> hidden) {
+    private void unsupported(JsonNode node,Set<String> hidden) {
         if(node==null) return;
         if(node.isObject()) {
             String kind=node.path("fieldtype").asString("").toLowerCase(Locale.ROOT);
@@ -430,10 +450,10 @@ public class ImportService {
         if(run==null || !who.tenantId().equals(str(run,"tenant_id")) || !who.userId().equals(str(run,"actor"))) throw new BaobabNotFoundException("Import",id);
         writer.require(str(run,"document_type"),"READ"); return run;
     }
-    private org.springframework.beans.factory.ObjectProvider<com.baobab.core.notification.BaobabNotifications> notifications;
+    private ObjectProvider<BaobabNotifications> notifications;
 
-    @org.springframework.beans.factory.annotation.Autowired
-    void setNotifications(org.springframework.beans.factory.ObjectProvider<com.baobab.core.notification.BaobabNotifications> notifications) {
+    @Autowired
+    void setNotifications(ObjectProvider<BaobabNotifications> notifications) {
         this.notifications = notifications;
     }
 
@@ -446,9 +466,9 @@ public class ImportService {
             String id = str(run,"id"), type = str(run,"document_type");
             int total = ((Number) run.getOrDefault("total", 0)).intValue();
             int imported = store.jdbc.queryForObject("SELECT COUNT(*) FROM baobab_import_row WHERE run_id=? AND state='Success'", Integer.class, id);
-            sender.notify(com.baobab.core.notification.SystemEvents.IMPORT_FINISHED)
-                    .to(com.baobab.core.notification.Recipient.user(actor))
-                    .link(com.baobab.core.notification.DeskLinks.page("imports/" + type) + "?run=" + java.net.URLEncoder.encode(id, java.nio.charset.StandardCharsets.UTF_8))
+            sender.notify(SystemEvents.IMPORT_FINISHED)
+                    .to(Recipient.user(actor))
+                    .link(DeskLinks.page("imports/" + type) + "?run=" + URLEncoder.encode(id, StandardCharsets.UTF_8))
                     .data("document_type", type).data("outcome", outcome).data("total", total).data("imported", imported)
                     .data("errors", errors < 0 ? "Stopped" : String.valueOf(errors))
                     .source("system").key("import-finished:" + id)
@@ -463,7 +483,7 @@ public class ImportService {
     }
     private String hash(String type) {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest((json(registry.getRequired(type))+authoring.find(type).map(a->a.vantSchema().toString()).orElse("")).getBytes(StandardCharsets.UTF_8))); }
-        catch(Exception e) { throw new com.baobab.core.exception.BaobabConfigurationException("Could not fingerprint the import schema", e); }
+        catch(Exception e) { throw new BaobabConfigurationException("Could not fingerprint the import schema", e); }
     }
     private void requireSchema(Map<String,Object> run) { if(!Objects.equals(str(run,"schema_hash"),hash(str(run,"document_type")))) throw bad("Document schema changed. Create and check a new import."); }
     public String json(Object value) { return json.writeSnapshot(value); }

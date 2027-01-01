@@ -2,6 +2,7 @@ package com.baobab.cli.support;
 
 import com.baobab.core.exception.BaobabConfigurationException;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -10,6 +11,7 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -24,7 +26,7 @@ public final class Shell {
         String path = System.getenv("PATH");
         if (path == null) return Optional.empty();
         List<String> names = isWindows() ? List.of(program + ".cmd", program + ".exe", program) : List.of(program);
-        return Stream.of(path.split(java.io.File.pathSeparator))
+        return Stream.of(path.split(File.pathSeparator))
                 .flatMap(dir -> names.stream().map(name -> Path.of(dir, name)))
                 .filter(Files::isExecutable).findFirst();
     }
@@ -64,7 +66,7 @@ public final class Shell {
     }
 
     /** Runs with the terminal attached, for programs that talk to the user; returns the exit code. */
-    public static int interactive(List<String> command, Path workingDir, java.util.Map<String, String> environment) {
+    public static int interactive(List<String> command, Path workingDir, Map<String, String> environment) {
         try {
             ProcessBuilder builder = new ProcessBuilder(command).directory(workingDir.toFile()).inheritIO();
             builder.environment().putAll(environment);

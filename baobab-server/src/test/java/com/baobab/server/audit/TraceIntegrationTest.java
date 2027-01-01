@@ -20,6 +20,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -101,11 +102,11 @@ class TraceIntegrationTest {
                 .andReturn().getResponse().getContentAsString());
     }
 
-    private String reference(org.springframework.test.web.servlet.ResultActions answer) throws Exception {
+    private String reference(ResultActions answer) throws Exception {
         return mapper.readTree(answer.andReturn().getResponse().getContentAsString()).get("reference").asString();
     }
 
-    private org.springframework.test.web.servlet.ResultActions trace(String reference) throws Exception {
+    private ResultActions trace(String reference) throws Exception {
         return mvc.perform(as(get("/api/trace")).param("reference", reference)).andExpect(status().isOk());
     }
 

@@ -1,10 +1,14 @@
 package com.baobab.core.tools;
 
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.function.Predicate;
 import tools.jackson.core.JacksonException;
 import com.baobab.core.utils.BaobabConstants;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
@@ -34,7 +38,7 @@ import java.util.Set;
  * <pre>BAOBAB_PURGE_URL, BAOBAB_PURGE_USER, BAOBAB_PURGE_PASSWORD  java ... AppDataPurge plan.json report.json</pre>
  */
 public final class AppDataPurge {
-    private static final ObjectMapper JSON = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+    private static final ObjectMapper JSON = JsonMapper.builderWithJackson2Defaults().build();
 
     /** Shared framework tables and the column that names the document a row belongs to. */
     private static final Map<String, String> BY_DOCUMENT = Map.ofEntries(
@@ -195,11 +199,11 @@ public final class AppDataPurge {
         String prefix = BaobabConstants.Customization.fieldPrefix(plan.appId());
         List<String> others = plan.otherAppIds().stream().map(BaobabConstants.Customization::fieldPrefix)
                 .filter(other -> other.length() > prefix.length() && other.startsWith(prefix)).toList();
-        java.util.function.Predicate<String> owned = name -> {
+        Predicate<String> owned = name -> {
             String bare = name.toLowerCase(Locale.ROOT).replaceFirst("^__del_\\d+_", "");
             return bare.startsWith(prefix) && others.stream().noneMatch(bare::startsWith);
         };
-        Set<String> appTables = new java.util.HashSet<>();
+        Set<String> appTables = new HashSet<>();
         plan.tables().forEach(table -> appTables.add(table.toLowerCase(Locale.ROOT)));
         boolean postgres = connection.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT).contains("postgres");
         var droppedColumns = report.putArray("customColumnsDropped");
@@ -223,7 +227,7 @@ public final class AppDataPurge {
 
     /** Removes the app's keys from each record's JSON, in Java, so it works alike on H2 (text) and PostgreSQL (jsonb). */
     private static int removeJsonValues(Connection connection, String table, String column, String prefix,
-                                        java.util.function.Predicate<String> owned, boolean postgres) throws SQLException {
+                                        Predicate<String> owned, boolean postgres) throws SQLException {
         // H2 keeps the JSON as text already; PostgreSQL's jsonb is read and matched as text.
         String text = postgres ? "CAST(" + quote(column) + " AS TEXT)" : quote(column);
         String select = "SELECT id, " + text + " FROM " + quote(table) + " WHERE " + text + " LIKE ?";
@@ -260,7 +264,7 @@ public final class AppDataPurge {
     }
 
     private static Set<String> columns(Connection connection, String table) throws SQLException {
-        var columns = new java.util.HashSet<String>();
+        var columns = new HashSet<String>();
         try (ResultSet rs = connection.getMetaData().getColumns(null, null, table, "%")) {
             while (rs.next()) columns.add(rs.getString("COLUMN_NAME").toLowerCase(Locale.ROOT));
         }
@@ -268,11 +272,11 @@ public final class AppDataPurge {
     }
 
     private static void purgeRuns(Connection connection, Map<String, String> tables, Set<String> documents, ObjectNode rows) throws SQLException {
-        if (!tables.containsKey("baobab_automation_run") || documents.isEmpty()) return;
-        String runs = "SELECT id FROM " + quote(tables.get("baobab_automation_run")) + " WHERE reference_type IN (" + marks(documents.size()) + ")";
+        if (!tables.containsKey("tabautomationrun") || documents.isEmpty()) return;
+        String runs = "SELECT id FROM " + quote(tables.get("tabautomationrun")) + " WHERE reference_type IN (" + marks(documents.size()) + ")";
         for (String child : RUN_CHILDREN)
             count(rows, child, delete(connection, tables, child, "run_id IN (" + runs + ")", documents));
-        count(rows, "baobab_automation_run", deleteIn(connection, tables, "baobab_automation_run", "reference_type", documents));
+        count(rows, "tabautomationrun", deleteIn(connection, tables, "tabautomationrun", "reference_type", documents));
     }
 
     /** Forget the app's migrations, so installing it again creates its tables again. */
@@ -357,7 +361,7 @@ public final class AppDataPurge {
         if (removed > 0) rows.put(table, rows.path(table).asInt(0) + removed);
     }
 
-    private static String marks(int count) { return String.join(",", java.util.Collections.nCopies(count, "?")); }
+    private static String marks(int count) { return String.join(",", Collections.nCopies(count, "?")); }
 
     private static String quote(String identifier) { return "\"" + identifier.replace("\"", "\"\"") + "\""; }
 }

@@ -9,6 +9,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -74,7 +75,7 @@ record AppCatalog(List<Entry> apps) {
                     throw new BaobabConfigurationException("The app catalog at " + location + " answered " + response.statusCode() + ".");
                 }
                 try (InputStream in = response.body()) {
-                    text = new String(in.readNBytes((int) MAX_BYTES + 1), java.nio.charset.StandardCharsets.UTF_8);
+                    text = new String(in.readNBytes((int) MAX_BYTES + 1), StandardCharsets.UTF_8);
                 }
             } else {
                 Path file = Path.of(location);

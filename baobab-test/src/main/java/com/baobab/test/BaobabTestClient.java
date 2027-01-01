@@ -1,9 +1,12 @@
 package com.baobab.test;
 
+import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.utils.BaobabConstants;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 
 /**
@@ -15,7 +18,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * Users come from the test database: the built-in administrator and demo users, or ones your test creates.
  */
 public final class BaobabTestClient {
-    public static final String ADMIN = com.baobab.core.security.BaobabSecurityService.ADMIN_EMAIL;
+    public static final String ADMIN = BaobabSecurityService.ADMIN_EMAIL;
     private final MockMvc mvc;
 
     BaobabTestClient(MockMvc mvc) {
@@ -24,7 +27,7 @@ public final class BaobabTestClient {
 
     /** Requests as {@code user} in the default workspace. */
     public As as(String user) {
-        return new As(user, com.baobab.core.utils.BaobabConstants.DEFAULT_TENANT);
+        return new As(user, BaobabConstants.DEFAULT_TENANT);
     }
 
     /** Requests as the built-in administrator. */
@@ -47,25 +50,25 @@ public final class BaobabTestClient {
         }
 
         public ResultActions get(String path) throws Exception {
-            return send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path));
+            return send(MockMvcRequestBuilders.get(path));
         }
 
         public ResultActions post(String path, String json) throws Exception {
-            return send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).contentType(MediaType.APPLICATION_JSON).content(json));
+            return send(MockMvcRequestBuilders.post(path).contentType(MediaType.APPLICATION_JSON).content(json));
         }
 
         public ResultActions put(String path, String json) throws Exception {
-            return send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path).contentType(MediaType.APPLICATION_JSON).content(json));
+            return send(MockMvcRequestBuilders.put(path).contentType(MediaType.APPLICATION_JSON).content(json));
         }
 
         public ResultActions delete(String path) throws Exception {
-            return send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(path));
+            return send(MockMvcRequestBuilders.delete(path));
         }
 
         /** Any other request, with this user and workspace added. */
         public ResultActions send(MockHttpServletRequestBuilder request) throws Exception {
-            return mvc.perform(request.header(com.baobab.core.utils.BaobabConstants.HEADER_TENANT, workspace)
-                    .header(com.baobab.core.utils.BaobabConstants.HEADER_ACTOR, user));
+            return mvc.perform(request.header(BaobabConstants.HEADER_TENANT, workspace)
+                    .header(BaobabConstants.HEADER_ACTOR, user));
         }
     }
 }

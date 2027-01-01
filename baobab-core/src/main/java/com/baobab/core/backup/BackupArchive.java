@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -157,7 +158,7 @@ public final class BackupArchive {
 
     /** The plain entries' names, for tests and checks. */
     public static List<String> names(Path archive) throws IOException {
-        List<String> names = new java.util.ArrayList<>();
+        List<String> names = new ArrayList<>();
         try (BackupTar.Reader tar = open(archive)) {
             for (BackupTar.Entry entry = tar.next(); entry != null; entry = tar.next()) names.add(entry.name());
         }

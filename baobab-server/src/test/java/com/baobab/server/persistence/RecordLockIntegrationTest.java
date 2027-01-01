@@ -6,6 +6,7 @@ import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.server.BaobabServerApplication;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -29,7 +30,7 @@ class RecordLockIntegrationTest {
     private static final TenantExecution ADMIN = new TenantExecution("default", "Administrator",
             Set.of(BaobabSecurityService.ROLE_SYSTEM_MANAGER), true);
 
-    private static <T> T asAdmin(java.util.function.Supplier<T> work) {
+    private static <T> T asAdmin(Supplier<T> work) {
         return TenantContext.callAs(ADMIN, work);
     }
 

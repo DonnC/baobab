@@ -8,8 +8,14 @@ import lombok.ToString;
 <#list relationImports as relationImport>
 import ${relationImport};
 </#list>
+<#assign usesGeneric = false>
+<#list fields as field><#if (field.fieldType == 'TABLE' || field.fieldType == 'LINK') && !(field.referencedDocumentType??)><#assign usesGeneric = true></#if></#list>
+<#if usesGeneric>
+import com.baobab.core.document.GenericDocument;
+</#if>
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -27,10 +33,10 @@ public abstract class _${className} extends ${documentBaseClass} {
 
 <#list fields as field>
     <#if field.fieldType == 'TABLE'>
-    private List<${field.referencedDocumentType!"com.baobab.core.document.GenericDocument"}> ${field.propertyName} = new ArrayList<>();
+    private List<${field.referencedDocumentType!"GenericDocument"}> ${field.propertyName} = new ArrayList<>();
     <#elseif field.fieldType == 'LINK'>
     private ${field.javaType} ${field.propertyName};
-    private ${field.referencedDocumentType!"com.baobab.core.document.GenericDocument"} ${field.propertyName}Doc;
+    private ${field.referencedDocumentType!"GenericDocument"} ${field.propertyName}Doc;
     <#elseif field.storage == 'PHYSICAL' || field.storage == 'SYSTEM'>
     <#if field.fieldType == 'SECRET'>
     /** Sealed Secret value; read the plain value with {@code Baobab.secret(this, "${field.fieldName}")} and never return, log or store it. */
@@ -45,17 +51,17 @@ public abstract class _${className} extends ${documentBaseClass} {
     /** Sealed Secret value; read the plain value with {@code Baobab.secret(this, "${field.fieldName}")} and never return, log or store it. */
     </#if>
     public ${field.javaType} get${field.accessorName}() {
-        <#if field.javaType == 'java.math.BigDecimal'>
+        <#if field.javaType == 'BigDecimal'>
         return readBigDecimalDataValue("${field.fieldName}");
         <#elseif field.javaType == 'Integer'>
         return readDataValue("${field.fieldName}", Integer.class);
         <#elseif field.javaType == 'Boolean'>
         return readDataValue("${field.fieldName}", Boolean.class);
-        <#elseif field.javaType == 'java.time.LocalDate'>
+        <#elseif field.javaType == 'LocalDate'>
         return readLocalDateDataValue("${field.fieldName}");
-        <#elseif field.javaType == 'java.time.LocalDateTime'>
+        <#elseif field.javaType == 'LocalDateTime'>
         return readLocalDateTimeDataValue("${field.fieldName}");
-        <#elseif field.javaType == 'java.util.List<String>'>
+        <#elseif field.javaType == 'List<String>'>
         return readStringListDataValue("${field.fieldName}");
         <#else>
         return readDataValue("${field.fieldName}", ${field.javaType}.class);

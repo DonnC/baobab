@@ -1,5 +1,7 @@
 package com.baobab.server.config;
 
+import com.baobab.core.siteevent.BaobabOnSiteEvent;
+import com.baobab.core.siteevent.SiteEvent;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
@@ -8,13 +10,17 @@ import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.ListOrder;
 import com.baobab.core.security.TenantContext;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.annotation.Order;
@@ -40,7 +46,7 @@ public class AppSwitchboard implements ApplicationRunner {
     private final BResourceRegistry registry;
     private final BaobabDB database;
     private final BaobabWorkspaceLocator workspace;
-    private final org.springframework.beans.factory.ObjectProvider<InstalledAppStatePersistenceBootstrapper> records;
+    private final ObjectProvider<InstalledAppStatePersistenceBootstrapper> records;
     /** When this server last read installed-apps.json, to notice a change made there, such as by baobab app disable. */
     private volatile long fileSeen;
     /** The installed apps, read at start; installing or removing an app restarts Baobab. */
@@ -48,7 +54,7 @@ public class AppSwitchboard implements ApplicationRunner {
 
     public AppSwitchboard(WorkspaceAppResourceLoader apps, BResourceRegistry registry, BaobabDB database,
                           BaobabWorkspaceLocator workspace,
-                          org.springframework.beans.factory.ObjectProvider<InstalledAppStatePersistenceBootstrapper> records) {
+                          ObjectProvider<InstalledAppStatePersistenceBootstrapper> records) {
         this.apps = apps;
         this.registry = registry;
         this.database = database;
@@ -75,8 +81,8 @@ public class AppSwitchboard implements ApplicationRunner {
 
     private long modified() {
         try {
-            return java.nio.file.Files.getLastModifiedTime(workspace.installedAppsStatePath()).toMillis();
-        } catch (java.io.IOException | RuntimeException missing) {
+            return Files.getLastModifiedTime(workspace.installedAppsStatePath()).toMillis();
+        } catch (IOException | RuntimeException missing) {
             return 0;
         }
     }
@@ -90,7 +96,7 @@ public class AppSwitchboard implements ApplicationRunner {
     }
 
     /** Tells the other servers, once the switch is recorded, to read the Installed App records now. */
-    public void announce(String appId, com.baobab.core.siteevent.@org.jspecify.annotations.Nullable BaobabSiteEvents events) {
+    public void announce(String appId, com.baobab.core.siteevent.@Nullable BaobabSiteEvents events) {
         if (events == null || !events.sharedBetweenServers()) return;
         try {
             events.publishSiteWide(TOPIC, Map.of("app", appId));
@@ -100,8 +106,8 @@ public class AppSwitchboard implements ApplicationRunner {
         }
     }
 
-    @com.baobab.core.siteevent.BaobabOnSiteEvent(TOPIC)
-    void switchedElsewhere(com.baobab.core.siteevent.SiteEvent event) {
+    @BaobabOnSiteEvent(TOPIC)
+    void switchedElsewhere(SiteEvent event) {
         if (!event.fromHere()) refresh();
     }
 

@@ -1,8 +1,10 @@
 package com.baobab.core.security;
 
+import com.baobab.core.utils.BaobabJsonUtils;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import java.util.*;
+import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -24,7 +26,7 @@ class BaobabFieldHistoryTest {
         assertThat(filters.historicalChanges("Project",Map.of("title",Map.of("new","Public")))).containsKey("title");
     }
     @Test void versionRecordsHideWhatTheirSourceTypeHides() {
-        new com.baobab.core.utils.BaobabJsonUtils(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build());
+        new BaobabJsonUtils(JsonMapper.builderWithJackson2Defaults().build());
         var filters=policies(new BaobabFieldPolicy() {
             @Override public boolean requiresFullRecord() { return false; }
             @Override public Set<String> hiddenFields(String type) { return "Employee".equals(type)?Set.of("salary"):Set.of(); }

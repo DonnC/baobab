@@ -80,7 +80,6 @@ public class BaobabVantSchemaSynthesizer {
         if (hasText(definition.persistenceAdapter())) {
             metadata.put("persistence_adapter", definition.persistenceAdapter());
         }
-        metadata.put("table_name", definition.tableName());
 
         ArrayNode sections = document.putArray("sections");
         ObjectNode section = sections.addObject();

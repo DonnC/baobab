@@ -2,26 +2,38 @@ package com.baobab.core.backup;
 
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabValidationException;
+import com.github.luben.zstd.ZstdInputStream;
 import com.github.luben.zstd.ZstdOutputStream;
 
+import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FilterInputStream;
+import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.LongConsumer;
 import java.util.function.Supplier;
@@ -211,7 +223,7 @@ public final class BackupWriter {
                     }
                     try (Stream<Path> dumped = Files.walk(dump)) {
                         for (Path file : dumped.filter(Files::isRegularFile).sorted().toList()) {
-                            putFile(tar, "database/" + dump.relativize(file).toString().replace(java.io.File.separatorChar, '/'), file, sealer);
+                            putFile(tar, "database/" + dump.relativize(file).toString().replace(File.separatorChar, '/'), file, sealer);
                         }
                     }
                     if (files != null) {
@@ -231,7 +243,7 @@ public final class BackupWriter {
             return stored;
         } catch (IOException error) {
             throw new UncheckedIOException(error);
-        } catch (java.sql.SQLException error) {
+        } catch (SQLException error) {
             throw new BaobabConfigurationException("Reading the database failed: " + error.getMessage(), error);
         } finally {
             delete(work);
@@ -241,7 +253,7 @@ public final class BackupWriter {
     /** {@code base}, or {@code base-2} and on when a backup of that second is already stored. */
     private String uniqueName(String base) {
         try {
-            java.util.Set<String> taken = new java.util.HashSet<>();
+            Set<String> taken = new HashSet<>();
             for (BaobabBackupDestination.Stored stored : destination.list()) taken.add(stored.file());
             String name = base;
             for (int i = 2; taken.contains(name + BackupManifest.ARCHIVE) || taken.contains(name + BackupManifest.SIDECAR); i++) name = base + "-" + i;
@@ -300,13 +312,13 @@ public final class BackupWriter {
     private BackupIndex.Reader previousIndex(BackupManifest previous) {
         try {
             InputStream archive = destination.open(previous.archive());
-            BackupTar.Reader tar = new BackupTar.Reader(new com.github.luben.zstd.ZstdInputStream(new java.io.BufferedInputStream(archive, 1 << 16)));
+            BackupTar.Reader tar = new BackupTar.Reader(new ZstdInputStream(new BufferedInputStream(archive, 1 << 16)));
             for (BackupTar.Entry entry = tar.next(); entry != null; entry = tar.next()) {
                 if (entry.name().equals(BackupIndex.ENTRY)) return readerClosing(entry.stream(), tar);
                 if (entry.name().equals(BackupIndex.ENTRY + BackupArchive.SEALED)) {
                     if (passphrase == null) break;
-                    java.io.PipedInputStream plain = new java.io.PipedInputStream(1 << 16);
-                    java.io.PipedOutputStream feed = new java.io.PipedOutputStream(plain);
+                    PipedInputStream plain = new PipedInputStream(1 << 16);
+                    PipedOutputStream feed = new PipedOutputStream(plain);
                     BackupCipher.Opener opener = new BackupCipher.Opener(passphrase);
                     InputStream sealed = entry.stream();
                     Thread.ofVirtual().start(() -> {
@@ -328,7 +340,7 @@ public final class BackupWriter {
     }
 
     private static BackupIndex.Reader readerClosing(InputStream in, BackupTar.Reader tar) throws IOException {
-        return new BackupIndex.Reader(new java.io.FilterInputStream(in) {
+        return new BackupIndex.Reader(new FilterInputStream(in) {
             @Override public void close() throws IOException {
                 tar.close();
             }
@@ -384,7 +396,7 @@ public final class BackupWriter {
                 int read = in.read(buffer, 0, (int) Math.min(buffer.length, left));
                 if (read < 0) {
                     changed = true;
-                    java.util.Arrays.fill(buffer, (byte) 0);
+                    Arrays.fill(buffer, (byte) 0);
                     while (left > 0) {
                         int n = (int) Math.min(buffer.length, left);
                         out.write(buffer, 0, n);
@@ -410,8 +422,8 @@ public final class BackupWriter {
 
     static String human(long bytes) {
         if (bytes < 1024 * 1024) return Math.max(1, bytes / 1024) + " KB";
-        if (bytes < 1024L * 1024 * 1024) return String.format(java.util.Locale.ROOT, "%.1f MB", bytes / 1048576.0);
-        return String.format(java.util.Locale.ROOT, "%.1f GB", bytes / 1073741824.0);
+        if (bytes < 1024L * 1024 * 1024) return String.format(Locale.ROOT, "%.1f MB", bytes / 1048576.0);
+        return String.format(Locale.ROOT, "%.1f GB", bytes / 1073741824.0);
     }
 
     private static String took(Instant started) {
@@ -428,7 +440,7 @@ public final class BackupWriter {
         }
     }
 
-    private static final class CountingStream extends java.io.FilterOutputStream {
+    private static final class CountingStream extends FilterOutputStream {
         long count;
 
         CountingStream(OutputStream out) {

@@ -1,6 +1,7 @@
 package com.baobab.organization.document;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.document.GenericDocument;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -23,7 +24,7 @@ import java.util.UUID;
 public abstract class _OrganizationRole extends BaobabDocument {
 
     private UUID role;
-    private com.baobab.core.document.GenericDocument roleDoc;
+    private GenericDocument roleDoc;
 
 
 }

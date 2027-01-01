@@ -1,15 +1,8 @@
 {
   "resource_name" : "OrganizationRole",
-  "resource_label" : "Organization Role",
   "module" : "organization",
-  "table_name" : "tabOrganizationRole",
   "tenant_scoped" : true,
   "autoname" : "UUID",
-  "track_changes" : false,
-  "user_cannot_create" : false,
-  "virtual_document" : false,
-  "single" : false,
-  "track_views" : false,
   "fields" : [ {
     "field_id" : "organization-role-role",
     "fieldname" : "role",
@@ -17,13 +10,7 @@
     "fieldtype" : "link",
     "storage" : "physical",
     "required" : true,
-    "indexed" : false,
     "in_list_view" : true,
-    "options" : "Role",
-    "unique" : false,
-    "no_copy" : false
-  } ],
-  "core_document" : false,
-  "authoring_editable" : true,
-  "read_only" : false
+    "options" : "Role"
+  } ]
 }

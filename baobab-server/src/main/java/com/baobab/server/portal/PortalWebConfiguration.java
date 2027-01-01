@@ -1,5 +1,13 @@
 package com.baobab.server.portal;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.io.Resource;
@@ -16,6 +24,10 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import org.springframework.web.servlet.resource.ResourceTransformer;
+import org.springframework.web.servlet.resource.ResourceTransformerChain;
+import org.springframework.web.servlet.resource.TransformedResource;
+import org.springframework.web.util.HtmlUtils;
 
 @Configuration
 public class PortalWebConfiguration implements WebMvcConfigurer {
@@ -25,19 +37,19 @@ public class PortalWebConfiguration implements WebMvcConfigurer {
     private final String deskUrl;
 
     public PortalWebConfiguration(PortalRegistry registry,
-            @org.springframework.beans.factory.annotation.Value("${baobab.notifications.site-url:}") String deskUrl) {
+            @Value("${baobab.notifications.site-url:}") String deskUrl) {
         this.registry = registry;
         this.deskUrl = deskUrl == null ? "" : deskUrl.strip().replaceAll("/+$", "");
     }
 
     @Bean
     public SimpleUrlHandlerMapping portalRootRoutes() throws Exception {
-        java.util.Map<String, Object> routes = new java.util.LinkedHashMap<>();
+        Map<String, Object> routes = new LinkedHashMap<>();
         for (var portal : registry.portals()) {
             ResourceHttpRequestHandler handler = new ResourceHttpRequestHandler();
-            handler.setLocations(java.util.List.of(new FileSystemResource(portal.root().toString() + "/")));
-            handler.setResourceResolvers(java.util.List.of(new SpaResolver(portal.root())));
-            handler.setResourceTransformers(java.util.List.of(new PortalIndexTransformer(portal.prefix(), deskUrl)));
+            handler.setLocations(List.of(new FileSystemResource(portal.root().toString() + "/")));
+            handler.setResourceResolvers(List.of(new SpaResolver(portal.root())));
+            handler.setResourceTransformers(List.of(new PortalIndexTransformer(portal.prefix(), deskUrl)));
             // PortalCacheFilter sets caching per file; the handler leaves the header alone.
             handler.afterPropertiesSet();
             HttpRequestHandler root = (request, response) -> {
@@ -53,7 +65,7 @@ public class PortalWebConfiguration implements WebMvcConfigurer {
 
     @Bean
     public org.springframework.boot.web.servlet.FilterRegistrationBean<PortalCacheFilter> portalCacheFilter(
-            @org.springframework.beans.factory.annotation.Value("${baobab.security.desk-content-security-policy:" + PortalCacheFilter.DESK_POLICY + "}")
+            @Value("${baobab.security.desk-content-security-policy:" + PortalCacheFilter.DESK_POLICY + "}")
             String deskPolicy) {
         var registration = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(new PortalCacheFilter(registry, deskPolicy));
         registration.setName("portalCacheFilter");
@@ -72,35 +84,35 @@ public class PortalWebConfiguration implements WebMvcConfigurer {
         }
     }
 
-    static final class PortalIndexTransformer implements org.springframework.web.servlet.resource.ResourceTransformer {
+    static final class PortalIndexTransformer implements ResourceTransformer {
         private final String prefix;
         private final String deskUrl;
         PortalIndexTransformer(String prefix, String deskUrl) { this.prefix = prefix; this.deskUrl = deskUrl; }
 
         @Override public Resource transform(HttpServletRequest request, Resource resource,
-                org.springframework.web.servlet.resource.ResourceTransformerChain chain) throws IOException {
+                ResourceTransformerChain chain) throws IOException {
             Resource resolved = chain.transform(request, resource);
             if (!"index.html".equals(resolved.getFilename())) return resolved;
             String context = request.getContextPath();
             String html;
             try (var stream = resolved.getInputStream()) {
-                html = new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                html = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
             }
-            String base = "<base href=\"" + org.springframework.web.util.HtmlUtils.htmlEscape(context + prefix + "/") + "\">";
-            if (java.util.regex.Pattern.compile("(?i)<base\\b[^>]*>").matcher(html).find()) {
-                html = html.replaceFirst("(?i)<base\\b[^>]*>", java.util.regex.Matcher.quoteReplacement(base));
+            String base = "<base href=\"" + HtmlUtils.htmlEscape(context + prefix + "/") + "\">";
+            if (Pattern.compile("(?i)<base\\b[^>]*>").matcher(html).find()) {
+                html = html.replaceFirst("(?i)<base\\b[^>]*>", Matcher.quoteReplacement(base));
             } else {
-                html = html.replaceFirst("(?i)<head\\b[^>]*>", "$0" + java.util.regex.Matcher.quoteReplacement(base));
+                html = html.replaceFirst("(?i)<head\\b[^>]*>", "$0" + Matcher.quoteReplacement(base));
             }
             // Where Desk is, so a portal links to records there without guessing ports: the site address when one
             // is set, otherwise Desk on this server.
             String desk = deskUrl.isEmpty() ? context + PortalRegistry.DESK_PREFIX : deskUrl;
             String meta = "<meta name=\"baobab-base-path\" content=\""
-                    + org.springframework.web.util.HtmlUtils.htmlEscape(context) + "\">"
-                    + "<meta name=\"baobab-desk-url\" content=\"" + org.springframework.web.util.HtmlUtils.htmlEscape(desk) + "\">";
-            html = html.replaceFirst("(?i)<head\\b[^>]*>", "$0" + java.util.regex.Matcher.quoteReplacement(meta));
-            return new org.springframework.web.servlet.resource.TransformedResource(resolved,
-                    html.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    + HtmlUtils.htmlEscape(context) + "\">"
+                    + "<meta name=\"baobab-desk-url\" content=\"" + HtmlUtils.htmlEscape(desk) + "\">";
+            html = html.replaceFirst("(?i)<head\\b[^>]*>", "$0" + Matcher.quoteReplacement(meta));
+            return new TransformedResource(resolved,
+                    html.getBytes(StandardCharsets.UTF_8));
         }
     }
 
@@ -109,7 +121,7 @@ public class PortalWebConfiguration implements WebMvcConfigurer {
         SpaResolver(Path root) { this.root = root; }
 
         @Override protected Resource resolveResourceInternal(HttpServletRequest request, String path,
-                java.util.List<? extends Resource> locations, ResourceResolverChain chain) {
+                List<? extends Resource> locations, ResourceResolverChain chain) {
             // PathResourceResolver rejects an empty request before calling getResource.
             return super.resolveResourceInternal(request, path.isBlank() ? "index.html" : path, locations, chain);
         }
@@ -119,7 +131,7 @@ public class PortalWebConfiguration implements WebMvcConfigurer {
             if (path.startsWith("/")) path = path.substring(1);
             // Fail closed before SPA fallback, including encoded traversal and Windows separators.
             if (path.contains("%") || path.contains("\\") || path.startsWith("/")
-                    || java.util.Arrays.stream(path.split("/")).anyMatch(part -> part.startsWith("."))
+                    || Arrays.stream(path.split("/")).anyMatch(part -> part.startsWith("."))
                     || path.endsWith(".map") || path.endsWith(".pem") || path.endsWith(".key")) return null;
             Resource asset = super.getResource(path, location);
             if (asset != null) {

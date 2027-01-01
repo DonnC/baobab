@@ -1,7 +1,9 @@
 package com.baobab.server.api;
 
+import com.baobab.core.notification.SystemEvents;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.server.BaobabServerApplication;
+import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
@@ -40,11 +42,11 @@ class BaobabPasswordIntegrationTest {
 
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper mapper;
-    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired private JdbcTemplate jdbc;
 
     private int passwordNotices(String ignoredEmail) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM tabNotification WHERE event = ? AND subject = 'Your password was changed'",
-                Integer.class, com.baobab.core.notification.SystemEvents.PASSWORD_CHANGED);
+                Integer.class, SystemEvents.PASSWORD_CHANGED);
     }
 
     @Test

@@ -1,9 +1,11 @@
 package com.baobab.server.api;
 
+import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.generator.BaobabGeneratorService;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.service.GenericDocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.BaobabServerApplication;
 import com.baobab.server.authoring.WorkspaceBaobabDocumentBlueprintWriter;
@@ -52,8 +54,8 @@ class BaobabSingleDocumentIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private BaobabDB database;
     @Autowired private BResourceRegistry registry;
-    @Autowired private com.baobab.core.service.GenericDocumentService documents;
-    @Autowired private com.baobab.core.cache.BaobabCaches cache;
+    @Autowired private GenericDocumentService documents;
+    @Autowired private BaobabCaches cache;
 
     @BeforeEach
     void setUp() throws Exception {

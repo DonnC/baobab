@@ -1,14 +1,44 @@
 package com.baobab.server.query;
 
 import com.baobab.core.generator.BaobabGeneratorService;
+import com.baobab.core.job.JobManager;
+import com.baobab.core.job.JobResult;
+import com.baobab.core.job.JobWorker;
 import com.baobab.core.persistence.BaobabSqlDialect;
+import com.baobab.core.progress.BaobabProgressTracker;
+import com.baobab.core.progress.ProgressState;
+import com.baobab.core.report.BaobabReportSource;
+import com.baobab.core.report.ReportFilter;
+import com.baobab.core.report.ReportPage;
+import com.baobab.core.security.TenantContext;
 import com.baobab.server.BaobabServerApplication;
 import com.baobab.server.authoring.WorkspaceBaobabDocumentBlueprintWriter;
+import com.baobab.server.report.ReportSchedulesProbe;
+import com.jayway.jsonpath.JsonPath;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
+import java.util.zip.ZipFile;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -17,6 +47,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import tools.jackson.databind.ObjectMapper;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
@@ -34,7 +66,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * reports run them, SQL and app code page by page, and export every row as CSV, Excel or PDF in a background job.
  */
 @SpringBootTest(classes = BaobabServerApplication.class, properties = "baobab.reports.excel-sheet-rows=2")
-@org.springframework.context.annotation.Import(QueryIntegrationTest.Squares.class)
+@Import(QueryIntegrationTest.Squares.class)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class QueryIntegrationTest {
@@ -46,8 +78,8 @@ class QueryIntegrationTest {
     @MockitoSpyBean private BaobabGeneratorService generatorService;
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private com.baobab.core.job.JobWorker worker;
-    @Autowired private com.baobab.core.job.JobManager jobs;
+    @Autowired private JobWorker worker;
+    @Autowired private JobManager jobs;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -158,7 +190,7 @@ class QueryIntegrationTest {
                  {"fieldname": "from_date", "label": "From", "fieldtype": "Date", "field": "posting_date", "operator": ">=", "default": "@today-400"}]
                 """)));
         as(get("/api/reports/" + report + "/filters")).andExpect(status().isOk())
-                .andExpect(jsonPath("$[1].default").value(java.time.LocalDate.now().minusDays(400).toString()));
+                .andExpect(jsonPath("$[1].default").value(LocalDate.now().minusDays(400).toString()));
         as(post("/api/reports/" + report + "/rows").contentType(MediaType.APPLICATION_JSON).content("{\"filters\": {\"status\": \"Paid\"}}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.columns[0]").value("customer.region"))
@@ -180,12 +212,12 @@ class QueryIntegrationTest {
                 .andExpect(jsonPath("$.title").value("Invoiced by region")).andExpect(jsonPath("$.filters.length()").value(2))
                 .andExpect(jsonPath("$.query").doesNotExist());
 
-        String csv = new String(exported(report, "csv", "{\"status\": \"Paid\"}"), java.nio.charset.StandardCharsets.UTF_8);
+        String csv = new String(exported(report, "csv", "{\"status\": \"Paid\"}"), StandardCharsets.UTF_8);
         org.assertj.core.api.Assertions.assertThat(csv).endsWith(",Invoiced,Invoices\r\nNorth,150.5,2\r\nSouth,30,1\r\n");
         byte[] excel = exported(report, "xlsx", "{}");
-        org.assertj.core.api.Assertions.assertThat(new String(excel, 0, 2, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("PK");
+        org.assertj.core.api.Assertions.assertThat(new String(excel, 0, 2, StandardCharsets.US_ASCII)).isEqualTo("PK");
         byte[] pdf = exported(report, "pdf", "{}");
-        org.assertj.core.api.Assertions.assertThat(new String(pdf, 0, 5, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
+        org.assertj.core.api.Assertions.assertThat(new String(pdf, 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
     }
 
     @Test
@@ -202,7 +234,7 @@ class QueryIntegrationTest {
                  {"fn": "from_date", "label": "From", "type": "Date", "field": "posting_date", "op": ">=", "default": "@T-400"}]
                 """)));
         as(get("/api/reports/" + report + "/filters")).andExpect(status().isOk())
-                .andExpect(jsonPath("$[1].default").value(java.time.LocalDate.now().minusDays(400).toString()));
+                .andExpect(jsonPath("$[1].default").value(LocalDate.now().minusDays(400).toString()));
         as(post("/api/reports/" + report + "/rows").contentType(MediaType.APPLICATION_JSON).content("{\"filters\": {\"status\": \"Paid\"}}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rows[0]['customer.region']").value("North"))
@@ -272,8 +304,8 @@ class QueryIntegrationTest {
         report("""
                 {"title": "Raw", "source": "SQL", "enabled": 1, "sql": %s}
                 """.formatted(quote("SELECT tenant_id, title FROM tabQueryInvoice")));
-        String suffix = java.util.UUID.randomUUID().toString().substring(0, 8);
-        String role = new tools.jackson.databind.ObjectMapper().readTree(as(post("/api/document/Role").contentType(MediaType.APPLICATION_JSON)
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String role = new ObjectMapper().readTree(as(post("/api/document/Role").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"role_name\": \"Report reader " + suffix + "\"}")).andReturn().getResponse().getContentAsString()).path("id").asString();
         for (String type : new String[] {"Report", "QueryInvoice"}) {
             as(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON)
@@ -290,8 +322,8 @@ class QueryIntegrationTest {
         mvc.perform(get("/api/document/Report").header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", reader))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(runnable)))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("Customers"))))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("\"Raw\""))));;
+                .andExpect(content().string(Matchers.not(containsString("Customers"))))
+                .andExpect(content().string(Matchers.not(containsString("\"Raw\""))));;
 
         // Someone who may not read customers can still sort a summary by its customer column: by id, not by title.
         String byCustomer = report("""
@@ -307,9 +339,9 @@ class QueryIntegrationTest {
     void theBuilderReadsTheFieldsAPersonMayReportOn() throws Exception {
         as(get("/api/reports/fields/QueryInvoice")).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].fieldname").value("name"))
-                .andExpect(jsonPath("$[?(@.fieldname == 'customer')].fieldtype").value(org.hamcrest.Matchers.hasItem("Link")))
-                .andExpect(jsonPath("$[?(@.fieldname == 'customer')].options").value(org.hamcrest.Matchers.hasItem("QueryCustomer")))
-                .andExpect(jsonPath("$[?(@.fieldname == 'total')].fieldtype").value(org.hamcrest.Matchers.hasItem("Float")));
+                .andExpect(jsonPath("$[?(@.fieldname == 'customer')].fieldtype").value(Matchers.hasItem("Link")))
+                .andExpect(jsonPath("$[?(@.fieldname == 'customer')].options").value(Matchers.hasItem("QueryCustomer")))
+                .andExpect(jsonPath("$[?(@.fieldname == 'total')].fieldtype").value(Matchers.hasItem("Float")));
         as(get("/api/reports/fields/NoSuchType")).andExpect(status().isForbidden());
         // A summary sorted by a Link column follows the records' titles, not their ids, and the sort column stays hidden.
         for (boolean descending : new boolean[] {false, true}) {
@@ -338,12 +370,12 @@ class QueryIntegrationTest {
                 .andExpect(jsonPath("$.labels.invoiced").value("Invoiced"));
     }
 
-    @Autowired private com.baobab.server.report.ReportSchedulesProbe schedules;
+    @Autowired private ReportSchedulesProbe schedules;
 
-    private com.baobab.core.job.JobResult runSchedule(String schedule) throws Exception {
+    private JobResult runSchedule(String schedule) throws Exception {
         String started = as(post("/api/reports/schedules/" + schedule + "/run")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String job = com.jayway.jsonpath.JsonPath.read(started, "$.job");
-        return com.baobab.core.security.TenantContext.callAs(com.baobab.core.security.TenantContext.system(TENANT), () -> {
+        String job = JsonPath.read(started, "$.job");
+        return TenantContext.callAs(TenantContext.system(TENANT), () -> {
             awaitResult(job);
             return jobs.result(job).orElseThrow(() -> new AssertionError("The run did not finish: "
                     + jobs.find(job).map(found -> found.getStatus() + " " + found.getData()).orElse("missing")));
@@ -356,7 +388,7 @@ class QueryIntegrationTest {
                 {"title": "Paid invoices", "source": "Query", "enabled": 1, "document_type": "QueryInvoice", "query": %s, "filters": %s}
                 """.formatted(quote("{\"columns\": [{\"expression\": \"title\"}, {\"expression\": \"total\"}]}"),
                 quote("[{\"fieldname\": \"status\", \"label\": \"Status\", \"fieldtype\": \"Select\", \"options\": \"Paid\\nDraft\"}]")));
-        String suffix = java.util.UUID.randomUUID().toString().substring(0, 8);
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
         String colleague = "colleague-" + suffix + "@example.org";
         as(post("/api/document/User").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\": \"" + colleague + "\", \"first_name\": \"Colleague\"}")).andExpect(status().isCreated());
@@ -377,8 +409,8 @@ class QueryIntegrationTest {
                 .andExpect(jsonPath("$.last_status").doesNotExist())
                 .andExpect(jsonPath("$.next_run_at").exists())
                 .andReturn().getResponse().getContentAsString();
-        String schedule = com.jayway.jsonpath.JsonPath.read(saved, "$.name");
-        org.assertj.core.api.Assertions.assertThat(com.baobab.server.report.ReportSchedulesProbe.cron(java.util.Map.of(
+        String schedule = JsonPath.read(saved, "$.name");
+        org.assertj.core.api.Assertions.assertThat(ReportSchedulesProbe.cron(Map.of(
                 "frequency", "Every weekday", "at_time", "06:30"))).isEqualTo("0 30 6 * * MON-FRI");
 
         // With no Notification Rule, the file goes to the person it runs as.
@@ -398,7 +430,7 @@ class QueryIntegrationTest {
                 .content(rule.formatted("Paid invoices to colleague " + suffix, "ReportSchedule", colleague,
                         quote("[[\"name\", \"=\", \"" + schedule + "\"]]")))).andExpect(status().isCreated());
 
-        com.baobab.core.job.JobResult result = runSchedule(schedule);
+        JobResult result = runSchedule(schedule);
         as(get("/api/document/ReportSchedule/" + schedule)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.last_status").value("Sent by 1 rule to 1 person"))
                 .andExpect(jsonPath("$.last_rows").value(3))
@@ -407,25 +439,25 @@ class QueryIntegrationTest {
         String delivery = "{}";
         for (int i = 0; i < 50; i++) {
             delivery = as(get("/api/reports/schedules/" + schedule + "/delivery")).andExpect(status().isOk())
-                    .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
-            if (com.jayway.jsonpath.JsonPath.<Integer>read(delivery, "$.runs.length()") >= 2) break;
+                    .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+            if (JsonPath.<Integer>read(delivery, "$.runs.length()") >= 2) break;
             Thread.sleep(100);
         }
-        org.assertj.core.api.Assertions.assertThat(com.jayway.jsonpath.JsonPath.<String>read(delivery, "$.rules[0].recipients[0]")).isEqualTo("user:" + colleague);
-        org.assertj.core.api.Assertions.assertThat(com.jayway.jsonpath.JsonPath.<String>read(delivery, "$.runs[0].result")).isEqualTo("Sent by 1 rule to 1 person");
-        org.assertj.core.api.Assertions.assertThat(com.jayway.jsonpath.JsonPath.<Integer>read(delivery, "$.runs[0].rows")).isEqualTo(3);
-        org.assertj.core.api.Assertions.assertThat(com.jayway.jsonpath.JsonPath.<String>read(delivery, "$.runs[0].file")).isEqualTo(result.name());
-        org.assertj.core.api.Assertions.assertThat(com.jayway.jsonpath.JsonPath.<String>read(delivery, "$.runs[1].result")).startsWith("Sent to " + ACTOR);
-        org.assertj.core.api.Assertions.assertThat(com.jayway.jsonpath.JsonPath.<String>read(delivery, "$.rules[0].rule_name")).startsWith("Paid invoices to colleague");
-        org.assertj.core.api.Assertions.assertThat(com.jayway.jsonpath.JsonPath.<Integer>read(delivery, "$.hidden_rules")).isZero();
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<String>read(delivery, "$.rules[0].recipients[0]")).isEqualTo("user:" + colleague);
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<String>read(delivery, "$.runs[0].result")).isEqualTo("Sent by 1 rule to 1 person");
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<Integer>read(delivery, "$.runs[0].rows")).isEqualTo(3);
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<String>read(delivery, "$.runs[0].file")).isEqualTo(result.name());
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<String>read(delivery, "$.runs[1].result")).startsWith("Sent to " + ACTOR);
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<String>read(delivery, "$.rules[0].rule_name")).startsWith("Paid invoices to colleague");
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<Integer>read(delivery, "$.hidden_rules")).isZero();
         // Someone who may not read the schedule learns nothing about who gets it.
         mvc.perform(get("/api/reports/schedules/" + schedule + "/delivery").header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", colleague))
                 .andExpect(result1 -> org.assertj.core.api.Assertions.assertThat(result1.getResponse().getStatus()).isIn(403, 404));
         // The colleague may download the file, through the share the run made; it holds the paid invoices only.
         String csv = mvc.perform(get("/api/core/files/" + result.name() + "/content").header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", colleague))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         org.assertj.core.api.Assertions.assertThat(csv).contains("INV-1").contains("INV-4").doesNotContain("INV-3");
-        com.baobab.core.security.TenantContext.runAs(com.baobab.core.security.TenantContext.system(TENANT), () -> {
+        TenantContext.runAs(TenantContext.system(TENANT), () -> {
             for (int i = 0; i < 10; i++) worker.runNext();
         });
         org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + BaobabSqlDialect.H2.tableName("tabUserNotification")
@@ -434,9 +466,9 @@ class QueryIntegrationTest {
 
         // Due now: the minute's sweep queues it once, however many times it runs.
         jdbc.update("UPDATE " + BaobabSqlDialect.H2.tableName("tabReportSchedule") + " SET next_run_at = ? WHERE name = ?",
-                java.sql.Timestamp.from(java.time.Instant.now().minusSeconds(60)), schedule);
-        int first = com.baobab.core.security.TenantContext.callAs(com.baobab.core.security.TenantContext.system(TENANT), () -> schedules.queueDue(java.time.Instant.now()));
-        int again = com.baobab.core.security.TenantContext.callAs(com.baobab.core.security.TenantContext.system(TENANT), () -> schedules.queueDue(java.time.Instant.now()));
+                Timestamp.from(Instant.now().minusSeconds(60)), schedule);
+        int first = TenantContext.callAs(TenantContext.system(TENANT), () -> schedules.queueDue(Instant.now()));
+        int again = TenantContext.callAs(TenantContext.system(TENANT), () -> schedules.queueDue(Instant.now()));
         org.assertj.core.api.Assertions.assertThat(first).isEqualTo(1);
         org.assertj.core.api.Assertions.assertThat(again).isZero();
     }
@@ -446,14 +478,14 @@ class QueryIntegrationTest {
         String report = report("""
                 {"title": "All invoices", "source": "Query", "enabled": 1, "document_type": "QueryInvoice", "query": %s}
                 """.formatted(quote("{\"columns\": [{\"expression\": \"title\"}]}")));
-        String suffix = java.util.UUID.randomUUID().toString().substring(0, 8);
-        String role = new tools.jackson.databind.ObjectMapper().readTree(as(post("/api/document/Role").contentType(MediaType.APPLICATION_JSON)
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String role = new ObjectMapper().readTree(as(post("/api/document/Role").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"role_name\": \"Scheduler " + suffix + "\"}")).andReturn().getResponse().getContentAsString()).path("id").asString();
         as(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"role\": \"" + role + "\", \"document_type\": \"Report\", \"has_read\": true}")).andExpect(status().isCreated());
         as(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"role\": \"" + role + "\", \"document_type\": \"QueryInvoice\", \"has_read\": true, \"actions\": \"export\"}")).andExpect(status().isCreated());
-        String schedulePermission = com.jayway.jsonpath.JsonPath.read(as(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON)
+        String schedulePermission = JsonPath.read(as(post("/api/document/RolePermission").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"role\": \"" + role + "\", \"document_type\": \"ReportSchedule\", \"has_read\": true, \"has_write\": true, \"has_create\": true}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.name");
         String scheduler = "scheduler-" + suffix + "@example.org";
@@ -478,26 +510,26 @@ class QueryIntegrationTest {
                         .content(body.formatted(suffix + " all", report, "The workspace")))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.run_scope").value("The workspace"))
                 .andReturn().getResponse().getContentAsString();
-        String schedule = com.jayway.jsonpath.JsonPath.read(saved, "$.name");
-        com.baobab.core.job.JobResult result = runSchedule(schedule);
+        String schedule = JsonPath.read(saved, "$.name");
+        JobResult result = runSchedule(schedule);
         as(get("/api/document/ReportSchedule/" + schedule)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.last_status").value("Sent to " + ACTOR + " (no Notification Rule)"));
         as(get("/api/core/files/" + result.name() + "/content")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("INV-1")));
 
         // Given the right, the scheduler saves one; the right is checked again at each run, so taking it away stops it.
-        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/document/RolePermission/" + schedulePermission)
+        as(MockMvcRequestBuilders.put("/api/document/RolePermission/" + schedulePermission)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"actions\": \"run_as_workspace\"}")).andExpect(status().isOk());
         String theirs = mvc.perform(post("/api/document/ReportSchedule").contentType(MediaType.APPLICATION_JSON)
                         .content(body.formatted(suffix + " theirs", report, "The workspace"))
                         .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", scheduler))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        String theirSchedule = com.jayway.jsonpath.JsonPath.read(theirs, "$.name");
-        as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/document/RolePermission/" + schedulePermission)
+        String theirSchedule = JsonPath.read(theirs, "$.name");
+        as(MockMvcRequestBuilders.put("/api/document/RolePermission/" + schedulePermission)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"actions\": \"\"}")).andExpect(status().isOk());
         String started = as(post("/api/reports/schedules/" + theirSchedule + "/run")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String job = com.jayway.jsonpath.JsonPath.read(started, "$.job");
-        com.baobab.core.security.TenantContext.callAs(com.baobab.core.security.TenantContext.system(TENANT), () -> {
+        String job = JsonPath.read(started, "$.job");
+        TenantContext.callAs(TenantContext.system(TENANT), () -> {
             for (int i = 0; i < 30 && worker.runNext(); i++) { }
             return null;
         });
@@ -514,28 +546,28 @@ class QueryIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rows[0].number").value(3)).andExpect(jsonPath("$.rows[0].square").value(9))
                 .andExpect(jsonPath("$.rows.length()").value(2)).andExpect(jsonPath("$.total").value(5));
-        String csv = new String(exported(report, "csv", "{\"up_to\": 3}"), java.nio.charset.StandardCharsets.UTF_8);
+        String csv = new String(exported(report, "csv", "{\"up_to\": 3}"), StandardCharsets.UTF_8);
         org.assertj.core.api.Assertions.assertThat(csv).isEqualTo("\uFEFFNumber,Square\r\n1,1\r\n2,4\r\n3,9\r\n");
         as(post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content(
                 "{\"title\": \"Missing\", \"source\": \"App\", \"app_report\": \"test.nothing\"}")).andExpect(status().isBadRequest());
     }
 
-    @org.springframework.boot.test.context.TestConfiguration
+    @TestConfiguration
     static class Squares {
-        @org.springframework.context.annotation.Bean
-        com.baobab.core.report.BaobabReportSource squares() {
-            return new com.baobab.core.report.BaobabReportSource() {
+        @Bean
+        BaobabReportSource squares() {
+            return new BaobabReportSource() {
                 public String key() { return "test.squares"; }
                 public String title() { return "Squares"; }
-                public java.util.List<com.baobab.core.report.ReportFilter> filters() {
-                    return java.util.List.of(com.baobab.core.report.ReportFilter.of("up_to", "Up to", "Int").defaultValue(10));
+                public List<ReportFilter> filters() {
+                    return List.of(ReportFilter.of("up_to", "Up to", "Int").defaultValue(10));
                 }
-                public com.baobab.core.report.ReportPage page(java.util.Map<String, Object> filters, int offset, int limit) {
+                public ReportPage page(Map<String, Object> filters, int offset, int limit) {
                     int upTo = Integer.parseInt(String.valueOf(filters.get("up_to")));
-                    java.util.List<java.util.Map<String, Object>> rows = new java.util.ArrayList<>();
-                    for (int n = offset + 1; n <= Math.min(upTo, offset + limit); n++) rows.add(new java.util.LinkedHashMap<String, Object>(java.util.Map.of("number", n, "square", n * n)));
+                    List<Map<String, Object>> rows = new ArrayList<>();
+                    for (int n = offset + 1; n <= Math.min(upTo, offset + limit); n++) rows.add(new LinkedHashMap<String, Object>(Map.of("number", n, "square", n * n)));
                     rows.forEach(row -> { Object square = row.remove("square"); row.put("square", square); });
-                    return new com.baobab.core.report.ReportPage(java.util.List.of("number", "square"), rows, (long) upTo, java.util.Map.of());
+                    return new ReportPage(List.of("number", "square"), rows, (long) upTo, Map.of());
                 }
             };
         }
@@ -547,17 +579,17 @@ class QueryIntegrationTest {
                 {"format": "csv", "columns": [{"key": "title", "label": "Invoice"}, {"key": "customer", "label": "Customer"},
                                               {"key": "total", "label": "Total"}],
                  "filters": [["status", "=", "Paid"]], "order_by": "total", "descending": true}
-                """), java.nio.charset.StandardCharsets.UTF_8);
+                """), StandardCharsets.UTF_8);
         org.assertj.core.api.Assertions.assertThat(csv).isEqualTo("\uFEFFInvoice,Customer,Total\r\nINV-1,Acme,100\r\nINV-2,Acme,50.5\r\nINV-4,Bolt,30\r\n");
         byte[] excel = finished("/api/reports/list/QueryInvoice/export", "{\"format\": \"xlsx\", \"columns\": [{\"key\": \"title\", \"label\": \"Invoice\"}]}");
-        org.assertj.core.api.Assertions.assertThat(new String(excel, 0, 2, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("PK");
+        org.assertj.core.api.Assertions.assertThat(new String(excel, 0, 2, StandardCharsets.US_ASCII)).isEqualTo("PK");
         // Sheets of two rows here (baobab.reports.excel-sheet-rows=2): every invoice is in the file, over as many sheets as it takes.
         long invoices = jdbc.queryForObject("SELECT COUNT(*) FROM " + BaobabSqlDialect.H2.tableName("tabQueryInvoice"), Long.class);
         org.assertj.core.api.Assertions.assertThat(sheets(excel)).isEqualTo((invoices + 1) / 2).isGreaterThan(1);
         // A filter on a linked record's field, as Desk's list sends it.
         String north = new String(finished("/api/reports/list/QueryInvoice/export", """
                 {"format": "csv", "columns": [{"key": "title", "label": "Invoice"}], "filters": [["customer.region", "=", "South"]]}
-                """), java.nio.charset.StandardCharsets.UTF_8);
+                """), StandardCharsets.UTF_8);
         org.assertj.core.api.Assertions.assertThat(north).isEqualTo("\uFEFFInvoice\r\nINV-4\r\nINV-3\r\n");
         as(post("/api/reports/list/QueryInvoice/export").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"format\": \"csv\", \"columns\": [{\"key\": \"totl\", \"label\": \"Total\"}]}"))
@@ -571,11 +603,11 @@ class QueryIntegrationTest {
         var response = as(post("/api/document/Report").contentType(MediaType.APPLICATION_JSON).content(json)).andReturn().getResponse();
         org.assertj.core.api.Assertions.assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(201);
         String created = response.getContentAsString();
-        return com.jayway.jsonpath.JsonPath.read(created, "$.name");
+        return JsonPath.read(created, "$.name");
     }
 
     /** Starts an export, runs background jobs until it is done, and downloads the file as the person who asked. */
-    @org.springframework.beans.factory.annotation.Autowired com.baobab.core.progress.BaobabProgressTracker progress;
+    @Autowired BaobabProgressTracker progress;
 
     private byte[] exported(String report, String format, String filters) throws Exception {
         return finished("/api/reports/" + report + "/export", "{\"format\": \"" + format + "\", \"filters\": " + filters + "}");
@@ -584,14 +616,14 @@ class QueryIntegrationTest {
     private byte[] finished(String path, String body) throws Exception {
         String started = as(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String job = com.jayway.jsonpath.JsonPath.read(started, "$.job");
-        com.baobab.core.job.JobResult result = com.baobab.core.security.TenantContext.callAs(com.baobab.core.security.TenantContext.system(TENANT), () -> {
+        String job = JsonPath.read(started, "$.job");
+        JobResult result = TenantContext.callAs(TenantContext.system(TENANT), () -> {
             awaitResult(job);
             var done = jobs.result(job).orElseThrow(() -> new AssertionError("The export did not finish: "
                     + jobs.find(job).map(found -> found.getStatus() + " " + found.getData()).orElse("missing")));
             // The person who asked saw it live; the last word says how many rows were written.
             var shown = progress.of("export:" + job).read().orElseThrow();
-            org.assertj.core.api.Assertions.assertThat(shown.state()).isEqualTo(com.baobab.core.progress.ProgressState.State.DONE);
+            org.assertj.core.api.Assertions.assertThat(shown.state()).isEqualTo(ProgressState.State.DONE);
             org.assertj.core.api.Assertions.assertThat(shown.message()).contains("rows exported");
             org.assertj.core.api.Assertions.assertThat(shown.owner()).isNotBlank();
             // A list is counted first, so its progress had a total to show a percent against.
@@ -606,16 +638,16 @@ class QueryIntegrationTest {
     }
 
     /** How many worksheets an .xlsx holds. */
-    private static long sheets(byte[] xlsx) throws java.io.IOException {
+    private static long sheets(byte[] xlsx) throws IOException {
         // Read through the zip's directory, as Excel does: a streamed .xlsx writes each entry's size after its data.
-        java.nio.file.Path file = java.nio.file.Files.createTempFile("export", ".xlsx");
+        Path file = Files.createTempFile("export", ".xlsx");
         try {
-            java.nio.file.Files.write(file, xlsx);
-            try (var zip = new java.util.zip.ZipFile(file.toFile())) {
+            Files.write(file, xlsx);
+            try (var zip = new ZipFile(file.toFile())) {
                 return zip.stream().filter(entry -> entry.getName().matches("xl/worksheets/sheet\\d+\\.xml")).count();
             }
         } finally {
-            java.nio.file.Files.deleteIfExists(file);
+            Files.deleteIfExists(file);
         }
     }
 
@@ -706,9 +738,9 @@ class QueryIntegrationTest {
 
     /** Runs jobs until {@code job} has a result, for up to 30 seconds: the server's own worker may have claimed it first. */
     private void awaitResult(String job) {
-        long until = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
         while (jobs.result(job).isEmpty() && System.nanoTime() < until) {
-            if (!worker.runNext()) java.util.concurrent.locks.LockSupport.parkNanos(50_000_000L);
+            if (!worker.runNext()) LockSupport.parkNanos(50_000_000L);
         }
     }
 

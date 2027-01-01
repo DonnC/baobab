@@ -2,10 +2,14 @@ package com.baobab.server.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.baobab.core.exception.BaobabLimitReachedException;
 import com.baobab.core.limit.BaobabLimits;
+import com.baobab.core.limit.BaobabRateLimit;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.security.TenantExecution;
 import com.baobab.core.shared.MemorySharedStore;
 import java.lang.reflect.Method;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -20,7 +24,7 @@ class HeavyRequestLimitTest {
     }
 
     static class Quotes {
-        @com.baobab.core.limit.BaobabRateLimit(max = 2, seconds = 60)
+        @BaobabRateLimit(max = 2, seconds = 60)
         public String quote() {
             return "ok";
         }
@@ -62,7 +66,7 @@ class HeavyRequestLimitTest {
         assertThat(limit.preHandle(get("/api/quotes"), new MockHttpServletResponse(), handler)).isTrue();
         MockHttpServletResponse third = new MockHttpServletResponse();
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> limit.preHandle(get("/api/quotes"), third, handler))
-                .isInstanceOf(com.baobab.core.exception.BaobabLimitReachedException.class);
+                .isInstanceOf(BaobabLimitReachedException.class);
         assertThat(third.getHeader("RateLimit-Remaining")).isEqualTo("0");
 
         TenantContext.setCurrent(TenantContext.system("default"));
@@ -70,7 +74,7 @@ class HeavyRequestLimitTest {
     }
 
     private static void as(String tenant, String user) {
-        TenantContext.setCurrent(new com.baobab.core.security.TenantExecution(tenant, user, java.util.Set.of(), false));
+        TenantContext.setCurrent(new TenantExecution(tenant, user, Set.of(), false));
     }
 
     private static MockHttpServletRequest post(String path) {

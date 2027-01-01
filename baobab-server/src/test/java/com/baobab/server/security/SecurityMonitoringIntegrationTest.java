@@ -29,6 +29,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -172,7 +173,7 @@ class SecurityMonitoringIntegrationTest {
         return documents.insert("WebPage", page);
     }
 
-    private static void await(java.util.function.BooleanSupplier done) throws InterruptedException {
+    private static void await(BooleanSupplier done) throws InterruptedException {
         for (int i = 0; i < 100 && !done.getAsBoolean(); i++) Thread.sleep(100);
         assertThat(done.getAsBoolean()).as("waited 10 seconds").isTrue();
     }

@@ -1,9 +1,32 @@
 package com.baobab.core.service;
 
+import com.baobab.core.audit.AuditExecutionContext;
+import com.baobab.core.audit.BaobabReference;
 import com.baobab.core.document.ExceptionLog;
+import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.shared.BaobabSharedStore;
+import com.baobab.core.stream.BaobabOnStream;
+import com.baobab.core.stream.BaobabStreams;
+import com.baobab.core.stream.StreamEvent;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabSecretUtils;
+import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.context.ApplicationEventPublisher;
@@ -18,18 +41,18 @@ import java.util.Set;
 import java.util.UUID;
 
 @Service
-@lombok.extern.slf4j.Slf4j
+@Slf4j
 public class BaobabExceptionLogger {
 
     private final ExceptionLogService exceptionLogService;
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher eventPublisher;
-    private java.time.Duration repeatWindow = java.time.Duration.ofMinutes(10);
+    private Duration repeatWindow = Duration.ofMinutes(10);
 
     /** The same failure seen again within this window adds to one entry's count; 0 logs every occurrence. */
-    @org.springframework.beans.factory.annotation.Value("${baobab.exception-log.repeat-window-seconds:600}")
+    @Value("${baobab.exception-log.repeat-window-seconds:600}")
     public void setRepeatWindowSeconds(long seconds) {
-        this.repeatWindow = java.time.Duration.ofSeconds(Math.max(0, seconds));
+        this.repeatWindow = Duration.ofSeconds(Math.max(0, seconds));
     }
 
     public BaobabExceptionLogger(
@@ -45,7 +68,7 @@ public class BaobabExceptionLogger {
     public ExceptionLog logSync(ExceptionLogCommand command) {
         TenantExecution execution = TenantContext.current()
                 .orElseGet(this::defaultExecution);
-        java.time.Instant now = java.time.Instant.now();
+        Instant now = Instant.now();
         String fingerprint = fingerprint(command);
         markIssue(fingerprint);
         if (!repeatWindow.isZero() && command.entryId() == null) {
@@ -106,19 +129,19 @@ public class BaobabExceptionLogger {
     /** Default fire-and-forget submission; use logSync when a stored result is required. */
     public void log(ExceptionLogCommand command) {logAsync(command);}
 
-    @org.springframework.beans.factory.annotation.Autowired(required=false)
-    private com.baobab.core.metrics.BaobabMetrics metrics;
-    private final java.util.concurrent.atomic.AtomicLong lastAsyncFailureLog = new java.util.concurrent.atomic.AtomicLong();
+    @Autowired(required=false)
+    private BaobabMetrics metrics;
+    private final AtomicLong lastAsyncFailureLog = new AtomicLong();
 
     /** Stream that carries failures to whichever server writes them, when Redis is on. */
     public static final String STREAM = "baobab.exceptions";
     /** Newest failures the stream keeps, about; stack traces make them larger than audit events. */
     static final long STREAM_KEEP = 20_000;
-    private com.baobab.core.stream.BaobabStreams streams;
-    private com.baobab.core.shared.BaobabSharedStore shared;
+    private BaobabStreams streams;
+    private BaobabSharedStore shared;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void streams(com.baobab.core.stream.BaobabStreams streams, com.baobab.core.shared.BaobabSharedStore shared) {
+    @Autowired(required = false)
+    void streams(BaobabStreams streams, BaobabSharedStore shared) {
         this.streams = streams;
         this.shared = shared;
     }
@@ -144,7 +167,7 @@ public class BaobabExceptionLogger {
     private boolean streamed(ExceptionLogCommand command, TenantExecution execution) {
         if (streams == null || shared == null || !shared.sharedBetweenServers()) return false;
         try {
-            Map<String, Object> event = new java.util.LinkedHashMap<>();
+            Map<String, Object> event = new LinkedHashMap<>();
             event.put("user", execution.userId());
             event.put("system", execution.systemMode());
             event.put("title", command.title());
@@ -165,7 +188,7 @@ public class BaobabExceptionLogger {
             event.put("requestId", command.requestId());
             event.put("clientIp", command.clientIp());
             event.put("userAgent", command.userAgent());
-            event.values().removeIf(java.util.Objects::isNull);
+            event.values().removeIf(Objects::isNull);
             TenantContext.runAs(execution, () -> streams.named(STREAM).keepingAbout(STREAM_KEEP).add(event));
             return true;
         } catch (RuntimeException unavailable) {
@@ -175,8 +198,8 @@ public class BaobabExceptionLogger {
 
     /** Writes a failure taken from the stream, on whichever server took it, as the person it happened to. */
     @SuppressWarnings("unchecked")
-    @com.baobab.core.stream.BaobabOnStream(stream = STREAM, group = "exception-writer")
-    public void writeFromStream(com.baobab.core.stream.StreamEvent event) {
+    @BaobabOnStream(stream = STREAM, group = "exception-writer")
+    public void writeFromStream(StreamEvent event) {
         Map<String, Object> data = event.data();
         if (event.workspace() == null || data.get("title") == null) return;
         String reference = text(data, "referenceId");
@@ -229,14 +252,14 @@ public class BaobabExceptionLogger {
     }
 
     private static Map<String,Object> mask(Map<?,?> values) {
-        return com.baobab.core.utils.BaobabSecretUtils.mask(values);
+        return BaobabSecretUtils.mask(values);
     }
 
     private static final String SERVER_NAME = resolveServerName();
 
     private static String resolveServerName() {
         try {
-            return java.net.InetAddress.getLocalHost().getHostName();
+            return InetAddress.getLocalHost().getHostName();
         } catch (Exception unknown) {
             return System.getenv().getOrDefault("HOSTNAME", "unknown");
         }
@@ -244,8 +267,8 @@ public class BaobabExceptionLogger {
 
     /** Ties the running request to the failure, so its reference still finds the entry once newer ones are counted on it. */
     private static void markIssue(String fingerprint) {
-        com.baobab.core.audit.AuditExecutionContext.current()
-                .ifPresent(state -> state.issue = com.baobab.core.audit.BaobabReference.issue(fingerprint));
+        AuditExecutionContext.current()
+                .ifPresent(state -> state.issue = BaobabReference.issue(fingerprint));
     }
 
     /**
@@ -264,15 +287,15 @@ public class BaobabExceptionLogger {
                 generalize(command.requestPath()),
                 command.origin() == null ? generalize(command.message()) : "");
         try {
-            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(identity.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            return java.util.HexFormat.of().formatHex(digest, 0, 16);
-        } catch (java.security.NoSuchAlgorithmException impossible) {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(identity.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest, 0, 16);
+        } catch (NoSuchAlgorithmException impossible) {
             return Integer.toHexString(identity.hashCode());
         }
     }
 
-    private static final java.util.regex.Pattern VARIABLE_PART = java.util.regex.Pattern.compile(
+    private static final Pattern VARIABLE_PART = Pattern.compile(
             "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|\\d+");
 
     private static String generalize(String text) {
@@ -345,7 +368,7 @@ public class BaobabExceptionLogger {
             this.requestDetails = immutable(mergeRequestDetails(builder.requestDetails, builder.requestMethod, builder.requestPath, builder.requestQuery, builder.requestHeaders));
             this.rootCause = firstNonBlank(builder.rootCause, rootCauseOf(throwable));
             this.origin = firstNonBlank(builder.origin, originOf(throwable));
-            this.requestId = firstNonBlank(builder.requestId, com.baobab.core.audit.BaobabReference.current().orElse(null));
+            this.requestId = firstNonBlank(builder.requestId, BaobabReference.current().orElse(null));
             this.clientIp = builder.clientIp;
             this.userAgent = firstNonBlank(builder.userAgent, header(builder.requestHeaders, "user-agent"));
         }
@@ -374,11 +397,11 @@ public class BaobabExceptionLogger {
          * straight to the line: the deepest cause's frames first.
          */
         static String originOf(Throwable throwable) {
-            java.util.List<Throwable> chain = new java.util.ArrayList<>();
+            List<Throwable> chain = new ArrayList<>();
             for (Throwable cause = throwable; cause != null && !chain.contains(cause) && chain.size() < 50; cause = cause.getCause()) {
                 chain.add(cause);
             }
-            java.util.Collections.reverse(chain);
+            Collections.reverse(chain);
             for (Throwable cause : chain) {
                 for (StackTraceElement frame : cause.getStackTrace()) {
                     if (isOwnCode(frame.getClassName())) {

@@ -1,6 +1,15 @@
 package com.baobab.server.auth;
 
+import com.baobab.core.limit.BaobabLimits;
 import com.baobab.core.security.*;
+import com.baobab.core.shared.MemorySharedStore;
+import java.util.List;
+import java.util.Optional;
+import org.mockito.Mockito;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
@@ -16,12 +25,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class LateAuthenticationProviderTest {
     @Test void localLoginIsAvailableWithoutReplacingCustomProviders() {
-        var local = org.mockito.Mockito.mock(LocalBaobabCredentials.class);
+        var local = Mockito.mock(LocalBaobabCredentials.class);
         var identity = new BaobabAuthenticatedUser("local", "alice", null, null, "default", Set.of(), Map.of("source", "local"));
-        org.mockito.Mockito.when(local.authenticate("default", "alice", "password")).thenReturn(identity);
+        Mockito.when(local.authenticate("default", "alice", "password")).thenReturn(identity);
         var runner = new ApplicationContextRunner().withUserConfiguration(BaobabAuthenticationConfiguration.class)
-                .withBean(ObjectMapper.class, ObjectMapper::new).withBean(Clock.class, Clock::systemUTC).withBean(com.baobab.core.limit.BaobabLimits.class, () -> new com.baobab.core.limit.BaobabLimits(new com.baobab.core.shared.MemorySharedStore(1000)))
-                .withBean(org.springframework.security.crypto.password.PasswordEncoder.class, BCryptPasswordEncoder::new)
+                .withBean(ObjectMapper.class, ObjectMapper::new).withBean(Clock.class, Clock::systemUTC).withBean(BaobabLimits.class, () -> new BaobabLimits(new MemorySharedStore(1000)))
+                .withBean(PasswordEncoder.class, BCryptPasswordEncoder::new)
                 .withBean(LocalBaobabCredentials.class, () -> local);
         runner.run(context -> assertThat(context.getBean(BaobabAuthenticationGateway.class)
                 .authenticate(new BaobabAuthenticationRequest("default", "alice", "password"))).isEqualTo(identity));
@@ -29,15 +38,15 @@ class LateAuthenticationProviderTest {
                 .authenticate(new BaobabAuthenticationRequest("default", "alice", "password")).metadata()).containsEntry("source", "installed-app"));
     }
     @Test void localExampleLoginUsesSeededMachineIdentityWithoutEnablingProductionPasswords() {
-        var security = org.mockito.Mockito.mock(BaobabSecurityService.class);
+        var security = Mockito.mock(BaobabSecurityService.class);
         var snapshot = new BaobabSecuritySnapshot("tenant-alpha", false,
-                new BaobabCurrentUser("developer@baobab.local", "developer@baobab.local", "Example", true, "Active", java.util.List.of("Developer"), null),
+                new BaobabCurrentUser("developer@baobab.local", "developer@baobab.local", "Example", true, "Active", List.of("Developer"), null),
                 Map.of(), Map.of());
-        org.mockito.Mockito.when(security.resolveMachineClientSnapshot("tenant-alpha", "developer-client", "developer-secret"))
-                .thenReturn(java.util.Optional.of(snapshot));
+        Mockito.when(security.resolveMachineClientSnapshot("tenant-alpha", "developer-client", "developer-secret"))
+                .thenReturn(Optional.of(snapshot));
         var runner = new ApplicationContextRunner().withUserConfiguration(BaobabAuthenticationConfiguration.class)
-                .withBean(ObjectMapper.class, ObjectMapper::new).withBean(Clock.class, Clock::systemUTC).withBean(com.baobab.core.limit.BaobabLimits.class, () -> new com.baobab.core.limit.BaobabLimits(new com.baobab.core.shared.MemorySharedStore(1000)))
-                .withBean(org.springframework.security.crypto.password.PasswordEncoder.class, BCryptPasswordEncoder::new)
+                .withBean(ObjectMapper.class, ObjectMapper::new).withBean(Clock.class, Clock::systemUTC).withBean(BaobabLimits.class, () -> new BaobabLimits(new MemorySharedStore(1000)))
+                .withBean(PasswordEncoder.class, BCryptPasswordEncoder::new)
                 .withBean(BaobabSecurityService.class, () -> security);
         runner.withPropertyValues("spring.profiles.active=local", "baobab.security.seed-demo-users=true").run(context -> {
             assertThat(context.getBean(BaobabAuthenticationGateway.class).authenticate(
@@ -46,7 +55,7 @@ class LateAuthenticationProviderTest {
         });
         runner.run(context -> org.assertj.core.api.Assertions.assertThatThrownBy(() -> context.getBean(BaobabAuthenticationGateway.class)
                 .authenticate(new BaobabAuthenticationRequest("tenant-alpha", "developer@baobab.local", "developer-secret")))
-                .isInstanceOf(org.springframework.security.authentication.BadCredentialsException.class));
+                .isInstanceOf(BadCredentialsException.class));
     }
     @Configuration static class AppConfiguration {
         @Bean static BeanDefinitionRegistryPostProcessor lateProviderRegistration() {
@@ -57,8 +66,8 @@ class LateAuthenticationProviderTest {
     }
     @Test void installedAppProviderWinsEvenWhenDiscoveredAfterFrameworkConfiguration() {
         new ApplicationContextRunner().withUserConfiguration(BaobabAuthenticationConfiguration.class, AppConfiguration.class)
-                .withBean(ObjectMapper.class, ObjectMapper::new).withBean(Clock.class, Clock::systemUTC).withBean(com.baobab.core.limit.BaobabLimits.class, () -> new com.baobab.core.limit.BaobabLimits(new com.baobab.core.shared.MemorySharedStore(1000)))
-                .withBean(org.springframework.security.crypto.password.PasswordEncoder.class, BCryptPasswordEncoder::new)
+                .withBean(ObjectMapper.class, ObjectMapper::new).withBean(Clock.class, Clock::systemUTC).withBean(BaobabLimits.class, () -> new BaobabLimits(new MemorySharedStore(1000)))
+                .withBean(PasswordEncoder.class, BCryptPasswordEncoder::new)
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     var user = context.getBean(BaobabAuthenticationGateway.class).authenticate(
@@ -69,11 +78,11 @@ class LateAuthenticationProviderTest {
     @Test void defaultAdapterUsesConfiguredSpringUserStore() {
         var encoder = new BCryptPasswordEncoder();
         new ApplicationContextRunner().withUserConfiguration(BaobabAuthenticationConfiguration.class)
-                .withBean(ObjectMapper.class, ObjectMapper::new).withBean(Clock.class, Clock::systemUTC).withBean(com.baobab.core.limit.BaobabLimits.class, () -> new com.baobab.core.limit.BaobabLimits(new com.baobab.core.shared.MemorySharedStore(1000)))
-                .withBean(org.springframework.security.crypto.password.PasswordEncoder.class, () -> encoder)
-                .withBean(org.springframework.security.core.userdetails.UserDetailsService.class, () ->
+                .withBean(ObjectMapper.class, ObjectMapper::new).withBean(Clock.class, Clock::systemUTC).withBean(BaobabLimits.class, () -> new BaobabLimits(new MemorySharedStore(1000)))
+                .withBean(PasswordEncoder.class, () -> encoder)
+                .withBean(UserDetailsService.class, () ->
                         new org.springframework.security.provisioning.InMemoryUserDetailsManager(
-                                org.springframework.security.core.userdetails.User.withUsername("alice")
+                                User.withUsername("alice")
                                         .password(encoder.encode(" password ")).roles("Developer").build()))
                 .run(context -> {
                     var user = context.getBean(BaobabAuthenticationGateway.class).authenticate(

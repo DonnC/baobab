@@ -1,7 +1,13 @@
 package com.baobab.server.security;
 
 import com.baobab.core.cache.BaobabCaches;
+import com.baobab.core.coalesce.BaobabCoalescing;
 import com.baobab.core.security.BaobabPermissionCache;
+import com.baobab.core.shared.MemorySharedStore;
+import com.baobab.core.siteevent.BaobabSiteEvents;
+import com.baobab.server.shared.TestSiteBus;
+import java.time.Duration;
+import org.awaitility.Awaitility;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -61,7 +67,7 @@ class BaobabPermissionSyncTest {
 
     @Test
     void withSiteEventsTheOtherServersDropTheirCopiesAtOnce() {
-        com.baobab.server.shared.TestSiteBus bus = new com.baobab.server.shared.TestSiteBus();
+        TestSiteBus bus = new TestSiteBus();
         Server first = new Server(3600);   // the counter alone would take an hour
         Server second = new Server(3600);
         first.joins(bus);
@@ -75,7 +81,7 @@ class BaobabPermissionSyncTest {
 
         first.cache.invalidateAll();
 
-        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(5))
+        Awaitility.await().atMost(Duration.ofSeconds(5))
                 .until(() -> second.records.shared("documents").get("User:clerk") == null);
         assertThat(second.permissionsLoaded()).as("reloaded at once").isEqualTo(2);
         assertThat(first.permissionsLoaded()).as("its own change cleared it once").isEqualTo(2);
@@ -84,8 +90,8 @@ class BaobabPermissionSyncTest {
 
     @Test
     void aBurstOfChangesSendsAFewMessagesAndTheLastOneIsNeverMissed() {
-        com.baobab.server.shared.TestSiteBus bus = new com.baobab.server.shared.TestSiteBus();
-        var folding = new com.baobab.core.coalesce.BaobabCoalescing(new com.baobab.core.shared.MemorySharedStore(1000));
+        TestSiteBus bus = new TestSiteBus();
+        var folding = new BaobabCoalescing(new MemorySharedStore(1000));
         Server first = new Server(3600);
         Server second = new Server(3600);
         first.joins(bus);
@@ -102,7 +108,7 @@ class BaobabPermissionSyncTest {
         assertThat(duringBurst).as("the first change goes out at once, the rest wait for their window").isBetween(1, 4);
 
         second.records.shared("documents").put("User:clerk", "enabled");   // cached after the first message
-        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(5))
+        Awaitility.await().atMost(Duration.ofSeconds(5))
                 .until(() -> second.records.shared("documents").get("User:clerk") == null);
         assertThat(messages.get()).as("one more after the window, for the changes folded into it").isEqualTo(duringBurst + 1);
         folding.close();
@@ -123,8 +129,8 @@ class BaobabPermissionSyncTest {
             sync = new BaobabPermissionSync(sharedDatabase, cache, records, syncSeconds);
         }
 
-        void joins(com.baobab.server.shared.TestSiteBus bus) {
-            com.baobab.core.siteevent.BaobabSiteEvents events = bus.server();
+        void joins(TestSiteBus bus) {
+            BaobabSiteEvents events = bus.server();
             sync.siteEvents(events);
             events.subscribe(BaobabPermissionSync.TOPIC, sync::changedElsewhere);
         }

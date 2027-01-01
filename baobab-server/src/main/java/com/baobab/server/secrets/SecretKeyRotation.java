@@ -5,7 +5,9 @@ import com.baobab.core.audit.AuditCategory;
 import com.baobab.core.audit.AuditEventRequest;
 import com.baobab.core.audit.AuditFields;
 import com.baobab.core.audit.AuditRecorder;
+import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabConflictException;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.job.BaobabJob;
 import com.baobab.core.job.JobContext;
 import com.baobab.core.job.JobManager;
@@ -20,6 +22,7 @@ import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.notification.Recipient;
 import com.baobab.core.notification.SystemEvents;
 import com.baobab.core.persistence.BaobabListQueryPlanner;
+import com.baobab.core.persistence.BaobabPages;
 import com.baobab.core.persistence.BaobabSqlDialect;
 import com.baobab.core.security.BaobabKeyRotation;
 import com.baobab.core.security.BaobabSecretKeys;
@@ -28,8 +31,11 @@ import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabJsonUtils;
+import java.util.HashSet;
+import java.util.TreeSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -56,7 +62,7 @@ public class SecretKeyRotation implements BaobabKeyRotation {
     static final String BEAN = "secretKeyRotation";
     private static final Logger log = LoggerFactory.getLogger(SecretKeyRotation.class);
     private static int page() {
-        return com.baobab.core.persistence.BaobabPages.defaultSize();
+        return BaobabPages.defaultSize();
     }
     private static final int PASSES = 5;
 
@@ -87,7 +93,7 @@ public class SecretKeyRotation implements BaobabKeyRotation {
         String current = keys.current().map(BaobabSecretKeys.Key::id).orElse(null);
         Set<String> used = Set.copyOf(jdbc.queryForList("SELECT key_id FROM baobab_secret_key", String.class));
         List<KeyState> states = new ArrayList<>();
-        for (String id : new java.util.TreeSet<>(keys.ids())) {
+        for (String id : new TreeSet<>(keys.ids())) {
             states.add(new KeyState(id, id.equals(current), id.equals(current) || used.contains(id)));
         }
         states.sort((a, b) -> Boolean.compare(b.current(), a.current()));
@@ -147,7 +153,7 @@ public class SecretKeyRotation implements BaobabKeyRotation {
             if (left.isEmpty()) break;
         }
         // Old keys nothing uses any more are no longer required at start; retiring their files is a separate step.
-        Set<String> stillUsed = new java.util.HashSet<>(left.keySet());
+        Set<String> stillUsed = new HashSet<>(left.keySet());
         stillUsed.add(current);
         for (String id : jdbc.queryForList("SELECT key_id FROM baobab_secret_key", String.class)) {
             if (!stillUsed.contains(id)) jdbc.update("DELETE FROM baobab_secret_key WHERE key_id = ?", id);
@@ -193,7 +199,7 @@ public class SecretKeyRotation implements BaobabKeyRotation {
         if (snapshot.systemMode()) return;   // trusted server code
         if (!snapshot.roles().contains(BaobabSecurityService.ROLE_SYSTEM_MANAGER)
                 || !BaobabConstants.DEFAULT_TENANT.equals(TenantContext.requireTenantId())) {
-            throw new com.baobab.core.exception.BaobabPermissionDeniedException("Only a System Manager of the main workspace can manage the site key.");
+            throw new BaobabPermissionDeniedException("Only a System Manager of the main workspace can manage the site key.");
         }
     }
 
@@ -239,7 +245,7 @@ public class SecretKeyRotation implements BaobabKeyRotation {
     }
 
     private void walk(Counter counter) {
-        Set<String> childTypes = new java.util.TreeSet<>();
+        Set<String> childTypes = new TreeSet<>();
         registry.listAll().forEach(definition -> definition.fields().stream()
                 .filter(field -> field.fieldtype() == BFieldType.TABLE && field.options() != null)
                 .forEach(field -> childTypes.add(field.options())));
@@ -333,7 +339,7 @@ public class SecretKeyRotation implements BaobabKeyRotation {
         List<Map<String, Object>> rows;
         try {
             rows = jdbc.queryForList("SELECT id, sealed_key FROM baobab_signing_keys");
-        } catch (org.springframework.dao.DataAccessException notThere) {
+        } catch (DataAccessException notThere) {
             return;
         }
         for (Map<String, Object> row : rows) {
@@ -345,7 +351,7 @@ public class SecretKeyRotation implements BaobabKeyRotation {
     }
 
     private String name(String fieldname) {
-        if (!fieldname.matches("[A-Za-z_][A-Za-z0-9_]*")) throw new com.baobab.core.exception.BaobabConfigurationException("Invalid column " + fieldname);
+        if (!fieldname.matches("[A-Za-z_][A-Za-z0-9_]*")) throw new BaobabConfigurationException("Invalid column " + fieldname);
         return dialect == BaobabSqlDialect.POSTGRESQL ? "\"" + fieldname.toLowerCase(Locale.ROOT) + "\"" : fieldname;
     }
 }

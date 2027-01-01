@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
@@ -19,7 +20,7 @@ import static org.mockito.Mockito.*;
 
 /** Shipped pages update while nobody changed them, like shipped client scripts; edited pages are kept. */
 class WebPageBootstrapperTest {
-    private static final ObjectMapper JSON = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+    private static final ObjectMapper JSON = JsonMapper.builderWithJackson2Defaults().build();
 
     @Test
     void anEditedLegacyPageIsKept() throws Exception {

@@ -12,6 +12,11 @@ import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.GenericDocumentService;
 import com.baobab.core.utils.BaobabConstants;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +25,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Turns recipients into people: users with their email and phone, or bare addresses. Disabled users are skipped. */
 @Component
@@ -82,9 +90,9 @@ public class NotificationRecipients {
 
     /** A User link field stores the user's id, not their email. */
     private Optional<ResolvedRecipient> userById(String value) {
-        java.util.UUID id;
+        UUID id;
         try {
-            id = java.util.UUID.fromString(value);
+            id = UUID.fromString(value);
         } catch (IllegalArgumentException notAnId) {
             return Optional.empty();
         }
@@ -119,7 +127,7 @@ public class NotificationRecipients {
     /** The audience of these recipients: roles stay conditions; everyone else is resolved now (they are named). */
     public Audience audienceOf(List<Recipient> recipients, BaobabDocument document) {
         List<Object> roles = new ArrayList<>();
-        java.util.Set<String> users = new java.util.LinkedHashSet<>();
+        Set<String> users = new LinkedHashSet<>();
         Map<String, ResolvedRecipient> outside = new LinkedHashMap<>();
         for (Recipient recipient : recipients) {
             if (Recipient.EVERYONE.equals(recipient.kind())) {
@@ -211,7 +219,7 @@ public class NotificationRecipients {
         if (audienceRoles.size() > realRoles(audienceRoles).size()) any.add("1 = 1");
         int roles = realRoles(audienceRoles).size();
         if (roles > 0) {
-            String marks = String.join(", ", java.util.Collections.nCopies(roles, "?"));
+            String marks = String.join(", ", Collections.nCopies(roles, "?"));
             any.add("primary_role IN (" + marks + ") OR id IN (SELECT parent_id FROM " + db.table(BaobabConstants.Resources.USER_ROLE_ASSIGNMENT)
                     + " WHERE role IN (" + marks + ") AND parenttype = 'User')");
         }
@@ -271,12 +279,12 @@ public class NotificationRecipients {
         stagingReady = true;
     }
 
-    private org.springframework.transaction.support.TransactionTemplate ownChange;
+    private TransactionTemplate ownChange;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setOwnChange(org.springframework.transaction.PlatformTransactionManager transactionManager) {
-        ownChange = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
-        ownChange.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    @Autowired(required = false)
+    void setOwnChange(PlatformTransactionManager transactionManager) {
+        ownChange = new TransactionTemplate(transactionManager);
+        ownChange.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     /** Keeps these emails for a large notification, in the sending change, a page of inserts at a time. */

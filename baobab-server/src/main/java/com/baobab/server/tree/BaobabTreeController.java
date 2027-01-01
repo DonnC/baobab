@@ -1,13 +1,18 @@
 package com.baobab.server.tree;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.security.BaobabReadableRecords;
+import com.baobab.core.tree.BaobabTreeColumn;
 import com.baobab.core.tree.BaobabTrees;
 import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.server.api.RecordTitle;
+import java.util.Objects;
+import java.util.Optional;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,10 +39,10 @@ public class BaobabTreeController {
     private final BaobabReadableRecords readable;
     private final BResourceRegistry registry;
 
-    private final List<com.baobab.core.tree.BaobabTreeColumn> columns;
+    private final List<BaobabTreeColumn> columns;
 
     public BaobabTreeController(BaobabTrees trees, BaobabReadableRecords readable, BResourceRegistry registry,
-                                org.springframework.beans.factory.ObjectProvider<com.baobab.core.tree.BaobabTreeColumn> columns) {
+                                ObjectProvider<BaobabTreeColumn> columns) {
         this.trees = trees;
         this.readable = readable;
         this.registry = registry;
@@ -51,21 +56,21 @@ public class BaobabTreeController {
     @GetMapping("/columns")
     public Map<String, Object> columns(@PathVariable String documentType, @RequestParam(required = false) List<String> ids) {
         registry.getRequired(documentType);
-        List<com.baobab.core.tree.BaobabTreeColumn> mine = columns.stream()
+        List<BaobabTreeColumn> mine = columns.stream()
                 .filter(column -> documentType.equals(column.documentType()) && column.visible()).toList();
         List<String> wanted = ids == null ? List.of() : ids;
         if (wanted.size() > BaobabTrees.MAX_PAGE) {
             throw new BaobabValidationException("Ask for at most " + BaobabTrees.MAX_PAGE + " records at a time.");
         }
-        List<UUID> parsed = wanted.stream().map(com.baobab.core.utils.BaobabUuidUtils::parseUuid).flatMap(java.util.Optional::stream).distinct().toList();
+        List<UUID> parsed = wanted.stream().map(BaobabUuidUtils::parseUuid).flatMap(Optional::stream).distinct().toList();
         List<String> readableIds = mine.isEmpty() || parsed.isEmpty() ? List.of()
                 : readable.of(documentType).load(parsed).keySet().stream().map(String::valueOf).toList();
         List<Map<String, Object>> heads = new ArrayList<>();
-        Map<String, Object> values = new java.util.LinkedHashMap<>();
-        for (com.baobab.core.tree.BaobabTreeColumn column : mine) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (BaobabTreeColumn column : mine) {
             Map<String, Object> head = new LinkedHashMap<>(Map.of("key", column.key(), "label", column.label()));
             if (column.listDocumentType() != null && column.listField() != null
-                    && com.baobab.core.Baobab.can(column.listDocumentType(), "READ")) {
+                    && Baobab.can(column.listDocumentType(), "READ")) {
                 head.put("list", Map.of("document_type", column.listDocumentType(), "field", column.listField(),
                         "filters", column.listFilters()));
             }
@@ -95,7 +100,7 @@ public class BaobabTreeController {
         titled(documentType, all).forEach(row -> titles.put(UUID.fromString(String.valueOf(row.get("id"))), row));
         Map<String, List<Map<String, Object>>> paths = new LinkedHashMap<>();
         found.forEach((name, above) -> paths.put(name, above.stream().map(ancestor -> titles.get(BaobabUuidUtils.toUuid(ancestor.id())))
-                .filter(java.util.Objects::nonNull).toList()));
+                .filter(Objects::nonNull).toList()));
         return paths;
     }
 

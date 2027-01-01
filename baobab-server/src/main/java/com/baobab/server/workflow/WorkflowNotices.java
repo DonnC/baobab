@@ -47,10 +47,10 @@ class WorkflowNotices {
     }
 
     static String dueText(Instant due) {
-        return due == null ? "" : " by " + com.baobab.core.Baobab.settings().regional().dateTime(due);
+        return due == null ? "" : " by " + Baobab.settings().regional().dateTime(due);
     }
 
     static String when(Instant at) {
-        return at == null ? "" : com.baobab.core.Baobab.settings().regional().dateTime(at);
+        return at == null ? "" : Baobab.settings().regional().dateTime(at);
     }
 }

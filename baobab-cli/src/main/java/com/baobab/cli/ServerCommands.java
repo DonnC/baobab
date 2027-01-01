@@ -4,6 +4,7 @@ import com.baobab.cli.support.Shell;
 import com.baobab.cli.support.Terminal;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabValidationException;
+import java.util.ArrayList;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
@@ -32,7 +33,7 @@ final class ServerCommands {
 
         @Option(names = "--layout", paramLabel = "DIR",
                 description = "Also lay out a runnable server in DIR: server, Desk, the installed apps and the arguments that start them, as the Docker image does.")
-        java.nio.file.Path layout;
+        Path layout;
 
         @Override
         public Integer call() {
@@ -132,7 +133,7 @@ final class ServerCommands {
             requireFree(LocalServer.SERVER_PORT);
             Path jar = workspace.serverJar();
             if (jar == null) throw new BaobabConfigurationException("The server was not built. Run baobab up again.");
-            List<String> arguments = new java.util.ArrayList<>(AppLibraries.serverArguments(workspace, jar));
+            List<String> arguments = new ArrayList<>(AppLibraries.serverArguments(workspace, jar));
             LocalSettings local = LocalSettings.of(workspace);
             if (local.exists()) {
                 arguments.add(local.serverArgument());

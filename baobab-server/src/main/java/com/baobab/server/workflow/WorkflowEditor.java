@@ -2,6 +2,9 @@ package com.baobab.server.workflow;
 
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.BaobabValidationException;
+import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.regex.Matcher;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -56,7 +59,7 @@ class WorkflowEditor {
         if (!text(description).isEmpty()) definition.put("description", text(description));
 
         Set<String> names = new LinkedHashSet<>();
-        Map<String, String> kinds = new java.util.HashMap<>();
+        Map<String, String> kinds = new HashMap<>();
         for (JsonNode row : stepRows) {
             String step = text(row.path("step_name"));
             if (!names.add(step)) problems.add("Steps: \"" + step + "\" is listed twice");
@@ -126,7 +129,7 @@ class WorkflowEditor {
                 condition.add(field).add(operator);
                 String value = text(row.path("when_value" + suffix));
                 if (operator.equals("in")) condition.add(mapper.valueToTree(list(value)));
-                else if (NUMBER.matcher(value).matches()) condition.add(mapper.valueToTree(new java.math.BigDecimal(value)));
+                else if (NUMBER.matcher(value).matches()) condition.add(mapper.valueToTree(new BigDecimal(value)));
                 else condition.add(value);
             }
             if (!rule.isEmpty() && !conditions.isEmpty())
@@ -324,14 +327,14 @@ class WorkflowEditor {
 
     /** "3 days" in the tables becomes "3d" in the definition; "3d" written by hand stays as it is. */
     static String shortTime(String plain) {
-        java.util.regex.Matcher words = PLAIN_TIME.matcher(plain.trim());
+        Matcher words = PLAIN_TIME.matcher(plain.trim());
         if (!words.matches()) return plain.trim();
         return words.group(1) + words.group(2).toLowerCase(Locale.ROOT).charAt(0);
     }
 
     /** "3d" in the definition reads "3 days" in the tables, as the dropdowns offer it. */
     static String plainTime(String time) {
-        java.util.regex.Matcher parts = SHORT_TIME.matcher(time.trim());
+        Matcher parts = SHORT_TIME.matcher(time.trim());
         if (!parts.matches()) return time;
         int amount = Integer.parseInt(parts.group(1));
         String unit = switch (parts.group(2)) { case "m" -> "minute"; case "h" -> "hour"; case "w" -> "week"; default -> "day"; };

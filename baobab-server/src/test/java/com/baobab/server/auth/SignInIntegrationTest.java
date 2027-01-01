@@ -18,6 +18,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
@@ -181,7 +182,7 @@ class SignInIntegrationTest {
 
     @Test
     void newHashesNameTheirAlgorithmAndOldOnesStillMatch() {
-        String old = new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode("secret");
+        String old = new BCryptPasswordEncoder().encode("secret");
 
         assertThat(passwords.encode("secret")).startsWith("{bcrypt}");
         assertThat(passwords.matches("secret", old)).isTrue();

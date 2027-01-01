@@ -1,5 +1,10 @@
 package com.baobab.core.persistence;
 
+import com.baobab.core.exception.BaobabConfigurationException;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Locale;
 
 /**
@@ -12,7 +17,7 @@ public enum BaobabSqlDialect {
     /** Liquibase quotes mixed-case PostgreSQL document tables; H2 uses its existing folding rules. */
     public String tableName(String name) {
         if (name == null || !name.matches("[A-Za-z_][A-Za-z0-9_]*")) {
-            throw new com.baobab.core.exception.BaobabConfigurationException("Invalid document table identifier");
+            throw new BaobabConfigurationException("Invalid document table identifier");
         }
         return this == POSTGRESQL ? "\"" + name + "\"" : name;
     }
@@ -20,8 +25,8 @@ public enum BaobabSqlDialect {
     public String jsonParameter() { return this == POSTGRESQL ? "CAST(? AS jsonb)" : "?"; }
 
     public Object jdbcValue(Object value) {
-        return this == POSTGRESQL && value instanceof java.time.Instant instant
-                ? instant.atOffset(java.time.ZoneOffset.UTC) : value;
+        return this == POSTGRESQL && value instanceof Instant instant
+                ? instant.atOffset(ZoneOffset.UTC) : value;
     }
 
     public static BaobabSqlDialect fromShortName(String shortName) {
@@ -39,7 +44,7 @@ public enum BaobabSqlDialect {
      * Prepares a database for the SQL this dialect emits: on H2, registers the JSON function that
      * {@link #jsonTextExpression} calls. Safe to repeat.
      */
-    public void prepare(java.sql.Connection connection) throws java.sql.SQLException {
+    public void prepare(Connection connection) throws SQLException {
         if (this != H2) return;
         try (var statement = connection.createStatement()) {
             statement.execute("CREATE ALIAS IF NOT EXISTS " + H2JsonFunctions.TEXT + " DETERMINISTIC FOR \""

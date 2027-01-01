@@ -1,5 +1,8 @@
 package com.baobab.server.automation;
 
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 import tools.jackson.core.JacksonException;
 import com.baobab.core.automation.*;
 import com.baobab.core.cache.BaobabCaches;
@@ -28,7 +31,7 @@ public class AutomationCatalog {
     /** Workers check their grants on every claim, heartbeat and checkpoint; reading registrations each time is wasted work. */
     private final Cache cache;
     private static final String REGISTRATIONS = "registrations";
-    private final java.util.concurrent.atomic.AtomicLong generation = new java.util.concurrent.atomic.AtomicLong();
+    private final AtomicLong generation = new AtomicLong();
 
     /** Changes whenever this server publishes a bot, so caches built from the catalogue know to rebuild. */
     public long generation() { return generation.get(); }
@@ -36,7 +39,7 @@ public class AutomationCatalog {
     public AutomationCatalog(JdbcAutomationStore store, JdbcTemplate jdbc, ObjectMapper mapper, ObjectProvider<AutomationDefinition> definitions,
             ObjectProvider<AutomationWorkerGrant> grants, ObjectProvider<BaobabCaches> caches) {
         // The store owns the automation tables; requiring it makes sure they exist first.
-        java.util.Objects.requireNonNull(store);
+        Objects.requireNonNull(store);
         this.jdbc=jdbc; this.mapper=mapper.rebuild().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).build();
         this.nativeDefinitions=definitions; this.nativeGrants=grants;
         this.cache=caches.getIfAvailable(() -> new BaobabCaches(new ConcurrentMapCacheManager()))
@@ -51,7 +54,7 @@ public class AutomationCatalog {
         var all = new ArrayList<>(nativeGrants.orderedStream().toList());
         String tenant=TenantContext.requireTenantId();
         registrations().forEach(r -> all.add(new AutomationWorkerGrant(tenant,r.principal(),
-            r.definition().nodes().values().stream().map(AutomationDefinition.Node::implementation).collect(java.util.stream.Collectors.toSet()),r.runtime())));
+            r.definition().nodes().values().stream().map(AutomationDefinition.Node::implementation).collect(Collectors.toSet()),r.runtime())));
         return List.copyOf(all);
     }
     @SuppressWarnings("unchecked")
@@ -70,7 +73,7 @@ public class AutomationCatalog {
                 || request.runtime()==null || !Set.of("python","java","external").contains(request.runtime()))
             throw new AutomationValidationException("INVALID_REGISTRATION","A bounded workflow, principal and runtime are required");
         var definition=request.definition();
-        var staticIds=nativeDefinitions.orderedStream().flatMap(d -> d.nodes().values().stream()).map(AutomationDefinition.Node::implementation).collect(java.util.stream.Collectors.toSet());
+        var staticIds=nativeDefinitions.orderedStream().flatMap(d -> d.nodes().values().stream()).map(AutomationDefinition.Node::implementation).collect(Collectors.toSet());
         if (nativeDefinitions.orderedStream().anyMatch(d -> d.name().equals(definition.name()))
                 || definition.nodes().values().stream().anyMatch(n -> staticIds.contains(n.implementation())))
             throw new AutomationValidationException("NATIVE_WORKFLOW_COLLISION","External registration cannot shadow a native workflow or implementation");

@@ -1,5 +1,8 @@
 package com.baobab.core.document;
 
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
 
 /** An application people sign in to with their Baobab account. Its name is its client id. */
@@ -22,12 +25,12 @@ public class ConnectedApp extends _ConnectedApp {
     }
 
     /** The previous secret's hash while it still works, otherwise null. */
-    public String previousSecretInUse(java.time.Instant now) {
+    public String previousSecretInUse(Instant now) {
         String until = getPreviousSecretUntil();
         if (getPreviousSecretHash() == null || until == null) return null;
         try {
-            return now.isBefore(java.time.Instant.parse(until)) ? getPreviousSecretHash() : null;
-        } catch (java.time.format.DateTimeParseException unreadable) {
+            return now.isBefore(Instant.parse(until)) ? getPreviousSecretHash() : null;
+        } catch (DateTimeParseException unreadable) {
             return null;
         }
     }
@@ -59,7 +62,7 @@ public class ConnectedApp extends _ConnectedApp {
     }
 
     private static List<String> toText(Iterable<?> items) {
-        List<String> texts = new java.util.ArrayList<>();
+        List<String> texts = new ArrayList<>();
         items.forEach(item -> texts.add(String.valueOf(item)));
         return texts;
     }

@@ -1,15 +1,9 @@
 {
   "resource_name" : "CriticBranchRequest",
-  "resource_label" : "Critic Branch Request",
   "module" : "task",
-  "table_name" : "tabCriticBranchRequest",
   "tenant_scoped" : true,
   "autoname" : "field:request_title",
   "track_changes" : true,
-  "user_cannot_create" : false,
-  "virtual_document" : false,
-  "single" : false,
-  "track_views" : false,
   "fields" : [ {
     "field_id" : "critic-request_title",
     "fieldname" : "request_title",
@@ -18,9 +12,7 @@
     "storage" : "physical",
     "required" : true,
     "indexed" : true,
-    "in_list_view" : true,
-    "unique" : false,
-    "no_copy" : false
+    "in_list_view" : true
   }, {
     "field_id" : "critic-amount",
     "fieldname" : "amount",
@@ -28,10 +20,7 @@
     "fieldtype" : "float",
     "storage" : "physical",
     "required" : true,
-    "indexed" : false,
-    "in_list_view" : true,
-    "unique" : false,
-    "no_copy" : false
+    "in_list_view" : true
   }, {
     "field_id" : "critic-branch",
     "fieldname" : "branch",
@@ -39,11 +28,8 @@
     "fieldtype" : "select",
     "storage" : "physical",
     "required" : true,
-    "indexed" : false,
     "in_list_view" : true,
-    "options" : "Branch A\nBranch B",
-    "unique" : false,
-    "no_copy" : false
+    "options" : "Branch A\nBranch B"
   }, {
     "field_id" : "critic-destination_branch",
     "fieldname" : "destination_branch",
@@ -51,35 +37,20 @@
     "fieldtype" : "select",
     "storage" : "physical",
     "required" : true,
-    "indexed" : false,
     "in_list_view" : true,
-    "options" : "Branch A\nBranch B",
-    "unique" : false,
-    "no_copy" : false
+    "options" : "Branch A\nBranch B"
   }, {
     "field_id" : "critic-exception",
     "fieldname" : "exception",
     "label" : "Exception",
     "fieldtype" : "boolean",
     "storage" : "physical",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : true,
-    "unique" : false,
-    "no_copy" : false
+    "in_list_view" : true
   }, {
     "field_id" : "critic-notes",
     "fieldname" : "notes",
     "label" : "Notes",
     "fieldtype" : "text",
-    "storage" : "jsonb",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false,
-    "unique" : false,
-    "no_copy" : false
-  } ],
-  "core_document" : false,
-  "authoring_editable" : true,
-  "read_only" : false
+    "storage" : "jsonb"
+  } ]
 }

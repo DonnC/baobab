@@ -5,6 +5,7 @@ import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.FieldStorage;
+import org.springframework.jdbc.core.RowMapper;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -12,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -28,7 +30,7 @@ class BaobabDBSaveOptimizationTest {
         JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
         when(jdbcTemplate.update(any(String.class), any(Object[].class))).thenReturn(1);
 
-        BaobabDB baobabDB = new BaobabDB(jdbcTemplate, tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), new BaobabListQueryPlanner());
+        BaobabDB baobabDB = new BaobabDB(jdbcTemplate, JsonMapper.builderWithJackson2Defaults().build(), new BaobabListQueryPlanner());
         BResourceDefinition definition = new BResourceDefinition(
                 "Task",
                 "Task",
@@ -59,12 +61,12 @@ class BaobabDBSaveOptimizationTest {
         GenericDocument saved = (GenericDocument) baobabDB.save(definition, document);
 
         assertThat(saved).isSameAs(document);
-        verify(jdbcTemplate, never()).query(any(String.class), any(org.springframework.jdbc.core.RowMapper.class), any(Object[].class));
+        verify(jdbcTemplate, never()).query(any(String.class), any(RowMapper.class), any(Object[].class));
     }
 
     @Test
     void shouldPrepareInsertWhenOptionalPhysicalFieldsAreNull() {
-        BaobabDB baobabDB = new BaobabDB(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), new BaobabListQueryPlanner());
+        BaobabDB baobabDB = new BaobabDB(JsonMapper.builderWithJackson2Defaults().build(), new BaobabListQueryPlanner());
         BResourceDefinition definition = new BResourceDefinition(
                 "ExceptionLog",
                 "Exception Log",

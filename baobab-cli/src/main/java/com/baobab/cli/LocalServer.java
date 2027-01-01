@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -233,7 +234,7 @@ final class LocalServer {
     /** The port the server listens on: server.port in a server folder's settings, or SERVER_PORT. */
     static int port(Workspace workspace) {
         if (!workspace.isServer()) return SERVER_PORT;
-        java.util.Properties properties = new java.util.Properties();
+        Properties properties = new Properties();
         try (var in = Files.newInputStream(workspace.root().resolve("config/baobab.properties"))) {
             properties.load(in);
             String port = Database.placeholders(properties.getProperty("server.port", ""), System.getenv());

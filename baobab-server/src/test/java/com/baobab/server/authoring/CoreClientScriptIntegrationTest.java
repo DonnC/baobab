@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.baobab.server.BaobabServerApplication;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -41,7 +42,7 @@ class CoreClientScriptIntegrationTest {
         as(get("/api/core/document/NotificationRule/client-script")).andExpect(status().isOk());
         as(get("/api/core/document/NotificationTemplate/client-script")).andExpect(status().isOk());
         as(get("/api/core/document/AiSettings/client-script")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.script").value(org.hamcrest.Matchers.containsString("/api/ai/check")));
+                .andExpect(jsonPath("$.script").value(Matchers.containsString("/api/ai/check")));
 
         String script = "{\"script\": \"frm.on('refresh', () => {});\", \"enabled\": true}";
         as(put("/api/core/document/NotificationChannel/client-script").contentType(MediaType.APPLICATION_JSON).content(script))
@@ -54,7 +55,7 @@ class CoreClientScriptIntegrationTest {
                 .andExpect(status().isForbidden());
         as(delete("/api/document/ClientScript/NotificationChannel")).andExpect(status().isForbidden());
         as(get("/api/core/document/NotificationChannel/client-script")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.script").value(org.hamcrest.Matchers.containsString("settings_example")));
+                .andExpect(jsonPath("$.script").value(Matchers.containsString("settings_example")));
     }
 
     private ResultActions as(MockHttpServletRequestBuilder request) throws Exception {

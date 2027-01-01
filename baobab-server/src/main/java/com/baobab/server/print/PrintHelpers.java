@@ -8,6 +8,8 @@ import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.BaobabReadableRecords;
 import com.baobab.core.utils.BaobabAmountWords;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabUuidUtils;
+import com.baobab.server.api.BaobabDocumentResponseFormatter;
 import com.baobab.server.template.SandboxedTemplates;
 import freemarker.template.SimpleNumber;
 import freemarker.template.SimpleScalar;
@@ -17,6 +19,7 @@ import freemarker.template.TemplateNumberModel;
 import freemarker.template.TemplateScalarModel;
 import java.math.BigDecimal;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -38,9 +41,9 @@ class PrintHelpers {
     private final BaobabReadableRecords readable;
     private final BResourceRegistry registry;
     private final PrintModel models;
-    private final com.baobab.server.api.BaobabDocumentResponseFormatter formatter;
+    private final BaobabDocumentResponseFormatter formatter;
 
-    PrintHelpers(BaobabReadableRecords readable, BResourceRegistry registry, PrintModel models, com.baobab.server.api.BaobabDocumentResponseFormatter formatter) {
+    PrintHelpers(BaobabReadableRecords readable, BResourceRegistry registry, PrintModel models, BaobabDocumentResponseFormatter formatter) {
         this.readable = readable;
         this.registry = registry;
         this.models = models;
@@ -101,7 +104,7 @@ class PrintHelpers {
         List<FilterCriterion> byName = List.of(new FilterCriterion(BaobabConstants.FIELD_NAME, SqlFilterOperator.EQ, key));
         List<UUID> ids = records.idsWhere(byName, 1);
         if (ids.isEmpty()) {
-            ids = com.baobab.core.utils.BaobabUuidUtils.parseUuid(key)
+            ids = BaobabUuidUtils.parseUuid(key)
                     .map(id -> records.idsWhere(List.of(new FilterCriterion(BaobabConstants.FIELD_ID, SqlFilterOperator.EQ, id)), 1))
                     .orElse(List.of());
         }
@@ -109,7 +112,7 @@ class PrintHelpers {
         Map<String, Object> record = records.load(ids).get(ids.get(0));
         if (record == null) return Map.of();
         // Formatted as the printout formats its own record: dates, numbers, Links by title; secrets and tables left out.
-        Object doc = models.build(type, formatter.format(type, new java.util.LinkedHashMap<>(record))).get("doc");
+        Object doc = models.build(type, formatter.format(type, new LinkedHashMap<>(record))).get("doc");
         return doc instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
     }
 

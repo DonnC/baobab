@@ -12,7 +12,6 @@
     "resource_type" : "document",
     "tenant_scoped" : true,
     "track_changes" : true,
-    "table_name" : "tabUnitType",
     "autoname" : "field:unit_type_name"
   },
   "sections" : [ {

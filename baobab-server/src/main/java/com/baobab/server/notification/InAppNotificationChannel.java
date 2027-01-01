@@ -7,10 +7,18 @@ import com.baobab.core.notification.ChannelMessage;
 import com.baobab.core.notification.ChannelSettings;
 import com.baobab.core.notification.DeliveryResult;
 import com.baobab.core.notification.NotificationAddress;
+import com.baobab.core.notification.NotificationBuilder;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.realtime.RealtimeDispatchRequest;
 import com.baobab.core.realtime.RealtimeService;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabTimeUtils;
+import java.util.List;
+import org.jsoup.Jsoup;
+import org.jsoup.safety.Safelist;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -54,27 +62,27 @@ public class InAppNotificationChannel implements BaobabNotificationChannel {
         item.setDismissed(false);
         // A banner also shows across the top of the person's Desk until they close it or its time passes.
         // A pop-up shows over Desk when they next open it; it may need them to confirm they read it.
-        Object display = message.data().get(com.baobab.core.notification.NotificationBuilder.DISPLAY);
-        if (com.baobab.core.notification.NotificationBuilder.BANNER.equals(display) || com.baobab.core.notification.NotificationBuilder.DIALOG.equals(display)) {
+        Object display = message.data().get(NotificationBuilder.DISPLAY);
+        if (NotificationBuilder.BANNER.equals(display) || NotificationBuilder.DIALOG.equals(display)) {
             item.setDisplay(display.toString());
-            item.setShowUntil(com.baobab.core.utils.BaobabTimeUtils.toInstant(message.data().get(com.baobab.core.notification.NotificationBuilder.SHOW_UNTIL)));
+            item.setShowUntil(BaobabTimeUtils.toInstant(message.data().get(NotificationBuilder.SHOW_UNTIL)));
         }
-        if (com.baobab.core.notification.NotificationBuilder.DIALOG.equals(display))
-            item.setNeedsAcknowledgement(Boolean.TRUE.equals(message.data().get(com.baobab.core.notification.NotificationBuilder.NEEDS_ACKNOWLEDGEMENT))
-                    || "true".equals(String.valueOf(message.data().get(com.baobab.core.notification.NotificationBuilder.NEEDS_ACKNOWLEDGEMENT))));
+        if (NotificationBuilder.DIALOG.equals(display))
+            item.setNeedsAcknowledgement(Boolean.TRUE.equals(message.data().get(NotificationBuilder.NEEDS_ACKNOWLEDGEMENT))
+                    || "true".equals(String.valueOf(message.data().get(NotificationBuilder.NEEDS_ACKNOWLEDGEMENT))));
         // The pop-up shows the formatted message; whatever sent it, only simple formatting is kept.
-        if (com.baobab.core.notification.NotificationBuilder.DIALOG.equals(display) && message.body() != null && !message.body().isBlank())
-            item.setBody(org.jsoup.Jsoup.clean(message.body(), org.jsoup.safety.Safelist.basic()));
-        if (message.data().get(com.baobab.core.notification.NotificationBuilder.ACTION_LABEL) instanceof String label && !label.isBlank())
+        if (NotificationBuilder.DIALOG.equals(display) && message.body() != null && !message.body().isBlank())
+            item.setBody(Jsoup.clean(message.body(), Safelist.basic()));
+        if (message.data().get(NotificationBuilder.ACTION_LABEL) instanceof String label && !label.isBlank())
             item.setActionLabel(truncate(label, 80));
         UserNotification saved;
         try {
             saved = inbox.insert(BaobabConstants.Resources.USER_NOTIFICATION, item);
-        } catch (org.springframework.dao.DuplicateKeyException alreadyThere) {
+        } catch (DuplicateKeyException alreadyThere) {
             // A send repeated after a crash: the person already has this notification (idx_inbox_once), so it counts as sent.
-            return inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, java.util.List.of(
-                            new com.baobab.core.persistence.FilterCriterion("notification", com.baobab.core.persistence.SqlFilterOperator.EQ, message.notification()),
-                            new com.baobab.core.persistence.FilterCriterion("owner", com.baobab.core.persistence.SqlFilterOperator.EQ, user)), 1, 0)
+            return inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, List.of(
+                            new FilterCriterion("notification", SqlFilterOperator.EQ, message.notification()),
+                            new FilterCriterion("owner", SqlFilterOperator.EQ, user)), 1, 0)
                     .stream().findFirst().map(existing -> DeliveryResult.sent(existing.getName()))
                     .orElseThrow(() -> alreadyThere);
         }

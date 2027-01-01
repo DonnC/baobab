@@ -1,12 +1,20 @@
 package com.baobab.server.report;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabConflictException;
 import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.job.JobManager;
 import com.baobab.core.job.JobOptions;
+import com.baobab.core.job.JobQueues;
 import com.baobab.core.job.JobWorkload;
+import com.baobab.core.lock.BaobabLocks;
+import com.baobab.core.lock.BaobabPermit;
+import com.baobab.core.metadata.BFieldType;
+import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.module.AppsTurnedOff;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
@@ -16,6 +24,7 @@ import com.baobab.core.report.BaobabReportSource;
 import com.baobab.core.report.BaobabReporting;
 import com.baobab.core.report.ReportFilter;
 import com.baobab.core.report.ReportPage;
+import com.baobab.core.report.ScheduleDelivery;
 import com.baobab.core.security.BaobabReadableRecords;
 import com.baobab.core.security.BaobabRecordAccess;
 import com.baobab.core.security.BaobabSecurityService;
@@ -23,7 +32,21 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.api.BaobabListFilters;
+import java.sql.Date;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.util.Collections;
+import java.util.Locale;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import org.slf4j.LoggerFactory;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
@@ -66,24 +89,24 @@ public class ReportService implements BaobabReporting {
     private final ObjectMapper json;
     private ReportSqlDatabase sqlDatabase;
     private LinkTitles titles;
-    private com.baobab.core.job.JobQueues queues;
+    private JobQueues queues;
     private ReportSchedules schedules;
-    private com.baobab.core.metadata.BResourceRegistry registry;
+    private BResourceRegistry registry;
     /** Report pages loading at once on this server; more wait briefly, then are told to try again. */
-    private volatile java.util.concurrent.Semaphore running = new java.util.concurrent.Semaphore(6, true);
+    private volatile Semaphore running = new Semaphore(6, true);
 
-    @org.springframework.beans.factory.annotation.Autowired
-    void concurrentPages(@org.springframework.beans.factory.annotation.Value("${baobab.reports.concurrent-pages:6}") int pages) {
-        running = new java.util.concurrent.Semaphore(Math.max(1, pages), true);
+    @Autowired
+    void concurrentPages(@Value("${baobab.reports.concurrent-pages:6}") int pages) {
+        running = new Semaphore(Math.max(1, pages), true);
     }
     /** Report pages one person may have loading at once, across every server. */
     static final int PAGES_PER_PERSON = 2;
     /** Longest a page holds its place if its server stops before giving it back. */
-    static final java.time.Duration PAGE_LEASE = java.time.Duration.ofMinutes(2);
-    private com.baobab.core.lock.BaobabLocks locks;
+    static final Duration PAGE_LEASE = Duration.ofMinutes(2);
+    private BaobabLocks locks;
 
-    @org.springframework.beans.factory.annotation.Autowired
-    void locks(com.baobab.core.lock.BaobabLocks locks) {
+    @Autowired
+    void locks(BaobabLocks locks) {
         this.locks = locks;
     }
     /** A report page taking this long is logged, with the report and how long it took. */
@@ -104,9 +127,9 @@ public class ReportService implements BaobabReporting {
         this.json = json;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
-    void use(ReportSqlDatabase sqlDatabase, LinkTitles titles, com.baobab.core.metadata.BResourceRegistry registry,
-            com.baobab.core.job.JobQueues queues, @Lazy ReportSchedules schedules) {
+    @Autowired
+    void use(ReportSqlDatabase sqlDatabase, LinkTitles titles, BResourceRegistry registry,
+            JobQueues queues, @Lazy ReportSchedules schedules) {
         this.queues = queues;
         this.schedules = schedules;
         this.sqlDatabase = sqlDatabase;
@@ -129,18 +152,18 @@ public class ReportService implements BaobabReporting {
         List<Field> fields = new ArrayList<>();
         fields.add(new Field(BaobabConstants.FIELD_NAME, "ID", "Data", null));
         definition.fields().stream()
-                .filter(field -> field.fieldtype() != com.baobab.core.metadata.BFieldType.SECRET
-                        && field.fieldtype() != com.baobab.core.metadata.BFieldType.TABLE && !hidden.contains(field.fieldname()))
+                .filter(field -> field.fieldtype() != BFieldType.SECRET
+                        && field.fieldtype() != BFieldType.TABLE && !hidden.contains(field.fieldname()))
                 .limit(500)
                 .forEach(field -> fields.add(new Field(field.fieldname(), field.label() == null ? ReportPage.heading(field.fieldname(), null) : field.label(),
-                        typeName(field.fieldtype()), field.fieldtype() == com.baobab.core.metadata.BFieldType.LINK
-                                || field.fieldtype() == com.baobab.core.metadata.BFieldType.SELECT ? field.options() : null)));
+                        typeName(field.fieldtype()), field.fieldtype() == BFieldType.LINK
+                                || field.fieldtype() == BFieldType.SELECT ? field.options() : null)));
         fields.add(new Field(BaobabConstants.FIELD_CREATED_AT, "Created", "Datetime", null));
         fields.add(new Field(BaobabConstants.FIELD_MODIFIED_AT, "Updated", "Datetime", null));
         return fields;
     }
 
-    private static String typeName(com.baobab.core.metadata.BFieldType type) {
+    private static String typeName(BFieldType type) {
         return switch (type) {
             case LINK -> "Link";
             case INT -> "Int";
@@ -202,7 +225,7 @@ public class ReportService implements BaobabReporting {
         long millis = (System.nanoTime() - started) / 1_000_000L;
         viewed(definition, checked, from, page, millis);
         if (millis >= SLOW_PAGE_MILLIS) {
-            org.slf4j.LoggerFactory.getLogger(ReportService.class).warn("Slow report page: report {} ({}), rows from {}, {} ms",
+            LoggerFactory.getLogger(ReportService.class).warn("Slow report page: report {} ({}), rows from {}, {} ms",
                     definition.name(), definition.source(), from, millis);
         }
         return page;
@@ -245,19 +268,19 @@ public class ReportService implements BaobabReporting {
      * Runs a heavy read (a report page, a query, a preview) if this server and this person have room, so a few run at
      * once and they can't take every database connection ordinary pages need.
      */
-    public <T> T admitted(java.util.function.Supplier<T> work) {
+    public <T> T admitted(Supplier<T> work) {
         boolean person = TenantContext.current().map(execution -> execution.userId() != null && !execution.userId().isBlank()).orElse(false);
-        com.baobab.core.lock.BaobabLocks places = person ? locks.perUser() : locks.siteWide();
-        com.baobab.core.lock.BaobabPermit mine = places.tryPermit("baobab.report-pages", PAGES_PER_PERSON, PAGE_LEASE)
-                .orElseThrow(() -> new com.baobab.core.exception.BaobabConflictException("Your other reports are still loading. Try again when they finish."));
+        BaobabLocks places = person ? locks.perUser() : locks.siteWide();
+        BaobabPermit mine = places.tryPermit("baobab.report-pages", PAGES_PER_PERSON, PAGE_LEASE)
+                .orElseThrow(() -> new BaobabConflictException("Your other reports are still loading. Try again when they finish."));
         boolean entered = false;
         try {
-            entered = running.tryAcquire(5, java.util.concurrent.TimeUnit.SECONDS);
-            if (!entered) throw new com.baobab.core.exception.BaobabConflictException("Many reports are running. Try again in a moment.");
+            entered = running.tryAcquire(5, TimeUnit.SECONDS);
+            if (!entered) throw new BaobabConflictException("Many reports are running. Try again in a moment.");
             return work.get();
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw new com.baobab.core.exception.BaobabConflictException("The report was stopped.");
+            throw new BaobabConflictException("The report was stopped.");
         } finally {
             if (entered) running.release();
             mine.close();
@@ -267,12 +290,12 @@ public class ReportService implements BaobabReporting {
     /** A report opened is recorded with its filters, rows and time, as exports are, for anyone auditing who saw what. */
     private void viewed(ReportDefinition definition, Map<String, Object> filters, int offset, ReportPage page, long millis) {
         try {
-            com.baobab.core.Baobab.activity().event("report.viewed").about(document(definition.name()))
+            Baobab.activity().event("report.viewed").about(document(definition.name()))
                     .detail("filters", filters).detail("offset", offset).detail("shown", page.rows().size())
                     .detail("rows", page.total() != null ? page.total() : page.rows().size())
                     .detail("milliseconds", millis).record();
         } catch (RuntimeException unrecorded) {
-            org.slf4j.LoggerFactory.getLogger(ReportService.class).debug("Report view not recorded: {}", unrecorded.getMessage());
+            LoggerFactory.getLogger(ReportService.class).debug("Report view not recorded: {}", unrecorded.getMessage());
         }
     }
 
@@ -293,7 +316,7 @@ public class ReportService implements BaobabReporting {
 
     private static String plain(String expression) {
         if (expression == null) return null;
-        java.util.regex.Matcher titled = java.util.regex.Pattern.compile("coalesce\\(([a-z0-9_.]+)\\.[a-z0-9_]+, \\1\\)").matcher(expression);
+        Matcher titled = Pattern.compile("coalesce\\(([a-z0-9_.]+)\\.[a-z0-9_]+, \\1\\)").matcher(expression);
         return titled.matches() ? titled.group(1) : expression;
     }
 
@@ -356,7 +379,7 @@ public class ReportService implements BaobabReporting {
     }
 
     @Override
-    public com.baobab.core.report.ScheduleDelivery delivery(String schedule, int runs) {
+    public ScheduleDelivery delivery(String schedule, int runs) {
         return schedules.delivery(schedule, runs);
     }
 
@@ -364,7 +387,7 @@ public class ReportService implements BaobabReporting {
     void requireExport(ReportDefinition definition) {
         boolean query = ReportDefinition.QUERY.equals(definition.source()) || definition.source().isEmpty();
         String exportedType = query ? definition.documentType() : BaobabConstants.Resources.REPORT;
-        if (!security.hasDocumentPermission(exportedType, com.baobab.core.security.BaobabRecordAccess.EXPORT)) {
+        if (!security.hasDocumentPermission(exportedType, BaobabRecordAccess.EXPORT)) {
             throw new BaobabPermissionDeniedException(query
                     ? "Exporting this report needs the Export right on " + exportedType + ". Ask an administrator to add it to one of your roles."
                     : "Exporting an SQL or app report needs the Export right on Report. Ask an administrator to add it to one of your roles.");
@@ -372,12 +395,12 @@ public class ReportService implements BaobabReporting {
     }
 
     /** Recent exports by person and request, so a second click starts nothing new. */
-    private final Map<String, Object[]> recentExports = java.util.Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
+    private final Map<String, Object[]> recentExports = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<String, Object[]> eldest) { return size() > 5_000; }
     });
 
     /** The same person asking for the same export within a minute gets the job already started, not a second one. */
-    String once(String request, java.util.function.Supplier<String> start) {
+    String once(String request, Supplier<String> start) {
         String person = TenantContext.current().map(execution -> execution.tenantId() + "/" + execution.userId()).orElse("system");
         String key = person + "|" + request;
         long now = System.currentTimeMillis();
@@ -391,7 +414,7 @@ public class ReportService implements BaobabReporting {
     @Override
     public Map<String, String> sources() {
         return sources.orderedStream()
-                .filter(source -> !com.baobab.core.module.AppsTurnedOff.code(org.springframework.aop.support.AopUtils.getTargetClass(source)))
+                .filter(source -> !AppsTurnedOff.code(AopUtils.getTargetClass(source)))
                 .collect(Collectors.toMap(BaobabReportSource::key, BaobabReportSource::title,
                 (first, second) -> first, TreeMap::new));
     }
@@ -601,12 +624,12 @@ public class ReportService implements BaobabReporting {
         return ReportSql.bind(definition.sql(), values, types, sqlDatabase::table);
     }
 
-    private static List<String> columns(ResultSetMetaData metadata) throws java.sql.SQLException {
+    private static List<String> columns(ResultSetMetaData metadata) throws SQLException {
         List<String> columns = new ArrayList<>();
         for (int i = 1; i <= metadata.getColumnCount(); i++) {
             String label = metadata.getColumnLabel(i);
             if ("tenant_id".equalsIgnoreCase(label)) continue;
-            String name = label.toLowerCase(java.util.Locale.ROOT);
+            String name = label.toLowerCase(Locale.ROOT);
             if (columns.contains(name)) {
                 throw new BaobabValidationException("Two columns are called \"" + name + "\". Name each one differently with AS.");
             }
@@ -615,12 +638,12 @@ public class ReportService implements BaobabReporting {
         return columns;
     }
 
-    private static Map<String, Object> sqlRow(java.sql.ResultSet rs, List<String> columns) throws java.sql.SQLException {
+    private static Map<String, Object> sqlRow(ResultSet rs, List<String> columns) throws SQLException {
         Map<String, Object> row = new LinkedHashMap<>();
         for (String column : columns) {
             Object value = rs.getObject(column);
-            if (value instanceof java.sql.Date date) value = date.toLocalDate();
-            else if (value instanceof java.sql.Timestamp time) value = time.toLocalDateTime();
+            if (value instanceof Date date) value = date.toLocalDate();
+            else if (value instanceof Timestamp time) value = time.toLocalDateTime();
             else if (value != null && !(value instanceof Number || value instanceof String || value instanceof Boolean)) value = value.toString();
             row.put(column, value);
         }
@@ -630,8 +653,8 @@ public class ReportService implements BaobabReporting {
     private BaobabReportSource source(ReportDefinition definition) {
         BaobabReportSource found = sources.orderedStream().filter(source -> source.key().equals(definition.appReport())).findFirst()
                 .orElseThrow(() -> new BaobabValidationException("No app report \"" + definition.appReport() + "\" on this server."));
-        com.baobab.core.module.AppsTurnedOff.appOfCode(org.springframework.aop.support.AopUtils.getTargetClass(found).getName())
-                .ifPresent(app -> { throw new com.baobab.core.exception.BaobabPermissionDeniedException(com.baobab.core.module.AppsTurnedOff.refusal(app)); });
+        AppsTurnedOff.appOfCode(AopUtils.getTargetClass(found).getName())
+                .ifPresent(app -> { throw new BaobabPermissionDeniedException(AppsTurnedOff.refusal(app)); });
         return found;
     }
 
@@ -645,7 +668,7 @@ public class ReportService implements BaobabReporting {
         if (value instanceof String text) {
             Matcher day = DAY.matcher(text.trim());
             if (day.matches()) {
-                return com.baobab.core.Baobab.settings().today().plusDays(day.group(1) == null ? 0 : Integer.parseInt(day.group(1))).toString();
+                return Baobab.settings().today().plusDays(day.group(1) == null ? 0 : Integer.parseInt(day.group(1))).toString();
             }
             if ("@me".equals(text.trim())) return TenantContext.current().map(execution -> execution.userId()).orElse(null);
         }

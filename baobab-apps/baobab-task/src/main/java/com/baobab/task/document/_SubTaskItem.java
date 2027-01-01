@@ -24,7 +24,7 @@ import java.util.UUID;
 public abstract class _SubTaskItem extends BaobabDocument {
 
     private String title;
-    private java.time.LocalDate dueDate;
+    private LocalDate dueDate;
     private String status;
     private UUID assignedTo;
     private GenericDocument assignedToDoc;

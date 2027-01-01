@@ -1,5 +1,6 @@
 package com.baobab.core.generator;
 
+import com.baobab.core.metadata.BIndexDefinition;
 import com.baobab.core.metadata.BTreeSettings;
 
 import com.baobab.core.exception.BaobabConfigurationException;
@@ -7,13 +8,19 @@ import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.metadata.BaobabSearchFields;
 import com.baobab.core.metadata.FieldStorage;
+import com.baobab.core.persistence.BaobabSqlDialect;
 import freemarker.template.Configuration;
 import freemarker.template.Template;
+import java.io.IOException;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import lombok.Builder;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -55,7 +62,7 @@ public class BaobabGeneratorService {
 
     private BaobabSourceWrites sourceWrites = BaobabSourceWrites.NONE;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Autowired(required = false)
     public void setSourceWrites(BaobabSourceWrites sourceWrites) {
         this.sourceWrites = sourceWrites == null ? BaobabSourceWrites.NONE : sourceWrites;
     }
@@ -167,7 +174,7 @@ public class BaobabGeneratorService {
     private volatile String changelogTemplate;
 
     /** The changelog template's source, so a framework release that changes it regenerates every table. */
-    private String changelogTemplate() throws java.io.IOException {
+    private String changelogTemplate() throws IOException {
         if (changelogTemplate == null) {
             changelogTemplate = freemarkerConfig.getTemplate("Changelog.ftl").toString();
         }
@@ -243,13 +250,13 @@ public class BaobabGeneratorService {
         return definition.fields().stream()
                 .filter(this::isSchemaColumnField)
                 .filter(field -> field.fieldtype() == BFieldType.FLOAT || field.fieldtype() == BFieldType.CURRENCY)
-                .map(field -> java.util.Map.entry(field, mapField(definition, field)))
+                .map(field -> Map.entry(field, mapField(definition, field)))
                 .filter(entry -> !retypedColumns.contains(entry.getValue().getDbColumnName()))
                 .filter(entry -> {
                     Integer current = scales.get(entry.getValue().getDbColumnName().toLowerCase(Locale.ROOT));
                     return current != null && current != entry.getKey().decimals();
                 })
-                .map(java.util.Map.Entry::getValue)
+                .map(Map.Entry::getValue)
                 .toList();
     }
 
@@ -260,7 +267,7 @@ public class BaobabGeneratorService {
 
         List<String> currentFieldNames = definition.fields().stream()
                 .filter(this::isSchemaColumnField)
-                .map(com.baobab.core.metadata.BFieldDefinition::fieldname)
+                .map(BFieldDefinition::fieldname)
                 .map(String::toLowerCase)
                 .collect(Collectors.toList());
 
@@ -386,10 +393,10 @@ public class BaobabGeneratorService {
                     .columns(definition.tenantScoped() ? List.of("tenant_id", BTreeSettings.PATH_COLUMN) : List.of(BTreeSettings.PATH_COLUMN))
                     .build());
         }
-        boolean searched = com.baobab.core.metadata.BaobabSearchFields.searched(definition, childRelation != null);
+        boolean searched = BaobabSearchFields.searched(definition, childRelation != null);
         // Existing search indexes are kept even when pg_trgm cannot be used now (off the search path, or the check
         // failed): they still serve searches. Whether it can be used only decides what is built.
-        Set<String> keepSearch = new java.util.HashSet<>();
+        Set<String> keepSearch = new HashSet<>();
         if (searched) {
             boolean trigram = migrationService.trigramAvailable();
             searchedColumns(definition).forEach((column, expression) -> {
@@ -405,7 +412,7 @@ public class BaobabGeneratorService {
         if (searched) {
             // A search matching a dropdown's wording becomes an exact match on its values: an ordinary index serves it.
             // A field already indexed has the same (tenant_id, column) index, so it needs no second one.
-            com.baobab.core.metadata.BaobabSearchFields.selects(definition).stream().limit(com.baobab.core.metadata.BaobabSearchFields.MAX)
+            BaobabSearchFields.selects(definition).stream().limit(BaobabSearchFields.MAX)
                     .filter(field -> !field.indexed() && !field.unique())
                     .map(field -> mapField(definition, field).getDbColumnName().toLowerCase(Locale.ROOT))
                     .forEach(column -> wanted.add(IndexModel.builder()
@@ -413,7 +420,7 @@ public class BaobabGeneratorService {
                             .columns(definition.tenantScoped() ? List.of("tenant_id", column) : List.of(column)).build()));
         }
         // Search indexes no longer wanted (the field left the list, or the type became rows or a log) cost every write.
-        Set<String> keep = wanted.stream().map(IndexModel::getIndexName).collect(java.util.stream.Collectors.toSet());
+        Set<String> keep = wanted.stream().map(IndexModel::getIndexName).collect(Collectors.toSet());
         keep.addAll(keepSearch);
         String own = BASE_INDEX_PREFIX + definition.resourceName().toLowerCase(Locale.ROOT) + "_";
         existing.stream().filter(name -> (name.startsWith(own + "search_") || name.startsWith(own + "searchx_") || name.startsWith(own + "sel_")
@@ -429,14 +436,14 @@ public class BaobabGeneratorService {
      * column, or the PostgreSQL expression for a name kept in extra data, written as the search writes it.
      */
     private Map<String, String> searchedColumns(BResourceDefinition definition) {
-        Map<String, String> columns = new java.util.LinkedHashMap<>();
-        for (String name : com.baobab.core.metadata.BaobabSearchFields.of(definition)) {
+        Map<String, String> columns = new LinkedHashMap<>();
+        for (String name : BaobabSearchFields.of(definition)) {
             BFieldDefinition field = definition.fields().stream().filter(candidate -> candidate.fieldname().equals(name)).findFirst().orElse(null);
             if (field == null) {
                 columns.put(name, null);
-            } else if (com.baobab.core.metadata.BaobabSearchFields.nameInExtraData(field)) {
+            } else if (BaobabSearchFields.nameInExtraData(field)) {
                 columns.put(name.toLowerCase(Locale.ROOT),
-                        "(" + com.baobab.core.persistence.BaobabSqlDialect.POSTGRESQL.jsonTextExpression(null, field.fieldname()) + ")");
+                        "(" + BaobabSqlDialect.POSTGRESQL.jsonTextExpression(null, field.fieldname()) + ")");
             } else {
                 columns.put(mapField(definition, field).getDbColumnName().toLowerCase(Locale.ROOT), null);
             }
@@ -472,7 +479,7 @@ public class BaobabGeneratorService {
         Set<String> retyped = retypedFields.stream()
                 .map(field -> field.getDbColumnName().toLowerCase(Locale.ROOT))
                 .collect(Collectors.toSet());
-        Map<String, IndexModel> wanted = new java.util.LinkedHashMap<>();
+        Map<String, IndexModel> wanted = new LinkedHashMap<>();
         for (BFieldDefinition field : definition.fields()) {
             if (effectiveStorage(field) != FieldStorage.PHYSICAL || !(field.unique() || field.indexed())) {
                 continue;
@@ -495,12 +502,12 @@ public class BaobabGeneratorService {
                     .build());
         }
         // Declared indexes over several fields, in their order, after the workspace.
-        for (com.baobab.core.metadata.BIndexDefinition declared : definition.indexes()) {
+        for (BIndexDefinition declared : definition.indexes()) {
             List<String> columns = new ArrayList<>(definition.tenantScoped() ? List.of("tenant_id") : List.of());
             for (String name : declared.fields()) {
                 BFieldDefinition field = definition.getRequiredField(name);
                 if (effectiveStorage(field) != FieldStorage.PHYSICAL || field.fieldtype() == BFieldType.TABLE) {
-                    throw new com.baobab.core.exception.BaobabConfigurationException(definition.resourceName()
+                    throw new BaobabConfigurationException(definition.resourceName()
                             + ": the index on " + declared.fields() + " names " + name
                             + ", which is not stored in its own column; only such fields can be indexed");
                 }
@@ -584,16 +591,16 @@ public class BaobabGeneratorService {
                 sqlType = "integer";
                 break;
             case FLOAT, CURRENCY:
-                javaType = "java.math.BigDecimal";
+                javaType = "BigDecimal";
                 // Sixteen whole digits whatever the decimal places: decimal(18,2) by default, decimal(22,6) for 6.
                 sqlType = "decimal(" + (16 + field.decimals()) + "," + field.decimals() + ")";
                 break;
             case DATE:
-                javaType = "java.time.LocalDate";
+                javaType = "LocalDate";
                 sqlType = "date";
                 break;
             case DATETIME:
-                javaType = ownerDefinition.coreDocument() ? "java.time.Instant" : "java.time.LocalDateTime";
+                javaType = ownerDefinition.coreDocument() ? "Instant" : "LocalDateTime";
                 sqlType = "timestamp with time zone";
                 break;
             case TEXT, SECRET:
@@ -601,7 +608,7 @@ public class BaobabGeneratorService {
                 sqlType = "TEXT";
                 break;
             case MULTISELECT:
-                javaType = "java.util.List<String>";
+                javaType = "List<String>";
                 sqlType = "TEXT";
                 break;
             case BOOLEAN:

@@ -4,6 +4,7 @@ import com.baobab.core.exception.BaobabNotFoundException;
 
 import java.util.Collection;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 public interface BResourceRegistry {
 
@@ -15,7 +16,7 @@ public interface BResourceRegistry {
     void register(BResourceDefinition definition);
 
     /** The app that already owns {@code resourceName}, when it differs from {@code module}. */
-    default java.util.Optional<String> otherOwner(String resourceName, String module) {
+    default Optional<String> otherOwner(String resourceName, String module) {
         return find(resourceName).map(BResourceDefinition::module)
                 .filter(owner -> owner != null && !owner.isBlank() && module != null && !module.isBlank() && !owner.equalsIgnoreCase(module));
     }
@@ -27,7 +28,7 @@ public interface BResourceRegistry {
      * design change. The framework uses it for what a document must have whatever its own file says: a workflow adds
      * its state field and turns on change and view tracking.
      */
-    default void require(String resourceName, java.util.function.UnaryOperator<BResourceDefinition> rule) {
+    default void require(String resourceName, UnaryOperator<BResourceDefinition> rule) {
     }
 
     /** Records every change and every view of a document type, whatever its own settings say. */

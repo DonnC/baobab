@@ -6,6 +6,8 @@ import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -30,7 +32,7 @@ public class SystemMetricService extends DocumentService<SystemMetric> {
     private final String instance = instanceName();
     private final Instant since = Instant.ofEpochMilli(ManagementFactory.getRuntimeMXBean().getStartTime());
     /** The count last written per metric row, so an unchanged metric costs no database read. */
-    private final java.util.Map<String, Integer> written = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Integer> written = new ConcurrentHashMap<>();
     @Value("${baobab.metrics.publish-enabled:true}")
     private boolean publishEnabled = true;
 

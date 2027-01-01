@@ -1,13 +1,9 @@
 {
   "resource_name": "WorkflowInstance",
-  "resource_label": "Workflow Instance",
   "module": "core",
-  "table_name": "tabWorkflowInstance",
   "tenant_scoped": true,
   "autoname": "UUID",
-  "track_changes": false,
   "user_cannot_create": true,
-  "virtual_document": false,
   "fields": [
     {
       "field_id": "workflow-instance-reference-type",
@@ -26,8 +22,7 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": true,
-      "in_list_view": false
+      "indexed": true
     },
     {
       "field_id": "workflow-instance-reference-name",
@@ -36,7 +31,6 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -45,9 +39,7 @@
       "label": "Workflow Version",
       "fieldtype": "data",
       "storage": "physical",
-      "required": true,
-      "indexed": false,
-      "in_list_view": false
+      "required": true
     },
     {
       "field_id": "workflow-instance-workflow-name",
@@ -56,7 +48,6 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -65,9 +56,7 @@
       "label": "Version",
       "fieldtype": "int",
       "storage": "physical",
-      "required": true,
-      "indexed": false,
-      "in_list_view": false
+      "required": true
     },
     {
       "field_id": "workflow-instance-state",
@@ -76,7 +65,6 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -85,9 +73,7 @@
       "label": "State Kind",
       "fieldtype": "data",
       "storage": "physical",
-      "required": true,
-      "indexed": false,
-      "in_list_view": false
+      "required": true
     },
     {
       "field_id": "workflow-instance-status",
@@ -106,8 +92,6 @@
       "label": "Outcome",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -116,9 +100,7 @@
       "label": "Round",
       "fieldtype": "int",
       "storage": "physical",
-      "required": true,
-      "indexed": false,
-      "in_list_view": false
+      "required": true
     },
     {
       "field_id": "workflow-instance-revision",
@@ -126,19 +108,14 @@
       "label": "Revision",
       "fieldtype": "int",
       "storage": "physical",
-      "required": true,
-      "indexed": false,
-      "in_list_view": false
+      "required": true
     },
     {
       "field_id": "workflow-instance-current-step",
       "fieldname": "current_step",
       "label": "Current Step",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-instance-maker",
@@ -146,8 +123,6 @@
       "label": "Submitted By",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -155,42 +130,28 @@
       "fieldname": "return_to",
       "label": "Return To",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-instance-material-snapshot",
       "fieldname": "material_snapshot",
       "label": "Material Values",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "workflow-instance-started-at",
       "fieldname": "started_at",
       "label": "Started",
       "fieldtype": "datetime",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-instance-finished-at",
       "fieldname": "finished_at",
       "label": "Finished",
       "fieldtype": "datetime",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     }
-  ],
-  "authoring_editable": false,
-  "core_document": true
+  ]
 }

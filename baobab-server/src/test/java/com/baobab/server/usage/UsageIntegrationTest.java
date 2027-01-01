@@ -14,12 +14,15 @@ import com.baobab.core.security.BaobabSignInEvent;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.server.BaobabServerApplication;
+import com.jayway.jsonpath.JsonPath;
 import java.time.Instant;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -84,9 +87,9 @@ class UsageIntegrationTest {
 
     @Test
     void aRecordOfATypeThatTracksViewsSaysHowManyPeopleSawItThisWeek() throws Exception {
-        String role = com.jayway.jsonpath.JsonPath.read(mvc.perform(asAdmin(post("/api/document/Role")
-                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
-                        .content("{\"role_name\": \"Seen " + java.util.UUID.randomUUID().toString().substring(0, 8) + "\"}")))
+        String role = JsonPath.read(mvc.perform(asAdmin(post("/api/document/Role")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role_name\": \"Seen " + UUID.randomUUID().toString().substring(0, 8) + "\"}")))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.name");
         mvc.perform(asAdmin(get("/api/usage/seen/Role/" + role))).andExpect(status().isOk()).andExpect(jsonPath("$.people").value(0));
         mvc.perform(asAdmin(get("/api/document/Role/" + role))).andExpect(status().isOk());

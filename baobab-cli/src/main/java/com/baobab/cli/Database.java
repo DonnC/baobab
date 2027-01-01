@@ -1,6 +1,11 @@
 package com.baobab.cli;
 
+import com.baobab.core.backup.BackupDatabase;
 import com.baobab.core.exception.BaobabConfigurationException;
+import java.util.Properties;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.ZipFile;
 import org.yaml.snakeyaml.Yaml;
 
 import java.io.IOException;
@@ -32,7 +37,7 @@ record Database(String url, String username, String password) {
         // A clone reads the server's local settings from source; a project from inside the runtime's server.
         Path settings = workspace.isProject() ? workspace.serverJar() : workspace.root().resolve("baobab-server/src/main/resources/application-local.yml");
         if (settings == null) throw new BaobabConfigurationException("The project's Baobab runtime has no server. Delete it from " + Project.runtimes() + " to download it again.");
-        try (java.util.zip.ZipFile jar = workspace.isProject() ? new java.util.zip.ZipFile(settings.toFile()) : null;
+        try (ZipFile jar = workspace.isProject() ? new ZipFile(settings.toFile()) : null;
              InputStream in = jar != null ? jar.getInputStream(jar.getEntry("BOOT-INF/classes/application-local.yml")) : Files.newInputStream(settings)) {
             Map<String, Object> datasource = section(section(new Yaml().load(in), "baobab"), "datasource");
             Object configured = datasource.get("url");
@@ -52,7 +57,7 @@ record Database(String url, String username, String password) {
      */
     private static Database server(Workspace workspace, Map<String, String> environment) {
         Path settings = workspace.root().resolve("config/baobab.properties");
-        java.util.Properties properties = new java.util.Properties();
+        Properties properties = new Properties();
         try (InputStream in = Files.newInputStream(settings)) {
             properties.load(in);
         } catch (IOException error) {
@@ -69,12 +74,12 @@ record Database(String url, String username, String password) {
 
     /** Replaces {@code ${NAME}} and {@code ${NAME:default}} with the environment's value, as Spring does. */
     static String placeholders(String value, Map<String, String> environment) {
-        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("\\$\\{([A-Za-z0-9_.]+)(?::([^}]*))?}").matcher(value);
+        Matcher matcher = Pattern.compile("\\$\\{([A-Za-z0-9_.]+)(?::([^}]*))?}").matcher(value);
         StringBuilder resolved = new StringBuilder();
         while (matcher.find()) {
             String found = environment.get(matcher.group(1));
             String replacement = found != null ? found : matcher.group(2) != null ? matcher.group(2) : "";
-            matcher.appendReplacement(resolved, java.util.regex.Matcher.quoteReplacement(replacement));
+            matcher.appendReplacement(resolved, Matcher.quoteReplacement(replacement));
         }
         return matcher.appendTail(resolved).toString().trim();
     }
@@ -100,8 +105,8 @@ record Database(String url, String username, String password) {
     }
 
     /** The same settings, for the backup engine. */
-    com.baobab.core.backup.BackupDatabase forBackup() {
-        return new com.baobab.core.backup.BackupDatabase(url, username, password);
+    BackupDatabase forBackup() {
+        return new BackupDatabase(url, username, password);
     }
 
     /** The H2 database file, such as {@code .baobab/local-db/baobab.mv.db}. */

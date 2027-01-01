@@ -4,6 +4,7 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.utils.BaobabConstants;
 
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -24,7 +25,7 @@ public record Mention(String type, String id, String label) {
 
     /** The label without the characters a mention is written with, and never empty. */
     public Mention {
-        id = id.toLowerCase(java.util.Locale.ROOT);
+        id = id.toLowerCase(Locale.ROOT);
         label = label == null ? "" : label.replaceAll("[\\[\\]|\\s]+", " ").trim();
         if (label.length() > MAX_LABEL) label = label.substring(0, MAX_LABEL).trim();
         if (label.isEmpty()) label = type;

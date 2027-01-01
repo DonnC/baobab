@@ -3,6 +3,8 @@ package com.baobab.core.utils;
 import com.baobab.core.exception.BaobabValidationException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -104,7 +106,7 @@ public final class BaobabAmountWords {
     /** "one thousand two hundred and thirty-four", "one thousand and five", "two million three hundred thousand". */
     private static String integer(long number) {
         if (number == 0) return SMALL[0];
-        java.util.List<String> parts = new java.util.ArrayList<>();
+        List<String> parts = new ArrayList<>();
         long rest = number;
         for (int scale = 0; rest > 0; scale++, rest /= 1000) {
             int group = (int) (rest % 1000);

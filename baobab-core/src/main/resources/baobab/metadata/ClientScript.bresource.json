@@ -1,10 +1,7 @@
 {
   "resource_name": "ClientScript",
-  "resource_label": "Client Script",
   "module": "core",
-  "table_name": "tabClientScript",
   "tenant_scoped": true,
-  "autoname": null,
   "track_changes": true,
   "fields": [
     {
@@ -23,9 +20,7 @@
       "label": "Script",
       "fieldtype": "text",
       "storage": "jsonb",
-      "required": true,
-      "indexed": false,
-      "in_list_view": false
+      "required": true
     },
     {
       "field_id": "client-script-approved-script",
@@ -33,9 +28,6 @@
       "label": "Approved code",
       "fieldtype": "text",
       "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "read_only": true
     },
     {
@@ -55,8 +47,6 @@
       "label": "Script Version",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -64,10 +54,7 @@
       "fieldname": "metadata",
       "label": "Metadata",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     }
   ]
 }

@@ -3,6 +3,7 @@ package com.baobab.server.auth;
 import com.baobab.core.audit.AuditExecutionContext;
 import com.baobab.core.audit.BaobabReference;
 import com.baobab.core.security.BaobabAuthenticatedUser;
+import com.baobab.core.security.BaobabSignInEvent;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -67,8 +68,8 @@ public class BaobabSignIn {
             session.invalidate();
             if (signInEvents != null && context instanceof SecurityContext security && security.getAuthentication() != null
                     && security.getAuthentication().getPrincipal() instanceof BaobabAuthenticatedUser user) {
-                signInEvents.publish(com.baobab.core.security.BaobabSignInEvent.Outcome.SIGNED_OUT, user.tenantId(),
-                        user.username(), com.baobab.core.security.BaobabSignInEvent.PASSWORD, "");
+                signInEvents.publish(BaobabSignInEvent.Outcome.SIGNED_OUT, user.tenantId(),
+                        user.username(), BaobabSignInEvent.PASSWORD, "");
             }
         }
     }
@@ -89,8 +90,8 @@ public class BaobabSignIn {
         });
         events.publishEvent(new SessionsEnded(tenant, username));
         if (signInEvents != null) {
-            signInEvents.publish(com.baobab.core.security.BaobabSignInEvent.Outcome.SESSIONS_ENDED, tenant, username,
-                    com.baobab.core.security.BaobabSignInEvent.PASSWORD, "");
+            signInEvents.publish(BaobabSignInEvent.Outcome.SESSIONS_ENDED, tenant, username,
+                    BaobabSignInEvent.PASSWORD, "");
         }
     }
 

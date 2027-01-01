@@ -24,6 +24,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -87,7 +88,7 @@ public class AutomationTriggers {
         if (tenant == null || type == null || type.startsWith("Automation") || !(saved instanceof BaobabDocument document)) return;
         try {
             enqueueMatches(tenant, type, document, context);
-        } catch (org.springframework.dao.DataAccessException failure) {
+        } catch (DataAccessException failure) {
             throw failure; // The save and its trigger commit together, or neither does.
         } catch (RuntimeException failure) {
             // A bot's definition must never stop someone saving their work.

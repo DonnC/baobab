@@ -1,9 +1,12 @@
 package com.baobab.server.automation;
 
 import com.baobab.core.automation.*;
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.security.*;
+import com.baobab.core.service.DocumentService;
 import com.baobab.server.BaobabServerApplication;
 import com.baobab.server.config.BaobabSecurityBootstrapper;
+import org.junit.jupiter.api.BeforeEach;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,7 +61,7 @@ class AutomationHttpIntegrationTest {
     @Autowired FakeQueue queue;
 
     /** The roles the framework ships, in this test's own workspace. */
-    @org.junit.jupiter.api.BeforeEach void roles() {
+    @BeforeEach void roles() {
         security.ensureRole("tenant-a", "Automation Operator", "", List.of(
             new BaobabSecurityBootstrapper.RoleGrant("core", "AutomationRun", true, false, false, false, false, Set.of("operate"))));
         security.ensureRole("tenant-a", "Automation Viewer", "", List.of(
@@ -94,7 +97,7 @@ class AutomationHttpIntegrationTest {
     }
     @Autowired BaobabSecurityBootstrapper security;
     @Autowired BaobabPermissionCache permissions;
-    @Autowired com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument> documents;
+    @Autowired DocumentService<BaobabDocument> documents;
     String url() { return "http://127.0.0.1:" + port; }
     HttpResponse<String> request(String method, String path, String token, Object body) throws Exception {
         var builder = HttpRequest.newBuilder(URI.create(url() + path)).header("X-Baobab-Tenant", "tenant-a")

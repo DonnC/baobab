@@ -1,14 +1,20 @@
 package com.baobab.server.print;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.exception.BaobabPrintException;
+import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.security.BaobabReadableRecords;
+import com.baobab.core.settings.BaobabSettings;
+import com.baobab.core.utils.BaobabFieldValues;
 import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.server.api.RecordTitle;
 import com.baobab.server.authoring.BaobabDocumentAuthoringRecord;
 import com.baobab.server.authoring.BaobabDocumentAuthoringService;
 import com.baobab.server.files.BaobabFileService;
+import java.util.Objects;
+import java.util.regex.Pattern;
 import org.jsoup.Jsoup;
 import org.jsoup.safety.Safelist;
 import org.springframework.stereotype.Component;
@@ -34,6 +40,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * What a print layout sees of one record: its form's sections and columns with labels and formatted values, its
@@ -125,8 +132,8 @@ class PrintModel {
         }
         Map<String, Object> raw = new LinkedHashMap<>();
         // Secret fields never print, not even from a custom template.
-        Set<String> secrets = new java.util.HashSet<>();
-        definition.fields().forEach(field -> { if (field.fieldtype() == com.baobab.core.metadata.BFieldType.SECRET) secrets.add(field.fieldname()); });
+        Set<String> secrets = new HashSet<>();
+        definition.fields().forEach(field -> { if (field.fieldtype() == BFieldType.SECRET) secrets.add(field.fieldname()); });
         record.forEach((key, value) -> {
             if (!secrets.contains(key) && !(value instanceof Collection<?>) && !(value instanceof Map<?, ?>)) raw.put(key, value);
         });
@@ -143,7 +150,7 @@ class PrintModel {
         model.put("raw", raw);
         model.put("tables", tables);
         // Long tables print anyway; the Print dialog shows these notes, which never appear on the page itself.
-        model.put("notes", tables.values().stream().map(table -> ((Map<?, ?>) table).get("note")).filter(java.util.Objects::nonNull)
+        model.put("notes", tables.values().stream().map(table -> ((Map<?, ?>) table).get("note")).filter(Objects::nonNull)
                 .map(String::valueOf).toList());
         return model;
     }
@@ -218,7 +225,7 @@ class PrintModel {
             // A table without its own form, such as a JSON table: its rows' own keys, in order.
             for (String key : rowMaps.get(0).keySet()) {
                 if (key.equals("name") || key.equals("idx") || key.startsWith("_")) continue;
-                columns.add(tools.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("fieldname", key).put("label", key));
+                columns.add(JsonNodeFactory.instance.objectNode().put("fieldname", key).put("label", key));
             }
         }
         if (available.isEmpty()) available = new ArrayList<>(columns.subList(0, Math.min(columns.size(), MAX_AVAILABLE_COLUMNS)));
@@ -259,10 +266,10 @@ class PrintModel {
     }
 
     /** Number columns that total by default: amounts, totals, costs, tax, hours and quantities. */
-    private static final java.util.regex.Pattern TOTALLED = java.util.regex.Pattern.compile(
+    private static final Pattern TOTALLED = Pattern.compile(
             "(?i)\\b(amount|total|subtotal|cost|tax|vat|hours|quantity|qty)\\b");
     /** Never totalled by default, whatever else the label says: a sum of rates, prices or per-unit costs means nothing. */
-    private static final java.util.regex.Pattern PER_UNIT = java.util.regex.Pattern.compile(
+    private static final Pattern PER_UNIT = Pattern.compile(
             "(?i)\\b(unit|rate|price|per|each|percent|percentage|discount %|%)|%");
 
     /** Sums of the number columns marked to total ({@code print_total}), or that total by default; empty when none. */
@@ -322,7 +329,7 @@ class PrintModel {
     static String format(String type, Object value, Map<String, String> titles) {
         if (value == null) return "";
         return switch (type) {
-            case "check" -> com.baobab.core.utils.BaobabFieldValues.isTruthy(value) ? "Yes" : "No";
+            case "check" -> BaobabFieldValues.isTruthy(value) ? "Yes" : "No";
             case "link" -> titles.getOrDefault(String.valueOf(value), BaobabUuidUtils.parseUuid(String.valueOf(value)).isPresent() ? "" : String.valueOf(value));
             case "int" -> number(value, false);
             case "float", "currency", "percent" -> number(value, true);
@@ -358,11 +365,11 @@ class PrintModel {
     }
 
     /** The workspace's formats (System Settings → Regional), or Baobab's own outside a running application. */
-    private static com.baobab.core.settings.BaobabSettings.Regional regional() {
+    private static BaobabSettings.Regional regional() {
         try {
-            return com.baobab.core.Baobab.settings().regional();
+            return Baobab.settings().regional();
         } catch (RuntimeException notRunning) {
-            return com.baobab.core.settings.BaobabSettings.Regional.defaults();
+            return BaobabSettings.Regional.defaults();
         }
     }
 

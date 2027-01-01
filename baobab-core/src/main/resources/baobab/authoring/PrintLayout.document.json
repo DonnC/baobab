@@ -13,7 +13,6 @@
     "tenant_scoped": true,
     "track_changes": true,
     "user_cannot_create": false,
-    "table_name": "tabPrintLayout",
     "autoname": "UUID"
   },
   "sections": [],

@@ -1,6 +1,7 @@
 package com.baobab.core.hooks;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.document.Document;
 import com.baobab.core.exception.BaobabHookInvocationException;
 import com.baobab.core.exception.BaobabValidationException;
 import org.springframework.beans.BeansException;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 import java.lang.reflect.Method;
 import java.util.Map;
+import org.springframework.util.ClassUtils;
 
 /**
  * Spring BeanPostProcessor that discovers and registers @BaobabHook methods.
@@ -44,7 +46,7 @@ public class BaobabHookProcessor implements BeanPostProcessor {
             BaobabHook annotation = entry.getValue();
             DocumentHook hook = (document, context) -> invokeHookMethod(bean, method, document, context);
             // Class and method: unique per hook, and the same on every server and after a restart.
-            String key = org.springframework.util.ClassUtils.getUserClass(targetClass).getName() + "#" + method.getName();
+            String key = ClassUtils.getUserClass(targetClass).getName() + "#" + method.getName();
 
             if ("*".equals(annotation.resource())) {
                 if (annotation.mode() != HookExecutionMode.ASYNC) {
@@ -61,7 +63,7 @@ public class BaobabHookProcessor implements BeanPostProcessor {
         return bean;
     }
 
-    private void invokeHookMethod(Object bean, Method method, com.baobab.core.document.Document document,
+    private void invokeHookMethod(Object bean, Method method, Document document,
             HookContext context) {
         try {
             method.setAccessible(true);

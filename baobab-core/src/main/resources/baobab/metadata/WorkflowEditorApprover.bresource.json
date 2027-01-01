@@ -2,11 +2,8 @@
   "resource_name": "WorkflowEditorApprover",
   "resource_label": "Workflow Approver Row",
   "module": "core",
-  "table_name": "tabWorkflowEditorApprover",
   "tenant_scoped": true,
   "autoname": "UUID",
-  "track_changes": false,
-  "virtual_document": false,
   "fields": [
     {
       "field_id": "workflow-editor-approver-step",
@@ -15,7 +12,6 @@
       "fieldtype": "select",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -24,8 +20,6 @@
       "label": "Approved by",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -34,9 +28,6 @@
       "label": "Person",
       "fieldtype": "link",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "User"
     },
     {
@@ -45,8 +36,6 @@
       "label": "How many must approve",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -54,10 +43,7 @@
       "fieldname": "count_rejections",
       "label": "Count rejections instead",
       "fieldtype": "check",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-approver-who-type",
@@ -65,9 +51,6 @@
       "label": "Approved by",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "Role\nPerson\nField on the request\nManager\nApp rule"
     },
     {
@@ -75,40 +58,28 @@
       "fieldname": "who_role",
       "label": "Role",
       "fieldtype": "select",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-approver-who-field",
       "fieldname": "who_field",
       "label": "Field on the request",
       "fieldtype": "select",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-approver-who-manager",
       "fieldname": "who_manager",
       "label": "Manager of",
       "fieldtype": "select",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-approver-who-rule",
       "fieldname": "who_rule",
       "label": "App rule",
       "fieldtype": "select",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-approver-scope",
@@ -116,12 +87,7 @@
       "label": "Only those responsible",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": ""
     }
-  ],
-  "authoring_editable": false,
-  "core_document": true
+  ]
 }

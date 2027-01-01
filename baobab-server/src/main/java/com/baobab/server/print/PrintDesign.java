@@ -1,6 +1,8 @@
 package com.baobab.server.print;
 
+import com.baobab.core.barcode.BaobabBarcode;
 import com.baobab.core.exception.BaobabPrintException;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
@@ -8,6 +10,9 @@ import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.server.authoring.BaobabDocumentAuthoringRecord;
 import com.baobab.server.authoring.BaobabDocumentAuthoringService;
+import java.math.RoundingMode;
+import java.util.HashSet;
+import org.jsoup.Jsoup;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.HtmlUtils;
 import tools.jackson.databind.JsonNode;
@@ -135,8 +140,8 @@ class PrintDesign {
             }
             case "barcode" -> {
                 try {
-                    com.baobab.core.barcode.BaobabBarcode.Format.parse(text(block, "format").isEmpty() ? "qr" : text(block, "format"));
-                } catch (com.baobab.core.exception.BaobabValidationException unknown) {
+                    BaobabBarcode.Format.parse(text(block, "format").isEmpty() ? "qr" : text(block, "format"));
+                } catch (BaobabValidationException unknown) {
                     throw invalid(where + ": " + unknown.getMessage());
                 }
                 if (!text(block, "field").isEmpty()) field(block, "field", known, label, where, false);
@@ -217,7 +222,7 @@ class PrintDesign {
                 row = new ArrayList<>();
                 used = 0;
             }
-            view.put("width", BigDecimal.valueOf(width * 100).setScale(2, java.math.RoundingMode.DOWN).stripTrailingZeros().toPlainString());
+            view.put("width", BigDecimal.valueOf(width * 100).setScale(2, RoundingMode.DOWN).stripTrailingZeros().toPlainString());
             row.add(view);
             used += alone ? 1 : width;
         }
@@ -326,8 +331,8 @@ class PrintDesign {
     /** A starter design from the document's form: each section's heading, its fields in its columns, and its tables. */
     String fromForm(String documentType) {
         BResourceDefinition definition = registry.getRequired(documentType);
-        Set<String> secrets = new java.util.HashSet<>();
-        Set<String> stored = new java.util.HashSet<>();
+        Set<String> secrets = new HashSet<>();
+        Set<String> stored = new HashSet<>();
         definition.fields().forEach(field -> {
             stored.add(field.fieldname());
             if (field.fieldtype() == BFieldType.SECRET) secrets.add(field.fieldname());
@@ -427,7 +432,7 @@ class PrintDesign {
     }
 
     private static String plain(String html) {
-        return HtmlUtils.htmlUnescape(org.jsoup.Jsoup.parse(html).text());
+        return HtmlUtils.htmlUnescape(Jsoup.parse(html).text());
     }
 
     private static boolean blank(Map<String, Object> field) {

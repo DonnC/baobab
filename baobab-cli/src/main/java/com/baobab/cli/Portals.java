@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -161,7 +162,7 @@ final class Portals {
             kept.add(destination.resolve("index.html"));
             // The staged folder ships in the app's source and release, so it holds exactly one build.
             try (Stream<Path> walk = Files.walk(destination)) {
-                for (Path file : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                for (Path file : walk.sorted(Comparator.reverseOrder()).toList()) {
                     if (Files.isRegularFile(file) && !kept.contains(file)) Files.delete(file);
                     else if (Files.isDirectory(file) && !file.equals(destination)) {
                         try (Stream<Path> left = Files.list(file)) {

@@ -2,6 +2,7 @@ package com.baobab.cli;
 
 import com.baobab.cli.support.Terminal;
 import com.baobab.core.exception.BaobabException;
+import java.io.UncheckedIOException;
 import picocli.AutoComplete;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -30,7 +31,7 @@ public final class BaobabCli {
             // A project that pins another Baobab version runs that version's command.
             Integer handedOver = Project.handOver(args);
             if (handedOver != null) System.exit(handedOver);
-        } catch (com.baobab.core.exception.BaobabException failed) {
+        } catch (BaobabException failed) {
             Terminal.error(failed.getMessage());
             System.exit(1);
         }
@@ -46,7 +47,7 @@ public final class BaobabCli {
             boolean debug = List.of(args).contains("--debug");
             if (debug) error.printStackTrace(line.getErr());
             // Expected failures say what to do; anything else is a bug, reported with --debug.
-            if (error instanceof BaobabException || error instanceof java.io.UncheckedIOException) {
+            if (error instanceof BaobabException || error instanceof UncheckedIOException) {
                 Terminal.error(error.getMessage());
             } else if (!debug) {
                 Terminal.error(error + ". Run the command again with --debug for the details, and report it.");

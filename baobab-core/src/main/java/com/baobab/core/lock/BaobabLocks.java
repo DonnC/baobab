@@ -5,7 +5,9 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.shared.BaobabSharedStore;
 import com.baobab.core.shared.SharedKeys;
 import com.baobab.core.shared.SharedLimits;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -84,7 +86,7 @@ public class BaobabLocks {
      */
     public Optional<BaobabPermit> tryPermit(String name, int atMost, Duration lease) {
         if (atMost < 1 || atMost > MAX_PERMITS) {
-            throw new com.baobab.core.exception.BaobabValidationException("A permit allows between 1 and " + MAX_PERMITS + " at once.");
+            throw new BaobabValidationException("A permit allows between 1 and " + MAX_PERMITS + " at once.");
         }
         String checked = SharedKeys.checked(name, "permit name");
         String key = SharedKeys.of(scope(), PERMIT, checked, perUser ? "u:" + user() : "all");
@@ -96,9 +98,9 @@ public class BaobabLocks {
     private static String user() {
         String user = TenantContext.current().map(execution -> execution.userId()).orElse(null);
         if (user == null || user.isBlank()) {
-            throw new com.baobab.core.exception.BaobabValidationException("A per-person permit needs a signed-in person.");
+            throw new BaobabValidationException("A per-person permit needs a signed-in person.");
         }
-        return UUID.nameUUIDFromBytes(user.toLowerCase(java.util.Locale.ROOT).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        return UUID.nameUUIDFromBytes(user.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8)).toString();
     }
 
     /** The lock if it is free now. */

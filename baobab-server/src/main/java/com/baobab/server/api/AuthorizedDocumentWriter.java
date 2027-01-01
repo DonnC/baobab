@@ -1,12 +1,22 @@
 package com.baobab.server.api;
 
+import com.baobab.core.audit.AuditExecutionContext;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.exception.*;
+import com.baobab.core.metadata.BFieldType;
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.security.*;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabJsonUtils;
+import com.baobab.server.runtime.BaobabRuntimeModeGuard;
+import com.baobab.server.secrets.SecretFields;
+import java.util.Collection;
+import java.util.Objects;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -23,15 +33,15 @@ public class AuthorizedDocumentWriter {
     private final BaobabFieldPolicies policies;
     private final BaobabDocumentPayloadNormalizer normalizer;
     private final TransactionTemplate transactions;
-    private final com.baobab.core.metadata.BResourceRegistry registry;
-    private final com.baobab.server.secrets.SecretFields secretFields;
-    private final com.baobab.server.runtime.BaobabRuntimeModeGuard runtimeModeGuard;
+    private final BResourceRegistry registry;
+    private final SecretFields secretFields;
+    private final BaobabRuntimeModeGuard runtimeModeGuard;
 
     public AuthorizedDocumentWriter(DocumentService<BaobabDocument> documents, BaobabSecurityService security,
             BaobabRecordAccess access, BaobabFieldPolicies policies, BaobabDocumentPayloadNormalizer normalizer,
-            PlatformTransactionManager manager, com.baobab.core.metadata.BResourceRegistry registry,
-            com.baobab.server.secrets.SecretFields secretFields,
-            com.baobab.server.runtime.BaobabRuntimeModeGuard runtimeModeGuard) {
+            PlatformTransactionManager manager, BResourceRegistry registry,
+            SecretFields secretFields,
+            BaobabRuntimeModeGuard runtimeModeGuard) {
         this.documents = documents; this.security = security; this.access = access;
         this.policies = policies; this.normalizer = normalizer; this.transactions = new TransactionTemplate(manager);
         this.registry = registry; this.secretFields = secretFields; this.runtimeModeGuard = runtimeModeGuard;
@@ -44,15 +54,15 @@ public class AuthorizedDocumentWriter {
     public void requireClientScriptEditable(Object targetDocumentType) {
         if (targetDocumentType == null) return;
         registry.find(targetDocumentType.toString())
-                .filter(com.baobab.core.metadata.BResourceDefinition::coreDocument)
+                .filter(BResourceDefinition::coreDocument)
                 .ifPresent(core -> runtimeModeGuard.requireCoreDocumentAuthoringAllowed());
     }
 
     /** The same check for a stored Client Script record, before it is changed or deleted. */
     public void requireClientScriptEditable(String type, BaobabDocument document) {
-        if (!com.baobab.core.utils.BaobabConstants.Resources.CLIENT_SCRIPT.equals(type) || document == null) return;
+        if (!BaobabConstants.Resources.CLIENT_SCRIPT.equals(type) || document == null) return;
         requireClientScriptEditable(documents.toDocumentMap(type, document)
-                .get(com.baobab.core.utils.BaobabConstants.ClientScriptFields.DOCUMENT_TYPE));
+                .get(BaobabConstants.ClientScriptFields.DOCUMENT_TYPE));
     }
     public void require(String type, String action) {
         // Table rows carry their record's permissions but not its record limits, so they are reached only through it.
@@ -85,7 +95,7 @@ public class AuthorizedDocumentWriter {
 
     private Optional<BaobabDocument> find(String type, String key, String action) {
         var found = documents.getDocument(type, key).filter(record -> access.within(type, action, record));
-        found.ifPresent(record -> com.baobab.core.audit.AuditExecutionContext.target(type, record));
+        found.ifPresent(record -> AuditExecutionContext.target(type, record));
         return found;
     }
 
@@ -123,7 +133,7 @@ public class AuthorizedDocumentWriter {
 
     /** Whether {@code type} is a single document type: one record, named after the type. */
     public boolean isSingle(String type) {
-        return registry.find(type).map(com.baobab.core.metadata.BResourceDefinition::single).orElse(false);
+        return registry.find(type).map(BResourceDefinition::single).orElse(false);
     }
 
     /** The longest text any one field may hold, in characters; files belong in attachments. */
@@ -135,7 +145,7 @@ public class AuthorizedDocumentWriter {
                 throw new BaobabValidationException(field + " is longer than " + MAX_TEXT + " characters. Attach a file instead.");
             if (value instanceof CharSequence text && text.toString().indexOf('\u0000') >= 0)
                 throw new BaobabValidationException(field + " contains a null character, which cannot be stored.");
-            if (value instanceof java.util.Collection<?> rows) rows.forEach(row -> {
+            if (value instanceof Collection<?> rows) rows.forEach(row -> {
                 if (row instanceof Map<?, ?> cells) cells.forEach((cell, inner) -> {
                     if (inner instanceof CharSequence text && text.length() > MAX_TEXT)
                         throw new BaobabValidationException(field + "." + cell + " is longer than " + MAX_TEXT + " characters. Attach a file instead.");
@@ -166,9 +176,9 @@ public class AuthorizedDocumentWriter {
                         throw new BaobabConflictException(type + " was changed since it was loaded. Reload and try again.");
                 }
             }
-            if (com.baobab.core.utils.BaobabConstants.Resources.CLIENT_SCRIPT.equals(type)) {
+            if (BaobabConstants.Resources.CLIENT_SCRIPT.equals(type)) {
                 if (!create) requireClientScriptEditable(type, doc);
-                requireClientScriptEditable(input.get(com.baobab.core.utils.BaobabConstants.ClientScriptFields.DOCUMENT_TYPE));
+                requireClientScriptEditable(input.get(BaobabConstants.ClientScriptFields.DOCUMENT_TYPE));
             }
             var accepted = new LinkedHashMap<>(input);
             requireTextWithinLimit(type, accepted);
@@ -212,14 +222,14 @@ public class AuthorizedDocumentWriter {
         Map<String, String> tables = tableFields(type);
         if (tables.keySet().stream().noneMatch(accepted::containsKey)) return;
         // Compared in the same JSON form both ways, so only what a policy changed counts as unseen.
-        Map<String, Object> plain = com.baobab.core.utils.BaobabJsonUtils.toMap(com.baobab.core.utils.BaobabJsonUtils.toJson(stored));
+        Map<String, Object> plain = BaobabJsonUtils.toMap(BaobabJsonUtils.toJson(stored));
         Map<String, Object> seen = policies.beforeResponse(type,
-                com.baobab.core.utils.BaobabJsonUtils.toMap(com.baobab.core.utils.BaobabJsonUtils.toJson(stored)));
+                BaobabJsonUtils.toMap(BaobabJsonUtils.toJson(stored)));
         tables.forEach((field, childType) -> {
             if (!accepted.containsKey(field)) return;
             Object value = accepted.get(field);
             // Clearing a table is sending it empty: rows the saver could not see still stay.
-            java.util.Collection<?> incoming = value == null ? List.of() : value instanceof java.util.Collection<?> rows ? rows : null;
+            Collection<?> incoming = value == null ? List.of() : value instanceof Collection<?> rows ? rows : null;
             if (incoming == null) return;
             accepted.put(field, mergeRows(childType, incoming, collection(stored.get(field)), collection(plain.get(field)),
                     collection(seen.get(field)), hiddenRowCells(type, field)));
@@ -231,8 +241,8 @@ public class AuthorizedDocumentWriter {
      * kept rows go through the same rules.
      */
     @SuppressWarnings("unchecked")
-    private List<Object> mergeRows(String rowType, java.util.Collection<?> incoming, java.util.Collection<?> storedRows,
-                                   java.util.Collection<?> plainRows, java.util.Collection<?> seenRows, Set<String> hiddenCells) {
+    private List<Object> mergeRows(String rowType, Collection<?> incoming, Collection<?> storedRows,
+                                   Collection<?> plainRows, Collection<?> seenRows, Set<String> hiddenCells) {
         Map<String, Map<String, Object>> originals = rowsById(storedRows);
         Map<String, Map<String, Object>> befores = rowsById(plainRows);
         Map<String, Map<String, Object>> shownRows = rowsById(seenRows);
@@ -244,7 +254,7 @@ public class AuthorizedDocumentWriter {
             Map<String, Object> cells = new LinkedHashMap<>((Map<String, Object>) raw);
             // Rows are stored one level deep: rows inside a row would not be kept, so they are refused, not dropped.
             nested.forEach((inner, innerType) -> {
-                if (cells.get(inner) instanceof java.util.Collection<?> innerRows && !innerRows.isEmpty())
+                if (cells.get(inner) instanceof Collection<?> innerRows && !innerRows.isEmpty())
                     throw new BaobabValidationException("Rows of " + rowType + " cannot hold rows in " + inner
                             + ": a table inside table rows is not supported yet, so they would not be kept.");
             });
@@ -256,7 +266,7 @@ public class AuthorizedDocumentWriter {
                 // A new row: an id from another record or table starts fresh, and hidden cells cannot be set.
                 cells.remove("id"); cells.remove("name");
                 cells.keySet().removeAll(hiddenCells);
-                nested.forEach((field, childType) -> { if (cells.get(field) instanceof java.util.Collection<?> rows)
+                nested.forEach((field, childType) -> { if (cells.get(field) instanceof Collection<?> rows)
                     cells.put(field, mergeRows(childType, rows, List.of(), List.of(), List.of(), Set.of())); });
                 kept.add(cells);
                 continue;
@@ -268,14 +278,14 @@ public class AuthorizedDocumentWriter {
                 if (nested.containsKey(cell)) return;
                 Object visible = shown.get(cell);
                 boolean secret = visible instanceof Map<?, ?> masked && masked.containsKey("isSet");
-                if (!secret && (!shown.containsKey(cell) || !java.util.Objects.equals(visible, storedValue))) cells.put(cell, original.get(cell));
+                if (!secret && (!shown.containsKey(cell) || !Objects.equals(visible, storedValue))) cells.put(cell, original.get(cell));
             });
             nested.forEach((field, childType) -> {
                 // Nothing stored to compare with: what was sent is saved as sent, never replaced by a missing value.
                 if (!original.containsKey(field)) return;
                 if (!cells.containsKey(field) || !shown.containsKey(field)) { cells.put(field, original.get(field)); return; }
                 Object value = cells.get(field);
-                java.util.Collection<?> rows = value == null ? List.of() : value instanceof java.util.Collection<?> list ? list : null;
+                Collection<?> rows = value == null ? List.of() : value instanceof Collection<?> list ? list : null;
                 if (rows != null) cells.put(field, mergeRows(childType, rows, collection(original.get(field)), collection(before.get(field)),
                         collection(shown.get(field)), Set.of()));
             });
@@ -296,7 +306,7 @@ public class AuthorizedDocumentWriter {
                 if (!shown.containsKey(key)) return true;
                 Object visible = shown.get(key);
                 boolean secretMark = visible instanceof Map<?, ?> mask && mask.containsKey("isSet");
-                return !secretMark && !java.util.Objects.equals(visible, cell.getValue());
+                return !secretMark && !Objects.equals(visible, cell.getValue());
             });
             if (unseen) throw new BaobabValidationException("A row of " + rowType + " holds values you cannot see, so you cannot remove "
                     + "or replace it. Send each row back with its id, or ask someone who can see the whole row.");
@@ -308,7 +318,7 @@ public class AuthorizedDocumentWriter {
         if (value == null || Boolean.FALSE.equals(value)) return false;
         if (value instanceof Number number) return number.doubleValue() != 0;
         if (value instanceof String text) return !text.isBlank();
-        if (value instanceof java.util.Collection<?> list) return !list.isEmpty();
+        if (value instanceof Collection<?> list) return !list.isEmpty();
         if (value instanceof Map<?, ?> map) return !map.isEmpty();
         return true;
     }
@@ -316,21 +326,21 @@ public class AuthorizedDocumentWriter {
     private Map<String, String> tableFields(String type) {
         Map<String, String> tables = new LinkedHashMap<>();
         registry.find(type).ifPresent(definition -> definition.fields().forEach(field -> {
-            if (field.fieldtype() == com.baobab.core.metadata.BFieldType.TABLE && field.options() != null && !field.options().isBlank())
+            if (field.fieldtype() == BFieldType.TABLE && field.options() != null && !field.options().isBlank())
                 tables.put(field.fieldname(), field.options().trim());
         }));
         return tables;
     }
 
-    private static java.util.Collection<?> collection(Object value) {
-        return value instanceof java.util.Collection<?> rows ? rows : List.of();
+    private static Collection<?> collection(Object value) {
+        return value instanceof Collection<?> rows ? rows : List.of();
     }
 
     /** Cells of a table's rows that a field policy hides from the current user, found by passing a probe row through it. */
     private Set<String> hiddenRowCells(String type, String field) {
         Set<String> hidden = new HashSet<>();
         registry.find(type).flatMap(definition -> definition.fields().stream().filter(f -> f.fieldname().equals(field)).findFirst())
-                .map(f -> f.options() == null ? null : f.options().trim()).flatMap(childType -> childType == null ? java.util.Optional.empty() : registry.find(childType))
+                .map(f -> f.options() == null ? null : f.options().trim()).flatMap(childType -> childType == null ? Optional.empty() : registry.find(childType))
                 .ifPresent(child -> {
                     final String probe = "\u0000baobab-row-probe";
                     Map<String, Object> row = new LinkedHashMap<>();
@@ -356,7 +366,7 @@ public class AuthorizedDocumentWriter {
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, Map<String, Object>> rowsById(java.util.Collection<?> rows) {
+    private static Map<String, Map<String, Object>> rowsById(Collection<?> rows) {
         Map<String, Map<String, Object>> byId = new LinkedHashMap<>();
         for (Object row : rows) {
             if (row instanceof Map<?, ?> cells) {

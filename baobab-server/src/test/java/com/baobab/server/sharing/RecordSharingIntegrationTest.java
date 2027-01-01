@@ -12,7 +12,11 @@ import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.server.BaobabServerApplication;
+import com.baobab.server.files.UploadCleanup;
 import com.jayway.jsonpath.JsonPath;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +27,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -65,7 +70,7 @@ class RecordSharingIntegrationTest {
     @Autowired protected MockMvc mvc;
     @Autowired protected JdbcTemplate jdbc;
     @Autowired protected BaobabDB db;
-    @Autowired com.baobab.server.files.UploadCleanup cleanup;
+    @Autowired UploadCleanup cleanup;
 
     private String suffix;
 
@@ -205,7 +210,7 @@ class RecordSharingIntegrationTest {
         share(temporary, "User", outsider, "Edit", Instant.now().plus(1, ChronoUnit.HOURS), ADMIN).andExpect(status().isOk());
         as(get("/api/document/Task/" + temporary.name), outsider).andExpect(status().isOk());
         jdbc.update("UPDATE " + db.table("RecordShare") + " SET expires_at = ? WHERE ref_id = ?",
-                java.sql.Timestamp.from(Instant.now().minus(1, ChronoUnit.MINUTES)), temporary.id);
+                Timestamp.from(Instant.now().minus(1, ChronoUnit.MINUTES)), temporary.id);
         as(get("/api/document/Task/" + temporary.name), outsider).andExpect(status().isForbidden());
         save(temporary, ENDED, outsider).andExpect(status().isForbidden());
 
@@ -393,19 +398,19 @@ class RecordSharingIntegrationTest {
     void uploadedFilesThatABrowserCouldRunAreDownloadedNeverShown() throws Exception {
         Task task = task("Files");
         for (String[] kind : new String[][] {{"page.html", "text/html"}, {"x.svg", "image/svg+xml"}, {"x.js", "text/javascript"}, {"x.xml", "application/xml"}}) {
-            String id = JsonPath.read(as(multipart("/api/core/files/upload").file(new org.springframework.mock.web.MockMultipartFile("file", kind[0], kind[1],
+            String id = JsonPath.read(as(multipart("/api/core/files/upload").file(new MockMultipartFile("file", kind[0], kind[1],
                     "<script>alert(1)</script>".getBytes())).param("documentType", "Task").param("documentId", task.id), ADMIN)
                     .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.fileId");
             as(get("/api/core/files/" + id + "/content"), ADMIN).andExpect(status().isOk())
-                    .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("attachment")))
-                    .andExpect(header().string("Content-Security-Policy", org.hamcrest.Matchers.containsString("sandbox")))
+                    .andExpect(header().string("Content-Disposition", Matchers.startsWith("attachment")))
+                    .andExpect(header().string("Content-Security-Policy", Matchers.containsString("sandbox")))
                     .andExpect(header().string("X-Content-Type-Options", "nosniff"));
         }
-        String image = JsonPath.read(as(multipart("/api/core/files/upload").file(new org.springframework.mock.web.MockMultipartFile("file", "x.png", "image/png",
+        String image = JsonPath.read(as(multipart("/api/core/files/upload").file(new MockMultipartFile("file", "x.png", "image/png",
                 new byte[] {(byte) 0x89, 'P', 'N', 'G'})).param("documentType", "Task").param("documentId", task.id), ADMIN)
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.fileId");
         as(get("/api/core/files/" + image + "/content"), ADMIN)
-                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("inline")));
+                .andExpect(header().string("Content-Disposition", Matchers.startsWith("inline")));
     }
 
     @Test
@@ -438,7 +443,7 @@ class RecordSharingIntegrationTest {
         String draft = UUID.randomUUID().toString();
         String file = JsonPath.read(as(multipart("/api/core/files/upload").file("file", "x".getBytes()).param("documentType", "Task")
                 .param("attachmentDraftId", draft), ADMIN).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.fileId");
-        assertThat(cleanup.removeDraftFiles(java.time.LocalDateTime.now().plusMinutes(1))).isGreaterThanOrEqualTo(1);
+        assertThat(cleanup.removeDraftFiles(LocalDateTime.now().plusMinutes(1))).isGreaterThanOrEqualTo(1);
         as(get("/api/core/files/" + file + "/content"), ADMIN).andExpect(status().isNotFound());
     }
 
@@ -448,11 +453,11 @@ class RecordSharingIntegrationTest {
         String file = file("Task", task.id);
         String viewer = user("filesonly", role("FilesOnly", "File", "\"has_read\": true"));
         as(get("/api/document/File?limit=200"), viewer).andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(file))));
+                .andExpect(content().string(Matchers.not(Matchers.containsString(file))));
         String reader = user("taskreader", role("TaskReader", "Task", "\"has_read\": true"));
         grant(roleOf(reader), "File", "\"has_read\": true");
         as(get("/api/document/File?limit=200"), reader).andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString(file)));
+                .andExpect(content().string(Matchers.containsString(file)));
     }
 
     @Test

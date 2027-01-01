@@ -4,8 +4,12 @@ import com.baobab.core.job.BaobabJob;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.service.ExpiredDocumentPurger;
+import com.baobab.core.settings.BaobabSettingsProvider;
 import com.baobab.core.utils.BaobabConstants;
+import java.time.Instant;
+import java.time.ZoneId;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -18,10 +22,10 @@ public class ExceptionLogRetentionWorker {
     private final ExpiredDocumentPurger purger;
     private final BaobabExceptionLogProperties properties;
 
-    private final org.springframework.beans.factory.ObjectProvider<com.baobab.core.settings.BaobabSettingsProvider> settings;
+    private final ObjectProvider<BaobabSettingsProvider> settings;
 
     public ExceptionLogRetentionWorker(ExpiredDocumentPurger purger, BaobabExceptionLogProperties properties,
-                                       org.springframework.beans.factory.ObjectProvider<com.baobab.core.settings.BaobabSettingsProvider> settings) {
+                                       ObjectProvider<BaobabSettingsProvider> settings) {
         this.purger = purger;
         this.properties = properties;
         this.settings = settings;
@@ -41,7 +45,7 @@ public class ExceptionLogRetentionWorker {
 
     /** An entry still recurring is kept: age counts from when it was last seen, or created for older entries. */
     int purgeOlderThan(LocalDateTime cutoff) {
-        java.time.Instant lastSeenCutoff = cutoff.atZone(java.time.ZoneId.systemDefault()).toInstant();
+        Instant lastSeenCutoff = cutoff.atZone(ZoneId.systemDefault()).toInstant();
         return purger.purge(BaobabConstants.Resources.EXCEPTION_LOG,
                 List.of(new FilterCriterion("last_seen", SqlFilterOperator.LT, lastSeenCutoff)))
                 + purger.purge(BaobabConstants.Resources.EXCEPTION_LOG, List.of(

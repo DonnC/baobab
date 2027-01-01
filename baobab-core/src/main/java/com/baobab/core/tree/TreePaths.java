@@ -1,6 +1,8 @@
 package com.baobab.core.tree;
 
+import com.baobab.core.async.BaobabAsync;
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabAsyncException;
 import com.baobab.core.exception.BaobabConflictException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BFieldDefinition;
@@ -11,11 +13,20 @@ import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.persistence.BaobabListQueryPlanner;
 import com.baobab.core.persistence.BaobabSqlDialect;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.utils.BaobabFieldValues;
 import com.baobab.core.utils.BaobabUuidUtils;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Duration;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -27,6 +38,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Keeps the path and level of every record of a tree type, and enforces the tree rules on every save and delete.
@@ -53,9 +66,9 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
     private final BResourceRegistry registry;
     private final BaobabSqlDialect dialect;
     /** Fills run one at a time ({@code tree.fill} has a limit of 1), off the request path. */
-    private static final java.time.Duration FILL_LIMIT = java.time.Duration.ofHours(1);
+    private static final Duration FILL_LIMIT = Duration.ofHours(1);
     /** Spring's shared engine; a standalone one is made only when none was injected (plain unit tests). */
-    private volatile com.baobab.core.async.BaobabAsync async;
+    private volatile BaobabAsync async;
     private final Set<String> filling = ConcurrentHashMap.newKeySet();
     private final Set<String> again = ConcurrentHashMap.newKeySet();
 
@@ -105,7 +118,7 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
         if (names.isEmpty()) return List.of();
         List<Object> parameters = new ArrayList<>(names);
         StringBuilder sql = new StringBuilder(select(definition)).append("name IN (")
-                .append(String.join(", ", java.util.Collections.nCopies(names.size(), "?"))).append(")");
+                .append(String.join(", ", Collections.nCopies(names.size(), "?"))).append(")");
         appendTenant(definition, tenantId, sql, parameters);
         return jdbc.query(sql.toString(), (rs, row) -> node(rs), parameters.toArray()).stream()
                 .filter(node -> node.path() != null).toList();
@@ -173,7 +186,7 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
                 + table(definition) + " WHERE ";
     }
 
-    private static Node node(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Node node(ResultSet rs) throws SQLException {
         return new Node(BaobabUuidUtils.toUuid(rs.getObject(1)), rs.getString(2), rs.getString(3), rs.getInt(4));
     }
 
@@ -311,7 +324,7 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
      */
     public Map<UUID, Long> childCounts(BResourceDefinition definition, List<UUID> parents, String readableIdsSql,
             List<Object> readableParameters) {
-        Map<UUID, Long> counts = new java.util.LinkedHashMap<>();
+        Map<UUID, Long> counts = new LinkedHashMap<>();
         if (parents.isEmpty()) return counts;
         String parentColumn = definition.tree().parentField();
         String tenant = tenant(definition);
@@ -327,7 +340,7 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
             parameters.addAll(readableParameters);
         }
         inner.append(" LIMIT ").append(COUNT_CAP + 1);
-        String marks = String.join(", ", java.util.Collections.nCopies(parents.size(), "?"));
+        String marks = String.join(", ", Collections.nCopies(parents.size(), "?"));
         StringBuilder sql;
         if (dialect == BaobabSqlDialect.POSTGRESQL) {
             // Each parent counts at most COUNT_CAP + 1 children through the child index, however wide its branch.
@@ -390,9 +403,9 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
     /** Fills missing paths in the background, once per type at a time. */
     public void fillSoon(BResourceDefinition definition) {
         // Started once the current transaction commits, so the fill sees what it changed.
-        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
-            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
-                    new org.springframework.transaction.support.TransactionSynchronization() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
                         @Override
                         public void afterCommit() {
                             startFill(definition);
@@ -410,7 +423,7 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
             again.add(type);
             return;
         }
-        com.baobab.core.async.BaobabAsync.Work fill = () -> {
+        BaobabAsync.Work fill = () -> {
             try {
                 do {
                     again.remove(type);
@@ -425,22 +438,22 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
         };
         try {
             async().run().name("tree.fill").within(FILL_LIMIT).background(fill);
-        } catch (com.baobab.core.exception.BaobabAsyncException busy) {
+        } catch (BaobabAsyncException busy) {
             filling.remove(type);
             log.warn("{}: tree paths are filled later: {}", type, busy.getMessage());
         }
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setAsync(com.baobab.core.async.BaobabAsync async) {
+    @Autowired(required = false)
+    void setAsync(BaobabAsync async) {
         this.async = async;
     }
 
-    private com.baobab.core.async.BaobabAsync async() {
-        com.baobab.core.async.BaobabAsync engine = async;
+    private BaobabAsync async() {
+        BaobabAsync engine = async;
         if (engine != null) return engine;
         synchronized (this) {
-            if (async == null) async = new com.baobab.core.async.BaobabAsync();
+            if (async == null) async = new BaobabAsync();
             return async;
         }
     }
@@ -455,9 +468,9 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
             return fill(definition);
         }
         String key = "baobab-tree-fill:" + definition.tableName();
-        return Boolean.TRUE.equals(jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<Boolean>) connection -> {
+        return Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>) connection -> {
             // One connection holds the session lock and runs the fill, so it is released where it was taken.
-            JdbcTemplate same = new JdbcTemplate(new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection, true));
+            JdbcTemplate same = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
             if (!Boolean.TRUE.equals(same.queryForObject("SELECT pg_try_advisory_lock(hashtext(?))", Boolean.class, key))) {
                 return false;
             }
@@ -563,7 +576,7 @@ public class TreePaths implements BaobabListQueryPlanner.TreeLocator<TreePaths.N
     }
 
     private static boolean flag(Object value) {
-        return com.baobab.core.utils.BaobabFieldValues.isTruthy(value);
+        return BaobabFieldValues.isTruthy(value);
     }
 
     private static boolean isGroup(BaobabDocument document, BTreeSettings tree) {

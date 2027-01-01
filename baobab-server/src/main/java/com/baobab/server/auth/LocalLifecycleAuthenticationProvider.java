@@ -2,6 +2,7 @@ package com.baobab.server.auth;
 
 import com.baobab.core.security.*;
 import com.baobab.core.exception.BaobabValidationException;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import java.util.*;
 
@@ -12,7 +13,7 @@ public final class LocalLifecycleAuthenticationProvider implements BaobabAuthent
     private final BaobabIdentityUsers users;
     private final TransactionTemplate transactions;
     public LocalLifecycleAuthenticationProvider(BaobabAuthenticationProvider login, LocalBaobabCredentials credentials,
-            BaobabIdentityUsers users, org.springframework.transaction.PlatformTransactionManager manager) {
+            BaobabIdentityUsers users, PlatformTransactionManager manager) {
         this.login=login; this.credentials=credentials; this.users=users; this.transactions=new TransactionTemplate(manager);
     }
     @Override public String source() { return BaobabSecurityService.LOCAL_IDENTITY_SOURCE; }

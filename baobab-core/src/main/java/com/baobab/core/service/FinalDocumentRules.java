@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.Callable;
 
 /**
  * The rules every save of a final document follows, whoever saves it (Desk, REST, Java, imports, the assistant): a
@@ -31,7 +32,7 @@ final class FinalDocumentRules {
     }
 
     /** Runs {@code save} letting it set the record's status to {@code status}. */
-    static <R> R moving(int status, java.util.concurrent.Callable<R> save) throws Exception {
+    static <R> R moving(int status, Callable<R> save) throws Exception {
         return ScopedValue.where(MOVING, status).call(save::call);
     }
 

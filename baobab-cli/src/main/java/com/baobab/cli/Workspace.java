@@ -15,6 +15,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Where the command works: a Baobab clone, with the framework's source; a project, whose {@code baobab.json} pins a
@@ -91,11 +94,11 @@ public record Workspace(Path root, Path runtime) {
         if (isProject()) return Project.pin(root);
         if (isServer()) return RuntimeLayout.version(serverJar());
         try {
-            java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("<artifactId>baobab-parent</artifactId>\\s*<version>([^<]+)</version>")
+            Matcher matcher = Pattern.compile("<artifactId>baobab-parent</artifactId>\\s*<version>([^<]+)</version>")
                     .matcher(Files.readString(root.resolve("pom.xml")));
             if (matcher.find()) return matcher.group(1);
         } catch (IOException error) {
-            throw new java.io.UncheckedIOException(error);
+            throw new UncheckedIOException(error);
         }
         throw new BaobabValidationException("Cannot find the baobab-parent version in " + root.resolve("pom.xml"));
     }
@@ -152,7 +155,7 @@ public record Workspace(Path root, Path runtime) {
             }
             String ownJar = own;
             return built.stream().filter(jar -> jar.getFileName().toString().equals(ownJar)).findFirst()
-                    .or(() -> built.stream().max(java.util.Comparator.comparingLong(jar -> jar.toFile().lastModified()))).orElse(null);
+                    .or(() -> built.stream().max(Comparator.comparingLong(jar -> jar.toFile().lastModified()))).orElse(null);
         } catch (IOException missing) {
             return null;
         }
@@ -174,7 +177,7 @@ public record Workspace(Path root, Path runtime) {
     }
 
     /** Runs {@code work} while no other baobab command changes this workspace. */
-    public <T> T exclusively(java.util.function.Supplier<T> work) {
+    public <T> T exclusively(Supplier<T> work) {
         Path lock = state("local-operation.lock");
         try {
             Files.createDirectories(lock.getParent());

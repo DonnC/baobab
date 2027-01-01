@@ -5,12 +5,15 @@ import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.notification.ChannelSettings;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.BaobabPages;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.BaobabSecrets;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabJsonUtils;
+import java.util.Objects;
+import java.util.Set;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
@@ -61,17 +64,17 @@ public class NotificationChannelService extends DocumentService<NotificationChan
     }
 
     /** Settings that say where a channel sends; changing any of them would send its stored secret somewhere new. */
-    static final java.util.Set<String> DESTINATION = java.util.Set.of("host", "port", "url", "endpoint", "base_url", "api_url", "server", "security");
+    static final Set<String> DESTINATION = Set.of("host", "port", "url", "endpoint", "base_url", "api_url", "server", "security");
 
     /** A stored password or key goes only where it was entered for: a new destination needs it entered again. */
     private void requireSecretForNewDestination(NotificationChannel channel) {
         if (channel.getName() == null) return;
         var stored = getDocument(BaobabConstants.Resources.NOTIFICATION_CHANNEL, channel.getName()).orElse(null);
         if (stored == null || stored.getSecret() == null || stored.getSecret().isBlank()) return;
-        if (!java.util.Objects.equals(stored.getSecret(), channel.getSecret())) return;
+        if (!Objects.equals(stored.getSecret(), channel.getSecret())) return;
         Map<String, Object> before = BaobabJsonUtils.toMap(stored.getSettings()), after = BaobabJsonUtils.toMap(channel.getSettings());
         for (String key : DESTINATION) {
-            if (!java.util.Objects.equals(String.valueOf(before.get(key)), String.valueOf(after.get(key))))
+            if (!Objects.equals(String.valueOf(before.get(key)), String.valueOf(after.get(key))))
                 throw new BaobabValidationException("Enter the password or key again when you change where this channel sends ("
                         + key + "), so a stored secret never goes to a new server.");
         }
@@ -80,7 +83,7 @@ public class NotificationChannelService extends DocumentService<NotificationChan
     @Override
     protected void afterSave(NotificationChannel channel) {
         if (!Boolean.TRUE.equals(channel.getIsDefault())) return;
-        for (NotificationChannel other : com.baobab.core.persistence.BaobabPages.all((filters, order, size) -> getList(BaobabConstants.Resources.NOTIFICATION_CHANNEL, filters, order, size, 0), List.of(
+        for (NotificationChannel other : BaobabPages.all((filters, order, size) -> getList(BaobabConstants.Resources.NOTIFICATION_CHANNEL, filters, order, size, 0), List.of(
                 new FilterCriterion("channel_type", SqlFilterOperator.EQ, channel.getChannelType()),
                 new FilterCriterion("is_default", SqlFilterOperator.EQ, true)))) {
             if (!other.getName().equals(channel.getName())) {
@@ -92,7 +95,7 @@ public class NotificationChannelService extends DocumentService<NotificationChan
 
     /** The channel to use for {@code type}: the enabled default, or the only enabled one. */
     public Optional<NotificationChannel> forType(String type) {
-        List<NotificationChannel> enabled = com.baobab.core.persistence.BaobabPages.all((filters, order, size) -> getList(BaobabConstants.Resources.NOTIFICATION_CHANNEL, filters, order, size, 0), List.of(
+        List<NotificationChannel> enabled = BaobabPages.all((filters, order, size) -> getList(BaobabConstants.Resources.NOTIFICATION_CHANNEL, filters, order, size, 0), List.of(
                 new FilterCriterion("channel_type", SqlFilterOperator.EQ, type),
                 new FilterCriterion("enabled", SqlFilterOperator.EQ, true)));
         return enabled.stream().filter(channel -> Boolean.TRUE.equals(channel.getIsDefault())).findFirst()

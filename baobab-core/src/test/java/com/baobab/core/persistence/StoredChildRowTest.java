@@ -1,5 +1,6 @@
 package com.baobab.core.persistence;
 
+import java.sql.Date;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
@@ -15,11 +16,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class StoredChildRowTest {
-    private static final ObjectMapper MAPPER = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+    private static final ObjectMapper MAPPER = JsonMapper.builderWithJackson2Defaults().build();
 
     @Test
     void aValueInAnotherFormIsTheSameValue() {
@@ -28,8 +30,8 @@ class StoredChildRowTest {
         Instant moment = local.atZone(ZoneId.systemDefault()).toInstant();
         assertThat(StoredChildRow.same(new BigDecimal("10.00"), 10)).isTrue();
         assertThat(StoredChildRow.same(new BigDecimal("10.50"), 10.5d)).isTrue();
-        assertThat(StoredChildRow.same(java.sql.Date.valueOf("2026-12-15"), LocalDate.of(2026, 12, 15))).isTrue();
-        assertThat(StoredChildRow.same(java.sql.Date.valueOf("2026-12-15"), "2026-12-15")).isTrue();
+        assertThat(StoredChildRow.same(Date.valueOf("2026-12-15"), LocalDate.of(2026, 12, 15))).isTrue();
+        assertThat(StoredChildRow.same(Date.valueOf("2026-12-15"), "2026-12-15")).isTrue();
         assertThat(StoredChildRow.same(moment.atOffset(ZoneOffset.UTC), local)).isTrue();
         assertThat(StoredChildRow.same(Timestamp.from(moment), moment.plusNanos(400))).isTrue();
         assertThat(StoredChildRow.same(id, id.toString())).isTrue();
@@ -42,7 +44,7 @@ class StoredChildRowTest {
         assertThat(StoredChildRow.same(null, "")).isFalse();
         assertThat(StoredChildRow.same("x", null)).isFalse();
         assertThat(StoredChildRow.same("a ", "a")).isFalse();
-        assertThat(StoredChildRow.same(java.sql.Date.valueOf("2026-12-15"), "15/12/2026")).isFalse();
+        assertThat(StoredChildRow.same(Date.valueOf("2026-12-15"), "15/12/2026")).isFalse();
         assertThat(StoredChildRow.same(UUID.randomUUID(), "not an id")).isFalse();
     }
 

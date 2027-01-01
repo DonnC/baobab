@@ -4,9 +4,11 @@ import com.baobab.core.Baobab;
 import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.security.BaobabRecordAccess;
+import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.organization.directory.OrganizationDirectory;
 import com.baobab.organization.document.Assignment;
 import com.baobab.organization.service.AssignmentService;
+import java.math.BigDecimal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -77,9 +79,9 @@ public class OrganizationController {
 
     /** Who may approve the amount for the unit: the first unit upwards where someone's approval limit covers it. */
     @GetMapping("/authority")
-    public Map<String, Object> authority(@RequestParam String unit, @RequestParam java.math.BigDecimal amount) {
+    public Map<String, Object> authority(@RequestParam String unit, @RequestParam BigDecimal amount) {
         OrganizationDirectory.checkAmount(amount);
-        return directory.authorityFor(com.baobab.core.utils.BaobabUuidUtils.toUuid(directory.unitId(unit)), amount, scope())
+        return directory.authorityFor(BaobabUuidUtils.toUuid(directory.unitId(unit)), amount, scope())
                 .<Map<String, Object>>map(found -> Map.of("unit", found.unit(), "people", found.people(), "how", found.how()))
                 .orElseGet(() -> Map.of("people", List.of(), "how", nobody("has an approval limit that covers " + amount.stripTrailingZeros().toPlainString())));
     }

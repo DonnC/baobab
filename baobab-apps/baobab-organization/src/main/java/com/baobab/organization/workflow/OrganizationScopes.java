@@ -2,6 +2,8 @@ package com.baobab.organization.workflow;
 
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.workflow.WorkflowScope;
+import java.util.Set;
+import java.util.UUID;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -28,7 +30,7 @@ public class OrganizationScopes {
             public String label() { return "People in the request's unit or a unit above"; }
             public String description() { return "People assigned to the unit on the request, or to any unit it sits under."; }
             public boolean covers(String user, BaobabDocument record) {
-                java.util.Set<java.util.UUID> mine = people.unitsOf(user);
+                Set<UUID> mine = people.unitsOf(user);
                 return !mine.isEmpty() && people.unitOf(record).map(unit -> people.lineOf(unit).stream().anyMatch(mine::contains)).orElse(false);
             }
         };

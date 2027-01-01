@@ -5,9 +5,14 @@ import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.utils.BaobabJsonUtils;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -98,8 +103,8 @@ public final class ListCursor {
         } catch (RuntimeException broken) {
             throw new BaobabValidationException("after: not a list cursor. Use the X-Next-Cursor of the page before.");
         }
-        java.sql.Timestamp m = java.sql.Timestamp.from(modified);
-        java.sql.Timestamp c = java.sql.Timestamp.from(created);
+        Timestamp m = Timestamp.from(modified);
+        Timestamp c = Timestamp.from(created);
         // Newest first, then the id: (modified_at, created_at, id) < the cursor's.
         FilterCriterion tie = FilterCriterion.anyOf(
                 List.of(new FilterCriterion("modified_at", SqlFilterOperator.LT, m)),
@@ -162,16 +167,16 @@ public final class ListCursor {
 
     private static Object plain(Object value) {
         if (value == null || value instanceof String || value instanceof Number || value instanceof Boolean) return value;
-        if (value instanceof java.util.Date date) return date.toInstant().toString();
+        if (value instanceof Date date) return date.toInstant().toString();
         return value.toString();
     }
 
     private static Instant instant(Object value) {
         if (value == null) return null;
         if (value instanceof Instant instant) return instant;
-        if (value instanceof java.sql.Timestamp stamp) return stamp.toInstant();
-        if (value instanceof java.time.OffsetDateTime offset) return offset.toInstant();
-        if (value instanceof java.time.LocalDateTime local) return local.toInstant(java.time.ZoneOffset.UTC);
+        if (value instanceof Timestamp stamp) return stamp.toInstant();
+        if (value instanceof OffsetDateTime offset) return offset.toInstant();
+        if (value instanceof LocalDateTime local) return local.toInstant(ZoneOffset.UTC);
         return Instant.parse(value.toString());
     }
 

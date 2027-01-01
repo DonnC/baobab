@@ -1,13 +1,9 @@
 {
   "resource_name": "NotificationRule",
-  "resource_label": "Notification Rule",
   "module": "core",
-  "table_name": "tabNotificationRule",
   "tenant_scoped": true,
   "autoname": "field:rule_name",
   "track_changes": true,
-  "user_cannot_create": false,
-  "virtual_document": false,
   "fields": [
     {
       "field_id": "notification-rule-rule-name",
@@ -16,8 +12,7 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": true,
-      "in_list_view": false
+      "indexed": true
     },
     {
       "field_id": "notification-rule-document-type",
@@ -35,8 +30,6 @@
       "label": "Trigger",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true,
       "default_value": "New",
       "options": "New\nSave\nValue change\nDelete\nDays before\nDays after\nReport sent"
@@ -46,20 +39,14 @@
       "fieldname": "field",
       "label": "Field",
       "fieldtype": "select",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "notification-rule-changed-to",
       "fieldname": "changed_to",
       "label": "Changed to",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "notification-rule-days",
@@ -67,9 +54,6 @@
       "label": "Days",
       "fieldtype": "int",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "default_value": "0"
     },
     {
@@ -77,20 +61,14 @@
       "fieldname": "conditions",
       "label": "Conditions",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "notification-rule-recipients",
       "fieldname": "recipients",
       "label": "Recipients",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "notification-rule-channels",
@@ -98,8 +76,6 @@
       "label": "Channels",
       "fieldtype": "multiselect",
       "storage": "jsonb",
-      "required": false,
-      "indexed": false,
       "in_list_view": true,
       "default_value": "system"
     },
@@ -109,9 +85,6 @@
       "label": "Template",
       "fieldtype": "link",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "NotificationTemplate"
     },
     {
@@ -119,30 +92,21 @@
       "fieldname": "subject",
       "label": "Subject",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "notification-rule-body",
       "fieldname": "body",
       "label": "Body",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "notification-rule-attach-printout",
       "fieldname": "attach_printout",
       "label": "Attach the printout",
       "fieldtype": "check",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "notification-rule-printout-layout",
@@ -150,9 +114,6 @@
       "label": "Printout layout",
       "fieldtype": "link",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "PrintLayout"
     },
     {
@@ -161,9 +122,6 @@
       "label": "Printed as",
       "fieldtype": "select",
       "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "Each recipient\nThe workspace"
     },
     {
@@ -172,12 +130,8 @@
       "label": "Enabled",
       "fieldtype": "check",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true,
       "default_value": "1"
     }
-  ],
-  "authoring_editable": false,
-  "core_document": true
+  ]
 }

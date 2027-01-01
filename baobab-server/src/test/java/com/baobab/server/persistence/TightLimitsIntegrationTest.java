@@ -27,6 +27,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.util.ArrayList;
@@ -211,7 +212,7 @@ class TightLimitsIntegrationTest {
         return email;
     }
 
-    private org.springframework.test.web.servlet.ResultActions as(MockHttpServletRequestBuilder request) throws Exception {
+    private ResultActions as(MockHttpServletRequestBuilder request) throws Exception {
         return mvc.perform(request.header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ADMIN));
     }
 

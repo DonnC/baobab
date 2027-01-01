@@ -1,5 +1,6 @@
 package com.baobab.server.workflow;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.Document;
 import com.baobab.core.document.WorkflowDelegation;
@@ -10,6 +11,7 @@ import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.hooks.HookManager;
+import com.baobab.core.persistence.BaobabPages;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.BaobabRecordSharing;
@@ -19,7 +21,9 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.GenericDocumentService;
 import com.baobab.core.service.WorkflowDelegationService;
 import com.baobab.core.utils.BaobabConstants;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -55,7 +59,7 @@ class WorkflowDelegations {
 
         /** When access given for it ends: the start of the day after {@code ends}. */
         Instant until() {
-            return ends.plusDays(1).atStartOfDay(com.baobab.core.Baobab.settings().regional().timeZone()).toInstant();
+            return ends.plusDays(1).atStartOfDay(Baobab.settings().regional().timeZone()).toInstant();
         }
     }
 
@@ -72,7 +76,7 @@ class WorkflowDelegations {
     private WorkflowChanges changes;
 
     /** Shares each delegation change with the other servers, so their copies are dropped at once too. */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Autowired(required = false)
     void changes(WorkflowChanges changes) {
         this.changes = changes;
     }
@@ -108,14 +112,14 @@ class WorkflowDelegations {
         long now = System.currentTimeMillis();
         if (cached != null && now - cached.at() < CACHE_MILLIS && cached.generation() == generation.get()
                 && cached.shared() == shared()) return cached.active();
-        LocalDate today = com.baobab.core.Baobab.settings().today();
+        LocalDate today = Baobab.settings().today();
         // Every active delegation, a page at a time: one left out would quietly stop a delegate deciding.
-        List<WorkflowDelegation> rows = com.baobab.core.persistence.BaobabPages.all((filters, order, size) ->
+        List<WorkflowDelegation> rows = BaobabPages.all((filters, order, size) ->
                 delegations.getList(BaobabConstants.Resources.WORKFLOW_DELEGATION, filters, order, size, 0), List.of(
                 new FilterCriterion(WorkflowDelegation.ENABLED, SqlFilterOperator.EQ, true),
                 new FilterCriterion(WorkflowDelegation.ENDS_ON, SqlFilterOperator.GTE, today),
                 new FilterCriterion(WorkflowDelegation.STARTS_ON, SqlFilterOperator.LTE, today)));
-        Map<String, String> emails = emails(rows.stream().flatMap(row -> java.util.stream.Stream.of(row.getDelegator(), row.getDelegate())).toList());
+        Map<String, String> emails = emails(rows.stream().flatMap(row -> Stream.of(row.getDelegator(), row.getDelegate())).toList());
         List<Active> active = new ArrayList<>();
         for (WorkflowDelegation row : rows) {
             String from = emails.get(row.getDelegator());
@@ -183,7 +187,7 @@ class WorkflowDelegations {
     private void afterSave(Document document, HookContext context) {
         if (!(document instanceof WorkflowDelegation row) || !BaobabConstants.Resources.WORKFLOW_DELEGATION.equals(context.documentType())) return;
         changed();
-        LocalDate today = com.baobab.core.Baobab.settings().today();
+        LocalDate today = Baobab.settings().today();
         if (!Boolean.TRUE.equals(row.getEnabled()) || row.getStartsOn() == null || row.getStartsOn().isAfter(today) || row.getEndsOn().isBefore(today)) return;
         active().stream().filter(a -> a.ends().equals(row.getEndsOn()) && emails(List.of(row.getDelegate())).containsValue(a.delegate()))
                 .filter(a -> emails(List.of(row.getDelegator())).containsValue(a.delegator()))
@@ -207,13 +211,13 @@ class WorkflowDelegations {
     /** A person's display name, else their email, for a User link value (an id or an email). */
     private String displayName(String id) {
         // Read as the workspace: the title names people the delegator chose, whatever the delegator may read of users.
-        return com.baobab.core.Baobab.asSystem(() -> lookUpName(id));
+        return Baobab.asSystem(() -> lookUpName(id));
     }
 
     private String lookUpName(String id) {
         return documents.getDocument(BaobabConstants.Resources.USER, id)
-                .or(() -> documents.getList(BaobabConstants.Resources.USER, List.of(new com.baobab.core.persistence.FilterCriterion("email",
-                        com.baobab.core.persistence.SqlFilterOperator.EQ, id)), 1, 0).stream().findFirst())
+                .or(() -> documents.getList(BaobabConstants.Resources.USER, List.of(new FilterCriterion("email",
+                        SqlFilterOperator.EQ, id)), 1, 0).stream().findFirst())
                 .map(user -> {
                     Object name = user.fieldValue("display_name");
                     Object email = user.fieldValue("email");

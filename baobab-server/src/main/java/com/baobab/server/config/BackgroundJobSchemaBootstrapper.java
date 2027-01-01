@@ -5,6 +5,7 @@ import com.baobab.core.job.BackgroundJobService;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.BaobabPages;
 import com.baobab.core.persistence.RawSqlMode;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
@@ -40,7 +41,7 @@ public class BackgroundJobSchemaBootstrapper implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         BResourceDefinition definition = resourceRegistry.getRequired(BaobabConstants.Resources.BACKGROUND_JOB);
         int[] repaired = {0};
-        baobabDB.eachRawPage(definition, List.of(), RawSqlMode.PRIVILEGED, com.baobab.core.persistence.BaobabPages.defaultSize(), page -> {
+        baobabDB.eachRawPage(definition, List.of(), RawSqlMode.PRIVILEGED, BaobabPages.defaultSize(), page -> {
             for (Map<String, Object> row : page) {
                 if (!needsRepair(row)) continue;
                 repairRow(definition, row);

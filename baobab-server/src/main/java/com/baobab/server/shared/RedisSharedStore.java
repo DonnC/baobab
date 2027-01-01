@@ -1,9 +1,15 @@
 package com.baobab.server.shared;
 
 import com.baobab.core.shared.BaobabSharedStore;
+import com.baobab.core.shared.Ranked;
+import com.baobab.core.shared.StreamEntry;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.ScanOptions;
@@ -144,7 +150,7 @@ public final class RedisSharedStore implements BaobabSharedStore {
     public List<@Nullable String> getAll(List<String> keys) {
         if (keys.isEmpty()) return List.of();
         List<String> values = redis.opsForValue().multiGet(keys.stream().map(key -> prefix + key).toList());
-        return values == null ? java.util.Collections.nCopies(keys.size(), null) : values;
+        return values == null ? Collections.nCopies(keys.size(), null) : values;
     }
 
     @Override
@@ -159,9 +165,9 @@ public final class RedisSharedStore implements BaobabSharedStore {
     }
 
     @Override
-    public java.util.Map<String, String> entries(String key) {
-        java.util.Map<Object, Object> found = redis.opsForHash().entries(prefix + key);
-        java.util.Map<String, String> live = new java.util.LinkedHashMap<>();
+    public Map<String, String> entries(String key) {
+        Map<Object, Object> found = redis.opsForHash().entries(prefix + key);
+        Map<String, String> live = new LinkedHashMap<>();
         found.forEach((entry, value) -> live.put(String.valueOf(entry), String.valueOf(value)));
         return live;
     }
@@ -183,12 +189,12 @@ public final class RedisSharedStore implements BaobabSharedStore {
     }
 
     @Override
-    public List<com.baobab.core.shared.StreamEntry> streamRead(String key, String group, String consumer, int count) {
+    public List<StreamEntry> streamRead(String key, String group, String consumer, int count) {
         return entries(redis.execute(STREAM_READ, List.of(prefix + key), group, consumer, Integer.toString(Math.max(1, count))));
     }
 
     @Override
-    public List<com.baobab.core.shared.StreamEntry> streamClaim(String key, String group, String consumer, Duration idle, int count) {
+    public List<StreamEntry> streamClaim(String key, String group, String consumer, Duration idle, int count) {
         return entries(redis.execute(STREAM_CLAIM, List.of(prefix + key), group, consumer, Long.toString(Math.max(0, idle.toMillis())),
                 Integer.toString(Math.max(1, count))));
     }
@@ -199,19 +205,19 @@ public final class RedisSharedStore implements BaobabSharedStore {
     }
 
     @Override
-    public List<com.baobab.core.shared.StreamEntry> streamRange(String key, @Nullable String after, int count) {
+    public List<StreamEntry> streamRange(String key, @Nullable String after, int count) {
         return entries(redis.execute(STREAM_RANGE, List.of(prefix + key), after == null ? "-" : "(" + after, Integer.toString(Math.max(1, count))));
     }
 
     /** Stream replies are lists of [id, [field, value, ...]]; the value is under field "v". */
-    private static List<com.baobab.core.shared.StreamEntry> entries(@Nullable List<?> reply) {
+    private static List<StreamEntry> entries(@Nullable List<?> reply) {
         if (reply == null) return List.of();
-        List<com.baobab.core.shared.StreamEntry> found = new ArrayList<>(reply.size());
+        List<StreamEntry> found = new ArrayList<>(reply.size());
         for (Object item : reply) {
             if (!(item instanceof List<?> entry) || entry.size() < 2 || !(entry.get(1) instanceof List<?> fields)) continue;
             for (int i = 0; i + 1 < fields.size(); i += 2) {
                 if ("v".equals(String.valueOf(fields.get(i)))) {
-                    found.add(new com.baobab.core.shared.StreamEntry(String.valueOf(entry.get(0)), String.valueOf(fields.get(i + 1))));
+                    found.add(new StreamEntry(String.valueOf(entry.get(0)), String.valueOf(fields.get(i + 1))));
                 }
             }
         }
@@ -242,7 +248,7 @@ public final class RedisSharedStore implements BaobabSharedStore {
     public long[] attemptPeek(String key) {
         String value = redis.opsForValue().get(prefix + key);
         if (value == null) return new long[] {0, 0};
-        Long left = redis.getExpire(prefix + key, java.util.concurrent.TimeUnit.MILLISECONDS);
+        Long left = redis.getExpire(prefix + key, TimeUnit.MILLISECONDS);
         return new long[] {Long.parseLong(value), left == null ? 0 : Math.max(0, left)};
     }
 
@@ -280,17 +286,17 @@ public final class RedisSharedStore implements BaobabSharedStore {
     }
 
     @Override
-    public double rankAdd(String key, String member, double delta, int keep, java.time.Duration ttl) {
+    public double rankAdd(String key, String member, double delta, int keep, Duration ttl) {
         String score = redis.execute(RANK_ADD, List.of(prefix + key), member, Double.toString(delta), Integer.toString(keep),
                 Long.toString(positive(ttl).toMillis()));
         return score == null ? delta : Double.parseDouble(score);
     }
 
     @Override
-    public List<com.baobab.core.shared.Ranked> rankTop(String key, int count) {
+    public List<Ranked> rankTop(String key, int count) {
         var found = redis.opsForZSet().reverseRangeWithScores(prefix + key, 0, count - 1L);
         if (found == null) return List.of();
-        return found.stream().map(tuple -> new com.baobab.core.shared.Ranked(tuple.getValue(),
+        return found.stream().map(tuple -> new Ranked(tuple.getValue(),
                 tuple.getScore() == null ? 0 : tuple.getScore())).toList();
     }
 
@@ -306,7 +312,7 @@ public final class RedisSharedStore implements BaobabSharedStore {
     }
 
     @Override
-    public boolean uniqueAdd(String key, String member, java.time.Duration ttl) {
+    public boolean uniqueAdd(String key, String member, Duration ttl) {
         Long added = redis.execute(UNIQUE_ADD, List.of(prefix + key), member, Long.toString(positive(ttl).toMillis()));
         return added != null && added > 0;
     }

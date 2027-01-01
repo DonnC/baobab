@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -48,7 +49,7 @@ public record BTreeSettings(
         codeField = blankToNull(codeField);
         badgeField = blankToNull(badgeField);
         valueFields = valueFields == null ? List.of()
-                : valueFields.stream().map(BTreeSettings::blankToNull).filter(java.util.Objects::nonNull).distinct().toList();
+                : valueFields.stream().map(BTreeSettings::blankToNull).filter(Objects::nonNull).distinct().toList();
         if (valueFields.size() > MAX_VALUE_FIELDS) {
             throw new BaobabConfigurationException("A tree shows at most " + MAX_VALUE_FIELDS + " value fields.");
         }

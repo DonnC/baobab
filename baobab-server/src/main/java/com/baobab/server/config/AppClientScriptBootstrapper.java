@@ -6,6 +6,7 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.server.authoring.BaobabClientScriptDefinition;
 import com.baobab.server.authoring.BaobabClientScriptService;
+import com.baobab.server.workflow.ClientScriptApproval;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -78,7 +79,7 @@ public class AppClientScriptBootstrapper implements ApplicationRunner {
         String shipped = fingerprint(script.script());
         Optional<BaobabClientScriptDefinition> current = clientScripts.find(documentType);
         if (current.isEmpty()) {
-            com.baobab.server.workflow.ClientScriptApproval.approving(() -> clientScripts.save(documentType, shippedDefinition(script, shipped, true)));
+            ClientScriptApproval.approving(() -> clientScripts.save(documentType, shippedDefinition(script, shipped, true)));
             log.info("App {} form script for {} added in tenant {}", script.appId(), documentType, tenantId);
             return;
         }
@@ -87,7 +88,7 @@ public class AppClientScriptBootstrapper implements ApplicationRunner {
             return; // Written in Desk, or already the app's current version.
         }
         if (unchanged(current.get().script(), lastShipped)) {
-            com.baobab.server.workflow.ClientScriptApproval.approving(() -> clientScripts.save(documentType, shippedDefinition(script, shipped, current.get().enabled())));
+            ClientScriptApproval.approving(() -> clientScripts.save(documentType, shippedDefinition(script, shipped, current.get().enabled())));
             log.info("App {} form script for {} updated to the app's new version in tenant {}", script.appId(), documentType, tenantId);
         } else {
             log.info("App {} ships a new form script for {}, but tenant {} edited its copy in Desk; the edited one is kept",

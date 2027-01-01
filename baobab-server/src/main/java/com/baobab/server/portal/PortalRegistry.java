@@ -1,5 +1,6 @@
 package com.baobab.server.portal;
 
+import com.baobab.core.utils.BaobabConstants;
 import tools.jackson.core.JacksonException;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
@@ -23,7 +24,7 @@ import java.util.Set;
 public class PortalRegistry implements RequestMatcher {
     public static final String MANIFEST = "baobab/portals.json";
     public static final String DESK_PREFIX = "/desk-ui";
-    private static final Set<String> RESERVED = com.baobab.core.utils.BaobabConstants.RESERVED_ADDRESSES;
+    private static final Set<String> RESERVED = BaobabConstants.RESERVED_ADDRESSES;
     private final List<Portal> portals;
 
     public PortalRegistry(WorkspaceAppResourceLoader loader, ObjectMapper mapper) {

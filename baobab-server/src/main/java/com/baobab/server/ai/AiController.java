@@ -2,11 +2,15 @@ package com.baobab.server.ai;
 
 import com.baobab.core.document.AiConversation;
 import com.baobab.core.document.AiMessage;
+import com.baobab.core.exception.BaobabErrors;
 import com.baobab.core.exception.BaobabException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
+import jakarta.annotation.PreDestroy;
+import java.time.Instant;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
@@ -50,7 +54,7 @@ public class AiController {
         executor.initialize();
     }
 
-    @jakarta.annotation.PreDestroy
+    @PreDestroy
     void shutdown() {
         executor.shutdown();
     }
@@ -94,7 +98,7 @@ public class AiController {
      */
     @GetMapping("/conversations/{id}")
     public Map<String, Object> conversation(@PathVariable String id,
-                                            @RequestParam(name = "before", required = false) java.time.Instant before) {
+                                            @RequestParam(name = "before", required = false) Instant before) {
         AiConversation conversation = assistant.conversation(id);
         AiChats.Page page = assistant.page(conversation, before);
         List<Map<String, Object>> shown = new ArrayList<>();
@@ -157,7 +161,7 @@ public class AiController {
         return stream(events -> assistant.decide(id, callId, decision, events));
     }
 
-    private SseEmitter stream(java.util.function.Consumer<AiEvents> work) {
+    private SseEmitter stream(Consumer<AiEvents> work) {
         SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT);
         SseEvents events = new SseEvents(emitter);
         AiRequestContext context = AiRequestContext.capture();
@@ -169,13 +173,13 @@ public class AiController {
                     events.error(failure.getErrorCode(), failure.getMessage());
                 } catch (RuntimeException failure) {
                     log.error("Assistant request failed", failure);
-                    events.error(com.baobab.core.exception.BaobabErrors.ASSISTANT_FAILED.code(), "The assistant could not answer. Try again in a moment.");
+                    events.error(BaobabErrors.ASSISTANT_FAILED.code(), "The assistant could not answer. Try again in a moment.");
                 } finally {
                     emitter.complete();
                 }
             }));
         } catch (RejectedExecutionException busy) {
-            events.error(com.baobab.core.exception.BaobabErrors.ASSISTANT_FAILED.code(), "The assistant is busy. Try again in a moment.");
+            events.error(BaobabErrors.ASSISTANT_FAILED.code(), "The assistant is busy. Try again in a moment.");
             emitter.complete();
         }
         return emitter;

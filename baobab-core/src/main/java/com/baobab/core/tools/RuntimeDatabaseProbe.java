@@ -1,7 +1,10 @@
 package com.baobab.core.tools;
 
+import java.util.Locale;
+import java.util.stream.Collectors;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,7 +20,7 @@ import java.util.TreeMap;
 
 /** Offline read-only H2 evidence for local app-install rehearsals, not a migration engine. */
 public final class RuntimeDatabaseProbe {
-    private static final ObjectMapper JSON = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+    private static final ObjectMapper JSON = JsonMapper.builderWithJackson2Defaults().build();
     private static final Set<String> VOLATILE = Set.of("spring_session", "spring_session_attributes",
             "oauth2_authorization", "baobab_signing_keys", "baobab_auth_rate_limits",
             "baobab_auth_lock", "databasechangeloglock", "baobab_permission_generation", "baobab_applied_changelog");
@@ -49,7 +52,7 @@ public final class RuntimeDatabaseProbe {
                 if ("INFORMATION_SCHEMA".equalsIgnoreCase(schema) || "PG_CATALOG".equalsIgnoreCase(schema)) continue;
                 if (!"PUBLIC".equalsIgnoreCase(schema)) throw new SQLException("Non-public H2 schemas require a dedicated snapshot adapter.");
                 String name = found.getString("TABLE_NAME");
-                if (VOLATILE.contains(name.toLowerCase(java.util.Locale.ROOT))) continue;
+                if (VOLATILE.contains(name.toLowerCase(Locale.ROOT))) continue;
                 String key = schema + "." + name;
                 if (baseline != null && !baseline.path("tables").has(key)) continue;
                 ObjectNode table = tables.putObject(key);
@@ -103,7 +106,7 @@ public final class RuntimeDatabaseProbe {
                 if (naming) projected.removeIf(field -> "next_value".equalsIgnoreCase(field) || "modified_at".equalsIgnoreCase(field));
                 String counterColumn = naming ? names.stream().filter(field -> "next_value".equalsIgnoreCase(field)).findFirst()
                         .orElseThrow(() -> new SQLException("Naming counter column missing.")) : null;
-                String selected = projected.stream().map(RuntimeDatabaseProbe::quote).collect(java.util.stream.Collectors.joining(","));
+                String selected = projected.stream().map(RuntimeDatabaseProbe::quote).collect(Collectors.joining(","));
                 if (naming) selected += "," + quote(counterColumn);
                 try (var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT " + selected + " FROM " + quote(schema) + "." + quote(name))) {
                     while (rows.next()) {

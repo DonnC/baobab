@@ -11,6 +11,7 @@ import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.ListOrder;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.service.GenericDocumentService;
 import com.baobab.core.service.WorkflowService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.workflow.BaobabWorkflows;
@@ -31,6 +32,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import tools.jackson.databind.JsonNode;
 
 /**
  * What the Workflow form's guided editor needs, in one narrow read: the documents the caller may set workflows up for,
@@ -48,10 +50,10 @@ class WorkflowEditorController {
     private final WorkflowCatalog catalog;
     private final WorkflowQueries queries;
     private final WorkflowService workflows;
-    private final com.baobab.core.service.GenericDocumentService documents;
+    private final GenericDocumentService documents;
 
     WorkflowEditorController(BResourceRegistry registry, BaobabSecurityService security, WorkflowSetup setup, WorkflowCatalog catalog,
-            WorkflowQueries queries, WorkflowService workflows, com.baobab.core.service.GenericDocumentService documents) {
+            WorkflowQueries queries, WorkflowService workflows, GenericDocumentService documents) {
         this.documents = documents;
         this.registry = registry;
         this.security = security;
@@ -105,7 +107,7 @@ class WorkflowEditorController {
 
     record StatusRequest(String status, boolean replace) {}
 
-    record StatusResult(String status, @org.jspecify.annotations.Nullable String disabled) {}
+    record StatusResult(String status, @Nullable String disabled) {}
 
     /**
      * Publishes, disables or enables a saved workflow. With {@code replace}, the workflow already published for the
@@ -117,9 +119,9 @@ class WorkflowEditorController {
     }
 
     record CompileRequest(String workflow_name, String document_type, String description, Object steps, Object approvers, Object moves,
-            tools.jackson.databind.JsonNode definition) {}
+            JsonNode definition) {}
 
-    record TablesRequest(tools.jackson.databind.JsonNode definition) {}
+    record TablesRequest(JsonNode definition) {}
 
     /** The guided tables for a JSON definition, so switching to Guided shows them at once; saves nothing. */
     @PostMapping("/tables")

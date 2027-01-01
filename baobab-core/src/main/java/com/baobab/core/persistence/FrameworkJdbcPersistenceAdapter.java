@@ -5,6 +5,7 @@ import com.baobab.core.metadata.BResourceDefinition;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
 
 public class FrameworkJdbcPersistenceAdapter implements DocumentPersistenceAdapter {
@@ -80,12 +81,12 @@ public class FrameworkJdbcPersistenceAdapter implements DocumentPersistenceAdapt
     }
 
     @Override
-    public java.util.OptionalLong count(BResourceDefinition definition, List<FilterCriterion> filters) {
-        return java.util.OptionalLong.of(baobabDB.countMatching(definition, filters));
+    public OptionalLong count(BResourceDefinition definition, List<FilterCriterion> filters) {
+        return OptionalLong.of(baobabDB.countMatching(definition, filters));
     }
 
     @Override
-    public java.util.OptionalLong countUpTo(BResourceDefinition definition, List<FilterCriterion> filters, int cap) {
-        return java.util.OptionalLong.of(baobabDB.countMatching(definition, filters, cap));
+    public OptionalLong countUpTo(BResourceDefinition definition, List<FilterCriterion> filters, int cap) {
+        return OptionalLong.of(baobabDB.countMatching(definition, filters, cap));
     }
 }

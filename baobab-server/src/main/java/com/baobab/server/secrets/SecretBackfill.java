@@ -12,6 +12,7 @@ import com.baobab.core.security.BaobabSecrets;
 import com.baobab.core.utils.BaobabJsonUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -45,11 +46,11 @@ public class SecretBackfill {
     private final BaobabSecrets secrets;
     private final BaobabSqlDialect dialect;
     private final TransactionTemplate transactions;
-    private final org.springframework.beans.factory.ObjectProvider<AuthoredTableRows> authoredTables;
+    private final ObjectProvider<AuthoredTableRows> authoredTables;
 
     public SecretBackfill(JdbcTemplate jdbc, BResourceRegistry registry, BaobabSecrets secrets,
                           BaobabListQueryPlanner planner, PlatformTransactionManager transactions,
-                          org.springframework.beans.factory.ObjectProvider<AuthoredTableRows> authoredTables) {
+                          ObjectProvider<AuthoredTableRows> authoredTables) {
         this.authoredTables = authoredTables;
         this.jdbc = jdbc;
         this.registry = registry;

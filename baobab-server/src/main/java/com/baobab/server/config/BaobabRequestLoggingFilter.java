@@ -1,5 +1,7 @@
 package com.baobab.server.config;
 
+import com.baobab.core.audit.AuditExecutionContext;
+import com.baobab.core.audit.BaobabReference;
 import com.baobab.core.utils.BaobabConstants;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -35,9 +37,9 @@ public class BaobabRequestLoggingFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
 
-        String requestId = com.baobab.core.audit.AuditExecutionContext.current().map(context->context.requestId)
-                .orElseGet(com.baobab.core.audit.BaobabReference::next);
-        String responseId=com.baobab.core.audit.AuditExecutionContext.current()
+        String requestId = AuditExecutionContext.current().map(context->context.requestId)
+                .orElseGet(BaobabReference::next);
+        String responseId=AuditExecutionContext.current()
                 .map(context->context.externalId==null || context.externalId.isBlank()?context.requestId:context.externalId).orElse(requestId);
         response.setHeader(BaobabConstants.HEADER_REQUEST_ID, responseId);
         String tenant = valueOrDefault(request.getHeader(BaobabConstants.HEADER_TENANT), BaobabConstants.DEFAULT_TENANT);

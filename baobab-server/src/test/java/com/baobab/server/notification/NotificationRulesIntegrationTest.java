@@ -1,15 +1,20 @@
 package com.baobab.server.notification;
 
 import com.baobab.core.cache.BaobabCaches;
+import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.document.GenericDocument;
 import com.baobab.core.exception.BaobabNotificationException;
 import com.baobab.core.notification.DeskLinks;
 import com.baobab.core.notification.NotificationOutcome;
 import com.baobab.core.notification.NotificationStatus;
 import com.baobab.core.notification.Recipient;
+import com.baobab.core.notification.SystemEvents;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.server.BaobabServerApplication;
+import org.hamcrest.Matchers;
 import tools.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -53,7 +59,7 @@ class NotificationRulesIntegrationTest {
 
     private static final String TENANT = "tenant-alpha";
     private static final String ADMIN = "admin@baobab.local";
-    private static final ObjectMapper JSON = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+    private static final ObjectMapper JSON = JsonMapper.builderWithJackson2Defaults().build();
 
     @Autowired private MockMvc mvc;
     @Autowired private NotificationService notifications;
@@ -62,7 +68,7 @@ class NotificationRulesIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private BaobabDB db;
     @Autowired private BaobabCaches cache;
-    @Autowired private com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument> documents;
+    @Autowired private DocumentService<BaobabDocument> documents;
     @Autowired private BaobabExceptionLogger exceptionLogger;
 
     @BeforeEach
@@ -206,13 +212,13 @@ class NotificationRulesIntegrationTest {
                 .andExpect(status().is4xxClientError());
         as(get("/api/notifications/options")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.channel_types[0].type").value("system"))
-                .andExpect(jsonPath("$.channel_types[?(@.type == 'email')].providers[*].provider").value(org.hamcrest.Matchers.contains("smtp", "http")))
+                .andExpect(jsonPath("$.channel_types[?(@.type == 'email')].providers[*].provider").value(Matchers.contains("smtp", "http")))
                 .andExpect(jsonPath("$.channel_types[?(@.type == 'phone')].label").value("Phone"))
-                .andExpect(jsonPath("$.channel_types[?(@.type == 'email')].providers[?(@.provider == 'smtp')].label").value(org.hamcrest.Matchers.hasItem("SMTP")))
+                .andExpect(jsonPath("$.channel_types[?(@.type == 'email')].providers[?(@.provider == 'smtp')].label").value(Matchers.hasItem("SMTP")))
                 .andExpect(jsonPath("$.channel_types[?(@.type == 'email')].providers[?(@.provider == 'smtp')].settings_example")
-                        .value(org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.containsString("\"host\""))))
+                        .value(Matchers.hasItem(Matchers.containsString("\"host\""))))
                 .andExpect(jsonPath("$.channel_types[?(@.type == 'phone')].providers[?(@.provider == 'http')].settings_example")
-                        .value(org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.containsString("{{ text }}"))))
+                        .value(Matchers.hasItem(Matchers.containsString("{{ text }}"))))
                 .andExpect(jsonPath("$.document_types[?(@.name == 'Task')].label").value("Task"))
                 .andExpect(jsonPath("$.events[?(@.name == 'baobab.job.failed')].label").value("Background job failed"));
     }
@@ -220,10 +226,10 @@ class NotificationRulesIntegrationTest {
     @Test
     void theFrameworkShipsDefaultTemplatesAndRulesThatWork() throws Exception {
         as(get("/api/document/NotificationTemplate/{name}", "Password changed")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.event").value(com.baobab.core.notification.SystemEvents.PASSWORD_CHANGED));
+                .andExpect(jsonPath("$.event").value(SystemEvents.PASSWORD_CHANGED));
         as(get("/api/document/NotificationTemplate/{name}", "Background job failed")).andExpect(status().isOk());
         as(get("/api/document/NotificationRule/{name}", "Branding changed")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.channels").value(org.hamcrest.Matchers.contains("system")));
+                .andExpect(jsonPath("$.channels").value(Matchers.contains("system")));
         as(get("/api/document/NotificationRule/{name}", "Welcome new users")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.enabled").value(true));
 
@@ -237,7 +243,7 @@ class NotificationRulesIntegrationTest {
     void administratorsHearOfNewAppsAndOfEachNewErrorOnce() throws Exception {
         String app = "demo" + suffix();
         system(() -> {
-            com.baobab.core.document.GenericDocument event = new com.baobab.core.document.GenericDocument();
+            GenericDocument event = new GenericDocument();
             documents.hydrateDocument(BaobabConstants.Resources.INSTALLED_APP_EVENT, event, Map.of(
                     "event_key", app + ":installed", "app_id", app, "artifact_id", app + "-app",
                     "event_type", BaobabConstants.InstalledAppEvents.INSTALLED, "source", "test"));
@@ -262,11 +268,11 @@ class NotificationRulesIntegrationTest {
         String fromText = "Channels text " + suffix();
         rule(fromText, Map.of("trigger_type", "New", "recipients", "owner", "subject", "x", "channels", "system, email"));
         as(get("/api/document/NotificationRule/" + fromText)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.channels").value(org.hamcrest.Matchers.contains("system", "email")));
+                .andExpect(jsonPath("$.channels").value(Matchers.contains("system", "email")));
         String fromList = "Channels list " + suffix();
         rule(fromList, Map.of("trigger_type", "New", "recipients", "owner", "subject", "x", "channels", List.of("email", "email", "system")));
         as(get("/api/document/NotificationRule/" + fromList)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.channels").value(org.hamcrest.Matchers.contains("email", "system")));
+                .andExpect(jsonPath("$.channels").value(Matchers.contains("email", "system")));
         as(post("/api/document/NotificationRule").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(Map.of(
                 "rule_name", "Bad " + suffix(), "document_type", "Task", "recipients", "owner", "subject", "x",
                 "channels", List.of("in_app"))))).andExpect(status().is4xxClientError());
@@ -277,7 +283,7 @@ class NotificationRulesIntegrationTest {
         as(post("/api/document/NotificationRule").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(Map.of(
                 "rule_name", "x".repeat(300), "document_type", "Task", "recipients", "owner", "subject", "x"))))
                 .andExpect(status().is4xxClientError())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Name can hold at most 255 characters (300 given).")));
+                .andExpect(content().string(Matchers.containsString("Name can hold at most 255 characters (300 given).")));
     }
 
     private int recorded(String subject) {

@@ -32,6 +32,8 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -152,8 +154,8 @@ class ActivityIntegrationTest {
 
     @Test
     void aDocumentTypeTurnsItOnForItself() throws Exception {
-        org.mockito.Mockito.doNothing().when(generator).generate(org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString());
+        Mockito.doNothing().when(generator).generate(ArgumentMatchers.any(),
+                ArgumentMatchers.anyString(), ArgumentMatchers.anyString());
         mvc.perform(as(ADMIN, put("/api/core/document/ViewedNote/authoring")).contentType("application/json").content("""
                 { "vant_schema": { "name": "ViewedNote", "module": "testapp", "description": "Viewed Note",
                   "metadata": { "resource_label": "Viewed Note", "table_name": "tabViewedNote", "tenant_scoped": true,

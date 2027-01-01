@@ -1,5 +1,6 @@
 package com.baobab.core.security;
 
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BFieldDefinition;
@@ -7,7 +8,9 @@ import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FetchFrom;
+import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabUuidUtils;
+import java.util.Objects;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -55,7 +58,7 @@ public class BaobabLinkedValues {
     }
 
     /** The value of each path for a record the caller holds, by path; null when out of reach. */
-    public Map<String, Object> values(String documentType, com.baobab.core.document.BaobabDocument record, Collection<String> paths) {
+    public Map<String, Object> values(String documentType, BaobabDocument record, Collection<String> paths) {
         Map<String, Object> links = new HashMap<>();
         registry.getRequired(documentType).fields().stream()
                 .filter(field -> field.fieldtype() == BFieldType.LINK)
@@ -87,7 +90,7 @@ public class BaobabLinkedValues {
         }
         Map<String, Found> found = new LinkedHashMap<>();
         Map<String, Map<UUID, Map<String, Object>>> loaded = new HashMap<>();
-        for (int round = 0; round < MAX_LINKS && steps.values().stream().anyMatch(java.util.Objects::nonNull); round++) {
+        for (int round = 0; round < MAX_LINKS && steps.values().stream().anyMatch(Objects::nonNull); round++) {
             Map<String, Set<UUID>> needed = new HashMap<>();
             Map<String, Hop> hops = new LinkedHashMap<>();
             steps.forEach((path, step) -> {
@@ -145,7 +148,7 @@ public class BaobabLinkedValues {
     }
 
     private static boolean readableField(BResourceDefinition definition, String field) {
-        if (com.baobab.core.utils.BaobabConstants.FIELD_NAME.equals(field)) return true;
+        if (BaobabConstants.FIELD_NAME.equals(field)) return true;
         return definition.fields().stream().anyMatch(candidate -> candidate.fieldname().equals(field) && FetchFrom.copies(candidate));
     }
 

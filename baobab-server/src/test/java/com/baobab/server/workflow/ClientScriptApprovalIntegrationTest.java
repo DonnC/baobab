@@ -3,6 +3,7 @@ package com.baobab.server.workflow;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
+import org.hamcrest.Matcher;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -91,7 +92,7 @@ class ClientScriptApprovalIntegrationTest {
         return JsonPath.read(saved.andReturn().getResponse().getContentAsString(), "$.name");
     }
 
-    private void runs(org.hamcrest.Matcher<String> code) throws Exception {
+    private void runs(Matcher<String> code) throws Exception {
         as(get("/api/core/document/" + FORM + "/form-runtime"), ADMIN).andExpect(status().isOk())
                 .andExpect(jsonPath("$.client_script.script", code));
     }

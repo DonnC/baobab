@@ -2,6 +2,7 @@ package com.baobab.server.secrets;
 
 import com.baobab.core.audit.AuditCategory;
 import com.baobab.core.audit.AuditExecutionContext;
+import com.baobab.core.audit.AuditFields;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.security.BaobabFieldPolicies;
@@ -47,7 +48,7 @@ public class SecretStagingController {
 
     @PostMapping("/stage")
     public ResponseEntity<Map<String, String>> stage(@RequestBody StageRequest request) {
-        AuditExecutionContext.action(com.baobab.core.audit.AuditFields.SECRET_STAGE, AuditCategory.SECURITY);
+        AuditExecutionContext.action(AuditFields.SECRET_STAGE, AuditCategory.SECURITY);
         if (request == null || request.documentType() == null || request.field() == null) {
             throw new BaobabValidationException("documentType and field are required");
         }

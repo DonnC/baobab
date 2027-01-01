@@ -1,9 +1,13 @@
 package com.example.playwrightdemo;
 
 import com.baobab.core.automation.*;
+import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.security.*;
+import com.baobab.rpa.WorkflowIdentity;
 import com.example.playwrightdemo.automation.BotConfiguration;
 import com.example.playwrightdemo.steps.*;
+import java.time.OffsetDateTime;
+import java.util.function.Consumer;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -11,12 +15,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import java.time.*;
 import java.util.*;
+import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WorkflowTest {
     @Test void manifestIsAcceptedByTheHost() throws Exception {
         try (var stream = getClass().getResourceAsStream("/baobab-app.json")) {
-            var manifest = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().readValue(stream, com.baobab.core.module.BaobabAppManifest.class);
+            var manifest = JsonMapper.builderWithJackson2Defaults().build().readValue(stream, BaobabAppManifest.class);
             assertEquals("java-rpa-playwright", manifest.appId());
             assertFalse(manifest.installed());
             assertFalse(manifest.enabled());
@@ -24,7 +29,7 @@ class WorkflowTest {
     }
 
     private static AutomationStepContext context(Map<String, Object> input, Map<String, Object> checkpoint,
-                                                  java.util.function.Consumer<Map<String, Object>> writer) {
+                                                  Consumer<Map<String, Object>> writer) {
         return new AutomationStepContext(input, checkpoint, Map.of(), "run:visit", null, () -> {}, writer);
     }
 
@@ -36,7 +41,7 @@ class WorkflowTest {
     }
 
     @Test void reviewIsDurableAndBounded() {
-        var step = new ReviewStep(Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC), com.baobab.rpa.WorkflowIdentity.forApp(BotConfiguration.class));
+        var step = new ReviewStep(Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC), WorkflowIdentity.forApp(BotConfiguration.class));
         Map<String, Object> checkpoint = new HashMap<>();
         var first = step.execute(context(Map.of("reviewSeconds", 5), Map.of(), checkpoint::putAll));
         assertEquals("2026-01-01T00:00:05Z", first.wakeAt());
@@ -45,7 +50,7 @@ class WorkflowTest {
     }
 
     @Test void uncertaintyRequiresReconciliation() {
-        var step = new RecoveryStep(com.baobab.rpa.WorkflowIdentity.forApp(BotConfiguration.class));
+        var step = new RecoveryStep(WorkflowIdentity.forApp(BotConfiguration.class));
         Map<String, Object> checkpoint = new HashMap<>();
         assertEquals("unknown", step.execute(context(Map.of(), Map.of(), checkpoint::putAll)).effect());
         assertEquals(false, checkpoint.get("externalWrites"));
@@ -54,7 +59,7 @@ class WorkflowTest {
 
     @Test void scheduleSkipsOverlapAndRetainsCursorAcrossRestart() {
         var config = new BotConfiguration();
-        var mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        var mapper = JsonMapper.builderWithJackson2Defaults().build();
         var jdbc = new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", ""));
         var store = new JdbcAutomationStore(jdbc, mapper);
         var at = Instant.parse("2026-01-01T00:00:00Z");
@@ -66,14 +71,14 @@ class WorkflowTest {
         new AutomationSchedules(store, engine, List.of(schedule), Clock.fixed(at.plusSeconds(7201), ZoneOffset.UTC)).tick();
         assertEquals(1, store.list("example", 10, 0).size());
         assertEquals("SKIP", jdbc.queryForObject("SELECT outcome FROM baobab_automation_schedule WHERE name='example'", String.class));
-        assertEquals(at.plusSeconds(10800), jdbc.queryForObject("SELECT next_at FROM baobab_automation_schedule WHERE name='example'", java.time.OffsetDateTime.class).toInstant());
+        assertEquals(at.plusSeconds(10800), jdbc.queryForObject("SELECT next_at FROM baobab_automation_schedule WHERE name='example'", OffsetDateTime.class).toInstant());
     }
 
     @Test
     @EnabledIfSystemProperty(named = "baobab.liveBrowserTest", matches = "true")
     void liveNativeEngineReusesSessionAndReleasesBeforeWait() {
         var config = new BotConfiguration();
-        var mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        var mapper = JsonMapper.builderWithJackson2Defaults().build();
         var data = new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", "");
         var store = new JdbcAutomationStore(new JdbcTemplate(data), mapper);
         var engine = new AutomationEngine(store, mapper, Clock.systemUTC());

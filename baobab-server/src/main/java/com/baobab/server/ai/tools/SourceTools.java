@@ -5,6 +5,8 @@ import com.baobab.core.ai.BaobabAiToolContext;
 import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.server.ai.BaobabAiProperties;
+import com.baobab.server.runtime.BaobabRuntimeModeGuard;
+import java.io.UncheckedIOException;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -60,7 +62,7 @@ public class SourceTools {
     }
 
     @Bean
-    BaobabAiTool searchSourceTool(BaobabAiProperties properties, com.baobab.server.runtime.BaobabRuntimeModeGuard mode) {
+    BaobabAiTool searchSourceTool(BaobabAiProperties properties, BaobabRuntimeModeGuard mode) {
         return new BaobabAiTool() {
             public String name() { return "search_source"; }
             public String description() {
@@ -82,7 +84,7 @@ public class SourceTools {
                     for (Path file : (Iterable<Path>) files.filter(Files::isRegularFile).filter(f -> readable(root, f))::iterator) {
                         if (Files.size(file) > MAX_FILE) continue;
                         List<String> lines;
-                        try { lines = Files.readAllLines(file, StandardCharsets.UTF_8); } catch (IOException | java.io.UncheckedIOException binary) { continue; }
+                        try { lines = Files.readAllLines(file, StandardCharsets.UTF_8); } catch (IOException | UncheckedIOException binary) { continue; }
                         for (int i = 0; i < lines.size() && matches.size() < 60; i++) {
                             if (lines.get(i).toLowerCase(Locale.ROOT).contains(needle)) {
                                 String line = lines.get(i).strip();

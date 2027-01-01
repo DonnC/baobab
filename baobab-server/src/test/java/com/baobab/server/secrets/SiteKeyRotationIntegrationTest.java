@@ -11,13 +11,16 @@ import com.baobab.core.security.BaobabSecrets;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
+import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.server.BaobabServerApplication;
+import java.sql.Connection;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -35,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Rotating the site key: new values use the new key at once, stored ones move over, and the old key can then be retired. */
 @SpringBootTest(classes = BaobabServerApplication.class, properties = "baobab.scheduling.enabled=false")
-@org.springframework.test.context.ActiveProfiles("test")
+@ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class SiteKeyRotationIntegrationTest {
     private static final Path KEYS;
@@ -55,16 +58,16 @@ class SiteKeyRotationIntegrationTest {
 
     @Test
     void storedSecretsMoveToTheNewKeyAndTheOldKeyIsRetired() throws Exception {
-        boolean postgres = jdbc.execute((java.sql.Connection c) -> c.getMetaData().getDatabaseProductName()).toLowerCase().contains("postgres");
+        boolean postgres = jdbc.execute((Connection c) -> c.getMetaData().getDatabaseProductName()).toLowerCase().contains("postgres");
         String json = postgres ? "jsonb" : "clob";
         String common = "id uuid PRIMARY KEY, name varchar(140) NOT NULL, tenant_id varchar(140) NOT NULL, owner varchar(140),"
                 + " created_at timestamp with time zone NOT NULL, modified_at timestamp with time zone NOT NULL, created_by varchar(140),"
                 + " modified_by varchar(140), docstatus integer NOT NULL, version integer NOT NULL, additional_data " + json + " NOT NULL";
-        jdbc.execute("CREATE TABLE key_probe (" + common + ", api_key TEXT)");
-        jdbc.execute("CREATE TABLE key_probe_row (" + common + ", parent_id uuid, parenttype varchar(140), parentfield varchar(140), idx integer)");
-        registry.register(new BResourceDefinition("KeyProbeRow", "Key Probe Row", "Test", "key_probe_row", true, "UUID", List.of(
+        jdbc.execute("CREATE TABLE tabKeyProbe (" + common + ", api_key TEXT)");
+        jdbc.execute("CREATE TABLE tabKeyProbeRow (" + common + ", parent_id uuid, parenttype varchar(140), parentfield varchar(140), idx integer)");
+        registry.register(new BResourceDefinition("KeyProbeRow", "Key Probe Row", "Test", null, true, "UUID", List.of(
                 new BFieldDefinition("r-token", "token", "Token", BFieldType.SECRET, FieldStorage.JSONB, false, null, false, false))));
-        registry.register(new BResourceDefinition("KeyProbe", "Key Probe", "Test", "key_probe", true, "UUID", true, List.of(
+        registry.register(new BResourceDefinition("KeyProbe", "Key Probe", "Test", null, true, "UUID", true, List.of(
                 new BFieldDefinition("k-key", "api_key", "API key", BFieldType.SECRET, FieldStorage.PHYSICAL, false, null, false, true),
                 new BFieldDefinition("k-pin", "pin", "PIN", BFieldType.SECRET, FieldStorage.JSONB, false, null, false, false),
                 new BFieldDefinition("k-rows", "rows", "Rows", BFieldType.TABLE, FieldStorage.JSONB, false, null, false, false, "KeyProbeRow"))));
@@ -72,10 +75,10 @@ class SiteKeyRotationIntegrationTest {
         String oldKey = secrets.currentKeyId();
         UUID id = UUID.randomUUID(), row = UUID.randomUUID();
         Timestamp now = Timestamp.from(Instant.now());
-        jdbc.update("INSERT INTO key_probe VALUES (?, 'p', 'default', null, ?, ?, null, null, 0, 1, ?, ?)", id, now, now,
+        jdbc.update("INSERT INTO tabKeyProbe VALUES (?, 'p', 'default', null, ?, ?, null, null, 0, 1, ?, ?)", id, now, now,
                 BaobabJsonUtils.toJson(Map.of("pin", secrets.seal("4821", "default", "KeyProbe", id, "pin"))),
                 secrets.seal("api-1", "default", "KeyProbe", id, "api_key"));
-        jdbc.update("INSERT INTO key_probe_row VALUES (?, 'r', 'default', null, ?, ?, null, null, 0, 1, ?, ?, 'KeyProbe', 'rows', 1)", row, now, now,
+        jdbc.update("INSERT INTO tabKeyProbeRow VALUES (?, 'r', 'default', null, ?, ?, null, null, 0, 1, ?, ?, 'KeyProbe', 'rows', 1)", row, now, now,
                 BaobabJsonUtils.toJson(Map.of("token", secrets.seal("row-1", "default", "KeyProbe", id, "rows.token"))), id);
 
         TenantExecution manager = new TenantExecution("default", BaobabSecurityService.ADMIN_EMAIL, Set.of(BaobabSecurityService.ROLE_SYSTEM_MANAGER), false);
@@ -94,12 +97,12 @@ class SiteKeyRotationIntegrationTest {
         Map<String, Object> result = rotation.resealAll(() -> { });
         assertThat(result.get("resealed")).isEqualTo(3);
         assertThat((Map<?, ?>) result.get("still_on_old_keys")).isEmpty();
-        String apiKey = jdbc.queryForObject("SELECT api_key FROM key_probe WHERE id = ?", String.class, id);
+        String apiKey = jdbc.queryForObject("SELECT api_key FROM tabKeyProbe WHERE id = ?", String.class, id);
         assertThat(apiKey).startsWith(BaobabSecrets.PREFIX + newKey + ":");
         assertThat(secrets.reveal(apiKey, "default", "KeyProbe", id, "api_key")).isEqualTo("api-1");
-        String pin = (String) BaobabJsonUtils.toMap(BaobabJsonUtils.columnText(jdbc.queryForObject("SELECT additional_data FROM key_probe WHERE id = ?", Object.class, id))).get("pin");
+        String pin = (String) BaobabJsonUtils.toMap(BaobabJsonUtils.columnText(jdbc.queryForObject("SELECT additional_data FROM tabKeyProbe WHERE id = ?", Object.class, id))).get("pin");
         assertThat(secrets.reveal(pin, "default", "KeyProbe", id, "pin")).isEqualTo("4821");
-        String token = (String) BaobabJsonUtils.toMap(BaobabJsonUtils.columnText(jdbc.queryForObject("SELECT additional_data FROM key_probe_row WHERE id = ?", Object.class, row))).get("token");
+        String token = (String) BaobabJsonUtils.toMap(BaobabJsonUtils.columnText(jdbc.queryForObject("SELECT additional_data FROM tabKeyProbeRow WHERE id = ?", Object.class, row))).get("token");
         assertThat(token).startsWith(BaobabSecrets.PREFIX + newKey + ":");
         assertThat(secrets.reveal(token, "default", "KeyProbe", id, "rows.token")).isEqualTo("row-1");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM baobab_secret_key WHERE key_id = ?", Integer.class, oldKey)).isZero();
@@ -107,7 +110,7 @@ class SiteKeyRotationIntegrationTest {
 
         // Retiring waits for the background pass; here it was run directly above.
         assertThatThrownBy(() -> TenantContext.callAs(manager, rotation::retire)).hasMessageContaining("still encrypting");
-        jdbc.update("UPDATE tabBackgroundJob SET status = ? WHERE name = ?", com.baobab.core.utils.BaobabConstants.JOB_STATUS_COMPLETED, job);
+        jdbc.update("UPDATE tabBackgroundJob SET status = ? WHERE name = ?", BaobabConstants.JOB_STATUS_COMPLETED, job);
         List<String> retired = TenantContext.callAs(manager, rotation::retire);
         assertThat(retired).containsExactly(oldKey);
         assertThat(Files.exists(KEYS.resolve("retired").resolve(oldKey + ".key"))).isTrue();

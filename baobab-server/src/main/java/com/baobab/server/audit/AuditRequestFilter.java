@@ -7,7 +7,12 @@ import com.baobab.core.security.*;
 import com.baobab.core.utils.BaobabConstants;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -24,7 +29,7 @@ public class AuditRequestFilter extends OncePerRequestFilter {
     /** Reserved partition: unauthenticated claims are never attributed to a tenant membership. */
     public static final String INSTALLATION_SCOPE = AuditFields.INSTALLATION_SCOPE;
     private final AuditRequestWriter writer;
-    @org.springframework.beans.factory.annotation.Value("${baobab.audit.capture-reads:false}")
+    @Value("${baobab.audit.capture-reads:false}")
     private boolean captureReads;
     private final List<AuditCapturePolicy> policies;
     public AuditRequestFilter(AuditRequestWriter writer,List<AuditCapturePolicy> policies) {
@@ -52,8 +57,8 @@ public class AuditRequestFilter extends OncePerRequestFilter {
         }
     }
 
-    private static java.util.Map<String,Object> details(AuditExecutionContext.State context) {
-        var details=new java.util.LinkedHashMap<String,Object>(context.details);
+    private static Map<String,Object> details(AuditExecutionContext.State context) {
+        var details=new LinkedHashMap<String,Object>(context.details);
         if(context.issue!=null) details.put(BaobabTraces.ISSUE_DETAIL,context.issue);
         return details.isEmpty()?null:details;
     }
@@ -71,14 +76,14 @@ public class AuditRequestFilter extends OncePerRequestFilter {
             // A route pattern avoids persisting arbitrary values embedded in app URL segments.
             if("null".equals(pattern)) pattern="/api/**";
             String finalPattern=pattern;
-            boolean successfulRead = status < 400 && java.util.Set.of("GET","HEAD","OPTIONS").contains(request.getMethod());
+            boolean successfulRead = status < 400 && Set.of("GET","HEAD","OPTIONS").contains(request.getMethod());
             // Routine reads (including ledger browsing and progress polls) do not produce envelopes.
             // Explicit semantic reads, authentication and failures remain visible.
             if (!successfulRead || captureReads || context.action != null) {
                 writer.submit(AuditExecutionContext.snapshot(),AuditEventRequest.builder()
                         .action(context.action==null?AuditFields.HTTP_REQUEST:context.action)
                         .category(context.category==null?AuditCategory.REQUEST:context.category).outcome(outcome)
-                        .occurredAt(java.time.Instant.now()).httpStatus(status).requestPath(finalPattern)
+                        .occurredAt(Instant.now()).httpStatus(status).requestPath(finalPattern)
                         .reasonCode(status<400?null:context.errorCode!=null?context.errorCode:BaobabErrors.ofStatus(status).code())
                         .details(details(context)).source("http").build());
             }

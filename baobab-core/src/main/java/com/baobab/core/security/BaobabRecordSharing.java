@@ -5,6 +5,7 @@ import com.baobab.core.document.RecordShare;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Shares records from app code. Use {@link com.baobab.core.Baobab#sharing()} or inject this bean.
@@ -34,7 +35,7 @@ public interface BaobabRecordSharing {
      */
     RecordShare moveRelation(BaobabDocument record, String userOrRole, String from, String to);
     /** The relations the current user, or a role they hold, has to this record now. */
-    java.util.Set<String> myRelations(BaobabDocument record);
+    Set<String> myRelations(BaobabDocument record);
     /** Ends the share a user (email or id) has of the record. False when there was none; role shares are untouched. */
     boolean stopSharingWithUser(BaobabDocument record, String user);
 

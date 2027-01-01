@@ -1,7 +1,13 @@
 package com.baobab.server.files;
 
+import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.exception.BaobabPersistenceException;
 import com.baobab.core.files.BaobabFileStorageProvider;
 import com.baobab.core.Baobab;
+import com.baobab.core.files.BaobabFiles;
+import com.baobab.core.persistence.BaobabPages;
+import com.baobab.core.security.BaobabRecordAccess;
+import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.document.BaobabDocument;
@@ -14,13 +20,29 @@ import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.service.DocumentService;
+import com.baobab.core.service.FileService;
+import com.baobab.core.settings.BaobabSettings;
+import com.baobab.core.settings.BaobabSettingsProvider;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.server.config.BaobabFileStorageProperties;
+import java.io.File;
+import java.net.URLConnection;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
+import java.util.Locale;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
 import org.springframework.cache.Cache;
 import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayInputStream;
@@ -39,7 +61,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Service
-public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
+public class BaobabFileService implements BaobabFiles {
 
     private static final Pattern FILE_LINK = Pattern.compile(
             "(?:/api/core/files|" + Pattern.quote(BaobabConstants.FileStorage.PUBLIC_ROUTE_PREFIX) + "/[^/]+)/([0-9a-fA-F-]{36})(?:[/?]|$)");
@@ -50,8 +72,8 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
     private final BaobabFileStorageProviderRegistry storageProviderRegistry;
     private final BaobabFileStorageProperties properties;
 
-    private com.baobab.core.security.BaobabSecurityService securityService;
-    private com.baobab.core.service.DocumentService<BaobabDocument> documents;
+    private BaobabSecurityService securityService;
+    private DocumentService<BaobabDocument> documents;
     private final FileFolders folders = new FileFolders();
 
     @Override
@@ -59,13 +81,13 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
         return folders.folder(path, browse == null ? Browse.first() : browse);
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
-    void setDocuments(@org.springframework.context.annotation.Lazy com.baobab.core.service.DocumentService<BaobabDocument> documents) {
+    @Autowired
+    void setDocuments(@Lazy DocumentService<BaobabDocument> documents) {
         this.documents = documents;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
-    void setSecurityService(@org.springframework.context.annotation.Lazy com.baobab.core.security.BaobabSecurityService securityService) {
+    @Autowired
+    void setSecurityService(@Lazy BaobabSecurityService securityService) {
         this.securityService = securityService;
     }
 
@@ -112,18 +134,18 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
     }
 
     /** Files one person may keep on forms not yet saved; the nightly clean-up removes them after a day. */
-    @org.springframework.beans.factory.annotation.Value("${baobab.files.max-unsaved-uploads:100}")
+    @Value("${baobab.files.max-unsaved-uploads:100}")
     private int maxUnsavedUploads = 100;
 
     /** What System Settings allow people to upload; absent in tests that build the service by hand. */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.baobab.core.settings.BaobabSettingsProvider settings;
+    @Autowired(required = false)
+    private BaobabSettingsProvider settings;
 
     /**
      * The workspace's upload rules for a file a person sends: its size and type, refused with a clear message.
      * Files the server makes itself, such as report exports, are not people's uploads and skip this.
      */
-    private com.baobab.core.settings.BaobabSettings.Files checkUpload(String fileName, long size) {
+    private BaobabSettings.Files checkUpload(String fileName, long size) {
         if (settings == null) return null;
         var rules = settings.current().files();
         if (rules.blocked(fileName))
@@ -134,8 +156,8 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
     }
 
     private static boolean photo(String contentType, String fileName) {
-        String type = contentType == null ? "" : contentType.toLowerCase(java.util.Locale.ROOT);
-        String name = fileName == null ? "" : fileName.toLowerCase(java.util.Locale.ROOT);
+        String type = contentType == null ? "" : contentType.toLowerCase(Locale.ROOT);
+        String name = fileName == null ? "" : fileName.toLowerCase(Locale.ROOT);
         return type.equals("image/jpeg") || type.equals("image/png") || name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".png");
     }
 
@@ -166,12 +188,12 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
     }
 
     /** The upload as stored: a photo's location removed when System Settings ask, otherwise the file as sent. */
-    private MultipartFile withoutLocation(com.baobab.core.settings.BaobabSettings.Files rules, MultipartFile file, String contentType) {
+    private MultipartFile withoutLocation(BaobabSettings.Files rules, MultipartFile file, String contentType) {
         if (rules == null || !rules.removeImageLocation() || !photo(contentType, file.getOriginalFilename()))
             return new MultipartFileContentSource(file);
         try {
             return new ByteArrayContentSource(ImageLocation.remove(file.getBytes()), file.getOriginalFilename(), contentType);
-        } catch (java.io.IOException unreadable) {
+        } catch (IOException unreadable) {
             throw new BaobabValidationException("The file could not be read. Try uploading it again.");
         }
     }
@@ -193,29 +215,29 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
      * A file the server made, such as a report export, stored privately for the current user only and attached to no
      * record. The content is read from {@code content} as it is stored, never held in memory whole.
      */
-    public BaobabStoredMediaResponse storeGeneratedPrivate(String fileName, String contentType, java.nio.file.Path content) {
+    public BaobabStoredMediaResponse storeGeneratedPrivate(String fileName, String contentType, Path content) {
         return storeGeneratedPrivate(fileName, contentType, content, null);
     }
 
     @Override
-    public Stored store(String fileName, java.nio.file.Path content, Options options) {
+    public Stored store(String fileName, Path content, Options options) {
         Options given = options == null ? Options.none() : options;
         if (fileName == null || fileName.isBlank()) throw new BaobabValidationException("A stored file needs a name, such as statement.pdf.");
-        if (content == null || !java.nio.file.Files.isRegularFile(content)) throw new BaobabValidationException("There is no file to store at " + content + ".");
+        if (content == null || !Files.isRegularFile(content)) throw new BaobabValidationException("There is no file to store at " + content + ".");
         String type = given.contentType() != null && !given.contentType().isBlank() ? given.contentType()
-                : Optional.ofNullable(java.net.URLConnection.guessContentTypeFromName(fileName)).orElse(MediaType.APPLICATION_OCTET_STREAM_VALUE);
-        boolean system = com.baobab.core.security.TenantContext.requireCurrent().systemMode();
+                : Optional.ofNullable(URLConnection.guessContentTypeFromName(fileName)).orElse(MediaType.APPLICATION_OCTET_STREAM_VALUE);
+        boolean system = TenantContext.requireCurrent().systemMode();
         // As for uploads: a public file needs File's publish right.
-        if (!given.privateFile() && !system && !securityService.hasDocumentPermission(BaobabConstants.Resources.FILE, com.baobab.core.service.FileService.PUBLISH))
-            throw new com.baobab.core.exception.BaobabPermissionDeniedException("Not permitted to publish files. Store it as private, or ask for the File publish right.");
+        if (!given.privateFile() && !system && !securityService.hasDocumentPermission(BaobabConstants.Resources.FILE, FileService.PUBLISH))
+            throw new BaobabPermissionDeniedException("Not permitted to publish files. Store it as private, or ask for the File publish right.");
         String documentType = BaobabConstants.Resources.FILE;
         String documentId = null;
         if (given.attachToType() != null && !given.attachToType().isBlank()) {
             // Attaching needs what an upload to that record needs: the record is readable and the caller may change it.
             BaobabDocument record = Baobab.get(given.attachToType(), given.attachToName())
                     .orElseThrow(() -> new BaobabValidationException("There is no " + given.attachToType() + " " + given.attachToName() + " to attach the file to."));
-            if (!system && !Baobab.can(record, com.baobab.core.security.BaobabRecordAccess.WRITE))
-                throw new com.baobab.core.exception.BaobabPermissionDeniedException("Attaching a file to " + given.attachToType() + " " + given.attachToName() + " needs the right to change it.");
+            if (!system && !Baobab.can(record, BaobabRecordAccess.WRITE))
+                throw new BaobabPermissionDeniedException("Attaching a file to " + given.attachToType() + " " + given.attachToName() + " needs the right to change it.");
             documentType = given.attachToType();
             documentId = record.getId() == null ? record.getName() : record.getId().toString();
         }
@@ -235,12 +257,12 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
     private static final int REPLACE_PAGE = 100;
 
     private void replaceOlder(String documentType, String documentId, String folder, String fileName, String keep) {
-        String place = com.baobab.core.files.BaobabFiles.folderPath(folder);
+        String place = BaobabFiles.folderPath(folder);
         List<FilterCriterion> filters = new ArrayList<>(List.of(
                 new FilterCriterion(BaobabConstants.FileFields.FILE_NAME, SqlFilterOperator.EQ, fileName),
                 new FilterCriterion(BaobabConstants.FileFields.ATTACHED_TO_TYPE, SqlFilterOperator.EQ, documentType),
                 new FilterCriterion(BaobabConstants.FileFields.ATTACHED_TO_ID, SqlFilterOperator.EQ, documentId)));
-        com.baobab.core.Baobab.asSystem(() -> {
+        Baobab.asSystem(() -> {
             // A page at a time until none are left: deleted copies leave the list, the ones kept move the page on.
             int kept = 0;
             while (true) {
@@ -248,7 +270,7 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
                 for (BaobabDocument old : page) {
                     Object at = old.fieldValue(BaobabConstants.FileFields.FOLDER_PATH);
                     if (old.getId() == null || old.getId().toString().equals(keep)
-                            || !com.baobab.core.files.BaobabFiles.folderPath(at == null ? null : at.toString()).equals(place)) {
+                            || !BaobabFiles.folderPath(at == null ? null : at.toString()).equals(place)) {
                         kept++;
                     } else {
                         documents.delete(old);
@@ -262,20 +284,20 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
     @Override
     public Stored store(String fileName, InputStream content, Options options) {
         if (content == null) throw new BaobabValidationException("There is no content to store for " + fileName + ".");
-        java.nio.file.Path spool = null;
+        Path spool = null;
         try {
-            spool = java.nio.file.Files.createTempFile("baobab-file-", ".part");
-            java.nio.file.Files.copy(content, spool, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            spool = Files.createTempFile("baobab-file-", ".part");
+            Files.copy(content, spool, StandardCopyOption.REPLACE_EXISTING);
             return store(fileName, spool, options);
         } catch (IOException failed) {
-            throw new com.baobab.core.exception.BaobabPersistenceException("Could not read the content of " + fileName + ": " + failed.getMessage(), failed);
+            throw new BaobabPersistenceException("Could not read the content of " + fileName + ": " + failed.getMessage(), failed);
         } finally {
-            if (spool != null) try { java.nio.file.Files.deleteIfExists(spool); } catch (IOException ignored) { }
+            if (spool != null) try { Files.deleteIfExists(spool); } catch (IOException ignored) { }
         }
     }
 
     /** {@link #storeGeneratedPrivate(String, String, java.nio.file.Path)} in a folder, such as "exports", which retention jobs can clear. */
-    public BaobabStoredMediaResponse storeGeneratedPrivate(String fileName, String contentType, java.nio.file.Path content, String folder) {
+    public BaobabStoredMediaResponse storeGeneratedPrivate(String fileName, String contentType, Path content, String folder) {
         BaobabStoredMediaResponse stored = storeFile(BaobabConstants.Resources.FILE, null, null, true, folder, null,
                 fileName, fileName, contentType, new PathContentSource(content, fileName, contentType));
         BaobabFileDescriptor descriptor = requireDescriptor(UUID.fromString(stored.fileId()));
@@ -370,8 +392,8 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
                 new FilterCriterion(BaobabConstants.FileFields.ATTACHED_TO_ID, SqlFilterOperator.EQ, attachmentDraftId));
         int[] rebound = {0};
         String actor = currentActor();
-        com.baobab.core.persistence.BaobabPages.each((filters, order, size) -> baobabDB.getList(fileDefinition(), filters, order, size, 0),
-                onDraft, com.baobab.core.persistence.BaobabPages.defaultSize(), page -> {
+        BaobabPages.each((filters, order, size) -> baobabDB.getList(fileDefinition(), filters, order, size, 0),
+                onDraft, BaobabPages.defaultSize(), page -> {
             for (BaobabDocument attachment : page) {
                 GenericDocument fileDocument = (GenericDocument) attachment;
                 // Only the caller's own uploads that are still drafts move; files of a saved record never do.
@@ -405,11 +427,11 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
             throw new BaobabValidationException("Use a file name of up to 200 characters, without control characters.");
         String folder = command.folderPath();
         if (folder != null && !folder.isBlank() && (folder.length() > 200 || folder.contains("..")
-                || !folder.matches("[A-Za-z0-9 _./-]+") || java.util.Arrays.stream(folder.split("/")).anyMatch(part -> part.length() > 64)))
+                || !folder.matches("[A-Za-z0-9 _./-]+") || Arrays.stream(folder.split("/")).anyMatch(part -> part.length() > 64)))
             throw new BaobabValidationException("A folder uses letters, digits, spaces, '_', '-', '.' and '/', with parts of up to 64 characters.");
         if (command.storageProvider() != null && !command.storageProvider().isBlank()) {
             try { storageProviderRegistry.get(command.storageProvider()); }
-            catch (com.baobab.core.exception.BaobabConfigurationException unknown) {
+            catch (BaobabConfigurationException unknown) {
                 throw new BaobabValidationException("There is no file store named " + command.storageProvider() + ".");
             }
         }
@@ -523,8 +545,8 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
     }
 
     private String contextPath() {
-        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
-        return attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servlet
+        var attributes = RequestContextHolder.getRequestAttributes();
+        return attributes instanceof ServletRequestAttributes servlet
                 ? servlet.getRequest().getContextPath() : "";
     }
 
@@ -619,7 +641,7 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
         document.getData().put(BaobabConstants.FileFields.STORAGE_PATH, storedFile.storagePath());
         document.getData().put(BaobabConstants.FileFields.CONTENT_TYPE, storedFile.contentType());
         document.getData().put(BaobabConstants.FileFields.FILE_SIZE, storedFile.size());
-        String folder = com.baobab.core.files.BaobabFiles.folderPath(command.folderPath());
+        String folder = BaobabFiles.folderPath(command.folderPath());
         document.getData().put(BaobabConstants.FileFields.FOLDER_PATH, folder.isEmpty() ? null : folder);
         document.getData().put(BaobabConstants.FileFields.ORIGINAL_FILE_NAME, originalFileName);
         if (command.attachmentDraftId() != null && !command.attachmentDraftId().isBlank()) {
@@ -680,17 +702,17 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
         }
 
         @Override
-        public void transferTo(java.io.File dest) throws IOException, IllegalStateException {
-            java.nio.file.Files.write(dest.toPath(), content);
+        public void transferTo(File dest) throws IOException, IllegalStateException {
+            Files.write(dest.toPath(), content);
         }
     }
 
     private static final class PathContentSource implements MultipartFile {
-        private final java.nio.file.Path content;
+        private final Path content;
         private final String fileName;
         private final String contentType;
 
-        private PathContentSource(java.nio.file.Path content, String fileName, String contentType) {
+        private PathContentSource(Path content, String fileName, String contentType) {
             this.content = content;
             this.fileName = fileName;
             this.contentType = contentType;
@@ -701,12 +723,12 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
         @Override public String getContentType() { return contentType; }
         @Override public boolean isEmpty() { return getSize() == 0; }
         @Override public long getSize() {
-            try { return java.nio.file.Files.size(content); } catch (IOException e) { return 0; }
+            try { return Files.size(content); } catch (IOException e) { return 0; }
         }
-        @Override public byte[] getBytes() throws IOException { return java.nio.file.Files.readAllBytes(content); }
-        @Override public InputStream getInputStream() throws IOException { return java.nio.file.Files.newInputStream(content); }
-        @Override public void transferTo(java.io.File dest) throws IOException {
-            java.nio.file.Files.copy(content, dest.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        @Override public byte[] getBytes() throws IOException { return Files.readAllBytes(content); }
+        @Override public InputStream getInputStream() throws IOException { return Files.newInputStream(content); }
+        @Override public void transferTo(File dest) throws IOException {
+            Files.copy(content, dest.toPath(), StandardCopyOption.REPLACE_EXISTING);
         }
     }
 
@@ -753,7 +775,7 @@ public class BaobabFileService implements com.baobab.core.files.BaobabFiles {
         }
 
         @Override
-        public void transferTo(java.io.File dest) throws IOException, IllegalStateException {
+        public void transferTo(File dest) throws IOException, IllegalStateException {
             delegate.transferTo(dest);
         }
     }

@@ -1,6 +1,8 @@
 package com.baobab.core.batch;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.job.BaobabJob;
 import com.baobab.core.job.JobContext;
@@ -13,12 +15,19 @@ import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.BaobabPages;
 import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.query.BaobabQuery;
+import com.baobab.core.registry.DocumentServiceRegistry;
 import com.baobab.core.security.BaobabRecordAccess;
 import com.baobab.core.security.BaobabReadableRecords;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.service.DocumentService;
+import com.baobab.core.service.GenericDocumentService;
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Component;
@@ -31,6 +40,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.util.ClassUtils;
 
 /**
  * Work over many items, a page at a time, in the background: every record a filter matches, or every item a
@@ -55,7 +65,7 @@ import java.util.Set;
 @Component(BaobabBatches.BEAN)
 public class BaobabBatches {
     static final String BEAN = "baobabBatches";
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BaobabBatches.class);
+    private static final Logger LOG = LoggerFactory.getLogger(BaobabBatches.class);
 
     private final ApplicationContext context;
     private final ObjectProvider<JobManager> jobs;
@@ -297,15 +307,15 @@ public class BaobabBatches {
         if (args.get("select") instanceof List<?> picked) {
             // Narrow rows through the query builder, which applies the reader's record limits and hidden fields itself.
             scoped(type, List.of(), system);
-            com.baobab.core.query.BaobabQuery query = com.baobab.core.Baobab.query(type).select(picked.stream().map(String::valueOf).toArray(String[]::new));
+            BaobabQuery query = Baobab.query(type).select(picked.stream().map(String::valueOf).toArray(String[]::new));
             BatchFilters.read(args.get("filters")).forEach(query::where);
-            com.baobab.core.query.BaobabQuery.QueryPage rows = query.pageAfter(after, size);
+            BaobabQuery.QueryPage rows = query.pageAfter(after, size);
             return new Page(rows.rows(), rows.more() ? rows.next() : null);
         }
         List<FilterCriterion> filters = scoped(type, BatchFilters.read(args.get("filters")), system);
         DocumentService<? extends BaobabDocument> service = documents(type);
         List<? extends BaobabDocument> records = BaobabPages.page((where, order, n) -> service.getList(type, where, order, n, 0),
-                filters, after == null ? null : java.util.UUID.fromString(after), size);
+                filters, after == null ? null : UUID.fromString(after), size);
         if (!system) {
             Set<String> hidden = readable.getObject().of(type).hiddenFields();
             records.forEach(record -> hidden.forEach(record.getData()::remove));
@@ -325,7 +335,7 @@ public class BaobabBatches {
     private List<FilterCriterion> scoped(String type, List<FilterCriterion> filters, boolean system) {
         if (system) return filters;
         if (!security.getObject().hasDocumentPermission(type, BaobabRecordAccess.READ))
-            throw new com.baobab.core.exception.BaobabPermissionDeniedException("The person who started this batch may not read " + type + ".");
+            throw new BaobabPermissionDeniedException("The person who started this batch may not read " + type + ".");
         List<FilterCriterion> all = new ArrayList<>(filters);
         all.addAll(access.getObject().conditions(type, BaobabRecordAccess.READ));
         return all;
@@ -333,8 +343,8 @@ public class BaobabBatches {
 
     @SuppressWarnings("unchecked")
     private DocumentService<? extends BaobabDocument> documents(String type) {
-        return context.getBean(com.baobab.core.registry.DocumentServiceRegistry.class).getServiceByName(type)
-                .orElseGet(() -> context.getBean(com.baobab.core.service.GenericDocumentService.class));
+        return context.getBean(DocumentServiceRegistry.class).getServiceByName(type)
+                .orElseGet(() -> context.getBean(GenericDocumentService.class));
     }
 
     private BatchOutcome handle(Map<String, Object> args, BatchPage page) {
@@ -376,7 +386,7 @@ public class BaobabBatches {
 
     /** The when-failed method {@code bean.method(Map, String)}; refused at start when it doesn't exist. */
     private Method failedHandler(String bean, String method) {
-        Class<?> type = org.springframework.util.ClassUtils.getUserClass(context.getBean(bean));
+        Class<?> type = ClassUtils.getUserClass(context.getBean(bean));
         for (Method candidate : type.getMethods()) {
             if (candidate.getName().equals(method) && candidate.getParameterCount() == 2
                     && Map.class.isAssignableFrom(candidate.getParameterTypes()[0]) && candidate.getParameterTypes()[1] == String.class) return candidate;
@@ -392,7 +402,7 @@ public class BaobabBatches {
         } catch (RuntimeException missing) {
             throw new BaobabValidationException("No bean named " + bean + " to handle the batch.");
         }
-        Class<?> type = org.springframework.util.ClassUtils.getUserClass(target);
+        Class<?> type = ClassUtils.getUserClass(target);
         for (Method candidate : type.getMethods()) {
             if (candidate.getName().equals(method) && candidate.getParameterCount() == 1
                     && candidate.getParameterTypes()[0] == BatchPage.class) return candidate;
@@ -400,7 +410,7 @@ public class BaobabBatches {
         throw new BaobabValidationException(bean + " has no public method " + method + "(BatchPage).");
     }
 
-    private <T> T as(String tenant, String user, boolean system, java.util.function.Supplier<T> work) {
+    private <T> T as(String tenant, String user, boolean system, Supplier<T> work) {
         if (system || user == null) return TenantContext.callAs(TenantContext.system(tenant), work);
         return security.getObject().callAsUser(tenant, user, work);
     }

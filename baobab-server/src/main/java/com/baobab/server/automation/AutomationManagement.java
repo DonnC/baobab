@@ -2,6 +2,10 @@ package com.baobab.server.automation;
 
 import com.baobab.core.automation.*;
 import com.baobab.rpa.AutomationManager;
+import com.baobab.rpa.StartOptions;
+import java.util.List;
+import java.util.function.Supplier;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -18,15 +22,15 @@ public class AutomationManagement implements AutomationManager {
     public AutomationManagement(AutomationEngine engine, AutomationCatalog catalog, AutomationBots bots, ObjectMapper mapper) {
         this.engine=engine; this.catalog=catalog; this.bots=bots; this.mapper=mapper;
     }
-    public Map<String,Object> start(String workflow, String version, String key, Map<String,Object> input, com.baobab.rpa.StartOptions options) {
+    public Map<String,Object> start(String workflow, String version, String key, Map<String,Object> input, StartOptions options) {
         var definition=bots.resolve(workflow, version); // No version: the latest.
         var origin=AutomationStartAuthorization.authorize(definition, options.parentRun(), options.referenceType(), options.reference());
         return execute(()->engine.submit(definition, key, input, origin));
     }
-    public java.util.List<Map<String,Object>> bots(String search, String document) {
+    public List<Map<String,Object>> bots(String search, String document) {
         AutomationAuthorization.reader();
         return bots.search(search, document).stream().map(bot -> {
-            Map<String,Object> row = mapper.convertValue(bot, new tools.jackson.core.type.TypeReference<>() {});
+            Map<String,Object> row = mapper.convertValue(bot, new TypeReference<>() {});
             row.remove("definition");
             return row;
         }).toList();
@@ -44,11 +48,11 @@ public class AutomationManagement implements AutomationManager {
     public Map<String,Object> updateData(String id, long revision, Map<String,Object> data) {
         AutomationAuthorization.operator(); return execute(()->engine.updateData(id,revision,data));
     }
-    private Map<String,Object> execute(java.util.function.Supplier<AutomationRun> operation) {
+    private Map<String,Object> execute(Supplier<AutomationRun> operation) {
         try { return snapshot(operation.get()); }
         catch (IllegalStateException conflict) {
             throw new AutomationValidationException("AUTOMATION_STATE_CONFLICT",conflict.getMessage());
         }
     }
-    private Map<String,Object> snapshot(AutomationRun run) { return mapper.convertValue(run,new tools.jackson.core.type.TypeReference<>() {}); }
+    private Map<String,Object> snapshot(AutomationRun run) { return mapper.convertValue(run,new TypeReference<>() {}); }
 }

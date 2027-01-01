@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import java.util.Map;
+import org.mockito.ArgumentMatchers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -32,7 +33,7 @@ class MetadataDrivenDocumentRepositoryTest {
         repository.save("Task", resource);
 
         ArgumentCaptor<BResourceDefinition> definitionCaptor = ArgumentCaptor.forClass(BResourceDefinition.class);
-        verify(baobabDB).save(definitionCaptor.capture(), org.mockito.ArgumentMatchers.same(resource));
+        verify(baobabDB).save(definitionCaptor.capture(), ArgumentMatchers.same(resource));
         assertThat(definitionCaptor.getValue().resourceName()).isEqualTo("Task");
     }
 }

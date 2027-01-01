@@ -4,6 +4,7 @@ import com.baobab.cli.support.Terminal;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.module.BaobabAppDependencies;
+import java.io.OutputStream;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
@@ -125,7 +126,7 @@ final class UpgradeCommand implements Callable<Integer> {
             return;
         }
         try (InputStream in = new DigestInputStream(Files.newInputStream(zip), MessageDigest.getInstance("SHA-256"))) {
-            in.transferTo(java.io.OutputStream.nullOutputStream());
+            in.transferTo(OutputStream.nullOutputStream());
             String actual = HexFormat.of().formatHex(((DigestInputStream) in).getMessageDigest().digest());
             String expected = Files.readString(checksum).strip().split("\\s+")[0];
             if (!actual.equalsIgnoreCase(expected)) throw new BaobabConfigurationException(zip.getFileName() + " does not match its checksum. Download it again.");

@@ -1,5 +1,6 @@
 package com.baobab.core.print;
 
+import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 
 /**
@@ -22,7 +23,7 @@ public interface BaobabPdfRenderer {
 
     /** The PDF in memory, for small documents. */
     default byte[] render(String html) {
-        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
         render(html, out);
         return out.toByteArray();
     }

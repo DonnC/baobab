@@ -4,15 +4,22 @@ import com.baobab.cli.support.Shell;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.module.InstalledAppsState.InstalledAppEntry;
 
+import com.baobab.core.module.InstalledAppsState;
+import com.baobab.core.utils.BaobabJsonUtils;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.jar.Attributes;
+import java.util.jar.JarFile;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /**
  * A runnable server laid out from a built workspace, without sources: the server jar, the built Desk, each installed
@@ -53,7 +60,7 @@ final class RuntimeLayout {
             if (!apps.isEmpty()) {
                 Files.createDirectories(root.resolve(".baobab"));
                 Files.writeString(root.resolve(".baobab/installed-apps.json"),
-                        com.baobab.core.utils.BaobabJsonUtils.toPrettyJson(new com.baobab.core.module.InstalledAppsState(1, apps)) + "\n");
+                        BaobabJsonUtils.toPrettyJson(new InstalledAppsState(1, apps)) + "\n");
             }
             writeArguments(new Workspace(root, root));
             for (String file : FILES) {
@@ -107,8 +114,8 @@ final class RuntimeLayout {
     /** The Baobab version of a server jar: the version of the baobab-core it holds. */
     static String version(Path serverJar) {
         if (serverJar == null) throw new BaobabConfigurationException("This folder has no Baobab server.");
-        try (java.util.zip.ZipFile jar = new java.util.zip.ZipFile(serverJar.toFile())) {
-            return jar.stream().map(java.util.zip.ZipEntry::getName)
+        try (ZipFile jar = new ZipFile(serverJar.toFile())) {
+            return jar.stream().map(ZipEntry::getName)
                     .filter(name -> name.matches("BOOT-INF/lib/baobab-core-.+\\.jar"))
                     .map(name -> name.substring("BOOT-INF/lib/baobab-core-".length(), name.length() - ".jar".length()))
                     .findFirst().orElseThrow(() -> new BaobabConfigurationException(serverJar + " is not a Baobab server."));
@@ -141,8 +148,8 @@ final class RuntimeLayout {
             Files.createDirectories(root.resolve("cli/lib"));
             Files.copy(cli, root.resolve("cli/baobab-cli.jar"), StandardCopyOption.REPLACE_EXISTING);
             // The libraries its manifest names, from beside it.
-            try (java.util.jar.JarFile jar = new java.util.jar.JarFile(cli.toFile())) {
-                String classPath = jar.getManifest().getMainAttributes().getValue(java.util.jar.Attributes.Name.CLASS_PATH);
+            try (JarFile jar = new JarFile(cli.toFile())) {
+                String classPath = jar.getManifest().getMainAttributes().getValue(Attributes.Name.CLASS_PATH);
                 for (String library : classPath == null ? new String[0] : classPath.trim().split("\\s+")) {
                     Files.copy(cli.resolveSibling(library), root.resolve("cli").resolve(library), StandardCopyOption.REPLACE_EXISTING);
                 }
@@ -172,7 +179,7 @@ final class RuntimeLayout {
         // The Angular CLI that makes a project's portals: the one Desk is built with.
         Path angular = workspace.root().resolve("desk/node_modules/@angular/cli/package.json");
         if (Files.isRegularFile(angular)) {
-            Object version = com.baobab.core.utils.BaobabJsonUtils.toMap(Files.readString(angular)).get("version");
+            Object version = BaobabJsonUtils.toMap(Files.readString(angular)).get("version");
             Files.createDirectories(root.resolve("packages"));
             Files.writeString(root.resolve("packages/angular-cli.version"), version + "\n");
         }
@@ -183,7 +190,7 @@ final class RuntimeLayout {
         try {
             Path location = Path.of(RuntimeLayout.class.getProtectionDomain().getCodeSource().getLocation().toURI());
             return Files.isRegularFile(location) ? location : null;
-        } catch (java.net.URISyntaxException | RuntimeException unknown) {
+        } catch (URISyntaxException | RuntimeException unknown) {
             return null;
         }
     }

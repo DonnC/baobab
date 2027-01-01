@@ -2,6 +2,9 @@ package com.baobab.core.audit;
 
 import com.baobab.core.context.BaobabExecution;
 
+import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabConfigurationException;
+import java.util.Map;
 import java.util.Optional;
 
 /** Correlation for one request or job, independent of diagnostic logging and bound for as long as the work runs. */
@@ -9,7 +12,7 @@ public final class AuditExecutionContext {
     private AuditExecutionContext() {}
     public static Optional<State> current() { return Optional.ofNullable(BaobabExecution.current().audit()); }
     public static State requireCurrent() {
-        return current().orElseThrow(()->new com.baobab.core.exception.BaobabConfigurationException("No audit execution context is active"));
+        return current().orElseThrow(()->new BaobabConfigurationException("No audit execution context is active"));
     }
     /** A new context; run the work with {@code BaobabExecution.current().withAudit(state)}. */
     public static State create(String externalId, String method, String path, String ip, String userAgent) {
@@ -33,7 +36,7 @@ public final class AuditExecutionContext {
     public static void identity(String tenant, String actor, AuditActorKind kind) {
         current().ifPresent(state -> {state.tenant = tenant; state.actor = actor; state.actorKind = kind;});
     }
-    public static void target(String type, com.baobab.core.document.BaobabDocument document) {
+    public static void target(String type, BaobabDocument document) {
         target(type,document.getId().toString(),document.getName());
     }
     public static void target(String type,String id,String name) {
@@ -43,8 +46,8 @@ public final class AuditExecutionContext {
         current().ifPresent(state -> {state.action=action;state.category=category;});
     }
     /** Facts kept with the event of this request. Never put secrets or whole records in it. */
-    public static void details(java.util.Map<String,Object> details) {
-        current().ifPresent(state -> state.details=details==null?java.util.Map.of():java.util.Map.copyOf(details));
+    public static void details(Map<String,Object> details) {
+        current().ifPresent(state -> state.details=details==null?Map.of():Map.copyOf(details));
     }
     public static String bounded(String value, int limit) {
         if (value == null) return null;
@@ -59,7 +62,7 @@ public final class AuditExecutionContext {
         /** Which sign-in the work belongs to; not the session id, which would let a reader use it. */
         public String session;
         public String tenant, actor, action, operationId, initiator, referenceType, referenceId, referenceName;
-        public java.util.Map<String,Object> details = java.util.Map.of();
+        public Map<String,Object> details = Map.of();
         public AuditActorKind actorKind;
         public AuditCategory category;
         public AuditOutcome outcome;

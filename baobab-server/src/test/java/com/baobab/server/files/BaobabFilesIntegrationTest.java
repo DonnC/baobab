@@ -10,6 +10,7 @@ import com.baobab.core.Baobab;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.files.BaobabFiles;
+import com.baobab.core.persistence.BaobabSqlDialect;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.server.BaobabServerApplication;
 import java.io.ByteArrayInputStream;
@@ -61,10 +62,10 @@ class BaobabFilesIntegrationTest {
                 .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ADMIN)).andExpect(status().isCreated());
         BaobabFiles.Stored attached = security.callAsUser(TENANT, ADMIN, () -> Baobab.files().store("note.txt",
                 new ByteArrayInputStream("hello".getBytes(StandardCharsets.UTF_8)), BaobabFiles.Options.in("notes").attachTo("Role", role)));
-        assertThat(jdbc.queryForObject("SELECT attached_to_type FROM " + com.baobab.core.persistence.BaobabSqlDialect.H2.tableName("tabFile") + " WHERE id = ?", String.class, UUID.fromString(attached.id()))).isEqualTo("Role");
+        assertThat(jdbc.queryForObject("SELECT attached_to_type FROM " + BaobabSqlDialect.H2.tableName("tabFile") + " WHERE id = ?", String.class, UUID.fromString(attached.id()))).isEqualTo("Role");
 
         // Stored again with replacing(): one copy stays, the new one; another name on the record is kept.
-        String table = com.baobab.core.persistence.BaobabSqlDialect.H2.tableName("tabFile");
+        String table = BaobabSqlDialect.H2.tableName("tabFile");
         String countSql = "SELECT COUNT(*) FROM " + table + " WHERE attached_to_type = 'Role' AND file_name = 'note.txt' AND attached_to_id = ?";
         String roleId = jdbc.queryForObject("SELECT attached_to_id FROM " + table + " WHERE id = ?", String.class, UUID.fromString(attached.id()));
         security.callAsUser(TENANT, ADMIN, () -> Baobab.files().store("note.txt", new ByteArrayInputStream("again".getBytes(StandardCharsets.UTF_8)),

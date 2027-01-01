@@ -1,5 +1,6 @@
 package com.baobab.core.context;
 
+import com.baobab.core.security.TenantContext;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import com.baobab.core.audit.AuditExecutionContext;
@@ -38,7 +39,7 @@ public record BaobabExecution(@Nullable TenantExecution tenant, BaobabLocal.@Nul
      */
     public static BaobabExecution capture() {
         BaobabExecution now = current();
-        return new BaobabExecution(com.baobab.core.security.TenantContext.current().orElse(null), now.user, now.permissions,
+        return new BaobabExecution(TenantContext.current().orElse(null), now.user, now.permissions,
                 now.audit == null ? null : AuditExecutionContext.snapshot(), null);
     }
 

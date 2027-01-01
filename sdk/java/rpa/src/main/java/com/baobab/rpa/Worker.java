@@ -3,9 +3,14 @@ package com.baobab.rpa;
 import com.baobab.core.automation.*;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.nio.ByteBuffer;
 import java.nio.file.*;
 import java.nio.channels.FileChannel;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** External Java worker. No Spring/Baobab host dependency and no browser dependency. One polling thread per instance. */
 public final class Worker {
@@ -19,7 +24,7 @@ public final class Worker {
     private final Set<String> implementations;
     private long presenceAt;
     public Worker(AutomationClient client, Path spool, String label, Set<String> implementations,
-            Map<String,AutomationResourceProvider> providers) throws java.io.IOException {
+            Map<String,AutomationResourceProvider> providers) throws IOException {
         this.client=client; this.spool=spool; this.label=label; this.providers=Map.copyOf(providers); this.implementations=Set.copyOf(implementations);
         Files.createDirectories(spool);
         var identity=spool.resolve(".scope");
@@ -27,7 +32,7 @@ public final class Worker {
             throw new AutomationValidationException("FOREIGN_SPOOL","Use a separate result spool per manager and tenant");
         if (!Files.exists(identity)) Files.writeString(identity,client.scope(),StandardOpenOption.CREATE_NEW);
     }
-    public boolean poll(AutomationStep handler) throws java.io.IOException {
+    public boolean poll(AutomationStep handler) throws IOException {
         if (!implementations.contains(handler.implementation())) throw new AutomationValidationException("UNDECLARED_STEP","Declare every worker implementation");
         if (pending().size()>0) throw new AutomationValidationException("PENDING_RECEIPTS","Deliver pending receipts before claiming new effects");
         if (presenceAt==0 || System.nanoTime()-presenceAt>30_000_000_000L) {
@@ -38,12 +43,12 @@ public final class Worker {
         if (claim.isEmpty()) return false;
         execute(claim,handler); return true;
     }
-    @SuppressWarnings("unchecked") private void execute(Map<String,Object> claim, AutomationStep handler) throws java.io.IOException {
+    @SuppressWarnings("unchecked") private void execute(Map<String,Object> claim, AutomationStep handler) throws IOException {
         String id=(String)claim.get("runId"), resource=(String)claim.get("resource");
         String providerKey=(String)claim.getOrDefault("resourceProvider",resource);
         var assignment=(Map<String,Object>)claim.get("assignment");
         String path="/api/automation/runs/" + id + "/";
-        var sequence=new java.util.concurrent.atomic.AtomicLong();
+        var sequence=new AtomicLong();
         var context=new AutomationStepContext((Map<String,Object>)claim.get("input"),(Map<String,Object>)claim.get("checkpoint"),
             (Map<String,Map<String,Object>>)claim.getOrDefault("outputs",Map.of()),(String)assignment.get("operationKey"),null,() -> {
                 var receipt=client.request(path+"heartbeat",Map.of("assignmentId",assignment.get("id"),"incarnation",incarnation,"leaseSeconds",300));
@@ -76,7 +81,7 @@ public final class Worker {
         Path file=spool.resolve(body.get("messageId")+".json"); persist(file,envelope); deliver(file);
     }
     private void report(String path, Map<String,Object> assignment, Exception failure) {
-        var stack=new java.io.StringWriter(); failure.printStackTrace(new java.io.PrintWriter(stack));
+        var stack=new StringWriter(); failure.printStackTrace(new PrintWriter(stack));
         String trace=stack.toString(), message=String.valueOf(failure.getMessage());
         try {
             client.request(path+"exceptions",Map.of("assignmentId",assignment.get("id"),"incarnation",incarnation,
@@ -85,11 +90,11 @@ public final class Worker {
                 "stackTrace",trace.substring(0,Math.min(trace.length(),32000))));
         } catch (AutomationException loggingUnavailable) { /* Best-effort diagnostics never replace the authoritative step result. */ }
     }
-    private List<Path> pending() throws java.io.IOException {
+    private List<Path> pending() throws IOException {
         try (var files=Files.list(spool)) { return files.filter(p -> p.getFileName().toString().endsWith(".json")).sorted().toList(); }
     }
-    public void deliverPending() throws java.io.IOException { for (var file:pending()) deliver(file); }
-    @SuppressWarnings("unchecked") private void deliver(Path file) throws java.io.IOException {
+    public void deliverPending() throws IOException { for (var file:pending()) deliver(file); }
+    @SuppressWarnings("unchecked") private void deliver(Path file) throws IOException {
         var envelope=mapper.readValue(file.toFile(),new TypeReference<Map<String,Object>>(){});
         String path=(String)envelope.get("path");
         var body=(Map<String,Object>)envelope.get("body");
@@ -105,12 +110,12 @@ public final class Worker {
         if (envelope.containsKey("release")) client.request(path+"release",envelope.get("release"));
         Files.delete(file);
     }
-    private void persist(Path file, Map<String,Object> value) throws java.io.IOException {
+    private void persist(Path file, Map<String,Object> value) throws IOException {
         Path temporary=Files.createTempFile(spool,"pending-",".tmp");
         try {
             byte[] bytes=mapper.writeValueAsBytes(value);
             try (var channel=FileChannel.open(temporary,StandardOpenOption.WRITE)) {
-                var buffer=java.nio.ByteBuffer.wrap(bytes); while (buffer.hasRemaining()) channel.write(buffer); channel.force(true);
+                var buffer=ByteBuffer.wrap(bytes); while (buffer.hasRemaining()) channel.write(buffer); channel.force(true);
             }
             try { Files.move(temporary,file,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING); }
             catch (AtomicMoveNotSupportedException unavailable) { Files.move(temporary,file,StandardCopyOption.REPLACE_EXISTING); }

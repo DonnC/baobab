@@ -8,12 +8,13 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import java.util.*;
+import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
 
 class AutomationConfigurationTest {
     ApplicationContextRunner runner() {
         return new ApplicationContextRunner().withUserConfiguration(AutomationConfiguration.class, AutomationController.class)
-            .withBean(ObjectMapper.class, () -> tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build())
+            .withBean(ObjectMapper.class, () -> JsonMapper.builderWithJackson2Defaults().build())
             .withBean(JdbcTemplate.class, () -> new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "")));
     }
     @Test void disabledByDefaultWithoutCreatingEngineTables() {

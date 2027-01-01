@@ -26,14 +26,20 @@ import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.BaobabFieldPolicies;
 import com.baobab.core.security.BaobabRecordAccess;
 import com.baobab.core.security.BaobabRecordSharing;
+import com.baobab.core.security.BaobabRelationRules;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.RecordGrant;
+import com.baobab.core.security.RelationRule;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.service.BaobabFinalDocuments;
 import com.baobab.core.service.GenericDocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.api.AuthorizedDocumentWriter;
 import com.baobab.server.api.RecordTitle;
+import com.baobab.server.files.FileReadAccess;
 import com.baobab.server.notification.Notices;
+import java.util.Locale;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -67,13 +73,13 @@ public class RecordSharing implements BaobabRecordSharing {
     private final BaobabFieldPolicies policies;
     private final People people;
     private final Notices notices;
-    private final com.baobab.server.files.FileReadAccess files;
-    private final com.baobab.core.security.BaobabRelationRules relations;
+    private final FileReadAccess files;
+    private final BaobabRelationRules relations;
 
     public RecordSharing(GenericDocumentService documents, RecordShareService shares, AuthorizedDocumentWriter writer, BaobabRecordAccess access,
             BaobabSecurityService security, BResourceRegistry registry, AuditRecorder audit, HookManager hooks,
-            BaobabFieldPolicies policies, People people, Notices notices, com.baobab.server.files.FileReadAccess files,
-            com.baobab.core.security.BaobabRelationRules relations) {
+            BaobabFieldPolicies policies, People people, Notices notices, FileReadAccess files,
+            BaobabRelationRules relations) {
         this.files = files;
         this.relations = relations;
         this.documents = documents;
@@ -115,9 +121,9 @@ public class RecordSharing implements BaobabRecordSharing {
         boolean steps = editable && definition.submittable();
         return new Access(true, editable && access.allows(type, BaobabRecordAccess.WRITE, record),
                 editable && access.allows(type, "DELETE", record), direct && mayShare(type), direct,
-                steps && record.isDraft() && access.allows(type, com.baobab.core.service.BaobabFinalDocuments.SUBMIT, record),
-                steps && record.isSubmitted() && access.allows(type, com.baobab.core.service.BaobabFinalDocuments.CANCEL, record),
-                steps && record.isCancelled() && access.allows(type, com.baobab.core.service.BaobabFinalDocuments.AMEND, record));
+                steps && record.isDraft() && access.allows(type, BaobabFinalDocuments.SUBMIT, record),
+                steps && record.isSubmitted() && access.allows(type, BaobabFinalDocuments.CANCEL, record),
+                steps && record.isCancelled() && access.allows(type, BaobabFinalDocuments.AMEND, record));
     }
 
     /** Everyone a record is shared with, ended shares included, for someone who may share it. */
@@ -179,13 +185,13 @@ public class RecordSharing implements BaobabRecordSharing {
     }
 
     @Override
-    public java.util.Set<String> myRelations(BaobabDocument record) {
+    public Set<String> myRelations(BaobabDocument record) {
         return access.held(typeOf(record), record);
     }
 
     private Optional<RecordShare> held(BaobabDocument record, String userOrRole, String relation) {
         if (userOrRole == null || relation == null) return Optional.empty();
-        String who = userOrRole.trim(), wanted = relation.trim().toLowerCase(java.util.Locale.ROOT);
+        String who = userOrRole.trim(), wanted = relation.trim().toLowerCase(Locale.ROOT);
         return shares(record).stream().filter(found -> wanted.equals(found.getRelation())
                 && (found.getRecipientName().equalsIgnoreCase(who) || found.getRecipientId().equalsIgnoreCase(who))).findFirst();
     }
@@ -388,7 +394,7 @@ public class RecordSharing implements BaobabRecordSharing {
     /** The relation a grant names, as the document declares it, or null for a plain share. */
     private String relationOf(String type, String relation) {
         if (relation == null || relation.isBlank()) return null;
-        return relations.rule(type, relation).map(com.baobab.core.security.RelationRule::name)
+        return relations.rule(type, relation).map(RelationRule::name)
                 .orElseThrow(() -> new BaobabValidationException(registry.getRequired(type).resourceLabel() + " has no relation \"" + relation.trim()
                         + "\". Declare it in baobab/relations/" + type + ".relations.json."));
     }
@@ -408,7 +414,7 @@ public class RecordSharing implements BaobabRecordSharing {
     /** Tells the recipients once this commits; the record is shared even if the notification cannot be recorded. */
     private void tell(RecordShare share) {
         // Shares Baobab makes itself, such as for a workflow's approvers, come with their own notice ("waiting for your approval").
-        if (com.baobab.core.utils.BaobabConstants.DEFAULT_ACTOR.equals(share.getSharedBy())) return;
+        if (BaobabConstants.DEFAULT_ACTOR.equals(share.getSharedBy())) return;
         notices.send(Baobab.notify(SystemEvents.RECORD_SHARED).document(share.getRefType(), share.getRefName())
                 .to(RecordShare.ROLE.equals(share.getRecipientType()) ? Recipient.role(share.getRecipientName())
                         : Recipient.user(share.getRecipientName()))
@@ -420,7 +426,7 @@ public class RecordSharing implements BaobabRecordSharing {
 
     private ShareView view(RecordShare share) {
         String relation = share.getRelation();
-        String label = relation == null ? null : relations.rule(share.getRefType(), relation).map(com.baobab.core.security.RelationRule::label).orElse(relation);
+        String label = relation == null ? null : relations.rule(share.getRefType(), relation).map(RelationRule::label).orElse(relation);
         return new ShareView(share.getName(), share.getRecipientType(), share.getRecipientName(), share.getAccess(),
                 share.getExpiresAt(), share.expired(), share.getSharedBy(), share.getReason(), relation, label);
     }

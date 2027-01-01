@@ -13,6 +13,7 @@ import com.baobab.core.security.BaobabSecrets;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
+import java.util.Objects;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
@@ -58,9 +59,9 @@ public class AiSettingsService extends DocumentService<AiSettings> {
         // A stored API key goes only where it was entered for: a new address or provider needs it entered again.
         if (settings.getName() != null) getDocument(NAME, settings.getName()).ifPresent(stored -> {
             boolean kept = stored.getApiKey() != null && !stored.getApiKey().isBlank()
-                    && java.util.Objects.equals(stored.getApiKey(), settings.getApiKey());
-            boolean moved = !java.util.Objects.equals(trimmed(stored.getBaseUrl()), baseUrl)
-                    || !java.util.Objects.equals(trimmed(stored.getProvider()), provider);
+                    && Objects.equals(stored.getApiKey(), settings.getApiKey());
+            boolean moved = !Objects.equals(trimmed(stored.getBaseUrl()), baseUrl)
+                    || !Objects.equals(trimmed(stored.getProvider()), provider);
             if (kept && moved) throw new BaobabValidationException(
                     "Enter the API key again when you change the provider or base URL, so a stored key never goes to a new server.");
         });

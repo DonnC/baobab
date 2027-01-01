@@ -1,5 +1,6 @@
 package com.baobab.cli;
 
+import java.io.UncheckedIOException;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import picocli.CommandLine;
@@ -58,7 +59,7 @@ class DocsCurrentTest {
         try {
             return Files.readString(file);
         } catch (IOException error) {
-            throw new java.io.UncheckedIOException(error);
+            throw new UncheckedIOException(error);
         }
     }
 }

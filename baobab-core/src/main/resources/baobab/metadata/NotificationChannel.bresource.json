@@ -1,13 +1,9 @@
 {
   "resource_name": "NotificationChannel",
-  "resource_label": "Notification Channel",
   "module": "core",
-  "table_name": "tabNotificationChannel",
   "tenant_scoped": true,
   "autoname": "field:channel_name",
   "track_changes": true,
-  "user_cannot_create": false,
-  "virtual_document": false,
   "fields": [
     {
       "field_id": "notification-channel-channel-name",
@@ -16,8 +12,7 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": true,
-      "in_list_view": false
+      "indexed": true
     },
     {
       "field_id": "notification-channel-channel-type",
@@ -35,8 +30,6 @@
       "label": "Provider",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -45,8 +38,6 @@
       "label": "Enabled",
       "fieldtype": "check",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true,
       "default_value": "1"
     },
@@ -56,8 +47,6 @@
       "label": "Default for its type",
       "fieldtype": "check",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true,
       "default_value": "0"
     },
@@ -66,32 +55,21 @@
       "fieldname": "sends_per_second",
       "label": "Sends per second",
       "fieldtype": "int",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "notification-channel-settings",
       "fieldname": "settings",
       "label": "Settings",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "notification-channel-secret",
       "fieldname": "secret",
       "label": "Secret",
       "fieldtype": "secret",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     }
-  ],
-  "authoring_editable": false,
-  "core_document": true
+  ]
 }

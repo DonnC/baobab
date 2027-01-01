@@ -8,6 +8,8 @@ import com.baobab.core.document.AiMessage;
 import com.baobab.core.security.TenantContext;
 import com.baobab.server.ai.tools.FormTools;
 import io.micrometer.observation.ObservationRegistry;
+import java.time.Duration;
+import java.util.LinkedHashMap;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
@@ -70,7 +72,7 @@ final class AiAnswer implements ToolCallingManager {
     /** Tokens reserved for the step on its way to the model; settled when it answers. */
     private long reserved;
     /** An answer's steps stop starting after this, however many the model asks for (it streams on one request). */
-    static final java.time.Duration RUN_LIMIT = java.time.Duration.ofMinutes(10);
+    static final Duration RUN_LIMIT = Duration.ofMinutes(10);
     private final long deadline = System.nanoTime() + RUN_LIMIT.toNanos();
 
     /** @param lastSeq the number of the conversation's latest message */
@@ -183,7 +185,7 @@ final class AiAnswer implements ToolCallingManager {
      */
     private Map<String, Object> stepUsage(ChatResponse said) {
         Usage used = said.getMetadata().getUsage();
-        Map<String, Object> step = new java.util.LinkedHashMap<>();
+        Map<String, Object> step = new LinkedHashMap<>();
         step.put("provider", now.config().provider());
         step.put("model", now.config().model());
         if (said.getMetadata().getModel() != null && !said.getMetadata().getModel().isBlank()) step.put("answered_by", said.getMetadata().getModel());
@@ -250,7 +252,7 @@ final class AiAnswer implements ToolCallingManager {
         if (!waiting.isEmpty()) {
             // How each call the user is not asked about stands now. When they answer, a call runs only if it stood the
             // same way then: one refused now (say, a record that does not exist yet) is never run later without a card.
-            Map<String, Object> prepared = new java.util.LinkedHashMap<>();
+            Map<String, Object> prepared = new LinkedHashMap<>();
             for (AiToolbox.Request request : requests) {
                 if (waiting.contains(request.id())) continue;
                 prepared.put(request.id(), request.refusal() != null ? "refused" : answer(request));

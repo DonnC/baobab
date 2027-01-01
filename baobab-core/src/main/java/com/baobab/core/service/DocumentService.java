@@ -1,7 +1,19 @@
 package com.baobab.core.service;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.cache.BaobabCaches;
+import com.baobab.core.controller.BaobabActions;
 import com.baobab.core.controller.BaobabMethod;
+import com.baobab.core.exception.BaobabConflictException;
+import com.baobab.core.generator.BaobabGeneratorService;
+import com.baobab.core.limit.RateLimitedMethods;
+import com.baobab.core.metadata.FieldDefaults;
+import com.baobab.core.persistence.BaobabPages;
+import com.baobab.core.persistence.FrameworkJdbcPersistenceAdapter;
+import com.baobab.core.persistence.ListCursor;
+import com.baobab.core.persistence.ListOrder;
+import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.realtime.RealtimeService;
 import com.baobab.core.security.BaobabDocumentPermission;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
@@ -24,12 +36,32 @@ import com.baobab.core.persistence.DocumentPersistenceAdapter;
 import com.baobab.core.persistence.DocumentPersistenceAdapterRegistry;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.registry.DocumentServiceRegistry;
+import com.baobab.core.security.BaobabReadableRecords;
+import com.baobab.core.security.BaobabRecordAccess;
+import com.baobab.core.security.BaobabSecrets;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.tree.TreePaths;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.CommittedEffects;
+import java.lang.reflect.InvocationTargetException;
+import java.util.Arrays;
+import java.util.IdentityHashMap;
+import java.util.Objects;
+import java.util.OptionalLong;
+import java.util.SortedMap;
+import java.util.SortedSet;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.Cache;
+import org.springframework.core.annotation.AnnotationUtils;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.baobab.core.utils.BaobabUuidUtils;
+import org.springframework.util.ClassUtils;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
@@ -86,22 +118,22 @@ public abstract class DocumentService<T extends BaobabDocument> {
     protected NamingService namingService;
 
     @Autowired(required = false)
-    protected com.baobab.core.security.BaobabSecrets secrets;
+    protected BaobabSecrets secrets;
 
     /** Looked up when a field fills from a link: it reads documents itself. */
     @Autowired(required = false)
-    org.springframework.beans.factory.ObjectProvider<com.baobab.core.security.BaobabReadableRecords> readableRecords;
+    ObjectProvider<BaobabReadableRecords> readableRecords;
 
     @Autowired(required = false)
-    private org.springframework.beans.factory.ObjectProvider<com.baobab.core.realtime.RealtimeService> realtime;
+    private ObjectProvider<RealtimeService> realtime;
     @Autowired(required = false)
-    private org.springframework.beans.factory.ObjectProvider<com.baobab.core.tree.TreePaths> treePaths;
+    private ObjectProvider<TreePaths> treePaths;
 
     protected DocumentService(BaobabDB baobabDB, BResourceRegistry resourceRegistry, Class<T> docClass) {
         this.baobabDB = baobabDB;
         this.resourceRegistry = resourceRegistry;
         this.docClass = docClass;
-        this.defaultPersistenceAdapter = new com.baobab.core.persistence.FrameworkJdbcPersistenceAdapter(baobabDB);
+        this.defaultPersistenceAdapter = new FrameworkJdbcPersistenceAdapter(baobabDB);
     }
 
     @PostConstruct
@@ -157,13 +189,13 @@ public abstract class DocumentService<T extends BaobabDocument> {
         if (storedBefore) {
             return runSave(definition, documentType, doc, lifecycleContext, startedAt);
         }
-        java.util.Map<BaobabDocument, Boolean> creating = new java.util.IdentityHashMap<>(CREATING.orElse(java.util.Map.of()));
+        Map<BaobabDocument, Boolean> creating = new IdentityHashMap<>(CREATING.orElse(Map.of()));
         creating.put(doc, Boolean.TRUE);
         return ScopedValue.where(CREATING, creating).call(() -> runSave(definition, documentType, doc, lifecycleContext, startedAt));
     }
 
     /** Documents being inserted by the running save, by identity, so nested saves keep their own answer. */
-    private static final ScopedValue<java.util.Map<BaobabDocument, Boolean>> CREATING = ScopedValue.newInstance();
+    private static final ScopedValue<Map<BaobabDocument, Boolean>> CREATING = ScopedValue.newInstance();
 
     /**
      * Whether {@code doc} is being inserted by the save now running, for use in {@code beforeValidate},
@@ -174,14 +206,14 @@ public abstract class DocumentService<T extends BaobabDocument> {
         return CREATING.isBound() && CREATING.get().containsKey(doc);
     }
 
-    private static final java.util.Map<Class<?>, Boolean> OVERRIDES_LIFECYCLE = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<Class<?>, Boolean> OVERRIDES_LIFECYCLE = new ConcurrentHashMap<>();
 
     /** Only a service with its own lifecycle methods can ask {@link #isNew}, so only it pays for the lookup. */
     private boolean overridesLifecycle() {
         return OVERRIDES_LIFECYCLE.computeIfAbsent(getClass(), type -> {
             for (Class<?> current = type; current != null && current != DocumentService.class; current = current.getSuperclass()) {
-                for (java.lang.reflect.Method method : current.getDeclaredMethods()) {
-                    if (java.util.Set.of("beforeValidate", "validate", "beforeSave", "afterSave").contains(method.getName())
+                for (Method method : current.getDeclaredMethods()) {
+                    if (Set.of("beforeValidate", "validate", "beforeSave", "afterSave").contains(method.getName())
                             && method.getParameterCount() == 1) {
                         return true;
                     }
@@ -214,7 +246,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         requireUniqueValues(definition, documentType, doc);
         requireColumnLengths(definition, doc);
         // Read at most once, and only when a value is about to be refused.
-        java.util.function.Supplier<Optional<? extends BaobabDocument>> stored = new java.util.function.Supplier<>() {
+        Supplier<Optional<? extends BaobabDocument>> stored = new Supplier<>() {
             private Optional<? extends BaobabDocument> found;
             @Override public Optional<? extends BaobabDocument> get() {
                 if (found == null) {
@@ -229,8 +261,8 @@ public abstract class DocumentService<T extends BaobabDocument> {
         values.requireLinkChoices(definition, doc, stored);
         FinalDocumentLinks.refuseCancelled(resourceRegistry, serviceRegistry, definition, doc, lifecycleContext.oldDocument());
         values.sealSecrets(definition, documentType, doc);
-        com.baobab.core.tree.TreePaths trees = trees(definition, doc);
-        com.baobab.core.tree.TreePaths.Change treeChange = trees == null ? null : trees.beforeSave(definition, doc);
+        TreePaths trees = trees(definition, doc);
+        TreePaths.Change treeChange = trees == null ? null : trees.beforeSave(definition, doc);
         T saved = resolvePersistenceAdapter(definition, doc).save(definition, docClass, doc);
         saved.setResourceType(documentType);
         if (trees != null) trees.afterSave(definition, saved, treeChange);
@@ -246,7 +278,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
             }
         }
         fireHook(documentType, HookEvent.AFTER_SAVE, saved, lifecycleContext);
-        if (lifecycleContext.oldDocument() != null && !java.util.Objects.equals(lifecycleContext.oldDocument().getName(), saved.getName()))
+        if (lifecycleContext.oldDocument() != null && !Objects.equals(lifecycleContext.oldDocument().getName(), saved.getName()))
             evictCachedDocument(definition, documentType, (T) lifecycleContext.oldDocument());
         cacheDocument(definition, documentType, saved);
         announceChange(definition);
@@ -259,7 +291,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         doc.setResourceType(documentType);
         // Inserting only ever adds: a chosen id that already exists is refused, never overwritten.
         if (doc.getId() != null && baobabDB.getDocumentById(resourceRegistry.getRequired(documentType), doc.getId()).isPresent())
-            throw new com.baobab.core.exception.BaobabConflictException(documentType + " " + doc.getId() + " already exists; change it instead.");
+            throw new BaobabConflictException(documentType + " " + doc.getId() + " already exists; change it instead.");
         return save(documentType, doc);
     }
 
@@ -284,7 +316,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
         beforeDelete(doc);
         fireHook(documentType, HookEvent.BEFORE_DELETE, doc, lifecycleContext);
 
-        com.baobab.core.tree.TreePaths trees = trees(definition, doc);
+        TreePaths trees = trees(definition, doc);
         if (trees != null) trees.beforeDelete(definition, oldDoc != null ? oldDoc : doc);
         resolvePersistenceAdapter(definition, doc).delete(definition, docClass, doc.getName());
         evictCachedDocument(definition, documentType, doc);
@@ -298,7 +330,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
     @Transactional(readOnly = true)
     @SuppressWarnings("unchecked")
     /** How many records match {@code filters}, or empty when the document's store cannot count. */
-    public java.util.OptionalLong count(String documentType, List<FilterCriterion> filters) {
+    public OptionalLong count(String documentType, List<FilterCriterion> filters) {
         BResourceDefinition definition = resourceRegistry.getRequired(documentType);
         return resolvePersistenceAdapter(definition, null).count(definition, filters);
     }
@@ -307,7 +339,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
      * How many records match, counting no further than {@code cap}. Use it to show "1,000+" rather than make the
      * database count millions of rows; {@link #count} stays exact.
      */
-    public java.util.OptionalLong countUpTo(String documentType, List<FilterCriterion> filters, int cap) {
+    public OptionalLong countUpTo(String documentType, List<FilterCriterion> filters, int cap) {
         BResourceDefinition definition = resourceRegistry.getRequired(documentType);
         return resolvePersistenceAdapter(definition, null).countUpTo(definition, filters, cap);
     }
@@ -327,19 +359,19 @@ public abstract class DocumentService<T extends BaobabDocument> {
      * String next = page.next();   // pass it back for the following page; null when there is none
      * }</pre>
      */
-    public com.baobab.core.persistence.ListCursor.Page<T> getPage(String documentType, List<FilterCriterion> filters,
-            com.baobab.core.persistence.ListOrder order, String after, int size) {
-        int limit = com.baobab.core.persistence.BaobabPages.size(size);
-        List<T> records = com.baobab.core.persistence.ListCursor.page(filters, order, after, limit,
+    public ListCursor.Page<T> getPage(String documentType, List<FilterCriterion> filters,
+            ListOrder order, String after, int size) {
+        int limit = BaobabPages.size(size);
+        List<T> records = ListCursor.page(filters, order, after, limit,
                 (conditions, rows) -> getList(documentType, conditions, order, rows, 0));
         String next = records.size() < limit ? null
-                : com.baobab.core.persistence.ListCursor.after(order, records.get(records.size() - 1));
-        return new com.baobab.core.persistence.ListCursor.Page<>(records, next);
+                : ListCursor.after(order, records.get(records.size() - 1));
+        return new ListCursor.Page<>(records, next);
     }
 
     /** A page of records in {@code order}, or newest first when it is null. */
     public List<T> getList(String documentType, List<FilterCriterion> filters,
-            com.baobab.core.persistence.ListOrder order, int limit, int offset) {
+            ListOrder order, int limit, int offset) {
         long startedAt = System.nanoTime();
         BResourceDefinition definition = resourceRegistry.getRequired(documentType);
         if (docClass != BaobabDocument.class && docClass.getSimpleName().equals(documentType)) {
@@ -504,12 +536,12 @@ public abstract class DocumentService<T extends BaobabDocument> {
             return delegateMethodCall(documentType, methodName, doc, args, typedService.get());
         }
         Method method = findWhitelistedMethod(methodName);
-        if (com.baobab.core.limit.RateLimitedMethods.of(method) != null) {
-            com.baobab.core.limit.RateLimitedMethods.check(com.baobab.core.Baobab.limits(), method, null);
+        if (RateLimitedMethods.of(method) != null) {
+            RateLimitedMethods.check(Baobab.limits(), method, null);
         }
         try {
             return method.invoke(this, doc, args);
-        } catch (java.lang.reflect.InvocationTargetException invocation) {
+        } catch (InvocationTargetException invocation) {
             Throwable cause = invocation.getCause();
             if (cause instanceof RuntimeException runtime) {
                 throw runtime;
@@ -533,9 +565,9 @@ public abstract class DocumentService<T extends BaobabDocument> {
      * The methods callers may run on {@code documentType}, by name, with the permission each needs. Permissions
      * other than the standard ones are the document's own actions, offered when granting a role.
      */
-    public java.util.SortedMap<String, String> declaredMethods(String documentType) {
-        java.util.SortedMap<String, String> methods = new java.util.TreeMap<>();
-        for (Method method : org.springframework.util.ClassUtils.getUserClass(methodOwner(documentType)).getMethods()) {
+    public SortedMap<String, String> declaredMethods(String documentType) {
+        SortedMap<String, String> methods = new TreeMap<>();
+        for (Method method : ClassUtils.getUserClass(methodOwner(documentType)).getMethods()) {
             BaobabMethod annotation = method.getAnnotation(BaobabMethod.class);
             if (annotation != null) {
                 methods.put(method.getName(), BaobabDocumentPermission.normalizeAction(annotation.permission()));
@@ -545,9 +577,9 @@ public abstract class DocumentService<T extends BaobabDocument> {
     }
 
     /** The methods marked {@code @BaobabMethod(assistant = true)}, by name, with the permission each needs. */
-    public java.util.SortedMap<String, String> assistantMethods(String documentType) {
-        java.util.SortedMap<String, String> methods = new java.util.TreeMap<>();
-        for (Method method : org.springframework.util.ClassUtils.getUserClass(methodOwner(documentType)).getMethods()) {
+    public SortedMap<String, String> assistantMethods(String documentType) {
+        SortedMap<String, String> methods = new TreeMap<>();
+        for (Method method : ClassUtils.getUserClass(methodOwner(documentType)).getMethods()) {
             BaobabMethod annotation = method.getAnnotation(BaobabMethod.class);
             if (annotation != null && annotation.assistant()) {
                 methods.put(method.getName(), BaobabDocumentPermission.normalizeAction(annotation.permission()));
@@ -560,23 +592,23 @@ public abstract class DocumentService<T extends BaobabDocument> {
      * The document's own actions, offered when granting a role: those its {@code @BaobabMethod}s ask for, and
      * those declared for it with {@code @BaobabActions}, for code that checks them itself.
      */
-    public java.util.SortedSet<String> declaredActions(String documentType) {
-        java.util.SortedSet<String> actions = new java.util.TreeSet<>();
+    public SortedSet<String> declaredActions(String documentType) {
+        SortedSet<String> actions = new TreeSet<>();
         declaredMethods(documentType).values().stream()
                 .filter(permission -> !isStandardPermission(permission))
                 .forEach(actions::add);
         DocumentService<? extends BaobabDocument> owner = methodOwner(documentType);
-        com.baobab.core.controller.BaobabActions declared = org.springframework.core.annotation.AnnotationUtils
-                .findAnnotation(org.springframework.aop.support.AopUtils.getTargetClass(owner),
-                        com.baobab.core.controller.BaobabActions.class);
-        java.util.stream.Stream.concat(
-                        declared == null || !declared.document().isBlank() ? java.util.stream.Stream.empty() : java.util.Arrays.stream(declared.value()),
-                        serviceRegistry == null ? java.util.stream.Stream.empty() : serviceRegistry.actionsDeclaredFor(documentType).stream())
+        BaobabActions declared = AnnotationUtils
+                .findAnnotation(AopUtils.getTargetClass(owner),
+                        BaobabActions.class);
+        Stream.concat(
+                        declared == null || !declared.document().isBlank() ? Stream.empty() : Arrays.stream(declared.value()),
+                        serviceRegistry == null ? Stream.empty() : serviceRegistry.actionsDeclaredFor(documentType).stream())
                 .map(BaobabDocumentPermission::normalizeAction)
                 .filter(action -> !action.isEmpty() && !isStandardPermission(action))
                 .forEach(actions::add);
         if (resourceRegistry.find(documentType).filter(BResourceDefinition::shareable).isPresent()) {
-            actions.add(com.baobab.core.security.BaobabRecordAccess.SHARE);
+            actions.add(BaobabRecordAccess.SHARE);
         }
         if (resourceRegistry.find(documentType).filter(BResourceDefinition::submittable).isPresent()) {
             actions.add(BaobabFinalDocuments.SUBMIT);
@@ -601,7 +633,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
     }
 
     private Method findWhitelistedMethod(String methodName) {
-        for (Method method : org.springframework.util.ClassUtils.getUserClass(this).getMethods()) {
+        for (Method method : ClassUtils.getUserClass(this).getMethods()) {
             if (method.getName().equals(methodName) && method.isAnnotationPresent(BaobabMethod.class)) {
                 return method;
             }
@@ -610,7 +642,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
     }
 
     /** The tree service when this type is a tree kept in the framework's own tables; otherwise null. */
-    private com.baobab.core.tree.TreePaths trees(BResourceDefinition definition, T doc) {
+    private TreePaths trees(BResourceDefinition definition, T doc) {
         if (!definition.isTree() || treePaths == null || definition.virtualDocument() || definition.persistenceAdapter() != null
                 || doc != null && doc.persistenceAdapterKey() != null && !doc.persistenceAdapterKey().isBlank()) {
             return null;
@@ -916,7 +948,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
             }
             if (value == null) continue;
             List<T> holders = resolvePersistenceAdapter(definition, doc).getList(definition, docClass,
-                    List.of(new FilterCriterion(field.fieldname(), com.baobab.core.persistence.SqlFilterOperator.EQ, value)), 2, 0);
+                    List.of(new FilterCriterion(field.fieldname(), SqlFilterOperator.EQ, value)), 2, 0);
             boolean takenByAnother = holders.stream().anyMatch(other -> doc.getId() == null || !doc.getId().equals(other.getId()));
             if (takenByAnother) {
                 throw new BaobabValidationException(field.label() + " must be unique: another " + definition.resourceLabel()
@@ -930,7 +962,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
      * gets the field's name instead of a database error.
      */
     private void requireColumnLengths(BResourceDefinition definition, T doc) {
-        int limit = com.baobab.core.generator.BaobabGeneratorService.VARCHAR_LENGTH;
+        int limit = BaobabGeneratorService.VARCHAR_LENGTH;
         for (BFieldDefinition field : definition.fields()) {
             if (field.storage() != FieldStorage.PHYSICAL) continue;
             BFieldType type = field.fieldtype();
@@ -1020,7 +1052,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
             }
             Object currentValue = doc.fieldValue(field.fieldname());
             if (currentValue == null || (currentValue instanceof String value && value.isBlank())) {
-                values.set(doc, field, com.baobab.core.metadata.FieldDefaults.resolve(field));
+                values.set(doc, field, FieldDefaults.resolve(field));
             }
         }
     }

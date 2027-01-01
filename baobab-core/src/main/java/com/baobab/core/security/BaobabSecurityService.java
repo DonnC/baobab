@@ -1,16 +1,22 @@
 package com.baobab.core.security;
 
+import com.baobab.core.context.BaobabExecution;
 import com.baobab.core.context.BaobabLocal;
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.document.User;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.module.BaobabAppRegistry;
+import com.baobab.core.persistence.BaobabPages;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabUuidUtils;
+import java.util.function.BiPredicate;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -121,12 +127,12 @@ public class BaobabSecurityService {
      * Runs {@code work} with the permissions a user has now, then restores the caller. Refuses someone who is not an
      * active user. For work done on their behalf, such as a job they submitted, and for asking what they may do.
      */
-    public <T> T callAsUser(String tenantId, String actor, java.util.function.Supplier<T> work) {
+    public <T> T callAsUser(String tenantId, String actor, Supplier<T> work) {
         BaobabSecuritySnapshot snapshot = resolveFreshSnapshot(tenantId, actor);
         if (!isActiveUser(snapshot)) {
-            throw new com.baobab.core.exception.BaobabPermissionDeniedException(actor + " is no longer an active user");
+            throw new BaobabPermissionDeniedException(actor + " is no longer an active user");
         }
-        return com.baobab.core.context.BaobabExecution.current()
+        return BaobabExecution.current()
                 .withTenant(new TenantExecution(tenantId, snapshot.currentUser().actor(), Set.copyOf(snapshot.roles()), false))
                 .withUser(BaobabLocal.Context.builder().tenantId(tenantId).userEmail(snapshot.currentUser().actor())
                         .userName(snapshot.currentUser().actor()).roles(new ArrayList<>(snapshot.roles())).build())
@@ -143,9 +149,9 @@ public class BaobabSecurityService {
      * long open = security.callAsWorkspace(tenant, () -> Baobab.count("Invoice", filters));
      * }</pre>
      */
-    public <T> T callAsWorkspace(String tenantId, java.util.function.Supplier<T> work) {
+    public <T> T callAsWorkspace(String tenantId, Supplier<T> work) {
         TenantExecution workspace = TenantContext.system(tenantId);
-        return com.baobab.core.context.BaobabExecution.current()
+        return BaobabExecution.current()
                 .withTenant(workspace)
                 .withUser(BaobabLocal.Context.builder().tenantId(workspace.tenantId()).userEmail(workspace.userId())
                         .userName(workspace.userId()).roles(new ArrayList<>()).build())
@@ -166,7 +172,7 @@ public class BaobabSecurityService {
     }
 
     private static final Set<String> CHANGES = Set.of("CREATE", "WRITE", "DELETE", "DESIGN");
-    private volatile java.util.function.BiPredicate<String, String> changeGuard;
+    private volatile BiPredicate<String, String> changeGuard;
 
     /**
      * Installs a check asked before a person may create, change, delete or design a record. When it answers true the
@@ -174,7 +180,7 @@ public class BaobabSecurityService {
      * real change is refused. Asking never throws, because reads ask these questions too (a form's buttons, a list's
      * rows). The framework's own trusted work never reaches it.
      */
-    public void guardChanges(java.util.function.BiPredicate<String, String> guard) {
+    public void guardChanges(BiPredicate<String, String> guard) {
         this.changeGuard = guard;
     }
 
@@ -183,8 +189,8 @@ public class BaobabSecurityService {
         if (execution != null && execution.systemMode()) {
             return true;
         }
-        java.util.function.BiPredicate<String, String> guard = changeGuard;
-        if (guard != null && action != null && CHANGES.contains(action.toUpperCase(java.util.Locale.ROOT))
+        BiPredicate<String, String> guard = changeGuard;
+        if (guard != null && action != null && CHANGES.contains(action.toUpperCase(Locale.ROOT))
                 && guard.test(documentType, action)) return false;
         return currentSnapshot().canAccessDocument(documentType, action);
     }
@@ -465,7 +471,7 @@ public class BaobabSecurityService {
 
         for (ResolvedRole role : roles) {
             // Every row: a role may cover thousands of document types, and a missing row is a missing right.
-            List<BaobabDocument> permissionRows = com.baobab.core.persistence.BaobabPages.all(
+            List<BaobabDocument> permissionRows = BaobabPages.all(
                     (filters, order, size) -> documentService.getList(BaobabConstants.Resources.ROLE_PERMISSION, filters, order, size, 0),
                     List.of(new FilterCriterion("role", SqlFilterOperator.EQ, role.id())));
 
@@ -602,7 +608,7 @@ public class BaobabSecurityService {
 
     /** Records machine-client use at most every ten minutes; a save per request would make every call a write. */
     private void touchMachineClientLastUsed(BaobabDocument user) {
-        if (!(user instanceof com.baobab.core.document.User typedUser) || typedUser.getId() == null) {
+        if (!(user instanceof User typedUser) || typedUser.getId() == null) {
             return;
         }
         Instant now = Instant.now();

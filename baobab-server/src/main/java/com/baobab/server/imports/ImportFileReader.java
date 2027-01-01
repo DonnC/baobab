@@ -1,6 +1,7 @@
 package com.baobab.server.imports;
 
 import com.baobab.core.exception.BaobabValidationException;
+import java.util.zip.ZipException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import javax.xml.stream.*;
@@ -150,7 +151,7 @@ public class ImportFileReader {
                     if(end(r,"row"))sink.accept(row[0],cells);
                 });
             }
-        } catch (java.util.zip.ZipException invalid) { throw bad("Incomplete or invalid XLSX workbook"); }
+        } catch (ZipException invalid) { throw bad("Incomplete or invalid XLSX workbook"); }
         finally {Files.deleteIfExists(archive);Files.deleteIfExists(strings);Files.deleteIfExists(index);}
     }
     private static int column(String ref) {

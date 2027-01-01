@@ -9,6 +9,8 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.server.BaobabServerApplication;
 import com.baobab.server.auth.BaobabSessionIdResolver;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
@@ -174,13 +176,13 @@ class BaobabAccessControlIntegrationTest {
         return JsonPath.read(body, "$.accessToken");
     }
 
-    private org.springframework.test.web.servlet.ResultActions withBearer(
-            org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request, String token) throws Exception {
+    private ResultActions withBearer(
+            MockHttpServletRequestBuilder request, String token) throws Exception {
         return mvc.perform(request.header("X-Baobab-Tenant", TENANT).header("Authorization", "Bearer " + token));
     }
 
-    private org.springframework.test.web.servlet.ResultActions asActor(
-            org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request, String actor) throws Exception {
+    private ResultActions asActor(
+            MockHttpServletRequestBuilder request, String actor) throws Exception {
         return mvc.perform(request.header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", actor));
     }
 

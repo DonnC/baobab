@@ -1,6 +1,7 @@
 package com.baobab.cli;
 
 import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.module.InstalledAppsState.InstalledAppEntry;
 import com.baobab.core.tools.AppDataPurge;
@@ -58,7 +59,7 @@ final class AppPurge {
                 if (METADATA.matcher(relative).find()) {
                     Map<String, Object> definition = BaobabJsonUtils.toMap(Files.readString(file));
                     addOnce(documents, definition.get("resource_name"));
-                    addOnce(tables, definition.get("table_name"));
+                    addOnce(tables, definition.get("resource_name") instanceof String name ? BResourceDefinition.tableFor(name) : null);
                 } else if (CHANGELOG.matcher(relative).find()) {
                     String text = Files.readString(file);
                     List<String> ids = new ArrayList<>();

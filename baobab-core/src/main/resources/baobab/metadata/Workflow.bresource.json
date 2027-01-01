@@ -1,13 +1,8 @@
 {
   "resource_name": "Workflow",
-  "resource_label": "Workflow",
   "module": "core",
-  "table_name": "tabWorkflow",
   "tenant_scoped": true,
   "autoname": "UUID",
-  "track_changes": false,
-  "user_cannot_create": false,
-  "virtual_document": false,
   "fields": [
     {
       "field_id": "workflow-workflow-name",
@@ -17,8 +12,7 @@
       "storage": "physical",
       "required": true,
       "indexed": true,
-      "in_list_view": true,
-      "mandatory": false
+      "in_list_view": true
     },
     {
       "field_id": "workflow-document-type",
@@ -28,8 +22,7 @@
       "storage": "physical",
       "required": true,
       "indexed": true,
-      "in_list_view": true,
-      "mandatory": false
+      "in_list_view": true
     },
     {
       "field_id": "workflow-app",
@@ -37,8 +30,6 @@
       "label": "App",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -48,9 +39,7 @@
       "fieldtype": "int",
       "storage": "physical",
       "required": true,
-      "indexed": false,
-      "in_list_view": true,
-      "mandatory": false
+      "in_list_view": true
     },
     {
       "field_id": "workflow-status",
@@ -69,30 +58,21 @@
       "label": "Checksum",
       "fieldtype": "data",
       "storage": "physical",
-      "required": true,
-      "indexed": false,
-      "in_list_view": false,
-      "mandatory": false
+      "required": true
     },
     {
       "field_id": "workflow-description",
       "fieldname": "description",
       "label": "Description",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-definition",
       "fieldname": "definition",
       "label": "Definition",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "workflow-editor",
@@ -100,9 +80,6 @@
       "label": "Editor",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "Guided\nJSON"
     },
     {
@@ -111,9 +88,6 @@
       "label": "Steps",
       "fieldtype": "table",
       "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "WorkflowEditorStep"
     },
     {
@@ -122,9 +96,6 @@
       "label": "Approvers",
       "fieldtype": "table",
       "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "WorkflowEditorApprover"
     },
     {
@@ -133,9 +104,6 @@
       "label": "Moves",
       "fieldtype": "table",
       "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "WorkflowEditorMove"
     },
     {
@@ -143,22 +111,14 @@
       "fieldname": "route",
       "label": "Route",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "workflow-layout",
       "fieldname": "layout",
       "label": "Layout",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     }
-  ],
-  "authoring_editable": false,
-  "core_document": true
+  ]
 }

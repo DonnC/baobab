@@ -3,6 +3,7 @@ package com.baobab.core.audit;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.Document;
 import com.baobab.core.document.GenericDocument;
+import com.baobab.core.exception.BaobabPersistenceException;
 import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.hooks.HookManager;
@@ -15,9 +16,13 @@ import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.SaveOptions;
 import com.baobab.core.utils.BaobabConstants;
+import java.math.BigDecimal;
+import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -36,8 +41,8 @@ public class AuditTrailService {
     private final BResourceRegistry resourceRegistry;
     private final BaobabDB baobabDB;
     private final BaobabMetrics metrics;
-    @org.springframework.beans.factory.annotation.Autowired
-    private org.springframework.context.ApplicationEventPublisher events;
+    @Autowired
+    private ApplicationEventPublisher events;
 
     public AuditTrailService(
             HookManager hookManager,
@@ -106,11 +111,11 @@ public class AuditTrailService {
             if (metrics != null) {
                 metrics.recordTimer(
                         BaobabConstants.Metrics.AUDIT_SAVE,
-                        java.time.Duration.ofNanos(System.nanoTime() - startedAt).toMillis(),
+                        Duration.ofNanos(System.nanoTime() - startedAt).toMillis(),
                         Map.of("documentType", documentType));
             }
         } catch (Exception exception) {
-            throw new com.baobab.core.exception.BaobabPersistenceException(
+            throw new BaobabPersistenceException(
                     "Failed to audit document " + doc.getName(), exception);
         }
     }
@@ -119,7 +124,7 @@ public class AuditTrailService {
     static boolean sameNumber(Object oldValue, Object newValue) {
         if (!(oldValue instanceof Number a) || !(newValue instanceof Number b)) return false;
         try {
-            return new java.math.BigDecimal(a.toString()).compareTo(new java.math.BigDecimal(b.toString())) == 0;
+            return new BigDecimal(a.toString()).compareTo(new BigDecimal(b.toString())) == 0;
         } catch (NumberFormatException notFinite) {
             return false;
         }

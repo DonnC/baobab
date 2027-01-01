@@ -73,7 +73,7 @@ class AiChats {
         filters.add(new FilterCriterion("conversation", SqlFilterOperator.EQ, conversation.getName()));
         if (before != null) filters.add(new FilterCriterion("created_at", SqlFilterOperator.LT, before));
         List<AiMessage> found = new ArrayList<>(messages.getList(BaobabConstants.Resources.AI_MESSAGE, filters,
-                com.baobab.core.persistence.ListOrder.descending("created_at"), size + 1, 0));
+                ListOrder.descending("created_at"), size + 1, 0));
         boolean earlier = found.size() > size;
         if (earlier) found = new ArrayList<>(found.subList(0, size));
         found.sort(Comparator.comparingInt(AiTranscript::seq));

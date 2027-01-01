@@ -2,7 +2,16 @@ package com.baobab.server.secrets;
 
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.security.BaobabSecretKeys;
+import com.baobab.core.siteevent.BaobabOnSiteEvent;
+import com.baobab.core.siteevent.BaobabSiteEvents;
+import com.baobab.core.siteevent.SiteEvent;
 import com.baobab.server.config.BaobabWorkspaceLocator;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Objects;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 
 import java.io.IOException;
@@ -39,7 +48,7 @@ public class SiteSecretKeys implements BaobabSecretKeys {
     static final long RELOAD_MILLIS = 30_000;
     /** Site event sent after this server rotates the key: carries nothing; the key never leaves the key folder. */
     public static final String TOPIC = "baobab.site-key-rotated";
-    private volatile com.baobab.core.siteevent.BaobabSiteEvents siteEvents;
+    private volatile BaobabSiteEvents siteEvents;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final Path directory;
@@ -47,7 +56,7 @@ public class SiteSecretKeys implements BaobabSecretKeys {
     private volatile Optional<Key> current;
     private volatile Map<String, Key> all = Map.of();
     private volatile long checkedAt;
-    private volatile java.nio.file.attribute.FileTime currentChanged;
+    private volatile FileTime currentChanged;
 
     public SiteSecretKeys(Environment environment, BaobabWorkspaceLocator locator) {
         String configured = environment.getProperty(DIRECTORY_PROPERTY);
@@ -102,9 +111,9 @@ public class SiteSecretKeys implements BaobabSecretKeys {
             Files.writeString(fresh, Base64.getEncoder().encodeToString(material) + "\n", StandardCharsets.US_ASCII,
                     StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
             Path old = directory.resolve(previous.id() + ".key");
-            if (!Files.exists(old)) Files.copy(directory.resolve(CURRENT_FILE), old, java.nio.file.StandardCopyOption.COPY_ATTRIBUTES);
-            Files.move(fresh, directory.resolve(CURRENT_FILE), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            if (!Files.exists(old)) Files.copy(directory.resolve(CURRENT_FILE), old, StandardCopyOption.COPY_ATTRIBUTES);
+            Files.move(fresh, directory.resolve(CURRENT_FILE), StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException failure) {
             throw new BaobabConfigurationException("Cannot write the new site key in " + directory, failure);
         }
@@ -120,22 +129,22 @@ public class SiteSecretKeys implements BaobabSecretKeys {
         return current.orElseThrow();
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void siteEvents(com.baobab.core.siteevent.BaobabSiteEvents siteEvents) {
+    @Autowired(required = false)
+    void siteEvents(BaobabSiteEvents siteEvents) {
         this.siteEvents = siteEvents;
     }
 
     /** Another server rotated the key in the shared folder: look at the folder on the next use, not within 30 seconds. */
-    @com.baobab.core.siteevent.BaobabOnSiteEvent(TOPIC)
-    void rotatedElsewhere(com.baobab.core.siteevent.SiteEvent event) {
+    @BaobabOnSiteEvent(TOPIC)
+    void rotatedElsewhere(SiteEvent event) {
         if (!event.fromHere()) checkedAt = 0;
     }
 
     /** Moves those keys' files to {@code retired/}, out of the folder servers load; running servers keep them until restarted. */
     @Override
-    public synchronized List<String> retire(java.util.Collection<String> ids) {
+    public synchronized List<String> retire(Collection<String> ids) {
         String now = current.map(Key::id).orElse("");
-        List<String> retired = new java.util.ArrayList<>();
+        List<String> retired = new ArrayList<>();
         Path folder = directory.resolve(RETIRED_FOLDER);
         try (Stream<Path> files = Files.list(directory)) {
             for (Path file : files.filter(path -> path.getFileName().toString().endsWith(".key")).toList()) {
@@ -144,7 +153,7 @@ public class SiteSecretKeys implements BaobabSecretKeys {
                 if (key.id().equals(now) || !ids.contains(key.id())) continue;
                 Files.createDirectories(folder);
                 ownerOnly(folder, "rwx------");
-                Files.move(file, folder.resolve(key.id() + ".key"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                Files.move(file, folder.resolve(key.id() + ".key"), StandardCopyOption.REPLACE_EXISTING);
                 retired.add(key.id());
             }
         } catch (IOException failure) {
@@ -160,8 +169,8 @@ public class SiteSecretKeys implements BaobabSecretKeys {
         checkedAt = now;
         try {
             Path file = directory.resolve(CURRENT_FILE);
-            java.nio.file.attribute.FileTime changed = Files.exists(file) ? Files.getLastModifiedTime(file) : null;
-            if (!java.util.Objects.equals(changed, currentChanged)) load();
+            FileTime changed = Files.exists(file) ? Files.getLastModifiedTime(file) : null;
+            if (!Objects.equals(changed, currentChanged)) load();
         } catch (IOException ignored) {
             // Keep the keys already loaded.
         }

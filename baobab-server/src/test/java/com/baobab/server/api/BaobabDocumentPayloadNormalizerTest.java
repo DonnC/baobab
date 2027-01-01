@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -19,7 +20,7 @@ class BaobabDocumentPayloadNormalizerTest {
 
     @Test
     void helpWrittenInTheLayoutIsNeverStoredWithTheRecord() throws Exception {
-        JsonNode schema = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build().readTree("""
+        JsonNode schema = JsonMapper.builderWithJackson2Defaults().build().readTree("""
                 {"sections": [{"columns": [{"fields": [
                   {"fieldname": "rule_name", "fieldtype": "Data"},
                   {"fieldname": "help", "fieldtype": "Html", "options": "<p>Short help</p>"},

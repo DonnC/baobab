@@ -1,5 +1,6 @@
 package com.baobab.server.config;
 
+import com.baobab.core.exception.BaobabErrors;
 import com.baobab.core.utils.BaobabUpgradeMaintenance;
 import com.baobab.server.api.BaobabProblem;
 import jakarta.servlet.FilterChain;
@@ -36,7 +37,7 @@ public class UpgradeMaintenanceFilter extends OncePerRequestFilter {
         if (BaobabUpgradeMaintenance.isActive(workspaceRoot) && !readiness) {
             response.setHeader("Retry-After", "30");
             BaobabProblem.write(JsonMapper.builderWithJackson2Defaults().build(), request, response,
-                    HttpStatus.SERVICE_UNAVAILABLE, "Baobab is being upgraded. Try again shortly.", com.baobab.core.exception.BaobabErrors.UPDATING);
+                    HttpStatus.SERVICE_UNAVAILABLE, "Baobab is being upgraded. Try again shortly.", BaobabErrors.UPDATING);
             return;
         }
         chain.doFilter(request, response);

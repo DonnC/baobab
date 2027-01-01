@@ -2,8 +2,12 @@ package com.baobab.core.registry;
 
 import com.baobab.core.controller.BaobabActions;
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.service.DocumentService;
+import com.baobab.core.service.GenericDocumentService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.stereotype.Component;
@@ -21,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @Slf4j
 @Component
-public class DocumentServiceRegistry implements ApplicationContextAware, org.springframework.beans.factory.SmartInitializingSingleton {
+public class DocumentServiceRegistry implements ApplicationContextAware, SmartInitializingSingleton {
 
     private final Map<Class<? extends BaobabDocument>, DocumentService<?>> services = new ConcurrentHashMap<>();
     /** Document class simple name to its service, so a lookup by name is one map read, not a scan. */
@@ -53,9 +57,9 @@ public class DocumentServiceRegistry implements ApplicationContextAware, org.spr
         if (docSimpleName == null) return Optional.empty();
         DocumentService<?> own = byName.get(docSimpleName);
         if (own != null) return Optional.of((DocumentService<? extends BaobabDocument>) own);
-        if (context == null || context.getBeanProvider(com.baobab.core.metadata.BResourceRegistry.class).getIfAvailable() == null
-                || context.getBean(com.baobab.core.metadata.BResourceRegistry.class).find(docSimpleName).isEmpty()) return Optional.empty();
-        return Optional.ofNullable(context.getBeanProvider(com.baobab.core.service.GenericDocumentService.class).getIfAvailable());
+        if (context == null || context.getBeanProvider(BResourceRegistry.class).getIfAvailable() == null
+                || context.getBean(BResourceRegistry.class).find(docSimpleName).isEmpty()) return Optional.empty();
+        return Optional.ofNullable(context.getBeanProvider(GenericDocumentService.class).getIfAvailable());
     }
 
     /**
@@ -71,7 +75,7 @@ public class DocumentServiceRegistry implements ApplicationContextAware, org.spr
             Class<? extends BaobabDocument> docClass = service.getDocClass();
             if (docClass == null || !services.containsKey(docClass)) continue;
             DocumentService<?> registered = services.get(docClass);
-            if (registered != service && org.springframework.aop.support.AopUtils.getTargetClass(service).isInstance(registered)) {
+            if (registered != service && AopUtils.getTargetClass(service).isInstance(registered)) {
                 services.put(docClass, service);
                 byName.put(docClass.getSimpleName(), service);
             }

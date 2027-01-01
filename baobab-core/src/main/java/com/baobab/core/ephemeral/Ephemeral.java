@@ -12,6 +12,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -160,7 +161,7 @@ public final class Ephemeral {
         if (subject == null || subject.isBlank() || subject.length() > MAX_NAME) {
             throw new BaobabValidationException("A code's subject is 1 to " + MAX_NAME + " characters.");
         }
-        return SharedKeys.of(scope(), KIND, name, "code." + sha256(subject.trim().toLowerCase(java.util.Locale.ROOT)));
+        return SharedKeys.of(scope(), KIND, name, "code." + sha256(subject.trim().toLowerCase(Locale.ROOT)));
     }
 
     private String tokenKey(String token) {

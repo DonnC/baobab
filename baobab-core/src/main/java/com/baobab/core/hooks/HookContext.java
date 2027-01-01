@@ -1,5 +1,9 @@
 package com.baobab.core.hooks;
 
+import com.baobab.core.audit.AuditExecutionContext;
+import com.baobab.core.audit.BaobabReference;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.utils.BaobabJsonUtils;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import com.baobab.core.document.BaobabDocument;
@@ -46,7 +50,7 @@ public final class HookContext {
         this.tenantId = tenantId;
         this.userId = userId;
         this.roles = roles == null ? Set.of() : Set.copyOf(roles);
-        this.requestId = requestId == null || requestId.isBlank() ? com.baobab.core.audit.BaobabReference.next() : requestId;
+        this.requestId = requestId == null || requestId.isBlank() ? BaobabReference.next() : requestId;
         this.systemMode = systemMode;
         this.document = document;
         this.oldDocument = oldDocument;
@@ -66,7 +70,7 @@ public final class HookContext {
                 execution.tenantId(),
                 execution.userId(),
                 execution.roles(),
-                com.baobab.core.audit.AuditExecutionContext.current().map(state -> state.requestId).orElse(null),
+                AuditExecutionContext.current().map(state -> state.requestId).orElse(null),
                 execution.systemMode(),
                 document,
                 oldDocument,
@@ -198,9 +202,9 @@ public final class HookContext {
     private static <T> @Nullable T convert(@Nullable Object value, String fieldName, Class<T> targetType) {
         if (value == null || targetType == null) return null;
         try {
-            return com.baobab.core.utils.BaobabJsonUtils.convert(value, targetType);
+            return BaobabJsonUtils.convert(value, targetType);
         } catch (IllegalArgumentException wrong) {
-            throw new com.baobab.core.exception.BaobabValidationException(
+            throw new BaobabValidationException(
                     "The field " + fieldName + " cannot be read as a " + targetType.getSimpleName() + ".");
         }
     }

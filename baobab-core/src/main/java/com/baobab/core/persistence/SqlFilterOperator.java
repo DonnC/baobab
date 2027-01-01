@@ -1,5 +1,10 @@
 package com.baobab.core.persistence;
 
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+
 public enum SqlFilterOperator {
     EQ("="),
     /** Not equal; with no value, the field is set. Records where the field is empty also count as not equal. */
@@ -33,7 +38,7 @@ public enum SqlFilterOperator {
     }
 
     /** {@code expression} compared with {@code value}, binding the value into {@code parameters}. */
-    public String predicate(String expression, Object value, java.util.List<Object> parameters) {
+    public String predicate(String expression, Object value, List<Object> parameters) {
         if (this == ANY_OF || this == IN_RECORDS || this == DESCENDANT_OF || this == DESCENDANT_OF_OR_SELF) {
             throw new IllegalArgumentException(this + " is planned as part of a document list");
         }
@@ -49,19 +54,19 @@ public enum SqlFilterOperator {
             return "(" + expression + " IS NULL OR " + expression + " <> ?)";
         }
         if (this == ILIKE) {
-            parameters.add(value == null ? null : value.toString().toLowerCase(java.util.Locale.ROOT));
+            parameters.add(value == null ? null : value.toString().toLowerCase(Locale.ROOT));
             return "LOWER(" + expression + ") LIKE ?";
         }
         if (this != IN) {
             parameters.add(value);
             return expression + " " + sqlSymbol + " ?";
         }
-        java.util.Collection<?> values = value instanceof java.util.Collection<?> collection ? collection : java.util.List.of(value);
+        Collection<?> values = value instanceof Collection<?> collection ? collection : List.of(value);
         if (values.isEmpty()) {
             return "1 = 0";
         }
         parameters.addAll(values);
-        return expression + " IN (" + String.join(", ", java.util.Collections.nCopies(values.size(), "?")) + ")";
+        return expression + " IN (" + String.join(", ", Collections.nCopies(values.size(), "?")) + ")";
     }
 }
 

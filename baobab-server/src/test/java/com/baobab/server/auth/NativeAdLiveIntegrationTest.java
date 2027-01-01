@@ -4,6 +4,8 @@ import com.baobab.server.BaobabServerApplication;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.security.*;
 import com.baobab.core.utils.BaobabJsonUtils;
+import java.nio.charset.StandardCharsets;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +19,7 @@ import javax.net.ssl.*;
 import java.nio.file.*;
 import java.security.*;
 import java.util.*;
+import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -33,7 +36,7 @@ class NativeAdLiveIntegrationTest {
     private static SSLContext previousTls;
     @Autowired BaobabAuthenticationGateway gateway;
     @Autowired BaobabIdentityUsers identities;
-    @Autowired tools.jackson.databind.ObjectMapper json;
+    @Autowired ObjectMapper json;
     @Autowired MockMvc mvc;
 
     private static String required(String key) {
@@ -57,8 +60,8 @@ class NativeAdLiveIntegrationTest {
     }
     @AfterAll static void restoreTls() { if(previousTls!=null) SSLContext.setDefault(previousTls); }
     private static String digest(Collection<String> emails) throws Exception {
-        String text=emails.stream().map(value->value.trim().toLowerCase(Locale.ROOT)).sorted().collect(java.util.stream.Collectors.joining("\n"));
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        String text=emails.stream().map(value->value.trim().toLowerCase(Locale.ROOT)).sorted().collect(Collectors.joining("\n"));
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
     }
     @Test void fetchAndSearchMatchTheConfiguredDirectory() throws Exception {
         var provider=gateway.current();

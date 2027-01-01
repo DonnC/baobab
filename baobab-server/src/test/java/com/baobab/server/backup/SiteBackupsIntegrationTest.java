@@ -3,6 +3,8 @@ package com.baobab.server.backup;
 import com.baobab.core.Baobab;
 import com.baobab.core.backup.BaobabBackups;
 import com.baobab.core.exception.BaobabConflictException;
+import com.baobab.core.progress.BaobabProgressTracker;
+import com.baobab.core.progress.ProgressState;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
@@ -87,7 +89,7 @@ class SiteBackupsIntegrationTest {
         waitForRuns();
 
         var steps = TenantContext.callAs(MANAGER, () -> progress.read("backup:" + job)).orElseThrow();
-        assertThat(steps.state()).isEqualTo(com.baobab.core.progress.ProgressState.State.DONE);
+        assertThat(steps.state()).isEqualTo(ProgressState.State.DONE);
         assertThat(steps.owner()).isEqualTo(BaobabSecurityService.ADMIN_EMAIL);
         assertThat(steps.message()).startsWith("Backup saved: ");
 
@@ -102,8 +104,8 @@ class SiteBackupsIntegrationTest {
         mvc.perform(post("/api/system/backups/run")).andExpect(status().is4xxClientError());
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
-    private com.baobab.core.progress.BaobabProgressTracker progress;
+    @Autowired
+    private BaobabProgressTracker progress;
 
     private void waitForRuns() {
         for (int i = 0; i < 240; i++) {

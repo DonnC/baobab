@@ -1,12 +1,17 @@
 package com.baobab.server.config;
 
+import com.baobab.core.utils.BaobabConstants;
+import com.baobab.server.auth.BaobabSessionIdResolver;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletInputStream;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -52,12 +57,12 @@ public class RequestSizeFilter extends OncePerRequestFilter {
 
     /** A token, an API key or a session cookie; whether it is valid is checked later. */
     private static boolean credentialed(HttpServletRequest request) {
-        if (com.baobab.server.auth.BaobabSessionIdResolver.hasCredentials(request)
-                || request.getHeader(com.baobab.core.utils.BaobabConstants.HEADER_ACTOR) != null) return true;
-        jakarta.servlet.http.Cookie[] cookies = request.getCookies();
+        if (BaobabSessionIdResolver.hasCredentials(request)
+                || request.getHeader(BaobabConstants.HEADER_ACTOR) != null) return true;
+        Cookie[] cookies = request.getCookies();
         if (cookies == null) return false;
-        for (jakarta.servlet.http.Cookie cookie : cookies) {
-            if (com.baobab.server.auth.BaobabSessionIdResolver.COOKIE.equals(cookie.getName())) return true;
+        for (Cookie cookie : cookies) {
+            if (BaobabSessionIdResolver.COOKIE.equals(cookie.getName())) return true;
         }
         return false;
     }
@@ -98,8 +103,8 @@ public class RequestSizeFilter extends OncePerRequestFilter {
         }
 
         @Override
-        public java.io.BufferedReader getReader() throws IOException {
-            return new java.io.BufferedReader(new java.io.InputStreamReader(getInputStream(),
+        public BufferedReader getReader() throws IOException {
+            return new BufferedReader(new InputStreamReader(getInputStream(),
                     getCharacterEncoding() == null ? "UTF-8" : getCharacterEncoding()));
         }
     }

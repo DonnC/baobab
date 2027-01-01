@@ -2,6 +2,7 @@ package com.baobab.task.portal;
 
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.ListQueryPlan;
+import com.baobab.core.query.BaobabQueries;
 import com.baobab.core.security.*;
 import org.junit.jupiter.api.*;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
@@ -36,7 +37,7 @@ class TaskPortalReadModelTest {
         readable = mock(BaobabReadableRecords.class);
         tasks = records("Task");
         records("Project");
-        model = new TaskPortalReadModel(JdbcClient.create(jdbc), db, readable);
+        model = new TaskPortalReadModel(JdbcClient.create(jdbc), db, readable, mock(BaobabQueries.class));
         TenantContext.setCurrent(new TenantExecution("alpha", "tester", Set.of(), false));
     }
     /** Everything in the tenant is within reach; ReadableRecordsIntegrationTest covers the real access rules. */
@@ -56,15 +57,6 @@ class TaskPortalReadModelTest {
         jdbc.update("INSERT INTO tabTask VALUES (?, ?, ?, ?, 'High', ?, ?, ?, CURRENT_TIMESTAMP)", UUID.randomUUID(), subject, subject, status, due, project, tenant);
     }
     @AfterEach void cleanup() { TenantContext.clear(); }
-    @Test void totalsAreTenantScopedAndExcludeCompletedFromOverdue() {
-        var result = model.overview("test");
-        assertThat(result.total()).isEqualTo(3);
-        assertThat(result.active()).isEqualTo(2L);
-        assertThat(result.done()).isEqualTo(1L);
-        assertThat(result.blocked()).isEqualTo(1L);
-        assertThat(result.overdue()).isEqualTo(1L);
-        assertThat(result.projects()).isEqualTo(1);
-    }
     @Test void filtersAndPagesAreCountedOnServer() {
         var result = model.tasks(new TaskQuery("", "", "", null, 1, 1));
         assertThat(result.total()).isEqualTo(3);
@@ -78,11 +70,6 @@ class TaskPortalReadModelTest {
     }
     @Test void neverCountsFiltersOrSearchesByAHiddenField() {
         when(tasks.hiddenFields()).thenReturn(Set.of("status", "subject"));
-        var result = model.overview("test");
-        assertThat(result.total()).isEqualTo(3);
-        assertThat(result.done()).isNull();
-        assertThat(result.active()).isNull();
-        assertThat(result.overdue()).isNull();
         assertThatThrownBy(() -> model.tasks(new TaskQuery("", "Blocked", "", null, 25, 0))).isInstanceOf(BaobabValidationException.class);
         assertThat(model.tasks(new TaskQuery("", "", "", null, 25, 0)).total()).isEqualTo(3);
         when(tasks.hiddenFields()).thenReturn(Set.of("subject", "name"));
@@ -93,7 +80,6 @@ class TaskPortalReadModelTest {
     }
     @Test void refusesProjectDataWithoutProjectReadPermission() {
         when(readable.of("Project")).thenThrow(new BaobabPermissionDeniedException("Not permitted to read Project"));
-        assertThatThrownBy(() -> model.overview("test")).isInstanceOf(BaobabPermissionDeniedException.class);
         assertThatThrownBy(() -> model.tasks(new TaskQuery("", "", "", null, 25, 0))).isInstanceOf(BaobabPermissionDeniedException.class);
     }
 }

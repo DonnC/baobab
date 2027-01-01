@@ -2,6 +2,8 @@ package com.baobab.test;
 
 import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.utils.BaobabJsonUtils;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -23,14 +25,14 @@ import java.nio.charset.StandardCharsets;
 public class BaobabAppTestSupport {
 
     /** The empty workspace the baobab-test profile points at; made before the server's beans need it. */
-    static final java.nio.file.Path WORKSPACE = java.nio.file.Path.of("target", "baobab-test", "workspace");
+    static final Path WORKSPACE = Path.of("target", "baobab-test", "workspace");
 
     @Bean
     static BeanDefinitionRegistryPostProcessor baobabTestAppComponents() {
         return registry -> {
             try {
-                java.nio.file.Files.createDirectories(WORKSPACE.resolve("baobab-apps"));
-                java.nio.file.Files.createDirectories(WORKSPACE.resolve(".baobab"));
+                Files.createDirectories(WORKSPACE.resolve("baobab-apps"));
+                Files.createDirectories(WORKSPACE.resolve(".baobab"));
             } catch (IOException failed) {
                 throw new IllegalStateException("Cannot make the test workspace " + WORKSPACE.toAbsolutePath(), failed);
             }

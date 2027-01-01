@@ -4,6 +4,7 @@ import com.baobab.core.exception.BaobabNotificationException;
 import com.baobab.core.exception.BaobabNotificationException.Reason;
 import com.baobab.server.http.BoundedHttp;
 import jakarta.annotation.PreDestroy;
+import java.net.InetAddress;
 import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.SystemDefaultDnsResolver;
 import org.apache.hc.client5.http.impl.io.ManagedHttpClientConnectionFactory;
@@ -105,13 +106,13 @@ public class OutboundHttp {
      */
     public void requirePublicHost(String host) {
         if (host == null || host.isBlank()) return;
-        java.net.InetAddress[] addresses;
+        InetAddress[] addresses;
         try {
             addresses = lookup.resolve(host.trim());
-        } catch (java.net.UnknownHostException unknown) {
+        } catch (UnknownHostException unknown) {
             return; // the connection itself reports a host that cannot be found
         }
-        for (java.net.InetAddress address : addresses) {
+        for (InetAddress address : addresses) {
             if (!filter.matches(address))
                 throw new BaobabNotificationException(Reason.REJECTED, host + " is a private or local address, which this site does not allow.");
         }

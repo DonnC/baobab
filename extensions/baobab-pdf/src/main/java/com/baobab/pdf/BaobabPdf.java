@@ -5,7 +5,9 @@ import com.baobab.core.print.BaobabPdfOptions;
 import com.baobab.core.print.BaobabPdfRenderer;
 import com.openhtmltopdf.outputdevice.helper.ExternalResourceControlPriority;
 import com.openhtmltopdf.outputdevice.helper.RenderLimits;
+import com.openhtmltopdf.pdfboxout.PdfBoxRenderer;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
+import java.io.IOException;
 import org.jsoup.Jsoup;
 import org.jsoup.helper.W3CDom;
 import org.slf4j.Logger;
@@ -97,11 +99,11 @@ public class BaobabPdf implements BaobabPdfRenderer {
     }
 
     /** Roll paper: lays the page out once on a very long page to measure it, then sizes the page to the content. */
-    private String rolled(String html, int widthMm) throws java.io.IOException {
+    private String rolled(String html, int widthMm) throws IOException {
         PdfRendererBuilder measuring = builder();
         measuring.withW3cDocument(parse(withPage(html, widthMm, ROLL_MEASURE_MM)), null);
         double contentMm;
-        com.openhtmltopdf.pdfboxout.PdfBoxRenderer renderer = measuring.buildPdfRenderer();
+        PdfBoxRenderer renderer = measuring.buildPdfRenderer();
         try {
             renderer.layout();
             // Layout lengths are in dots, a set number per CSS pixel; 96 pixels make an inch.
@@ -114,7 +116,7 @@ public class BaobabPdf implements BaobabPdfRenderer {
 
     private static String withPage(String html, int widthMm, int heightMm) {
         String rule = "<style>@page { size: " + widthMm + "mm " + heightMm + "mm; margin: " + ROLL_MARGIN_MM + "mm; }</style>";
-        int head = html.toLowerCase(java.util.Locale.ROOT).lastIndexOf("</head>");
+        int head = html.toLowerCase(Locale.ROOT).lastIndexOf("</head>");
         return head < 0 ? rule + html : html.substring(0, head) + rule + html.substring(head);
     }
 

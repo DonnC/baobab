@@ -13,6 +13,8 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
+import java.sql.Connection;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.slf4j.LoggerFactory;
@@ -56,7 +58,7 @@ class RecordRelationsScaleTest {
 
     @Test
     void measure() throws Exception {
-        postgres = jdbc.execute((java.sql.Connection connection) -> connection.getMetaData().getDatabaseProductName()).toLowerCase().contains("postgres");
+        postgres = jdbc.execute((Connection connection) -> connection.getMetaData().getDatabaseProductName()).toLowerCase().contains("postgres");
         System.out.println("MEASURE database " + (postgres ? "PostgreSQL" : "H2"));
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String role = JsonPath.read(as(post("/api/document/Role").contentType(MediaType.APPLICATION_JSON)
@@ -75,7 +77,7 @@ class RecordRelationsScaleTest {
         // Five relations or shares on every cloned project, held by 1,000 other people; the holder gets 20 of them.
         String shareSeed = jdbc.queryForObject("SELECT CAST(id AS VARCHAR) FROM " + shares + " WHERE ref_id = ?", String.class, seedRecord.getId().toString());
         String holderId = jdbc.queryForObject("SELECT recipient_id FROM " + shares + " WHERE id = CAST(? AS UUID)", String.class, shareSeed);
-        String holderProjects = String.join(", ", java.util.stream.IntStream.rangeClosed(1, 20).mapToObj(i -> "'" + seed + "-x" + i + "'").toList());
+        String holderProjects = String.join(", ", IntStream.rangeClosed(1, 20).mapToObj(i -> "'" + seed + "-x" + i + "'").toList());
         List<String> columns = columns(shares);
         String select = String.join(", ", columns.stream().map(column -> switch (column.toLowerCase()) {
             case "id" -> uuid();

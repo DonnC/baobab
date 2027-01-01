@@ -4,9 +4,11 @@ import com.baobab.core.job.BaobabJob;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.service.ExpiredDocumentPurger;
+import com.baobab.core.settings.BaobabSettingsProvider;
 import com.baobab.core.utils.BaobabConstants;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -24,10 +26,10 @@ public class ReportFileRetention {
     private final ExpiredDocumentPurger purger;
     private final int keepDays;
 
-    private final org.springframework.beans.factory.ObjectProvider<com.baobab.core.settings.BaobabSettingsProvider> settings;
+    private final ObjectProvider<BaobabSettingsProvider> settings;
 
     public ReportFileRetention(ExpiredDocumentPurger purger, @Value("${baobab.reports.keep-files-days:30}") int keepDays,
-                               org.springframework.beans.factory.ObjectProvider<com.baobab.core.settings.BaobabSettingsProvider> settings) {
+                               ObjectProvider<BaobabSettingsProvider> settings) {
         this.purger = purger;
         this.keepDays = keepDays;
         this.settings = settings;

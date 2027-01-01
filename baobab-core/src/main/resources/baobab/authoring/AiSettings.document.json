@@ -13,7 +13,6 @@
     "resource_type": "document",
     "tenant_scoped": true,
     "track_changes": true,
-    "table_name": "tabAiSettings",
     "autoname": "UUID"
   },
   "sections": [

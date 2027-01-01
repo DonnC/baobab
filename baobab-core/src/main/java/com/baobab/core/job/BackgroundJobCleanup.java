@@ -3,8 +3,10 @@ package com.baobab.core.job;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.service.ExpiredDocumentPurger;
+import com.baobab.core.settings.BaobabSettingsProvider;
 import com.baobab.core.utils.BaobabConstants;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -18,13 +20,13 @@ public class BackgroundJobCleanup {
     private final ExpiredDocumentPurger purger;
     private final int completedRetentionDays;
     private final int failedRetentionDays;
-    private final org.springframework.beans.factory.ObjectProvider<com.baobab.core.settings.BaobabSettingsProvider> settings;
+    private final ObjectProvider<BaobabSettingsProvider> settings;
 
     public BackgroundJobCleanup(
             ExpiredDocumentPurger purger,
             @Value("${baobab.jobs.completed-retention-days:7}") int completedRetentionDays,
             @Value("${baobab.jobs.failed-retention-days:30}") int failedRetentionDays,
-            org.springframework.beans.factory.ObjectProvider<com.baobab.core.settings.BaobabSettingsProvider> settings) {
+            ObjectProvider<BaobabSettingsProvider> settings) {
         this.purger = purger;
         this.settings = settings;
         this.completedRetentionDays = completedRetentionDays;

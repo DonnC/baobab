@@ -1,5 +1,8 @@
 package com.baobab.core.batch;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -22,8 +25,8 @@ public record BatchPage(int number, List<?> items, Map<String, Object> arguments
     public static final int MAX_ATTEMPTS = 5;
 
     public BatchPage {
-        items = items == null ? List.of() : java.util.Collections.unmodifiableList(new java.util.ArrayList<>(items));
-        arguments = arguments == null ? Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(arguments));
+        items = items == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(items));
+        arguments = arguments == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(arguments));
         attempt = Math.max(1, attempt);
     }
 

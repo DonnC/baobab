@@ -2,6 +2,9 @@ package com.baobab.server.automation;
 
 import com.baobab.core.automation.*;
 import com.baobab.core.security.TenantContext;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -20,14 +23,15 @@ public class AutomationMonitoring extends AutomationEndpoint {
     private final ObjectProvider<AutomationDefinition> definitions;
     private final ObjectProvider<AutomationWorkerGrant> grants;
     private final ObjectProvider<AutomationStep> nativeSteps;
+    private final String runs;
     private AutomationCatalog catalog;
-    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    @Autowired(required=false)
     void catalog(AutomationCatalog value) { catalog = value; }
     // The store owns the automation tables; requiring it makes sure they exist first.
     public AutomationMonitoring(JdbcAutomationStore store, JdbcTemplate jdbc, ObjectMapper mapper,
             ObjectProvider<AutomationDefinition> definitions, ObjectProvider<AutomationWorkerGrant> grants,
             ObjectProvider<AutomationStep> nativeSteps) {
-        this.jdbc=jdbc; this.mapper=mapper; this.definitions=definitions; this.grants=grants; this.nativeSteps=nativeSteps;
+        this.runs=store.runsTable(); this.jdbc=jdbc; this.mapper=mapper; this.definitions=definitions; this.grants=grants; this.nativeSteps=nativeSteps;
     }
     public record Presence(String incarnation, String label, Set<String> implementations) {}
     public record Worker(String principal, String incarnation, String label, String runtime, String lastSeen, boolean online, Set<String> implementations) {}
@@ -53,15 +57,15 @@ public class AutomationMonitoring extends AutomationEndpoint {
     @GetMapping("/overview") public Overview overview() {
         AutomationAuthorization.reader(); String tenant=TenantContext.requireTenantId();
         Map<String,Long> states=new LinkedHashMap<>();
-        jdbc.query("SELECT state,COUNT(*) AS n FROM baobab_automation_run WHERE tenant=? GROUP BY state",rs -> { states.put(rs.getString(1),rs.getLong(2)); },tenant);
+        jdbc.query("SELECT state,COUNT(*) AS n FROM " + runs + " WHERE tenant=? GROUP BY state",rs -> { states.put(rs.getString(1),rs.getLong(2)); },tenant);
         long total=states.values().stream().mapToLong(Long::longValue).sum();
         long terminal=states.getOrDefault("COMPLETED",0L)+states.getOrDefault("FAILED",0L)+states.getOrDefault("STOPPED",0L);
-        var natives=nativeSteps.orderedStream().map(AutomationStep::implementation).collect(java.util.stream.Collectors.toSet());
+        var natives=nativeSteps.orderedStream().map(AutomationStep::implementation).collect(Collectors.toSet());
         Map<String,Long> workflows=new HashMap<>();
-        jdbc.query("SELECT workflow,COUNT(*) AS n FROM baobab_automation_run WHERE tenant=? GROUP BY workflow",rs -> { workflows.put(rs.getString(1),rs.getLong(2)); },tenant);
+        jdbc.query("SELECT workflow,COUNT(*) AS n FROM " + runs + " WHERE tenant=? GROUP BY workflow",rs -> { workflows.put(rs.getString(1),rs.getLong(2)); },tenant);
         List<Worker> workers=jdbc.query("SELECT * FROM baobab_automation_worker WHERE tenant=? ORDER BY last_seen DESC LIMIT 200",(rs,row)-> {
             Set<String> implementations;
-            try { implementations=mapper.readValue(rs.getString("implementations"),new tools.jackson.core.type.TypeReference<Set<String>>(){}); }
+            try { implementations=mapper.readValue(rs.getString("implementations"),new TypeReference<Set<String>>(){}); }
             catch(Exception e) { throw new IllegalStateException("Invalid stored presence",e); }
             Instant seen=rs.getObject("last_seen",OffsetDateTime.class).toInstant();
             String principal=rs.getString("principal");
@@ -69,8 +73,8 @@ public class AutomationMonitoring extends AutomationEndpoint {
                 seen.isAfter(Instant.now().minusSeconds(90)),implementations);
         },tenant);
         var available = catalog == null ? definitions.orderedStream() : catalog.definitions().stream();
-        var bots=available.map(d -> new Bot(d.name(),d.version(),kind(d.nodes().values().stream().map(AutomationDefinition.Node::implementation).collect(java.util.stream.Collectors.toSet()),natives,tenant,null),d.nodes().size(),workflows.getOrDefault(d.name(),0L))).toList();
-        Long recent=jdbc.queryForObject("SELECT COUNT(*) FROM baobab_automation_run WHERE tenant=? AND created_at>=?",Long.class,tenant,
+        var bots=available.map(d -> new Bot(d.name(),d.version(),kind(d.nodes().values().stream().map(AutomationDefinition.Node::implementation).collect(Collectors.toSet()),natives,tenant,null),d.nodes().size(),workflows.getOrDefault(d.name(),0L))).toList();
+        Long recent=jdbc.queryForObject("SELECT COUNT(*) FROM " + runs + " WHERE tenant=? AND created_at>=?",Long.class,tenant,
             OffsetDateTime.now(ZoneOffset.UTC).minusDays(1));
         return new Overview(total,states,recent==null?0:recent,terminal==0?0:100.0*states.getOrDefault("COMPLETED",0L)/terminal,natives.size(),workers,bots);
     }

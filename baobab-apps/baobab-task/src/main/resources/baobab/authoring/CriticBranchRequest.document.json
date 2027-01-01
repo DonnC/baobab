@@ -6,8 +6,7 @@
     "resource_type" : "document",
     "tenant_scoped" : true,
     "autoname" : "field:request_title",
-    "track_changes" : true,
-    "table_name" : "tabCriticBranchRequest"
+    "track_changes" : true
   },
   "sections" : [ {
     "id" : "main",

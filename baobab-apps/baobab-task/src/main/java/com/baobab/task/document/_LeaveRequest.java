@@ -24,7 +24,7 @@ public abstract class _LeaveRequest extends BaobabDocument {
 
     private String employee;
     private Integer days;
-    private java.time.LocalDate startDate;
+    private LocalDate startDate;
 
 
 }

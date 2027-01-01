@@ -5,6 +5,8 @@ import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.BaobabSecuritySnapshot;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
+import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.messaging.Message;
@@ -43,7 +45,7 @@ public class BaobabRealtimeSecurity {
 
     private final BaobabSecurityService security;
     /** Connections by session id: outbound messages carry the session id but not its attributes. */
-    private final Map<String, Connection> connections = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Connection> connections = new ConcurrentHashMap<>();
 
     public BaobabRealtimeSecurity(BaobabSecurityService security) {
         this.security = security;
@@ -59,7 +61,7 @@ public class BaobabRealtimeSecurity {
                 Optional<TenantExecution> execution = TenantContext.current();
                 if (authentication == null || !authentication.isAuthenticated() || execution.isEmpty()
                         || "anonymous".equals(execution.get().userId())) {
-                    response.setStatusCode(org.springframework.http.HttpStatus.UNAUTHORIZED);
+                    response.setStatusCode(HttpStatus.UNAUTHORIZED);
                     return false;
                 }
                 attributes.put(TENANT, execution.get().tenantId());

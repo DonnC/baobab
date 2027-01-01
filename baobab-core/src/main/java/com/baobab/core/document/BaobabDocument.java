@@ -1,10 +1,15 @@
 package com.baobab.core.document;
 
 import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.registry.DocumentServiceProvider;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabFieldValues;
+import com.baobab.core.utils.BaobabJsonUtils;
+import com.baobab.core.utils.BaobabTextUtils;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import java.util.Set;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -19,6 +24,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.BeanWrapper;
+import org.springframework.beans.PropertyAccessorFactory;
 
 /**
  * Base document for all Baobab resources.
@@ -50,19 +57,19 @@ public abstract class BaobabDocument implements Document {
     /** Whether this final document is a draft: still editable, not yet submitted. Records of other types are always drafts. */
     @JsonIgnore
     public boolean isDraft() {
-        return docstatus == null || docstatus == com.baobab.core.utils.BaobabConstants.DOCSTATUS_DRAFT;
+        return docstatus == null || docstatus == BaobabConstants.DOCSTATUS_DRAFT;
     }
 
     /** Whether this final document is submitted: only its fields kept editable after submit can change. */
     @JsonIgnore
     public boolean isSubmitted() {
-        return docstatus != null && docstatus == com.baobab.core.utils.BaobabConstants.DOCSTATUS_SUBMITTED;
+        return docstatus != null && docstatus == BaobabConstants.DOCSTATUS_SUBMITTED;
     }
 
     /** Whether this final document is cancelled: it no longer changes and new links cannot point at it. */
     @JsonIgnore
     public boolean isCancelled() {
-        return docstatus != null && docstatus == com.baobab.core.utils.BaobabConstants.DOCSTATUS_CANCELLED;
+        return docstatus != null && docstatus == BaobabConstants.DOCSTATUS_CANCELLED;
     }
 
     @JsonIgnore
@@ -74,7 +81,7 @@ public abstract class BaobabDocument implements Document {
     /** Fields the caller sent empty on purpose, so a save does not fill them from a linked record. */
     @JsonIgnore
     @ToString.Exclude
-    private transient java.util.Set<String> leftEmpty = java.util.Set.of();
+    private transient Set<String> leftEmpty = Set.of();
 
     @Override
     public Map<String, Object> getData() {
@@ -102,9 +109,9 @@ public abstract class BaobabDocument implements Document {
      * kept as given; a save converts it to the field's type and checks it.
      */
     public void setFieldValue(String fieldname, Object value) {
-        org.springframework.beans.BeanWrapper wrapper =
-                org.springframework.beans.PropertyAccessorFactory.forBeanPropertyAccess(this);
-        String propertyName = com.baobab.core.utils.BaobabTextUtils.toCamelCase(fieldname);
+        BeanWrapper wrapper =
+                PropertyAccessorFactory.forBeanPropertyAccess(this);
+        String propertyName = BaobabTextUtils.toCamelCase(fieldname);
         if (wrapper.isWritableProperty(propertyName)) {
             wrapper.setPropertyValue(propertyName, value);
             return;
@@ -114,9 +121,9 @@ public abstract class BaobabDocument implements Document {
 
     /** A field's value by fieldname: the Java property when it holds one, otherwise the data map. */
     public Object fieldValue(String fieldname) {
-        org.springframework.beans.BeanWrapper wrapper =
-                org.springframework.beans.PropertyAccessorFactory.forBeanPropertyAccess(this);
-        String propertyName = com.baobab.core.utils.BaobabTextUtils.toCamelCase(fieldname);
+        BeanWrapper wrapper =
+                PropertyAccessorFactory.forBeanPropertyAccess(this);
+        String propertyName = BaobabTextUtils.toCamelCase(fieldname);
         if (wrapper.isReadableProperty(propertyName)) {
             Object propertyValue = wrapper.getPropertyValue(propertyName);
             if (propertyValue != null) {
@@ -136,9 +143,9 @@ public abstract class BaobabDocument implements Document {
     public <T> T fieldValue(String fieldname, Class<T> type) {
         Object value = fieldValue(fieldname);
         try {
-            return com.baobab.core.utils.BaobabJsonUtils.convert(value, type);
+            return BaobabJsonUtils.convert(value, type);
         } catch (IllegalArgumentException wrong) {
-            throw new com.baobab.core.exception.BaobabValidationException(
+            throw new BaobabValidationException(
                     "The field " + fieldname + " cannot be read as a " + type.getSimpleName() + ".");
         }
     }
@@ -192,9 +199,9 @@ public abstract class BaobabDocument implements Document {
     }
 
     /** A MultiSelect value as a list; a list, a JSON list or comma/new-line text all read the same. */
-    protected java.util.List<String> readStringListDataValue(String fieldname) {
+    protected List<String> readStringListDataValue(String fieldname) {
         Object value = additionalData.get(fieldname);
-        return value == null ? null : com.baobab.core.utils.BaobabFieldValues.stringList(value);
+        return value == null ? null : BaobabFieldValues.stringList(value);
     }
 
     protected LocalDate readLocalDateDataValue(String fieldname) {

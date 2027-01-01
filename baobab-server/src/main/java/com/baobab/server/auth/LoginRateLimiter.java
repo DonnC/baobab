@@ -5,6 +5,7 @@ import com.baobab.core.limit.BaobabLimits;
 import com.baobab.core.limit.LimitResult;
 import java.time.Duration;
 import java.util.Locale;
+import java.util.function.ToIntFunction;
 
 /**
  * Sign-in protection, counted on every server of the site through {@link BaobabLimits} (Redis): wrong passwords per
@@ -26,7 +27,7 @@ public class LoginRateLimiter {
     private final BaobabLimit addresses;
     private final BaobabLimit accountFromAddress;
     private final BaobabLimit clients;
-    private volatile java.util.function.ToIntFunction<String> workspaceLimit = tenant -> Integer.MAX_VALUE;
+    private volatile ToIntFunction<String> workspaceLimit = tenant -> Integer.MAX_VALUE;
 
     public LoginRateLimiter(int accountLimit, int addressLimit, long seconds, BaobabLimits limits) {
         if (accountLimit < 1 || addressLimit < 1 || seconds < 1 || seconds > 86400)
@@ -46,7 +47,7 @@ public class LoginRateLimiter {
      * Lets each workspace allow fewer wrong passwords per account than the server does (System Settings). It never
      * allows more; a failure to read it keeps the server's limit.
      */
-    public void limitAccountsBy(java.util.function.ToIntFunction<String> limit) {
+    public void limitAccountsBy(ToIntFunction<String> limit) {
         this.workspaceLimit = limit == null ? tenant -> Integer.MAX_VALUE : limit;
     }
 

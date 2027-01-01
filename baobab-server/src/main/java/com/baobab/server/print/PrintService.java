@@ -1,27 +1,54 @@
 package com.baobab.server.print;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabPrintException;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.notification.BaobabNotifications;
+import com.baobab.core.notification.NotificationBuilder;
+import com.baobab.core.notification.Recipient;
+import com.baobab.core.notification.SystemEvents;
 import com.baobab.core.print.BaobabPdfOptions;
 import com.baobab.core.print.BaobabPdfRenderer;
 import com.baobab.core.print.BaobabPrinting;
 import com.baobab.core.context.BaobabLocal;
 import com.baobab.core.security.BaobabRecordAccess;
+import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.DocumentService;
+import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.workflow.BaobabWorkflows;
 import com.baobab.server.api.AuthorizedDocumentWriter;
 import com.baobab.server.api.BaobabDocumentResponseFormatter;
+import com.baobab.server.api.RecordTitle;
 import com.baobab.server.branding.BrandingService;
 import com.baobab.server.branding.BrandingView;
+import com.baobab.server.notification.NotificationRecipients;
 import com.baobab.server.template.SandboxedTemplates;
 import freemarker.cache.ClassTemplateLoader;
+import freemarker.core.Environment;
 import freemarker.core.HTMLOutputFormat;
+import freemarker.core.InvalidReferenceException;
 import freemarker.template.Configuration;
 import freemarker.template.Template;
+import freemarker.template.TemplateException;
+import java.io.Writer;
+import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.Comparator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.jsoup.nodes.Entities;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -39,6 +66,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import org.springframework.web.util.HtmlUtils;
 
 /**
  * Prints saved records for Desk, REST and apps ({@code Baobab.print()}). The record is read as the caller may read it;
@@ -53,7 +81,7 @@ public class PrintService implements BaobabPrinting {
     /** PDFs made at the same time on one server; others wait up to {@link #WAIT_SECONDS}. */
     static final int AT_ONCE = 3;
     static final int WAIT_SECONDS = 20;
-    private static final java.util.regex.Pattern ROLL = java.util.regex.Pattern.compile("<meta name=\"baobab-roll-width\" content=\"(\\d{2,3})\">");
+    private static final Pattern ROLL = Pattern.compile("<meta name=\"baobab-roll-width\" content=\"(\\d{2,3})\">");
     static final Set<String> PAPERS = Set.of("A4", "A5", "Letter", "Legal", "Receipt 80mm", "Receipt 58mm");
 
     /** The width of a receipt roll in mm, or 0 for sheets: a receipt prints as one page as long as its content. */
@@ -76,7 +104,7 @@ public class PrintService implements BaobabPrinting {
     private final PrintModel models;
     private final PrintLayouts layouts;
     private final PrintDesign designs;
-    private final ObjectProvider<com.baobab.core.workflow.BaobabWorkflows> workflows;
+    private final ObjectProvider<BaobabWorkflows> workflows;
     private final BrandingService branding;
     private final Letterheads letterheads;
     private final ObjectProvider<BaobabPdfRenderer> renderer;
@@ -87,7 +115,7 @@ public class PrintService implements BaobabPrinting {
     public PrintService(AuthorizedDocumentWriter writer, DocumentService<BaobabDocument> documents,
             BaobabDocumentResponseFormatter formatter, BaobabRecordAccess recordAccess, BResourceRegistry registry,
             PrintModel models, PrintLayouts layouts, BrandingService branding, ObjectProvider<BaobabPdfRenderer> renderer,
-            PrintDesign designs, ObjectProvider<com.baobab.core.workflow.BaobabWorkflows> workflows, Letterheads letterheads,
+            PrintDesign designs, ObjectProvider<BaobabWorkflows> workflows, Letterheads letterheads,
             PrintLinked linked, PrintHelpers helpers) {
         this.linked = linked;
         this.helpers = helpers;
@@ -149,14 +177,14 @@ public class PrintService implements BaobabPrinting {
     }
 
     static final int MAX_SENT_TO = 20;
-    private org.springframework.beans.factory.ObjectProvider<com.baobab.core.notification.BaobabNotifications> notifications;
-    private org.springframework.beans.factory.ObjectProvider<com.baobab.server.notification.NotificationRecipients> people;
-    private com.baobab.core.security.BaobabSecurityService security;
+    private ObjectProvider<BaobabNotifications> notifications;
+    private ObjectProvider<NotificationRecipients> people;
+    private BaobabSecurityService security;
 
-    @org.springframework.beans.factory.annotation.Autowired
-    void setSending(org.springframework.beans.factory.ObjectProvider<com.baobab.core.notification.BaobabNotifications> notifications,
-            org.springframework.beans.factory.ObjectProvider<com.baobab.server.notification.NotificationRecipients> people,
-            com.baobab.core.security.BaobabSecurityService security) {
+    @Autowired
+    void setSending(ObjectProvider<BaobabNotifications> notifications,
+            ObjectProvider<NotificationRecipients> people,
+            BaobabSecurityService security) {
         this.notifications = notifications;
         this.people = people;
         this.security = security;
@@ -170,38 +198,38 @@ public class PrintService implements BaobabPrinting {
         if (!layout.isEmpty()) layouts.choose(documentType, layout);
         List<String> to = (sending.to() == null ? List.<String>of() : sending.to()).stream()
                 .map(value -> value == null ? "" : value.trim()).filter(value -> !value.isEmpty()).distinct().toList();
-        if (to.isEmpty()) throw new com.baobab.core.exception.BaobabValidationException("To: add at least one person, role or email address.");
+        if (to.isEmpty()) throw new BaobabValidationException("To: add at least one person, role or email address.");
         if (to.size() > MAX_SENT_TO) {
-            throw new com.baobab.core.exception.BaobabValidationException("To: send to at most " + MAX_SENT_TO + " at once; use a role for more.");
+            throw new BaobabValidationException("To: send to at most " + MAX_SENT_TO + " at once; use a role for more.");
         }
-        com.baobab.core.metadata.BResourceDefinition definition = registry.getRequired(documentType);
-        List<com.baobab.core.notification.Recipient> recipients = new ArrayList<>();
+        BResourceDefinition definition = registry.getRequired(documentType);
+        List<Recipient> recipients = new ArrayList<>();
         boolean outside = false;
         for (String entry : to) {
             if (entry.regionMatches(true, 0, "role:", 0, 5)) {
-                recipients.add(com.baobab.core.notification.Recipient.role(entry.substring(5).trim()));
+                recipients.add(Recipient.role(entry.substring(5).trim()));
             } else if (!entry.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
-                throw new com.baobab.core.exception.BaobabValidationException("To: " + entry + " is not an email address or role:Name.");
+                throw new BaobabValidationException("To: " + entry + " is not an email address or role:Name.");
             } else if (people.getObject().user(entry).isPresent()) {
-                recipients.add(com.baobab.core.notification.Recipient.user(entry));
+                recipients.add(Recipient.user(entry));
             } else {
                 outside = true;
-                recipients.add(com.baobab.core.notification.Recipient.email(entry));
+                recipients.add(Recipient.email(entry));
             }
         }
-        if (outside && !(definition.shareable() && security.hasDocumentPermission(documentType, com.baobab.core.security.BaobabRecordAccess.SHARE))) {
-            throw new com.baobab.core.exception.BaobabPermissionDeniedException(
+        if (outside && !(definition.shareable() && security.hasDocumentPermission(documentType, BaobabRecordAccess.SHARE))) {
+            throw new BaobabPermissionDeniedException(
                     "Sending to an address outside Baobab needs the right to share " + definition.resourceLabel() + " records.");
         }
-        String title = com.baobab.server.api.RecordTitle.of(definition, documents.toDocumentMap(documentType, record));
-        com.baobab.core.notification.NotificationBuilder message = notifications.getObject()
-                .notify(com.baobab.core.notification.SystemEvents.PRINTOUT).channels("email").to(recipients)
+        String title = RecordTitle.of(definition, documents.toDocumentMap(documentType, record));
+        NotificationBuilder message = notifications.getObject()
+                .notify(SystemEvents.PRINTOUT).channels("email").to(recipients)
                 .document(documentType, name).attachPrintout(layout)
                 .data("sent_by", userName()).data("record", title).data("document_type", definition.resourceLabel());
         if (sending.subject() != null && !sending.subject().isBlank()) message.subject(cap(sending.subject().trim(), 240));
         if (sending.message() != null && !sending.message().isBlank()) {
             String text = cap(sending.message().trim(), 5000);
-            message.text(text).body("<p>" + org.springframework.web.util.HtmlUtils.htmlEscape(text).replace("\n", "<br>") + "</p>");
+            message.text(text).body("<p>" + HtmlUtils.htmlEscape(text).replace("\n", "<br>") + "</p>");
         }
         return message.send();
     }
@@ -220,14 +248,14 @@ public class PrintService implements BaobabPrinting {
         BaobabDocument record = writer.find(documentType, name)
                 .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
         Map<String, Object> raw = documents.toDocumentMap(documentType, record);
-        Map<String, Object> payload = formatter.format(documentType, new java.util.LinkedHashMap<>(raw));
+        Map<String, Object> payload = formatter.format(documentType, new LinkedHashMap<>(raw));
         Map<String, Object> model = models.build(documentType, payload);
         // Fields of linked records, read only for the paths the layout names: ${linked.project.client}, {{ project.client }}.
         Map<String, Object> linkedValues = linked.read(documentType, raw,
                 String.join("\n", settings.design(), settings.header(), settings.body(), settings.footer()));
         if (!linkedValues.isEmpty()) model.put("linked", linkedValues);
         model.put("branding", brand(letterheads.resolve(settings.letterhead())));
-        model.put("printed", Map.of("at", com.baobab.core.Baobab.settings().regional().dateTime(java.time.Instant.now()), "by", userName()));
+        model.put("printed", Map.of("at", Baobab.settings().regional().dateTime(Instant.now()), "by", userName()));
         // Who decided what, read only when the layout prints it: the journey checks the person may read the record.
         if (String.join("", settings.design(), settings.header(), settings.body(), settings.footer()).contains("approvals")) {
             model.put("approvals", approvals(documentType, name));
@@ -252,13 +280,13 @@ public class PrintService implements BaobabPrinting {
 
     @Override
     public String previewLetterhead(String header, String footer) {
-        if (!recordAccess.canReach(com.baobab.core.utils.BaobabConstants.Resources.LETTERHEAD, BaobabRecordAccess.WRITE)) {
+        if (!recordAccess.canReach(BaobabConstants.Resources.LETTERHEAD, BaobabRecordAccess.WRITE)) {
             throw new BaobabPermissionDeniedException("You may not change letterheads.");
         }
         Map<String, Object> pageModel = new LinkedHashMap<>();
         pageModel.put("branding", brand(Letterheads.parts(header, footer)));
         pageModel.put("document", Map.of("label", "Letterhead", "name", "preview", "title", "Sample printout"));
-        pageModel.put("printed", Map.of("at", com.baobab.core.Baobab.settings().regional().dateTime(java.time.Instant.now()), "by", userName()));
+        pageModel.put("printed", Map.of("at", Baobab.settings().regional().dateTime(Instant.now()), "by", userName()));
         pageModel.put("page", Map.of("paper", "A4", "orientation", "portrait", "margin", 15));
         pageModel.put("header", "");
         pageModel.put("footer", "");
@@ -296,7 +324,7 @@ public class PrintService implements BaobabPrinting {
                 throw new BaobabPrintException(BaobabPrintException.Reason.BUSY, "Many documents are being printed right now. Try again in a moment.");
             }
             // A receipt layout says its roll width in the page; the PDF is then one page as long as the receipt.
-            java.util.regex.Matcher roll = ROLL.matcher(html);
+            Matcher roll = ROLL.matcher(html);
             pdf.render(html, roll.find() ? BaobabPdfOptions.DEFAULT.withRoll(Integer.parseInt(roll.group(1))) : BaobabPdfOptions.DEFAULT, out);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -314,11 +342,11 @@ public class PrintService implements BaobabPrinting {
     }
 
     private static String formatNumber(Number value) {
-        java.math.BigDecimal decimal = value instanceof java.math.BigDecimal big ? big : new java.math.BigDecimal(value.toString());
-        java.text.DecimalFormat format = new java.text.DecimalFormat(decimal.scale() > 0 && decimal.stripTrailingZeros().scale() > 0 ? "#,##0.00" : "#,##0",
-                java.text.DecimalFormatSymbols.getInstance(java.util.Locale.ROOT));
+        BigDecimal decimal = value instanceof BigDecimal big ? big : new BigDecimal(value.toString());
+        DecimalFormat format = new DecimalFormat(decimal.scale() > 0 && decimal.stripTrailingZeros().scale() > 0 ? "#,##0.00" : "#,##0",
+                DecimalFormatSymbols.getInstance(Locale.ROOT));
         // Very small values (rates) keep their digits instead of reading 0.00.
-        if (decimal.signum() != 0 && decimal.abs().compareTo(new java.math.BigDecimal("0.01")) < 0) return decimal.stripTrailingZeros().toPlainString();
+        if (decimal.signum() != 0 && decimal.abs().compareTo(new BigDecimal("0.01")) < 0) return decimal.stripTrailingZeros().toPlainString();
         return format.format(decimal);
     }
 
@@ -373,7 +401,7 @@ public class PrintService implements BaobabPrinting {
         Map<String, Object> pageModel = new LinkedHashMap<>();
         pageModel.put("branding", brand(letterheads.resolve(null)));
         pageModel.put("document", Map.of("label", "Report", "name", title, "title", title));
-        pageModel.put("printed", Map.of("at", com.baobab.core.Baobab.settings().regional().dateTime(java.time.Instant.now()), "by", userName()));
+        pageModel.put("printed", Map.of("at", Baobab.settings().regional().dateTime(Instant.now()), "by", userName()));
         pageModel.put("page", Map.of("paper", "A4", "orientation", columns.size() > 6 ? "landscape" : "portrait", "margin", 12));
         pageModel.put("header", "");
         pageModel.put("footer", "");
@@ -394,24 +422,24 @@ public class PrintService implements BaobabPrinting {
     }
 
     private static String escape(String text) {
-        return org.jsoup.nodes.Entities.escape(text);
+        return Entities.escape(text);
     }
 
     /** The record's workflow decisions, oldest first, as printable rows; none when it has no workflow. */
     private List<Map<String, Object>> approvals(String documentType, String name) {
-        com.baobab.core.workflow.BaobabWorkflows engine = workflows.getIfAvailable();
+        BaobabWorkflows engine = workflows.getIfAvailable();
         if (engine == null) return List.of();
         List<Map<String, Object>> rows = new ArrayList<>();
-        List<com.baobab.core.workflow.BaobabWorkflows.Step> steps = new ArrayList<>(engine.journey(documentType, name, 0).steps());
-        steps.sort(java.util.Comparator.comparing(com.baobab.core.workflow.BaobabWorkflows.Step::entered));
-        for (com.baobab.core.workflow.BaobabWorkflows.Step step : steps) {
-            for (com.baobab.core.workflow.BaobabWorkflows.Decision decision : step.decisions()) {
+        List<BaobabWorkflows.Step> steps = new ArrayList<>(engine.journey(documentType, name, 0).steps());
+        steps.sort(Comparator.comparing(BaobabWorkflows.Step::entered));
+        for (BaobabWorkflows.Step step : steps) {
+            for (BaobabWorkflows.Decision decision : step.decisions()) {
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("step", step.state());
                 row.put("by", decision.name() == null || decision.name().isBlank() ? decision.by() : decision.name());
                 row.put("action", decision.action() == null || decision.action().isBlank() ? decision.decision() : decision.action());
                 row.put("reason", decision.reason() == null ? "" : decision.reason());
-                row.put("at", decision.at() == null ? "" : com.baobab.core.Baobab.settings().regional().dateTime(decision.at()));
+                row.put("at", decision.at() == null ? "" : Baobab.settings().regional().dateTime(decision.at()));
                 row.put("revision", step.revision());
                 rows.add(row);
             }
@@ -462,12 +490,12 @@ public class PrintService implements BaobabPrinting {
             try {
                 Template template = new Template(part[1], new StringReader(part[0]), sandbox);
                 // A dry run with no record: missing values are expected, anything else (such as ?new) is refused now.
-                freemarker.core.Environment run = template.createProcessingEnvironment(Map.of(), java.io.Writer.nullWriter());
+                Environment run = template.createProcessingEnvironment(Map.of(), Writer.nullWriter());
                 run.setTemplateExceptionHandler((failure, environment, out) -> {
-                    if (!(failure instanceof freemarker.core.InvalidReferenceException)) throw failure;
+                    if (!(failure instanceof InvalidReferenceException)) throw failure;
                 });
                 run.process();
-            } catch (IOException | freemarker.template.TemplateException invalid) {
+            } catch (IOException | TemplateException invalid) {
                 throw new BaobabPrintException(BaobabPrintException.Reason.INVALID_LAYOUT,
                         "The " + part[1] + " template has an error: " + SandboxedTemplates.firstLine(invalid.getMessage()), invalid);
             }
@@ -508,9 +536,9 @@ public class PrintService implements BaobabPrinting {
     private static final String BAOBAB_LOGO = baobabLogo();
 
     private static String baobabLogo() {
-        try (var in = new org.springframework.core.io.ClassPathResource("baobab/print/baobab-logo.png").getInputStream()) {
-            return "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(in.readAllBytes());
-        } catch (java.io.IOException missing) {
+        try (var in = new ClassPathResource("baobab/print/baobab-logo.png").getInputStream()) {
+            return "data:image/png;base64," + Base64.getEncoder().encodeToString(in.readAllBytes());
+        } catch (IOException missing) {
             return "";
         }
     }
@@ -528,7 +556,7 @@ public class PrintService implements BaobabPrinting {
         // Without a Branding logo, a workspace still named Baobab prints Baobab's own; a renamed one prints none.
         brand.put("logo", branding.logoDataUri(workspace).orElseGet(() -> "Baobab".equals(brand.get("name")) ? BAOBAB_LOGO : ""));
         String logo = String.valueOf(brand.get("logo"));
-        String product = org.jsoup.nodes.Entities.escape(String.valueOf(brand.get("name")));
+        String product = Entities.escape(String.valueOf(brand.get("name")));
         String brandColor = String.valueOf(brand.get("color"));
         brand.put("header_html", fill(letterhead.header(), logo, product, brandColor));
         brand.put("footer_html", fill(letterhead.footer(), logo, product, brandColor));
@@ -540,9 +568,9 @@ public class PrintService implements BaobabPrinting {
     private static String fill(String html, String logo, String product, String color) {
         if (html == null || html.isEmpty()) return "";
         String withLogo = logo.isEmpty() ? html.replaceAll("<img[^>]*\\{\\{\\s*branding\\.logo\\s*}}[^>]*>", "")
-                : Letterheads.LOGO.matcher(html).replaceAll(java.util.regex.Matcher.quoteReplacement(logo));
-        String named = Letterheads.NAME.matcher(withLogo).replaceAll(java.util.regex.Matcher.quoteReplacement(product));
-        return Letterheads.COLOR.matcher(named).replaceAll(java.util.regex.Matcher.quoteReplacement(color));
+                : Letterheads.LOGO.matcher(html).replaceAll(Matcher.quoteReplacement(logo));
+        String named = Letterheads.NAME.matcher(withLogo).replaceAll(Matcher.quoteReplacement(product));
+        return Letterheads.COLOR.matcher(named).replaceAll(Matcher.quoteReplacement(color));
     }
 
     private static String userName() {

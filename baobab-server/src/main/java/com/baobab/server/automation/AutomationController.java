@@ -1,15 +1,24 @@
 package com.baobab.server.automation;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.automation.*;
+import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.security.TenantContext;
+import java.util.LinkedHashMap;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 @RestController
 @RequestMapping(value = "/api/automation", headers = "X-Baobab-Automation-Protocol=experimental-1")
@@ -20,15 +29,15 @@ public class AutomationController extends AutomationEndpoint {
     private final ObjectProvider<AutomationDefinition> definitions;
     private final ObjectProvider<AutomationWorkerGrant> grants;
     private AutomationCatalog catalog;
-    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    @Autowired(required=false)
     void catalog(AutomationCatalog value) { catalog = value; }
     private AutomationBots bots;
-    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    @Autowired(required=false)
     void bots(AutomationBots value) { bots = value; }
     private List<AutomationDefinition> registeredDefinitions() { return catalog == null ? definitions.orderedStream().toList() : catalog.definitions(); }
-    private final tools.jackson.databind.ObjectMapper mapper;
+    private final ObjectMapper mapper;
     public AutomationController(AutomationEngine engine, JdbcAutomationStore store, ObjectProvider<AutomationDefinition> definitions,
-            ObjectProvider<AutomationWorkerGrant> grants, tools.jackson.databind.ObjectMapper mapper) {
+            ObjectProvider<AutomationWorkerGrant> grants, ObjectMapper mapper) {
         this.engine = engine; this.store = store; this.definitions = definitions; this.grants = grants; this.mapper = mapper;
     }
     /** {@code reference} is the document's name or id; {@code parentRun} links a sub-process or batch item to its run. */
@@ -38,9 +47,9 @@ public class AutomationController extends AutomationEndpoint {
             this(workflow, version, instanceKey, input, null, null, null);
         }
     }
-    public record Claim(String implementation, String incarnation, int leaseSeconds, java.util.Set<String> environment) {
-        public Claim(String implementation, String incarnation, int leaseSeconds) { this(implementation, incarnation, leaseSeconds, java.util.Set.of()); }
-        public Claim { environment = environment == null ? java.util.Set.of() : java.util.Set.copyOf(environment); }
+    public record Claim(String implementation, String incarnation, int leaseSeconds, Set<String> environment) {
+        public Claim(String implementation, String incarnation, int leaseSeconds) { this(implementation, incarnation, leaseSeconds, Set.of()); }
+        public Claim { environment = environment == null ? Set.of() : Set.copyOf(environment); }
     }
     public record Result(String assignmentId, String incarnation, String messageId, StepResult result) {}
     public record Renewal(String assignmentId, String incarnation, int leaseSeconds) {}
@@ -61,7 +70,7 @@ public class AutomationController extends AutomationEndpoint {
     }
     /** An external bot as written in its rpa.json: each step names an implementation key, not a pinned id. */
     public record DescriptorRegistration(Map<String, Object> descriptor, String principal, String runtime) {}
-    private static final java.util.regex.Pattern STEP_KEY = java.util.regex.Pattern.compile("[a-zA-Z0-9_.-]{1,80}");
+    private static final Pattern STEP_KEY = Pattern.compile("[a-zA-Z0-9_.-]{1,80}");
 
     /** Publishes an external bot from its descriptor, deriving each step's id as name.step@version like the SDKs do. */
     @SuppressWarnings("unchecked")
@@ -69,15 +78,15 @@ public class AutomationController extends AutomationEndpoint {
         operator();
         if (catalog == null) throw new IllegalStateException("External workflow registration is unavailable");
         if (body == null || body.descriptor() == null) throw new AutomationValidationException("INVALID_DESCRIPTOR", "A bot descriptor is required");
-        var descriptor = new java.util.LinkedHashMap<String, Object>(body.descriptor());
+        var descriptor = new LinkedHashMap<String, Object>(body.descriptor());
         if (!(descriptor.get("name") instanceof String name) || !(descriptor.get("version") instanceof String version)
                 || !(descriptor.get("nodes") instanceof Map<?, ?> nodes) || nodes.isEmpty())
             throw new AutomationValidationException("INVALID_DESCRIPTOR", "A descriptor needs a name, a version and steps");
-        var pinned = new java.util.LinkedHashMap<String, Object>();
+        var pinned = new LinkedHashMap<String, Object>();
         for (var entry : nodes.entrySet()) {
             if (!(entry.getValue() instanceof Map<?, ?> node) || !(node.get("implementation") instanceof String step) || !STEP_KEY.matcher(step).matches())
                 throw new AutomationValidationException("INVALID_STEP", "Each step needs an implementation key of letters, digits, '.', '_' or '-'");
-            var copy = new java.util.LinkedHashMap<String, Object>((Map<String, Object>) node);
+            var copy = new LinkedHashMap<String, Object>((Map<String, Object>) node);
             copy.put("implementation", name + "." + step + "@" + version);
             pinned.put(String.valueOf(entry.getKey()), copy);
         }
@@ -85,7 +94,7 @@ public class AutomationController extends AutomationEndpoint {
         AutomationDefinition definition;
         try {
             definition = mapper.convertValue(descriptor, AutomationDefinition.class);
-        } catch (IllegalArgumentException | tools.jackson.core.JacksonException invalid) {
+        } catch (IllegalArgumentException | JacksonException invalid) {
             throw new AutomationValidationException("INVALID_DESCRIPTOR", "The descriptor is not a valid workflow: check its start, steps, outcomes and ends");
         }
         return catalog.register(new AutomationCatalog.Registration(definition, body.principal(), body.runtime()), engine);
@@ -107,14 +116,14 @@ public class AutomationController extends AutomationEndpoint {
             @RequestParam(required=false) String referenceType, @RequestParam(required=false) String reference,
             @RequestParam(required=false) String parentRun) {
         reader();
-        var filters = new java.util.LinkedHashMap<String, String>();
+        var filters = new LinkedHashMap<String, String>();
         if (state != null && !state.isBlank()) filters.put("state", state);
         if (workflow != null && !workflow.isBlank()) filters.put("workflow", workflow);
         if (parentRun != null && !parentRun.isBlank()) filters.put("parent_run", parentRun);
         if (referenceType != null && !referenceType.isBlank()) {
             if (reference == null || reference.isBlank()) throw new IllegalArgumentException("A reference needs both a document type and a document name");
-            var document = com.baobab.core.Baobab.get(referenceType, reference)
-                .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException(referenceType, reference));
+            var document = Baobab.get(referenceType, reference)
+                .orElseThrow(() -> new BaobabNotFoundException(referenceType, reference));
             filters.put("reference_type", referenceType);
             filters.put("reference_id", String.valueOf(document.getId()));
         }
@@ -128,7 +137,7 @@ public class AutomationController extends AutomationEndpoint {
     @PostMapping("/runs") public AutomationRun submit(@RequestBody Submission body) {
         var definition = resolve(body.workflow(), body.version());
         var origin = AutomationStartAuthorization.authorize(definition, body.parentRun(), body.referenceType(), body.reference());
-        definition.nodes().values().stream().map(AutomationDefinition.Node::resource).filter(java.util.Objects::nonNull).distinct().forEach(store::registerResource);
+        definition.nodes().values().stream().map(AutomationDefinition.Node::resource).filter(Objects::nonNull).distinct().forEach(store::registerResource);
         return engine.submit(definition, body.instanceKey(), body.input(), origin);
     }
 
@@ -160,11 +169,11 @@ public class AutomationController extends AutomationEndpoint {
         worker(body.implementation());
         var assignment = engine.claim(id, principal(), body.incarnation(), body.implementation(), body.leaseSeconds(), body.environment());
         var run = engine.get(id);
-        Map<String, Object> response = new java.util.LinkedHashMap<>();
+        Map<String, Object> response = new LinkedHashMap<>();
         response.put("assignment", assignment); response.put("input", run.input); response.put("checkpoint", run.checkpoint);
         response.put("outputs", run.outputs);
         response.put("data", run.data);
-        var metadata = new java.util.LinkedHashMap<String, Object>(Map.of("runId", id, "tenant", run.tenant, "actor", run.actor));
+        var metadata = new LinkedHashMap<String, Object>(Map.of("runId", id, "tenant", run.tenant, "actor", run.actor));
         if (run.referenceType != null) { metadata.put("referenceType", run.referenceType); metadata.put("referenceId", run.referenceId); }
         if (run.parentRun != null) metadata.put("parentRun", run.parentRun);
         response.put("metadata", metadata);

@@ -9,7 +9,14 @@ import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.workflow.Gate;
 import com.baobab.core.workflow.WorkflowSuperiors;
 import com.baobab.core.workflow.GateEvaluator;
+import com.baobab.core.workflow.WorkflowTeams;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Objects;
+import java.util.function.Supplier;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -21,6 +28,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import com.baobab.core.workflow.BaobabWorkflows;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 
 /**
  * Who belongs to an approver pool. When a step opens, each pool is remembered as the people in it then (minus the
@@ -38,14 +47,14 @@ class WorkflowPeople {
     private final WorkflowCatalog catalog;
 
     private final WorkflowSuperiors superiors;
-    private final com.baobab.core.workflow.WorkflowTeams teams;
+    private final WorkflowTeams teams;
 
     WorkflowPeople(JdbcTemplate jdbc, BaobabDB db, GenericDocumentService documents, WorkflowCatalog catalog,
-            org.springframework.beans.factory.ObjectProvider<WorkflowSuperiors> declared,
-            org.springframework.beans.factory.ObjectProvider<com.baobab.core.workflow.WorkflowTeams> declaredTeams) {
+            ObjectProvider<WorkflowSuperiors> declared,
+            ObjectProvider<WorkflowTeams> declaredTeams) {
         WorkflowSuperiors app = declared.orderedStream().findFirst().orElse(null);
         this.superiors = app != null ? app : this::reportsTo;
-        com.baobab.core.workflow.WorkflowTeams appTeams = declaredTeams.orderedStream().findFirst().orElse(null);
+        WorkflowTeams appTeams = declaredTeams.orderedStream().findFirst().orElse(null);
         // Baobab's own team: the people who report to the superior.
         this.teams = appTeams != null ? appTeams : (superior, person) -> superiorOf(normal(person)).map(normal(superior)::equals).orElse(false);
         this.jdbc = jdbc;
@@ -119,12 +128,12 @@ class WorkflowPeople {
     GateEvaluator.People staffing(Gate gate, BaobabDocument record, List<Set<String>> remembered, Set<String> excluded, Map<Integer, Set<String>> seats) {
         // People remembered when the step opened may have left since: only those still active can decide now.
         Set<String> everyone = new LinkedHashSet<>();
-        remembered.stream().filter(java.util.Objects::nonNull).forEach(everyone::addAll);
+        remembered.stream().filter(Objects::nonNull).forEach(everyone::addAll);
         seats.values().forEach(everyone::addAll);
         Set<String> stillActive = activeOf(everyone);
         List<Set<String>> filled = new ArrayList<>();
         for (Set<String> pool : remembered) filled.add(pool == null ? null : keepActive(pool, stillActive));
-        Map<Integer, Set<String>> activeSeats = new java.util.HashMap<>();
+        Map<Integer, Set<String>> activeSeats = new HashMap<>();
         seats.forEach((group, people) -> activeSeats.put(group, keepActive(people, stillActive)));
         List<Gate.Leaf> leaves = gate.leaves();
         for (int i = 0; i < leaves.size() && i < filled.size(); i++)
@@ -167,14 +176,14 @@ class WorkflowPeople {
      * database once per person or role rather than once per step. Outside a request (jobs) it asks every time.
      */
     @SuppressWarnings("unchecked")
-    private <T> T perRequest(String key, java.util.function.Supplier<T> load) {
-        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+    private <T> T perRequest(String key, Supplier<T> load) {
+        var attributes = RequestContextHolder.getRequestAttributes();
         if (attributes == null) return load.get();
         String name = WorkflowPeople.class.getName() + "|" + tenant() + "|" + key;
-        Object known = attributes.getAttribute(name, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
+        Object known = attributes.getAttribute(name, RequestAttributes.SCOPE_REQUEST);
         if (known != null) return (T) known;
         T loaded = load.get();
-        if (loaded != null) attributes.setAttribute(name, loaded, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
+        if (loaded != null) attributes.setAttribute(name, loaded, RequestAttributes.SCOPE_REQUEST);
         return loaded;
     }
 
@@ -201,7 +210,7 @@ class WorkflowPeople {
     }
 
     /** Which of these people are users of this workspace who are not disabled; at most a few hundred are asked at once. */
-    Set<String> activeOf(java.util.Collection<String> emails) {
+    Set<String> activeOf(Collection<String> emails) {
         Set<String> wanted = new LinkedHashSet<>();
         emails.forEach(email -> wanted.add(normal(email)));
         Set<String> active = new LinkedHashSet<>();
@@ -213,7 +222,7 @@ class WorkflowPeople {
             args.addAll(part);
             active.addAll(jdbc.queryForList("SELECT LOWER(email) FROM " + db.table(BaobabConstants.Resources.USER) + " WHERE tenant_id = ?"
                     + " AND (enabled IS NULL OR enabled = TRUE) AND (status IS NULL OR status <> 'Disabled') AND LOWER(email) IN ("
-                    + String.join(",", java.util.Collections.nCopies(part.size(), "?")) + ")", String.class, args.toArray()));
+                    + String.join(",", Collections.nCopies(part.size(), "?")) + ")", String.class, args.toArray()));
         }
         return active;
     }
@@ -234,7 +243,7 @@ class WorkflowPeople {
                         + " AND (enabled IS NULL OR enabled = TRUE) AND (status IS NULL OR status <> 'Disabled')"
                         + " AND (primary_role = ? OR id IN (SELECT parent_id FROM " + db.table(BaobabConstants.Resources.USER_ROLE_ASSIGNMENT)
                         + " WHERE role = ? AND parenttype = 'User')) ORDER BY email",
-                (org.springframework.jdbc.core.ResultSetExtractor<Void>) rows -> {
+                (ResultSetExtractor<Void>) rows -> {
                     // Reads one past the limit at most, so a role of 100,000 people costs 1,001 rows, not 100,000.
                     while (emails.size() <= REMEMBERED && rows.next()) emails.add(rows.getString(1));
                     return null;
@@ -326,7 +335,7 @@ class WorkflowPeople {
                 + " WHERE tenant_id = ? AND (enabled IS NULL OR enabled = TRUE) AND (status IS NULL OR status <> 'Disabled')"
                 + " AND (LOWER(email) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) LIKE ? ESCAPE '\\')");
         if (only != null) {
-            sql.append(" AND LOWER(email) IN (").append(String.join(",", java.util.Collections.nCopies(only.size(), "?"))).append(")");
+            sql.append(" AND LOWER(email) IN (").append(String.join(",", Collections.nCopies(only.size(), "?"))).append(")");
             args.addAll(only);
         }
         sql.append(" ORDER BY first_name, last_name, email LIMIT ").append(limit + Math.min(excluded.size(), 50));
@@ -334,7 +343,7 @@ class WorkflowPeople {
         for (Map<String, Object> row : jdbc.queryForList(sql.toString(), args.toArray())) {
             String email = normal(String.valueOf(row.get("email")));
             if (excluded.contains(email) || found.size() >= limit) continue;
-            String full = (java.util.Objects.toString(row.get("first_name"), "") + " " + java.util.Objects.toString(row.get("last_name"), "")).trim();
+            String full = (Objects.toString(row.get("first_name"), "") + " " + Objects.toString(row.get("last_name"), "")).trim();
             found.add(new BaobabWorkflows.Person(email, full.isEmpty() ? email : full));
         }
         return found;

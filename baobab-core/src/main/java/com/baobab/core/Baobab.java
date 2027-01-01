@@ -1,11 +1,66 @@
 package com.baobab.core;
 
+import com.baobab.core.ai.BaobabAi;
+import com.baobab.core.async.AsyncRun;
+import com.baobab.core.async.BaobabAsync;
+import com.baobab.core.audit.BaobabActivity;
+import com.baobab.core.audit.BaobabReference;
+import com.baobab.core.audit.BaobabTrace;
+import com.baobab.core.audit.BaobabTraces;
+import com.baobab.core.backup.BaobabBackups;
+import com.baobab.core.barcode.BaobabBarcode;
+import com.baobab.core.batch.BaobabBatches;
+import com.baobab.core.cache.BaobabCache;
+import com.baobab.core.cache.BaobabSharedCaches;
+import com.baobab.core.coalesce.BaobabCoalescing;
+import com.baobab.core.coalesce.Coalesce;
+import com.baobab.core.counter.BaobabCounters;
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.document.GenericDocument;
+import com.baobab.core.ephemeral.BaobabEphemeral;
+import com.baobab.core.ephemeral.Ephemeral;
+import com.baobab.core.exception.BaobabPrintException;
+import com.baobab.core.files.BaobabFiles;
+import com.baobab.core.generator.BaobabSchema;
+import com.baobab.core.home.BaobabAppHomes;
 import com.baobab.core.hooks.HookManager;
+import com.baobab.core.idempotency.BaobabIdempotencies;
+import com.baobab.core.idempotency.BaobabIdempotency;
+import com.baobab.core.integration.BaobabIntegrationRequests;
+import com.baobab.core.limit.BaobabLimits;
+import com.baobab.core.lock.BaobabLocks;
+import com.baobab.core.mention.BaobabMentions;
 import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.module.BaobabApps;
+import com.baobab.core.notification.BaobabNotifications;
+import com.baobab.core.notification.NotificationBuilder;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.RawSqlMode;
+import com.baobab.core.presence.BaobabPresence;
+import com.baobab.core.print.BaobabPdfRenderer;
+import com.baobab.core.print.BaobabPrinting;
+import com.baobab.core.progress.BaobabProgress;
+import com.baobab.core.progress.BaobabProgressTracker;
+import com.baobab.core.query.BaobabQueries;
+import com.baobab.core.query.BaobabQuery;
+import com.baobab.core.ranking.BaobabRankings;
+import com.baobab.core.ranking.Ranking;
+import com.baobab.core.redis.BaobabRedis;
+import com.baobab.core.redis.BaobabRedisApps;
 import com.baobab.core.registry.DocumentServiceProvider;
 import com.baobab.core.registry.DocumentServiceRegistry;
+import com.baobab.core.report.BaobabReporting;
+import com.baobab.core.security.BaobabConfirmations;
+import com.baobab.core.security.BaobabConnectedApps;
+import com.baobab.core.security.BaobabLinkedValues;
+import com.baobab.core.security.BaobabReadableRecords;
+import com.baobab.core.security.BaobabRecordSharing;
+import com.baobab.core.security.BaobabSecrets;
+import com.baobab.core.security.BaobabSecurityPosture;
+import com.baobab.core.security.BaobabSecurityPostureReader;
+import com.baobab.core.servers.BaobabServers;
+import com.baobab.core.service.BaobabFinalDocuments;
+import com.baobab.core.service.DocumentCopy;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.context.BaobabLocal;
 import com.baobab.core.cache.BaobabCaches;
@@ -17,19 +72,39 @@ import com.baobab.core.security.BaobabRecordAccess;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.service.GenericDocumentService;
+import com.baobab.core.settings.BaobabSettings;
+import com.baobab.core.settings.BaobabSettingsProvider;
+import com.baobab.core.siteevent.BaobabSiteEvents;
+import com.baobab.core.stream.BaobabStreams;
+import com.baobab.core.tree.BaobabTrees;
+import com.baobab.core.unique.BaobabUniques;
+import com.baobab.core.unique.Uniques;
+import com.baobab.core.usage.BaobabUsage;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.workflow.BaobabWorkflows;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.Locale;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Static access point to the framework's services from app code.
@@ -39,14 +114,14 @@ import java.util.function.Supplier;
  */
 @NullMarked
 @Component
-public class Baobab implements ApplicationContextAware, org.springframework.beans.factory.DisposableBean,
-        org.springframework.context.ApplicationListener<org.springframework.context.event.ContextClosedEvent> {
+public class Baobab implements ApplicationContextAware, DisposableBean,
+        ApplicationListener<ContextClosedEvent> {
 
     /**
      * Open application contexts, newest first. An application has one; tests may hold several, and when one
      * closes, static calls must fall back to a context that is still open rather than to the closed one.
      */
-    private static final java.util.Deque<ApplicationContext> CONTEXTS = new java.util.concurrent.ConcurrentLinkedDeque<>();
+    private static final Deque<ApplicationContext> CONTEXTS = new ConcurrentLinkedDeque<>();
     private static volatile @Nullable ApplicationContext context;
     private @Nullable ApplicationContext own;
 
@@ -62,7 +137,7 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * destroyed, so no static call reaches a context that is half closed.
      */
     @Override
-    public void onApplicationEvent(org.springframework.context.event.ContextClosedEvent event) {
+    public void onApplicationEvent(ContextClosedEvent event) {
         if (event.getApplicationContext() == own) destroy();
     }
 
@@ -137,8 +212,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * String total = Baobab.settings().regional().amount(invoice.getTotal());
      * }</pre>
      */
-    public static com.baobab.core.settings.BaobabSettings settings() {
-        return getInstance(com.baobab.core.settings.BaobabSettingsProvider.class).current();
+    public static BaobabSettings settings() {
+        return getInstance(BaobabSettingsProvider.class).current();
     }
 
     /**
@@ -149,8 +224,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * String job = Baobab.backups().backUpNow();
      * }</pre>
      */
-    public static com.baobab.core.backup.BaobabBackups backups() {
-        return getInstance(com.baobab.core.backup.BaobabBackups.class);
+    public static BaobabBackups backups() {
+        return getInstance(BaobabBackups.class);
     }
 
     /**
@@ -162,8 +237,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * List<String> problems = Baobab.servers().problems();
      * }</pre>
      */
-    public static com.baobab.core.servers.BaobabServers servers() {
-        return getInstance(com.baobab.core.servers.BaobabServers.class);
+    public static BaobabServers servers() {
+        return getInstance(BaobabServers.class);
     }
 
     /**
@@ -175,8 +250,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * long today = Baobab.usage().signIns().today();
      * }</pre>
      */
-    public static com.baobab.core.usage.BaobabUsage usage() {
-        return getInstance(com.baobab.core.usage.BaobabUsage.class);
+    public static BaobabUsage usage() {
+        return getInstance(BaobabUsage.class);
     }
 
     /**
@@ -186,7 +261,7 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * {@link com.baobab.core.security.BaobabConfirmations}.
      */
     public static void requireConfirmed() {
-        getInstance(com.baobab.core.security.BaobabConfirmations.class).require();
+        getInstance(BaobabConfirmations.class).require();
     }
 
     /**
@@ -209,7 +284,7 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * {@code tenant_id = ?} condition, because only the outer result is filtered.
      */
     public static List<Map<String, @Nullable Object>> sql(String query, List<?> params) {
-        return db().sql(null, query, params, com.baobab.core.persistence.RawSqlMode.TENANT_SCOPED);
+        return db().sql(null, query, params, RawSqlMode.TENANT_SCOPED);
     }
 
     /**
@@ -217,8 +292,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * throws. Joins a transaction already running.
      */
     public static <T> T transaction(Supplier<T> work) {
-        var template = new org.springframework.transaction.support.TransactionTemplate(
-                getInstance(org.springframework.transaction.PlatformTransactionManager.class));
+        var template = new TransactionTemplate(
+                getInstance(PlatformTransactionManager.class));
         return template.execute(status -> work.get());
     }
 
@@ -244,7 +319,7 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
 
     /** Read-only SQL across every tenant, for framework and operator work. Never pass it user input. */
     public static List<Map<String, @Nullable Object>> sqlAcrossTenants(String query, List<?> params) {
-        return db().sql(null, query, params, com.baobab.core.persistence.RawSqlMode.PRIVILEGED);
+        return db().sql(null, query, params, RawSqlMode.PRIVILEGED);
     }
 
     /**
@@ -278,7 +353,7 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * {@code Baobab.linked("Task", task, "project.client")}. For a record your code already holds, such as in a hook.
      */
     public static Map<String, @Nullable Object> linked(String documentType, BaobabDocument record, String... paths) {
-        return getInstance(com.baobab.core.security.BaobabLinkedValues.class).values(documentType, record, List.of(paths));
+        return getInstance(BaobabLinkedValues.class).values(documentType, record, List.of(paths));
     }
 
     /**
@@ -286,13 +361,13 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * See {@link com.baobab.core.print.BaobabPrinting}.
      */
     /** A QR code to make as PNG, SVG or a data address: {@code Baobab.qr(link).size(240).png()}. */
-    public static com.baobab.core.barcode.BaobabBarcode qr(String text) {
-        return com.baobab.core.barcode.BaobabBarcode.qr(text);
+    public static BaobabBarcode qr(String text) {
+        return BaobabBarcode.qr(text);
     }
 
     /** A barcode of the given format: {@code Baobab.barcode(Format.CODE_128, "INV-1").svg()}. */
-    public static com.baobab.core.barcode.BaobabBarcode barcode(com.baobab.core.barcode.BaobabBarcode.Format format, String text) {
-        return com.baobab.core.barcode.BaobabBarcode.of(format, text);
+    public static BaobabBarcode barcode(BaobabBarcode.Format format, String text) {
+        return BaobabBarcode.of(format, text);
     }
 
     /**
@@ -300,8 +375,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * {@code Baobab.batches().over("Customer", filters).run("statements", "send", args)}. See
      * {@link com.baobab.core.batch.BaobabBatches}.
      */
-    public static com.baobab.core.batch.BaobabBatches batches() {
-        return getInstance(com.baobab.core.batch.BaobabBatches.class);
+    public static BaobabBatches batches() {
+        return getInstance(BaobabBatches.class);
     }
 
     /**
@@ -309,8 +384,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * ({@code group()}), many items a few at a time ({@code each}), one call with a fallback ({@code call}), or
      * without waiting ({@code background}, {@code afterCommit}). See {@link com.baobab.core.async.AsyncRun}.
      */
-    public static com.baobab.core.async.AsyncRun async() {
-        return getInstance(com.baobab.core.async.BaobabAsync.class).run();
+    public static AsyncRun async() {
+        return getInstance(BaobabAsync.class).run();
     }
 
     /**
@@ -318,8 +393,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * {@code Baobab.cache("billing.rates").get(key, Rates.class, Duration.ofMinutes(10), this::fetch)} computes a
      * missing value once for the whole site. See {@link com.baobab.core.cache.BaobabCache}.
      */
-    public static com.baobab.core.cache.BaobabCache cache(String name) {
-        return getInstance(com.baobab.core.cache.BaobabSharedCaches.class).named(name);
+    public static BaobabCache cache(String name) {
+        return getInstance(BaobabSharedCaches.class).named(name);
     }
 
     /**
@@ -327,8 +402,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * {@code withLock} (renews while the work runs) and {@code once} (at most once per period across servers). See
      * {@link com.baobab.core.lock.BaobabLocks}.
      */
-    public static com.baobab.core.lock.BaobabLocks locks() {
-        return getInstance(com.baobab.core.lock.BaobabLocks.class);
+    public static BaobabLocks locks() {
+        return getInstance(BaobabLocks.class);
     }
 
     /**
@@ -336,8 +411,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * {@code subscribe(topic, handler)} or {@code @BaobabOnSiteEvent(topic)} on a bean method. Ids, not data. See
      * {@link com.baobab.core.siteevent.BaobabSiteEvents}.
      */
-    public static com.baobab.core.siteevent.BaobabSiteEvents siteEvents() {
-        return getInstance(com.baobab.core.siteevent.BaobabSiteEvents.class);
+    public static BaobabSiteEvents siteEvents() {
+        return getInstance(BaobabSiteEvents.class);
     }
 
     /**
@@ -345,8 +420,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * Duration.ofHours(24)).run(paymentId, Charge.class, () -> gateway.charge(...))} returns the first answer to every
      * repeat, on any server. See {@link com.baobab.core.idempotency.BaobabIdempotency}.
      */
-    public static com.baobab.core.idempotency.BaobabIdempotency idempotent(String name, java.time.Duration kept) {
-        return getInstance(com.baobab.core.idempotency.BaobabIdempotencies.class).named(name, kept);
+    public static BaobabIdempotency idempotent(String name, Duration kept) {
+        return getInstance(BaobabIdempotencies.class).named(name, kept);
     }
 
     /**
@@ -354,8 +429,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * Duration.ofMinutes(1)).require(customerId)} refuses with 429 once used up; {@code attempts(...)} locks after
      * too many tries. See {@link com.baobab.core.limit.BaobabLimits}.
      */
-    public static com.baobab.core.limit.BaobabLimits limits() {
-        return getInstance(com.baobab.core.limit.BaobabLimits.class);
+    public static BaobabLimits limits() {
+        return getInstance(BaobabLimits.class);
     }
 
     /**
@@ -363,8 +438,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * {@code Baobab.redis("loan").command("HINCRBY", "branch-totals", "harare", "1250")}. Needs Redis. See
      * {@link com.baobab.core.redis.BaobabRedis}.
      */
-    public static com.baobab.core.redis.BaobabRedis redis(String app) {
-        return getInstance(com.baobab.core.redis.BaobabRedisApps.class).app(app);
+    public static BaobabRedis redis(String app) {
+        return getInstance(BaobabRedisApps.class).app(app);
     }
 
     /**
@@ -372,24 +447,24 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * drafts. {@code Baobab.ephemeral("loan.offer-links").keptFor(Duration.ofHours(24)).issue(offer)}. See
      * {@link com.baobab.core.ephemeral.BaobabEphemeral}.
      */
-    public static com.baobab.core.ephemeral.Ephemeral ephemeral(String name) {
-        return getInstance(com.baobab.core.ephemeral.BaobabEphemeral.class).named(name);
+    public static Ephemeral ephemeral(String name) {
+        return getInstance(BaobabEphemeral.class).named(name);
     }
 
     /**
      * A top list every server shares: {@code Baobab.rankings("task.most-opened").add(project)}, then {@code top(10)}.
      * See {@link com.baobab.core.ranking.BaobabRankings}.
      */
-    public static com.baobab.core.ranking.Ranking rankings(String name) {
-        return getInstance(com.baobab.core.ranking.BaobabRankings.class).named(name);
+    public static Ranking rankings(String name) {
+        return getInstance(BaobabRankings.class).named(name);
     }
 
     /**
      * A per-day count of different things every server shares: {@code Baobab.uniques("desk.people").add(user)}, then
      * {@code count()} or {@code countLastDays(7)}. See {@link com.baobab.core.unique.BaobabUniques}.
      */
-    public static com.baobab.core.unique.Uniques uniques(String name) {
-        return getInstance(com.baobab.core.unique.BaobabUniques.class).named(name);
+    public static Uniques uniques(String name) {
+        return getInstance(BaobabUniques.class).named(name);
     }
 
     /**
@@ -397,8 +472,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * end if it was asked for again: {@code Baobab.coalesce("search.reindex.Invoice").atMostEvery(Duration.ofSeconds(10)).run(work)}.
      * See {@link com.baobab.core.coalesce.BaobabCoalescing}.
      */
-    public static com.baobab.core.coalesce.Coalesce coalesce(String name) {
-        return getInstance(com.baobab.core.coalesce.BaobabCoalescing.class).named(name);
+    public static Coalesce coalesce(String name) {
+        return getInstance(BaobabCoalescing.class).named(name);
     }
 
     /**
@@ -406,16 +481,16 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * and {@code @BaobabOnStream(stream, group)} to handle each event once per group. See
      * {@link com.baobab.core.stream.BaobabStreams}.
      */
-    public static com.baobab.core.stream.BaobabStreams streams() {
-        return getInstance(com.baobab.core.stream.BaobabStreams.class);
+    public static BaobabStreams streams() {
+        return getInstance(BaobabStreams.class);
     }
 
     /**
      * Who has a record open and who is changing it, on every server: {@code Baobab.presence().here("Loan", "LN-1",
      * editing)}. See {@link com.baobab.core.presence.BaobabPresence}.
      */
-    public static com.baobab.core.presence.BaobabPresence presence() {
-        return getInstance(com.baobab.core.presence.BaobabPresence.class);
+    public static BaobabPresence presence() {
+        return getInstance(BaobabPresence.class);
     }
 
     /**
@@ -423,8 +498,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * {@code Baobab.progress("import:" + id).start(rows, "Checking").add(1)...finish("Done")}. See
      * {@link com.baobab.core.progress.BaobabProgressTracker}.
      */
-    public static com.baobab.core.progress.BaobabProgress progress(String key) {
-        return getInstance(com.baobab.core.progress.BaobabProgressTracker.class).of(key);
+    public static BaobabProgress progress(String key) {
+        return getInstance(BaobabProgressTracker.class).of(key);
     }
 
     /**
@@ -432,25 +507,25 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * {@code recordChanges("Loan")} for cache keys that move on when records change. See
      * {@link com.baobab.core.counter.BaobabCounters}.
      */
-    public static com.baobab.core.counter.BaobabCounters counters() {
-        return getInstance(com.baobab.core.counter.BaobabCounters.class);
+    public static BaobabCounters counters() {
+        return getInstance(BaobabCounters.class);
     }
 
-    public static com.baobab.core.print.BaobabPrinting print() {
-        return getInstance(com.baobab.core.print.BaobabPrinting.class);
+    public static BaobabPrinting print() {
+        return getInstance(BaobabPrinting.class);
     }
 
     /**
      * Turns any HTML an app builds into a PDF, safely: {@code Baobab.pdf().render(html, out)}. Needs the baobab-pdf
      * module or another {@link com.baobab.core.print.BaobabPdfRenderer}; throws {@code BaobabPrintException} without one.
      */
-    public static com.baobab.core.print.BaobabPdfRenderer pdf() {
+    public static BaobabPdfRenderer pdf() {
         if (context == null) {
             throw new IllegalStateException("Baobab framework not initialized. Ensure Spring application is running.");
         }
-        com.baobab.core.print.BaobabPdfRenderer found = context.getBeanProvider(com.baobab.core.print.BaobabPdfRenderer.class).getIfAvailable();
+        BaobabPdfRenderer found = context.getBeanProvider(BaobabPdfRenderer.class).getIfAvailable();
         if (found == null) {
-            throw new com.baobab.core.exception.BaobabPrintException(com.baobab.core.exception.BaobabPrintException.Reason.NOT_INSTALLED,
+            throw new BaobabPrintException(BaobabPrintException.Reason.NOT_INSTALLED,
                     "This server makes no PDF files: the baobab-pdf module is not installed.");
         }
         return found;
@@ -461,8 +536,8 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * {@code Baobab.notify("task.assigned").document(task).to(Recipient.user(email)).send()}.
      * It is recorded with the caller's transaction and sent after commit.
      */
-    public static com.baobab.core.notification.NotificationBuilder notify(String event) {
-        return getInstance(com.baobab.core.notification.BaobabNotifications.class).notify(event);
+    public static NotificationBuilder notify(String event) {
+        return getInstance(BaobabNotifications.class).notify(event);
     }
 
     /**
@@ -472,12 +547,12 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * For a column of a table field pass {@code "table.column"}. {@code null} when the field is empty.
      */
     public static @Nullable String secret(BaobabDocument document, String field) {
-        return getInstance(com.baobab.core.security.BaobabSecrets.class).reveal(document, field);
+        return getInstance(BaobabSecrets.class).reveal(document, field);
     }
 
     /** A notification whose subject, body and channels the code gives. */
-    public static com.baobab.core.notification.NotificationBuilder notification() {
-        return getInstance(com.baobab.core.notification.BaobabNotifications.class).notification();
+    public static NotificationBuilder notification() {
+        return getInstance(BaobabNotifications.class).notification();
     }
 
     /**
@@ -491,7 +566,7 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
 
     /** {@link #single(Class)} for a document type without a class in your code. */
     public static BaobabDocument single(String documentType) {
-        return getInstance(com.baobab.core.service.GenericDocumentService.class).getSingle(documentType);
+        return getInstance(GenericDocumentService.class).getSingle(documentType);
     }
 
     /**
@@ -500,7 +575,7 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      */
     public static List<BaobabDocument> list(String documentType, Map<String, @Nullable Object> equals, int limit) {
         BaobabRecordAccess access = requireReach(documentType);
-        List<FilterCriterion> filters = new java.util.ArrayList<>();
+        List<FilterCriterion> filters = new ArrayList<>();
         equals.forEach((field, value) -> filters.add(new FilterCriterion(field, SqlFilterOperator.EQ, value)));
         filters.addAll(access.conditions(documentType, BaobabRecordAccess.READ, filters));
         return untyped(documentType).getList(documentType, filters, limit, 0);
@@ -515,32 +590,32 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * Baobab.query("SalesInvoice").groupBy("customer.region").sum("total", "invoiced").count("invoices").rows();
      * }</pre>
      */
-    public static com.baobab.core.query.BaobabQuery query(String documentType) {
-        return getInstance(com.baobab.core.query.BaobabQueries.class).query(documentType);
+    public static BaobabQuery query(String documentType) {
+        return getInstance(BaobabQueries.class).query(documentType);
     }
 
     /**
      * Saved reports (Report records): a page of rows, or an export as a background job that notifies the person when
      * the file is ready. App reports implement {@link com.baobab.core.report.BaobabReportSource}.
      */
-    public static com.baobab.core.report.BaobabReporting reports() {
-        return getInstance(com.baobab.core.report.BaobabReporting.class);
+    public static BaobabReporting reports() {
+        return getInstance(BaobabReporting.class);
     }
 
     /**
      * Files app code makes, stored like uploads: in a folder, private or public, optionally attached to a record.
      * See {@link com.baobab.core.files.BaobabFiles}.
      */
-    public static com.baobab.core.files.BaobabFiles files() {
-        return getInstance(com.baobab.core.files.BaobabFiles.class);
+    public static BaobabFiles files() {
+        return getInstance(BaobabFiles.class);
     }
 
     /**
      * Turning installed apps off and on, without uninstalling them and without a restart. See
      * {@link com.baobab.core.module.BaobabApps}.
      */
-    public static com.baobab.core.module.BaobabApps apps() {
-        return getInstance(com.baobab.core.module.BaobabApps.class);
+    public static BaobabApps apps() {
+        return getInstance(BaobabApps.class);
     }
 
     /**
@@ -548,21 +623,21 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * site key was rotated, how many System Managers and API secrets there are. Facts only, never secret values; for
      * System Managers of the main workspace and server code. See {@link com.baobab.core.security.BaobabSecurityPosture}.
      */
-    public static com.baobab.core.security.BaobabSecurityPosture securityPosture() {
-        return getInstance(com.baobab.core.security.BaobabSecurityPostureReader.class).read();
+    public static BaobabSecurityPosture securityPosture() {
+        return getInstance(BaobabSecurityPostureReader.class).read();
     }
 
     /** A query from its plain-data form, as a saved report or REST holds it. */
-    public static com.baobab.core.query.BaobabQuery query(com.baobab.core.query.BaobabQuery.Spec spec) {
-        return getInstance(com.baobab.core.query.BaobabQueries.class).query(spec);
+    public static BaobabQuery query(BaobabQuery.Spec spec) {
+        return getInstance(BaobabQueries.class).query(spec);
     }
 
     /**
      * What the current user may read of a document type, for SQL of your own: the ids within their permissions, record
      * scopes and shares, the fields hidden from them, and the records themselves with field policies applied.
      */
-    public static com.baobab.core.security.BaobabReadableRecords.Readable readable(String documentType) {
-        return getInstance(com.baobab.core.security.BaobabReadableRecords.class).of(documentType);
+    public static BaobabReadableRecords.Readable readable(String documentType) {
+        return getInstance(BaobabReadableRecords.class).of(documentType);
     }
 
     private static BaobabRecordAccess requireReach(String documentType) {
@@ -578,11 +653,11 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * {@code Baobab.documents("Timesheet").submit("TS-0042")}. See {@link com.baobab.core.service.BaobabFinalDocuments}.
      */
     public static FinalDocuments documents(String documentType) {
-        return new FinalDocuments(documentType, getInstance(com.baobab.core.service.BaobabFinalDocuments.class));
+        return new FinalDocuments(documentType, getInstance(BaobabFinalDocuments.class));
     }
 
     /** The final-document steps for one document type; see {@link #documents(String)}. */
-    public record FinalDocuments(String documentType, com.baobab.core.service.BaobabFinalDocuments steps) {
+    public record FinalDocuments(String documentType, BaobabFinalDocuments steps) {
         /** Draft to Submitted. */
         public BaobabDocument submit(String name) { return steps.submit(documentType, name); }
         /** Submitted to Cancelled, with why; refused while submitted records still link to it. */
@@ -593,11 +668,11 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
          * Submits every draft the filters match, in the background as the current person; returns the background job.
          * Each record is checked and saved on its own, so one refusal doesn't stop the rest.
          */
-        public String submitAll(java.util.List<com.baobab.core.persistence.FilterCriterion> filters) {
+        public String submitAll(List<FilterCriterion> filters) {
             return steps.submitAll(documentType, filters);
         }
         /** Cancels every submitted record the filters match, with one reason, in the background; returns the job. */
-        public String cancelAll(java.util.List<com.baobab.core.persistence.FilterCriterion> filters, String reason) {
+        public String cancelAll(List<com.baobab.core.persistence.FilterCriterion> filters, String reason) {
             return steps.cancelAll(documentType, filters, reason);
         }
     }
@@ -612,7 +687,7 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
         BaobabDocument document;
         try {
             // The document's own class when it has one, so its service, hooks and validation see what they expect.
-            document = service.getDocClass() == BaobabDocument.class ? new com.baobab.core.document.GenericDocument()
+            document = service.getDocClass() == BaobabDocument.class ? new GenericDocument()
                     : service.getDocClass().getDeclaredConstructor().newInstance();
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Cannot create a " + documentType, failure);
@@ -626,7 +701,7 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * fields marked {@code no_copy}, unique fields and passwords. Change what differs and pass them to {@link #create}.
      */
     public static Map<String, @Nullable Object> copyValues(BaobabDocument record) {
-        return com.baobab.core.service.DocumentCopy.values(meta(), record);
+        return DocumentCopy.values(meta(), record);
     }
 
     @SuppressWarnings("unchecked")
@@ -650,23 +725,23 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
     }
 
     /** Shares one record with a user or role: {@code Baobab.sharing().share(task, RecordGrant.user(email).edit())}. */
-    public static com.baobab.core.security.BaobabRecordSharing sharing() {
-        return getInstance(com.baobab.core.security.BaobabRecordSharing.class);
+    public static BaobabRecordSharing sharing() {
+        return getInstance(BaobabRecordSharing.class);
     }
 
     /** Approval workflows: {@code Baobab.workflow().act(loan, "Approve", Act.reason("Within limit"))}. */
-    public static com.baobab.core.workflow.BaobabWorkflows workflow() {
-        return getInstance(com.baobab.core.workflow.BaobabWorkflows.class);
+    public static BaobabWorkflows workflow() {
+        return getInstance(BaobabWorkflows.class);
     }
 
     /** Applications people sign in to with their Baobab account: {@code Baobab.connectedApps().newSecret(name)}. */
-    public static com.baobab.core.security.BaobabConnectedApps connectedApps() {
-        return getInstance(com.baobab.core.security.BaobabConnectedApps.class);
+    public static BaobabConnectedApps connectedApps() {
+        return getInstance(BaobabConnectedApps.class);
     }
 
     /** An app's home page for the current user, and the numbers and lists on it: {@code Baobab.homes().home("task")}. */
-    public static com.baobab.core.home.BaobabAppHomes homes() {
-        return getInstance(com.baobab.core.home.BaobabAppHomes.class);
+    public static BaobabAppHomes homes() {
+        return getInstance(BaobabAppHomes.class);
     }
 
     /**
@@ -674,57 +749,57 @@ public class Baobab implements ApplicationContextAware, org.springframework.bean
      * for later; empty outside both.
      */
     public static Optional<String> reference() {
-        return com.baobab.core.audit.BaobabReference.current();
+        return BaobabReference.current();
     }
 
     /**
      * What people did and what happened to records. An app records its own steps and asks where a record is:
      * {@code Baobab.activity().record("loan.submitted", loan)}, {@code Baobab.activity().latest(loan, "loan.*")}.
      */
-    public static com.baobab.core.audit.BaobabActivity activity() {
-        return getInstance(com.baobab.core.audit.BaobabActivity.class);
+    public static BaobabActivity activity() {
+        return getInstance(BaobabActivity.class);
     }
 
     /**
      * Integration Request records: calls to or from other systems, kept to look at later. A plain record; saving one
      * sends, waits for and retries nothing: {@code Baobab.integrationRequests().save(IntegrationRequest.outbound("fiscal", "submit"))}.
      */
-    public static com.baobab.core.integration.BaobabIntegrationRequests integrationRequests() {
-        return getInstance(com.baobab.core.integration.BaobabIntegrationRequests.class);
+    public static BaobabIntegrationRequests integrationRequests() {
+        return getInstance(BaobabIntegrationRequests.class);
     }
 
     /** The exceptions and activity behind a reference, as the current user may read them. */
-    public static com.baobab.core.audit.BaobabTrace trace(String reference) {
-        return getInstance(com.baobab.core.audit.BaobabTraces.class).find(reference);
+    public static BaobabTrace trace(String reference) {
+        return getInstance(BaobabTraces.class).find(reference);
     }
 
     /** The workspace's model for an app's own features: {@code Baobab.ai().client().prompt().user(text).call().content()}. */
-    public static com.baobab.core.ai.BaobabAi ai() {
-        return getInstance(com.baobab.core.ai.BaobabAi.class);
+    public static BaobabAi ai() {
+        return getInstance(BaobabAi.class);
     }
 
     /** Comments that mention people, and the same for an app's own texts: {@code Baobab.mentions().comment(task, text)}. */
-    public static com.baobab.core.mention.BaobabMentions mentions() {
-        return getInstance(com.baobab.core.mention.BaobabMentions.class);
+    public static BaobabMentions mentions() {
+        return getInstance(BaobabMentions.class);
     }
 
     /**
      * Records of a tree document type as the current user may read them:
      * {@code Baobab.tree("Account").children("Assets", 50, 0)}, {@code roots}, {@code ancestors}, {@code descendants}, {@code isUnder}.
      */
-    public static com.baobab.core.tree.BaobabTrees.Tree tree(String documentType) {
-        return getInstance(com.baobab.core.tree.BaobabTrees.class).of(documentType);
+    public static BaobabTrees.Tree tree(String documentType) {
+        return getInstance(BaobabTrees.class).of(documentType);
     }
 
     /** Where the database differs from the document definitions: {@code Baobab.schema().differences("Task")}. */
-    public static com.baobab.core.generator.BaobabSchema schema() {
-        return getInstance(com.baobab.core.generator.BaobabSchema.class);
+    public static BaobabSchema schema() {
+        return getInstance(BaobabSchema.class);
     }
 
     /** Throws {@link BaobabPermissionDeniedException} (403) unless the current user may perform {@code action}. */
     public static void requirePermission(String documentType, String action) {
         if (!can(documentType, action)) {
-            throw new BaobabPermissionDeniedException("Not permitted to " + action.toLowerCase(java.util.Locale.ROOT)
+            throw new BaobabPermissionDeniedException("Not permitted to " + action.toLowerCase(Locale.ROOT)
                     + " " + documentType);
         }
     }

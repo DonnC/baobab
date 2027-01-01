@@ -11,6 +11,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -112,7 +113,7 @@ public final class BaobabLimit {
             return new LimitResult(left > 0, max, left, left > 0 ? Duration.ZERO : reset, reset);
         }
         Window now = currentWindow();
-        var counts = store.getAll(java.util.List.of(now.current(key), now.previous(key)));
+        var counts = store.getAll(List.of(now.current(key), now.previous(key)));
         long current = number(counts.get(0));
         long previous = number(counts.get(1));
         long used = (long) Math.ceil(previous * now.previousWeight() + current);

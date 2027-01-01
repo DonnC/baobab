@@ -2,12 +2,9 @@
   "resource_name": "AiSettings",
   "resource_label": "AI Settings",
   "module": "core",
-  "table_name": "tabAiSettings",
   "tenant_scoped": true,
   "autoname": "UUID",
   "track_changes": true,
-  "user_cannot_create": false,
-  "virtual_document": false,
   "single": true,
   "fields": [
     {
@@ -16,10 +13,7 @@
       "label": "Enabled",
       "fieldtype": "boolean",
       "storage": "physical",
-      "required": false,
-      "default_value": false,
-      "indexed": false,
-      "in_list_view": false
+      "default_value": false
     },
     {
       "field_id": "ai-settings-provider",
@@ -27,41 +21,28 @@
       "label": "Provider",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
-      "default_value": "anthropic",
-      "indexed": false,
-      "in_list_view": false,
-      "options": null
+      "default_value": "anthropic"
     },
     {
       "field_id": "ai-settings-model",
       "fieldname": "model",
       "label": "Model",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "ai-settings-base-url",
       "fieldname": "base_url",
       "label": "Base URL",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "ai-settings-api-key",
       "fieldname": "api_key",
       "label": "API Key",
       "fieldtype": "secret",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "ai-settings-effort",
@@ -69,10 +50,7 @@
       "label": "Effort",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
       "default_value": "default",
-      "indexed": false,
-      "in_list_view": false,
       "options": "default\nlow\nmedium\nhigh"
     },
     {
@@ -81,10 +59,7 @@
       "label": "Tool Calls per Answer",
       "fieldtype": "int",
       "storage": "physical",
-      "required": false,
-      "default_value": "12",
-      "indexed": false,
-      "in_list_view": false
+      "default_value": "12"
     },
     {
       "field_id": "ai-settings-user-daily-tokens",
@@ -92,10 +67,7 @@
       "label": "Tokens per User per Day",
       "fieldtype": "int",
       "storage": "physical",
-      "required": false,
-      "default_value": "500000",
-      "indexed": false,
-      "in_list_view": false
+      "default_value": "500000"
     },
     {
       "field_id": "ai-settings-tenant-monthly-tokens",
@@ -103,32 +75,21 @@
       "label": "Tokens per Workspace per Month",
       "fieldtype": "int",
       "storage": "physical",
-      "required": false,
-      "default_value": "0",
-      "indexed": false,
-      "in_list_view": false
+      "default_value": "0"
     },
     {
       "field_id": "ai-settings-hidden-fields",
       "fieldname": "hidden_fields",
       "label": "Hidden Fields",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "ai-settings-organization-instructions",
       "fieldname": "organization_instructions",
       "label": "Organization Instructions",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     }
-  ],
-  "authoring_editable": false,
-  "core_document": true
+  ]
 }

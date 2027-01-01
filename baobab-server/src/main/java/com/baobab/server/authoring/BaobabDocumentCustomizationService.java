@@ -1,5 +1,7 @@
 package com.baobab.server.authoring;
 
+import com.baobab.core.metadata.BFieldType;
+import com.baobab.core.schema.BaobabExtractedSchemaMapper;
 import tools.jackson.core.JacksonException;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
@@ -217,7 +219,7 @@ public class BaobabDocumentCustomizationService {
 
     /** Table rows are stored one level deep, so a customization cannot put a table inside table rows. */
     private void requireNoTableInTableRows(String documentType, ObjectNode field) {
-        if (!com.baobab.core.schema.BaobabExtractedSchemaMapper.isTableType(field.path("fieldtype").asString(""))) return;
+        if (!BaobabExtractedSchemaMapper.isTableType(field.path("fieldtype").asString(""))) return;
         String label = field.path("label").asString(field.path("fieldname").asString(""));
         String raw = field.path("options").asString("");
         String named = raw.trim();
@@ -231,7 +233,7 @@ public class BaobabDocumentCustomizationService {
         }
         String rowType = field.path("options").asString("").trim();
         boolean rowsHaveTable = rowType.equals(documentType) || resourceRegistry.find(rowType)
-                .map(rows -> rows.fields().stream().anyMatch(column -> column.fieldtype() == com.baobab.core.metadata.BFieldType.TABLE))
+                .map(rows -> rows.fields().stream().anyMatch(column -> column.fieldtype() == BFieldType.TABLE))
                 .orElse(false);
         if (rowsHaveTable) {
             throw new BaobabValidationException("The table " + label + " uses " + rowType

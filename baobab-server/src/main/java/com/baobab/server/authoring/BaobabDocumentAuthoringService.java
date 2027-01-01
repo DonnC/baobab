@@ -5,18 +5,26 @@ import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabPersistenceException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.generator.BaobabSourceWrites;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.FetchFrom;
+import com.baobab.core.metadata.FieldDefaults;
 import com.baobab.core.module.BaobabAppManifest;
+import com.baobab.core.naming.NamingService;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.SqlReservedWords;
+import com.baobab.core.schema.BaobabExtractedFieldContract;
 import com.baobab.core.schema.BaobabExtractedSchemaContract;
 import com.baobab.core.schema.BaobabExtractedSchemaMapper;
+import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.config.BaobabSecurityBootstrapper;
 import com.baobab.server.config.BaobabWorkspaceLocator;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
 import com.baobab.server.runtime.BaobabRuntimeModeGuard;
+import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -72,11 +80,11 @@ public class BaobabDocumentAuthoringService {
         this.runtimeSchemaWorkspace = workspaceLocator.runtimeSchemaRoot(runtimeSchemaWorkspace);
     }
 
-    private com.baobab.core.generator.BaobabSourceWrites sourceWrites = com.baobab.core.generator.BaobabSourceWrites.NONE;
+    private BaobabSourceWrites sourceWrites = BaobabSourceWrites.NONE;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setSourceWrites(com.baobab.core.generator.BaobabSourceWrites sourceWrites) {
-        this.sourceWrites = sourceWrites == null ? com.baobab.core.generator.BaobabSourceWrites.NONE : sourceWrites;
+    @Autowired(required = false)
+    public void setSourceWrites(BaobabSourceWrites sourceWrites) {
+        this.sourceWrites = sourceWrites == null ? BaobabSourceWrites.NONE : sourceWrites;
     }
 
     /** The design as {@link #save} would keep it, or why it is refused. Changes nothing. */
@@ -89,10 +97,10 @@ public class BaobabDocumentAuthoringService {
         BResourceDefinition definition = extractedSchemaMapper.map(record.extractedSchema());
         assertAuthoringEditable(documentType, definition);
         requireNoCustomPrefix(definition);
-        com.baobab.core.persistence.SqlReservedWords.requireUsableColumns(definition);
-        com.baobab.core.metadata.FieldDefaults.requireValidDefaults(definition);
-        com.baobab.core.metadata.FetchFrom.requireValid(definition, resourceRegistry);
-        com.baobab.core.naming.NamingService.requireValid(definition);
+        SqlReservedWords.requireUsableColumns(definition);
+        FieldDefaults.requireValidDefaults(definition);
+        FetchFrom.requireValid(definition, resourceRegistry);
+        NamingService.requireValid(definition);
         if (definition.single() && record.extractedSchema().isChildTable()) {
             throw new BaobabValidationException("A child table cannot be a single document.");
         }
@@ -113,7 +121,7 @@ public class BaobabDocumentAuthoringService {
         if (definition.submittable()) return;
         BResourceDefinition current = resourceRegistry.find(documentType).orElse(null);
         if (current == null || !current.submittable()) return;
-        if (baobabDB.anyWithStatus(current, com.baobab.core.utils.BaobabConstants.DOCSTATUS_SUBMITTED)) {
+        if (baobabDB.anyWithStatus(current, BaobabConstants.DOCSTATUS_SUBMITTED)) {
             throw new BaobabValidationException(current.resourceLabel()
                     + " has submitted records, so it stays a final document. Cancel them first to turn submit off.");
         }
@@ -129,8 +137,8 @@ public class BaobabDocumentAuthoringService {
         // Files, registry and database cannot share one transaction, so a save runs in two stages. Until the table is
         // changed, a failure puts the previous files and definition back. Once it is changed, the record is stored
         // first, so what is stored always matches the table, and a later failure says that saving again finishes it.
-        java.util.Optional<BResourceDefinition> previous = resourceRegistry.find(documentType);
-        java.util.Optional<BaobabDocumentAuthoringRecord> previousRecord = store.find(documentType);
+        Optional<BResourceDefinition> previous = resourceRegistry.find(documentType);
+        Optional<BaobabDocumentAuthoringRecord> previousRecord = store.find(documentType);
         BResourceDefinition effective;
         try {
             // The app's own files and classes describe only its own fields; other apps' custom fields join at runtime.
@@ -160,8 +168,8 @@ public class BaobabDocumentAuthoringService {
     }
 
     /** Puts back the definition and app files a failed save replaced, or removes those of a new document type. */
-    private void undo(String documentType, BResourceDefinition attempted, java.util.Optional<BResourceDefinition> previous,
-                      java.util.Optional<BaobabDocumentAuthoringRecord> previousRecord) {
+    private void undo(String documentType, BResourceDefinition attempted, Optional<BResourceDefinition> previous,
+                      Optional<BaobabDocumentAuthoringRecord> previousRecord) {
         try {
             if (previous.isPresent()) {
                 resourceRegistry.register(previous.get());
@@ -189,9 +197,9 @@ public class BaobabDocumentAuthoringService {
         BaobabDocumentAuthoringRecord record = store.find(documentType)
                 .orElseThrow(() -> new BaobabValidationException("Unknown document: " + documentType));
         BResourceDefinition effective = effectiveDefinition(record);
-        com.baobab.core.persistence.SqlReservedWords.requireUsableColumns(effective);
-        com.baobab.core.metadata.FieldDefaults.requireValidDefaults(effective);
-        com.baobab.core.metadata.FetchFrom.requireValid(effective, resourceRegistry);
+        SqlReservedWords.requireUsableColumns(effective);
+        FieldDefaults.requireValidDefaults(effective);
+        FetchFrom.requireValid(effective, resourceRegistry);
         resourceRegistry.register(effective);
         syncRuntimeSchema(effective);
         securityBootstrapper.ensureDeveloperPermissions(effective);
@@ -202,7 +210,7 @@ public class BaobabDocumentAuthoringService {
     public List<String> originalFieldnames(String documentType) {
         return store.find(documentType)
                 .map(record -> record.extractedSchema().fields().stream()
-                        .map(com.baobab.core.schema.BaobabExtractedFieldContract::fieldname)
+                        .map(BaobabExtractedFieldContract::fieldname)
                         .toList())
                 .orElse(List.of());
     }
@@ -225,9 +233,9 @@ public class BaobabDocumentAuthoringService {
 
     private void requireNoCustomPrefix(BResourceDefinition definition) {
         for (BFieldDefinition field : definition.fields()) {
-            if (field.fieldname() != null && field.fieldname().startsWith(com.baobab.core.utils.BaobabConstants.CUSTOM_FIELD_PREFIX)) {
+            if (field.fieldname() != null && field.fieldname().startsWith(BaobabConstants.CUSTOM_FIELD_PREFIX)) {
                 throw new BaobabValidationException("Field " + field.fieldname() + ": names starting with "
-                        + com.baobab.core.utils.BaobabConstants.CUSTOM_FIELD_PREFIX + " are kept for fields other apps add.");
+                        + BaobabConstants.CUSTOM_FIELD_PREFIX + " are kept for fields other apps add.");
             }
         }
     }

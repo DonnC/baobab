@@ -1,5 +1,6 @@
 package com.baobab.core.document;
 
+import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -19,6 +20,6 @@ public abstract class _WorkflowStepPool extends BaobabDocument {
     private String state;
     private String poolKey;
     private String status;
-    private java.time.Instant enteredAt;
-    private java.time.Instant dueAt;
+    private Instant enteredAt;
+    private Instant dueAt;
 }

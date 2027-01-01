@@ -3,7 +3,11 @@ package com.baobab.server.automation;
 import com.baobab.core.automation.AutomationDefinition;
 import com.baobab.core.automation.AutomationStep;
 import com.baobab.core.automation.AutomationValidationException;
+import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.module.BaobabAppRegistry;
+import java.math.BigInteger;
+import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -33,10 +37,10 @@ public class AutomationBots {
     private final AutomationCatalog catalog;
     private final ObjectProvider<AutomationStep> nativeSteps;
     private final ObjectProvider<BaobabAppRegistry> apps;
-    private final ObjectProvider<com.baobab.core.metadata.BResourceRegistry> documents;
+    private final ObjectProvider<BResourceRegistry> documents;
 
     public AutomationBots(AutomationCatalog catalog, ObjectProvider<AutomationStep> nativeSteps, ObjectProvider<BaobabAppRegistry> apps,
-                          ObjectProvider<com.baobab.core.metadata.BResourceRegistry> documents) {
+                          ObjectProvider<BResourceRegistry> documents) {
         this.catalog = catalog;
         this.nativeSteps = nativeSteps;
         this.apps = apps;
@@ -55,7 +59,7 @@ public class AutomationBots {
             String runtime = registration != null ? registration.runtime() : inApp ? "in_app" : "unassigned";
             String app = inApp ? implementations.stream().map(nativeOwners::get).filter(a -> !a.isEmpty()).findFirst().orElse("") : "";
             // A bot may declare documents from apps that are not installed here; it works on them once they are.
-            var documents = definition.documents().stream().filter(this::installed).collect(Collectors.toCollection(java.util.TreeSet::new));
+            var documents = definition.documents().stream().filter(this::installed).collect(Collectors.toCollection(TreeSet::new));
             int triggers = (int) definition.triggers().stream().filter(trigger -> installed(trigger.document())).count();
             return new Bot(definition.name(), definition.version(), definition.title(), definition.description(), documents,
                     runtime, app, registration == null ? null : registration.principal(), definition.nodes().size(), definition.startRoles(),
@@ -70,7 +74,7 @@ public class AutomationBots {
     public List<Bot> search(String search, String document) {
         String needle = search == null ? "" : search.strip().toLowerCase(Locale.ROOT);
         return all().stream()
-                .filter(bot -> needle.isEmpty() || java.util.stream.Stream.of(bot.name(), bot.title(), bot.description(), bot.app())
+                .filter(bot -> needle.isEmpty() || Stream.of(bot.name(), bot.title(), bot.description(), bot.app())
                         .anyMatch(text -> text != null && text.toLowerCase(Locale.ROOT).contains(needle)))
                 .filter(bot -> document == null || document.isBlank() || bot.documents().contains(document))
                 .toList();
@@ -106,7 +110,7 @@ public class AutomationBots {
         String[] a = left.split("(?<=\\d)(?=\\D)|(?<=\\D)(?=\\d)|[.\\-+_]"), b = right.split("(?<=\\d)(?=\\D)|(?<=\\D)(?=\\d)|[.\\-+_]");
         for (int i = 0; i < Math.min(a.length, b.length); i++) {
             int compared = a[i].matches("\\d+") && b[i].matches("\\d+")
-                    ? new java.math.BigInteger(a[i]).compareTo(new java.math.BigInteger(b[i])) : a[i].compareTo(b[i]);
+                    ? new BigInteger(a[i]).compareTo(new BigInteger(b[i])) : a[i].compareTo(b[i]);
             if (compared != 0) return compared;
         }
         return Integer.compare(a.length, b.length);

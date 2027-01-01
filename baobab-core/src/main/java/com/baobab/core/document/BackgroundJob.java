@@ -1,6 +1,9 @@
 package com.baobab.core.document;
 
+import lombok.Getter;
+import lombok.Setter;
+
 public class BackgroundJob extends _BackgroundJob {
-    @lombok.Getter @lombok.Setter private String queueName;
-    @lombok.Getter @lombok.Setter private String label;
+    @Getter @Setter private String queueName;
+    @Getter @Setter private String label;
 }

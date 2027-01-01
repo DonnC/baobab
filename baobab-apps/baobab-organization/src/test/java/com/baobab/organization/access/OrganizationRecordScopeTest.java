@@ -6,6 +6,7 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.organization.directory.OrganizationSettingsCache;
 import com.baobab.organization.workflow.UnitPeople;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -58,7 +59,7 @@ class OrganizationRecordScopeTest {
         when(settings.limitedTypes()).thenReturn(Map.of("Loan", new OrganizationSettingsCache.UnitField("Loan", "branch", true, true)));
         when(settings.everyUnitRoles()).thenReturn(Set.of());
         when(people.unitsOf("manager@example.org")).thenReturn(Set.of(HARARE));
-        when(people.coveredUnits("manager@example.org")).thenReturn(java.util.Optional.of(List.of(HARARE, GWERU)));
+        when(people.coveredUnits("manager@example.org")).thenReturn(Optional.of(List.of(HARARE, GWERU)));
         signedIn("manager@example.org", "Loan Officer");
         assertThat(scope.conditions("Loan")).containsExactly(new FilterCriterion("branch", SqlFilterOperator.IN, List.of(HARARE, GWERU)));
 

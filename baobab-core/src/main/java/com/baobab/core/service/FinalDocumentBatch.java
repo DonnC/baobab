@@ -4,6 +4,8 @@ import com.baobab.core.batch.BatchOutcome;
 import com.baobab.core.batch.BatchPage;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.BaobabException;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -35,8 +37,8 @@ public class FinalDocumentBatch {
         return each(page, record -> record.isSubmitted(), record -> steps.cancel(type, record.getName(), reason));
     }
 
-    private BatchOutcome each(BatchPage page, java.util.function.Predicate<BaobabDocument> due,
-            java.util.function.Consumer<BaobabDocument> step) {
+    private BatchOutcome each(BatchPage page, Predicate<BaobabDocument> due,
+            Consumer<BaobabDocument> step) {
         int done = 0, failed = 0, skipped = 0;
         for (Object item : page.items()) {
             if (!(item instanceof BaobabDocument record) || !due.test(record)) {

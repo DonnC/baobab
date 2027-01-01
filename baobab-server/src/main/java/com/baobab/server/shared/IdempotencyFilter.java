@@ -17,9 +17,12 @@ import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -40,7 +43,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
     private static final Set<String> CHANGES = Set.of("POST", "PUT", "PATCH", "DELETE");
     private static final Pattern KEY = Pattern.compile("[\\x21-\\x7E]{1,255}");
     /** Endpoints that keep their keys themselves, for good: workflow actions answer a repeat with "Already done.". */
-    private static final java.util.List<String> OWN_KEYS = java.util.List.of("/api/workflow/");
+    private static final List<String> OWN_KEYS = List.of("/api/workflow/");
 
     record Answer(int status, @Nullable String contentType, @Nullable String location, String body) {
     }
@@ -121,7 +124,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
     private static void problem(HttpServletResponse response, ErrorCode code, String detail) throws IOException {
         response.setStatus(code.status());
         response.setContentType("application/problem+json");
-        response.getWriter().write(BaobabJsonUtils.toJson(java.util.Map.of("title", code.reason(), "status", code.status(),
+        response.getWriter().write(BaobabJsonUtils.toJson(Map.of("title", code.reason(), "status", code.status(),
                 "code", code.code(), "detail", detail)));
     }
 
@@ -149,7 +152,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
         @Override
         public BufferedReader getReader() {
             String encoding = getCharacterEncoding() == null ? StandardCharsets.UTF_8.name() : getCharacterEncoding();
-            return new BufferedReader(new InputStreamReader(getInputStream(), java.nio.charset.Charset.forName(encoding)));
+            return new BufferedReader(new InputStreamReader(getInputStream(), Charset.forName(encoding)));
         }
     }
 }

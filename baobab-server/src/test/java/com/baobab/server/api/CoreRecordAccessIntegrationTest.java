@@ -1,16 +1,22 @@
 package com.baobab.server.api;
 
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.job.JobManager;
+import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.security.*;
 import com.baobab.core.service.*;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.BaobabServerApplication;
+import com.baobab.server.imports.ImportPostgresIntegrationTest;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import java.util.*;
@@ -23,16 +29,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 class CoreRecordAccessIntegrationTest {
-    @org.springframework.test.context.DynamicPropertySource
-    static void database(org.springframework.test.context.DynamicPropertyRegistry properties) {
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry properties) {
         if (System.getenv("BAOBAB_IMPORT_TEST_URL") != null)
-            com.baobab.server.imports.ImportPostgresIntegrationTest.database(properties);
+            ImportPostgresIntegrationTest.database(properties);
     }
     @Autowired MockMvc mvc;
     @Autowired JobManager jobs;
     @Autowired BaobabExceptionLogger logger;
     @Autowired ExceptionLogService exceptions;
-    @Autowired com.baobab.core.metadata.BResourceRegistry registry;
+    @Autowired BResourceRegistry registry;
 
     private ResultActions as(MockHttpServletRequestBuilder request) throws Exception {
         return mvc.perform(request.header("X-Baobab-Tenant","default").header("X-Baobab-Actor",BaobabSecurityService.ADMIN_EMAIL));
@@ -51,7 +57,7 @@ class CoreRecordAccessIntegrationTest {
         as(get("/api/core/document/Role/schema")).andExpect(status().isOk()).andExpect(jsonPath("$.read_only").value(false));
     }
     @Test void repeatReadsAreFreshAndKeepOriginalCapture() throws Exception {
-        var failure=new com.baobab.core.exception.BaobabValidationException("Repeat fixture");
+        var failure=new BaobabValidationException("Repeat fixture");
         String title="repeat-"+UUID.randomUUID();
         var first=TenantContext.callAs(TenantContext.system("default"),()->logger.logSync(BaobabExceptionLogger.ExceptionLogCommand.builder(title)
                 .source("test").throwable(failure).snapshot(Map.of("captured","original","password","must-be-masked","nested",List.of(Map.of("token","nested-sensitive-value")))).build()));
@@ -59,9 +65,9 @@ class CoreRecordAccessIntegrationTest {
         TenantContext.runAs(TenantContext.system("default"),()->logger.logSync(BaobabExceptionLogger.ExceptionLogCommand.builder(title)
                 .source("test").throwable(failure).snapshot(Map.of("captured","later")).build()));
         as(get("/api/document/ExceptionLog/{name}",first.getName())).andExpect(status().isOk())
-                .andExpect(jsonPath("$.occurrences").value(2)).andExpect(jsonPath("$.snapshot").value(org.hamcrest.Matchers.containsString("original")))
-                .andExpect(jsonPath("$.snapshot").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("must-be-masked"))))
-                .andExpect(jsonPath("$.snapshot").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("nested-sensitive-value"))));
+                .andExpect(jsonPath("$.occurrences").value(2)).andExpect(jsonPath("$.snapshot").value(Matchers.containsString("original")))
+                .andExpect(jsonPath("$.snapshot").value(Matchers.not(Matchers.containsString("must-be-masked"))))
+                .andExpect(jsonPath("$.snapshot").value(Matchers.not(Matchers.containsString("nested-sensitive-value"))));
     }
     @Test void summaryProjectionOmitsHeavyDataAndCannotCrossTenants() throws Exception {
         String title="summary-"+UUID.randomUUID();

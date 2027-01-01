@@ -2,6 +2,7 @@ package com.baobab.testapp.document;
 
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
+import java.time.LocalDate;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -22,7 +23,7 @@ public abstract class _Task extends BaobabDocument {
 
     private String subject;
     private String status;
-    private java.time.LocalDate dueDate;
+    private LocalDate dueDate;
     private UUID project;
     private Project projectDoc;
     private List<SubTaskItem> subTaskItems = new ArrayList<>();

@@ -1,12 +1,17 @@
 package com.baobab.server.auth;
 
 import com.baobab.core.Baobab;
+import com.baobab.core.ephemeral.BaobabEphemeral;
+import com.baobab.core.ephemeral.Ephemeral;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.notification.Recipient;
 import com.baobab.core.notification.SystemEvents;
 import com.baobab.core.security.TenantContext;
+import java.net.URLEncoder;
+import java.security.NoSuchAlgorithmException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -30,13 +35,13 @@ public class PasswordResets {
     private static final Logger log = LoggerFactory.getLogger(PasswordResets.class);
     private static final String LATEST = "latest.";
 
-    private final com.baobab.core.ephemeral.BaobabEphemeral ephemeral;
-    private final org.springframework.beans.factory.ObjectProvider<LocalBaobabCredentials> credentials;
+    private final BaobabEphemeral ephemeral;
+    private final ObjectProvider<LocalBaobabCredentials> credentials;
     private final BaobabIdentityUsers users;
     private final BaobabSignIn signIn;
     private final String publicUrl;
 
-    PasswordResets(com.baobab.core.ephemeral.BaobabEphemeral ephemeral, org.springframework.beans.factory.ObjectProvider<LocalBaobabCredentials> credentials, BaobabIdentityUsers users, BaobabSignIn signIn,
+    PasswordResets(BaobabEphemeral ephemeral, ObjectProvider<LocalBaobabCredentials> credentials, BaobabIdentityUsers users, BaobabSignIn signIn,
                    @Value("${baobab.files.public-base-url:}") String publicUrl) {
         this.ephemeral = ephemeral;
         this.credentials = credentials;
@@ -58,7 +63,7 @@ public class PasswordResets {
         String token = links.issue(username);
         // Only the newest link works: asking again ends the one sent before.
         links.put(LATEST + username, hash(token));
-        String link = base + "/desk-ui/reset-password?workspace=" + java.net.URLEncoder.encode(tenant, StandardCharsets.UTF_8)
+        String link = base + "/desk-ui/reset-password?workspace=" + URLEncoder.encode(tenant, StandardCharsets.UTF_8)
                 + "&token=" + token;
         TenantContext.runAs(TenantContext.system(tenant), () -> Baobab.notify(SystemEvents.PASSWORD_RESET)
                 .channels("email").to(Recipient.email(username))
@@ -79,7 +84,7 @@ public class PasswordResets {
         PasswordChanges.tellOwner(username, "with a reset link");
     }
 
-    private com.baobab.core.ephemeral.Ephemeral links(String tenant) {
+    private Ephemeral links(String tenant) {
         return ephemeral.named("auth.password-reset").inWorkspace(tenant).keptFor(LIFETIME);
     }
 
@@ -94,7 +99,7 @@ public class PasswordResets {
     static String hash(String token) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8)));
-        } catch (java.security.NoSuchAlgorithmException impossible) {
+        } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
     }

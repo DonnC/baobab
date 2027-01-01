@@ -1,7 +1,13 @@
 package com.baobab.server.authoring;
 
+import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.metadata.BIndexDefinition;
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.BTreeSettings;
 import com.baobab.core.schema.BaobabExtractedFieldContract;
 import com.baobab.core.schema.BaobabExtractedSchemaContract;
+import java.util.LinkedHashMap;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
@@ -10,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import tools.jackson.databind.node.ObjectNode;
 
 import static com.baobab.core.utils.BaobabTextUtils.hasText;
 import static com.baobab.core.utils.BaobabTextUtils.humanize;
@@ -76,7 +83,7 @@ public class BaobabAuthoringContractFactory {
     }
 
     /** The indexes sent with the contract, or kept in the form's metadata as {@code indexes}; none when absent. */
-    private List<com.baobab.core.metadata.BIndexDefinition> resolveIndexes(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {
+    private List<BIndexDefinition> resolveIndexes(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {
         if (requestedContract != null && !requestedContract.indexes().isEmpty()) {
             return requestedContract.indexes();
         }
@@ -85,14 +92,14 @@ public class BaobabAuthoringContractFactory {
             return List.of();
         }
         try {
-            return List.of(objectMapper.treeToValue(indexes, com.baobab.core.metadata.BIndexDefinition[].class));
+            return List.of(objectMapper.treeToValue(indexes, BIndexDefinition[].class));
         } catch (RuntimeException invalid) {
-            throw new com.baobab.core.exception.BaobabValidationException("The form's indexes are not valid: " + invalid.getMessage());
+            throw new BaobabValidationException("The form's indexes are not valid: " + invalid.getMessage());
         }
     }
 
     /** The tree settings sent with the contract, or kept in the form's metadata as {@code tree}; none when absent. */
-    private com.baobab.core.metadata.BTreeSettings resolveTree(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {
+    private BTreeSettings resolveTree(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {
         if (requestedContract != null && requestedContract.tree() != null) {
             return requestedContract.tree();
         }
@@ -102,11 +109,11 @@ public class BaobabAuthoringContractFactory {
             return null;
         }
         try {
-            return objectMapper.treeToValue(tree, com.baobab.core.metadata.BTreeSettings.class);
+            return objectMapper.treeToValue(tree, BTreeSettings.class);
         } catch (RuntimeException invalid) {
             Throwable cause = invalid;
-            while (cause.getCause() != null && !(cause instanceof com.baobab.core.exception.BaobabConfigurationException)) cause = cause.getCause();
-            throw new com.baobab.core.exception.BaobabValidationException(cause.getMessage());
+            while (cause.getCause() != null && !(cause instanceof BaobabConfigurationException)) cause = cause.getCause();
+            throw new BaobabValidationException(cause.getMessage());
         }
     }
 
@@ -116,7 +123,7 @@ public class BaobabAuthoringContractFactory {
         }
         JsonNode copy = schema.deepCopy();
         if (copy.isObject()) {
-            ((tools.jackson.databind.node.ObjectNode) copy).remove("client_script");
+            ((ObjectNode) copy).remove("client_script");
         }
         return copy;
     }
@@ -214,10 +221,10 @@ public class BaobabAuthoringContractFactory {
     }
 
     /** A Link's choice limits from the form builder (`link_config.filters`): field names and single values only. */
-    private java.util.Map<String, Object> linkFilters(JsonNode field) {
+    private Map<String, Object> linkFilters(JsonNode field) {
         JsonNode filters = field == null ? null : field.path("link_config").path("filters");
         if (filters == null || !filters.isObject() || filters.isEmpty()) return null;
-        java.util.Map<String, Object> limits = new java.util.LinkedHashMap<>();
+        Map<String, Object> limits = new LinkedHashMap<>();
         for (var entry : filters.properties()) {
             if (entry.getValue().isValueNode() && !entry.getValue().isNull()) {
                 limits.put(entry.getKey(), objectMapper.convertValue(entry.getValue(), Object.class));
@@ -258,14 +265,8 @@ public class BaobabAuthoringContractFactory {
             String documentType,
             JsonNode metadata,
             BaobabExtractedSchemaContract requestedContract) {
-        if (requestedContract != null && hasText(requestedContract.tableName())) {
-            return requestedContract.tableName();
-        }
-        String metadataValue = text(metadata, "table_name", null);
-        if (hasText(metadataValue)) {
-            return metadataValue;
-        }
-        return "tab" + documentType.replaceAll("[^A-Za-z0-9]", "");
+        // Baobab names the table; a value sent from the form builder is not used.
+        return BResourceDefinition.tableFor(documentType);
     }
 
     private boolean resolveTenantScoped(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {

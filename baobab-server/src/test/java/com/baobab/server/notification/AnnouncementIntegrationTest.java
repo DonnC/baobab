@@ -1,14 +1,22 @@
 package com.baobab.server.notification;
 
+import com.baobab.core.Baobab;
+import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.security.BaobabSignInEvent;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.notification.Recipient;
+import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -38,9 +46,9 @@ class AnnouncementIntegrationTest {
     @Autowired NotificationDispatcher dispatcher;
     @Autowired NotificationRecipients recipients;
     @Autowired ReadNotificationCleanup cleanup;
-    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
-    @Autowired org.springframework.context.ApplicationEventPublisher events;
-    @Autowired com.baobab.core.persistence.BaobabDB db;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired ApplicationEventPublisher events;
+    @Autowired BaobabDB db;
 
     @Test
     void aSentAnnouncementShowsAsABannerUntilItIsWithdrawn() throws Exception {
@@ -108,8 +116,8 @@ class AnnouncementIntegrationTest {
         as(post("/api/notifications/inbox/" + copy + "/remind-later"), DEVELOPER).andExpect(status().isOk());
         assertThat(dialogs()).doesNotContain(subject);
         // ...until they next sign in.
-        events.publishEvent(new com.baobab.core.security.BaobabSignInEvent(com.baobab.core.security.BaobabSignInEvent.Outcome.SUCCEEDED,
-                "default", DEVELOPER, "127.0.0.1", "", com.baobab.core.security.BaobabSignInEvent.PASSWORD, "", Instant.now()));
+        events.publishEvent(new BaobabSignInEvent(BaobabSignInEvent.Outcome.SUCCEEDED,
+                "default", DEVELOPER, "127.0.0.1", "", BaobabSignInEvent.PASSWORD, "", Instant.now()));
         assertThat(dialogs()).contains(subject);
         // Someone else cannot answer it.
         as(post("/api/notifications/inbox/" + copy + "/acknowledge"), ADMIN).andExpect(status().isNotFound());
@@ -119,7 +127,7 @@ class AnnouncementIntegrationTest {
         assertThat(dialogs()).doesNotContain(subject);
         as(get("/api/document/Announcement/" + name), ADMIN).andExpect(jsonPath("$.acknowledged").value(1));
         // The audit trail keeps the confirmation after the notice itself is purged; it is written in the background.
-        String audit = "SELECT COUNT(*) FROM " + db.table(com.baobab.core.utils.BaobabConstants.Resources.AUDIT_EVENT)
+        String audit = "SELECT COUNT(*) FROM " + db.table(BaobabConstants.Resources.AUDIT_EVENT)
                 + " WHERE action = ? AND label = ?";
         long recorded = 0;
         for (int attempt = 0; attempt < 50 && recorded == 0; attempt++) {
@@ -178,9 +186,9 @@ class AnnouncementIntegrationTest {
         String created = as(post("/api/document/Announcement").contentType(MediaType.APPLICATION_JSON).content("""
                 {"subject": "Picker", "recipients": ["everyone"], "show_until": "2027-01-01T17:42"}"""), ADMIN)
                 .andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString();
-        java.time.ZoneId zone = TenantContext.callAs(TenantContext.system("default"), () -> com.baobab.core.Baobab.settings().regional().timeZone());
+        ZoneId zone = TenantContext.callAs(TenantContext.system("default"), () -> Baobab.settings().regional().timeZone());
         assertThat(Instant.parse(JsonPath.read(created, "$.show_until")))
-                .isEqualTo(java.time.LocalDateTime.of(2027, 1, 1, 17, 42).atZone(zone).toInstant());
+                .isEqualTo(LocalDateTime.of(2027, 1, 1, 17, 42).atZone(zone).toInstant());
     }
 
     private String dialogs() throws Exception {

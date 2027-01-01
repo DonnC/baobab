@@ -30,6 +30,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /**
  * Sign-in sessions kept in Redis, through the whole filter chain. Needs a throwaway Redis:
@@ -120,7 +121,7 @@ class RedisSessionsIntegrationTest {
         return mvc.perform(login(username)).andExpect(status().isOk()).andReturn().getResponse();
     }
 
-    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder login(String username) {
+    private static MockHttpServletRequestBuilder login(String username) {
         return post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"username\":\"" + username + "\",\"password\":\"right\"}");
     }

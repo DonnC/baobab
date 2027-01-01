@@ -1,11 +1,12 @@
 package com.example.playwrightdemo.steps;
 
 import com.baobab.core.automation.*;
+import com.baobab.rpa.WorkflowIdentity;
 import java.util.Map;
 
 public final class RecoveryStep implements AutomationStep {
-    private final com.baobab.rpa.WorkflowIdentity identity;
-    public RecoveryStep(com.baobab.rpa.WorkflowIdentity identity) { this.identity = identity; }
+    private final WorkflowIdentity identity;
+    public RecoveryStep(WorkflowIdentity identity) { this.identity = identity; }
     public String implementation() { return identity.step("recovery"); }
     public StepResult execute(AutomationStepContext ctx) {
         ctx.checkControl();

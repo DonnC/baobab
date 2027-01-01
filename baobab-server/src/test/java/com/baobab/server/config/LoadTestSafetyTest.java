@@ -1,9 +1,13 @@
 package com.baobab.server.config;
 
+import java.nio.file.Files;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.mock.env.MockEnvironment;
 import java.nio.file.Path;
 import java.util.UUID;
+import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
 class LoadTestSafetyTest {
@@ -19,7 +23,7 @@ class LoadTestSafetyTest {
     @Test void acceptsPostgresOnlyWithRunBoundOwnershipMarkerAndExactLoopbackDatabase() throws Exception {
         String id = UUID.randomUUID().toString();
         Path root = Path.of(".baobab", "test-runs", id).toAbsolutePath();
-        java.nio.file.Files.createDirectories(root);
+        Files.createDirectories(root);
         try {
             var environment = new MockEnvironment().withProperty("baobab.testing.run-id", id)
                     .withProperty("baobab.testing.run-root", root.toString())
@@ -36,8 +40,8 @@ class LoadTestSafetyTest {
             properties.setUsername("baobab_test"); properties.setPassword("random-test-password");
             properties.setDriverClassName("org.postgresql.Driver");
             assertThrows(IllegalStateException.class, () -> LoadTestSafety.validate(environment, properties));
-            java.nio.file.Files.writeString(root.resolve("postgres.json"), tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build()
-                    .writeValueAsString(java.util.Map.of("run_id", id, "container_id", "a".repeat(64),
+            Files.writeString(root.resolve("postgres.json"), JsonMapper.builderWithJackson2Defaults().build()
+                    .writeValueAsString(Map.of("run_id", id, "container_id", "a".repeat(64),
                             "host_port", 32123, "database", database)));
             assertDoesNotThrow(() -> LoadTestSafety.validate(environment, properties));
             environment.setProperty("baobab.datasource.url", properties.getUrl());
@@ -45,12 +49,12 @@ class LoadTestSafetyTest {
             environment.setProperty("baobab.datasource.password", properties.getPassword());
             environment.setProperty("baobab.datasource.driver-class-name", properties.getDriverClassName());
             assertDoesNotThrow(() -> LoadTestConfiguration.loadTestSafetyGuard(environment)
-                    .postProcessBeanFactory(new org.springframework.beans.factory.support.DefaultListableBeanFactory()));
+                    .postProcessBeanFactory(new DefaultListableBeanFactory()));
             properties.setUrl("jdbc:postgresql://127.0.0.1:5432/business_data");
             assertThrows(IllegalStateException.class, () -> LoadTestSafety.validate(environment, properties));
         } finally {
-            java.nio.file.Files.deleteIfExists(root.resolve("postgres.json"));
-            java.nio.file.Files.deleteIfExists(root);
+            Files.deleteIfExists(root.resolve("postgres.json"));
+            Files.deleteIfExists(root);
         }
     }
     @Test void acceptsOnlyFreshRunDatabaseAndIsolatedPaths() {

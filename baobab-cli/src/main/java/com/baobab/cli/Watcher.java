@@ -10,6 +10,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -56,7 +57,7 @@ final class Watcher {
             if (old.equals(now)) continue;
             Set<Path> files = new HashSet<>(old.keySet());
             files.addAll(now.keySet());
-            boolean byServer = files.stream().filter(file -> !java.util.Objects.equals(old.get(file), now.get(file)))
+            boolean byServer = files.stream().filter(file -> !Objects.equals(old.get(file), now.get(file)))
                     .allMatch(file -> serverWrites.contains(hash(file) + "\t" + real(file)));
             if (!byServer) changed.add(part);
         }

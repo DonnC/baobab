@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.redis.BaobabRedis;
 import com.baobab.core.security.TenantContext;
 import java.util.List;
 import java.util.UUID;
@@ -72,7 +73,7 @@ class ScopedRedisTest {
             var alpha = loan.inWorkspace("alpha");
             alpha.command("EXPIRE", "branch-totals", "600");
             other.inWorkspace("alpha").command("SET", "not-mine", "x");
-            assertThat(alpha.keys(50)).extracting(com.baobab.core.redis.BaobabRedis.KeyInfo::name).containsExactly("branch-totals", "stage");
+            assertThat(alpha.keys(50)).extracting(BaobabRedis.KeyInfo::name).containsExactly("branch-totals", "stage");
             var totals = alpha.keys(50).get(0);
             assertThat(totals.type()).isEqualTo("hash");
             assertThat(totals.millisLeft()).isBetween(1L, 600_000L);

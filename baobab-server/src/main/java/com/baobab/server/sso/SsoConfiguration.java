@@ -3,17 +3,23 @@ package com.baobab.server.sso;
 import com.baobab.core.audit.AuditFields;
 import com.baobab.core.audit.AuditOutcome;
 import com.baobab.core.audit.AuditRecorder;
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.generator.BaobabMigrationService;
 import com.baobab.core.security.BaobabSecrets;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.BaobabSignInClaims;
 import com.baobab.core.security.BaobabSignInPages;
+import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.auth.BaobabSessionProperties;
+import com.baobab.server.auth.LoginRateLimiter;
 import com.baobab.server.branding.BrandingService;
 import com.nimbusds.jose.jwk.source.JWKSource;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.net.URI;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -27,6 +33,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -34,6 +41,7 @@ import org.springframework.security.oauth2.server.authorization.JdbcOAuth2Author
 import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationConsentService;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
+import org.springframework.security.oauth2.server.authorization.authentication.ClientSecretAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationException;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationToken;
 import org.springframework.security.config.annotation.web.configuration.OAuth2AuthorizationServerConfiguration;
@@ -45,6 +53,7 @@ import org.springframework.security.web.DefaultRedirectStrategy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
@@ -108,7 +117,7 @@ public class SsoConfiguration {
 
         @Bean
         SsoPeople ssoPeople(BaobabSecurityService security, ObjectMapper mapper,
-                com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument> documents) {
+                DocumentService<BaobabDocument> documents) {
             return new SsoPeople(security, mapper, documents);
         }
 
@@ -166,15 +175,15 @@ public class SsoConfiguration {
         SecurityFilterChain ssoFilterChain(HttpSecurity http, SsoProperties settings, SigningKeys keys, SsoClaims claims,
                 ConnectedAppService apps, SsoPeople people, AppSignIns signIns, SsoPageWriter pages,
                 BaobabSessionProperties sessions, CookieCsrfTokenRepository csrfTokens,
-                com.baobab.server.auth.LoginRateLimiter limits,
-                org.springframework.security.crypto.password.PasswordEncoder passwords) throws Exception {
+                LoginRateLimiter limits,
+                PasswordEncoder passwords) throws Exception {
             AuthorizationServerSettings.Builder server = AuthorizationServerSettings.builder();
             if (StringUtils.hasText(settings.issuer())) {
                 server.issuer(settings.issuer());
-                java.net.URI issuer = java.net.URI.create(settings.issuer());
+                URI issuer = URI.create(settings.issuer());
                 boolean local = issuer.getHost() != null && List.of("localhost", "127.0.0.1", "[::1]").contains(issuer.getHost());
                 if (!"https".equalsIgnoreCase(issuer.getScheme()) && !local) {
-                    org.slf4j.LoggerFactory.getLogger(SsoConfiguration.class).warn(
+                    LoggerFactory.getLogger(SsoConfiguration.class).warn(
                             "baobab.security.sso.issuer is {}: applications check sign-ins against it, so outside a local test use an https address.",
                             settings.issuer());
                 }
@@ -186,7 +195,7 @@ public class SsoConfiguration {
                         PathPatternRequestMatcher.pathPattern("/sso/**"), PathPatternRequestMatcher.pathPattern("/oauth2/**")));
                 authorization.authorizationServerSettings(server.build())
                         .clientAuthentication(clients -> clients.authenticationProviders(providers -> providers.forEach(provider -> {
-                            if (provider instanceof org.springframework.security.oauth2.server.authorization.authentication.ClientSecretAuthenticationProvider secrets) {
+                            if (provider instanceof ClientSecretAuthenticationProvider secrets) {
                                 secrets.setPasswordEncoder(new OverlapSecrets(passwords));
                             }
                         })))
@@ -212,7 +221,7 @@ public class SsoConfiguration {
                     .exceptionHandling(exceptions -> exceptions.defaultAuthenticationEntryPointFor(
                             new LoginUrlAuthenticationEntryPoint("/sso/login"), new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
                     .addFilterAfter(new SsoSessionFilter(apps, people, sessions, cache, pages), CsrfFilter.class)
-                    .addFilterBefore(new TokenGuessLimit(limits), org.springframework.security.web.context.SecurityContextHolderFilter.class);
+                    .addFilterBefore(new TokenGuessLimit(limits), SecurityContextHolderFilter.class);
             return http.build();
         }
 
@@ -269,7 +278,7 @@ public class SsoConfiguration {
         }
 
         private static void signedOut(HttpServletRequest request, HttpServletResponse response, Authentication authentication)
-                throws IOException, jakarta.servlet.ServletException {
+                throws IOException, ServletException {
             var logout = (OidcLogoutAuthenticationToken) authentication;
             if (StringUtils.hasText(logout.getPostLogoutRedirectUri())) {
                 new OidcLogoutAuthenticationSuccessHandler().onAuthenticationSuccess(request, response, authentication);

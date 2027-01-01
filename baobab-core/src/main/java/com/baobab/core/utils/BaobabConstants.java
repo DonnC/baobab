@@ -1,5 +1,7 @@
 package com.baobab.core.utils;
 
+import java.util.Set;
+
 public final class BaobabConstants {
 
     private BaobabConstants() {
@@ -19,11 +21,11 @@ public final class BaobabConstants {
     public static final String FIELD_ADDITIONAL_DATA = "additional_data";
 
     /** First address segments the server serves itself; no portal may start with one. */
-    public static final java.util.Set<String> RESERVED_ADDRESSES = java.util.Set.of("api", "desk", "desk-ui", "login", "signup", "files", "actuator",
+    public static final Set<String> RESERVED_ADDRESSES = Set.of("api", "desk", "desk-ui", "login", "signup", "files", "actuator",
             "h2-console", "ws", "baobab-ws", "error", "swagger-ui", "v3", "sso", "oauth2", "connect", "userinfo", "mcp");
 
     /** Never returned by the API; change history records that they changed, not their values. */
-    public static final java.util.Set<String> SECRET_FIELDS = java.util.Set.of("client_secret", "client_secret_hash", "previous_secret_hash");
+    public static final Set<String> SECRET_FIELDS = Set.of("client_secret", "client_secret_hash", "previous_secret_hash");
 
     /** Fields an app adds to a document it does not own are named {@code custom_<app_id>_<field>}; no other field may start so. */
     public static final String CUSTOM_FIELD_PREFIX = "custom_";
@@ -117,7 +119,7 @@ public final class BaobabConstants {
         public static final String AUTOMATION_RUN = "AutomationRun";
         public static final String AUTOMATION_BOT = "AutomationBot";
         /** Execution/evidence records are written by services, never generic Desk/REST CRUD. */
-        public static final java.util.Set<String> SERVER_MANAGED = java.util.Set.of(
+        public static final Set<String> SERVER_MANAGED = Set.of(
                 BACKGROUND_JOB, EXCEPTION_LOG, INTEGRATION_REQUEST, VERSION, SYSTEM_METRIC, AUDIT_EVENT,
                 INSTALLED_APP, INSTALLED_APP_EVENT, WORKFLOW_INSTANCE, WORKFLOW_STEP, WORKFLOW_STEP_POOL, WORKFLOW_ACTION, AUTOMATION_RUN, AUTOMATION_BOT,
                 AI_CONVERSATION, AI_MESSAGE, NOTIFICATION, NOTIFICATION_DELIVERY, USER_NOTIFICATION, RECORD_SHARE, APP_HOME);

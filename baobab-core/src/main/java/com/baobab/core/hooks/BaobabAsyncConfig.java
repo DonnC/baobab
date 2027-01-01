@@ -1,5 +1,6 @@
 package com.baobab.core.hooks;
 
+import com.baobab.core.exception.BaobabConfigurationException;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.task.TaskDecorator;
@@ -36,7 +37,7 @@ public class BaobabAsyncConfig {
 
     private ThreadPoolTaskExecutor evidenceExecutor(String prefix,int workers,int capacity) {
         if (workers < 1 || workers > 8 || capacity < 1 || capacity > 10000)
-            throw new com.baobab.core.exception.BaobabConfigurationException("Evidence workers must be 1–8 and queue capacity 1–10000");
+            throw new BaobabConfigurationException("Evidence workers must be 1–8 and queue capacity 1–10000");
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(workers);
         executor.setMaxPoolSize(workers);

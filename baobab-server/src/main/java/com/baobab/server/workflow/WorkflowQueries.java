@@ -1,22 +1,45 @@
 package com.baobab.server.workflow;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.document.WorkflowAction;
 import com.baobab.core.document.WorkflowInstance;
 import com.baobab.core.document.WorkflowStep;
 import com.baobab.core.document.WorkflowStepPool;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabWorkflowException;
+import com.baobab.core.metadata.BFieldDefinition;
+import com.baobab.core.metadata.BFieldType;
+import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.security.BaobabFieldPolicies;
+import com.baobab.core.security.BaobabReadableRecords;
 import com.baobab.core.security.BaobabRecordAccess;
+import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.GenericDocumentService;
 import com.baobab.core.utils.BaobabConditions;
+import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.core.workflow.BaobabWorkflows;
 import com.baobab.core.workflow.Gate;
 import com.baobab.core.workflow.WorkflowDefinition;
 import com.baobab.server.api.RecordTitle;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Stream;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -50,19 +73,19 @@ class WorkflowQueries {
     private final WorkflowPeople people;
     private final WorkflowCatalog catalog;
     private final WorkflowNames names;
-    private final com.baobab.core.security.BaobabReadableRecords readable;
+    private final BaobabReadableRecords readable;
     private final GenericDocumentService documents;
     private final BResourceRegistry registry;
     private final BaobabRecordAccess access;
 
     private final WorkflowDelegations delegations;
-    private final com.baobab.core.security.BaobabFieldPolicies policies;
-    private final com.baobab.core.security.BaobabSecurityService security;
+    private final BaobabFieldPolicies policies;
+    private final BaobabSecurityService security;
 
     WorkflowQueries(WorkflowStore store, WorkflowSteps steps, WorkflowPeople people, WorkflowCatalog catalog, GenericDocumentService documents,
             BResourceRegistry registry, BaobabRecordAccess access, WorkflowDelegations delegations,
-            com.baobab.core.security.BaobabFieldPolicies policies, com.baobab.core.security.BaobabSecurityService security,
-            WorkflowNames names, com.baobab.core.security.BaobabReadableRecords readable) {
+            BaobabFieldPolicies policies, BaobabSecurityService security,
+            WorkflowNames names, BaobabReadableRecords readable) {
         this.names = names;
         this.readable = readable;
         this.policies = policies;
@@ -87,7 +110,7 @@ class WorkflowQueries {
         Map<String, List<WorkflowAction>> byStep = store.decisions(rows.stream().map(WorkflowStep::getName).toList()).stream()
                 .collect(Collectors.groupingBy(WorkflowAction::getStep, LinkedHashMap::new, Collectors.toList()));
         Map<String, String> names = displayNames(byStep.values().stream().flatMap(List::stream)
-                .flatMap(d -> java.util.stream.Stream.of(d.getCompletedBy(), d.getActedBy())).filter(java.util.Objects::nonNull).collect(Collectors.toSet()));
+                .flatMap(d -> Stream.of(d.getCompletedBy(), d.getActedBy())).filter(Objects::nonNull).collect(Collectors.toSet()));
         List<BaobabWorkflows.Step> result = new ArrayList<>();
         for (WorkflowStep step : rows) {
             List<BaobabWorkflows.Decision> decisions = byStep.getOrDefault(step.getName(), List.of()).stream()
@@ -100,13 +123,13 @@ class WorkflowQueries {
     }
 
     /** Display names of the people on a journey page, in one query; people without one are left out. */
-    private Map<String, String> displayNames(java.util.Set<String> emails) {
+    private Map<String, String> displayNames(Set<String> emails) {
         if (emails.isEmpty()) return Map.of();
-        List<BaobabDocument> users = com.baobab.core.security.TenantContext.callAs(
-                com.baobab.core.security.TenantContext.system(com.baobab.core.security.TenantContext.requireTenantId()),
-                () -> documents.getList(com.baobab.core.utils.BaobabConstants.Resources.USER,
+        List<BaobabDocument> users = TenantContext.callAs(
+                TenantContext.system(TenantContext.requireTenantId()),
+                () -> documents.getList(BaobabConstants.Resources.USER,
                         List.of(new FilterCriterion("email", SqlFilterOperator.IN, List.copyOf(emails))), emails.size(), 0));
-        Map<String, String> names = new java.util.HashMap<>();
+        Map<String, String> names = new HashMap<>();
         for (BaobabDocument user : users) {
             Object email = user.fieldValue("email");
             Object name = user.fieldValue("display_name");
@@ -152,19 +175,19 @@ class WorkflowQueries {
      * per change and is fresh on every server at once. The half minute catches what the counts cannot see, such as a
      * new role or a change in an app's organization data.
      */
-    private final com.github.benmanes.caffeine.cache.Cache<String, BaobabWorkflows.Count> counts = com.github.benmanes.caffeine.cache.Caffeine
-            .newBuilder().expireAfterWrite(java.time.Duration.ofSeconds(30)).maximumSize(10_000).build();
+    private final Cache<String, BaobabWorkflows.Count> counts = Caffeine
+            .newBuilder().expireAfterWrite(Duration.ofSeconds(30)).maximumSize(10_000).build();
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Autowired(required = false)
     void changes(WorkflowChanges changes) {
         this.changes = changes;
     }
 
     BaobabWorkflows.Count pendingCount() {
         String generation = changes == null ? null : changes.both();
-        var signedIn = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        var signedIn = SecurityContextHolder.getContext().getAuthentication();
         if (generation == null || signedIn == null) return countPending();
-        return counts.get(com.baobab.core.security.TenantContext.requireTenantId() + "|" + signedIn.getName() + "|" + generation, ignored -> countPending());
+        return counts.get(TenantContext.requireTenantId() + "|" + signedIn.getName() + "|" + generation, ignored -> countPending());
     }
 
     private BaobabWorkflows.Count countPending() {
@@ -184,10 +207,10 @@ class WorkflowQueries {
         Optional<WorkflowSteps.Me> me = steps.me();
         if (me.isEmpty()) return new Found(List.of(), false);
         List<String> keys = new ArrayList<>(people.poolKeys(me.get().email(), me.get().roles()));
-        Map<String, java.util.Set<String>> roles = new java.util.HashMap<>();
+        Map<String, Set<String>> roles = new HashMap<>();
         for (WorkflowDelegations.Active delegation : delegations.forDelegate(me.get().email(), documentType))
             for (String key : delegations.delegatorKeys(delegation, roles)) if (!keys.contains(key)) keys.add(key);
-        java.util.Set<String> seen = new java.util.HashSet<>();
+        Set<String> seen = new HashSet<>();
         List<BaobabWorkflows.Task> tasks = new ArrayList<>();
         for (int offset = 0; offset < SCAN; offset += CHUNK) {
             List<WorkflowStepPool> rows = store.openPools(keys, documentType, overdueOnly, state, CHUNK, offset);
@@ -202,7 +225,7 @@ class WorkflowQueries {
 
     /** Of these candidate steps, up to {@code wanted} the person may act on now; batched reads per document type. */
     private List<BaobabWorkflows.Task> actionable(Map<String, WorkflowStepPool> candidates, Optional<WorkflowSteps.Me> me, String search, int wanted) {
-        String text = search == null ? "" : search.trim().toLowerCase(java.util.Locale.ROOT);
+        String text = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (candidates.isEmpty() || wanted <= 0) return List.of();
 
         Map<String, WorkflowStep> stepsByName = index(store.steps(candidates.keySet()), WorkflowStep::getName);
@@ -227,8 +250,8 @@ class WorkflowQueries {
             // Search first: a request that does not match costs no approver checks.
             Map<String, Object> values = documents.toDocumentMap(pool.getReferenceType(), record);
             String title = RecordTitle.of(registry.getRequired(pool.getReferenceType()), policies.beforeResponse(pool.getReferenceType(), new LinkedHashMap<>(values)));
-            if (!text.isEmpty() && !title.toLowerCase(java.util.Locale.ROOT).contains(text)
-                    && !record.getName().toLowerCase(java.util.Locale.ROOT).contains(text)) continue;
+            if (!text.isEmpty() && !title.toLowerCase(Locale.ROOT).contains(text)
+                    && !record.getName().toLowerCase(Locale.ROOT).contains(text)) continue;
             WorkflowSteps.Situation situation;
             try {
                 situation = steps.situation(instance, catalog.version(instance.getWorkflow()), record, step,
@@ -249,18 +272,18 @@ class WorkflowQueries {
     }
 
     /** Field types that read well in one short line; long text, tables and files are left out of a summary. */
-    private static final java.util.Set<com.baobab.core.metadata.BFieldType> SHORT = java.util.EnumSet.of(com.baobab.core.metadata.BFieldType.DATA,
-            com.baobab.core.metadata.BFieldType.SELECT, com.baobab.core.metadata.BFieldType.INT, com.baobab.core.metadata.BFieldType.FLOAT,
-            com.baobab.core.metadata.BFieldType.CURRENCY, com.baobab.core.metadata.BFieldType.DATE, com.baobab.core.metadata.BFieldType.DATETIME,
-            com.baobab.core.metadata.BFieldType.LINK, com.baobab.core.metadata.BFieldType.CHECK, com.baobab.core.metadata.BFieldType.BOOLEAN);
+    private static final Set<BFieldType> SHORT = EnumSet.of(BFieldType.DATA,
+            BFieldType.SELECT, BFieldType.INT, BFieldType.FLOAT,
+            BFieldType.CURRENCY, BFieldType.DATE, BFieldType.DATETIME,
+            BFieldType.LINK, BFieldType.CHECK, BFieldType.BOOLEAN);
 
     /**
      * Up to three of the document's list columns, label to value, as the field policies let this user see them. Hidden
      * and protected fields are never sent.
      */
     private Map<String, Object> summary(String documentType, Map<String, Object> values) {
-        com.baobab.core.metadata.BResourceDefinition definition = registry.getRequired(documentType);
-        java.util.Set<String> unreadable = new java.util.HashSet<>(policies.unreadableFields(definition));
+        BResourceDefinition definition = registry.getRequired(documentType);
+        Set<String> unreadable = new HashSet<>(policies.unreadableFields(definition));
         // The row already says where the request is.
         catalog.forDocument(documentType).ifPresent(published -> unreadable.add(published.definition().stateField()));
         Map<String, Object> shown = policies.beforeResponse(documentType, new LinkedHashMap<>(values));
@@ -268,13 +291,13 @@ class WorkflowQueries {
         // The document's list columns, or its first short fields when it has none, so a row is never only an id.
         boolean listed = definition.fields().stream().anyMatch(field -> field.inListView()
                 && !unreadable.contains(field.fieldname()) && SHORT.contains(field.fieldtype()));
-        for (com.baobab.core.metadata.BFieldDefinition field : definition.fields()) {
+        for (BFieldDefinition field : definition.fields()) {
             if (summary.size() >= 3) break;
             if ((listed && !field.inListView()) || unreadable.contains(field.fieldname()) || !SHORT.contains(field.fieldtype())) continue;
             Object value = shown.get(field.fieldname());
             if (value != null && !String.valueOf(value).isBlank())
                 summary.put(field.label() == null || field.label().isBlank() ? field.fieldname() : field.label(),
-                        field.fieldtype() == com.baobab.core.metadata.BFieldType.LINK ? new LinkValue(field.options(), String.valueOf(value)) : value);
+                        field.fieldtype() == BFieldType.LINK ? new LinkValue(field.options(), String.valueOf(value)) : value);
         }
         return summary;
     }
@@ -287,19 +310,19 @@ class WorkflowQueries {
      * query per linked type for the whole page. A linked record they can't read is left out.
      */
     private List<BaobabWorkflows.Task> withLinkTitles(List<BaobabWorkflows.Task> tasks) {
-        Map<String, java.util.Set<java.util.UUID>> wanted = new java.util.HashMap<>();
+        Map<String, Set<UUID>> wanted = new HashMap<>();
         for (BaobabWorkflows.Task task : tasks)
             for (Object value : task.summary().values())
                 if (value instanceof LinkValue link && link.target() != null) {
-                    java.util.UUID id = com.baobab.core.utils.BaobabUuidUtils.parseUuid(link.id()).orElse(null);
-                    if (id != null) wanted.computeIfAbsent(link.target(), target -> new java.util.HashSet<>()).add(id);
+                    UUID id = BaobabUuidUtils.parseUuid(link.id()).orElse(null);
+                    if (id != null) wanted.computeIfAbsent(link.target(), target -> new HashSet<>()).add(id);
                 }
-        Map<String, Map<String, String>> titles = new java.util.HashMap<>();
+        Map<String, Map<String, String>> titles = new HashMap<>();
         wanted.forEach((target, ids) -> registry.find(target).ifPresent(definition -> {
-            Map<String, String> found = new java.util.HashMap<>();
+            Map<String, String> found = new HashMap<>();
             try {
                 readable.of(target).load(ids).forEach((id, payload) -> found.put(id.toString(), RecordTitle.of(definition, payload)));
-            } catch (com.baobab.core.exception.BaobabPermissionDeniedException mayNotRead) {
+            } catch (BaobabPermissionDeniedException mayNotRead) {
                 // The approver may not read the linked type: that value is left out and the rest of the list still shows.
             }
             titles.put(target, found);
@@ -309,7 +332,7 @@ class WorkflowQueries {
             Map<String, Object> summary = new LinkedHashMap<>();
             task.summary().forEach((label, value) -> {
                 if (!(value instanceof LinkValue link)) { summary.put(label, value); return; }
-                boolean isId = com.baobab.core.utils.BaobabUuidUtils.parseUuid(link.id()).isPresent();
+                boolean isId = BaobabUuidUtils.parseUuid(link.id()).isPresent();
                 String title = titles.getOrDefault(link.target(), Map.of()).get(link.id());
                 if (title != null) summary.put(label, title);
                 else if (!isId) summary.put(label, link.id());
@@ -381,7 +404,7 @@ class WorkflowQueries {
 
     /** The path a record with these values would take; app conditions run on an unsaved copy and are noted if they cannot. */
     BaobabWorkflows.Route preview(String documentType, Map<String, Object> values) {
-        if (!com.baobab.core.Baobab.can(documentType, "READ"))
+        if (!Baobab.can(documentType, "READ"))
             throw new BaobabWorkflowException(BaobabWorkflowException.Reason.NO_WORKFLOW, documentType + " has no workflow.");
         WorkflowDefinition definition = catalog.forDocument(documentType).map(WorkflowCatalog.Published::definition)
                 .orElseThrow(() -> new BaobabWorkflowException(BaobabWorkflowException.Reason.NO_WORKFLOW, documentType + " has no workflow."));

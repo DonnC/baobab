@@ -1,6 +1,7 @@
 package com.baobab.server.files;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.security.BaobabRecordAccess;
@@ -9,6 +10,11 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabUuidUtils;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
@@ -46,15 +52,15 @@ public class FileReadAccess {
      * Which of these files the current user may read, for one form's attachments at once: a record several files are
      * attached to is checked once. A missing file is simply not in the answer.
      */
-    public java.util.Set<UUID> readable(java.util.Collection<UUID> fileIds) {
-        java.util.Set<UUID> readable = new java.util.LinkedHashSet<>();
+    public Set<UUID> readable(Collection<UUID> fileIds) {
+        Set<UUID> readable = new LinkedHashSet<>();
         boolean system = TenantContext.current().map(TenantExecution::systemMode).orElse(false);
-        java.util.Map<String, Boolean> records = new java.util.HashMap<>();
+        Map<String, Boolean> records = new HashMap<>();
         for (UUID fileId : fileIds) {
             BaobabFileService.FileAccess file;
             try {
                 file = files.access(fileId);
-            } catch (com.baobab.core.exception.BaobabNotFoundException missing) {
+            } catch (BaobabNotFoundException missing) {
                 continue;
             }
             boolean ok = system || !file.privateFile()

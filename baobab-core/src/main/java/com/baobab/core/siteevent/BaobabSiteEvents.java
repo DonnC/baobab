@@ -4,6 +4,7 @@ import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.shared.SharedKeys;
 import com.baobab.core.utils.BaobabJsonUtils;
+import com.baobab.core.utils.CommittedEffects;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -65,7 +66,7 @@ public class BaobabSiteEvents {
         String checked = SharedKeys.checked(topic, "topic");
         String workspace = TenantContext.current().map(execution -> execution.tenantId()).orElse(null);
         Map<String, ?> copy = data == null ? Map.of() : new LinkedHashMap<>(data);
-        com.baobab.core.utils.CommittedEffects.run(() -> {
+        CommittedEffects.run(() -> {
             try {
                 send(checked, workspace, copy);
             } catch (RuntimeException failure) {

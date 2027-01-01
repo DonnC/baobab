@@ -2,11 +2,8 @@
   "resource_name": "WorkflowEditorMove",
   "resource_label": "Workflow Move Row",
   "module": "core",
-  "table_name": "tabWorkflowEditorMove",
   "tenant_scoped": true,
   "autoname": "UUID",
-  "track_changes": false,
-  "virtual_document": false,
   "fields": [
     {
       "field_id": "workflow-editor-move-from-steps",
@@ -15,7 +12,6 @@
       "fieldtype": "multiselect",
       "storage": "jsonb",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -25,7 +21,6 @@
       "fieldtype": "select",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -35,7 +30,6 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -44,8 +38,6 @@
       "label": "Ask for a reason",
       "fieldtype": "check",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -53,20 +45,14 @@
       "fieldname": "only_maker",
       "label": "Only the person who started the request",
       "fieldtype": "check",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-move-when-field",
       "fieldname": "when_field",
       "label": "Field",
       "fieldtype": "select",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-move-when-operator",
@@ -74,9 +60,6 @@
       "label": "Is",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "= | is\n!= | is not\n> | is more than\n>= | is at least\n< | is less than\n<= | is at most\nlike | contains\nin | is one of\nis | is set or empty"
     },
     {
@@ -84,10 +67,7 @@
       "fieldname": "when_value",
       "label": "Value",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-move-after",
@@ -95,9 +75,6 @@
       "label": "Then",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "Back to whoever returned it\nStart approval again"
     },
     {
@@ -105,20 +82,14 @@
       "fieldname": "help",
       "label": "Hint on the button",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-move-when-field-2",
       "fieldname": "when_field_2",
       "label": "And field",
       "fieldtype": "select",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-move-when-operator-2",
@@ -126,9 +97,6 @@
       "label": "Is",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "= | is\n!= | is not\n> | is more than\n>= | is at least\n< | is less than\n<= | is at most\nlike | contains\nin | is one of\nis | is set or empty"
     },
     {
@@ -136,20 +104,14 @@
       "fieldname": "when_value_2",
       "label": "Value",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-move-when-field-3",
       "fieldname": "when_field_3",
       "label": "And field",
       "fieldtype": "select",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-move-when-operator-3",
@@ -157,9 +119,6 @@
       "label": "Is",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "= | is\n!= | is not\n> | is more than\n>= | is at least\n< | is less than\n<= | is at most\nlike | contains\nin | is one of\nis | is set or empty"
     },
     {
@@ -167,10 +126,7 @@
       "fieldname": "when_value_3",
       "label": "Value",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflow-editor-move-when-rule",
@@ -178,9 +134,6 @@
       "label": "Or an app rule",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": ""
     },
     {
@@ -189,12 +142,7 @@
       "label": "Before moving, check",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": ""
     }
-  ],
-  "authoring_editable": false,
-  "core_document": true
+  ]
 }

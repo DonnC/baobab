@@ -8,6 +8,7 @@ import com.baobab.core.security.BaobabConfirmations;
 import com.baobab.core.utils.BaobabConstants;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -36,7 +37,7 @@ public class IdentityConfirmation implements BaobabConfirmations {
     private final AuditRecorder audit;
     private final Clock clock;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public IdentityConfirmation(PasswordConfirmation passwords, AuditRecorder audit) {
         this(passwords, audit, Clock.systemUTC());
     }

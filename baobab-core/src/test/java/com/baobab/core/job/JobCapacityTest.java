@@ -4,6 +4,7 @@ import com.baobab.core.exception.BaobabConfigurationException;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -35,6 +36,6 @@ class JobCapacityTest {
     void aPoolThatCannotRunOneJobIsRefusedAndAnUnknownPoolIsNotLimited() {
         assertThatThrownBy(() -> JobCapacity.fit(DEFAULTS, 1)).isInstanceOf(BaobabConfigurationException.class);
         assertThat(JobCapacity.fit(DEFAULTS, JobCapacity.poolSize(null)).limit()).isEqualTo(4);
-        assertThat(JobCapacity.poolSize(new org.springframework.jdbc.datasource.DriverManagerDataSource())).isNull();
+        assertThat(JobCapacity.poolSize(new DriverManagerDataSource())).isNull();
     }
 }

@@ -1,10 +1,12 @@
 package com.baobab.server.api;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.metadata.BaobabSearchFields;
 import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.FilterValues;
@@ -12,9 +14,12 @@ import com.baobab.core.persistence.ListOrder;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.security.BaobabFieldPolicies;
+import com.baobab.core.security.BaobabRecordAccess;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabFieldValues;
+import java.util.Arrays;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -68,10 +73,10 @@ public class BaobabListFilters {
     private final ObjectMapper objectMapper;
     private final ObjectProvider<DocumentService<BaobabDocument>> documents;
 
-    private final ObjectProvider<com.baobab.core.security.BaobabRecordAccess> access;
+    private final ObjectProvider<BaobabRecordAccess> access;
 
     public BaobabListFilters(BResourceRegistry registry, BaobabFieldPolicies fieldPolicies, ObjectMapper objectMapper,
-            ObjectProvider<DocumentService<BaobabDocument>> documents, ObjectProvider<com.baobab.core.security.BaobabRecordAccess> access) {
+            ObjectProvider<DocumentService<BaobabDocument>> documents, ObjectProvider<BaobabRecordAccess> access) {
         this.documents = documents;
         this.access = access;
         this.registry = registry;
@@ -146,8 +151,8 @@ public class BaobabListFilters {
         var records = access.getIfAvailable();
         // Only where the person sees every record of the linked type; otherwise the filter would tell them about
         // linked records they cannot open.
-        if (records != null && (!records.canReach(type, com.baobab.core.security.BaobabRecordAccess.READ)
-                || !records.conditions(type, com.baobab.core.security.BaobabRecordAccess.READ).isEmpty())) {
+        if (records != null && (!records.canReach(type, BaobabRecordAccess.READ)
+                || !records.conditions(type, BaobabRecordAccess.READ).isEmpty())) {
             throw new BaobabValidationException("You can't filter by \"" + path + "\": you may not read every " + type + ".");
         }
         FilterCriterion target = criterion(fields(type), parts[1], operator, value);
@@ -173,7 +178,7 @@ public class BaobabListFilters {
         if (fieldnames == null || fieldnames.isBlank()) {
             return indexedSearch(fields, text);
         }
-        List<String> names = java.util.Arrays.stream(fieldnames.split(",")).map(String::trim).distinct().toList();
+        List<String> names = Arrays.stream(fieldnames.split(",")).map(String::trim).distinct().toList();
         if (names.size() > MAX_SEARCHED) {
             throw new BaobabValidationException("Search at most " + MAX_SEARCHED + " fields.");
         }
@@ -200,7 +205,7 @@ public class BaobabListFilters {
     private FilterCriterion indexedSearch(Fields fields, String text) {
         // Several words each match on their own, in any searched field: "Ann Moyo" finds a first and a last name
         // kept in separate columns. Each word still uses the same indexes.
-        List<String> words = java.util.Arrays.stream(text.trim().split("\\s+")).filter(word -> !word.isBlank()).distinct().limit(3).toList();
+        List<String> words = Arrays.stream(text.trim().split("\\s+")).filter(word -> !word.isBlank()).distinct().limit(3).toList();
         if (words.size() > 1) {
             return new FilterCriterion("*", SqlFilterOperator.ANY_OF,
                     List.of(words.stream().map(word -> indexedWord(fields, word)).toList()));
@@ -211,12 +216,12 @@ public class BaobabListFilters {
     private FilterCriterion indexedWord(Fields fields, String text) {
         BResourceDefinition definition = fields.definition();
         JsonNode pattern = objectMapper.valueToTree("%" + text.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
-        List<List<FilterCriterion>> groups = new java.util.ArrayList<>();
-        com.baobab.core.metadata.BaobabSearchFields.of(definition).stream().filter(name -> !fields.hidden().contains(name))
+        List<List<FilterCriterion>> groups = new ArrayList<>();
+        BaobabSearchFields.of(definition).stream().filter(name -> !fields.hidden().contains(name))
                 .forEach(name -> groups.add(List.of(criterion(fields, name, "like", pattern))));
-        for (BFieldDefinition select : com.baobab.core.metadata.BaobabSearchFields.selects(definition)) {
+        for (BFieldDefinition select : BaobabSearchFields.selects(definition)) {
             if (fields.hidden().contains(select.fieldname())) continue;
-            List<String> matching = com.baobab.core.utils.BaobabFieldValues.optionValuesMatching(select.options(), text);
+            List<String> matching = BaobabFieldValues.optionValuesMatching(select.options(), text);
             if (!matching.isEmpty()) groups.add(List.of(new FilterCriterion(select.fieldname(), SqlFilterOperator.IN, matching)));
         }
         return new FilterCriterion("*", SqlFilterOperator.ANY_OF, groups);
@@ -351,7 +356,7 @@ public class BaobabListFilters {
         }
         Matcher day = field.fieldtype() == BFieldType.DATE || field.fieldtype() == BFieldType.DATETIME ? DAY.matcher(value) : null;
         if (day != null && day.matches()) {
-            return com.baobab.core.Baobab.settings().today().plusDays(day.group(1) == null ? 0 : Long.parseLong(day.group(1))).toString();
+            return Baobab.settings().today().plusDays(day.group(1) == null ? 0 : Long.parseLong(day.group(1))).toString();
         }
         return value;
     }

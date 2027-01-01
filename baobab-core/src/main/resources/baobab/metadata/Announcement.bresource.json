@@ -1,15 +1,9 @@
 {
   "resource_name": "Announcement",
-  "resource_label": "Announcement",
   "module": "core",
-  "table_name": "tabAnnouncement",
   "tenant_scoped": true,
   "autoname": "UUID",
   "track_changes": true,
-  "user_cannot_create": false,
-  "virtual_document": false,
-  "authoring_editable": false,
-  "core_document": true,
   "fields": [
     {
       "field_id": "announcement-subject",
@@ -18,7 +12,6 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -27,8 +20,6 @@
       "label": "Level",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true,
       "default_value": "Info",
       "options": "Info\nWarning"
@@ -39,8 +30,6 @@
       "label": "Shown as",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true,
       "options": "Banner\nPop-up",
       "default_value": "Banner"
@@ -50,40 +39,28 @@
       "fieldname": "needs_acknowledgement",
       "label": "Needs acknowledgement",
       "fieldtype": "check",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "announcement-action-label",
       "fieldname": "action_label",
       "label": "Button text",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "announcement-action-link",
       "fieldname": "action_link",
       "label": "Button opens",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "announcement-message",
       "fieldname": "message",
       "label": "Message",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "announcement-template",
@@ -91,9 +68,6 @@
       "label": "Notification template",
       "fieldtype": "link",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "NotificationTemplate"
     },
     {
@@ -102,19 +76,14 @@
       "label": "To",
       "fieldtype": "multiselect",
       "storage": "jsonb",
-      "required": true,
-      "indexed": false,
-      "in_list_view": false
+      "required": true
     },
     {
       "field_id": "announcement-show-from",
       "fieldname": "show_from",
       "label": "Show from",
       "fieldtype": "datetime",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "announcement-show-until",
@@ -123,7 +92,6 @@
       "fieldtype": "datetime",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -132,7 +100,6 @@
       "label": "Status",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
       "indexed": true,
       "in_list_view": true,
       "default_value": "Draft",
@@ -145,8 +112,6 @@
       "label": "Sent",
       "fieldtype": "datetime",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true,
       "read_only": true
     },
@@ -156,9 +121,6 @@
       "label": "People reached",
       "fieldtype": "int",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "read_only": true
     },
     {
@@ -166,10 +128,7 @@
       "fieldname": "acknowledged",
       "label": "Acknowledged",
       "fieldtype": "int",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "announcement-notification",
@@ -177,9 +136,6 @@
       "label": "Notification",
       "fieldtype": "link",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "read_only": true,
       "options": "Notification"
     }

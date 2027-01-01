@@ -2,8 +2,12 @@ package com.baobab.server.security;
 
 import com.baobab.core.audit.AuditFields;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.BaobabSecurityPosture;
+import com.baobab.core.security.BaobabSecurityPostureReader;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
@@ -24,7 +28,7 @@ import org.springframework.stereotype.Service;
  * the server runs them; nothing secret is read or returned.
  */
 @Service
-public class SecurityPosture implements com.baobab.core.security.BaobabSecurityPostureReader {
+public class SecurityPosture implements BaobabSecurityPostureReader {
 
     private final Environment environment;
     private final BaobabSecurityService security;
@@ -32,11 +36,11 @@ public class SecurityPosture implements com.baobab.core.security.BaobabSecurityP
     private final JdbcTemplate jdbc;
     private final ObjectProvider<AdSettings> directory;
     private final ObjectProvider<BaobabSessionProperties> sessions;
-    private final com.baobab.core.metadata.BResourceRegistry registry;
+    private final BResourceRegistry registry;
 
     public SecurityPosture(Environment environment, BaobabSecurityService security, BaobabDB db, JdbcTemplate jdbc,
                            ObjectProvider<AdSettings> directory, ObjectProvider<BaobabSessionProperties> sessions,
-                           com.baobab.core.metadata.BResourceRegistry registry) {
+                           BResourceRegistry registry) {
         this.registry = registry;
         this.environment = environment;
         this.security = security;
@@ -87,7 +91,7 @@ public class SecurityPosture implements com.baobab.core.security.BaobabSecurityP
     /** Users with an API secret; the hash is kept with the user's other details, so the planner reads it. */
     private long apiCredentials(String tenant) {
         return db.countMatching(registry.getRequired(BaobabConstants.Resources.USER), List.of(
-                new com.baobab.core.persistence.FilterCriterion("client_secret_hash", com.baobab.core.persistence.SqlFilterOperator.NE, "")));
+                new FilterCriterion("client_secret_hash", SqlFilterOperator.NE, "")));
     }
 
     /** Site-wide settings show here, so only the main workspace's System Managers (or server code) read them. */

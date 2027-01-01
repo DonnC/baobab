@@ -3,9 +3,11 @@ package com.example.playwrightdemo.steps;
 import com.baobab.core.automation.*;
 import com.baobab.rpa.WorkflowIdentity;
 import com.microsoft.playwright.BrowserType;
+import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.PlaywrightException;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,7 +46,7 @@ public final class ResearchStep implements AutomationStep {
         }
     }
 
-    private static List<String> read(com.microsoft.playwright.Page page, String tag) {
+    private static List<String> read(Page page, String tag) {
         page.navigate(SITE.formatted(tag));
         return page.locator(".quote .text").allInnerTexts().stream().limit(3).toList();
     }
@@ -52,7 +54,7 @@ public final class ResearchStep implements AutomationStep {
     /** The first word of the subject that the site may know as a tag. */
     /** Up to three words of the subject worth looking up, then a tag the site always has. */
     public static List<String> tags(String subject) {
-        var words = new java.util.LinkedHashSet<String>();
+        var words = new LinkedHashSet<String>();
         for (String word : subject.toLowerCase(Locale.ROOT).split("[^a-z]+"))
             if (word.length() >= 4 && !Set.of("with", "from", "that", "this", "plan", "task", "make").contains(word) && words.size() < 3) words.add(word);
         words.add(FALLBACK);

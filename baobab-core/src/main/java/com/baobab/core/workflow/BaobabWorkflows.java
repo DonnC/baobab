@@ -2,6 +2,7 @@ package com.baobab.core.workflow;
 
 import com.baobab.core.document.BaobabDocument;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import java.util.LinkedHashMap;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
@@ -55,7 +56,7 @@ public interface BaobabWorkflows {
 
     /** The same action on up to 100 records of one type, each on its own; one result each. */
     default List<Result> actMany(String documentType, List<String> names, String action, Act act) {
-        Map<String, String> each = new java.util.LinkedHashMap<>();
+        Map<String, String> each = new LinkedHashMap<>();
         names.forEach(name -> each.put(name, act.expectedStep()));
         return actMany(documentType, each, action, act);
     }

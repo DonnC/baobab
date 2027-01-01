@@ -4,25 +4,54 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.baobab.core.cache.BaobabSharedCaches;
+import com.baobab.core.coalesce.BaobabCoalescing;
+import com.baobab.core.counter.BaobabCounter;
+import com.baobab.core.counter.BaobabCounters;
+import com.baobab.core.ephemeral.BaobabEphemeral;
+import com.baobab.core.ephemeral.Ephemeral;
 import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.exception.BaobabLimitReachedException;
+import com.baobab.core.idempotency.BaobabIdempotencies;
+import com.baobab.core.idempotency.BaobabIdempotency;
+import com.baobab.core.limit.BaobabLimit;
+import com.baobab.core.limit.BaobabLimits;
+import com.baobab.core.limit.LimitResult;
 import com.baobab.core.lock.BaobabLock;
 import com.baobab.core.lock.BaobabLocks;
+import com.baobab.core.presence.BaobabPresence;
+import com.baobab.core.progress.BaobabProgressTracker;
+import com.baobab.core.ranking.BaobabRankings;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.shared.BaobabSharedStore;
 import com.baobab.core.shared.MemorySharedStore;
+import com.baobab.core.shared.Ranked;
 import com.baobab.core.shared.SharedLimits;
+import com.baobab.core.shared.StreamEntry;
+import com.baobab.core.stream.BaobabStreams;
+import com.baobab.core.stream.StreamEvent;
+import com.baobab.core.unique.BaobabUniques;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -138,12 +167,12 @@ class SharedStoreContractTest {
     }
 
     /** A clock the test moves. */
-    static final class MovableClock extends java.time.Clock {
+    static final class MovableClock extends Clock {
         volatile long millis;
         MovableClock(long millis) { this.millis = millis; }
-        @Override public java.time.ZoneId getZone() { return java.time.ZoneOffset.UTC; }
-        @Override public java.time.Clock withZone(java.time.ZoneId zone) { return this; }
-        @Override public java.time.Instant instant() { return java.time.Instant.ofEpochMilli(millis); }
+        @Override public ZoneId getZone() { return ZoneOffset.UTC; }
+        @Override public Clock withZone(ZoneId zone) { return this; }
+        @Override public Instant instant() { return Instant.ofEpochMilli(millis); }
         @Override public long millis() { return millis; }
     }
 
@@ -152,10 +181,10 @@ class SharedStoreContractTest {
     void aRateSlidesItsWindowAndRefusedHitsAreNotCounted(BaobabSharedStore store) {
         long hour = 3_600_000;
         MovableClock clock = new MovableClock(1000 * hour);   // the start of a window
-        com.baobab.core.limit.BaobabLimit quotes = new com.baobab.core.limit.BaobabLimits(store, clock)
-                .rate("test.quotes", 3, java.time.Duration.ofHours(1));
+        BaobabLimit quotes = new BaobabLimits(store, clock)
+                .rate("test.quotes", 3, Duration.ofHours(1));
         for (int i = 0; i < 3; i++) assertThat(quotes.hit("customer-1").allowed()).isTrue();
-        com.baobab.core.limit.LimitResult refused = quotes.hit("customer-1");
+        LimitResult refused = quotes.hit("customer-1");
         assertThat(refused.allowed()).isFalse();
         assertThat(refused.remaining()).isZero();
         assertThat(refused.retryAfter()).isPositive();
@@ -176,11 +205,11 @@ class SharedStoreContractTest {
     @ParameterizedTest
     @MethodSource("stores")
     void manyCallersAtOnceGetExactlyTheLimit(BaobabSharedStore store) throws Exception {
-        com.baobab.core.limit.BaobabLimit limit = new com.baobab.core.limit.BaobabLimits(store)
-                .rate("test.race", 10, java.time.Duration.ofMinutes(5));
-        java.util.concurrent.atomic.AtomicInteger allowed = new java.util.concurrent.atomic.AtomicInteger();
-        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
-        try (var threads = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+        BaobabLimit limit = new BaobabLimits(store)
+                .rate("test.race", 10, Duration.ofMinutes(5));
+        AtomicInteger allowed = new AtomicInteger();
+        CountDownLatch start = new CountDownLatch(1);
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int i = 0; i < 50; i++) threads.submit(() -> {
                 start.await();
                 if (limit.hit("shared").allowed()) allowed.incrementAndGet();
@@ -194,17 +223,17 @@ class SharedStoreContractTest {
     @ParameterizedTest
     @MethodSource("stores")
     void attemptsLockFromTheFirstTryAndKeepWorkspacesApart(BaobabSharedStore store) throws Exception {
-        com.baobab.core.limit.BaobabLimits limits = new com.baobab.core.limit.BaobabLimits(store);
-        com.baobab.core.limit.BaobabLimit pins = limits.attempts("test.pins", 2, java.time.Duration.ofMillis(400));
+        BaobabLimits limits = new BaobabLimits(store);
+        BaobabLimit pins = limits.attempts("test.pins", 2, Duration.ofMillis(400));
         TenantContext.setCurrent(TenantContext.system("alpha"));
         assertThat(pins.hit("card-1").allowed()).isTrue();
         assertThat(pins.reached("card-1")).isFalse();
         assertThat(pins.hit("card-1").allowed()).isTrue();
-        com.baobab.core.limit.LimitResult locked = pins.hit("card-1");
+        LimitResult locked = pins.hit("card-1");
         assertThat(locked.allowed()).isFalse();
-        assertThat(locked.retryAfter()).isPositive().isLessThanOrEqualTo(java.time.Duration.ofMillis(400));
+        assertThat(locked.retryAfter()).isPositive().isLessThanOrEqualTo(Duration.ofMillis(400));
         assertThat(pins.reached("card-1")).isTrue();
-        assertThatThrownBy(() -> pins.require("card-1")).isInstanceOf(com.baobab.core.exception.BaobabLimitReachedException.class)
+        assertThatThrownBy(() -> pins.require("card-1")).isInstanceOf(BaobabLimitReachedException.class)
                 .hasMessageContaining("Wait");
 
         TenantContext.setCurrent(TenantContext.system("beta"));
@@ -217,14 +246,14 @@ class SharedStoreContractTest {
         pins.reset("card-1");
         assertThat(pins.peek("card-1").remaining()).isEqualTo(2);
         assertThatThrownBy(() -> pins.hit("card-1", 3)).isInstanceOf(BaobabValidationException.class);
-        assertThatThrownBy(() -> limits.rate("bad name", 1, java.time.Duration.ofSeconds(1))).isInstanceOf(BaobabValidationException.class);
+        assertThatThrownBy(() -> limits.rate("bad name", 1, Duration.ofSeconds(1))).isInstanceOf(BaobabValidationException.class);
     }
 
     @ParameterizedTest
     @MethodSource("stores")
     void ephemeralTokensAreUsedOnceAndNamedValuesLapse(BaobabSharedStore store) throws Exception {
         String name = "test.eph-" + UUID.randomUUID().toString().substring(0, 8);
-        var ephemeral = new com.baobab.core.ephemeral.BaobabEphemeral(store);
+        var ephemeral = new BaobabEphemeral(store);
         TenantContext.setCurrent(TenantContext.system("alpha"));
         var links = ephemeral.named(name).keptFor(Duration.ofSeconds(1));
         String token = links.issue("offer-17");
@@ -233,8 +262,8 @@ class SharedStoreContractTest {
         assertThat(links.peek(token)).contains("offer-17");
         // Twenty takes at once, as from twenty servers: exactly one gets the value.
         var alphaLinks = links.inWorkspace("alpha");
-        var got = new java.util.concurrent.atomic.AtomicInteger();
-        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+        var got = new AtomicInteger();
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int i = 0; i < 20; i++) pool.submit(() -> { if (alphaLinks.take(token).isPresent()) got.incrementAndGet(); });
         }
         assertThat(got.get()).isEqualTo(1);
@@ -249,14 +278,14 @@ class SharedStoreContractTest {
         assertThat(ephemeral.named(name).inWorkspace("alpha").get("wizard.tendai")).isPresent();
         pause(1_200);
         assertThat(ephemeral.named(name).inWorkspace("alpha").get("wizard.tendai")).as("gone when its time is up").isEmpty();
-        assertThatThrownBy(() -> links.put("has space", "x")).isInstanceOf(com.baobab.core.exception.BaobabValidationException.class);
-        assertThatThrownBy(() -> links.put("big", "x".repeat(70_000))).isInstanceOf(com.baobab.core.exception.BaobabValidationException.class);
+        assertThatThrownBy(() -> links.put("has space", "x")).isInstanceOf(BaobabValidationException.class);
+        assertThatThrownBy(() -> links.put("big", "x".repeat(70_000))).isInstanceOf(BaobabValidationException.class);
     }
 
     @ParameterizedTest
     @MethodSource("stores")
     void aCodeWorksOnceAndFiveWrongTriesEndIt(BaobabSharedStore store) {
-        var codes = new com.baobab.core.ephemeral.BaobabEphemeral(store).named("test.codes." + java.util.UUID.randomUUID());
+        var codes = new BaobabEphemeral(store).named("test.codes." + UUID.randomUUID());
         String code = codes.issueCode("Ann@Example.com");
         assertThat(code).hasSize(6).containsOnlyDigits();
         assertThat(codes.checkCode("ann@example.com", "x" + code)).isFalse();
@@ -265,7 +294,7 @@ class SharedStoreContractTest {
 
         String next = codes.issueCode("ann@example.com", 4);
         String wrong = next.equals("0000") ? "1111" : "0000";
-        for (int i = 0; i < com.baobab.core.ephemeral.Ephemeral.CODE_TRIES; i++) {
+        for (int i = 0; i < Ephemeral.CODE_TRIES; i++) {
             assertThat(codes.checkCode("ann@example.com", wrong)).isFalse();
         }
         assertThat(codes.checkCode("ann@example.com", next)).as("five wrong tries end the code").isFalse();
@@ -278,7 +307,7 @@ class SharedStoreContractTest {
     @MethodSource("stores")
     void rankingsKeepTheHighestAndUniqueCountsCountEachMemberOncePerDay(BaobabSharedStore store) {
         String name = "test.rank-" + UUID.randomUUID().toString().substring(0, 8);
-        var rankings = new com.baobab.core.ranking.BaobabRankings(store);
+        var rankings = new BaobabRankings(store);
         TenantContext.setCurrent(TenantContext.system("alpha"));
         var ranking = rankings.named(name).keeping(3);
         for (int i = 0; i < 5; i++) ranking.add("apollo");
@@ -286,31 +315,31 @@ class SharedStoreContractTest {
         ranking.add("cassini");
         assertThat(ranking.add("cassini", 1.5)).isEqualTo(2.5);
         ranking.add("dawn", 0.5); // lowest of four: dropped, as only three are kept
-        assertThat(ranking.top(10)).extracting(com.baobab.core.shared.Ranked::member).containsExactly("apollo", "borealis", "cassini");
+        assertThat(ranking.top(10)).extracting(Ranked::member).containsExactly("apollo", "borealis", "cassini");
         assertThat(ranking.top(1)).singleElement().satisfies(top -> assertThat(top.score()).isEqualTo(5));
         assertThat(ranking.score("dawn")).isNull();
         assertThat(ranking.remove("borealis")).isTrue();
-        assertThat(ranking.top(10)).extracting(com.baobab.core.shared.Ranked::member).containsExactly("apollo", "cassini");
+        assertThat(ranking.top(10)).extracting(Ranked::member).containsExactly("apollo", "cassini");
         TenantContext.setCurrent(TenantContext.system("beta"));
         assertThat(rankings.named(name).top(10)).as("each workspace has its own").isEmpty();
-        assertThatThrownBy(() -> rankings.named(name).keeping(10_001)).isInstanceOf(com.baobab.core.exception.BaobabValidationException.class);
+        assertThatThrownBy(() -> rankings.named(name).keeping(10_001)).isInstanceOf(BaobabValidationException.class);
 
         // Unique counts: per day in the workspace's time zone, each member once.
-        var day = new java.util.concurrent.atomic.AtomicReference<>(java.time.Instant.parse("2026-12-28T21:30:00Z"));
-        java.time.Clock clock = new java.time.Clock() {
-            @Override public java.time.ZoneId getZone() { return java.time.ZoneOffset.UTC; }
-            @Override public java.time.Clock withZone(java.time.ZoneId zone) { return java.time.Clock.fixed(day.get(), zone); }
-            @Override public java.time.Instant instant() { return day.get(); }
+        var day = new AtomicReference<>(Instant.parse("2026-12-28T21:30:00Z"));
+        Clock clock = new Clock() {
+            @Override public ZoneId getZone() { return ZoneOffset.UTC; }
+            @Override public Clock withZone(ZoneId zone) { return Clock.fixed(day.get(), zone); }
+            @Override public Instant instant() { return day.get(); }
         };
-        var uniques = new com.baobab.core.unique.BaobabUniques(store, clock, () -> java.time.ZoneId.of("Africa/Harare"));
+        var uniques = new BaobabUniques(store, clock, () -> ZoneId.of("Africa/Harare"));
         TenantContext.setCurrent(TenantContext.system("alpha"));
         var people = uniques.named(name);
         assertThat(people.add("tendai")).isTrue();
         assertThat(people.add("tendai")).as("already counted today").isFalse();
         people.add("rudo");
         assertThat(people.count()).isEqualTo(2);
-        assertThat(people.countOn(java.time.LocalDate.parse("2026-12-28"))).as("21:30 UTC is 23:30 in Harare").isEqualTo(2);
-        day.set(java.time.Instant.parse("2026-12-28T22:30:00Z")); // 00:30 on the 29th in Harare
+        assertThat(people.countOn(LocalDate.parse("2026-12-28"))).as("21:30 UTC is 23:30 in Harare").isEqualTo(2);
+        day.set(Instant.parse("2026-12-28T22:30:00Z")); // 00:30 on the 29th in Harare
         assertThat(people.count()).as("a new day starts empty").isZero();
         people.add("tendai");
         people.add("chipo");
@@ -326,12 +355,12 @@ class SharedStoreContractTest {
     @MethodSource("stores")
     void aBurstOfTheSameWorkRunsOncePerWindowPlusOnceAtTheEnd(BaobabSharedStore store) throws Exception {
         String name = "test.coalesce-" + UUID.randomUUID().toString().substring(0, 8);
-        var serverA = new com.baobab.core.coalesce.BaobabCoalescing(store);
-        var serverB = new com.baobab.core.coalesce.BaobabCoalescing(store);
-        var runs = new java.util.concurrent.atomic.AtomicInteger();
-        var latest = new java.util.concurrent.atomic.AtomicInteger();
-        var seen = new java.util.concurrent.atomic.AtomicInteger();
-        var workspaces = java.util.concurrent.ConcurrentHashMap.<String>newKeySet();
+        var serverA = new BaobabCoalescing(store);
+        var serverB = new BaobabCoalescing(store);
+        var runs = new AtomicInteger();
+        var latest = new AtomicInteger();
+        var seen = new AtomicInteger();
+        var workspaces = ConcurrentHashMap.<String>newKeySet();
         Runnable work = () -> {
             runs.incrementAndGet();
             seen.set(latest.get());
@@ -377,23 +406,23 @@ class SharedStoreContractTest {
         assertThat(store.streamRead(key, "g", "c1", 10)).as("a new group starts at the end").isEmpty();
         String first = store.streamAdd(key, "one", 100);
         store.streamAdd(key, "two", 100);
-        assertThat(store.streamRead(key, "g", "c1", 10)).extracting(com.baobab.core.shared.StreamEntry::value).containsExactly("one", "two");
+        assertThat(store.streamRead(key, "g", "c1", 10)).extracting(StreamEntry::value).containsExactly("one", "two");
         assertThat(store.streamRead(key, "g", "c1", 10)).isEmpty();
         pause(60);
         assertThat(store.streamClaim(key, "g", "c2", Duration.ofMillis(50), 10)).as("unacknowledged entries can be taken over")
-                .extracting(com.baobab.core.shared.StreamEntry::value).containsExactly("one", "two");
-        store.streamAck(key, "g", java.util.List.of(first));
+                .extracting(StreamEntry::value).containsExactly("one", "two");
+        store.streamAck(key, "g", List.of(first));
         pause(60);
-        assertThat(store.streamClaim(key, "g", "c1", Duration.ofMillis(50), 10)).extracting(com.baobab.core.shared.StreamEntry::value).containsExactly("two");
-        assertThat(store.streamRange(key, null, 10)).extracting(com.baobab.core.shared.StreamEntry::value).containsExactly("before the group", "one", "two");
-        assertThat(store.streamRange(key, first, 10)).extracting(com.baobab.core.shared.StreamEntry::value).containsExactly("two");
+        assertThat(store.streamClaim(key, "g", "c1", Duration.ofMillis(50), 10)).extracting(StreamEntry::value).containsExactly("two");
+        assertThat(store.streamRange(key, null, 10)).extracting(StreamEntry::value).containsExactly("before the group", "one", "two");
+        assertThat(store.streamRange(key, first, 10)).extracting(StreamEntry::value).containsExactly("two");
 
         // Two servers in one group: each event handled once between them, in its own workspace.
-        var serverA = new com.baobab.core.stream.BaobabStreams(store, Duration.ofMillis(200));
-        var serverB = new com.baobab.core.stream.BaobabStreams(store, Duration.ofMillis(200));
-        var handled = new java.util.concurrent.ConcurrentHashMap<String, String>();
-        var counts = new java.util.concurrent.atomic.AtomicInteger();
-        java.util.function.Consumer<com.baobab.core.stream.StreamEvent> handler = event -> {
+        var serverA = new BaobabStreams(store, Duration.ofMillis(200));
+        var serverB = new BaobabStreams(store, Duration.ofMillis(200));
+        var handled = new ConcurrentHashMap<String, String>();
+        var counts = new AtomicInteger();
+        Consumer<StreamEvent> handler = event -> {
             if ("bad".equals(event.text("kind"))) throw new IllegalStateException("cannot post");
             counts.incrementAndGet();
             handled.put(event.text("n"), TenantContext.requireTenantId());
@@ -403,10 +432,10 @@ class SharedStoreContractTest {
         pause(300);
         TenantContext.setCurrent(TenantContext.system("alpha"));
         var stream = serverA.named(name);
-        for (int i = 0; i < 40; i++) stream.add(java.util.Map.of("n", Integer.toString(i)));
-        stream.add(java.util.Map.of("kind", "bad"));
+        for (int i = 0; i < 40; i++) stream.add(Map.of("n", Integer.toString(i)));
+        stream.add(Map.of("kind", "bad"));
         TenantContext.setCurrent(TenantContext.system("beta"));
-        stream.add(java.util.Map.of("n", "beta"));
+        stream.add(Map.of("n", "beta"));
         long until = System.currentTimeMillis() + 10_000;
         while (handled.size() < 41 && System.currentTimeMillis() < until) pause(50);
         assertThat(handled).hasSize(41);
@@ -438,30 +467,30 @@ class SharedStoreContractTest {
         assertThat(store.entryDelete(group, "b")).isTrue();
         assertThat(store.entries(group)).isEmpty();
 
-        var presence = new com.baobab.core.presence.BaobabPresence(store, null);
+        var presence = new BaobabPresence(store, null);
         String loan = "LN-" + UUID.randomUUID();
-        TenantContext.setCurrent(new com.baobab.core.security.TenantExecution("alpha", "ana@example.com", java.util.Set.of(), false));
+        TenantContext.setCurrent(new TenantExecution("alpha", "ana@example.com", Set.of(), false));
         assertThat(presence.here("Loan", loan, false)).isEmpty();
-        TenantContext.setCurrent(new com.baobab.core.security.TenantExecution("alpha", "ben@example.com", java.util.Set.of(), false));
+        TenantContext.setCurrent(new TenantExecution("alpha", "ben@example.com", Set.of(), false));
         var others = presence.here("Loan", loan, true);
-        assertThat(others).extracting(com.baobab.core.presence.BaobabPresence.Here::user).containsExactly("ana@example.com");
-        TenantContext.setCurrent(new com.baobab.core.security.TenantExecution("alpha", "ana@example.com", java.util.Set.of(), false));
+        assertThat(others).extracting(BaobabPresence.Here::user).containsExactly("ana@example.com");
+        TenantContext.setCurrent(new TenantExecution("alpha", "ana@example.com", Set.of(), false));
         assertThat(presence.here("Loan", loan, false)).singleElement().satisfies(ben -> {
             assertThat(ben.user()).isEqualTo("ben@example.com");
             assertThat(ben.editing()).isTrue();
         });
-        TenantContext.setCurrent(new com.baobab.core.security.TenantExecution("beta", "cara@example.com", java.util.Set.of(), false));
+        TenantContext.setCurrent(new TenantExecution("beta", "cara@example.com", Set.of(), false));
         assertThat(presence.here("Loan", loan, false)).as("another workspace's people are not shown").isEmpty();
-        TenantContext.setCurrent(new com.baobab.core.security.TenantExecution("alpha", "ben@example.com", java.util.Set.of(), false));
+        TenantContext.setCurrent(new TenantExecution("alpha", "ben@example.com", Set.of(), false));
         presence.leave("Loan", loan);
-        assertThat(presence.who("Loan", loan)).extracting(com.baobab.core.presence.BaobabPresence.Here::user).containsExactly("ana@example.com");
+        assertThat(presence.who("Loan", loan)).extracting(BaobabPresence.Here::user).containsExactly("ana@example.com");
     }
 
     @ParameterizedTest
     @MethodSource("stores")
     void progressIsThinnedOutAndReadBackFromAnotherServer(BaobabSharedStore store) {
         var clock = new MovableClock(1_000_000);
-        var tracker = new com.baobab.core.progress.BaobabProgressTracker(store, null, clock);
+        var tracker = new BaobabProgressTracker(store, null, clock);
         TenantContext.setCurrent(TenantContext.system("alpha"));
         var progress = tracker.of("rows:1").start(200, "Checking");
         progress.add(1);
@@ -469,7 +498,7 @@ class SharedStoreContractTest {
         progress.add(1);
         assertThat(tracker.read("rows:1").orElseThrow().percent()).as("a new percent is kept at once").isEqualTo(1);
         progress.finish("Done");
-        var other = new com.baobab.core.progress.BaobabProgressTracker(store, null, clock);
+        var other = new BaobabProgressTracker(store, null, clock);
         var state = other.read("rows:1").orElseThrow();
         assertThat(state.finished()).isTrue();
         assertThat(state.done()).isEqualTo(200);
@@ -483,14 +512,14 @@ class SharedStoreContractTest {
     @ParameterizedTest
     @MethodSource("stores")
     void countersAddAtomicallyKeepWorkspacesApartAndRestartWhenTheyExpire(BaobabSharedStore store) throws Exception {
-        com.baobab.core.counter.BaobabCounters counters = new com.baobab.core.counter.BaobabCounters(store,
+        BaobabCounters counters = new BaobabCounters(store,
                 new SharedLimits(10_000, Duration.ofHours(1)));
-        com.baobab.core.counter.BaobabCounter quotes = counters.named("test.quotes");
+        BaobabCounter quotes = counters.named("test.quotes");
         TenantContext.setCurrent(TenantContext.system("alpha"));
         assertThat(quotes.get("customer-1")).isZero();
         int callers = 40;
-        var pool = java.util.concurrent.Executors.newFixedThreadPool(8);
-        var done = new java.util.concurrent.CountDownLatch(callers);
+        var pool = Executors.newFixedThreadPool(8);
+        var done = new CountDownLatch(callers);
         var execution = TenantContext.current().orElseThrow();
         for (int i = 0; i < callers; i++) {
             pool.submit(() -> {
@@ -501,12 +530,12 @@ class SharedStoreContractTest {
                 }
             });
         }
-        assertThat(done.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        assertThat(done.await(10, TimeUnit.SECONDS)).isTrue();
         pool.shutdown();
         assertThat(quotes.get("customer-1")).as("no add is lost").isEqualTo(callers);
         assertThat(quotes.add("customer-1", -5)).isEqualTo(callers - 5);
-        assertThat(quotes.getAll(java.util.List.of("customer-1", "customer-2"))).containsExactly(
-                java.util.Map.entry("customer-1", (long) callers - 5), java.util.Map.entry("customer-2", 0L));
+        assertThat(quotes.getAll(List.of("customer-1", "customer-2"))).containsExactly(
+                Map.entry("customer-1", (long) callers - 5), Map.entry("customer-2", 0L));
 
         TenantContext.setCurrent(TenantContext.system("beta"));
         assertThat(quotes.get("customer-1")).as("another workspace counts apart").isZero();
@@ -522,7 +551,7 @@ class SharedStoreContractTest {
         TenantContext.setCurrent(TenantContext.system("alpha"));
         quotes.reset("customer-1");
         assertThat(quotes.get("customer-1")).isZero();
-        com.baobab.core.counter.BaobabCounter brief = counters.named("test.brief").keptFor(Duration.ofMillis(300));
+        BaobabCounter brief = counters.named("test.brief").keptFor(Duration.ofMillis(300));
         brief.add("x");
         pause(350);
         assertThat(brief.get("x")).as("kept from the first add, then from zero").isZero();
@@ -533,11 +562,11 @@ class SharedStoreContractTest {
     @ParameterizedTest
     @MethodSource("stores")
     void idempotentWorkRunsOnceWhateverTheRetriesAndAFailureMayRunAgain(BaobabSharedStore store) throws Exception {
-        com.baobab.core.idempotency.BaobabIdempotency charges = new com.baobab.core.idempotency.BaobabIdempotencies(store,
-                new SharedLimits(1_000_000, java.time.Duration.ofDays(7))).named("test.charge", java.time.Duration.ofHours(1));
-        java.util.concurrent.atomic.AtomicInteger charged = new java.util.concurrent.atomic.AtomicInteger();
-        java.util.List<java.util.concurrent.Future<String>> answers = new ArrayList<>();
-        try (var threads = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+        BaobabIdempotency charges = new BaobabIdempotencies(store,
+                new SharedLimits(1_000_000, Duration.ofDays(7))).named("test.charge", Duration.ofHours(1));
+        AtomicInteger charged = new AtomicInteger();
+        List<Future<String>> answers = new ArrayList<>();
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int i = 0; i < 20; i++) answers.add(threads.submit(() -> charges.run("payment-1", String.class, () -> {
                 pause(100);
                 return "receipt-" + charged.incrementAndGet();
@@ -551,13 +580,13 @@ class SharedStoreContractTest {
         assertThat(charges.run("payment-2", String.class, () -> "receipt-2")).as("a failure keeps nothing").isEqualTo("receipt-2");
 
         var claim = charges.claim("request-1", "fingerprint-a");
-        assertThat(claim.outcome()).isEqualTo(com.baobab.core.idempotency.BaobabIdempotency.Outcome.FIRST);
-        assertThat(charges.claim("request-1", "fingerprint-a").outcome()).isEqualTo(com.baobab.core.idempotency.BaobabIdempotency.Outcome.RUNNING);
-        assertThat(charges.claim("request-1", "fingerprint-b").outcome()).isEqualTo(com.baobab.core.idempotency.BaobabIdempotency.Outcome.DIFFERENT_REQUEST);
+        assertThat(claim.outcome()).isEqualTo(BaobabIdempotency.Outcome.FIRST);
+        assertThat(charges.claim("request-1", "fingerprint-a").outcome()).isEqualTo(BaobabIdempotency.Outcome.RUNNING);
+        assertThat(charges.claim("request-1", "fingerprint-b").outcome()).isEqualTo(BaobabIdempotency.Outcome.DIFFERENT_REQUEST);
         assertThat(charges.complete("request-1", "not-the-token", "{}")).isFalse();
         assertThat(charges.complete("request-1", claim.token(), "{\"ok\":true}")).isTrue();
         var done = charges.claim("request-1", "fingerprint-a");
-        assertThat(done.outcome()).isEqualTo(com.baobab.core.idempotency.BaobabIdempotency.Outcome.DONE);
+        assertThat(done.outcome()).isEqualTo(BaobabIdempotency.Outcome.DONE);
         assertThat(done.answer()).isEqualTo("{\"ok\":true}");
     }
 
@@ -619,8 +648,8 @@ class SharedStoreContractTest {
     @ParameterizedTest
     @MethodSource("stores")
     void manyServersAtOnceNeverHoldMoreThanAllowed(BaobabSharedStore store) throws Exception {
-        java.util.concurrent.atomic.AtomicInteger taken = new java.util.concurrent.atomic.AtomicInteger();
-        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+        AtomicInteger taken = new AtomicInteger();
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int i = 0; i < 50; i++) {
                 String holder = "h" + i;
                 pool.submit(() -> { if (store.permitTake("race", holder, Duration.ofSeconds(5), 3)) taken.incrementAndGet(); });

@@ -3,6 +3,7 @@ package com.baobab.core.async;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.baobab.core.exception.BaobabAsyncException;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -30,7 +31,7 @@ class AsyncGroupCloseTest {
                     return 1;
                 });
                 assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
-                assertThatThrownBy(group::join).isInstanceOf(com.baobab.core.exception.BaobabAsyncException.class);
+                assertThatThrownBy(group::join).isInstanceOf(BaobabAsyncException.class);
             }
             assertThat(ended).as("the fork finished before close returned").isTrue();
         } finally {

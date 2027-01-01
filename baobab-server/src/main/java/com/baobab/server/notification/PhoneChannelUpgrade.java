@@ -1,10 +1,12 @@
 package com.baobab.server.notification;
 
+import com.baobab.core.generator.BaobabMigrationService;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabListQueryPlanner;
 import com.baobab.core.persistence.BaobabSqlDialect;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabFieldValues;
 import com.baobab.core.utils.BaobabJsonUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,11 +33,11 @@ class PhoneChannelUpgrade {
     private final JdbcTemplate jdbc;
     private final BResourceRegistry registry;
     private final BaobabSqlDialect dialect;
-    private final com.baobab.core.generator.BaobabMigrationService ledger;
+    private final BaobabMigrationService ledger;
     private static final String DONE = "upgrade/phone-channel";
 
     PhoneChannelUpgrade(JdbcTemplate jdbc, BResourceRegistry registry, BaobabListQueryPlanner planner,
-                        com.baobab.core.generator.BaobabMigrationService ledger) {
+                        BaobabMigrationService ledger) {
         this.jdbc = jdbc;
         this.registry = registry;
         this.dialect = planner.sqlDialect();
@@ -67,7 +69,7 @@ class PhoneChannelUpgrade {
             for (Object[] rule : found) {
                 Map<String, Object> data = BaobabJsonUtils.toMap((String) rule[1]);
                 Object stored = data.get("channels");
-                List<String> before = com.baobab.core.utils.BaobabFieldValues.stringList(stored);
+                List<String> before = BaobabFieldValues.stringList(stored);
                 LinkedHashSet<String> renamed = new LinkedHashSet<>();
                 before.forEach(value -> renamed.add(NotificationChannels.normalize(value)));
                 if (List.copyOf(renamed).equals(before)) continue;

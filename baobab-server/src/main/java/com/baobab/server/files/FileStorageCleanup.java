@@ -1,9 +1,13 @@
 package com.baobab.server.files;
 
+import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.files.BaobabFileStorageProvider;
 import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.hooks.HookManager;
+import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.service.FileService;
 import com.baobab.core.utils.BaobabConstants;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,8 +25,8 @@ class FileStorageCleanup {
 
     private final BaobabFileStorageProviderRegistry stores;
 
-    FileStorageCleanup(HookManager hooks, BaobabFileStorageProviderRegistry stores, com.baobab.core.cache.BaobabCaches caches,
-                       com.baobab.core.security.BaobabSecurityService security) {
+    FileStorageCleanup(HookManager hooks, BaobabFileStorageProviderRegistry stores, BaobabCaches caches,
+                       BaobabSecurityService security) {
         this.stores = stores;
         var descriptors = caches.workspace(BaobabConstants.CacheRegions.FILES);
         // Making a file public is its own right on every route that saves a File, not only on upload: an edit or a
@@ -32,8 +36,8 @@ class FileStorageCleanup {
             if (!Boolean.FALSE.equals(publicFlag(file.fieldValue(BaobabConstants.FileFields.IS_PRIVATE)))) return;
             BaobabDocument old = context.oldDoc(BaobabDocument.class);
             boolean wasPublic = old != null && Boolean.FALSE.equals(publicFlag(old.fieldValue(BaobabConstants.FileFields.IS_PRIVATE)));
-            if (!wasPublic && !security.hasDocumentPermission(BaobabConstants.Resources.FILE, com.baobab.core.service.FileService.PUBLISH)) {
-                throw new com.baobab.core.exception.BaobabPermissionDeniedException(
+            if (!wasPublic && !security.hasDocumentPermission(BaobabConstants.Resources.FILE, FileService.PUBLISH)) {
+                throw new BaobabPermissionDeniedException(
                         "Not permitted to publish files. Keep it private, or ask for the File publish right.");
             }
         });

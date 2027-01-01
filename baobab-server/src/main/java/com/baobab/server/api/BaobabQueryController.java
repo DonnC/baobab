@@ -3,6 +3,7 @@ package com.baobab.server.api;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.query.BaobabQueries;
 import com.baobab.core.query.BaobabQuery;
+import com.baobab.server.report.ReportService;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -37,10 +38,10 @@ public class BaobabQueryController {
     private final BaobabQueries queries;
     private final BaobabListFilters listFilters;
     private final ObjectMapper objectMapper;
-    private final com.baobab.server.report.ReportService reports;
+    private final ReportService reports;
 
     public BaobabQueryController(BaobabQueries queries, BaobabListFilters listFilters, ObjectMapper objectMapper,
-            com.baobab.server.report.ReportService reports) {
+            ReportService reports) {
         this.reports = reports;
         this.queries = queries;
         this.listFilters = listFilters;

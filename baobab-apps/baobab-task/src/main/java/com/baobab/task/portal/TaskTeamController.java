@@ -5,6 +5,7 @@ import com.baobab.core.limit.BaobabRateLimit;
 import com.baobab.core.shared.Ranked;
 import com.baobab.task.live.TaskActivity;
 import java.util.List;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -34,11 +35,11 @@ public class TaskTeamController {
     @GetMapping("/projects/{name}/last-worked")
     @PreAuthorize("hasPermission('Project', 'READ_RECORDS')")
     @BaobabRateLimit(max = 120)
-    public org.springframework.http.ResponseEntity<TaskActivity.LastWorked> lastWorked(
-            @org.springframework.web.bind.annotation.PathVariable String name) {
+    public ResponseEntity<TaskActivity.LastWorked> lastWorked(
+            @PathVariable String name) {
         return Baobab.get("Project", name)
                 .flatMap(project -> TaskActivity.lastWorked(project.getId()))
-                .map(org.springframework.http.ResponseEntity::ok)
-                .orElseGet(() -> org.springframework.http.ResponseEntity.notFound().build());
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 }

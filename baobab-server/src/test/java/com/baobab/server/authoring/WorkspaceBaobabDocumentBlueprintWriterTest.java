@@ -10,6 +10,7 @@ import com.baobab.server.config.BaobabWorkspaceLocator;
 import com.baobab.core.module.InstalledAppsState;
 import com.baobab.server.config.WorkspaceAppResourceLoader;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -27,7 +28,7 @@ class WorkspaceBaobabDocumentBlueprintWriterTest {
 
     @Test
     void shouldPersistMetadataAndAuthoringIntoInstalledAppModule() throws Exception {
-        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
         Path workspaceRoot = prepareWorkspace();
         Path appRoot = workspaceRoot.resolve("baobab-apps").resolve("baobab-testapp");
         Files.createDirectories(appRoot.resolve("src/main/resources/baobab/metadata"));

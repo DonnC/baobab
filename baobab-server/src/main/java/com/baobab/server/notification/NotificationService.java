@@ -1,18 +1,32 @@
 package com.baobab.server.notification;
 
+import com.baobab.core.batch.BaobabBatches;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.Notification;
 import com.baobab.core.document.NotificationChannel;
 import com.baobab.core.document.NotificationDelivery;
+import com.baobab.core.exception.BaobabException;
 import com.baobab.core.exception.BaobabNotificationException;
+import com.baobab.core.job.JobQueues;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
+import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.notification.BaobabNotificationChannel;
 import com.baobab.core.notification.BaobabNotifications;
+import com.baobab.core.notification.ChannelAttachment;
 import com.baobab.core.notification.DeskLinks;
+import com.baobab.core.notification.NotificationBuilder;
 import com.baobab.core.notification.NotificationEvent;
 import com.baobab.core.document.NotificationTemplate;
+import com.baobab.core.security.BaobabFieldPolicies;
+import com.baobab.core.security.BaobabRecordAccess;
+import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.TenantExecution;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import com.baobab.core.notification.NotificationAddress;
 import com.baobab.core.notification.NotificationOutcome;
@@ -27,7 +41,12 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.GenericDocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabJsonUtils;
+import java.util.Set;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -37,6 +56,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Records notifications and their deliveries in the caller's transaction, then hands the deliveries to the
@@ -54,20 +74,20 @@ public class NotificationService implements BaobabNotifications {
     private final NotificationDispatcher dispatcher;
     private final GenericDocumentService documents;
     private final BResourceRegistry registry;
-    private final com.baobab.core.security.BaobabFieldPolicies fieldPolicies;
+    private final BaobabFieldPolicies fieldPolicies;
     private final NotificationTemplateService templates;
     private final NotificationEvents events;
     private final NotificationRenderer renderer;
     private final NotificationPreferenceService preferences;
 
     /** Senders whose templates see every non-secret field: app code, rules and the framework itself. */
-    private static final java.util.Set<String> TRUSTED_SOURCES = java.util.Set.of("code", "rule", "system");
+    private static final Set<String> TRUSTED_SOURCES = Set.of("code", "rule", "system");
 
     public NotificationService(NotificationDocumentService notifications, NotificationDeliveryService deliveries,
                                NotificationChannelService channelRecords, NotificationChannels channels,
                                NotificationRecipients recipients, NotificationDispatcher dispatcher,
                                GenericDocumentService documents, BResourceRegistry registry,
-                               com.baobab.core.security.BaobabFieldPolicies fieldPolicies,
+                               BaobabFieldPolicies fieldPolicies,
                                NotificationTemplateService templates, NotificationEvents events, NotificationRenderer renderer,
                                NotificationPreferenceService preferences) {
         this.preferences = preferences;
@@ -162,10 +182,10 @@ public class NotificationService implements BaobabNotifications {
         return request.sendAt() != null && request.sendAt().isAfter(Instant.now());
     }
 
-    private com.baobab.core.security.BaobabSecurityService security;
+    private BaobabSecurityService security;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setSecurity(com.baobab.core.security.BaobabSecurityService security) {
+    @Autowired(required = false)
+    void setSecurity(BaobabSecurityService security) {
         this.security = security;
     }
 
@@ -175,25 +195,25 @@ public class NotificationService implements BaobabNotifications {
      */
     private void printoutBy(Notification notification, NotificationRequest request) {
         Map<String, Object> data = request.data();
-        if (!data.containsKey(com.baobab.core.notification.ChannelAttachment.PRINTOUT)
-                && !data.containsKey(com.baobab.core.notification.ChannelAttachment.PRINTOUT_BY)
-                && !data.containsKey(com.baobab.core.notification.ChannelAttachment.PRINTOUT_AS)) return;
-        Map<String, Object> kept = new java.util.LinkedHashMap<>(data);
-        kept.remove(com.baobab.core.notification.ChannelAttachment.PRINTOUT_BY);
+        if (!data.containsKey(ChannelAttachment.PRINTOUT)
+                && !data.containsKey(ChannelAttachment.PRINTOUT_BY)
+                && !data.containsKey(ChannelAttachment.PRINTOUT_AS)) return;
+        Map<String, Object> kept = new LinkedHashMap<>(data);
+        kept.remove(ChannelAttachment.PRINTOUT_BY);
         // Printing as the workspace comes only from the request's own flag, which REST never sets; never from data.
-        kept.remove(com.baobab.core.notification.ChannelAttachment.PRINTOUT_AS);
-        if (request.printoutAsWorkspace() && kept.containsKey(com.baobab.core.notification.ChannelAttachment.PRINTOUT)) {
-            kept.put(com.baobab.core.notification.ChannelAttachment.PRINTOUT_AS, com.baobab.core.notification.ChannelAttachment.WORKSPACE);
+        kept.remove(ChannelAttachment.PRINTOUT_AS);
+        if (request.printoutAsWorkspace() && kept.containsKey(ChannelAttachment.PRINTOUT)) {
+            kept.put(ChannelAttachment.PRINTOUT_AS, ChannelAttachment.WORKSPACE);
             notification.setDataJson(BaobabJsonUtils.toJson(kept));
             return;
         }
         String type = request.referenceType();
-        com.baobab.core.security.TenantExecution caller = TenantContext.current().orElse(null);
-        if (kept.containsKey(com.baobab.core.notification.ChannelAttachment.PRINTOUT) && type != null && caller != null
+        TenantExecution caller = TenantContext.current().orElse(null);
+        if (kept.containsKey(ChannelAttachment.PRINTOUT) && type != null && caller != null
                 && !caller.systemMode() && caller.userId() != null && security != null
-                && registry.find(type).filter(com.baobab.core.metadata.BResourceDefinition::shareable).isPresent()
-                && security.hasDocumentPermission(type, com.baobab.core.security.BaobabRecordAccess.SHARE)) {
-            kept.put(com.baobab.core.notification.ChannelAttachment.PRINTOUT_BY, caller.userId());
+                && registry.find(type).filter(BResourceDefinition::shareable).isPresent()
+                && security.hasDocumentPermission(type, BaobabRecordAccess.SHARE)) {
+            kept.put(ChannelAttachment.PRINTOUT_BY, caller.userId());
         }
         notification.setDataJson(BaobabJsonUtils.toJson(kept));
     }
@@ -266,7 +286,7 @@ public class NotificationService implements BaobabNotifications {
      */
     private Delivered deliver(Notification saved, NotificationRequest request, List<Target> targets, List<ResolvedRecipient> people,
                               Map<String, Object> docValues, boolean addressless) {
-        return deliver(saved, request, targets, people, docValues, addressless, java.util.Set.of());
+        return deliver(saved, request, targets, people, docValues, addressless, Set.of());
     }
 
     /**
@@ -274,17 +294,17 @@ public class NotificationService implements BaobabNotifications {
      * before already wrote, so a page run again after a stop or a failure writes nobody twice.
      */
     private Delivered deliver(Notification saved, NotificationRequest request, List<Target> targets, List<ResolvedRecipient> people,
-                              Map<String, Object> docValues, boolean addressless, java.util.Set<String> written) {
+                              Map<String, Object> docValues, boolean addressless, Set<String> written) {
         List<String> queued = new ArrayList<>();
         int created = 0;
         int muted = 0;
         // A pop-up shows the formatted message, even on the in-app channel, which otherwise keeps plain text.
-        boolean popUp = request.data() != null && com.baobab.core.notification.NotificationBuilder.DIALOG.equals(
-                request.data().get(com.baobab.core.notification.NotificationBuilder.DISPLAY));
+        boolean popUp = request.data() != null && NotificationBuilder.DIALOG.equals(
+                request.data().get(NotificationBuilder.DISPLAY));
         boolean mandatory = request.mandatory() || (request.event() != null
-                && events.find(request.event()).map(com.baobab.core.notification.NotificationEvent::mandatory).orElse(false));
-        Map<String, java.util.Set<NotificationPreferenceService.Muted>> mutes = new java.util.HashMap<>(preferences.mutedFor(
-                people.stream().map(ResolvedRecipient::user).filter(java.util.Objects::nonNull).toList()));
+                && events.find(request.event()).map(NotificationEvent::mandatory).orElse(false));
+        Map<String, Set<NotificationPreferenceService.Muted>> mutes = new HashMap<>(preferences.mutedFor(
+                people.stream().map(ResolvedRecipient::user).filter(Objects::nonNull).toList()));
         for (Target target : targets) {
             if (target.error() != null) {
                 // Written once, with the notification, not again for each page of a large audience.
@@ -295,7 +315,7 @@ public class NotificationService implements BaobabNotifications {
             }
             if (target.channel().address() == NotificationAddress.NONE && !addressless) continue;
             List<ResolvedRecipient> reached = target.channel().address() == NotificationAddress.NONE
-                    ? java.util.Collections.singletonList(null) : people;
+                    ? Collections.singletonList(null) : people;
             Content content = content(request, target.type());
             for (ResolvedRecipient person : reached) {
                 if (person != null && written.contains(target.type() + "|" + recipientKey(person))) continue;
@@ -337,10 +357,10 @@ public class NotificationService implements BaobabNotifications {
     }
 
     private BaobabNotificationProperties properties;
-    private com.baobab.core.batch.BaobabBatches batches;
+    private BaobabBatches batches;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setLargeAudiences(BaobabNotificationProperties properties, @org.springframework.context.annotation.Lazy com.baobab.core.batch.BaobabBatches batches) {
+    @Autowired(required = false)
+    void setLargeAudiences(BaobabNotificationProperties properties, @Lazy BaobabBatches batches) {
         this.properties = properties;
         this.batches = batches;
     }
@@ -350,7 +370,7 @@ public class NotificationService implements BaobabNotifications {
     static final String AUDIENCE_SIZE = "audience_size";
 
     private static void markAudiencePending(Notification notification, boolean pending, long size) {
-        Map<String, Object> data = new java.util.LinkedHashMap<>(notification.getDataJson() == null ? Map.of() : BaobabJsonUtils.toMap(notification.getDataJson()));
+        Map<String, Object> data = new LinkedHashMap<>(notification.getDataJson() == null ? Map.of() : BaobabJsonUtils.toMap(notification.getDataJson()));
         if (pending) {
             data.put(NotificationDispatcher.AUDIENCE_PENDING, true);
             data.put(AUDIENCE_SIZE, size);
@@ -367,9 +387,9 @@ public class NotificationService implements BaobabNotifications {
      */
     private void audienceBatch(Notification saved, NotificationRequest request, NotificationRecipients.Audience audience, String sender) {
         if (batches == null) throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST, "Large audiences need background jobs.");
-        Map<String, Object> stored = new java.util.LinkedHashMap<>(BaobabJsonUtils.toMap(BaobabJsonUtils.toJson(request)));
+        Map<String, Object> stored = new LinkedHashMap<>(BaobabJsonUtils.toMap(BaobabJsonUtils.toJson(request)));
         stored.remove("recipients");
-        Map<String, Object> args = new java.util.LinkedHashMap<>();
+        Map<String, Object> args = new LinkedHashMap<>();
         args.put("notification", saved.getName());
         args.put("request", stored);
         args.put("roles", audience.roles().stream().map(String::valueOf).toList());
@@ -381,7 +401,7 @@ public class NotificationService implements BaobabNotifications {
         // A person sending from REST or Desk: each page fills in the message with only what they may see.
         if (sender != null) args.put("sender", sender);
         batches.from(NotificationAudience.BEAN).asSystem()
-                .queue(com.baobab.core.job.JobQueues.SHORT).label("Notification to many: " + saved.getName())
+                .queue(JobQueues.SHORT).label("Notification to many: " + saved.getName())
                 .about(BaobabConstants.Resources.NOTIFICATION, saved.getName())
                 .whenFailed("stopped")
                 .run(NotificationAudience.BEAN, "deliver", args);
@@ -405,7 +425,7 @@ public class NotificationService implements BaobabNotifications {
     }
 
     private Delivered writePage(Notification saved, NotificationRequest request, List<ResolvedRecipient> people, Map<String, Object> docValues) {
-        java.util.Set<String> written = dispatcher.written(saved.getId(), people.stream().map(NotificationService::recipientKey).toList());
+        Set<String> written = dispatcher.written(saved.getId(), people.stream().map(NotificationService::recipientKey).toList());
         return deliver(saved, request, targets(request), people, docValues, false, written);
     }
 
@@ -423,7 +443,7 @@ public class NotificationService implements BaobabNotifications {
                 BaobabDocument document = document(request);
                 return document == null ? Map.of() : visibleValues(document, true);
             });
-        } catch (com.baobab.core.exception.BaobabException cannotOpen) {
+        } catch (BaobabException cannotOpen) {
             return Map.of();
         }
     }
@@ -477,11 +497,11 @@ public class NotificationService implements BaobabNotifications {
      */
     static String shortReason(String reason) {
         if (reason == null || reason.isBlank()) return "Writing the deliveries stopped.";
-        String lower = reason.toLowerCase(java.util.Locale.ROOT);
+        String lower = reason.toLowerCase(Locale.ROOT);
         boolean database = lower.contains("sql") || lower.contains("select ") || lower.contains("insert ") || lower.contains("update ")
                 || lower.contains("jdbc") || lower.contains("connection") || lower.contains("statement") || lower.contains("terminating");
         if (database) {
-            org.slf4j.LoggerFactory.getLogger(NotificationService.class).warn("A large notification stopped being written: {}", reason);
+            LoggerFactory.getLogger(NotificationService.class).warn("A large notification stopped being written: {}", reason);
             return "A database error stopped writing the deliveries. The server log has the details.";
         }
         return truncate(reason, 200);
@@ -494,16 +514,16 @@ public class NotificationService implements BaobabNotifications {
     static final String NOT_REACHED_BECAUSE = "audience_not_reached_because";
 
     private static void note(Notification notification, String key, Object value) {
-        Map<String, Object> data = new java.util.LinkedHashMap<>(notification.getDataJson() == null ? Map.of() : BaobabJsonUtils.toMap(notification.getDataJson()));
+        Map<String, Object> data = new LinkedHashMap<>(notification.getDataJson() == null ? Map.of() : BaobabJsonUtils.toMap(notification.getDataJson()));
         data.put(key, value);
         notification.setDataJson(BaobabJsonUtils.toJson(data));
     }
 
-    private org.springframework.transaction.support.TransactionTemplate transactions;
+    private TransactionTemplate transactions;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setPageWriting(org.springframework.transaction.PlatformTransactionManager transactionManager) {
-        this.transactions = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+    @Autowired(required = false)
+    void setPageWriting(PlatformTransactionManager transactionManager) {
+        this.transactions = new TransactionTemplate(transactionManager);
     }
 
     private Notification newNotification(NotificationRequest request, Map<String, Object> docValues) {
@@ -566,7 +586,7 @@ public class NotificationService implements BaobabNotifications {
         List<String> types = !request.channels().isEmpty() || request.via() != null ? request.channels()
                 : events.find(request.event()).map(NotificationEvent::channels).filter(list -> !list.isEmpty())
                         .orElse(List.of(NotificationChannels.SYSTEM));
-        for (String raw : new java.util.LinkedHashSet<>(types)) {
+        for (String raw : new LinkedHashSet<>(types)) {
             String type = NotificationChannels.normalize(raw);
             if (type.isEmpty()) continue;
             if (NotificationChannels.SYSTEM.equals(type)) {
@@ -655,7 +675,7 @@ public class NotificationService implements BaobabNotifications {
         context.put("data", request.data());
         context.put("event", request.event());
         // The Desk path the notification opens, as HTTP gateways also receive it.
-        context.put("link", java.util.Objects.toString(actionUrl(request), ""));
+        context.put("link", Objects.toString(actionUrl(request), ""));
         Map<String, Object> recipient = new HashMap<>();
         if (person != null) {
             recipient.put("user", person.user());

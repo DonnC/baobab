@@ -1,5 +1,7 @@
 package com.baobab.core.notification;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -28,8 +30,8 @@ public final class SimpleTemplate {
     }
 
     /** The paths of every {@code {{ path }}} placeholder in a template, in order, such as {@code doc.name}. */
-    public static java.util.List<String> placeholders(String template) {
-        java.util.List<String> paths = new java.util.ArrayList<>();
+    public static List<String> placeholders(String template) {
+        List<String> paths = new ArrayList<>();
         if (template == null || template.indexOf("{{") < 0) return paths;
         Matcher matcher = PLACEHOLDER.matcher(template);
         while (matcher.find()) paths.add(matcher.group(1));

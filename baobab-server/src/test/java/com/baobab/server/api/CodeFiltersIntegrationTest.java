@@ -2,6 +2,7 @@ package com.baobab.server.api;
 
 import com.baobab.core.Baobab;
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.document.GenericDocument;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
@@ -55,7 +56,7 @@ class CodeFiltersIntegrationTest {
             documents.getList("Task", List.of(new FilterCriterion("subject", SqlFilterOperator.EQ, subject)), 10, 0)
                     .forEach(left -> documents.delete(left));
         }
-        documents.delete((com.baobab.core.document.GenericDocument) documents.getDocument("Project", project.getName()).orElseThrow());
+        documents.delete((GenericDocument) documents.getDocument("Project", project.getName()).orElseThrow());
         TenantContext.clear();
     }
 

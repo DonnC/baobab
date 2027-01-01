@@ -1,5 +1,13 @@
 package com.baobab.core.generator;
 
+import java.io.IOException;
+import java.security.NoSuchAlgorithmException;
+import java.sql.SQLException;
+import java.sql.SQLIntegrityConstraintViolationException;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.LoggerFactory;
 
 import com.baobab.core.exception.BaobabPersistenceException;
@@ -125,7 +133,7 @@ public class BaobabMigrationService {
         try (var stream = loader.getResourceAsStream(resource)) {
             if (stream == null) throw new BaobabPersistenceException("Missing changelog " + resource);
             bytes = stream.readAllBytes();
-        } catch (java.io.IOException exception) {
+        } catch (IOException exception) {
             throw new BaobabPersistenceException("Cannot read changelog " + resource, exception);
         }
         String hash = sha256(new String(bytes, StandardCharsets.UTF_8));
@@ -225,7 +233,7 @@ public class BaobabMigrationService {
     private static String sha256(String text) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
-        } catch (java.security.NoSuchAlgorithmException impossible) {
+        } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
     }
@@ -263,7 +271,7 @@ public class BaobabMigrationService {
                 insert.setLong(3, System.currentTimeMillis());
                 insert.executeUpdate();
             }
-        } catch (java.sql.SQLIntegrityConstraintViolationException anotherServerRecordedIt) {
+        } catch (SQLIntegrityConstraintViolationException anotherServerRecordedIt) {
             // Two servers applied the same file at once; either record is right.
         } catch (Exception exception) {
             // Not recording only means the file runs again next time, which Liquibase makes harmless.
@@ -332,7 +340,7 @@ public class BaobabMigrationService {
     public Map<String, String> getExistingColumnTypes(String tableName) {
         try (Connection connection = dataSource.getConnection()) {
             DatabaseMetaData metaData = connection.getMetaData();
-            Map<String, String> types = new java.util.LinkedHashMap<>();
+            Map<String, String> types = new LinkedHashMap<>();
             for (String candidate : List.of(tableName, tableName.toUpperCase(Locale.ROOT))) {
                 try (ResultSet resultSet = metaData.getColumns(null, null, candidate, null)) {
                     while (resultSet.next()) {
@@ -354,7 +362,7 @@ public class BaobabMigrationService {
     public Map<String, Integer> getExistingDecimalScales(String tableName) {
         try (Connection connection = dataSource.getConnection()) {
             DatabaseMetaData metaData = connection.getMetaData();
-            Map<String, Integer> scales = new java.util.LinkedHashMap<>();
+            Map<String, Integer> scales = new LinkedHashMap<>();
             for (String candidate : List.of(tableName, tableName.toUpperCase(Locale.ROOT))) {
                 try (ResultSet resultSet = metaData.getColumns(null, null, candidate, null)) {
                     while (resultSet.next()) {
@@ -485,7 +493,7 @@ public class BaobabMigrationService {
     }
 
     /** Whether the index is valid, or null when there is none. */
-    private static Boolean indexValid(Connection connection, String indexName) throws java.sql.SQLException {
+    private static Boolean indexValid(Connection connection, String indexName) throws SQLException {
         try (var statement = connection.prepareStatement(
                 "SELECT i.indisvalid FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = ?")) {
             statement.setString(1, indexName);
@@ -503,7 +511,7 @@ public class BaobabMigrationService {
         String groupBy = tenantScoped ? "tenant_id, " + column : column;
         String blank = textColumn ? " AND " + column + " <> ''" : "";
         try (Connection connection = dataSource.getConnection();
-             java.sql.Statement statement = connection.createStatement()) {
+             Statement statement = connection.createStatement()) {
             String table = BaobabSqlDialect.fromShortName(connection.getMetaData().getDatabaseProductName()).tableName(tableName);
             statement.setMaxRows(1);
             try (ResultSet resultSet = statement.executeQuery("SELECT 1 FROM " + table + " WHERE " + column + " IS NOT NULL"
@@ -542,7 +550,7 @@ public class BaobabMigrationService {
                 connection.setAutoCommit(true);
                 try {
                     statement.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm");
-                } catch (java.sql.SQLException refused) {
+                } catch (SQLException refused) {
                     log.info(
                             "pg_trgm cannot be added by this database account; text searches run without their indexes");
                 }
@@ -558,7 +566,7 @@ public class BaobabMigrationService {
         return known;
     }
 
-    private final Set<String> resync = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Set<String> resync = ConcurrentHashMap.newKeySet();
 
     /** Whether a table lost an unfinished index at this start, so its schema is synced again whatever the ledger says. */
     public boolean needsResync(String tableName) {
@@ -573,7 +581,7 @@ public class BaobabMigrationService {
     public void dropInvalidIndexes() {
         if (!isPostgres()) return;
         try (Connection connection = dataSource.getConnection()) {
-            List<String[]> invalid = new java.util.ArrayList<>();
+            List<String[]> invalid = new ArrayList<>();
             // A build in progress holds a share-update-exclusive lock on its table; pg_locks shows it to every role.
             try (var statement = connection.createStatement(); ResultSet rows = statement.executeQuery(
                     "SELECT c.relname, t.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_class t ON t.oid = i.indrelid"
@@ -615,7 +623,7 @@ public class BaobabMigrationService {
      * marked taken was left by a stopped start: it is cleared at once instead of after the stale-lock wait. Needs a
      * direct connection (or a session pooler), not a transaction pooler, as Liquibase does anyway.
      */
-    private void holdMigrationLock(Connection connection) throws java.sql.SQLException {
+    private void holdMigrationLock(Connection connection) throws SQLException {
         connection.setAutoCommit(true);
         try (Statement statement = connection.createStatement()) {
             // Ask, and wait a second between asks, rather than block: a blocked query holds a snapshot, and another
@@ -636,7 +644,7 @@ public class BaobabMigrationService {
                     Thread.sleep(1_000);
                 } catch (InterruptedException stop) {
                     Thread.currentThread().interrupt();
-                    throw new java.sql.SQLException("Stopped while waiting for the database update lock", stop);
+                    throw new SQLException("Stopped while waiting for the database update lock", stop);
                 }
             }
             boolean table;
@@ -659,7 +667,7 @@ public class BaobabMigrationService {
             if (postgres) {
                 statement.setInt(1, (int) Math.min(Integer.MAX_VALUE, minutes));
             } else {
-                statement.setTimestamp(1, java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusMinutes(minutes)));
+                statement.setTimestamp(1, Timestamp.valueOf(LocalDateTime.now().minusMinutes(minutes)));
             }
             if (statement.executeUpdate() > 0) log.warn("Released a database migration lock older than {} minutes, left by a stopped start", minutes);
         } catch (Exception notThere) {

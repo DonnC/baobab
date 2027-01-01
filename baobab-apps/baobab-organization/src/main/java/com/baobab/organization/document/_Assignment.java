@@ -1,6 +1,7 @@
 package com.baobab.organization.document;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.document.GenericDocument;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -25,17 +26,17 @@ import java.util.UUID;
 public abstract class _Assignment extends BaobabDocument {
 
     private UUID person;
-    private com.baobab.core.document.GenericDocument personDoc;
+    private GenericDocument personDoc;
     private UUID unit;
     private OrganizationUnit unitDoc;
     private Boolean isPrimary;
     private UUID reportsTo;
-    private com.baobab.core.document.GenericDocument reportsToDoc;
+    private GenericDocument reportsToDoc;
     private UUID responsibility;
     private Responsibility responsibilityDoc;
     private Boolean isActing;
-    private java.time.LocalDate fromDate;
-    private java.time.LocalDate toDate;
+    private LocalDate fromDate;
+    private LocalDate toDate;
     private BigDecimal approvalLimit;
 
 

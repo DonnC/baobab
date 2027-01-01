@@ -24,7 +24,7 @@ public abstract class _SupplierPayment extends BaobabDocument {
 
     private String supplier;
     private String branch;
-    private java.math.BigDecimal amount;
+    private BigDecimal amount;
 
 
 }

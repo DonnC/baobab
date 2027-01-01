@@ -180,7 +180,7 @@ class ConnectedAppSetup {
     }
 
     private static String portOf(String address) {
-        int port = java.net.URI.create(address).getPort();
+        int port = URI.create(address).getPort();
         return port > 0 ? String.valueOf(port) : "8000";
     }
 

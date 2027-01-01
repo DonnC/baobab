@@ -1,7 +1,12 @@
 package com.baobab.core.service;
 
+import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.utils.BaobabConstants;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
@@ -13,9 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class BaobabExceptionLogEventListener {
 
     private final BaobabExceptionLogger exceptionLogger;
-    @org.springframework.beans.factory.annotation.Autowired(required=false)
-    private com.baobab.core.metrics.BaobabMetrics metrics;
-    private final java.util.concurrent.atomic.AtomicLong lastFailureLog = new java.util.concurrent.atomic.AtomicLong();
+    @Autowired(required=false)
+    private BaobabMetrics metrics;
+    private final AtomicLong lastFailureLog = new AtomicLong();
 
     public BaobabExceptionLogEventListener(BaobabExceptionLogger exceptionLogger) {
         this.exceptionLogger = exceptionLogger;
@@ -31,7 +36,7 @@ public class BaobabExceptionLogEventListener {
                 TenantContext.runAs(event.execution(), () -> exceptionLogger.logSync(event.command()));
             }
         } catch (Exception exception) {
-            if(metrics!=null) metrics.incrementCounter(com.baobab.core.utils.BaobabConstants.Metrics.EXCEPTION_LOG_CAPTURE_FAILURE,java.util.Map.of("reason","storage"));
+            if(metrics!=null) metrics.incrementCounter(BaobabConstants.Metrics.EXCEPTION_LOG_CAPTURE_FAILURE,Map.of("reason","storage"));
             long now=System.currentTimeMillis(),previous=lastFailureLog.get();
             if(now-previous>=60000 && lastFailureLog.compareAndSet(previous,now))
                 log.error("Exception log persistence unavailable; failureType={}",exception.getClass().getSimpleName());

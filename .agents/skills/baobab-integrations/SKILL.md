@@ -84,9 +84,7 @@ Normal definition, routes, permissions and Desk forms, but reads and writes go t
 ```json
 {
   "resource_name": "PartnerOrder",
-  "resource_label": "Partner Order",
   "module": "partner-integration",
-  "table_name": "tabPartnerOrder",
   "tenant_scoped": true,
   "virtual_document": true,
   "persistence_adapter": "partner-order-api",

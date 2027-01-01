@@ -5,6 +5,7 @@ import com.baobab.core.metadata.BResourceDefinition;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
 
 public interface DocumentPersistenceAdapter {
@@ -38,12 +39,12 @@ public interface DocumentPersistenceAdapter {
     void delete(BResourceDefinition definition, Class<? extends BaobabDocument> documentClass, String name);
 
     /** How many records match, when the store can say cheaply; empty when it cannot. */
-    default java.util.OptionalLong count(BResourceDefinition definition, List<FilterCriterion> filters) {
-        return java.util.OptionalLong.empty();
+    default OptionalLong count(BResourceDefinition definition, List<FilterCriterion> filters) {
+        return OptionalLong.empty();
     }
 
     /** How many records match, counting no further than {@code cap}; stores that cannot stop early count them all. */
-    default java.util.OptionalLong countUpTo(BResourceDefinition definition, List<FilterCriterion> filters, int cap) {
+    default OptionalLong countUpTo(BResourceDefinition definition, List<FilterCriterion> filters, int cap) {
         return count(definition, filters);
     }
 }

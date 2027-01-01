@@ -3,6 +3,8 @@ package com.baobab.server.api;
 import com.baobab.server.BaobabServerApplication;
 import com.baobab.core.generator.BaobabGeneratorService;
 import com.baobab.server.authoring.WorkspaceBaobabDocumentBlueprintWriter;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,6 +18,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.charset.StandardCharsets;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doNothing;
@@ -71,7 +74,7 @@ class BaobabDocumentControllerTest {
                        {"title":"Review evidence","status":"Todo"}]}
                     """))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        String name = com.jayway.jsonpath.JsonPath.read(created, "$.name");
+        String name = JsonPath.read(created, "$.name");
         mockMvc.perform(put("/api/document/Task/{name}", name)
                 .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR)
                 .contentType("application/json").content("{\"status\":\"Done\"}"))
@@ -92,7 +95,7 @@ class BaobabDocumentControllerTest {
                     {"subject":"%s","status":"Open","priority":"High","sub_task_items":[%s]}
                     """.formatted(subject, childItems)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        return com.jayway.jsonpath.JsonPath.read(created, "$.name");
+        return JsonPath.read(created, "$.name");
     }
 
     @Test
@@ -102,7 +105,7 @@ class BaobabDocumentControllerTest {
                 .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR)
                 .contentType("application/json").content("{\"status\":\"In Progress\",\"version\":0}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        Number version = com.jayway.jsonpath.JsonPath.read(first, "$.version");
+        Number version = JsonPath.read(first, "$.version");
         org.assertj.core.api.Assertions.assertThat(version.longValue()).isEqualTo(1L);
 
         mockMvc.perform(put("/api/document/Task/{name}", name)
@@ -144,7 +147,7 @@ class BaobabDocumentControllerTest {
     void shouldDeleteChildRowsWithTheirParent() throws Exception {
         String name = createListedTask("Task with checklist", """
                 {"title":"One","status":"Todo"},{"title":"Two","status":"Todo"}""");
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+        mockMvc.perform(MockMvcRequestBuilders
                         .delete("/api/document/Task/{name}", name)
                 .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isNoContent());
@@ -169,7 +172,7 @@ class BaobabDocumentControllerTest {
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
-        String assignedUserId = com.jayway.jsonpath.JsonPath.read(userResponse, "$.id");
+        String assignedUserId = JsonPath.read(userResponse, "$.id");
 
         String responseBody = mockMvc.perform(post("/api/document/Task")
                         .header("X-Baobab-Tenant", TENANT)
@@ -193,7 +196,7 @@ class BaobabDocumentControllerTest {
                 .getResponse()
                 .getContentAsString();
 
-        String name = com.jayway.jsonpath.JsonPath.read(responseBody, "$.name");
+        String name = JsonPath.read(responseBody, "$.name");
 
         mockMvc.perform(get("/api/document/Task/{name}", name)
                         .header("X-Baobab-Tenant", TENANT)
@@ -265,7 +268,7 @@ class BaobabDocumentControllerTest {
     }
 
     private String createComment() throws Exception {
-        return com.jayway.jsonpath.JsonPath.read(mockMvc.perform(post("/api/document/Comment")
+        return JsonPath.read(mockMvc.perform(post("/api/document/Comment")
                         .header("X-Baobab-Tenant", "tenant-alpha")
                         .header("X-Baobab-Actor", ACTOR)
                         .contentType("application/json")
@@ -450,7 +453,7 @@ class BaobabDocumentControllerTest {
                 .getResponse()
                 .getContentAsString();
 
-        String taskName = com.jayway.jsonpath.JsonPath.read(responseBody, "$.name");
+        String taskName = JsonPath.read(responseBody, "$.name");
 
         mockMvc.perform(put("/api/document/Task/{name}", taskName)
                         .header("X-Baobab-Tenant", TENANT)
@@ -503,7 +506,7 @@ class BaobabDocumentControllerTest {
                 .getResponse()
                 .getContentAsString();
 
-        String taskName = com.jayway.jsonpath.JsonPath.read(responseBody, "$.name");
+        String taskName = JsonPath.read(responseBody, "$.name");
 
         mockMvc.perform(put("/api/document/Task/{name}", taskName)
                         .header("X-Baobab-Tenant", TENANT)
@@ -550,8 +553,8 @@ class BaobabDocumentControllerTest {
                 .getResponse()
                 .getContentAsString();
 
-        String uploadUrl = com.jayway.jsonpath.JsonPath.read(uploadResponse, "$.url");
-        String uploadFileId = com.jayway.jsonpath.JsonPath.read(uploadResponse, "$.fileId");
+        String uploadUrl = JsonPath.read(uploadResponse, "$.url");
+        String uploadFileId = JsonPath.read(uploadResponse, "$.fileId");
 
         mockMvc.perform(post("/api/document/Project")
                         .header("X-Baobab-Tenant", TENANT)
@@ -599,8 +602,8 @@ class BaobabDocumentControllerTest {
                 .andExpect(jsonPath("$[0].brd.downloadUrl", matchesPattern(".*/api/core/files/[0-9a-fA-F-]{36}/download\\?tenant=tenant-alpha.*")));
 
         Integer fileCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM tabFile", Integer.class);
-        org.junit.jupiter.api.Assertions.assertNotNull(fileCount);
-        org.junit.jupiter.api.Assertions.assertTrue(fileCount >= 1);
+        Assertions.assertNotNull(fileCount);
+        Assertions.assertTrue(fileCount >= 1);
     }
 
     private void createTask(String tenantId, String subject) throws Exception {

@@ -2,6 +2,8 @@ package com.baobab.server.ai;
 
 import com.baobab.core.ai.BaobabAiApproval;
 import com.baobab.core.ai.BaobabAiExecution;
+import com.baobab.core.ai.BaobabAiNoRecords;
+import com.baobab.core.ai.BaobabAiReadsRecords;
 import com.baobab.core.ai.BaobabAiTool;
 import com.baobab.core.ai.BaobabAiToolContext;
 import com.baobab.core.ai.BaobabAiTools;
@@ -9,13 +11,19 @@ import com.baobab.core.audit.AuditCategory;
 import com.baobab.core.audit.AuditEventRequest;
 import com.baobab.core.audit.AuditOutcome;
 import com.baobab.core.audit.AuditRecorder;
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.BaobabException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.module.AppsTurnedOff;
+import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.server.ai.tools.FormTools;
 import io.micrometer.observation.ObservationRegistry;
+import java.lang.reflect.Method;
+import java.util.HashMap;
+import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,11 +33,13 @@ import org.springframework.ai.chat.messages.part.ToolResultPart;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.springframework.ai.tool.method.MethodToolCallbackProvider;
 import org.springframework.ai.tool.observation.DefaultToolCallingObservationConvention;
 import org.springframework.ai.tool.observation.ToolCallingObservationContext;
 import org.springframework.ai.tool.observation.ToolCallingObservationDocumentation;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -40,6 +50,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Every tool the assistant has, and the one way to run them: as the signed-in user, marked as the assistant's work,
@@ -55,32 +67,32 @@ class AiToolbox {
     private final Map<String, ToolCallback> own = new TreeMap<>();
     private final List<ToolCallbackProvider> providers;
     /** Tools marked as reading records, with the words their card shows. */
-    private final Map<String, String> readTools = new java.util.HashMap<>();
+    private final Map<String, String> readTools = new HashMap<>();
     /** Each own tool's class, so the tools of an app that is turned off are left out. */
-    private final Map<String, String> owners = new java.util.HashMap<>();
+    private final Map<String, String> owners = new HashMap<>();
     private final AiGuard guard;
     private final AuditRecorder audit;
     private final ObjectProvider<ObservationRegistry> observations;
-    private final ObjectProvider<com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument>> documents;
+    private final ObjectProvider<DocumentService<BaobabDocument>> documents;
 
     AiToolbox(ListableBeanFactory beans, List<ToolCallback> tools, ObjectProvider<ToolCallbackProvider> providers,
               AiGuard guard, AuditRecorder audit, ObjectProvider<ObservationRegistry> observations,
-              ObjectProvider<com.baobab.core.service.DocumentService<com.baobab.core.document.BaobabDocument>> documents) {
-        tools.forEach(tool -> { add(own, tool); owners.put(name(tool), org.springframework.aop.support.AopUtils.getTargetClass(tool).getName()); });
+              ObjectProvider<DocumentService<BaobabDocument>> documents) {
+        tools.forEach(tool -> { add(own, tool); owners.put(name(tool), AopUtils.getTargetClass(tool).getName()); });
         Collection<Object> annotated = beans.getBeansWithAnnotation(BaobabAiTools.class).values();
         for (Object bean : annotated) {
             for (ToolCallback tool : MethodToolCallbackProvider.builder().toolObjects(bean).build().getToolCallbacks()) {
                 add(own, tool);
-                owners.put(name(tool), org.springframework.aop.support.AopUtils.getTargetClass(bean).getName());
+                owners.put(name(tool), AopUtils.getTargetClass(bean).getName());
             }
-            for (java.lang.reflect.Method method : org.springframework.aop.support.AopUtils.getTargetClass(bean).getMethods()) {
-                com.baobab.core.ai.BaobabAiReadsRecords reads = method.getAnnotation(com.baobab.core.ai.BaobabAiReadsRecords.class);
-                org.springframework.ai.tool.annotation.Tool tool = method.getAnnotation(org.springframework.ai.tool.annotation.Tool.class);
+            for (Method method : AopUtils.getTargetClass(bean).getMethods()) {
+                BaobabAiReadsRecords reads = method.getAnnotation(BaobabAiReadsRecords.class);
+                Tool tool = method.getAnnotation(Tool.class);
                 if (tool == null) continue;
                 String name = tool.name().isBlank() ? method.getName() : tool.name();
                 if (reads != null) readTools.put(name, reads.value());
                 // An app's tool that doesn't say it reads nothing is treated as reading records.
-                else if (!framework(bean.getClass()) && !method.isAnnotationPresent(com.baobab.core.ai.BaobabAiNoRecords.class)) readTools.put(name, "");
+                else if (!framework(bean.getClass()) && !method.isAnnotationPresent(BaobabAiNoRecords.class)) readTools.put(name, "");
             }
         }
         this.providers = providers.orderedStream().toList();
@@ -123,8 +135,8 @@ class AiToolbox {
             for (ToolCallback tool : provider.getToolCallbacks()) usable.putIfAbsent(name(tool), tool);
         }
         usable.values().removeIf(tool -> tool instanceof BaobabAiTool ours && !ours.available(context));
-        if (com.baobab.core.module.AppsTurnedOff.any()) {
-            usable.keySet().removeIf(tool -> com.baobab.core.module.AppsTurnedOff.appOfCode(owners.get(tool)).isPresent());
+        if (AppsTurnedOff.any()) {
+            usable.keySet().removeIf(tool -> AppsTurnedOff.appOfCode(owners.get(tool)).isPresent());
         }
         return usable;
     }
@@ -280,9 +292,9 @@ class AiToolbox {
         String input = sent;
         if (!request.approval().pinned().isEmpty()) {
             // Edited as JSON, not re-serialised, so values the model set to null (clearing a field) stay null.
-            tools.jackson.databind.node.ObjectNode merged = BaobabJsonUtils.fromJson(sent, tools.jackson.databind.node.ObjectNode.class);
+            ObjectNode merged = BaobabJsonUtils.fromJson(sent, ObjectNode.class);
             request.approval().pinned().forEach((key, value) -> merged.set(key,
-                    BaobabJsonUtils.fromJson(BaobabJsonUtils.toJson(value), tools.jackson.databind.JsonNode.class)));
+                    BaobabJsonUtils.fromJson(BaobabJsonUtils.toJson(value), JsonNode.class)));
             input = merged.toString();
         }
         String arguments = input;
@@ -353,7 +365,7 @@ class AiToolbox {
 
     /** {@code bookLeave} and {@code book_leave} as "Book leave". */
     private static String words(String tool) {
-        String words = tool.replaceAll("([a-z])([A-Z])", "$1 $2").replace('_', ' ').toLowerCase(java.util.Locale.ROOT);
+        String words = tool.replaceAll("([a-z])([A-Z])", "$1 $2").replace('_', ' ').toLowerCase(Locale.ROOT);
         return Character.toUpperCase(words.charAt(0)) + words.substring(1);
     }
 

@@ -1,9 +1,12 @@
 package com.baobab.server.config;
 
 import com.baobab.core.generator.BaobabGeneratorService;
+import com.baobab.core.generator.BaobabMigrationService;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.persistence.BaobabDB;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -26,17 +29,17 @@ public class BaobabSchemaBootstrapper implements ApplicationRunner {
     private final BaobabGeneratorService generatorService;
     private final boolean enabled;
     private final Path workspaceRoot;
-    private com.baobab.core.persistence.BaobabDB database;
+    private BaobabDB database;
 
-    private com.baobab.core.generator.BaobabMigrationService migrations;
+    private BaobabMigrationService migrations;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setDatabase(com.baobab.core.persistence.BaobabDB database) {
+    @Autowired(required = false)
+    void setDatabase(BaobabDB database) {
         this.database = database;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setMigrations(com.baobab.core.generator.BaobabMigrationService migrations) {
+    @Autowired(required = false)
+    void setMigrations(BaobabMigrationService migrations) {
         this.migrations = migrations;
     }
 

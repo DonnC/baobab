@@ -1,13 +1,22 @@
 package com.baobab.core.persistence;
 
+import com.baobab.core.domain.BaseBResource;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.BTreeSettings;
 import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.metadata.InMemoryBResourceRegistry;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -20,12 +29,12 @@ class BaobabListQueryPlannerTest {
         var definition = new BResourceDefinition("ExceptionLog","Exception Log","core","tabExceptionLog",true,"UUID",
                 List.of(new BFieldDefinition("seen","last_seen","Last Seen",BFieldType.DATETIME,FieldStorage.PHYSICAL,false,null,true,true),
                         new BFieldDefinition("trace","stack_trace","Stack Trace",BFieldType.TEXT,FieldStorage.JSONB,false,null,false,false)));
-        var instant=java.time.Instant.parse("2026-12-06T00:00:00Z");
+        var instant=Instant.parse("2026-12-06T00:00:00Z");
         var plan=planner.planProjectedListQuery(definition,List.of(new FilterCriterion("last_seen",SqlFilterOperator.GTE,instant)),null,List.of("name","last_seen"),25,0,"default");
         assertThat(plan.sql()).startsWith("SELECT name,last_seen FROM").doesNotContain("additional_data").doesNotContain("stack_trace");
-        assertThat(plan.parameters()).contains(instant.atOffset(java.time.ZoneOffset.UTC));
+        assertThat(plan.parameters()).contains(instant.atOffset(ZoneOffset.UTC));
         org.assertj.core.api.Assertions.assertThatThrownBy(()->planner.validateProjection(definition,List.of("stack_trace")))
-                .isInstanceOf(com.baobab.core.exception.BaobabValidationException.class);
+                .isInstanceOf(BaobabValidationException.class);
     }
 
     @Test
@@ -132,13 +141,13 @@ class BaobabListQueryPlannerTest {
                 )
         );
 
-        com.baobab.core.domain.BaseBResource resource = new com.baobab.core.domain.BaseBResource();
-        resource.setId(java.util.UUID.fromString("b51977ca-fc34-4ef6-8b17-9f94d2fc32a7"));
+        BaseBResource resource = new BaseBResource();
+        resource.setId(UUID.fromString("b51977ca-fc34-4ef6-8b17-9f94d2fc32a7"));
         resource.setName("TSK-2026-00001");
         resource.setTenantId("tenant-a");
         resource.setOwner("demo@example.com");
-        resource.setCreatedAt(java.time.Instant.parse("2026-05-27T10:15:30Z"));
-        resource.setModifiedAt(java.time.Instant.parse("2026-05-27T10:15:30Z"));
+        resource.setCreatedAt(Instant.parse("2026-05-27T10:15:30Z"));
+        resource.setModifiedAt(Instant.parse("2026-05-27T10:15:30Z"));
         resource.setDocstatus(0);
         resource.setDynamicValue("subject", "Task subject");
         resource.setDynamicValue("status", "Open");
@@ -146,7 +155,7 @@ class BaobabListQueryPlannerTest {
         resource.setDynamicValue("description", "Review customer onboarding flow");
         resource.setDynamicValue("assigned_to", "operator@example.com");
 
-        BaobabDB baobabDB = new BaobabDB(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), planner);
+        BaobabDB baobabDB = new BaobabDB(JsonMapper.builderWithJackson2Defaults().build(), planner);
         PreparedInsertStatement statement = baobabDB.prepareInsert(definition, resource);
 
         assertThat(statement.sql())
@@ -273,22 +282,22 @@ class BaobabListQueryPlannerTest {
         InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
         BResourceDefinition unit = new BResourceDefinition("Unit", "Unit", "org", "tabUnit", true, "UUID",
                 List.of(new BFieldDefinition("u-parent", "parent", "Parent", BFieldType.LINK, FieldStorage.PHYSICAL, false, null, true, true, "Unit")))
-                .withTree(new com.baobab.core.metadata.BTreeSettings("parent", null, null, null, null, null, null));
+                .withTree(new BTreeSettings("parent", null, null, null, null, null, null));
         registry.register(unit);
         BResourceDefinition stint = new BResourceDefinition("Stint", "Stint", "org", "tabStint", true, "UUID",
                 List.of(new BFieldDefinition("s-unit", "unit", "Unit", BFieldType.LINK, FieldStorage.PHYSICAL, false, null, true, true, "Unit"),
                         new BFieldDefinition("s-from", "from_date", "From", BFieldType.DATE, FieldStorage.PHYSICAL, false, null, true, true)));
-        java.util.UUID top = java.util.UUID.randomUUID();
-        java.util.UUID below = java.util.UUID.randomUUID();
-        record Spot(java.util.UUID id, String below) implements BaobabListQueryPlanner.TreeLocator.Place {}
-        java.util.concurrent.atomic.AtomicBoolean few = new java.util.concurrent.atomic.AtomicBoolean(true);
+        UUID top = UUID.randomUUID();
+        UUID below = UUID.randomUUID();
+        record Spot(UUID id, String below) implements BaobabListQueryPlanner.TreeLocator.Place {}
+        AtomicBoolean few = new AtomicBoolean(true);
         BaobabListQueryPlanner planner = new BaobabListQueryPlanner(registry, BaobabSqlDialect.POSTGRESQL);
         planner.treeLocator(new BaobabListQueryPlanner.TreeLocator<Spot>() {
-            public java.util.Optional<Spot> locate(BResourceDefinition definition, String tenantId, String nameOrId) {
-                return java.util.Optional.of(new Spot(top, "/" + top + "/"));
+            public Optional<Spot> locate(BResourceDefinition definition, String tenantId, String nameOrId) {
+                return Optional.of(new Spot(top, "/" + top + "/"));
             }
-            public java.util.Optional<List<java.util.UUID>> idsUnder(BResourceDefinition definition, String tenantId, Place place, int max) {
-                return java.util.Optional.of(List.of(below));
+            public Optional<List<UUID>> idsUnder(BResourceDefinition definition, String tenantId, Place place, int max) {
+                return Optional.of(List.of(below));
             }
             public boolean fewRows(String select, List<Object> parameters, int max) {
                 return few.get();

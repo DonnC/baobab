@@ -3,6 +3,8 @@ package com.baobab.core.backup;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabValidationException;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -15,6 +17,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * PostgreSQL in a backup: a compressed dump in pg_dump's directory format, written once and in parallel, one job per
@@ -114,9 +117,9 @@ public final class PostgresBackup {
         try {
             Files.writeString(list, tools.read("pg_restore", List.of("--list", dump.toString())).lines()
                     .map(line -> line.matches("^\\d+; .*\\bSCHEMA - public\\b.*") ? ";" + line : line)
-                    .collect(java.util.stream.Collectors.joining("\n", "", "\n")));
-        } catch (java.io.IOException error) {
-            throw new java.io.UncheckedIOException(error);
+                    .collect(Collectors.joining("\n", "", "\n")));
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
         }
         List<String> psql = List.of(address, "--username=" + username(tools), "--set=ON_ERROR_STOP=1", "--single-transaction",
                 "--quiet", "--command=DROP SCHEMA IF EXISTS public CASCADE", "--command=CREATE SCHEMA public", "--file=-");

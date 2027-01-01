@@ -4,6 +4,7 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.BaobabNotificationException;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -35,7 +36,7 @@ public final class NotificationBuilder {
     private String dedupeKey;
     private Duration dedupeWindow;
     private String source;
-    private java.time.Instant sendAt;
+    private Instant sendAt;
     private String template;
     private boolean mandatory;
     private boolean printoutAsWorkspace;
@@ -96,7 +97,7 @@ public final class NotificationBuilder {
      *     .subject("Stock below minimum").banner(Duration.ofDays(2)).send();
      * }</pre>
      */
-    public NotificationBuilder banner(java.time.Instant until) {
+    public NotificationBuilder banner(Instant until) {
         if (until == null) throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST, "A banner needs a time to stop showing.");
         data.put(DISPLAY, BANNER);
         data.put(SHOW_UNTIL, until.toString());
@@ -105,7 +106,7 @@ public final class NotificationBuilder {
 
     /** {@link #banner(java.time.Instant)} for this long from now. */
     public NotificationBuilder banner(Duration showFor) {
-        return banner(java.time.Instant.now().plus(showFor == null ? Duration.ofDays(1) : showFor));
+        return banner(Instant.now().plus(showFor == null ? Duration.ofDays(1) : showFor));
     }
 
     /** Shown as a pop-up over Desk when the person next opens it, besides the bell. */
@@ -129,7 +130,7 @@ public final class NotificationBuilder {
      *     .send();
      * }</pre>
      */
-    public NotificationBuilder dialog(java.time.Instant until) {
+    public NotificationBuilder dialog(Instant until) {
         if (until == null) throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST, "A pop-up needs a time to stop showing.");
         data.put(DISPLAY, DIALOG);
         data.put(SHOW_UNTIL, until.toString());
@@ -138,7 +139,7 @@ public final class NotificationBuilder {
 
     /** {@link #dialog(java.time.Instant)} for this long from now. */
     public NotificationBuilder dialog(Duration showFor) {
-        return dialog(java.time.Instant.now().plus(showFor == null ? Duration.ofDays(1) : showFor));
+        return dialog(Instant.now().plus(showFor == null ? Duration.ofDays(1) : showFor));
     }
 
     /**
@@ -202,10 +203,10 @@ public final class NotificationBuilder {
     public NotificationBuilder source(String value) { this.source = value; return this; }
 
     /** Sends at this time instead of right after commit. */
-    public NotificationBuilder at(java.time.Instant time) { this.sendAt = time; return this; }
+    public NotificationBuilder at(Instant time) { this.sendAt = time; return this; }
 
     /** Sends this long after the call instead of right after commit. */
-    public NotificationBuilder after(Duration delay) { this.sendAt = delay == null ? null : java.time.Instant.now().plus(delay); return this; }
+    public NotificationBuilder after(Duration delay) { this.sendAt = delay == null ? null : Instant.now().plus(delay); return this; }
 
     /** Uses this Notification Template's wording, instead of the event's template or defaults. */
     public NotificationBuilder template(String name) { this.template = name; return this; }

@@ -4,6 +4,7 @@ import com.baobab.core.document.RolePermission;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.persistence.BaobabPages;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import lombok.extern.slf4j.Slf4j;
@@ -66,7 +67,7 @@ public class RolePermissionService extends DocumentService<RolePermission> {
             throw new BaobabValidationException("Role Permission must name a Role.");
         }
         // Every rule of the role, a page at a time: a role may hold more rules than one page.
-        boolean duplicate = com.baobab.core.persistence.BaobabPages.all((filters, order, size) -> baobabDB.getList(RolePermission.class, filters, order, size, 0),
+        boolean duplicate = BaobabPages.all((filters, order, size) -> baobabDB.getList(RolePermission.class, filters, order, size, 0),
                         List.of(new FilterCriterion("role", SqlFilterOperator.EQ, doc.getRole()))).stream()
                 .filter(existing -> !Objects.equals(existing.getId(), doc.getId()))
                 .anyMatch(existing -> Objects.equals(existing.getModule(), doc.getModule())

@@ -3,6 +3,7 @@ package com.baobab.cli;
 import com.baobab.cli.support.Shell;
 import com.baobab.cli.support.Terminal;
 import com.baobab.core.exception.BaobabConfigurationException;
+import com.baobab.core.module.BaobabAppDependencies;
 import com.baobab.core.module.InstalledAppsState.InstalledAppEntry;
 
 import java.io.IOException;
@@ -12,13 +13,19 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -32,7 +39,7 @@ final class Builds {
     private static final Set<String> SKIPPED = Set.of("target", "node_modules", ".angular", "dist", "portals", ".git");
     private static final List<String> FRAMEWORK_SOURCES = Stream.of("baobab-core", "baobab-server", "extensions/baobab-ai",
             "sdk/java/rpa").flatMap(module -> Stream.of(module + "/pom.xml", module + "/src/main")).collect(
-            java.util.stream.Collectors.collectingAndThen(java.util.stream.Collectors.toList(), list -> {
+            Collectors.collectingAndThen(Collectors.toList(), list -> {
                 list.addFirst("pom.xml");
                 return List.copyOf(list);
             }));
@@ -130,7 +137,7 @@ final class Builds {
         boolean framework = changed.contains(FRAMEWORK);
         if (framework) ordered.add(FRAMEWORK);
         List<String> parts = new ArrayList<>(parts(false).keySet());
-        java.util.Set<String> rebuilt = new java.util.LinkedHashSet<>();
+        Set<String> rebuilt = new LinkedHashSet<>();
         for (String part : parts) {
             if (part.startsWith("app:") && (framework || changed.contains(part)
                     || changed.stream().anyMatch(other -> other.startsWith("portal:" + part.substring(4) + "/")))) rebuilt.add(part);
@@ -145,8 +152,8 @@ final class Builds {
                 }
             }
         }
-        java.util.Set<String> done = new java.util.HashSet<>();
-        List<String> waiting = parts.stream().filter(rebuilt::contains).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        Set<String> done = new HashSet<>();
+        List<String> waiting = parts.stream().filter(rebuilt::contains).collect(Collectors.toCollection(ArrayList::new));
         while (!waiting.isEmpty()) {
             // The first app, in install order, whose rebuilt dependencies are already built; a cycle takes the first.
             String next = waiting.stream().filter(app -> needs.getOrDefault(app, List.of()).stream()
@@ -162,7 +169,7 @@ final class Builds {
 
     /** For each app part, the app parts it depends on, from the manifests' dependencies. */
     private Map<String, List<String>> appNeeds(List<String> parts) {
-        Map<String, String> partOfApp = new java.util.HashMap<>();
+        Map<String, String> partOfApp = new HashMap<>();
         Map<String, List<String>> declared = new LinkedHashMap<>();
         for (String part : parts) {
             if (!part.startsWith("app:")) continue;
@@ -178,7 +185,7 @@ final class Builds {
         }
         Map<String, List<String>> needs = new LinkedHashMap<>();
         declared.forEach((part, dependencies) -> needs.put(part, dependencies.stream()
-                .map(com.baobab.core.module.BaobabAppDependencies::appName).map(partOfApp::get).filter(java.util.Objects::nonNull).toList()));
+                .map(BaobabAppDependencies::appName).map(partOfApp::get).filter(Objects::nonNull).toList()));
         return needs;
     }
 
@@ -311,7 +318,7 @@ final class Builds {
     private static void deleteTree(Path root) {
         if (!Files.exists(root)) return;
         try (Stream<Path> walk = Files.walk(root)) {
-            for (Path path : walk.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
+            for (Path path : walk.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
         } catch (IOException error) {
             throw new UncheckedIOException(error);
         }

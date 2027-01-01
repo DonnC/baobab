@@ -2,8 +2,15 @@ package com.baobab.core.backup;
 
 import com.baobab.core.exception.BaobabValidationException;
 
+import java.io.BufferedInputStream;
+import java.io.UncheckedIOException;
+import java.security.MessageDigest;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
 import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
+import javax.crypto.Mac;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.PBEKeySpec;
@@ -77,15 +84,15 @@ public final class BackupCipher {
 
         /** The salt, for the backup's manifest. */
         public String salt() {
-            return java.util.Base64.getEncoder().encodeToString(salt);
+            return Base64.getEncoder().encodeToString(salt);
         }
 
         /** Proves the passphrase without revealing it: a later backup compares it before linking files from this one. */
         public String check() {
             try {
-                javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+                Mac mac = Mac.getInstance("HmacSHA256");
                 mac.init(key);
-                return java.util.Base64.getEncoder().encodeToString(mac.doFinal("baobab-backup-check".getBytes(StandardCharsets.US_ASCII)));
+                return Base64.getEncoder().encodeToString(mac.doFinal("baobab-backup-check".getBytes(StandardCharsets.US_ASCII)));
             } catch (GeneralSecurityException failure) {
                 throw new IllegalStateException("Backup encryption failed", failure);
             }
@@ -100,22 +107,22 @@ public final class BackupCipher {
     /** A sealer with an earlier backup's salt when the passphrase matches its check; otherwise null. */
     public static Sealer sealer(char[] passphrase, String salt, String check) {
         if (salt == null || check == null) return null;
-        byte[] bytes = java.util.Base64.getDecoder().decode(salt);
+        byte[] bytes = Base64.getDecoder().decode(salt);
         Sealer same = new Sealer(bytes, derive(passphrase, bytes, ITERATIONS));
-        return java.security.MessageDigest.isEqual(same.check().getBytes(StandardCharsets.US_ASCII), check.getBytes(StandardCharsets.US_ASCII)) ? same : null;
+        return MessageDigest.isEqual(same.check().getBytes(StandardCharsets.US_ASCII), check.getBytes(StandardCharsets.US_ASCII)) ? same : null;
     }
 
     /** Opens the files of one backup, deriving each salt's key once. */
     public static final class Opener {
         private final char[] passphrase;
-        private final java.util.Map<String, SecretKeySpec> keys = new java.util.HashMap<>();
+        private final Map<String, SecretKeySpec> keys = new HashMap<>();
 
         public Opener(char[] passphrase) {
             this.passphrase = passphrase;
         }
 
         private SecretKeySpec key(byte[] salt, int iterations) {
-            return keys.computeIfAbsent(java.util.Base64.getEncoder().encodeToString(salt) + ":" + iterations, ignored -> derive(passphrase, salt, iterations));
+            return keys.computeIfAbsent(Base64.getEncoder().encodeToString(salt) + ":" + iterations, ignored -> derive(passphrase, salt, iterations));
         }
     }
 
@@ -176,14 +183,14 @@ public final class BackupCipher {
         try (InputStream in = Files.newInputStream(source); OutputStream out = Files.newOutputStream(target)) {
             decrypt(in, out, opener, source.toString());
         } catch (IOException error) {
-            throw new java.io.UncheckedIOException(error);
+            throw new UncheckedIOException(error);
         }
     }
 
     /** Writes what {@code sealed} holds to {@code out}; {@code source} names it in errors. Leaves both streams open. */
     public static void decrypt(InputStream from, OutputStream out, Opener opener, String source) {
         try {
-            DataInputStream in = new DataInputStream(new java.io.BufferedInputStream(from, 1 << 16));
+            DataInputStream in = new DataInputStream(new BufferedInputStream(from, 1 << 16));
             byte[] head = in.readNBytes(MAGIC.length + 16 + 4 + 8);
             if (head.length < MAGIC.length + 28 || !Arrays.equals(Arrays.copyOf(head, MAGIC.length), MAGIC))
                 throw new BaobabValidationException(source + " is not an encrypted Baobab backup.");
@@ -209,7 +216,7 @@ public final class BackupCipher {
                 try {
                     out.write(crypt(Cipher.DECRYPT_MODE, key, prefix, counter, last, head, sealed, 0, sealed.length));
                 } catch (IOException wrong) {
-                    throw new BaobabValidationException(counter == 0 ? "The passphrase is not right for " + java.nio.file.Path.of(source).getFileName() + "."
+                    throw new BaobabValidationException(counter == 0 ? "The passphrase is not right for " + Path.of(source).getFileName() + "."
                             : source + " was changed after it was made.");
                 }
                 if (last) {
@@ -218,7 +225,7 @@ public final class BackupCipher {
                 }
             }
         } catch (IOException error) {
-            throw new java.io.UncheckedIOException(error);
+            throw new UncheckedIOException(error);
         }
     }
 

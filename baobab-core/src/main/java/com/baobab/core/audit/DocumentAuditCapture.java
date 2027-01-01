@@ -4,6 +4,7 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.hooks.*;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.utils.BaobabConstants;
+import java.util.Objects;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.stereotype.Component;
 import java.util.List;
@@ -19,8 +20,8 @@ public class DocumentAuditCapture {
             if(Resources.BACKGROUND_JOB.equals(context.documentType()) && policies.stream().allMatch(policy->policy.captureDocument(context.documentType()))) {
                 String status=String.valueOf(((BaobabDocument)document).fieldValue(JobFields.STATUS));
                 String old=context.oldDocument()==null?null:String.valueOf(context.oldDocument().fieldValue(JobFields.STATUS));
-                String action=context.oldDocument()==null?AuditFields.JOB_QUEUED:!java.util.Objects.equals(status,old) && JOB_STATUS_COMPLETED.equals(status)?AuditFields.JOB_COMPLETED:
-                        !java.util.Objects.equals(status,old) && JOB_STATUS_FAILED.equals(status)?AuditFields.JOB_FAILED:null;
+                String action=context.oldDocument()==null?AuditFields.JOB_QUEUED:!Objects.equals(status,old) && JOB_STATUS_COMPLETED.equals(status)?AuditFields.JOB_COMPLETED:
+                        !Objects.equals(status,old) && JOB_STATUS_FAILED.equals(status)?AuditFields.JOB_FAILED:null;
                 if(action!=null) recorder.record(AuditEventRequest.builder().action(action).category(AuditCategory.JOB)
                         .outcome(JOB_STATUS_FAILED.equals(status)?AuditOutcome.FAILED:AuditOutcome.COMPLETED)
                         .referenceType(Resources.BACKGROUND_JOB).referenceId(document.getId().toString()).referenceName(document.getName())

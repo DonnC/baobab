@@ -78,7 +78,8 @@ export const extractBaobabContract = (
     document_type: documentType,
     resource_label: String(source.description ?? metadata['resource_label'] ?? documentType),
     module: String(source.module ?? metadata['module'] ?? 'core'),
-    table_name: toNullableString(source['table_name'] ?? metadata['table_name']) ?? `tab${documentType}`,
+    // Baobab names every table: tab and the document name.
+    table_name: `tab${documentType.replace(/[^A-Za-z0-9]/g, '')}`,
     tenant_scoped: source['tenant_scoped'] !== false && metadata['tenant_scoped'] !== false,
     autoname: toNullableString(source['autoname'] ?? metadata['autoname']),
     track_changes: toBoolean(source['track_changes'] ?? metadata['track_changes']),

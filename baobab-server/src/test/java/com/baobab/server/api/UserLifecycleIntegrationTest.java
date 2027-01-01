@@ -5,6 +5,8 @@ import com.baobab.core.document.User;
 import com.baobab.core.security.*;
 import com.baobab.core.service.UserService;
 import com.baobab.core.exception.BaobabValidationException;
+import java.nio.charset.StandardCharsets;
+import org.springframework.dao.DataIntegrityViolationException;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,7 +29,7 @@ class UserLifecycleIntegrationTest {
     @Autowired ObjectMapper mapper;
     @Autowired UserService users;
     @Autowired JdbcTemplate jdbc;
-    private static final String ADMIN="Basic "+Base64.getEncoder().encodeToString("developer-client:developer-secret".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    private static final String ADMIN="Basic "+Base64.getEncoder().encodeToString("developer-client:developer-secret".getBytes(StandardCharsets.UTF_8));
     private String email() { return "user-"+UUID.randomUUID()+"@example.org"; }
     private Map<String,Object> registration(String email) {
         return Map.of("tenantId","default","email",email,"firstName","Test","password","A-strong-test-passphrase!","additionalData",Map.of("department","Research","roles",List.of("System Manager")));
@@ -59,7 +61,7 @@ class UserLifecycleIntegrationTest {
             another.setEmail(email);
             assertThatThrownBy(()->users.save(another)).isInstanceOf(BaobabValidationException.class);
         });
-        assertThatThrownBy(()->jdbc.update("UPDATE tabUser SET email=? WHERE name='developer@baobab.local'",email)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThatThrownBy(()->jdbc.update("UPDATE tabUser SET email=? WHERE name='developer@baobab.local'",email)).isInstanceOf(DataIntegrityViolationException.class);
     }
     @Test void interactiveLoginAndApiAccessAreIndependentAndSecretsNeverReappear() throws Exception {
         String email=email(); register(email);
@@ -74,7 +76,7 @@ class UserLifecycleIntegrationTest {
         String history=mvc.perform(get("/api/audit/document/User/"+email+"/versions").header("Authorization",ADMIN))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(history).contains("client_auth_enabled").doesNotContain(pair.get("clientSecret").asString(""),"$2a$","$2b$");
-        String client="Basic "+Base64.getEncoder().encodeToString((pair.get("clientId").asString("")+":"+pair.get("clientSecret").asString("")).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String client="Basic "+Base64.getEncoder().encodeToString((pair.get("clientId").asString("")+":"+pair.get("clientSecret").asString("")).getBytes(StandardCharsets.UTF_8));
         mvc.perform(get("/api/document/Project").header("Authorization",client)).andExpect(status().isForbidden());
         mvc.perform(get("/api/document/User/"+email).header("Authorization",ADMIN)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.client_secret").doesNotExist()).andExpect(jsonPath("$.client_secret_hash").doesNotExist());

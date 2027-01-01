@@ -2,6 +2,7 @@ package com.example.aitools;
 
 import com.baobab.core.ai.BaobabAiNoRecords;
 import com.baobab.core.ai.BaobabAiTools;
+import java.time.LocalDate;
 import org.springframework.ai.tool.annotation.Tool;
 
 /** An app's assistant tools, outside Baobab's packages: one says it reads nothing, one says nothing. */
@@ -15,6 +16,6 @@ public class ShiftTools {
     @Tool(description = "The weekday of a date.")
     @BaobabAiNoRecords
     public String weekday(String date) {
-        return java.time.LocalDate.parse(date).getDayOfWeek().toString();
+        return LocalDate.parse(date).getDayOfWeek().toString();
     }
 }

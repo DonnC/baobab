@@ -1,5 +1,6 @@
 package com.baobab.core.metadata;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.exception.BaobabValidationException;
 
 import java.math.BigDecimal;
@@ -8,6 +9,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
@@ -139,11 +141,11 @@ public final class FieldDefaults {
     }
 
     /** The workspace's time zone, or the server's outside a running application. */
-    private static java.time.ZoneId zone() {
+    private static ZoneId zone() {
         try {
-            return com.baobab.core.Baobab.settings().regional().timeZone();
+            return Baobab.settings().regional().timeZone();
         } catch (RuntimeException notRunning) {
-            return java.time.ZoneId.systemDefault();
+            return ZoneId.systemDefault();
         }
     }
 }

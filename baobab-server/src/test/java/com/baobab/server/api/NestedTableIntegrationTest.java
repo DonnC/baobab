@@ -8,6 +8,8 @@ import com.baobab.core.metadata.FieldStorage;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
+import java.sql.Connection;
+import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,21 +48,21 @@ class NestedTableIntegrationTest {
     @BeforeEach
     void define() {
         if (registry.find("NestProbe").isPresent()) return;
-        boolean postgres = jdbc.execute((java.sql.Connection c) -> c.getMetaData().getDatabaseProductName()).toLowerCase(java.util.Locale.ROOT).contains("postgres");
+        boolean postgres = jdbc.execute((Connection c) -> c.getMetaData().getDatabaseProductName()).toLowerCase(Locale.ROOT).contains("postgres");
         String json = postgres ? "jsonb" : "clob";
         String base = " (id uuid PRIMARY KEY, name varchar(140) NOT NULL, tenant_id varchar(140) NOT NULL, owner varchar(140),"
                 + " created_at timestamp with time zone NOT NULL, modified_at timestamp with time zone NOT NULL, created_by varchar(140),"
                 + " modified_by varchar(140), docstatus integer NOT NULL, version integer NOT NULL, ";
         String child = "parent_id uuid, parenttype varchar(140), parentfield varchar(140), idx integer, additional_data " + json + " NOT NULL)";
-        jdbc.execute("CREATE TABLE IF NOT EXISTS nest_probe" + base + "additional_data " + json + " NOT NULL, label varchar(255))");
-        jdbc.execute("CREATE TABLE IF NOT EXISTS nest_probe_line" + base + child);
-        jdbc.execute("CREATE TABLE IF NOT EXISTS nest_probe_sub" + base + child);
-        registry.register(new BResourceDefinition("NestProbeSub", "Nest Probe Sub", "Test", "nest_probe_sub", true, "UUID", List.of(
+        jdbc.execute("CREATE TABLE IF NOT EXISTS tabNestProbe" + base + "additional_data " + json + " NOT NULL, label varchar(255))");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS tabNestProbeLine" + base + child);
+        jdbc.execute("CREATE TABLE IF NOT EXISTS tabNestProbeSub" + base + child);
+        registry.register(new BResourceDefinition("NestProbeSub", "Nest Probe Sub", "Test", null, true, "UUID", List.of(
                 new BFieldDefinition("s-text", "sub_text", "Sub text", BFieldType.DATA, FieldStorage.JSONB, false, null, false, false))));
-        registry.register(new BResourceDefinition("NestProbeLine", "Nest Probe Line", "Test", "nest_probe_line", true, "UUID", List.of(
+        registry.register(new BResourceDefinition("NestProbeLine", "Nest Probe Line", "Test", null, true, "UUID", List.of(
                 new BFieldDefinition("l-text", "line_text", "Line text", BFieldType.DATA, FieldStorage.JSONB, false, null, false, false),
                 new BFieldDefinition("l-subs", "subs", "Subs", BFieldType.TABLE, FieldStorage.JSONB, false, null, false, false, "NestProbeSub"))));
-        registry.register(new BResourceDefinition("NestProbe", "Nest Probe", "Test", "nest_probe", true, "UUID", true, List.of(
+        registry.register(new BResourceDefinition("NestProbe", "Nest Probe", "Test", null, true, "UUID", true, List.of(
                 new BFieldDefinition("p-label", "label", "Label", BFieldType.DATA, FieldStorage.PHYSICAL, false, null, false, true),
                 new BFieldDefinition("p-lines", "lines", "Lines", BFieldType.TABLE, FieldStorage.JSONB, false, null, false, false, "NestProbeLine"))));
     }
@@ -70,7 +72,7 @@ class NestedTableIntegrationTest {
         String refused = send(post("/api/document/NestProbe"),
                 "{\"label\":\"P\",\"lines\":[{\"line_text\":\"L1\",\"subs\":[{\"sub_text\":\"S1\"}]}]}", 400);
         assertThat(refused).contains("a table inside table rows is not supported yet");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM nest_probe", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tabNestProbe", Long.class)).isZero();
 
         // Rows without inner rows still save, and an empty inner table is fine.
         String id = JsonPath.read(send(post("/api/document/NestProbe"), "{\"label\":\"P\",\"lines\":[{\"line_text\":\"L1\",\"subs\":[]}]}", 201), "$.name");

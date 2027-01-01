@@ -9,10 +9,15 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.server.config.AppClientScriptBootstrapper;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -48,12 +53,12 @@ class Letterheads implements ApplicationRunner {
             .addAttributes("img", "data-barcode", "data-value", "data-size", "data-height", "data-color", "data-label")
             .removeProtocols("img", "src", "http").preserveRelativeLinks(false);
     private static final String IMAGE_MARK = "https://image.invalid/";
-    private static final java.util.regex.Pattern EMBEDDED = java.util.regex.Pattern.compile("data:image/(?:png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=\\s]+");
+    private static final Pattern EMBEDDED = Pattern.compile("data:image/(?:png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=\\s]+");
     /** The placeholders a letterhead may use, as in Baobab's other templates; spaces inside the braces are optional. */
     static final String LOGO_PLACEHOLDER = "{{ branding.logo }}";
-    static final java.util.regex.Pattern LOGO = java.util.regex.Pattern.compile("\\{\\{\\s*branding\\.logo\\s*}}");
-    static final java.util.regex.Pattern NAME = java.util.regex.Pattern.compile("\\{\\{\\s*branding\\.name\\s*}}");
-    static final java.util.regex.Pattern COLOR = java.util.regex.Pattern.compile("\\{\\{\\s*branding\\.colou?r\\s*}}");
+    static final Pattern LOGO = Pattern.compile("\\{\\{\\s*branding\\.logo\\s*}}");
+    static final Pattern NAME = Pattern.compile("\\{\\{\\s*branding\\.name\\s*}}");
+    static final Pattern COLOR = Pattern.compile("\\{\\{\\s*branding\\.colou?r\\s*}}");
 
     private final DocumentService<BaobabDocument> documents;
     private final ObjectMapper objectMapper;
@@ -93,7 +98,7 @@ class Letterheads implements ApplicationRunner {
         // Images may be embedded or the logo placeholder, nothing fetched from elsewhere. The cleaner cannot check data:
         // sources, so each allowed one stands in as a numbered marker while it runs.
         Document fragment = Jsoup.parseBodyFragment(text);
-        List<String> images = new java.util.ArrayList<>();
+        List<String> images = new ArrayList<>();
         for (var image : fragment.select("img")) {
             String source = image.attr("src").trim();
             if (LOGO.matcher(source).matches() || EMBEDDED.matcher(source).matches()) {
@@ -106,11 +111,11 @@ class Letterheads implements ApplicationRunner {
         String clean = Jsoup.clean(fragment.body().html(), "", ALLOWED, new Document.OutputSettings().prettyPrint(false));
         // Styles that fetch files from elsewhere are dropped: the PDF engine must not reach out while printing.
         clean = clean.replaceAll("(?i)url\\s*\\([^)]*\\)", "none");
-        java.util.regex.Matcher marker = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(IMAGE_MARK) + "(\\d+)").matcher(clean);
+        Matcher marker = Pattern.compile(Pattern.quote(IMAGE_MARK) + "(\\d+)").matcher(clean);
         StringBuilder out = new StringBuilder();
         while (marker.find()) {
             int index = Integer.parseInt(marker.group(1));
-            marker.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(index < images.size() ? images.get(index) : ""));
+            marker.appendReplacement(out, Matcher.quoteReplacement(index < images.size() ? images.get(index) : ""));
         }
         return marker.appendTail(out).toString();
     }
@@ -144,7 +149,7 @@ class Letterheads implements ApplicationRunner {
     private void upsert(Map<String, Object> seed, String tenant) {
         String key = String.valueOf(seed.get("letterhead_key"));
         try {
-            Map<String, Object> payload = new java.util.LinkedHashMap<>(seed);
+            Map<String, Object> payload = new LinkedHashMap<>(seed);
             String fingerprint = fingerprint(payload);
             payload.put(FINGERPRINT, fingerprint);
             Optional<BaobabDocument> existing = documents.getList(BaobabConstants.Resources.LETTERHEAD,
@@ -182,7 +187,7 @@ class Letterheads implements ApplicationRunner {
             Object value = letterhead.get(field);
             content.append(field).append('=').append(value == null ? "" : value.toString().replace("\r\n", "\n")).append('\u0000');
         }
-        return com.baobab.server.config.AppClientScriptBootstrapper.fingerprint(content.toString());
+        return AppClientScriptBootstrapper.fingerprint(content.toString());
     }
 
     private static String text(BaobabDocument record, String field) {

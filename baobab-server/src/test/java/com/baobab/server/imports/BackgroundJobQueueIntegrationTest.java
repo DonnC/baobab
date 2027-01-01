@@ -5,6 +5,7 @@ import com.baobab.core.job.*;
 import com.baobab.core.security.*;
 import com.baobab.core.persistence.BaobabListQueryPlanner;
 import com.baobab.server.BaobabServerApplication;
+import java.time.Duration;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.*;
@@ -96,9 +97,9 @@ class BackgroundJobQueueIntegrationTest {
     }
     @Test void customExecutionDurationInterruptsAndFailsWithoutLeakingInterruptToNextJob() {
         TenantContext.runAs(TenantContext.system("default"),()->{
-            String name=manager.enqueue("queueProbe","slow",Map.of(),JobOptions.builder().timeout(java.time.Duration.ofMillis(25)).build());
+            String name=manager.enqueue("queueProbe","slow",Map.of(),JobOptions.builder().timeout(Duration.ofMillis(25)).build());
             long started=System.nanoTime();assertThat(worker.runNext()).isTrue();
-            assertThat(java.time.Duration.ofNanos(System.nanoTime()-started).toSeconds()).isLessThan(5);
+            assertThat(Duration.ofNanos(System.nanoTime()-started).toSeconds()).isLessThan(5);
             assertThat(get(name).getStatus()).isEqualTo("Failed");assertThat(get(name).getErrorLog()).contains("duration exceeded");
             assertThat(Thread.currentThread().isInterrupted()).isFalse();
             String quick=manager.enqueue("queueProbe","ordinary");worker.runNext();assertThat(get(quick).getStatus()).isEqualTo("Completed");
@@ -116,7 +117,7 @@ class BackgroundJobQueueIntegrationTest {
     }
     @Test void expiredUncooperativeCodeKeepsItsExecutionFenceUntilItExits() throws Exception {
         probe.entered=new CountDownLatch(1);probe.release=new CountDownLatch(1);
-        String name=TenantContext.callAs(TenantContext.system("default"),()->manager.enqueue("queueProbe","ignoresInterrupt",Map.of(),JobOptions.builder().timeout(java.time.Duration.ofMillis(25)).build()));
+        String name=TenantContext.callAs(TenantContext.system("default"),()->manager.enqueue("queueProbe","ignoresInterrupt",Map.of(),JobOptions.builder().timeout(Duration.ofMillis(25)).build()));
         var executor=Executors.newSingleThreadExecutor();
         try {
             var running=executor.submit(()->worker.runNext());

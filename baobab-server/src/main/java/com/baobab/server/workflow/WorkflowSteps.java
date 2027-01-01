@@ -1,5 +1,8 @@
 package com.baobab.server.workflow;
 
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 import com.baobab.core.document.BaobabDocument;
@@ -338,7 +341,7 @@ class WorkflowSteps {
         List<String> added = new ArrayList<>();
         for (String key : people.keysOf(leaf, pool)) if (!snapshot.keys().contains(key)) added.add(key);
         List<Extra> extra = new ArrayList<>(snapshot.extra());
-        extra.add(new Extra(leaf.pool().name().toLowerCase(java.util.Locale.ROOT), leaf.value(), pool, why, group));
+        extra.add(new Extra(leaf.pool().name().toLowerCase(Locale.ROOT), leaf.value(), pool, why, group));
         List<String> keys = new ArrayList<>(snapshot.keys());
         keys.addAll(added);
         step.setSnapshot(write(new Snapshot(snapshot.leaves(), snapshot.excluded(), keys, extra)));
@@ -370,7 +373,7 @@ class WorkflowSteps {
         List<Gate> options = new ArrayList<>();
         options.add(state.approvers());
         for (Extra extra : snapshot.extra()) if (extra.group() == null)
-            options.add(new Gate.Leaf(Gate.Pool.valueOf(extra.pool().toUpperCase(java.util.Locale.ROOT)), extra.value(), Gate.Need.ONE, 1, null));
+            options.add(new Gate.Leaf(Gate.Pool.valueOf(extra.pool().toUpperCase(Locale.ROOT)), extra.value(), Gate.Need.ONE, 1, null));
         return new Gate.AnyOf(options);
     }
 
@@ -389,7 +392,7 @@ class WorkflowSteps {
 
     /** People who took a place in a group, by the group's place among the step's approver lines. */
     private static Map<Integer, Set<String>> seats(Snapshot snapshot) {
-        Map<Integer, Set<String>> seats = new java.util.HashMap<>();
+        Map<Integer, Set<String>> seats = new HashMap<>();
         for (Extra extra : snapshot.extra())
             if (extra.group() != null && extra.people() != null) seats.computeIfAbsent(extra.group(), group -> new LinkedHashSet<>()).addAll(extra.people());
         return seats;
@@ -424,7 +427,7 @@ class WorkflowSteps {
         for (WorkflowAction decision : store.decisions(step.getName()))
             if (VOTES.contains(decision.getDecision())) voted.add(decision.getCompletedBy());
         Snapshot snapshot = snapshot(step);
-        boolean allRemembered = !snapshot.leaves().isEmpty() && snapshot.leaves().stream().allMatch(java.util.Objects::nonNull);
+        boolean allRemembered = !snapshot.leaves().isEmpty() && snapshot.leaves().stream().allMatch(Objects::nonNull);
         if (!allRemembered)
             return snapshot.keys().stream().filter(key -> !voted.contains(key.startsWith("user:") ? key.substring(5) : key)).toList();
         Set<String> people = new LinkedHashSet<>();

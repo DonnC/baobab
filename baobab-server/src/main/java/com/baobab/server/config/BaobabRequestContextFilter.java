@@ -1,5 +1,6 @@
 package com.baobab.server.config;
 
+import com.baobab.core.settings.BaobabSettingsProvider;
 import com.baobab.server.auth.BaobabSignIn;
 import com.baobab.core.exception.BaobabErrors;
 import com.baobab.core.exception.ErrorCode;
@@ -23,14 +24,20 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Locale;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UriUtils;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -58,7 +65,7 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
     /** Desk's and the portals' own files, which need no sign-in: the page that changes the password is one of them. */
     private final RequestMatcher publicPages;
     private final RequestMatcher skipped;
-    private final com.baobab.core.settings.BaobabSettingsProvider settings;
+    private final BaobabSettingsProvider settings;
 
     BaobabRequestContextFilter(BaobabSecurityService security, ObjectMapper mapper, Duration maxSessionLifetime,
             boolean developmentActorEnabled, RequestMatcher signInRequests, RequestMatcher publicPages, RequestMatcher skipped) {
@@ -71,7 +78,7 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
      */
     BaobabRequestContextFilter(BaobabSecurityService security, ObjectMapper mapper, Duration maxSessionLifetime,
             boolean developmentActorEnabled, RequestMatcher signInRequests, RequestMatcher publicPages, RequestMatcher skipped,
-            com.baobab.core.settings.BaobabSettingsProvider settings) {
+            BaobabSettingsProvider settings) {
         this.settings = settings;
         this.security = security;
         this.mapper = mapper;
@@ -181,7 +188,7 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
                 .withPermissions(snapshot);
         Object principal = kind == AuditActorKind.USER || current != null && current.getPrincipal() instanceof BaobabAuthenticatedUser
                 ? current.getPrincipal() : actor;
-        var authorities = new java.util.ArrayList<org.springframework.security.core.GrantedAuthority>(
+        var authorities = new ArrayList<GrantedAuthority>(
                 current == null ? List.of() : current.getAuthorities());
         roles.stream().map(SimpleGrantedAuthority::new).forEach(authorities::add);
         // A new context: the session keeps the one from sign-in.
@@ -193,7 +200,7 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
     private static void anonymously(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         Authentication current = SecurityContextHolder.getContext().getAuthentication();
-        if (current != null && !(current instanceof org.springframework.security.authentication.AnonymousAuthenticationToken)) {
+        if (current != null && !(current instanceof AnonymousAuthenticationToken)) {
             SecurityContextHolder.setContext(new SecurityContextImpl());
         }
         AuditRequestFilter.within(BaobabExecution.current().withTenant(
@@ -214,14 +221,14 @@ class BaobabRequestContextFilter extends OncePerRequestFilter {
     static String path(HttpServletRequest request) {
         String raw = request.getRequestURI().substring(request.getContextPath().length());
         String decoded;
-        try { decoded = org.springframework.web.util.UriUtils.decode(raw, java.nio.charset.StandardCharsets.UTF_8); }
+        try { decoded = UriUtils.decode(raw, StandardCharsets.UTF_8); }
         catch (IllegalArgumentException malformed) { decoded = raw; }
         return decoded.replaceAll(";[^/]*", "").replaceAll("/{2,}", "/");
     }
 
     private static boolean loopbackHost(String host) {
         if (host == null) return false;
-        String name = host.trim().toLowerCase(java.util.Locale.ROOT);
+        String name = host.trim().toLowerCase(Locale.ROOT);
         if (name.startsWith("[") && name.endsWith("]")) name = name.substring(1, name.length() - 1);
         return name.equals("localhost") || name.equals("::1") || name.equals("0:0:0:0:0:0:0:1") || name.matches("127(\\.\\d{1,3}){3}");
     }

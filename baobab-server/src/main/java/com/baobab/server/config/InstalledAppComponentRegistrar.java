@@ -1,6 +1,8 @@
 package com.baobab.server.config;
 
 import com.baobab.core.module.InstalledAppsState;
+import org.springframework.beans.factory.support.DefaultSingletonBeanRegistry;
+import org.springframework.core.env.Profiles;
 import tools.jackson.core.JacksonException;
 import com.baobab.core.module.BaobabAppDependencies;
 import com.baobab.core.module.BaobabAppManifest;
@@ -29,6 +31,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import tools.jackson.databind.json.JsonMapper;
 
 public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPostProcessor, Ordered, EnvironmentAware {
 
@@ -38,7 +41,7 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
     private static final String WORKSPACE_ENV = "BAOBAB_WORKSPACE_ROOT";
     private static final Logger log = LoggerFactory.getLogger(InstalledAppComponentRegistrar.class);
 
-    private final ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+    private final ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
     private ClassLoader installedAppClassLoader;
     private Environment environment;
 
@@ -74,7 +77,7 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
     public void postProcessBeanFactory(ConfigurableListableBeanFactory beanFactory) throws BeansException {
         if (installedAppClassLoader != null) {
             beanFactory.setBeanClassLoader(installedAppClassLoader);
-            if (beanFactory instanceof org.springframework.beans.factory.support.DefaultSingletonBeanRegistry singletons
+            if (beanFactory instanceof DefaultSingletonBeanRegistry singletons
                     && installedAppClassLoader instanceof URLClassLoader loader) {
                 singletons.registerDisposableBean("baobabInstalledAppClassLoader", loader::close);
             }
@@ -199,7 +202,7 @@ public class InstalledAppComponentRegistrar implements BeanDefinitionRegistryPos
             addIfExists(entries, appModule.moduleDir().resolve("target").resolve("classes"));
             addJarsIfExists(entries, appModule.moduleDir().resolve("target").resolve("runtime-lib"));
             // An app's test code is for its own tests and the framework's; a running server never loads it.
-            if (environment != null && environment.acceptsProfiles(org.springframework.core.env.Profiles.of("test"))) {
+            if (environment != null && environment.acceptsProfiles(Profiles.of("test"))) {
                 addIfExists(entries, appModule.moduleDir().resolve("target").resolve("test-classes"));
             }
             addIfExists(entries, appModule.moduleDir().resolve("classes"));

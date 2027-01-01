@@ -2,15 +2,24 @@ package com.baobab.core.service;
 
 import static com.baobab.core.security.BaobabUserFields.*;
 
+import com.baobab.core.controller.BaobabActions;
 import com.baobab.core.document.User;
 import com.baobab.core.document.GenericDocument;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.BaobabUserFields;
+import com.baobab.core.security.TenantContext;
+import java.util.List;
+import java.util.Objects;
+import java.util.TreeSet;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -23,22 +32,22 @@ import java.util.UUID;
 
 import static com.baobab.core.utils.BaobabTextUtils.trimToNull;
 
-@com.baobab.core.controller.BaobabActions({com.baobab.core.security.BaobabUserFields.SYNC_USERS, com.baobab.core.security.BaobabUserFields.MANAGE_AUTHENTICATION})
+@BaobabActions({BaobabUserFields.SYNC_USERS, BaobabUserFields.MANAGE_AUTHENTICATION})
 @Service
 @Slf4j
 public class UserService extends DocumentService<User> {
 
     private static final Set<String> ALLOWED_STATUSES = Set.of(STATUS_ACTIVE, STATUS_DISABLED, STATUS_INVITED, STATUS_LOCKED);
     private final PasswordEncoder passwordEncoder;
-    private final org.springframework.beans.factory.ObjectProvider<BaobabSecurityService> security;
+    private final ObjectProvider<BaobabSecurityService> security;
 
     public UserService(BaobabDB baobabDB, BResourceRegistry resourceRegistry, PasswordEncoder passwordEncoder) {
         this(baobabDB, resourceRegistry, passwordEncoder, null);
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public UserService(BaobabDB baobabDB, BResourceRegistry resourceRegistry, PasswordEncoder passwordEncoder,
-                       org.springframework.beans.factory.ObjectProvider<BaobabSecurityService> security) {
+                       ObjectProvider<BaobabSecurityService> security) {
         super(baobabDB, resourceRegistry, User.class);
         this.passwordEncoder = passwordEncoder;
         this.security = security;
@@ -52,16 +61,16 @@ public class UserService extends DocumentService<User> {
         var mine = actorRoles();
         if (mine == null || email == null) return;
         var theirs = rolesOf(email);
-        var missing = new java.util.TreeSet<>(theirs); missing.removeAll(mine);
+        var missing = new TreeSet<>(theirs); missing.removeAll(mine);
         if (!missing.isEmpty())
-            throw new com.baobab.core.exception.BaobabPermissionDeniedException("You cannot manage " + email
+            throw new BaobabPermissionDeniedException("You cannot manage " + email
                     + ": they hold roles you do not (" + String.join(", ", missing) + ").");
     }
 
     /** The signed-in person's roles, or null when they may manage anyone (system work, System Manager or Developer). */
     private Set<String> actorRoles() {
         if (security == null) return null;
-        var execution = com.baobab.core.security.TenantContext.current();
+        var execution = TenantContext.current();
         if (execution.isEmpty() || execution.get().systemMode()) return null;
         var service = security.getIfAvailable();
         if (service == null) return null;
@@ -73,7 +82,7 @@ public class UserService extends DocumentService<User> {
 
     private Set<String> rolesOf(String email) {
         var service = security.getObject();
-        return Set.copyOf(service.resolveSnapshot(com.baobab.core.security.TenantContext.requireTenantId(), email, false).roles());
+        return Set.copyOf(service.resolveSnapshot(TenantContext.requireTenantId(), email, false).roles());
     }
 
     private Set<String> roleNames(User doc) {
@@ -83,7 +92,7 @@ public class UserService extends DocumentService<User> {
             Object role = row == null ? null : row.getData().get("role");
             if (role != null && !role.toString().isBlank()) ids.add(UUID.fromString(role.toString().trim()));
         }
-        var names = new java.util.TreeSet<String>();
+        var names = new TreeSet<String>();
         for (UUID id : ids) baobabDB.getDocumentById(resourceRegistry.getRequired("Role"), id).ifPresent(role -> names.add(role.getName()));
         return names;
     }
@@ -97,9 +106,9 @@ public class UserService extends DocumentService<User> {
                     .map(row -> row.getName()).orElse(null);
             if (previous != null) requireCanManage(previous);
         }
-        var given = new java.util.TreeSet<>(roleNames(doc)); given.removeAll(mine);
+        var given = new TreeSet<>(roleNames(doc)); given.removeAll(mine);
         if (!given.isEmpty())
-            throw new com.baobab.core.exception.BaobabPermissionDeniedException(
+            throw new BaobabPermissionDeniedException(
                     "You cannot give roles you do not hold yourself (" + String.join(", ", given) + ").");
     }
 
@@ -107,9 +116,9 @@ public class UserService extends DocumentService<User> {
     protected void beforeValidate(User doc) {
         doc.setEmail(normalizeEmail(doc.getEmail()));
         doc.setName(doc.getEmail());
-        boolean emailTaken = baobabDB.getList(User.class, java.util.List.of(
+        boolean emailTaken = baobabDB.getList(User.class, List.of(
                 new FilterCriterion("email", SqlFilterOperator.EQ, doc.getEmail())), 2, 0).stream()
-                .anyMatch(other -> !java.util.Objects.equals(other.getId(), doc.getId()));
+                .anyMatch(other -> !Objects.equals(other.getId(), doc.getId()));
         if (emailTaken) throw new BaobabValidationException("A user with this email already exists.");
         doc.setFirstName(normalizeText(doc.getFirstName()));
         doc.setLastName(normalizeText(doc.getLastName()));
@@ -201,7 +210,7 @@ public class UserService extends DocumentService<User> {
     }
 
     private ArrayList<GenericDocument> normalizeRoleAssignments(User doc) {
-        java.util.List<GenericDocument> roleAssignments = doc.getRoleAssignments();
+        List<GenericDocument> roleAssignments = doc.getRoleAssignments();
         if (roleAssignments == null || roleAssignments.isEmpty()) {
             return new ArrayList<>();
         }
@@ -256,8 +265,8 @@ public class UserService extends DocumentService<User> {
             throw new BaobabValidationException("Client ID is required when API access is enabled.");
         }
         boolean clientIdTaken = baobabDB.getList(User.class,
-                        java.util.List.of(new FilterCriterion("client_id", SqlFilterOperator.EQ, doc.getClientId())), 2, 0).stream()
-                .anyMatch(other -> !java.util.Objects.equals(other.getId(), doc.getId()));
+                        List.of(new FilterCriterion("client_id", SqlFilterOperator.EQ, doc.getClientId())), 2, 0).stream()
+                .anyMatch(other -> !Objects.equals(other.getId(), doc.getId()));
         if (clientIdTaken) {
             throw new BaobabValidationException("Client ID " + doc.getClientId() + " is already used by another user.");
         }

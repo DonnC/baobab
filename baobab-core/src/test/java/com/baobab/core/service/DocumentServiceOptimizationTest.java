@@ -17,6 +17,11 @@ import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.registry.DocumentServiceRegistry;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -25,6 +30,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -68,8 +74,8 @@ class DocumentServiceOptimizationTest {
         TaskService service = new TaskService(baobabDB, registry);
         service.hookManager = new HookManager();
         service.persistenceAdapterRegistry = new DocumentPersistenceAdapterRegistry(List.of());
-        service.documentCaches = new BaobabCaches(new org.springframework.cache.concurrent.ConcurrentMapCacheManager());
-        service.objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        service.documentCaches = new BaobabCaches(new ConcurrentMapCacheManager());
+        service.objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 
         when(registry.getRequired("Task")).thenReturn(definition);
 
@@ -113,22 +119,22 @@ class DocumentServiceOptimizationTest {
         TaskService service = new TaskService(baobabDB, registry);
         service.hookManager = new HookManager();
         service.persistenceAdapterRegistry = new DocumentPersistenceAdapterRegistry(List.of());
-        service.documentCaches = new BaobabCaches(new org.springframework.cache.concurrent.ConcurrentMapCacheManager());
-        service.objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        service.documentCaches = new BaobabCaches(new ConcurrentMapCacheManager());
+        service.objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 
         when(registry.getRequired("Task")).thenReturn(definition);
 
         Task incoming = new Task();
         incoming.setTitle("Fresh tracked document");
 
-        when(baobabDB.save(org.mockito.ArgumentMatchers.eq(definition), org.mockito.ArgumentMatchers.any(BaobabDocument.class)))
+        when(baobabDB.save(ArgumentMatchers.eq(definition), ArgumentMatchers.any(BaobabDocument.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
         Task saved = service.save(incoming);
 
         assertThat(saved.getTitle()).isEqualTo("Fresh tracked document");
-        verify(baobabDB, never()).get(org.mockito.ArgumentMatchers.eq(Task.class), org.mockito.ArgumentMatchers.anyString());
-        verify(baobabDB, never()).getById(org.mockito.ArgumentMatchers.eq(Task.class), org.mockito.ArgumentMatchers.any());
+        verify(baobabDB, never()).get(ArgumentMatchers.eq(Task.class), ArgumentMatchers.anyString());
+        verify(baobabDB, never()).getById(ArgumentMatchers.eq(Task.class), ArgumentMatchers.any());
     }
 
     @Test
@@ -165,8 +171,8 @@ class DocumentServiceOptimizationTest {
         };
         service.hookManager = new HookManager();
         service.persistenceAdapterRegistry = new DocumentPersistenceAdapterRegistry(List.of(adapter));
-        service.documentCaches = new BaobabCaches(new org.springframework.cache.concurrent.ConcurrentMapCacheManager());
-        service.objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        service.documentCaches = new BaobabCaches(new ConcurrentMapCacheManager());
+        service.objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 
         when(registry.getRequired("Task")).thenReturn(definition);
 
@@ -220,8 +226,8 @@ class DocumentServiceOptimizationTest {
         TaskService service = new TaskService(baobabDB, registry);
         service.hookManager = new HookManager();
         service.persistenceAdapterRegistry = new DocumentPersistenceAdapterRegistry(List.of(adapter));
-        service.documentCaches = new BaobabCaches(new org.springframework.cache.concurrent.ConcurrentMapCacheManager());
-        service.objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        service.documentCaches = new BaobabCaches(new ConcurrentMapCacheManager());
+        service.objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 
         when(registry.getRequired("Task")).thenReturn(definition);
 
@@ -261,7 +267,7 @@ class DocumentServiceOptimizationTest {
 
         BaobabDB baobabDB = mock(BaobabDB.class);
         BResourceRegistry registry = mock(BResourceRegistry.class);
-        java.util.UUID documentId = java.util.UUID.fromString("11111111-1111-1111-1111-111111111111");
+        UUID documentId = UUID.fromString("11111111-1111-1111-1111-111111111111");
 
         Task task = new Task();
         task.setId(documentId);
@@ -271,8 +277,8 @@ class DocumentServiceOptimizationTest {
         TaskService service = new TaskService(baobabDB, registry);
         service.hookManager = new HookManager();
         service.persistenceAdapterRegistry = new DocumentPersistenceAdapterRegistry(List.of());
-        service.documentCaches = new BaobabCaches(new org.springframework.cache.concurrent.ConcurrentMapCacheManager());
-        service.objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        service.documentCaches = new BaobabCaches(new ConcurrentMapCacheManager());
+        service.objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 
         when(registry.getRequired("Task")).thenReturn(definition);
         when(baobabDB.get(Task.class, documentId.toString())).thenReturn(null);
@@ -311,7 +317,7 @@ class DocumentServiceOptimizationTest {
         DocumentServiceRegistry serviceRegistry = new DocumentServiceRegistry();
         GenericDocumentService genericService = new GenericDocumentService(baobabDB, registry);
         DelegatingTaskService typedTaskService = new DelegatingTaskService(baobabDB, registry);
-        ObjectMapper mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
 
         genericService.hookManager = new HookManager();
         genericService.serviceRegistry = serviceRegistry;
@@ -333,14 +339,14 @@ class DocumentServiceOptimizationTest {
         incoming.getData().put("subject", "Prepare collections report");
         incoming.getData().put("assigned_to", "manager@example.com");
 
-        when(baobabDB.save(org.mockito.ArgumentMatchers.eq(definition), org.mockito.ArgumentMatchers.any(BaobabDocument.class)))
+        when(baobabDB.save(ArgumentMatchers.eq(definition), ArgumentMatchers.any(BaobabDocument.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
         BaobabDocument saved = genericService.insert("Task", incoming);
 
         // Generic callers retain the generic representation after typed-service execution.
         assertThat(saved).isInstanceOf(GenericDocument.class);
-        var persisted = org.mockito.ArgumentCaptor.forClass(BaobabDocument.class);
+        var persisted = ArgumentCaptor.forClass(BaobabDocument.class);
         verify(baobabDB).save(eq(definition), persisted.capture());
         assertThat(persisted.getValue()).isInstanceOf(Task.class);
         assertThat(((Task) persisted.getValue()).getTitle()).isEqualTo("Prepare collections report");
@@ -416,7 +422,7 @@ class DocumentServiceOptimizationTest {
     }
 
     private static final class CustomTaskAdapter implements DocumentPersistenceAdapter {
-        private final java.util.concurrent.atomic.AtomicInteger fetchCount = new java.util.concurrent.atomic.AtomicInteger();
+        private final AtomicInteger fetchCount = new AtomicInteger();
         private final AtomicBoolean saved = new AtomicBoolean();
 
         @Override
@@ -446,7 +452,7 @@ class DocumentServiceOptimizationTest {
         public <T extends BaobabDocument> Optional<T> findById(
                 BResourceDefinition definition,
                 Class<T> documentClass,
-                java.util.UUID id) {
+                UUID id) {
             return Optional.empty();
         }
 

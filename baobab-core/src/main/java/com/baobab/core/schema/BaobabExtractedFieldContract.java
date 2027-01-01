@@ -2,6 +2,7 @@ package com.baobab.core.schema;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonAlias;
+import java.util.Map;
 
 public record BaobabExtractedFieldContract(
         @JsonProperty("field_id") String fieldId,
@@ -18,7 +19,7 @@ public record BaobabExtractedFieldContract(
         @JsonProperty("fetch_from") String fetchFrom,
         @JsonProperty("no_copy") boolean noCopy,
         @JsonProperty("precision") Integer precision,
-        @JsonProperty("link_filters") java.util.Map<String, Object> linkFilters) {
+        @JsonProperty("link_filters") Map<String, Object> linkFilters) {
 
     public BaobabExtractedFieldContract(String fieldId, String fieldname, String label, String fieldtype, boolean required,
             Object defaultValue, boolean indexed, boolean inListView, boolean unique, boolean virtual, String options,

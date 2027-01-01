@@ -2,9 +2,12 @@ package com.baobab.core.automation;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
 /** Runtime-independent immutable sequential workflow contract. */
 public record AutomationDefinition(String name, String version, String start, Map<String, Node> nodes, Set<String> ends,
@@ -42,9 +45,9 @@ public record AutomationDefinition(String name, String version, String start, Ma
             if (document == null || !document.matches("[A-Za-z][A-Za-z0-9_]{0,139}"))
                 throw new IllegalArgumentException("A trigger names the document type it watches");
             events = events == null || events.isEmpty() ? (on.equals("document") ? Set.of("insert", "update") : Set.of())
-                    : java.util.Collections.unmodifiableSortedSet(new java.util.TreeSet<>(events));
+                    : Collections.unmodifiableSortedSet(new TreeSet<>(events));
             if (!Set.of("insert", "update").containsAll(events)) throw new IllegalArgumentException("Trigger events are insert and update");
-            when = when == null ? Map.of() : java.util.Collections.unmodifiableSortedMap(new java.util.TreeMap<>(when));
+            when = when == null ? Map.of() : Collections.unmodifiableSortedMap(new TreeMap<>(when));
             if (on.equals("poll") && (everySeconds < 1 || everySeconds > 86_400))
                 throw new IllegalArgumentException("A poll runs every 1 to 86400 seconds");
             if (on.equals("poll")) limit = limit < 1 ? 100 : Math.min(limit, 1000);
@@ -52,13 +55,13 @@ public record AutomationDefinition(String name, String version, String start, Ma
         }
     }
     public record Options(Set<String> requirements, Set<String> requiredOutput, int retries, long retryDelaySeconds,
-                          @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String resourceKeyInput) {
+                          @JsonInclude(JsonInclude.Include.NON_NULL) String resourceKeyInput) {
         public Options(Set<String> requirements, Set<String> requiredOutput, int retries, long retryDelaySeconds) {
             this(requirements,requiredOutput,retries,retryDelaySeconds,null);
         }
         public Options {
-            requirements = requirements == null ? Set.of() : java.util.Collections.unmodifiableSortedSet(new java.util.TreeSet<>(requirements));
-            requiredOutput = requiredOutput == null ? Set.of() : java.util.Collections.unmodifiableSortedSet(new java.util.TreeSet<>(requiredOutput));
+            requirements = requirements == null ? Set.of() : Collections.unmodifiableSortedSet(new TreeSet<>(requirements));
+            requiredOutput = requiredOutput == null ? Set.of() : Collections.unmodifiableSortedSet(new TreeSet<>(requiredOutput));
             if (retries < 0 || retries > 20 || retryDelaySeconds < 0 || retryDelaySeconds > 86400)
                 throw new IllegalArgumentException("Invalid retry budget");
             if (resourceKeyInput != null && !resourceKeyInput.matches("[a-zA-Z_][a-zA-Z0-9_]{0,99}"))
@@ -80,11 +83,11 @@ public record AutomationDefinition(String name, String version, String start, Ma
         if (name == null || !name.matches("[a-zA-Z0-9_.-]{1,120}") || version == null || version.isBlank()
                 || nodes == null || nodes.isEmpty() || ends == null || ends.isEmpty())
             throw new IllegalArgumentException("Invalid automation definition");
-        nodes = Map.copyOf(nodes); ends = java.util.Collections.unmodifiableSortedSet(new java.util.TreeSet<>(ends));
+        nodes = Map.copyOf(nodes); ends = Collections.unmodifiableSortedSet(new TreeSet<>(ends));
         // Roles that may start runs without a reference document; empty means operators only.
-        startRoles = startRoles == null ? Set.of() : java.util.Collections.unmodifiableSortedSet(new java.util.TreeSet<>(startRoles));
+        startRoles = startRoles == null ? Set.of() : Collections.unmodifiableSortedSet(new TreeSet<>(startRoles));
         // The document types this bot works on, so people and other bots can find it from those records.
-        documents = documents == null ? Set.of() : java.util.Collections.unmodifiableSortedSet(new java.util.TreeSet<>(documents));
+        documents = documents == null ? Set.of() : Collections.unmodifiableSortedSet(new TreeSet<>(documents));
         triggers = triggers == null ? List.of() : List.copyOf(triggers);
         title = title == null || title.isBlank() ? null : title.strip();
         description = description == null || description.isBlank() ? null : description.strip();

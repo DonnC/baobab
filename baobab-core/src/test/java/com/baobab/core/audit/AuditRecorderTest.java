@@ -7,10 +7,12 @@ import com.baobab.core.security.*;
 import com.baobab.core.metrics.InMemoryBaobabMetrics;
 import com.baobab.core.utils.BaobabConstants;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.*;
 import java.util.*;
 import java.util.concurrent.*;
+import org.springframework.transaction.support.TransactionSynchronization;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -32,7 +34,7 @@ class AuditRecorderTest {
         TenantContext.runAs(new TenantExecution("tenant-b","bob",Set.of(),false),()->{
             pending.get(0).run(); assertThat(TenantContext.requireCurrent().userId()).isEqualTo("bob");
         });
-        var document=org.mockito.ArgumentCaptor.forClass(BaobabDocument.class);
+        var document=ArgumentCaptor.forClass(BaobabDocument.class);
         verify(db).save(any(),document.capture(),any());
         assertThat(document.getValue().getTenantId()).isEqualTo("tenant-a");
         assertThat(document.getValue().fieldValue(AuditFields.ACTOR)).isEqualTo("alice");
@@ -44,7 +46,7 @@ class AuditRecorderTest {
         try {
             TenantContext.runAs(new TenantExecution("tenant-a","alice",Set.of(),false),()->recorder.record("app.changed","Task","task-id"));
             assertThat(pending).isEmpty();
-            TransactionSynchronizationUtils.triggerAfterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
+            TransactionSynchronizationUtils.triggerAfterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
             assertThat(pending).isEmpty();
         } finally {TransactionSynchronizationManager.clear();}
         TransactionSynchronizationManager.initSynchronization();TransactionSynchronizationManager.setActualTransactionActive(true);

@@ -1,8 +1,10 @@
 package com.baobab.rpa;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
 import java.io.InputStream;
 import com.baobab.core.automation.AutomationValidationException;
+import java.net.URL;
 
 /** Read the version once from the app manifest or standalone workflow descriptor. */
 public record WorkflowIdentity(String name, String version) {
@@ -17,9 +19,9 @@ public record WorkflowIdentity(String name, String version) {
         try {
             var location = anchor.getProtectionDomain().getCodeSource().getLocation();
             var manifest = location.toString().endsWith(".jar")
-                ? new java.net.URL("jar:" + location + "!/baobab-app.json") : new java.net.URL(location, "baobab-app.json");
+                ? new URL("jar:" + location + "!/baobab-app.json") : new URL(location, "baobab-app.json");
             return fromManifest(manifest.openStream());
-        } catch (java.io.IOException failure) {
+        } catch (IOException failure) {
             throw new AutomationValidationException("INVALID_MANIFEST", "Cannot locate the app manifest");
         }
     }
@@ -27,7 +29,7 @@ public record WorkflowIdentity(String name, String version) {
         try (source) {
             var json = new ObjectMapper().readTree(source);
             return new WorkflowIdentity(json.path("app_id").asText(), json.path("version").asText());
-        } catch (java.io.IOException failure) {
+        } catch (IOException failure) {
             throw new AutomationValidationException("INVALID_MANIFEST", "Cannot read automation app identity");
         }
     }

@@ -1,5 +1,8 @@
 package com.baobab.server.auth;
 
+import com.baobab.core.limit.BaobabLimits;
+import com.baobab.core.shared.MemorySharedStore;
+import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.*;
 import java.time.Clock;
@@ -9,7 +12,7 @@ import static org.mockito.Mockito.*;
 class LoginRateLimitFilterTest {
     @Test void sourceLimitCannotBeBypassedByForwardedHeadersOrContextPrefix() throws Exception {
         var filter = new LoginRateLimitFilter(new LoginRateLimiter(10, 1, 60, limits()), request -> request.getRequestURI().endsWith("/api/auth/login"));
-        var chain = mock(jakarta.servlet.FilterChain.class);
+        var chain = mock(FilterChain.class);
         for (int i = 0; i < 2; i++) {
             var request = new MockHttpServletRequest("POST", "/business/api/auth/login");
             request.setContextPath("/business"); request.setRemoteAddr("192.0.2.10");
@@ -25,7 +28,7 @@ class LoginRateLimitFilterTest {
         var limits = mock(LoginRateLimiter.class);
         when(limits.address(any())).thenThrow(new IllegalStateException("password=secret database unavailable"));
         var response = new MockHttpServletResponse();
-        var chain = mock(jakarta.servlet.FilterChain.class);
+        var chain = mock(FilterChain.class);
         new LoginRateLimitFilter(limits, request -> request.getRequestURI().endsWith("/api/auth/login")).doFilter(new MockHttpServletRequest("POST", "/api/auth/login"), response, chain);
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(response.getContentAsString()).doesNotContain("secret");
@@ -60,7 +63,7 @@ class LoginRateLimitFilterTest {
         for (int i = 0; i < 20; i++) limits.account("default", "victim@example.org");
         assertThat(limits.passwordCheck("default", "victim@example.org").allowed()).isTrue();
     }
-    private static com.baobab.core.limit.BaobabLimits limits() {
-        return new com.baobab.core.limit.BaobabLimits(new com.baobab.core.shared.MemorySharedStore(10_000));
+    private static BaobabLimits limits() {
+        return new BaobabLimits(new MemorySharedStore(10_000));
     }
 }

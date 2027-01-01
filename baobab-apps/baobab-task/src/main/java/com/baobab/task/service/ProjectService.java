@@ -1,6 +1,7 @@
 package com.baobab.task.service;
 
 import com.baobab.core.Baobab;
+import com.baobab.core.cache.BaobabCached;
 import com.baobab.core.controller.BaobabMethod;
 import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.metadata.BResourceRegistry;
@@ -11,15 +12,18 @@ import com.baobab.core.realtime.RealtimeDispatchRequest;
 import com.baobab.core.realtime.RealtimeService;
 import com.baobab.core.security.BaobabCan;
 import com.baobab.core.service.DocumentService;
+import com.baobab.core.utils.BaobabConstants;
 import com.baobab.task.document.Project;
 import com.baobab.task.document.Task;
 import com.baobab.task.notification.TaskNotifications;
-import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
-
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 public class ProjectService extends DocumentService<Project> {
@@ -45,7 +49,7 @@ public class ProjectService extends DocumentService<Project> {
      * Sponsor relation to this project. Everything in it is saved together or not at all.
      */
     @BaobabMethod(permission = "activate")
-    @org.springframework.transaction.annotation.Transactional
+    @Transactional
     public Map<String, Object> activate(Project project, Map<String, Object> args) {
         String actor = Baobab.user().getUserEmail();
         if (args.get("comment") instanceof String comment && StringUtils.hasText(comment)) {
@@ -59,7 +63,7 @@ public class ProjectService extends DocumentService<Project> {
      * Makes the project active, with a first task to work from when it has none. One unit of work: if the project
      * can't be saved, the first task is not kept either, whichever way this is called.
      */
-    @org.springframework.transaction.annotation.Transactional
+    @Transactional
     public Project activate(Project project, String actor) {
         project.setStatus("Active");
         if (project.getTask() == null) {
@@ -102,7 +106,7 @@ public class ProjectService extends DocumentService<Project> {
         String id = project.getId().toString();
         List<Object> people = Baobab.asSystem(() -> Baobab.query("Task").where("project", "=", id)
                         .groupBy("assigned_to").count("tasks").limit(MOST_TEAM_PEOPLE).rows())
-                .stream().map(row -> row.get("assigned_to")).filter(java.util.Objects::nonNull).map(Object.class::cast).toList();
+                .stream().map(row -> row.get("assigned_to")).filter(Objects::nonNull).map(Object.class::cast).toList();
         if (people.isEmpty()) return List.of();
         // A User link keeps the user's id; a notice goes to their email.
         return Baobab.asSystem(() -> Baobab.query("User").select("email").where("id", "in", people).limit(MOST_TEAM_PEOPLE).rows())
@@ -127,7 +131,7 @@ public class ProjectService extends DocumentService<Project> {
      * the {@code @BaobabCan} check, and dropped when the project's tasks or hours change.
      */
     @BaobabCan(document = "Project", action = "READ", record = "#name")
-    @com.baobab.core.cache.BaobabCached(name = PROGRESS_CACHE, ttl = 3600)
+    @BaobabCached(name = PROGRESS_CACHE, ttl = 3600)
     public Progress progress(String name) {
         Project project = Baobab.get("Project", name).map(Project.class::cast)
                 .orElseThrow(() -> new BaobabNotFoundException("Project", name));
@@ -137,16 +141,16 @@ public class ProjectService extends DocumentService<Project> {
             var hours = both.fork(() -> Baobab.asSystem(() -> Baobab.query("Timesheet").where("project", "=", id)
                     .groupBy("docstatus").sum("hours", "hours").rows()));
             both.join();
-            Map<String, Long> tasks = new java.util.LinkedHashMap<>();
+            Map<String, Long> tasks = new LinkedHashMap<>();
             for (Map<String, Object> row : byStatus.get())
                 tasks.put(String.valueOf(row.get("status")), ((Number) row.get("tasks")).longValue());
             double logged = 0, approved = 0;
             for (Map<String, Object> row : hours.get()) {
                 int status = row.get("docstatus") instanceof Number number ? number.intValue() : 0;
                 double sum = row.get("hours") instanceof Number number ? number.doubleValue() : 0;
-                if (status == com.baobab.core.utils.BaobabConstants.DOCSTATUS_CANCELLED) continue;
+                if (status == BaobabConstants.DOCSTATUS_CANCELLED) continue;
                 logged += sum;
-                if (status == com.baobab.core.utils.BaobabConstants.DOCSTATUS_SUBMITTED) approved += sum;
+                if (status == BaobabConstants.DOCSTATUS_SUBMITTED) approved += sum;
             }
             return new Progress(project.getName(), tasks, logged, approved);
         }

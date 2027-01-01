@@ -1,6 +1,7 @@
 package com.baobab.server.secrets;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.document.GenericDocument;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
@@ -11,6 +12,10 @@ import com.baobab.core.persistence.BaobabSqlDialect;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabJsonUtils;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -59,7 +64,7 @@ class AuthoredTableRows {
      * but that small ledger, however large the tables are.
      */
     void run() {
-        java.util.Set<String> done = new java.util.HashSet<>(jdbc.queryForList(
+        Set<String> done = new HashSet<>(jdbc.queryForList(
                 "SELECT document_type || '/' || fieldname FROM baobab_secret_backfill WHERE fieldname LIKE ?", String.class, LEDGER_PREFIX + "%"));
         for (BResourceDefinition parent : registry.listAll()) {
             if (parent.tableName() == null || parent.tableName().isBlank()) continue;
@@ -70,7 +75,7 @@ class AuthoredTableRows {
                         .ifPresent(child -> {
                             move(parent, field, child);
                             jdbc.update("INSERT INTO baobab_secret_backfill (document_type, fieldname, done_at) VALUES (?, ?, ?)",
-                                    parent.resourceName(), LEDGER_PREFIX + field.fieldname(), java.sql.Timestamp.from(java.time.Instant.now()));
+                                    parent.resourceName(), LEDGER_PREFIX + field.fieldname(), Timestamp.from(Instant.now()));
                         });
             }
         }
@@ -102,7 +107,7 @@ class AuthoredTableRows {
                             Map<String, Object> values = new LinkedHashMap<>();
                             map.forEach((key, value) -> values.put(String.valueOf(key), value));
                             values.remove("id");
-                            BaobabDocument line = documents.hydrateDocument(child.resourceName(), new com.baobab.core.document.GenericDocument(), values);
+                            BaobabDocument line = documents.hydrateDocument(child.resourceName(), new GenericDocument(), values);
                             line.setTenantId(tenant);
                             children.add(line);
                         }

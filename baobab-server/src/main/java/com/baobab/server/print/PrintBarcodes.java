@@ -4,6 +4,7 @@ import com.baobab.core.barcode.BaobabBarcode;
 import com.baobab.core.exception.BaobabValidationException;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -86,7 +87,7 @@ final class PrintBarcodes {
     private static Map<String, String> attributes(String tag) {
         Map<String, String> found = new HashMap<>();
         Matcher matcher = ATTRIBUTE.matcher(tag);
-        while (matcher.find()) found.put(matcher.group(1).toLowerCase(java.util.Locale.ROOT), matcher.group(2) != null ? matcher.group(2) : matcher.group(3));
+        while (matcher.find()) found.put(matcher.group(1).toLowerCase(Locale.ROOT), matcher.group(2) != null ? matcher.group(2) : matcher.group(3));
         return found;
     }
 

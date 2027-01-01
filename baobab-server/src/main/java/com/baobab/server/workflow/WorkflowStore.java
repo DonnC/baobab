@@ -15,6 +15,9 @@ import com.baobab.core.service.WorkflowInstanceService;
 import com.baobab.core.service.WorkflowStepPoolService;
 import com.baobab.core.service.WorkflowStepService;
 import com.baobab.core.workflow.GateEvaluator;
+import java.sql.Timestamp;
+import java.util.LinkedHashSet;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -52,7 +55,7 @@ class WorkflowStore {
         this.db = db;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Autowired(required = false)
     void changes(WorkflowChanges changes) {
         this.changes = changes;
     }
@@ -157,14 +160,14 @@ class WorkflowStore {
     void closePools(String step) {
         touched();
         jdbc.update("UPDATE " + db.table(WORKFLOW_STEP_POOL) + " SET status = ?, modified_at = ? WHERE tenant_id = ? AND step = ?",
-                WorkflowStep.DONE, java.sql.Timestamp.from(Instant.now()), TenantContext.requireTenantId(), step);
+                WorkflowStep.DONE, Timestamp.from(Instant.now()), TenantContext.requireTenantId(), step);
     }
 
     /** Moves the due time of a step's pool rows, after a hold, so My approvals' overdue filter stays right. */
     void moveDue(String step, Instant due) {
         touched();
         jdbc.update("UPDATE " + db.table(WORKFLOW_STEP_POOL) + " SET due_at = ?, modified_at = ? WHERE tenant_id = ? AND step = ?",
-                due == null ? null : java.sql.Timestamp.from(due), java.sql.Timestamp.from(Instant.now()), TenantContext.requireTenantId(), step);
+                due == null ? null : Timestamp.from(due), Timestamp.from(Instant.now()), TenantContext.requireTenantId(), step);
     }
 
     /**
@@ -174,7 +177,7 @@ class WorkflowStore {
     boolean claim(Object stepId, String marker) {
         if (!"reminded_at".equals(marker) && !"overdue_at".equals(marker)) throw new IllegalArgumentException(marker);
         return jdbc.update("UPDATE " + db.table(WORKFLOW_STEP) + " SET " + marker + " = ? WHERE tenant_id = ? AND id = ? AND " + marker
-                + " IS NULL AND status = ? AND held_since IS NULL", java.sql.Timestamp.from(Instant.now()), TenantContext.requireTenantId(),
+                + " IS NULL AND status = ? AND held_since IS NULL", Timestamp.from(Instant.now()), TenantContext.requireTenantId(),
                 stepId, WorkflowStep.OPEN) == 1;
     }
 
@@ -190,14 +193,14 @@ class WorkflowStore {
         if (!Set.of("remind_at", "due_at").contains(timeColumn) || !Set.of("reminded_at", "overdue_at").contains(marker)) throw new IllegalArgumentException(timeColumn);
         return jdbc.queryForList("SELECT id, name FROM " + db.table(WORKFLOW_STEP) + " WHERE tenant_id = ? AND status = ? AND " + timeColumn
                 + " <= ? AND " + marker + " IS NULL AND held_since IS NULL ORDER BY " + timeColumn + " LIMIT ?", TenantContext.requireTenantId(),
-                WorkflowStep.OPEN, java.sql.Timestamp.from(now), limit);
+                WorkflowStep.OPEN, Timestamp.from(now), limit);
     }
 
     /** Workspaces with steps whose reminder or due time has passed and which were not handled yet. */
     List<String> tenantsWithDueSteps(Instant now) {
         return jdbc.queryForList("SELECT DISTINCT tenant_id FROM " + db.table(WORKFLOW_STEP) + " WHERE status = ? AND held_since IS NULL AND"
                 + " ((remind_at <= ? AND reminded_at IS NULL) OR (due_at <= ? AND overdue_at IS NULL))", String.class, WorkflowStep.OPEN,
-                java.sql.Timestamp.from(now), java.sql.Timestamp.from(now));
+                Timestamp.from(now), Timestamp.from(now));
     }
 
     /** Open pool rows for the given keys, oldest first; a page of candidates for My approvals. */
@@ -206,7 +209,7 @@ class WorkflowStore {
     }
 
     List<WorkflowStepPool> openPools(Collection<String> keys, String documentType, boolean overdueOnly, String state, int limit, int offset) {
-        List<FilterCriterion> filters = new java.util.ArrayList<>(List.of(
+        List<FilterCriterion> filters = new ArrayList<>(List.of(
                 new FilterCriterion(WorkflowStepPool.STATUS, SqlFilterOperator.EQ, WorkflowStep.OPEN),
                 new FilterCriterion(WorkflowStepPool.POOL_KEY, SqlFilterOperator.IN, List.copyOf(keys))));
         if (documentType != null && !documentType.isBlank()) filters.add(new FilterCriterion("reference_type", SqlFilterOperator.EQ, documentType));
@@ -229,7 +232,7 @@ class WorkflowStore {
 
     /** People who approved a level other than {@code state} in this revision of a record; one row per person. */
     Set<String> approversOfOtherLevels(String documentType, String recordId, int revision, String state) {
-        return new java.util.LinkedHashSet<>(jdbc.queryForList("SELECT DISTINCT completed_by FROM " + db.table(WORKFLOW_ACTION)
+        return new LinkedHashSet<>(jdbc.queryForList("SELECT DISTINCT completed_by FROM " + db.table(WORKFLOW_ACTION)
                 + " WHERE tenant_id = ? AND reference_type = ? AND reference_id = ? AND revision = ? AND decision = 'approve' AND current_state <> ?"
                 + " AND completed_by IS NOT NULL", String.class, TenantContext.requireTenantId(), documentType, recordId, revision, state));
     }

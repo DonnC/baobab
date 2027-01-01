@@ -1,5 +1,8 @@
 package com.baobab.server.report;
 
+import com.baobab.core.async.AsyncRun;
+import com.baobab.core.async.BaobabAsync;
+import com.baobab.core.exception.BaobabAsyncException;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabConflictException;
 import com.baobab.core.exception.BaobabValidationException;
@@ -13,8 +16,17 @@ import com.baobab.core.security.BaobabSecretKeys;
 import com.baobab.core.security.TenantContext;
 import com.zaxxer.hikari.HikariDataSource;
 import jakarta.annotation.PreDestroy;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
+import org.postgresql.util.PasswordUtil;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -44,6 +56,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Where SQL reports run. A report's SQL is written by a person, so the database itself, not Baobab's wrapper, decides
@@ -79,8 +92,8 @@ public class ReportSqlDatabase {
     /** When a table could not be set up (its lock was busy), how soon it is tried again. */
     private static final Duration RETRY = Duration.ofSeconds(30);
     /** Column names that hold secrets. "token" alone, so token counts such as input_tokens stay readable. */
-    private static final java.util.regex.Pattern SECRET_NAME =
-            java.util.regex.Pattern.compile("password|secret|token(?!s)|api_key|private_key|_hash$|^hash$");
+    private static final Pattern SECRET_NAME =
+            Pattern.compile("password|secret|token(?!s)|api_key|private_key|_hash$|^hash$");
     /** A built-in function that writes to the database's write-ahead log without limit, even in a read-only transaction. */
     private static final List<String> WAL_WRITERS = List.of("pg_logical_emit_message(boolean,text,text,boolean)",
             "pg_logical_emit_message(boolean,text,bytea,boolean)", "pg_logical_emit_message(boolean,text,text)",
@@ -100,7 +113,7 @@ public class ReportSqlDatabase {
     private volatile Instant tablesChecked;
     private volatile String database;
     /** One pass over the tables at a time on this server; servers take turns through an advisory lock. */
-    private final java.util.concurrent.atomic.AtomicBoolean securing = new java.util.concurrent.atomic.AtomicBoolean();
+    private final AtomicBoolean securing = new AtomicBoolean();
     /** When each workspace's pool was last used, so the least recently used idle pool is closed first. */
     private final Map<String, Long> lastUsed = new ConcurrentHashMap<>();
     private final int maxConnections;
@@ -220,7 +233,7 @@ public class ReportSqlDatabase {
                 // own connections, so it never waits on the ones saves hold.
                 // A save never runs the pass on its own thread: it starts one in the background and waits for it at
                 // most two seconds. Only the tables this report reads decide whether it is still being set up.
-                boolean inSave = org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive();
+                boolean inSave = TransactionSynchronizationManager.isActualTransactionActive();
                 if (inSave) {
                     if (readsPending(sql)) {
                         secureSoon(true);
@@ -313,7 +326,7 @@ public class ReportSqlDatabase {
         if (open < maxConnections) return;
         pools.values().stream().filter(pool -> pool != mine)
                 .filter(pool -> pool.getHikariPoolMXBean() != null && pool.getHikariPoolMXBean().getIdleConnections() > 0)
-                .sorted(java.util.Comparator.comparingLong(pool -> lastUsed.getOrDefault(tenantOf(pool), 0L)))
+                .sorted(Comparator.comparingLong(pool -> lastUsed.getOrDefault(tenantOf(pool), 0L)))
                 .forEach(pool -> pool.getHikariPoolMXBean().softEvictConnections());
     }
 
@@ -341,7 +354,7 @@ public class ReportSqlDatabase {
             while (pools.size() >= maxConnections) {
                 String idlest = pools.entrySet().stream()
                         .filter(entry -> entry.getValue().getHikariPoolMXBean() == null || entry.getValue().getHikariPoolMXBean().getActiveConnections() == 0)
-                        .min(java.util.Comparator.comparingLong(entry -> lastUsed.getOrDefault(entry.getKey(), 0L)))
+                        .min(Comparator.comparingLong(entry -> lastUsed.getOrDefault(entry.getKey(), 0L)))
                         .map(Map.Entry::getKey).orElse(null);
                 if (idlest == null) break;
                 HikariDataSource closed = pools.remove(idlest);
@@ -441,17 +454,17 @@ public class ReportSqlDatabase {
     }
 
     /** Spring's shared engine; a standalone one is made only when none was injected (plain unit tests). */
-    private volatile com.baobab.core.async.BaobabAsync asyncEngine;
+    private volatile BaobabAsync asyncEngine;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setAsync(com.baobab.core.async.BaobabAsync async) {
+    @Autowired(required = false)
+    void setAsync(BaobabAsync async) {
         this.asyncEngine = async;
     }
 
     /** Setup passes run one at a time ({@code reports.setup} has a limit of 1), at most ten minutes each. */
-    private com.baobab.core.async.AsyncRun async() {
-        if (asyncEngine == null) synchronized (this) { if (asyncEngine == null) asyncEngine = new com.baobab.core.async.BaobabAsync(); }
-        return asyncEngine.run().name("reports.setup").within(java.time.Duration.ofMinutes(10));
+    private AsyncRun async() {
+        if (asyncEngine == null) synchronized (this) { if (asyncEngine == null) asyncEngine = new BaobabAsync(); }
+        return asyncEngine.run().name("reports.setup").within(Duration.ofMinutes(10));
     }
 
     /** Starts a background pass when one is due, so no request waits for the tables to be checked. */
@@ -474,7 +487,7 @@ public class ReportSqlDatabase {
                     securing.set(false);
                 }
             });
-        } catch (com.baobab.core.exception.BaobabAsyncException busy) {
+        } catch (BaobabAsyncException busy) {
             securing.set(false);
         }
     }
@@ -506,12 +519,12 @@ public class ReportSqlDatabase {
 
     private volatile boolean tablesPending;
 
-    private static final java.util.regex.Pattern TABLE_NAME = java.util.regex.Pattern.compile("(?i)\"?(tab[a-z0-9_]+)\"?");
+    private static final Pattern TABLE_NAME = Pattern.compile("(?i)\"?(tab[a-z0-9_]+)\"?");
 
     /** Whether a table this SQL names is left for later or still needs setting up. */
     private boolean readsPending(String sql) {
-        Set<String> named = new java.util.HashSet<>();
-        java.util.regex.Matcher matcher = TABLE_NAME.matcher(COMMENT.matcher(sql).replaceAll(" "));
+        Set<String> named = new HashSet<>();
+        Matcher matcher = TABLE_NAME.matcher(COMMENT.matcher(sql).replaceAll(" "));
         while (matcher.find()) named.add(matcher.group(1).toLowerCase(Locale.ROOT));
         if (named.isEmpty()) return false;
         for (String table : leftUntil.keySet()) {
@@ -522,7 +535,7 @@ public class ReportSqlDatabase {
     }
 
     /** SQL comments, so a table named only in one doesn't count as read. */
-    private static final java.util.regex.Pattern COMMENT = java.util.regex.Pattern.compile("(?s)--[^\\n]*|/\\*.*?\\*/");
+    private static final Pattern COMMENT = Pattern.compile("(?s)--[^\\n]*|/\\*.*?\\*/");
 
     /** Waits up to {@code seconds} for a running pass to end. */
     private void awaitPass(int seconds) {
@@ -701,7 +714,7 @@ public class ReportSqlDatabase {
 
     /** Columns of each table no report may read: Secret fields, and the extra-data column of a type keeping one there. */
     private Map<String, Set<String>> hiddenColumns() {
-        Map<String, Set<String>> hidden = new java.util.HashMap<>();
+        Map<String, Set<String>> hidden = new HashMap<>();
         BResourceRegistry definitions = registry.getIfAvailable();
         if (definitions == null) return hidden;
         definitions.listAll().forEach(definition -> {
@@ -907,7 +920,7 @@ public class ReportSqlDatabase {
     }
 
     private String verifier(String role) {
-        return org.postgresql.util.PasswordUtil.encodeScramSha256(password(role).toCharArray());
+        return PasswordUtil.encodeScramSha256(password(role).toCharArray());
     }
 
     private JdbcTemplate jdbc() {
@@ -918,8 +931,8 @@ public class ReportSqlDatabase {
 
     private static byte[] sha256(byte[] value) {
         try {
-            return java.security.MessageDigest.getInstance("SHA-256").digest(value);
-        } catch (java.security.NoSuchAlgorithmException impossible) {
+            return MessageDigest.getInstance("SHA-256").digest(value);
+        } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
     }

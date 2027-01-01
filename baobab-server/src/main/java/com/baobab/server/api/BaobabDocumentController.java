@@ -1,11 +1,20 @@
 package com.baobab.server.api;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabNotFoundException;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.persistence.ListCursor;
+import com.baobab.core.security.BaobabLinkedValues;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.ListOrder;
+import com.baobab.server.audit.DocumentViews;
 import com.baobab.server.files.BaobabFileService;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.Optional;
+import java.util.OptionalLong;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -31,15 +40,15 @@ public class BaobabDocumentController {
     private final BaobabListFilters listFilters;
     private final AuthorizedDocumentWriter writer;
     private final DocumentListProjection projection;
-    private final com.baobab.server.audit.DocumentViews views;
-    private final com.baobab.core.security.BaobabLinkedValues linkedValues;
+    private final DocumentViews views;
+    private final BaobabLinkedValues linkedValues;
 
     public BaobabDocumentController(
             DocumentService<BaobabDocument> documentService,
             BaobabFileService fileService,
             BaobabDocumentResponseFormatter responseFormatter,
             BaobabListFilters listFilters, AuthorizedDocumentWriter writer, DocumentListProjection projection,
-            com.baobab.server.audit.DocumentViews views, com.baobab.core.security.BaobabLinkedValues linkedValues) {
+            DocumentViews views, BaobabLinkedValues linkedValues) {
         this.linkedValues = linkedValues;
         this.views = views;
         this.projection = projection;
@@ -93,19 +102,19 @@ public class BaobabDocumentController {
             int pageSize = Math.min(limit, MAX_LIST_LIMIT);
             int pageOffset = cursor ? 0 : offset;
             String projected = fields == null ? null : withCursorFields(fields, listOrder);
-            List<?> documents = com.baobab.core.persistence.ListCursor.page(filterCriteria, listOrder, cursor ? after : null, pageSize,
+            List<?> documents = ListCursor.page(filterCriteria, listOrder, cursor ? after : null, pageSize,
                     (conditions, rows) -> fields == null
                             ? new ArrayList<Object>(documentService.getList(documentType, conditions, listOrder, rows, pageOffset))
                             : new ArrayList<Object>(projection.read(documentType, projected, conditions, listOrder, rows, pageOffset)));
             // Same filters and record scopes as the page, so the total never reveals records out of reach.
-            java.util.OptionalLong total = count ? documentService.countUpTo(documentType, filterCriteria, TOTAL_COUNT_CAP + 1)
-                    : java.util.OptionalLong.empty();
+            OptionalLong total = count ? documentService.countUpTo(documentType, filterCriteria, TOTAL_COUNT_CAP + 1)
+                    : OptionalLong.empty();
             ResponseEntity.BodyBuilder response = ResponseEntity.ok();
             if (pageSize > 0 && documents.size() == pageSize) {
                 Object last = documents.get(documents.size() - 1);
                 @SuppressWarnings("unchecked")
-                String next = last instanceof BaobabDocument document ? com.baobab.core.persistence.ListCursor.after(listOrder, document)
-                        : last instanceof Map<?, ?> row ? com.baobab.core.persistence.ListCursor.after(listOrder, (Map<String, ?>) row) : null;
+                String next = last instanceof BaobabDocument document ? ListCursor.after(listOrder, document)
+                        : last instanceof Map<?, ?> row ? ListCursor.after(listOrder, (Map<String, ?>) row) : null;
                 if (next != null) response.header(NEXT_CURSOR_HEADER, next);
             }
             if (total.isPresent()) {
@@ -133,7 +142,7 @@ public class BaobabDocumentController {
             found.ifPresent(document -> views.opened(documentType, document));
             return found
                     .map(document -> ResponseEntity.ok(toResponsePayload(documentType, document)))
-                    .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException(documentType, name));
+                    .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
         });
     }
 
@@ -145,9 +154,9 @@ public class BaobabDocumentController {
     @PreAuthorize("hasPermission(#documentType, 'READ_RECORDS')")
     public ResponseEntity<?> linked(@PathVariable String documentType, @PathVariable String name, @RequestParam String paths) {
         return withTenant(documentType, "read", () -> {
-            List<String> wanted = java.util.Arrays.stream(paths.split(",")).map(String::strip).filter(path -> !path.isEmpty()).toList();
+            List<String> wanted = Arrays.stream(paths.split(",")).map(String::strip).filter(path -> !path.isEmpty()).toList();
             BaobabDocument record = findInScope(documentType, name)
-                    .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException(documentType, name));
+                    .orElseThrow(() -> new BaobabNotFoundException(documentType, name));
             return ResponseEntity.ok(linkedValues.values(documentType, record, wanted));
         });
     }
@@ -180,7 +189,7 @@ public class BaobabDocumentController {
     /** A User record holds no password, so one sent with it would be dropped and sign-in would then fail without saying why. */
     private static void refusePassword(String documentType, Map<String, Object> data) {
         if (BaobabConstants.Resources.USER.equals(documentType) && data != null && (data.containsKey("password") || data.containsKey("new_password"))) {
-            throw new com.baobab.core.exception.BaobabValidationException("A User record doesn't hold a password. Save the user, then set it with "
+            throw new BaobabValidationException("A User record doesn't hold a password. Save the user, then set it with "
                     + "PUT /api/auth/users/{email}/password ({\"password\": \"...\"}), or with the key button (Set password) on the user's form in Desk.");
         }
     }
@@ -214,7 +223,7 @@ public class BaobabDocumentController {
     }
 
     /** A record the user's scope excludes is treated as missing, so its existence is not revealed. */
-    private java.util.Optional<BaobabDocument> findInScope(String documentType, String name) {
+    private Optional<BaobabDocument> findInScope(String documentType, String name) {
         return writer.find(documentType, name);
     }
 
@@ -243,12 +252,12 @@ public class BaobabDocumentController {
 
     /** The requested fields plus what a cursor needs from the last row (id, modified_at, created_at, the sort field). */
     private static String withCursorFields(String fields, ListOrder order) {
-        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>();
+        LinkedHashSet<String> all = new LinkedHashSet<>();
         for (String field : fields.split(",", -1)) {
             // An empty or repeated field is the caller's mistake: left as sent, so the projection check refuses it.
             if (field.isBlank() || !all.add(field.trim())) return fields;
         }
-        all.addAll(com.baobab.core.persistence.ListCursor.fieldsNeeded(order));
+        all.addAll(ListCursor.fieldsNeeded(order));
         return String.join(",", all);
     }
 }

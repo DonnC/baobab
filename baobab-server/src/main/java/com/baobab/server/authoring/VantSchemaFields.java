@@ -1,5 +1,7 @@
 package com.baobab.server.authoring;
 
+import java.util.ArrayList;
+import java.util.List;
 import tools.jackson.databind.JsonNode;
 
 import java.util.HashSet;
@@ -7,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import tools.jackson.databind.node.ArrayNode;
 
 /**
  * Reads fields out of a Vant form schema: sections (or the sections of each step of a stepper),
@@ -134,9 +137,9 @@ public final class VantSchemaFields {
 
     /** Moves a tabbed form's Help tab to the end, whatever other tabs it has. Returns whether anything moved. */
     static boolean helpLast(JsonNode form) {
-        if (!helpOutOfPlace(form) || !(form.get("steps") instanceof tools.jackson.databind.node.ArrayNode steps)) return false;
-        java.util.List<JsonNode> help = new java.util.ArrayList<>();
-        java.util.List<JsonNode> rest = new java.util.ArrayList<>();
+        if (!helpOutOfPlace(form) || !(form.get("steps") instanceof ArrayNode steps)) return false;
+        List<JsonNode> help = new ArrayList<>();
+        List<JsonNode> rest = new ArrayList<>();
         steps.forEach(step -> (isHelpStep(step) ? help : rest).add(step));
         steps.removeAll();
         rest.forEach(steps::add);

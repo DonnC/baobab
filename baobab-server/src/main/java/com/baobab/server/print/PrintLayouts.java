@@ -4,9 +4,11 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.print.BaobabPrinting;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabFieldValues;
 import org.springframework.stereotype.Component;
 
 import java.util.Comparator;
@@ -59,7 +61,7 @@ class PrintLayouts {
 
     /** "form" or "From the form": the record's own form, whatever the default. */
     static boolean isForm(String title) {
-        return title != null && (title.trim().equalsIgnoreCase(com.baobab.core.print.BaobabPrinting.FORM) || title.trim().equalsIgnoreCase("From the form"));
+        return title != null && (title.trim().equalsIgnoreCase(BaobabPrinting.FORM) || title.trim().equalsIgnoreCase("From the form"));
     }
 
     private static Saved saved(BaobabDocument record) {
@@ -67,7 +69,7 @@ class PrintLayouts {
         String orientation = text(record, "orientation").toLowerCase(Locale.ROOT);
         Object margin = record.fieldValue("margin_mm");
         int millimetres = margin instanceof Number number ? number.intValue() : 15;
-        return new Saved(text(record, "title"), com.baobab.core.utils.BaobabFieldValues.isTruthy(record.fieldValue("is_default")),
+        return new Saved(text(record, "title"), BaobabFieldValues.isTruthy(record.fieldValue("is_default")),
                 PrintService.PAPERS.contains(paper) ? paper : "A4",
                 orientation.equals("landscape") ? "landscape" : "portrait",
                 Math.max(5, Math.min(40, millimetres)),

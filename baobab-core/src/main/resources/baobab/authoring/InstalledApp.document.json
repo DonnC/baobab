@@ -12,7 +12,6 @@
     "resource_type": "document",
     "tenant_scoped": false,
     "track_changes": false,
-    "table_name": "tabInstalledApp",
     "autoname": "field:app_id",
     "readonly_after_save": true
   },

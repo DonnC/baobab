@@ -1,5 +1,6 @@
 package com.baobab.core.shared;
 
+import com.baobab.core.exception.BaobabValidationException;
 import java.time.Duration;
 
 /**
@@ -17,7 +18,7 @@ public record SharedLimits(int maxValueChars, Duration maxTtl) {
     /** {@code ttl}, no longer than the cap; refuses a missing or non-positive expiry. */
     public Duration ttl(Duration ttl) {
         if (ttl == null || !ttl.isPositive()) {
-            throw new com.baobab.core.exception.BaobabValidationException("A shared value needs an expiry longer than zero.");
+            throw new BaobabValidationException("A shared value needs an expiry longer than zero.");
         }
         return ttl.compareTo(maxTtl) > 0 ? maxTtl : ttl;
     }

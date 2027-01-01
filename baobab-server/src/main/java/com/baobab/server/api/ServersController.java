@@ -1,12 +1,20 @@
 package com.baobab.server.api;
 
+import com.baobab.core.cache.CacheUse;
+import com.baobab.core.redis.BaobabRedis;
+import com.baobab.core.redis.BaobabRedisApps;
 import com.baobab.core.servers.BaobabServer;
+import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.shared.ServerRoster;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -17,9 +25,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/system")
 public class ServersController {
     private final ServerRoster servers;
-    private final com.baobab.core.redis.BaobabRedisApps redis;
+    private final BaobabRedisApps redis;
 
-    public ServersController(ServerRoster servers, com.baobab.core.redis.BaobabRedisApps redis) {
+    public ServersController(ServerRoster servers, BaobabRedisApps redis) {
         this.servers = servers;
         this.redis = redis;
     }
@@ -29,13 +37,13 @@ public class ServersController {
      * Never their values. Main-workspace System Manager; needs Redis.
      */
     @GetMapping("/redis/{app}/keys")
-    public ResponseEntity<List<com.baobab.core.redis.BaobabRedis.KeyInfo>> appKeys(
-            @org.springframework.web.bind.annotation.PathVariable String app,
-            @org.springframework.web.bind.annotation.RequestParam(required = false) String workspace,
-            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "200") int limit) {
+    public ResponseEntity<List<BaobabRedis.KeyInfo>> appKeys(
+            @PathVariable String app,
+            @RequestParam(required = false) String workspace,
+            @RequestParam(defaultValue = "200") int limit) {
         servers.requireOperator();
         var keys = redis.app(app).inWorkspace(workspace == null || workspace.isBlank()
-                ? com.baobab.core.utils.BaobabConstants.DEFAULT_TENANT : workspace);
+                ? BaobabConstants.DEFAULT_TENANT : workspace);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(keys.keys(Math.min(Math.max(limit, 1), 500)));
     }
 
@@ -50,13 +58,13 @@ public class ServersController {
 
     /** Each shared cache's hits and misses across the running servers, busiest first. */
     @GetMapping("/caches")
-    public ResponseEntity<List<com.baobab.core.cache.CacheUse>> caches() {
+    public ResponseEntity<List<CacheUse>> caches() {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servers.caches());
     }
 
     /** Drops one cache's entries everywhere; they are worked out again when next asked for. */
-    @org.springframework.web.bind.annotation.PostMapping("/caches/{name}/clear")
-    public java.util.Map<String, Long> clear(@org.springframework.web.bind.annotation.PathVariable String name) {
-        return java.util.Map.of("dropped", servers.clearCache(name));
+    @PostMapping("/caches/{name}/clear")
+    public Map<String, Long> clear(@PathVariable String name) {
+        return Map.of("dropped", servers.clearCache(name));
     }
 }

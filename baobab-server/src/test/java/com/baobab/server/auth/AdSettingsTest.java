@@ -1,6 +1,8 @@
 package com.baobab.server.auth;
 
 import com.baobab.core.exception.BaobabValidationException;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.env.MockEnvironment;
@@ -24,8 +26,8 @@ class AdSettingsTest {
         assertThat(restarted.view()).containsEntry("restartRequired",false);
         restarted.save(Map.of("bind-password","","search-base","OU=People"));
         assertThat(new AdSettings(new MockEnvironment(),file).environment().getProperty(AdSettings.PREFIX+"bind-password")).isEqualTo(valid().get("bind-password"));
-        if(Files.getFileAttributeView(file,java.nio.file.attribute.PosixFileAttributeView.class)!=null)
-            assertThat(Files.getPosixFilePermissions(file)).isEqualTo(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+        if(Files.getFileAttributeView(file,PosixFileAttributeView.class)!=null)
+            assertThat(Files.getPosixFilePermissions(file)).isEqualTo(PosixFilePermissions.fromString("rw-------"));
     }
     @Test void reloadingPutsSavedSettingsIntoUseWithoutARestart() throws Exception {
         Path file=root.resolve(AdSettings.FILE);var service=new AdSettings(new MockEnvironment(),file);

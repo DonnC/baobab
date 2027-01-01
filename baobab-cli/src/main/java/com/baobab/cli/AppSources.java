@@ -9,12 +9,21 @@ import com.baobab.core.module.BaobabAppManifest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -75,7 +84,7 @@ final class AppSources {
         Shell.require("git", "Install git to install apps from a repository.");
         Path staging = workspace.dataDir().resolve("staging/clone-" + UUID.randomUUID().toString().substring(0, 8));
         Path log = workspace.log("app-install");
-        List<String> command = new java.util.ArrayList<>(List.of("git", "clone", "--quiet", "--depth", "1"));
+        List<String> command = new ArrayList<>(List.of("git", "clone", "--quiet", "--depth", "1"));
         if (tag != null && !tag.isBlank()) command.addAll(List.of("--branch", tag));
         command.addAll(List.of(url, staging.toString()));
         try {
@@ -101,12 +110,12 @@ final class AppSources {
         Path file = workspace.dataDir().resolve("staging/download-" + UUID.randomUUID().toString().substring(0, 8) + ".zip");
         try {
             mkdirs(file.getParent());
-            var client = java.net.http.HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(10))
-                    .followRedirects(java.net.http.HttpClient.Redirect.NORMAL).build();
-            var response = client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(release.zip())).GET().build(),
-                    java.net.http.HttpResponse.BodyHandlers.ofInputStream());
+            var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
+                    .followRedirects(HttpClient.Redirect.NORMAL).build();
+            var response = client.send(HttpRequest.newBuilder(URI.create(release.zip())).GET().build(),
+                    HttpResponse.BodyHandlers.ofInputStream());
             if (response.statusCode() != 200) throw new BaobabConfigurationException(release.zip() + " answered " + response.statusCode() + ".");
-            var digest = java.security.MessageDigest.getInstance("SHA-256");
+            var digest = MessageDigest.getInstance("SHA-256");
             long size = 0;
             try (InputStream in = response.body(); var out = Files.newOutputStream(file)) {
                 byte[] buffer = new byte[64 * 1024];
@@ -117,12 +126,12 @@ final class AppSources {
                     out.write(buffer, 0, read);
                 }
             }
-            String actual = java.util.HexFormat.of().formatHex(digest.digest());
+            String actual = HexFormat.of().formatHex(digest.digest());
             if (!actual.equalsIgnoreCase(release.sha256())) {
                 throw new BaobabValidationException(release.zip() + " does not match the catalog's SHA-256, so it was not installed.");
             }
             return file;
-        } catch (IOException | java.security.NoSuchAlgorithmException error) {
+        } catch (IOException | NoSuchAlgorithmException error) {
             throw new BaobabConfigurationException("Could not download " + release.zip() + ": " + error.getMessage(), error);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();

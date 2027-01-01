@@ -1,6 +1,7 @@
 package com.baobab.server.sso;
 
 import com.baobab.core.document.ConnectedApp;
+import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
@@ -36,7 +37,7 @@ class ConnectedAppClients implements RegisteredClientRepository {
 
     private static String secrets(ConnectedApp app) {
         if (app.getClientSecretHash() == null) return "none";
-        String previous = app.previousSecretInUse(java.time.Instant.now());
+        String previous = app.previousSecretInUse(Instant.now());
         return previous == null ? app.getClientSecretHash() : app.getClientSecretHash() + OverlapSecrets.SEPARATOR + previous;
     }
 

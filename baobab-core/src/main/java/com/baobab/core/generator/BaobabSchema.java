@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Compares the database with the document definitions, by the same rules as the sync at startup. It only reads.
@@ -121,7 +122,7 @@ public class BaobabSchema {
     }
 
     private record Report(BResourceDefinition definition, List<SchemaDifference> found) {
-        void add(@org.jspecify.annotations.Nullable String field, Kind kind, String detail) {
+        void add(@Nullable String field, Kind kind, String detail) {
             found.add(new SchemaDifference(definition.resourceName(), definition.tableName(), field, kind, detail));
         }
     }

@@ -2,6 +2,7 @@ package com.baobab.server.notification;
 
 import com.baobab.core.notification.NotificationEvent;
 import com.baobab.core.notification.SystemEvents;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -15,7 +16,7 @@ public class NotificationEvents {
 
     private final Map<String, NotificationEvent> events = new TreeMap<>();
 
-    public NotificationEvents(org.springframework.beans.factory.ObjectProvider<NotificationEvent> declared) {
+    public NotificationEvents(ObjectProvider<NotificationEvent> declared) {
         register(NotificationEvent.of(SystemEvents.JOB_FAILED, "Background job failed").about("BackgroundJob")
                 .describe("Sent to the person who started a background job when it fails.")
                 .subject("{{ data.label }} failed")

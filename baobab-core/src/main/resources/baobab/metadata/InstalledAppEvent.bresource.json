@@ -1,9 +1,6 @@
 {
   "resource_name": "InstalledAppEvent",
-  "resource_label": "Installed App Event",
   "module": "core",
-  "table_name": "tabInstalledAppEvent",
-  "tenant_scoped": false,
   "autoname": "field:event_key",
   "fields": [
     {
@@ -62,20 +59,14 @@
       "fieldname": "previous_state",
       "label": "Previous State",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "installed-app-event-current-state",
       "fieldname": "current_state",
       "label": "Current State",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     }
   ]
 }

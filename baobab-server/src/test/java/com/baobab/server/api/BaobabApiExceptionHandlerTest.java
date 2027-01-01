@@ -1,12 +1,19 @@
 package com.baobab.server.api;
 
+import com.baobab.core.automation.AutomationValidationException;
 import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.exception.BaobabPersistenceException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.service.BaobabExceptionLogger;
+import com.baobab.core.utils.BaobabConstants;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.slf4j.MDC;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +21,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,7 +36,7 @@ class BaobabApiExceptionHandlerTest {
         var logger=Mockito.mock(BaobabExceptionLogger.class);
         var advice=new BaobabApiExceptionHandler(logger, DataSize.ofMegabytes(1));
         var request=new ServletWebRequest(new MockHttpServletRequest("POST","/api/method/other-app"));
-        var response=advice.handleAutomationException(new com.baobab.core.automation.AutomationValidationException("INVALID_CREDENTIAL_REFERENCE","Use an approved reference"),request);
+        var response=advice.handleAutomationException(new AutomationValidationException("INVALID_CREDENTIAL_REFERENCE","Use an approved reference"),request);
         assertThat(response.getStatusCode().value()).isEqualTo(400);
         assertThat(response.getBody().getProperties().get("reason")).isEqualTo("INVALID_CREDENTIAL_REFERENCE");
         verify(logger,never()).logAsync(any());
@@ -128,11 +137,11 @@ class BaobabApiExceptionHandlerTest {
     @Test
     void shouldNeverEchoUnexpectedFailuresToUsers() {
         MockHttpServletRequest servletRequest = new MockHttpServletRequest("POST", "/api/document/Task");
-        org.slf4j.MDC.put(com.baobab.core.utils.BaobabConstants.Logging.MDC_REQUEST_ID, "req-42");
+        MDC.put(BaobabConstants.Logging.MDC_REQUEST_ID, "req-42");
         try {
             ResponseEntity<ProblemDetail> response = handler.handleUnexpected(
                     new org.springframework.jdbc.BadSqlGrammarException("insert", "INSERT INTO tabTask (user) VALUES (?)",
-                            new java.sql.SQLException("syntax error")),
+                            new SQLException("syntax error")),
                     new ServletWebRequest(servletRequest),
                     servletRequest);
 
@@ -141,7 +150,7 @@ class BaobabApiExceptionHandlerTest {
                     .doesNotContain("INSERT", "tabTask", "SQL")
                     .contains("(BB-90, req-42)");
         } finally {
-            org.slf4j.MDC.clear();
+            MDC.clear();
         }
     }
 
@@ -159,9 +168,9 @@ class BaobabApiExceptionHandlerTest {
 
     @Test
     void shouldExplainAValueOfTheWrongTypeByField() {
-        tools.jackson.databind.ObjectMapper mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
         var conversion = new IllegalArgumentException(org.assertj.core.api.Assertions.catchThrowable(
-                () -> mapper.convertValue(java.util.Map.of("issueDate", "Pending"), DatedRecord.class)));
+                () -> mapper.convertValue(Map.of("issueDate", "Pending"), DatedRecord.class)));
 
         ResponseEntity<ProblemDetail> response = handler.handleBadRequest(conversion,
                 new ServletWebRequest(new MockHttpServletRequest("POST", "/api/document/StockIssue")));
@@ -173,7 +182,7 @@ class BaobabApiExceptionHandlerTest {
     @Test
     void shouldExplainBrokenDataRulesPlainly() {
         ResponseEntity<ProblemDetail> response = handler.handleDataIntegrity(
-                new org.springframework.dao.DuplicateKeyException("PreparedStatementCallback; duplicate key value violates unique constraint \"ux_serial\""),
+                new DuplicateKeyException("PreparedStatementCallback; duplicate key value violates unique constraint \"ux_serial\""),
                 new ServletWebRequest(new MockHttpServletRequest("POST", "/api/document/Serial")));
 
         assertThat(response.getStatusCode().value()).isEqualTo(409);
@@ -181,6 +190,6 @@ class BaobabApiExceptionHandlerTest {
     }
 
     static class DatedRecord {
-        public java.time.LocalDate issueDate;
+        public LocalDate issueDate;
     }
 }

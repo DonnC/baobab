@@ -1,15 +1,18 @@
 package com.baobab.server.integration;
 
-import com.baobab.core.Baobab;
 import com.baobab.core.document.IntegrationRequest;
 import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.integration.BaobabIntegrationRequests;
 import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.security.BaobabRecordAccess;
+import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.service.IntegrationRequestService;
 import com.baobab.core.utils.BaobabConstants;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -33,11 +36,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class IntegrationRequestController {
     private static final String TYPE = BaobabConstants.Resources.INTEGRATION_REQUEST;
     private final BaobabIntegrationRequests requests;
+    private final IntegrationRequestService stored;
     private final BaobabRecordAccess access;
+    private final BaobabSecurityService security;
 
-    public IntegrationRequestController(BaobabIntegrationRequests requests, BaobabRecordAccess access) {
+    public IntegrationRequestController(BaobabIntegrationRequests requests, IntegrationRequestService stored,
+            BaobabRecordAccess access, BaobabSecurityService security) {
         this.requests = requests;
+        this.stored = stored;
         this.access = access;
+        this.security = security;
     }
 
     /** What a new request holds. {@code request} and {@code response} may be text or JSON. */
@@ -65,7 +73,7 @@ public class IntegrationRequestController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public IntegrationRequest save(@RequestBody NewRequest body) {
-        Baobab.requirePermission(TYPE, "CREATE");
+        require("CREATE");
         IntegrationRequest request = IntegrationRequest.INBOUND.equals(body.direction())
                 ? IntegrationRequest.inbound(body.service(), body.action())
                 : IntegrationRequest.outbound(body.service(), body.action());
@@ -80,7 +88,7 @@ public class IntegrationRequestController {
 
     @PatchMapping("/{name}")
     public IntegrationRequest update(@PathVariable String name, @RequestBody Outcome outcome) {
-        Baobab.requirePermission(TYPE, "WRITE");
+        require("WRITE");
         readable(name);
         return requests.update(name, outcome.status(), outcome.httpStatus(), outcome.response(), outcome.error());
     }
@@ -97,7 +105,7 @@ public class IntegrationRequestController {
         String after = equals.remove("after");
         String size = equals.remove("size");
         if (equals.containsKey("service")) equals.put(IntegrationRequest.SERVICE, equals.remove("service"));
-        if (!access.canReach(TYPE, BaobabRecordAccess.READ)) Baobab.requirePermission(TYPE, BaobabRecordAccess.READ);
+        if (!access.canReach(TYPE, BaobabRecordAccess.READ)) require(BaobabRecordAccess.READ);
         List<FilterCriterion> filters = BaobabIntegrationRequests.filters(equals);
         filters.addAll(access.conditions(TYPE, BaobabRecordAccess.READ, filters));
         var page = requests.find(filters, after, size == null ? 50 : parse(size));
@@ -105,8 +113,15 @@ public class IntegrationRequestController {
     }
 
     private IntegrationRequest readable(String name) {
-        return Baobab.get(TYPE, name).map(IntegrationRequest.class::cast)
+        if (!access.canReach(TYPE, BaobabRecordAccess.READ)) require(BaobabRecordAccess.READ);
+        return stored.getDocument(TYPE, name).filter(found -> access.within(TYPE, BaobabRecordAccess.READ, found))
                 .orElseThrow(() -> new BaobabNotFoundException(TYPE, name));
+    }
+
+    private void require(String action) {
+        if (!security.hasDocumentPermission(TYPE, action)) {
+            throw new BaobabPermissionDeniedException("Not permitted to " + action.toLowerCase(Locale.ROOT) + " " + TYPE);
+        }
     }
 
     private static int parse(String size) {

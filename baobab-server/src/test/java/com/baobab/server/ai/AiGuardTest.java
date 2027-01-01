@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.util.Map;
+import org.springframework.ai.chat.messages.AssistantMessage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -46,7 +47,7 @@ class AiGuardTest {
         assertThat(AiGuard.signature(call("{\"a\":1}"))).isNotEqualTo(AiGuard.signature(call("{\"a\":2}")));
     }
 
-    private static org.springframework.ai.chat.messages.AssistantMessage.ToolCall call(String input) {
-        return new org.springframework.ai.chat.messages.AssistantMessage.ToolCall("c1", "function", "t", input);
+    private static AssistantMessage.ToolCall call(String input) {
+        return new AssistantMessage.ToolCall("c1", "function", "t", input);
     }
 }

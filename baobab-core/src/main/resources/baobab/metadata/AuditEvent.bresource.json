@@ -1,12 +1,9 @@
 {
   "resource_name": "AuditEvent",
-  "resource_label": "Audit Event",
   "module": "core",
-  "table_name": "tabAuditEvent",
   "tenant_scoped": true,
   "autoname": "UUID",
   "user_cannot_create": true,
-  "track_changes": false,
   "fields": [
     {
       "field_id": "audit-event-occurred-at",
@@ -25,8 +22,7 @@
       "fieldtype": "data",
       "storage": "physical",
       "indexed": true,
-      "required": true,
-      "in_list_view": false
+      "required": true
     },
     {
       "field_id": "audit-event-action",
@@ -55,7 +51,6 @@
       "fieldtype": "data",
       "storage": "physical",
       "indexed": true,
-      "required": false,
       "in_list_view": true
     },
     {
@@ -63,30 +58,21 @@
       "fieldname": "actor_kind",
       "label": "Actor Kind",
       "fieldtype": "data",
-      "storage": "physical",
-      "indexed": false,
-      "required": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "audit-event-initiator",
       "fieldname": "initiator",
       "label": "Initiator",
       "fieldtype": "data",
-      "storage": "physical",
-      "indexed": false,
-      "required": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "audit-event-connected-app",
       "fieldname": "connected_app",
       "label": "Connected App",
       "fieldtype": "data",
-      "storage": "physical",
-      "indexed": false,
-      "required": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "audit-event-instance",
@@ -94,19 +80,14 @@
       "label": "Server Instance",
       "fieldtype": "data",
       "storage": "physical",
-      "indexed": true,
-      "required": false,
-      "in_list_view": false
+      "indexed": true
     },
     {
       "field_id": "audit-event-source",
       "fieldname": "source",
       "label": "Source",
       "fieldtype": "data",
-      "storage": "physical",
-      "indexed": false,
-      "required": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "audit-event-reference-type",
@@ -115,7 +96,6 @@
       "fieldtype": "data",
       "storage": "physical",
       "indexed": true,
-      "required": false,
       "in_list_view": true
     },
     {
@@ -124,9 +104,7 @@
       "label": "Reference Id",
       "fieldtype": "data",
       "storage": "physical",
-      "indexed": true,
-      "required": false,
-      "in_list_view": false
+      "indexed": true
     },
     {
       "field_id": "audit-event-reference-name",
@@ -134,8 +112,6 @@
       "label": "Reference Name",
       "fieldtype": "data",
       "storage": "physical",
-      "indexed": false,
-      "required": false,
       "in_list_view": true
     },
     {
@@ -144,19 +120,14 @@
       "label": "Request Id",
       "fieldtype": "data",
       "storage": "physical",
-      "indexed": true,
-      "required": false,
-      "in_list_view": false
+      "indexed": true
     },
     {
       "field_id": "audit-event-external-request-id",
       "fieldname": "external_request_id",
       "label": "External Request Id",
       "fieldtype": "data",
-      "storage": "physical",
-      "indexed": false,
-      "required": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "audit-event-operation-id",
@@ -164,99 +135,70 @@
       "label": "Operation Id",
       "fieldtype": "data",
       "storage": "physical",
-      "indexed": true,
-      "required": false,
-      "in_list_view": false
+      "indexed": true
     },
     {
       "field_id": "audit-event-http-method",
       "fieldname": "http_method",
       "label": "Http Method",
       "fieldtype": "data",
-      "storage": "physical",
-      "indexed": false,
-      "required": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "audit-event-request-path",
       "fieldname": "request_path",
       "label": "Request Path",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "indexed": false,
-      "required": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "audit-event-http-status",
       "fieldname": "http_status",
       "label": "Http Status",
       "fieldtype": "int",
-      "storage": "physical",
-      "indexed": false,
-      "required": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "audit-event-client-ip",
       "fieldname": "client_ip",
       "label": "Client Ip",
       "fieldtype": "data",
-      "storage": "physical",
-      "indexed": false,
-      "required": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "audit-event-user-agent",
       "fieldname": "user_agent",
       "label": "User Agent",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "indexed": false,
-      "required": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "audit-event-reason-code",
       "fieldname": "reason_code",
       "label": "Reason Code",
       "fieldtype": "data",
-      "storage": "physical",
-      "indexed": false,
-      "required": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "audit-event-schema-version",
       "fieldname": "schema_version",
       "label": "Schema Version",
       "fieldtype": "int",
-      "storage": "physical",
-      "indexed": false,
-      "required": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "audit-event-details",
       "fieldname": "details",
       "label": "Details",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "indexed": false,
-      "required": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "audit-event-label",
       "fieldname": "label",
       "label": "Label",
       "fieldtype": "data",
-      "storage": "physical",
-      "indexed": false,
-      "required": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "audit-event-session-ref",
@@ -264,9 +206,7 @@
       "label": "Session",
       "fieldtype": "data",
       "storage": "physical",
-      "indexed": true,
-      "required": false,
-      "in_list_view": false
+      "indexed": true
     }
   ]
 }

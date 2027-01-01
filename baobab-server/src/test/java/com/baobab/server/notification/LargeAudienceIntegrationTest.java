@@ -1,31 +1,43 @@
 package com.baobab.server.notification;
 
 import com.baobab.core.Baobab;
+import com.baobab.core.batch.BaobabBatchSource;
 import com.baobab.core.batch.BatchOutcome;
 import com.baobab.core.batch.BatchPage;
 import com.baobab.core.exception.BaobabNotificationException;
 import com.baobab.core.job.JobManager;
+import com.baobab.core.job.JobOptions;
 import com.baobab.core.notification.NotificationOutcome;
+import com.baobab.core.notification.NotificationRequest;
+import com.baobab.core.notification.NotificationStatus;
 import com.baobab.core.notification.Recipient;
+import com.baobab.core.notification.ResolvedRecipient;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.security.BaobabFieldPolicy;
 import com.baobab.core.security.TenantContext;
 import com.baobab.server.BaobabServerApplication;
 import com.baobab.core.job.JobWorker;
 import com.jayway.jsonpath.JsonPath;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.ArrayList;
@@ -62,11 +74,11 @@ class LargeAudienceIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private NotificationService notifications;
     @Autowired private JobWorker worker;
-    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean private JobManager jobs;
+    @MockitoSpyBean private JobManager jobs;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private Pages pages;
     @Autowired private Flaky flaky;
-    @Autowired private org.springframework.context.ApplicationContext context;
+    @Autowired private ApplicationContext context;
     @Autowired private NotificationRecipients recipients;
 
     private String tellers;
@@ -92,8 +104,8 @@ class LargeAudienceIntegrationTest {
 
         /** People (not the system) see a Role's description as ****: what a large send must keep hidden too. */
         @Bean
-        com.baobab.core.security.BaobabFieldPolicy maskedRoleDescriptions() {
-            return new com.baobab.core.security.BaobabFieldPolicy() {
+        BaobabFieldPolicy maskedRoleDescriptions() {
+            return new BaobabFieldPolicy() {
                 @Override public void beforeResponse(String type, Map<String, Object> document) {
                     if ("Role".equals(type) && document.containsKey("description")) document.put("description", "****");
                 }
@@ -115,9 +127,9 @@ class LargeAudienceIntegrationTest {
     }
 
     /** A source whose read always fails, as a database that keeps dropping the connection; records the give-up call. */
-    public static class Broken implements com.baobab.core.batch.BaobabBatchSource {
+    public static class Broken implements BaobabBatchSource {
         final List<String> stopped = Collections.synchronizedList(new ArrayList<>());
-        final java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
+        final AtomicInteger reads = new AtomicInteger();
 
         @Override public Slice next(Map<String, Object> arguments, String after, int size) {
             reads.incrementAndGet();
@@ -250,8 +262,8 @@ class LargeAudienceIntegrationTest {
         String subject = "Twice " + UUID.randomUUID();
         String name = system(() -> notifications.send(Baobab.notify("branch.closing").to(Recipient.role(tellers))
                 .channels("system").subject(subject).request()));
-        com.baobab.core.notification.NotificationRequest request = Baobab.notify("branch.closing").channels("system").subject(subject).request();
-        List<com.baobab.core.notification.ResolvedRecipient> people = system(() ->
+        NotificationRequest request = Baobab.notify("branch.closing").channels("system").subject(subject).request();
+        List<ResolvedRecipient> people = system(() ->
                 recipients.members(List.of(UUID.fromString(tellersId)), List.of(), null, 5).people());
         // As after a stop between a page's commit and its checkpoint: the same page twice.
         int first = system(() -> notifications.deliverPage(name, request, people, null));
@@ -282,16 +294,16 @@ class LargeAudienceIntegrationTest {
         system(() -> Baobab.batches().from("brokenSource").asSystem().whenFailed("gaveUp")
                 .run("brokenSource", "handle", Map.of("tag", "sync")));
         runJobs();
-        assertThat(broken.reads.get()).isEqualTo(com.baobab.core.batch.BatchPage.MAX_ATTEMPTS);
+        assertThat(broken.reads.get()).isEqualTo(BatchPage.MAX_ATTEMPTS);
         assertThat(broken.stopped).containsExactly("sync: terminating connection due to administrator command");
     }
 
     @Test
     void aSendThatFailsSavesNothing() {
         String subject = "Atomic " + UUID.randomUUID();
-        org.mockito.Mockito.doThrow(new IllegalStateException("the job table is unavailable")).doCallRealMethod()
-                .when(jobs).enqueue(org.mockito.ArgumentMatchers.eq("baobabBatches"), org.mockito.ArgumentMatchers.anyString(),
-                        org.mockito.ArgumentMatchers.anyMap(), org.mockito.ArgumentMatchers.any(com.baobab.core.job.JobOptions.class));
+        Mockito.doThrow(new IllegalStateException("the job table is unavailable")).doCallRealMethod()
+                .when(jobs).enqueue(ArgumentMatchers.eq("baobabBatches"), ArgumentMatchers.anyString(),
+                        ArgumentMatchers.anyMap(), ArgumentMatchers.any(JobOptions.class));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> system(() -> notifications.send(Baobab.notify("branch.closing")
                         .to(Recipient.role(tellers), Recipient.user(jdbc.queryForObject("SELECT email FROM tabUser WHERE primary_role = ? ORDER BY email LIMIT 1",
                                 String.class, UUID.fromString(tellersId)))).channels("system").subject(subject).request())))
@@ -310,7 +322,7 @@ class LargeAudienceIntegrationTest {
         // The batch gives up before writing a page: nobody was reached.
         system(() -> { context.getBean(NotificationAudience.class).stopped(Map.of("notification", name), "the source is gone"); return null; });
         assertThat(jdbc.queryForObject("SELECT status FROM tabNotification WHERE name = ?", String.class, name))
-                .isEqualTo(com.baobab.core.notification.NotificationStatus.FAILED);
+                .isEqualTo(NotificationStatus.FAILED);
     }
 
     @Test
@@ -336,7 +348,7 @@ class LargeAudienceIntegrationTest {
                         .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ADMIN))
                 .andExpect(status().is4xxClientError())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(
-                        org.hamcrest.Matchers.containsString("{{ doc.name }}")));
+                        Matchers.containsString("{{ doc.name }}")));
     }
 
     private Broken brokenBean() {

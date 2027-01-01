@@ -9,6 +9,9 @@ import com.baobab.core.print.BaobabPrinting;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -30,9 +33,9 @@ class NotificationPrintouts {
     private final BaobabSecurityService security;
 
     /** Workspace printouts by notification, for its other deliveries: at most 64 MB, for 10 minutes. */
-    private final com.github.benmanes.caffeine.cache.Cache<String, byte[]> workspacePdfs = com.github.benmanes.caffeine.cache.Caffeine.newBuilder()
+    private final Cache<String, byte[]> workspacePdfs = Caffeine.newBuilder()
             .maximumWeight(64L * 1024 * 1024).weigher((String key, byte[] pdf) -> pdf.length)
-            .expireAfterWrite(java.time.Duration.ofMinutes(10)).build();
+            .expireAfterWrite(Duration.ofMinutes(10)).build();
 
     NotificationPrintouts(ObjectProvider<BaobabPrinting> printing, BaobabSecurityService security) {
         this.printing = printing;

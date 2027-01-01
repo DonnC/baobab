@@ -10,10 +10,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -89,7 +91,7 @@ final class AppLibraries {
             if (frameworkVersions != null) {
                 if (!frameworkVersions.contains(coordinates[1])) {
                     String clash = "App " + appId + " brings " + coordinates[0] + " " + coordinates[1] + ", but Baobab uses "
-                            + String.join(" and ", new java.util.TreeSet<>(frameworkVersions));
+                            + String.join(" and ", new TreeSet<>(frameworkVersions));
                     if (strict) throw new BaobabConfigurationException(clash + ". Use Baobab's version in the app's pom.xml, or mark the dependency provided.");
                     Terminal.warn(clash + "; Baobab's loads.");
                 }
@@ -113,7 +115,7 @@ final class AppLibraries {
         try (ZipFile zip = new ZipFile(serverJar.toFile())) {
             zip.stream().map(entry -> entry.getName()).filter(name -> name.startsWith("BOOT-INF/lib/") && name.endsWith(".jar"))
                     .map(name -> coordinates(name.substring("BOOT-INF/lib/".length())))
-                    .forEach(coordinates -> libraries.computeIfAbsent(coordinates[0], name -> new java.util.HashSet<>()).add(coordinates[1]));
+                    .forEach(coordinates -> libraries.computeIfAbsent(coordinates[0], name -> new HashSet<>()).add(coordinates[1]));
         } catch (IOException error) {
             throw new BaobabConfigurationException("Cannot read " + serverJar + ": " + error.getMessage(), error);
         }

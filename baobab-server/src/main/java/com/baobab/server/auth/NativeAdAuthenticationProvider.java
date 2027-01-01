@@ -4,6 +4,15 @@ import static com.baobab.core.security.BaobabUserFields.*;
 
 import com.baobab.core.exception.*;
 import com.baobab.core.security.*;
+import java.security.cert.CertificateException;
+import java.util.Locale;
+import java.util.regex.Pattern;
+import javax.naming.NamingException;
+import javax.naming.directory.Attributes;
+import javax.naming.directory.DirContext;
+import javax.naming.ldap.BasicControl;
+import javax.naming.ldap.Control;
+import javax.net.ssl.SSLException;
 import org.springframework.core.env.Environment;
 import org.springframework.ldap.core.*;
 import org.springframework.ldap.core.support.*;
@@ -79,7 +88,7 @@ public final class NativeAdAuthenticationProvider implements BaobabAuthenticatio
         tenant(request.tenantId());
         if(request.password()==null || request.password().isEmpty()) throw rejected();
         String login=request.username();
-        javax.naming.directory.DirContext bound=null;
+        DirContext bound=null;
         try {
             var found=ldap.search(base,loginFilter(login),controls(2),(ContextMapper<DirectoryIdentity>) entry->{
                 var user=(DirContextOperations)entry;
@@ -101,7 +110,7 @@ public final class NativeAdAuthenticationProvider implements BaobabAuthenticatio
             });
         } catch(org.springframework.ldap.AuthenticationException error) { throw refusedBy(error); }
         catch(org.springframework.ldap.NamingException error) { throw unavailable(error); }
-        finally { if(bound!=null) try { bound.close(); } catch(javax.naming.NamingException ignored) { } }
+        finally { if(bound!=null) try { bound.close(); } catch(NamingException ignored) { } }
     }
     record DirectoryIdentity(String dn,BaobabUserProfile profile) {}
     String loginFilter(String name) {
@@ -159,10 +168,10 @@ public final class NativeAdAuthenticationProvider implements BaobabAuthenticatio
     DirContextProcessor searchProcessor(DirContextProcessor paging) {
         var processors=new AggregateDirContextProcessor();
         if(domainScope) processors.addDirContextProcessor(new AbstractRequestControlDirContextProcessor() {
-            @Override public javax.naming.ldap.Control createRequestControl() {
-                return new javax.naming.ldap.BasicControl(DOMAIN_SCOPE_OID,true,null);
+            @Override public Control createRequestControl() {
+                return new BasicControl(DOMAIN_SCOPE_OID,true,null);
             }
-            @Override public void postProcess(javax.naming.directory.DirContext ignored) { }
+            @Override public void postProcess(DirContext ignored) { }
         });
         if(paging!=null) processors.addDirContextProcessor(paging);
         return processors;
@@ -178,7 +187,7 @@ public final class NativeAdAuthenticationProvider implements BaobabAuthenticatio
         controls.setReturningAttributes(new String[]{"objectGUID","mail","givenName","sn","mobile","userAccountControl","msDS-User-Account-Control-Computed"});
         return controls;
     }
-    BaobabUserProfile profile(javax.naming.directory.Attributes attributes) throws javax.naming.NamingException {
+    BaobabUserProfile profile(Attributes attributes) throws NamingException {
         Object raw=attributes.get("objectGUID")==null?null:attributes.get("objectGUID").get();
         if(!(raw instanceof byte[] guid) || guid.length!=16) throw new BaobabValidationException("Directory user has no stable objectGUID");
         long flags=Long.parseLong(value(attributes,"userAccountControl","0"));
@@ -188,13 +197,13 @@ public final class NativeAdAuthenticationProvider implements BaobabAuthenticatio
         return new BaobabUserProfile(Base64.getUrlEncoder().withoutPadding().encodeToString(guid),value(attributes,"mail",null),
                 value(attributes,"givenName",null),value(attributes,"sn",null),value(attributes,"mobile",null),enabled,Map.of());
     }
-    private static String value(javax.naming.directory.Attributes attrs,String key,String fallback) throws javax.naming.NamingException {
+    private static String value(Attributes attrs,String key,String fallback) throws NamingException {
         var value=attrs.get(key); return value==null?fallback:Objects.toString(value.get(),fallback);
     }
     /** Active Directory's reason for a refused bind ("data 775" and so on), worded for the person signing in. */
     static BaobabAuthenticationException refusedBy(Exception error) {
-        var code=java.util.regex.Pattern.compile("data ([0-9a-fA-F]{3})").matcher(Objects.toString(error.getMessage(),""));
-        String message=!code.find()?null:switch(code.group(1).toLowerCase(java.util.Locale.ROOT)) {
+        var code=Pattern.compile("data ([0-9a-fA-F]{3})").matcher(Objects.toString(error.getMessage(),""));
+        String message=!code.find()?null:switch(code.group(1).toLowerCase(Locale.ROOT)) {
             case "775" -> "Your directory account is locked after too many wrong passwords. Try again later, or ask IT to unlock it.";
             case "533" -> "Your directory account is disabled. Ask IT.";
             case "532", "773" -> "Your directory password has expired or must be changed. Change it on your work computer, then sign in again.";
@@ -207,7 +216,7 @@ public final class NativeAdAuthenticationProvider implements BaobabAuthenticatio
     private static BaobabAuthenticationException rejected() { return new BaobabAuthenticationException(BaobabAuthenticationException.Reason.INVALID_CREDENTIALS,"Invalid credentials or identity"); }
     private static BaobabAuthenticationException unavailable(Exception cause) {
         for(Throwable t=cause;t!=null;t=t.getCause())
-            if(t instanceof javax.net.ssl.SSLException || t instanceof java.security.cert.CertificateException)
+            if(t instanceof SSLException || t instanceof CertificateException)
                 return new BaobabAuthenticationException(BaobabAuthenticationException.Reason.UNAVAILABLE,
                         "Signing in with the directory does not work: its certificate is not trusted or does not match the address. An administrator can fix this with Check connection in the directory settings.",cause);
         return new BaobabAuthenticationException(BaobabAuthenticationException.Reason.UNAVAILABLE,"The directory cannot be reached right now. Try again later.",cause);

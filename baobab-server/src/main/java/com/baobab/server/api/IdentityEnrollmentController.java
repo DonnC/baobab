@@ -5,6 +5,8 @@ import com.baobab.core.security.*;
 import com.baobab.core.audit.*;
 import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.server.auth.*;
+import com.baobab.server.auth.PasswordResets;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.env.Environment;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -19,9 +21,9 @@ public class IdentityEnrollmentController {
     private final LoginRateLimiter limits;
     private final Environment env;
     private final BaobabJsonUtils json;
-    private final com.baobab.server.auth.PasswordResets resets;
+    private final PasswordResets resets;
     public IdentityEnrollmentController(BaobabAuthenticationGateway gateway,BaobabIdentityManager identities,
-            LoginRateLimiter limits,Environment env,BaobabJsonUtils json,com.baobab.server.auth.PasswordResets resets) {
+            LoginRateLimiter limits,Environment env,BaobabJsonUtils json,PasswordResets resets) {
         this.gateway=gateway; this.identities=identities; this.limits=limits; this.env=env; this.json=json; this.resets=resets;
     }
     @PostMapping("/register")
@@ -44,7 +46,7 @@ public class IdentityEnrollmentController {
      * way, so it never tells whether an account exists.
      */
     @PostMapping("/password/forgot")
-    public ResponseEntity<Void> forgotPassword(@RequestBody Map<String, String> body, jakarta.servlet.http.HttpServletRequest request) {
+    public ResponseEntity<Void> forgotPassword(@RequestBody Map<String, String> body, HttpServletRequest request) {
         AuditExecutionContext.action(AuditFields.AUTH_PASSWORD_RESET, AuditCategory.SECURITY);
         String tenant = TenantContext.requireTenantId();
         String email = body.getOrDefault("email", "").trim();
@@ -62,7 +64,7 @@ public class IdentityEnrollmentController {
 
     /** Sets a new password with the token from a reset link; ends the person's other sessions. */
     @PostMapping("/password/reset")
-    public ResponseEntity<Void> resetPassword(@RequestBody Map<String, String> body, jakarta.servlet.http.HttpServletRequest request) {
+    public ResponseEntity<Void> resetPassword(@RequestBody Map<String, String> body, HttpServletRequest request) {
         AuditExecutionContext.action(AuditFields.AUTH_PASSWORD_RESET, AuditCategory.SECURITY);
         var decision = limits.address(request.getRemoteAddr());
         if (!decision.allowed()) return ResponseEntity.status(429).header("Retry-After", Long.toString(decision.retryAfterSeconds())).build();

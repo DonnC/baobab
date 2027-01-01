@@ -1,13 +1,9 @@
 {
   "resource_name": "IntegrationRequest",
-  "resource_label": "Integration Request",
   "module": "core",
-  "table_name": "tabIntegrationRequest",
   "tenant_scoped": true,
   "autoname": "IR-{YYYY}{MM}{DD}-{######}",
-  "track_changes": false,
   "user_cannot_create": true,
-  "virtual_document": false,
   "indexes": [
     {
       "fields": [
@@ -22,8 +18,6 @@
       ]
     }
   ],
-  "authoring_editable": false,
-  "core_document": true,
   "fields": [
     {
       "field_id": "integration-request-service-name",
@@ -74,10 +68,7 @@
       "fieldname": "http_status",
       "label": "HTTP Status",
       "fieldtype": "int",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "integration-request-external-id",
@@ -85,19 +76,14 @@
       "label": "External ID",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": true,
-      "in_list_view": false
+      "indexed": true
     },
     {
       "field_id": "integration-request-endpoint",
       "fieldname": "endpoint",
       "label": "Endpoint",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "integration-request-parent-request",
@@ -105,39 +91,28 @@
       "label": "Parent Request",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": true,
-      "in_list_view": false
+      "indexed": true
     },
     {
       "field_id": "integration-request-reference-type",
       "fieldname": "reference_type",
       "label": "Reference Document",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "integration-request-reference-id",
       "fieldname": "reference_id",
       "label": "Record",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "integration-request-error",
       "fieldname": "error",
       "label": "Error",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "integration-request-truncated",
@@ -145,9 +120,6 @@
       "label": "Shortened",
       "fieldtype": "check",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "default_value": "0"
     },
     {
@@ -155,20 +127,14 @@
       "fieldname": "request",
       "label": "Request",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "integration-request-response",
       "fieldname": "response",
       "label": "Response",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     }
   ]
 }

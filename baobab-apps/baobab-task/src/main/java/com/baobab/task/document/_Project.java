@@ -24,9 +24,9 @@ import java.util.UUID;
 public abstract class _Project extends BaobabDocument {
 
     private String projectName;
-    private java.time.LocalDate endDate;
+    private LocalDate endDate;
     private String status;
-    private java.time.LocalDate startDate;
+    private LocalDate startDate;
     private UUID task;
     private Task taskDoc;
 

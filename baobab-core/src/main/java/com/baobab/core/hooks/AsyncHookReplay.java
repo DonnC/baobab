@@ -3,9 +3,14 @@ package com.baobab.core.hooks;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.job.BaobabJob;
 import com.baobab.core.job.JobManager;
+import com.baobab.core.job.JobOptions;
+import com.baobab.core.job.JobQueues;
 import com.baobab.core.registry.DocumentServiceRegistry;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
+import java.time.temporal.TemporalAccessor;
+import java.util.Collection;
+import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -70,8 +75,8 @@ public class AsyncHookReplay {
         args.put("system", context.systemMode());
         args.put("metadata", plain(context.metadata()));
         keepEvent(args, registration.resource(), document, context.oldDocument());
-        jobs.getObject().enqueue(BEAN, "replay", args, com.baobab.core.job.JobOptions.builder()
-                .queue(com.baobab.core.job.JobQueues.SHORT).label(label(registration.description()))
+        jobs.getObject().enqueue(BEAN, "replay", args, JobOptions.builder()
+                .queue(JobQueues.SHORT).label(label(registration.description()))
                 .referenceType(registration.resource()).referenceName(document.getName()).build());
     }
 
@@ -104,9 +109,9 @@ public class AsyncHookReplay {
     private static Object simple(Object value, int depth) {
         if (value == null || value instanceof String || value instanceof Number || value instanceof Boolean) return value;
         if (value instanceof Enum<?> constant) return constant.name();
-        if (value instanceof java.time.temporal.TemporalAccessor || value instanceof java.util.UUID) return value.toString();
+        if (value instanceof TemporalAccessor || value instanceof UUID) return value.toString();
         if (depth > 3) return null;
-        if (value instanceof java.util.Collection<?> items) {
+        if (value instanceof Collection<?> items) {
             List<Object> list = new ArrayList<>();
             for (Object item : items) list.add(simple(item, depth + 1));
             return list;
@@ -125,7 +130,7 @@ public class AsyncHookReplay {
     }
 
     /** Runs a hook that waited, as the person who saved, with the event's copies when kept; skipped when the record is gone. */
-    @BaobabJob(label = "Run a hook that waited", queue = com.baobab.core.job.JobQueues.SHORT)
+    @BaobabJob(label = "Run a hook that waited", queue = JobQueues.SHORT)
     @SuppressWarnings("unchecked")
     public void replay(Map<String, Object> args) {
         String resource = (String) args.get("resource");

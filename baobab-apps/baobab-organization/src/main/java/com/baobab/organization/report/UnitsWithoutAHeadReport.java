@@ -9,6 +9,8 @@ import com.baobab.core.report.ReportFilter;
 import com.baobab.core.report.ReportPage;
 import com.baobab.organization.directory.OrganizationDirectory;
 import com.baobab.organization.directory.OrganizationSettingsCache;
+import java.util.LinkedHashMap;
+import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -79,7 +81,7 @@ public class UnitsWithoutAHeadReport implements BaobabReportSource {
 
     /** Hands each unit without a head to {@code found}, stopping once {@code wanted} were found. */
     private void scan(Map<String, Object> filters, Consumer<Map<String, Object>> found, int wanted) {
-        List<java.util.UUID> leads = settings.leadIds();
+        List<UUID> leads = settings.leadIds();
         int seen = 0;
         for (int page = 1; ; page++) {
             List<Map<String, Object>> units = units(filters).page(page, CHUNK).rows();
@@ -87,7 +89,7 @@ public class UnitsWithoutAHeadReport implements BaobabReportSource {
             Set<String> headed = headed(units, leads, filters);
             for (Map<String, Object> unit : units) {
                 if (headed.contains(String.valueOf(unit.get("id")))) continue;
-                Map<String, Object> row = new java.util.LinkedHashMap<>(unit);
+                Map<String, Object> row = new LinkedHashMap<>(unit);
                 row.remove("id");
                 found.accept(row);
                 if (++seen >= wanted) return;
@@ -105,7 +107,7 @@ public class UnitsWithoutAHeadReport implements BaobabReportSource {
     }
 
     /** Ids of the units in {@code units} that have someone leading them on the report's day. */
-    private Set<String> headed(List<Map<String, Object>> units, List<java.util.UUID> leads, Map<String, Object> filters) {
+    private Set<String> headed(List<Map<String, Object>> units, List<UUID> leads, Map<String, Object> filters) {
         Set<String> headed = new HashSet<>();
         if (leads.isEmpty()) return headed;
         List<Object> ids = units.stream().map(unit -> unit.get("id")).filter(Objects::nonNull).toList();

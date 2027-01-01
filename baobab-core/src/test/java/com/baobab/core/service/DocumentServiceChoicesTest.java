@@ -8,11 +8,13 @@ import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
+import com.baobab.core.persistence.BaobabDB;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.mockito.ArgumentMatchers;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -22,7 +24,7 @@ import static org.mockito.Mockito.when;
 class DocumentServiceChoicesTest {
 
     private final BResourceRegistry registry = mock(BResourceRegistry.class);
-    private final com.baobab.core.persistence.BaobabDB db = mock(com.baobab.core.persistence.BaobabDB.class);
+    private final BaobabDB db = mock(BaobabDB.class);
     private final DocumentValues values = new DocumentValues(
             new DocumentService<GenericDocument>(db, registry, GenericDocument.class) { });
     private final BResourceDefinition part = type("Part", field("state", BFieldType.SELECT, "Todo\nDone"));
@@ -120,8 +122,8 @@ class DocumentServiceChoicesTest {
     private void script(String text, boolean enabled) {
         BResourceDefinition scripts = type("ClientScript", field("script", BFieldType.TEXT, null));
         when(registry.find("ClientScript")).thenReturn(Optional.of(scripts));
-        when(db.getList(org.mockito.ArgumentMatchers.eq(scripts), org.mockito.ArgumentMatchers.anyList(),
-                org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.eq(0)))
+        when(db.getList(ArgumentMatchers.eq(scripts), ArgumentMatchers.anyList(),
+                ArgumentMatchers.eq(1), ArgumentMatchers.eq(0)))
                 .thenReturn((List) List.of(document(Map.of("script", text, "enabled", enabled))));
     }
 

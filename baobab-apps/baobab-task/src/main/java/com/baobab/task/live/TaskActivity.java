@@ -1,8 +1,10 @@
 package com.baobab.task.live;
 
 import com.baobab.core.Baobab;
+import java.time.Instant;
 import java.time.YearMonth;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -52,21 +54,21 @@ public class TaskActivity {
         if (actor == null || actor.isBlank() || project == null) return;
         var redis = Baobab.redis("task");
         if (!redis.available()) return; // Without Redis the portal just does not say it.
-        redis.command("HSET", LAST_WORKED, project.toString(), actor + "|" + java.time.Instant.now());
+        redis.command("HSET", LAST_WORKED, project.toString(), actor + "|" + Instant.now());
         redis.command("EXPIRE", LAST_WORKED, String.valueOf(30 * 86400));
     }
 
     /** Who last logged time or saved a task on a project, and when; empty without Redis or when nobody has. */
-    public static java.util.Optional<LastWorked> lastWorked(UUID project) {
+    public static Optional<LastWorked> lastWorked(UUID project) {
         var redis = Baobab.redis("task");
-        if (project == null || !redis.available()) return java.util.Optional.empty();
+        if (project == null || !redis.available()) return Optional.empty();
         Object value = redis.command("HGET", LAST_WORKED, project.toString());
-        if (!(value instanceof String text) || text.indexOf('|') < 0) return java.util.Optional.empty();
+        if (!(value instanceof String text) || text.indexOf('|') < 0) return Optional.empty();
         int bar = text.lastIndexOf('|');
-        return java.util.Optional.of(new LastWorked(text.substring(0, bar), java.time.Instant.parse(text.substring(bar + 1))));
+        return Optional.of(new LastWorked(text.substring(0, bar), Instant.parse(text.substring(bar + 1))));
     }
 
-    public record LastWorked(String by, java.time.Instant at) {}
+    public record LastWorked(String by, Instant at) {}
 
     void taskSaved(String actor, boolean becameDone, UUID assignee, UUID project, boolean projectWorkChanged) {
         if (actor != null && !actor.isBlank()) Baobab.uniques(PEOPLE_WORKING).add(actor);

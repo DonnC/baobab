@@ -1,7 +1,10 @@
 package com.baobab.server.workflow;
 
 import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.core.workflow.WorkflowDefinitionParser;
+import java.util.HashMap;
+import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -9,6 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 import java.util.Map;
+import tools.jackson.databind.node.ObjectNode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -41,7 +45,7 @@ class WorkflowEditorTest {
 
     @Test
     void tablesCompileToAValidDefinitionAndBack() {
-        JsonNode definition = editor.compile("Loan Approval", "Loan", "Loans over a limit", STEPS, APPROVERS, MOVES, null, java.util.function.UnaryOperator.identity());
+        JsonNode definition = editor.compile("Loan Approval", "Loan", "Loans over a limit", STEPS, APPROVERS, MOVES, null, UnaryOperator.identity());
 
         WorkflowDefinitionParser.parse(definition);
         JsonNode committee = definition.path("states").get(1);
@@ -57,9 +61,9 @@ class WorkflowEditorTest {
         assertThat(committee.path("due").asString()).isEqualTo("5d");
         assertThat(definition.path("transitions").get(7).path("by").asString()).isEqualTo("maker");
 
-        WorkflowEditor.Tables tables = editor.decompile(definition, java.util.function.UnaryOperator.identity());
+        WorkflowEditor.Tables tables = editor.decompile(definition, UnaryOperator.identity());
         assertThat(tables.unsupported()).isEmpty();
-        JsonNode again = editor.compile("Loan Approval", "Loan", "Loans over a limit", tables.steps(), tables.approvers(), tables.moves(), definition, java.util.function.UnaryOperator.identity());
+        JsonNode again = editor.compile("Loan Approval", "Loan", "Loans over a limit", tables.steps(), tables.approvers(), tables.moves(), definition, UnaryOperator.identity());
         assertThat(again).isEqualTo(definition);
         String words = WorkflowEditor.describe(definition);
         assertThat(words)
@@ -76,7 +80,7 @@ class WorkflowEditorTest {
     @Test
     void rowsNamingUnknownStepsAreRefusedByLine() {
         assertThatThrownBy(() -> editor.compile("W", "Loan", "", STEPS,
-                List.of(Map.of("step", "Commitee", "who", "role:X"), Map.of("step", "Draft", "who", "role:X")), MOVES, null, java.util.function.UnaryOperator.identity()))
+                List.of(Map.of("step", "Commitee", "who", "role:X"), Map.of("step", "Draft", "who", "role:X")), MOVES, null, UnaryOperator.identity()))
                 .isInstanceOf(BaobabValidationException.class)
                 .hasMessageContaining("Approvers line 1: \"Commitee\" is not a step")
                 .hasMessageContaining("Approvers line 2: \"Draft\" is not a Review step");
@@ -89,11 +93,11 @@ class WorkflowEditorTest {
                  {"name":"Review","kind":"review","approvers":{"any_of":[{"all_of":[{"role":"A"},{"role":"B"}]},{"role":"C","scope":"branch"}]}},
                  {"name":"Done","kind":"final", "outcome": "approved"}],
                  "transitions":[{"from":"Draft","action":"Submit","to":"Review","when":"loans.ready"},{"from":"Review","action":"Approve","to":"Done"}]}""");
-        assertThat(editor.decompile(definition, java.util.function.UnaryOperator.identity()).unsupported())
+        assertThat(editor.decompile(definition, UnaryOperator.identity()).unsupported())
                 .containsExactly("\"Review\" nests approver groups");
         // A draft anyone may submit cannot become a guided one, which only offers the person who started it.
-        ((tools.jackson.databind.node.ObjectNode) definition.path("states").get(0)).remove("editable_by");
-        assertThat(editor.decompile(definition, java.util.function.UnaryOperator.identity()).unsupported())
+        ((ObjectNode) definition.path("states").get(0)).remove("editable_by");
+        assertThat(editor.decompile(definition, UnaryOperator.identity()).unsupported())
                 .contains("\"Draft\" may be submitted by anyone who may edit the record, not only the person who started it");
     }
 
@@ -120,18 +124,18 @@ class WorkflowEditorTest {
 
     @Test
     void thePickersAndTheStoredValueStayInStep() {
-        Map<String, Object> picked = new java.util.HashMap<>(Map.of("who_type", "Manager", "who_manager", "maker", "who_role", "Lead", "person", "u1"));
+        Map<String, Object> picked = new HashMap<>(Map.of("who_type", "Manager", "who_manager", "maker", "who_role", "Lead", "person", "u1"));
         WorkflowEditor.sortChoice(picked, "who", "person", "who");
         assertThat(picked.get("who")).isEqualTo("manager:maker");
         assertThat(picked.get("person")).isNull();
         assertThat(picked.get("who_role")).isNull();
 
-        Map<String, Object> sent = new java.util.HashMap<>(Map.of("escalate_to", "field:owner"));
+        Map<String, Object> sent = new HashMap<>(Map.of("escalate_to", "field:owner"));
         WorkflowEditor.sortChoice(sent, "escalate_to", "escalate_person", "escalate");
         assertThat(sent.get("escalate_type")).isEqualTo("Field on the request");
         assertThat(sent.get("escalate_field")).isEqualTo("owner");
 
-        Map<String, Object> person = new java.util.HashMap<>(Map.of("person", "u1"));
+        Map<String, Object> person = new HashMap<>(Map.of("person", "u1"));
         WorkflowEditor.sortChoice(person, "who", "person", "who");
         assertThat(person.get("who_type")).isEqualTo("Person");
     }
@@ -166,7 +170,7 @@ class WorkflowEditorTest {
                 Map.of("from_steps", List.of("Committee", "Board"), "action", "Return for corrections", "to_step", "Corrections", "needs_reason", true),
                 Map.of("from_steps", "Corrections", "action", "Resubmit", "to_step", "Committee"),
                 Map.of("from_steps", List.of("Committee", "Board"), "action", "Reject", "to_step", "Rejected", "needs_reason", true));
-        JsonNode definition = editor.compile("Loan Approval", "Loan", "", STEPS, approvers, moves, null, java.util.function.UnaryOperator.identity());
+        JsonNode definition = editor.compile("Loan Approval", "Loan", "", STEPS, approvers, moves, null, UnaryOperator.identity());
 
         WorkflowDefinitionParser.parse(definition);
         assertThat(definition.path("states").get(4).path("outcome").asString()).isEqualTo("approved");
@@ -177,9 +181,9 @@ class WorkflowEditorTest {
         assertThat(definition.path("transitions").get(1).path("when").get(1).get(2).asString()).isEqualTo("USD");
         assertThat(definition.path("transitions").get(2).path("when").asString()).isEqualTo("sanctioned");
 
-        WorkflowEditor.Tables tables = editor.decompile(definition, java.util.function.UnaryOperator.identity());
+        WorkflowEditor.Tables tables = editor.decompile(definition, UnaryOperator.identity());
         assertThat(tables.unsupported()).isEmpty();
-        JsonNode again = editor.compile("Loan Approval", "Loan", "", tables.steps(), tables.approvers(), tables.moves(), definition, java.util.function.UnaryOperator.identity());
+        JsonNode again = editor.compile("Loan Approval", "Loan", "", tables.steps(), tables.approvers(), tables.moves(), definition, UnaryOperator.identity());
         assertThat(again).isEqualTo(definition);
     }
 
@@ -188,10 +192,10 @@ class WorkflowEditorTest {
         List<Map<String, Object>> steps = List.of(Map.of("step_name", "Draft", "kind", "Draft"), Map.of("step_name", "Done", "kind", "Final"));
         List<Map<String, Object>> plain = List.of(Map.of("from_steps", "Draft", "action", "Submit", "to_step", "Done"));
         assertThatThrownBy(() -> WorkflowDefinitionParser.parse(editor.compile("X", "Loan", "", steps, List.of(), plain, null,
-                java.util.function.UnaryOperator.identity()))).hasMessageContaining("say how it ends");
+                UnaryOperator.identity()))).hasMessageContaining("say how it ends");
         List<Map<String, Object>> moves = List.of(Map.of("from_steps", "Draft", "action", "Submit", "to_step", "Done",
                 "when_field", "amount", "when_operator", ">", "when_value", "5", "when_rule", "sanctioned"));
-        assertThatThrownBy(() -> editor.compile("X", "Loan", "", steps, List.of(), moves, null, java.util.function.UnaryOperator.identity()))
+        assertThatThrownBy(() -> editor.compile("X", "Loan", "", steps, List.of(), moves, null, UnaryOperator.identity()))
                 .hasMessageContaining("choose one");
     }
 
@@ -224,12 +228,12 @@ class WorkflowEditorTest {
 
     @Test
     void aButtonBeingMadeSaysWhatItStillNeeds() {
-        tools.jackson.databind.JsonNode definition = com.baobab.core.utils.BaobabJsonUtils.fromJson("""
+        JsonNode definition = BaobabJsonUtils.fromJson("""
                 {"workflow": "W", "document": "Project",
                  "states": [{"name": "Draft", "kind": "draft"}, {"name": "Review", "kind": "review", "approvers": {"role": "Lead"}},
                             {"name": "Done", "kind": "final", "outcome": "approved"}],
                  "transitions": [{"from": ["Draft"], "to": "Review", "action": "Submit"}, {"from": ["Review"], "to": "", "action": ""}]}
-                """, tools.jackson.databind.JsonNode.class);
+                """, JsonNode.class);
         String words = WorkflowWords.steps(definition).toString();
         assertThat(words).contains("A new button: give it a name and choose the step it goes to.").doesNotContain("()");
     }

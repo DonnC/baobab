@@ -13,6 +13,12 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.branding.BrandingService;
+import java.net.URISyntaxException;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -78,7 +84,7 @@ public class ConnectedAppService extends DocumentService<ConnectedApp> implement
         return resourceRegistry.listAll().stream()
                 .map(definition -> Map.of("name", definition.resourceName(),
                         "label", definition.resourceLabel() == null ? definition.resourceName() : definition.resourceLabel()))
-                .sorted(java.util.Comparator.comparing(choice -> choice.get("label")))
+                .sorted(Comparator.comparing(choice -> choice.get("label")))
                 .toList();
     }
 
@@ -141,9 +147,9 @@ public class ConnectedAppService extends DocumentService<ConnectedApp> implement
     /** Why an app was refused for what it asked to see, for whoever can change it. */
     String missingScopes(String clientId, String asked) {
         List<String> allowed = byClientId(clientId).map(ConnectedApp::allowedScopes).orElse(List.of());
-        String missing = java.util.Arrays.stream(asked == null ? new String[0] : asked.trim().split("\\s+"))
+        String missing = Arrays.stream(asked == null ? new String[0] : asked.trim().split("\\s+"))
                 .filter(scope -> !scope.equals("openid") && !allowed.contains(scope))
-                .map(scope -> SEES.getOrDefault(scope, scope)).distinct().collect(java.util.stream.Collectors.joining("; "));
+                .map(scope -> SEES.getOrDefault(scope, scope)).distinct().collect(Collectors.joining("; "));
         return "This application needs more under May Use in Connected Apps: " + missing + ". An administrator can tick it.";
     }
 
@@ -158,7 +164,7 @@ public class ConnectedAppService extends DocumentService<ConnectedApp> implement
     }
 
     /** True when the app's own calls may only read: it has Read-only API and not API. */
-    static boolean readsOnly(java.util.Collection<String> scopes) {
+    static boolean readsOnly(Collection<String> scopes) {
         return scopes.contains(API_READ) && !scopes.contains(API);
     }
 
@@ -178,7 +184,7 @@ public class ConnectedAppService extends DocumentService<ConnectedApp> implement
         // The old secret keeps working for a while, so the app's servers can change over without failed calls.
         if (app.getClientSecretHash() != null && !settings.previousSecretOverlap().isZero()) {
             app.setPreviousSecretHash(app.getClientSecretHash());
-            app.setPreviousSecretUntil(java.time.Instant.now().plus(settings.previousSecretOverlap()).toString());
+            app.setPreviousSecretUntil(Instant.now().plus(settings.previousSecretOverlap()).toString());
         }
         app.setClientSecretHash(passwords.encode(secret));
         save(app);
@@ -218,7 +224,7 @@ public class ConnectedAppService extends DocumentService<ConnectedApp> implement
         URI uri;
         try {
             uri = new URI(address);
-        } catch (java.net.URISyntaxException malformed) {
+        } catch (URISyntaxException malformed) {
             throw new BaobabValidationException(address + " is not a web address.");
         }
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);

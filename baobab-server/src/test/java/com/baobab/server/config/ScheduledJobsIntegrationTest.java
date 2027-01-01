@@ -1,13 +1,23 @@
 package com.baobab.server.config;
 
+import com.baobab.core.document.ClientScript;
 import com.baobab.core.document.ScheduledJob;
+import com.baobab.core.job.BackgroundJobService;
+import com.baobab.core.job.JobManager;
 import com.baobab.core.job.ScheduledJobRunner;
 import com.baobab.core.job.ScheduledJobService;
 import com.baobab.core.metrics.SystemMetricService;
+import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.security.TenantContext;
+import com.baobab.core.service.BaobabExceptionLogger;
+import com.baobab.core.service.ClientScriptService;
 import com.baobab.core.utils.BaobabConstants;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,6 +26,7 @@ import org.springframework.test.context.ActiveProfiles;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -41,20 +52,20 @@ class ScheduledJobsIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
-    private com.baobab.core.job.JobManager jobManager;
+    @MockitoSpyBean
+    private JobManager jobManager;
 
     @Autowired
-    private com.baobab.core.job.BackgroundJobService backgroundJobService;
+    private BackgroundJobService backgroundJobService;
 
     @Autowired
-    private com.baobab.core.service.BaobabExceptionLogger exceptionLogger;
+    private BaobabExceptionLogger exceptionLogger;
 
     @Autowired
-    private com.baobab.core.service.ClientScriptService clientScriptService;
+    private ClientScriptService clientScriptService;
 
     @Autowired
-    private com.baobab.core.persistence.BaobabDB db;
+    private BaobabDB db;
 
     @AfterEach
     void tearDown() {
@@ -138,13 +149,13 @@ class ScheduledJobsIntegrationTest {
         jdbcTemplate.update("DELETE FROM " + db.table("BackgroundJob"));
         jdbcTemplate.update("UPDATE " + db.table("ScheduledJob") + " SET next_run_at = ?, last_job = NULL, last_status = NULL WHERE name IN (?, ?)",
                 Timestamp.from(Instant.now().minus(1, ChronoUnit.MINUTES)), RETENTION, cleanup);
-        java.util.concurrent.atomic.AtomicBoolean broken = new java.util.concurrent.atomic.AtomicBoolean(true);
-        org.mockito.Mockito.doAnswer(call -> {
+        AtomicBoolean broken = new AtomicBoolean(true);
+        Mockito.doAnswer(call -> {
             Object name = call.callRealMethod();
             // The job row was written before the failure, as when the database drops out at the end.
             if (broken.get() && "exceptionLogRetention".equals(call.getArgument(0))) throw new IllegalStateException("database went away");
             return name;
-        }).when(jobManager).enqueue(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyMap());
+        }).when(jobManager).enqueue(ArgumentMatchers.anyString(), ArgumentMatchers.anyString(), ArgumentMatchers.anyMap());
 
         Instant now = Instant.now();
         TenantContext.runAs(TenantContext.system(null), () -> runner.runDue(now));
@@ -177,7 +188,7 @@ class ScheduledJobsIntegrationTest {
     void shouldKeepQueuedJobArguments() {
         jdbcTemplate.update("DELETE FROM " + db.table("BackgroundJob"));
         String name = TenantContext.callAs(TenantContext.system(null),
-                () -> jobManager.enqueue("exceptionLogRetention", "purgeExpiredLogs", java.util.Map.of("month", "2026-10")));
+                () -> jobManager.enqueue("exceptionLogRetention", "purgeExpiredLogs", Map.of("month", "2026-10")));
 
         var queued = backgroundJobService.getQueuedJobsPrivileged(10);
 
@@ -190,14 +201,14 @@ class ScheduledJobsIntegrationTest {
     @Test
     void shouldKeepTextFieldsSetThroughTypedSetters() {
         var entry = TenantContext.callAs(TenantContext.system(null), () -> exceptionLogger.logSync(
-                com.baobab.core.service.BaobabExceptionLogger.ExceptionLogCommand.builder("Typed setter check")
+                BaobabExceptionLogger.ExceptionLogCommand.builder("Typed setter check")
                         .throwable(new IllegalStateException("boom"))
                         .build()));
         String stored = jdbcTemplate.queryForObject(
                 "SELECT CAST(additional_data AS VARCHAR) FROM " + db.table("ExceptionLog") + " WHERE name = ?", String.class, entry.getName());
         assertThat(stored).contains("java.lang.IllegalStateException");
 
-        var script = new com.baobab.core.document.ClientScript();
+        var script = new ClientScript();
         script.setDocumentType("Task");
         script.setScript("frm.on('refresh', () => {});");
         var saved = TenantContext.callAs(TenantContext.system(null), () -> clientScriptService.save(script));

@@ -1,5 +1,6 @@
 package com.baobab.core.workflow;
 
+import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -77,11 +78,11 @@ public sealed interface Gate {
 
         /** How it reads to a person: "2 of Credit Committee". */
         public String describe() {
-            return describe(java.util.function.UnaryOperator.identity(), java.util.function.UnaryOperator.identity());
+            return describe(UnaryOperator.identity(), UnaryOperator.identity());
         }
 
         /** As {@link #describe()}, with people and approver rules named by the caller (a user's name, a rule's label). */
-        public String describe(java.util.function.UnaryOperator<String> userName, java.util.function.UnaryOperator<String> ruleLabel) {
+        public String describe(UnaryOperator<String> userName, UnaryOperator<String> ruleLabel) {
             String who = switch (pool) {
                 case ROLE -> value;
                 case USER -> userName.apply(value);

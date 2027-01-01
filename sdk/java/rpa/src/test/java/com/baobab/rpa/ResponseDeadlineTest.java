@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.baobab.core.automation.AutomationException;
 import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.time.Duration;
@@ -30,7 +31,7 @@ class ResponseDeadlineTest {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } finally {
-                try { stream.close(); } catch (java.io.IOException ignored) { }
+                try { stream.close(); } catch (IOException ignored) { }
             }
         });
         server.start();

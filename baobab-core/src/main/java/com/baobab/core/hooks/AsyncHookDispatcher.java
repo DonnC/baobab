@@ -1,6 +1,8 @@
 package com.baobab.core.hooks;
 
+import com.baobab.core.async.BaobabAsync;
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabAsyncException;
 import com.baobab.core.metrics.BaobabMetrics;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.BaobabExceptionLogger;
@@ -9,6 +11,12 @@ import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.CommittedEffects;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
+import jakarta.annotation.PreDestroy;
+import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,7 +30,7 @@ import java.util.concurrent.Executor;
 public class AsyncHookDispatcher {
 
     /** Hooks may run this long; longer work is a background job. */
-    static final java.time.Duration HOOK_LIMIT = java.time.Duration.ofMinutes(10);
+    static final Duration HOOK_LIMIT = Duration.ofMinutes(10);
     /**
      * Hooks waiting in memory before the next ones wait as background jobs instead. Few enough that a restart loses
      * little, and well under the server's background limit, so a hook backlog never refuses other background work.
@@ -30,15 +38,15 @@ public class AsyncHookDispatcher {
     static final int MAX_WAITING = 200;
 
     /** Hooks queued in memory and not yet started: handed to background jobs if the server stops first. */
-    private final java.util.Map<Long, Waiting> waiting = new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.concurrent.atomic.AtomicLong waitingIds = new java.util.concurrent.atomic.AtomicLong();
+    private final Map<Long, Waiting> waiting = new ConcurrentHashMap<>();
+    private final AtomicLong waitingIds = new AtomicLong();
 
     private record Waiting(HookRegistration registration, BaobabDocument document, HookContext context,
-                           java.util.concurrent.atomic.AtomicBoolean taken) {
+                           AtomicBoolean taken) {
     }
 
     /** Runs hooks through {@code Baobab.async()} on the server; tests hand an executor instead. */
-    private final com.baobab.core.async.BaobabAsync async;
+    private final BaobabAsync async;
     private final Executor executor;
     private ObjectProvider<AsyncHookReplay> replay;
     private final BaobabMetrics metrics;
@@ -64,7 +72,7 @@ public class AsyncHookDispatcher {
     }
 
     @Autowired
-    public AsyncHookDispatcher(com.baobab.core.async.BaobabAsync async, BaobabMetrics metrics,
+    public AsyncHookDispatcher(BaobabAsync async, BaobabMetrics metrics,
                                ObjectProvider<BaobabExceptionLogger> exceptionLogger) {
         this.async = async;
         this.executor = null;
@@ -103,7 +111,7 @@ public class AsyncHookDispatcher {
             return;
         }
         long id = waitingIds.incrementAndGet();
-        var taken = new java.util.concurrent.atomic.AtomicBoolean();
+        var taken = new AtomicBoolean();
         waiting.put(id, new Waiting(registration, document, context, taken));
         try {
             async.run().name("hooks").within(HOOK_LIMIT).background(() -> {
@@ -111,7 +119,7 @@ public class AsyncHookDispatcher {
                 // Handed to a background job at shutdown: that job runs it instead.
                 if (taken.compareAndSet(false, true)) runRegistration(registration, document, context, cause);
             });
-        } catch (com.baobab.core.exception.BaobabAsyncException busy) {
+        } catch (BaobabAsyncException busy) {
             waiting.remove(id);
             moveOrRun(registration, document, context, cause);
         }
@@ -134,7 +142,7 @@ public class AsyncHookDispatcher {
     }
 
     /** When the server stops, hooks still waiting in memory become background jobs, so a restart loses none it can keep. */
-    @jakarta.annotation.PreDestroy
+    @PreDestroy
     void handOver() {
         AsyncHookReplay later = replay == null ? null : replay.getIfAvailable();
         int moved = 0, lost = 0;
@@ -208,7 +216,7 @@ public class AsyncHookDispatcher {
                 if (metrics != null) {
                     metrics.recordTimer(
                             BaobabConstants.Metrics.HOOK_EXECUTION,
-                            java.time.Duration.ofNanos(System.nanoTime() - startedAt).toMillis(),
+                            Duration.ofNanos(System.nanoTime() - startedAt).toMillis(),
                             registration.metricTags());
                 }
             }

@@ -5,6 +5,9 @@ import com.baobab.core.exception.*;
 import com.baobab.core.job.*;
 import com.baobab.core.security.*;
 import com.baobab.server.api.AuthorizedDocumentWriter;
+import java.time.Duration;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -39,7 +42,7 @@ public class IdentityLifecycleService implements BaobabIdentityManager {
         var profile = provider.register(request);
         return identities.upsert(provider.source(), profile);
     }
-    public String sync() { return sync(JobOptions.builder().label("Synchronize users").workload(JobWorkload.LONG).timeout(java.time.Duration.ofMinutes(30)).build()); }
+    public String sync() { return sync(JobOptions.builder().label("Synchronize users").workload(JobWorkload.LONG).timeout(Duration.ofMinutes(30)).build()); }
     public String sync(JobOptions options) {
         requireSync(); require(BaobabAuthenticationProvider.Capability.SYNC);
         return tx.execute(status->{
@@ -56,14 +59,14 @@ public class IdentityLifecycleService implements BaobabIdentityManager {
     /** The latest sync for the active source and the next scheduled one, for the settings screen. */
     public Map<String,Object> syncStatus() {
         writer.require("User","READ");
-        var result=new java.util.LinkedHashMap<String,Object>();
+        var result=new LinkedHashMap<String,Object>();
         var provider=gateway.current();
         result.put("supported",provider.capabilities().contains(BaobabAuthenticationProvider.Capability.SYNC));
         String tenant=TenantContext.requireTenantId();
         var names=jdbc.queryForList("SELECT job_name FROM baobab_identity_sync WHERE tenant_id=? AND source=?",String.class,tenant,provider.source());
         String name=names.isEmpty()?null:names.getFirst();
         if(name!=null) TenantContext.callAs(TenantContext.system(tenant),()->jobs.find(name)).ifPresent(job->{
-            var last=new java.util.LinkedHashMap<String,Object>();
+            var last=new LinkedHashMap<String,Object>();
             last.put("status",job.getStatus()); last.put("started",String.valueOf(job.getCreatedAt())); last.put("changed",String.valueOf(job.getModifiedAt()));
             TenantContext.callAs(TenantContext.system(tenant),()->jobs.result(name)).ifPresent(done->last.put("result",done.value()));
             Object error=job.getData().get("error_log");
@@ -75,7 +78,7 @@ public class IdentityLifecycleService implements BaobabIdentityManager {
         return result;
     }
 
-    public String refetch(String name) { return refetch(name,JobOptions.builder().label("Refresh user").referenceType("User").referenceName(name).timeout(java.time.Duration.ofMinutes(2)).build()); }
+    public String refetch(String name) { return refetch(name,JobOptions.builder().label("Refresh user").referenceType("User").referenceName(name).timeout(Duration.ofMinutes(2)).build()); }
     public String refetch(String name,JobOptions options) {
         requireSync(); require(BaobabAuthenticationProvider.Capability.REFETCH);
         var user=writer.find("User",name).orElseThrow(()->new BaobabNotFoundException("User",name));
@@ -88,7 +91,7 @@ public class IdentityLifecycleService implements BaobabIdentityManager {
     public JobResult synchronize(JobContext context) {
         return asSubmitter(context,()->{
             requireSync(); requireSource(context); require(BaobabAuthenticationProvider.Capability.SYNC);
-            int[] count={0},skipped={0}; var seen=new java.util.HashSet<String>();
+            int[] count={0},skipped={0}; var seen=new HashSet<String>();
             String source=gateway.current().source();
             gateway.current().sync(new BaobabUserQuery(context.tenant(),null,100,null),batch->{
                 if(batch.size()>500) throw new BaobabValidationException("Directory batch exceeds 500 users");

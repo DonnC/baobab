@@ -9,6 +9,7 @@ import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.workflow.WorkflowApprovers;
 import com.baobab.organization.directory.OrganizationDirectory;
 import com.baobab.organization.directory.OrganizationSettingsCache;
+import java.util.Locale;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -186,7 +187,7 @@ public class OrganizationApprovers {
     }
 
     private static String fieldLabel(String label, String fieldname) {
-        return (label == null || label.isBlank() ? fieldname : label).toLowerCase(java.util.Locale.ROOT);
+        return (label == null || label.isBlank() ? fieldname : label).toLowerCase(Locale.ROOT);
     }
 
     private static List<String> responsibilities() {

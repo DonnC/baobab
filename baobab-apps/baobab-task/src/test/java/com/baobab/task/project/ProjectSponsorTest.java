@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.web.servlet.ResultActions;
 
 /** A project's sponsor activates that project, and only that one, without the Project Lead role. */
 @BaobabAppTest
@@ -77,7 +78,7 @@ class ProjectSponsorTest {
         return id(client.asAdmin().post("/api/document/User", "{\"email\": \"" + email + "\", \"first_name\": \"Sam\", \"primary_role\": \"" + role + "\"}"));
     }
 
-    private static String id(org.springframework.test.web.servlet.ResultActions created) throws Exception {
+    private static String id(ResultActions created) throws Exception {
         return JsonPath.read(created.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
     }
 

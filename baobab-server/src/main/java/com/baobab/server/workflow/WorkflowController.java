@@ -1,6 +1,9 @@
 package com.baobab.server.workflow;
 
+import com.baobab.core.exception.BaobabWorkflowException;
 import com.baobab.core.workflow.BaobabWorkflows;
+import java.util.LinkedHashMap;
+import java.util.Locale;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -78,9 +81,9 @@ class WorkflowController {
             @RequestParam(defaultValue = "50") int limit, @RequestParam(defaultValue = "0") int offset) {
         BaobabWorkflows.Problem which;
         try {
-            which = BaobabWorkflows.Problem.valueOf(problem.trim().toUpperCase(java.util.Locale.ROOT));
+            which = BaobabWorkflows.Problem.valueOf(problem.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException wrong) {
-            throw new com.baobab.core.exception.BaobabWorkflowException(com.baobab.core.exception.BaobabWorkflowException.Reason.CHECK_FAILED,
+            throw new BaobabWorkflowException(BaobabWorkflowException.Reason.CHECK_FAILED,
                     "problem is all, held, overdue, with_maker or no_approver.");
         }
         return workflows.requests(new BaobabWorkflows.Requests(document, which, limit, offset));
@@ -98,7 +101,7 @@ class WorkflowController {
 
     @PostMapping("/actions")
     List<BaobabWorkflows.Result> actMany(@RequestBody BulkRequest request, @RequestHeader(value = "Idempotency-Key", required = false) String key) {
-        Map<String, String> each = new java.util.LinkedHashMap<>();
+        Map<String, String> each = new LinkedHashMap<>();
         if (request.names() != null) request.names().forEach(name -> each.put(name, null));
         if (request.steps() != null) each.putAll(request.steps());
         return workflows.actMany(request.document_type(), each, request.action(), new BaobabWorkflows.Act(request.reason(), null, key));

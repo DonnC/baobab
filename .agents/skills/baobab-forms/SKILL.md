@@ -25,7 +25,7 @@ Desk renders forms with Vant. The runtime combines the document's metadata, its 
   "show_section_navigator": false,
   "intro_color": "blue",
   "metadata": { "resource_type": "document", "tenant_scoped": true, "track_changes": true,
-                "table_name": "tabProject", "autoname": "field:project_name" },
+                "autoname": "field:project_name" },
   "sections": [{
     "id": "main", "label": "Main", "description": "", "columns_count": 2,
     "columns": [{

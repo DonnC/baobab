@@ -1,12 +1,9 @@
 {
   "resource_name" : "RolePermission",
-  "resource_label" : "Role Permission",
   "module" : "core",
-  "table_name" : "tabRolePermission",
   "tenant_scoped" : true,
   "autoname" : "autoincrement",
   "track_changes" : true,
-  "virtual_document" : false,
   "fields" : [ {
     "field_id" : "role-permission-role",
     "fieldname" : "role",
@@ -23,7 +20,6 @@
     "label" : "Document Type",
     "fieldtype" : "link",
     "storage" : "physical",
-    "required" : false,
     "indexed" : true,
     "in_list_view" : true,
     "options" : "Document"
@@ -33,7 +29,6 @@
     "label" : "Module",
     "fieldtype" : "link",
     "storage" : "physical",
-    "required" : false,
     "indexed" : true,
     "in_list_view" : true,
     "options" : "Module"
@@ -43,9 +38,7 @@
     "label" : "Create",
     "fieldtype" : "boolean",
     "storage" : "physical",
-    "required" : false,
     "default_value" : "0",
-    "indexed" : false,
     "in_list_view" : true
   }, {
     "field_id" : "role-permission-read",
@@ -53,9 +46,7 @@
     "label" : "Read",
     "fieldtype" : "boolean",
     "storage" : "physical",
-    "required" : false,
     "default_value" : "0",
-    "indexed" : false,
     "in_list_view" : true
   }, {
     "field_id" : "role-permission-write",
@@ -63,9 +54,7 @@
     "label" : "Write",
     "fieldtype" : "boolean",
     "storage" : "physical",
-    "required" : false,
     "default_value" : "0",
-    "indexed" : false,
     "in_list_view" : true
   }, {
     "field_id" : "role-permission-access",
@@ -73,9 +62,7 @@
     "label" : "Access",
     "fieldtype" : "boolean",
     "storage" : "physical",
-    "required" : false,
     "default_value" : "0",
-    "indexed" : false,
     "in_list_view" : true
   }, {
     "field_id" : "role-permission-design",
@@ -83,39 +70,26 @@
     "label" : "Design",
     "fieldtype" : "boolean",
     "storage" : "physical",
-    "required" : false,
-    "default_value" : "0",
-    "indexed" : false,
-    "in_list_view" : false
+    "default_value" : "0"
   }, {
     "field_id" : "role-permission-delete",
     "fieldname" : "has_delete",
     "label" : "Delete",
     "fieldtype" : "boolean",
     "storage" : "physical",
-    "required" : false,
     "default_value" : "0",
-    "indexed" : false,
     "in_list_view" : true
   }, {
     "field_id" : "role-permission-actions",
     "fieldname" : "actions",
     "label" : "Actions",
     "fieldtype" : "text",
-    "storage": "jsonb",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false
+    "storage" : "jsonb"
   }, {
     "field_id" : "role-permission-shipped-actions",
     "fieldname" : "shipped_actions",
     "label" : "Shipped Actions",
     "fieldtype" : "text",
-    "storage": "jsonb",
-    "required" : false,
-    "indexed" : false,
-    "in_list_view" : false
-  } ],
-  "authoring_editable" : false,
-  "core_document" : true
+    "storage" : "jsonb"
+  } ]
 }

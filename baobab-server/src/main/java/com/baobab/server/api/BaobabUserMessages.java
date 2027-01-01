@@ -3,6 +3,11 @@ package com.baobab.server.api;
 import com.baobab.core.exception.ErrorCode;
 import com.baobab.core.exception.BaobabErrors;
 import com.baobab.core.audit.BaobabReference;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.Collection;
+import java.util.Date;
+import java.util.UUID;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DatabindException;
 import tools.jackson.databind.exc.InvalidFormatException;
@@ -108,13 +113,13 @@ final class BaobabUserMessages {
         if (type == null) {
             return "value";
         }
-        if (type == java.time.LocalDate.class) {
+        if (type == LocalDate.class) {
             return "date";
         }
-        if (type == java.time.LocalTime.class) {
+        if (type == LocalTime.class) {
             return "time";
         }
-        if (Temporal.class.isAssignableFrom(type) || type == java.util.Date.class) {
+        if (Temporal.class.isAssignableFrom(type) || type == Date.class) {
             return "date and time";
         }
         if (type == Boolean.class || type == boolean.class) {
@@ -126,10 +131,10 @@ final class BaobabUserMessages {
         if (Number.class.isAssignableFrom(type) || type.isPrimitive()) {
             return "number";
         }
-        if (type == java.util.UUID.class) {
+        if (type == UUID.class) {
             return "record reference";
         }
-        if (java.util.Collection.class.isAssignableFrom(type) || type.isArray()) {
+        if (Collection.class.isAssignableFrom(type) || type.isArray()) {
             return "list";
         }
         if (type == String.class) {

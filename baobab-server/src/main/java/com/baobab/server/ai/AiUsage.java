@@ -1,13 +1,17 @@
 package com.baobab.server.ai;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.document.AiMessage;
 import com.baobab.core.exception.BaobabAiException;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.query.BaobabQuery;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.utils.BaobabConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import java.time.*;
@@ -33,7 +37,7 @@ public class AiUsage {
     private final Clock clock;
     private volatile boolean tableReady;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public AiUsage(AiMessageService messages, JdbcTemplate jdbc) {
         this(messages, jdbc, Clock.systemUTC());
     }
@@ -152,7 +156,7 @@ public class AiUsage {
         long start = sum(workspace, since, daily ? key.substring("user:".length()) : null);
         try {
             jdbc.update("INSERT INTO " + TABLE + " (tenant_id, counter, period, tokens) VALUES (?, ?, ?, ?)", workspace, key, period, start);
-        } catch (org.springframework.dao.DuplicateKeyException raced) {
+        } catch (DuplicateKeyException raced) {
             // Another request or server made it at the same moment, from the same messages.
         }
     }
@@ -170,8 +174,8 @@ public class AiUsage {
     private Instant monthStart() { return YearMonth.now(clock).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC); }
 
     /** The tokens of assistant messages since {@code since}, totalled by the database rather than read row by row. */
-    private static com.baobab.core.query.BaobabQuery stored(Instant since, String owner) {
-        com.baobab.core.query.BaobabQuery query = com.baobab.core.Baobab.query(BaobabConstants.Resources.AI_MESSAGE)
+    private static BaobabQuery stored(Instant since, String owner) {
+        BaobabQuery query = Baobab.query(BaobabConstants.Resources.AI_MESSAGE)
                 .where("created_at", ">=", since).where("role", "=", "assistant")
                 .sum("input_tokens", "input").sum("output_tokens", "output");
         return owner == null ? query : query.where("owner", "=", owner);

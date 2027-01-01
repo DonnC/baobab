@@ -1,12 +1,20 @@
 package com.baobab.server.api;
 
+import com.baobab.core.metadata.BResourceDefinition;
+import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.module.BaobabAppManifest;
+import com.baobab.core.module.BaobabAppRegistry;
 import com.baobab.server.BaobabServerApplication;
+import com.baobab.server.config.BaobabSecurityBootstrapper;
 import com.jayway.jsonpath.JsonPath;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -14,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -26,19 +35,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(classes = BaobabServerApplication.class)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@org.springframework.test.annotation.DirtiesContext(classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class BaobabSecurityIntegrationTest {
-    @Autowired private com.baobab.core.module.BaobabAppRegistry appRegistry;
-    @Autowired private com.baobab.core.metadata.BResourceRegistry resources;
-    @Autowired private com.baobab.server.config.BaobabSecurityBootstrapper bootstrap;
+    @Autowired private BaobabAppRegistry appRegistry;
+    @Autowired private BResourceRegistry resources;
+    @Autowired private BaobabSecurityBootstrapper bootstrap;
 
     // The second module is a self-contained permission fixture, not an installed third-party app.
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void preparePermissionFixture() {
-        appRegistry.register(new com.baobab.core.module.BaobabAppManifest(
+        appRegistry.register(new BaobabAppManifest(
                 "loan-manager", "loan-manager", "Loan Manager fixture", "com.baobab.test", "loan-manager",
                 "0.1.0", "1", List.of(), true, true, "Tests", "Permission isolation fixture"));
-        resources.register(new com.baobab.core.metadata.BResourceDefinition(
+        resources.register(new BResourceDefinition(
                 "Loan", "Loan", "loan-manager", "tabLoan", true, "UUID", List.of()));
         bootstrap.run(null);
     }
@@ -81,8 +90,8 @@ class BaobabSecurityIntegrationTest {
                     .andExpect(status().isOk()).andExpect(jsonPath("$.display_name").value("Edited example account"));
         } finally {
             mockMvc.perform(put(path).header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR)
-                    .contentType(MediaType.APPLICATION_JSON).content(tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build()
-                            .writeValueAsString(java.util.Map.of("display_name", original))))
+                    .contentType(MediaType.APPLICATION_JSON).content(JsonMapper.builderWithJackson2Defaults().build()
+                            .writeValueAsString(Map.of("display_name", original))))
                     .andExpect(status().isOk());
         }
     }

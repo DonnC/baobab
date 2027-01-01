@@ -4,6 +4,19 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Leaner definition files
+- A `.bresource.json` file keeps only what was chosen. Baobab always names the table `tab` and the document name, so
+  `table_name` is left out. No definition may choose another table, whether it comes from a file, the form builder or
+  Java; one that tries is refused at load. `resource_label` defaults to the name in words.
+  Switches that are off, empty values and the core and read-only flags Baobab works out are no longer written. The
+  form builder writes files this way, and the shipped files were trimmed; each reads back as the same definition.
+- The form builder no longer takes a table name from the form, so no one can point a document at another table.
+- The automation tables behind the Automation Bot and Automation Run documents are renamed to `tabAutomationBot` and
+  `tabAutomationRun` on start, like every other document's table. Existing data moves with them.
+- Framework, app and test code, and generated document classes, use imports instead of full class names.
+- The Task portal's overview counts through `Baobab.query`-style queries, so each number follows the reader's
+  permissions, record limits and hidden fields.
+
 ## 0.4.0 - 2026-12-31
 
 ### Integration requests

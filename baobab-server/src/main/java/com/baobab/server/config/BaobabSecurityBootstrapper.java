@@ -14,6 +14,10 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.TreeSet;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -41,7 +45,7 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
     private final boolean seedDemoCredentials;
     private final Environment environment;
     /** Rule targets each role already has, loaded once per role instead of once per document. */
-    private final Map<UUID, Set<String>> seededTargets = new java.util.HashMap<>();
+    private final Map<UUID, Set<String>> seededTargets = new HashMap<>();
 
     public BaobabSecurityBootstrapper(
             DocumentService<BaobabDocument> documentService,
@@ -335,8 +339,8 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
         payload.put("has_delete", hasDelete);
         payload.put("can_design", canDesign);
         if (!actions.isEmpty()) {
-            payload.put("actions", String.join("\n", new java.util.TreeSet<>(actions)));
-            payload.put("shipped_actions", String.join("\n", new java.util.TreeSet<>(actions)));
+            payload.put("actions", String.join("\n", new TreeSet<>(actions)));
+            payload.put("shipped_actions", String.join("\n", new TreeSet<>(actions)));
         }
         documentService.hydrateDocument(BaobabConstants.Resources.ROLE_PERMISSION, permission, payload);
         documentService.insert(BaobabConstants.Resources.ROLE_PERMISSION, permission);
@@ -355,13 +359,13 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
                 new FilterCriterion("role", SqlFilterOperator.EQ, roleId),
                 new FilterCriterion("document_type", SqlFilterOperator.EQ, documentType)), 10, 0);
         BaobabDocument rule = rules.stream()
-                .filter(candidate -> java.util.Objects.equals(stringValue(candidate, "module"), module))
+                .filter(candidate -> Objects.equals(stringValue(candidate, "module"), module))
                 .findFirst().orElse(null);
         if (rule == null) {
             return false;
         }
         Set<String> shipped = BaobabDocumentPermission.parseActions(rule.fieldValue("shipped_actions"));
-        Set<String> fresh = new java.util.TreeSet<>(actions);
+        Set<String> fresh = new TreeSet<>(actions);
         fresh.removeAll(shipped);
         if (fresh.isEmpty()) {
             return false;
@@ -380,7 +384,7 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
     /** Every rule the role has, page by page: a role may hold more rules than one page. */
     private Set<String> existingTargets(UUID roleId) {
         List<FilterCriterion> filters = List.of(new FilterCriterion("role", SqlFilterOperator.EQ, roleId));
-        Set<String> targets = new java.util.HashSet<>();
+        Set<String> targets = new HashSet<>();
         int page = 1000;
         for (int offset = 0; ; offset += page) {
             List<BaobabDocument> rows = documentService.getList(BaobabConstants.Resources.ROLE_PERMISSION, filters, page, offset);

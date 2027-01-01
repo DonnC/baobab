@@ -2,6 +2,7 @@ package com.baobab.cli;
 
 import com.baobab.cli.support.Shell;
 import com.baobab.cli.support.Terminal;
+import java.util.function.Consumer;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
@@ -83,7 +84,7 @@ final class LogsCommand implements Callable<Integer> {
     }
 
     /** Groups lines into entries and hands on the wanted ones; returns the lines of an entry still being written. */
-    static List<String> entries(List<String> lines, Predicate<String> wanted, java.util.function.Consumer<String> out) {
+    static List<String> entries(List<String> lines, Predicate<String> wanted, Consumer<String> out) {
         List<String> entry = new ArrayList<>();
         for (String line : lines) {
             if (!entry.isEmpty() && ENTRY.matcher(line).find()) {

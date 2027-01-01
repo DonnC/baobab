@@ -2,10 +2,12 @@ package com.baobab.server.auth;
 
 import com.baobab.core.security.BaobabAuthenticatedUser;
 import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.security.BaobabSignInEvent;
 import com.baobab.core.security.BaobabTokenAuthenticator;
 import com.baobab.core.utils.BaobabConstants;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -18,6 +20,8 @@ import org.springframework.security.web.authentication.www.BasicAuthenticationCo
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * Credentials a request brings itself: a machine client's id and secret, in their headers or as Basic, or a Bearer
@@ -58,7 +62,7 @@ public class ApiCredentials implements AuthenticationConverter, AuthenticationMa
         String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
         String clientId = request.getHeader(BaobabConstants.HEADER_CLIENT_ID);
         String clientSecret = request.getHeader(BaobabConstants.HEADER_CLIENT_SECRET);
-        org.springframework.security.authentication.AbstractAuthenticationToken credentials = null;
+        AbstractAuthenticationToken credentials = null;
         if (hasText(clientId) && hasText(clientSecret)) {
             credentials = UsernamePasswordAuthenticationToken.unauthenticated(clientId.trim(), clientSecret.trim());
         } else if (authorization != null && authorization.startsWith(BEARER) && clientId == null && clientSecret == null
@@ -101,15 +105,15 @@ public class ApiCredentials implements AuthenticationConverter, AuthenticationMa
         String address = clientAddress();
         // Guessing a secret stops after a few wrong tries from one address; the right secret is not counted.
         if (limits != null && limits.clientBlocked(tenant, address)) {
-            if (events != null) events.publish(com.baobab.core.security.BaobabSignInEvent.Outcome.LOCKED, tenant, clientId,
-                    com.baobab.core.security.BaobabSignInEvent.API_SECRET, "too many wrong API secrets");
+            if (events != null) events.publish(BaobabSignInEvent.Outcome.LOCKED, tenant, clientId,
+                    BaobabSignInEvent.API_SECRET, "too many wrong API secrets");
             throw new BadCredentialsException("Too many wrong API secrets. Wait a minute and try again.");
         }
         var found = security.resolveMachineClientSnapshotCached(tenant, clientId, secret);
         if (found.isEmpty()) {
             if (limits != null) limits.clientFailure(tenant, address);
-            if (events != null) events.publish(com.baobab.core.security.BaobabSignInEvent.Outcome.FAILED, tenant, clientId,
-                    com.baobab.core.security.BaobabSignInEvent.API_SECRET, "invalid API secret");
+            if (events != null) events.publish(BaobabSignInEvent.Outcome.FAILED, tenant, clientId,
+                    BaobabSignInEvent.API_SECRET, "invalid API secret");
             throw new BadCredentialsException("Machine-client credentials are invalid.");
         }
         var snapshot = found.get();
@@ -117,8 +121,8 @@ public class ApiCredentials implements AuthenticationConverter, AuthenticationMa
     }
 
     private static String clientAddress() {
-        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
-        return attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servlet
+        var attributes = RequestContextHolder.getRequestAttributes();
+        return attributes instanceof ServletRequestAttributes servlet
                 ? servlet.getRequest().getRemoteAddr() : "unknown";
     }
 

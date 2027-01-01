@@ -6,6 +6,7 @@ import com.baobab.core.shared.BaobabSharedStore;
 import com.baobab.core.shared.SharedKeys;
 import com.baobab.core.shared.SharedLimits;
 import com.baobab.core.utils.BaobabJsonUtils;
+import java.lang.reflect.Type;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.Set;
@@ -88,14 +89,14 @@ public final class BaobabCache {
      * {@code null} result is returned but not kept.
      */
     public <T> @Nullable T get(String key, Class<T> type, Duration ttl, Supplier<? extends @Nullable T> compute) {
-        return get(key, (java.lang.reflect.Type) type, ttl, compute);
+        return get(key, (Type) type, ttl, compute);
     }
 
     /**
      * Like {@link #get(String, Class, Duration, Supplier)}, for a generic type such as {@code List<Rate>}:
      * {@code get("all", new TypeReference<List<Rate>>() {}.getType(), ttl, this::load)}.
      */
-    public <T> @Nullable T get(String key, java.lang.reflect.Type type, Duration ttl, Supplier<? extends @Nullable T> compute) {
+    public <T> @Nullable T get(String key, Type type, Duration ttl, Supplier<? extends @Nullable T> compute) {
         Duration kept = limits.ttl(ttl);
         String full = key(key);
         T found = read(full, store.get(full), type);
@@ -142,7 +143,7 @@ public final class BaobabCache {
         return name;
     }
 
-    private <T> @Nullable T waitFor(String full, String fill, java.lang.reflect.Type type, Duration lease) {
+    private <T> @Nullable T waitFor(String full, String fill, Type type, Duration lease) {
         long deadline = System.nanoTime() + lease.toNanos();
         while (System.nanoTime() < deadline) {
             try {
@@ -170,7 +171,7 @@ public final class BaobabCache {
         store.set(full, json, ttl);
     }
 
-    private <T> @Nullable T read(String full, @Nullable String json, java.lang.reflect.Type type) {
+    private <T> @Nullable T read(String full, @Nullable String json, Type type) {
         if (json == null) return null;
         Optional<T> value = BaobabJsonUtils.tryFromJson(json, type);
         if (value.isEmpty()) store.delete(full); // Written by older code, or as another type: a miss, and dropped.

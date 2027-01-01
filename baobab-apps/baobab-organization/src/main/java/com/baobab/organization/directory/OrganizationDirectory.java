@@ -10,10 +10,17 @@ import com.baobab.core.persistence.ListOrder;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.tree.BaobabTrees;
 import com.baobab.core.utils.BaobabUuidUtils;
+import com.baobab.organization.access.OrganizationRecordScope;
 import com.baobab.organization.document.Assignment;
 import com.baobab.organization.document.OrganizationUnit;
 import com.baobab.organization.service.AssignmentService;
 import com.baobab.organization.service.OrganizationUnitService;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Supplier;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,10 +57,10 @@ public class OrganizationDirectory {
     private final OrganizationUnitService units;
     private final OrganizationSettingsCache settings;
     /** Records by unit, asked lazily: it depends on this directory itself. */
-    private final org.springframework.beans.factory.ObjectProvider<com.baobab.organization.access.OrganizationRecordScope> scope;
+    private final ObjectProvider<OrganizationRecordScope> scope;
 
     public OrganizationDirectory(AssignmentService assignments, OrganizationUnitService units, OrganizationSettingsCache settings,
-                                 org.springframework.beans.factory.ObjectProvider<com.baobab.organization.access.OrganizationRecordScope> scope) {
+                                 ObjectProvider<OrganizationRecordScope> scope) {
         this.assignments = assignments;
         this.units = units;
         this.settings = settings;
@@ -312,7 +319,7 @@ public class OrganizationDirectory {
     public List<Superior> superiorsOf(String email, int levels) {
         int wanted = Math.max(1, Math.min(levels, MAX_LEVELS));
         List<Superior> chain = new ArrayList<>();
-        java.util.Set<String> seen = new java.util.HashSet<>(List.of(normal(email)));
+        Set<String> seen = new HashSet<>(List.of(normal(email)));
         String current = normal(email);
         while (chain.size() < wanted) {
             Optional<Superior> next = superiorOf(current);
@@ -352,7 +359,7 @@ public class OrganizationDirectory {
         if (unit.equals(old.getUnit())) throw new BaobabValidationException("The person is already in that unit.");
         // Every rule this transfer touches, taken up front in one order, so two crossed transfers wait instead of
         // each holding one and waiting for the other.
-        java.util.TreeSet<String> keys = new java.util.TreeSet<>();
+        TreeSet<String> keys = new TreeSet<>();
         if (Boolean.TRUE.equals(old.getIsPrimary())) keys.add("organization-primary:" + old.getPerson());
         if (old.getResponsibility() != null) {
             keys.add("organization-holder:" + old.getUnit() + ":" + old.getResponsibility());
@@ -476,12 +483,12 @@ public class OrganizationDirectory {
         return system(() -> Baobab.db().getList(user, filters, limit, 0));
     }
 
-    private static <T> T system(java.util.function.Supplier<T> work) {
+    private static <T> T system(Supplier<T> work) {
         return Baobab.asSystem(work);
     }
 
     static String normal(String email) {
-        return email == null ? "" : email.trim().toLowerCase(java.util.Locale.ROOT);
+        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
     }
 
     private static LocalDate today() {

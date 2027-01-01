@@ -1,8 +1,6 @@
 {
   "resource_name": "SubTaskItem",
-  "resource_label": "Sub Task Item",
   "module": "task",
-  "table_name": "tabSubTaskItem",
   "tenant_scoped": true,
   "autoname": "UUID",
   "fields": [
@@ -34,7 +32,6 @@
       "label": "Due Date",
       "fieldtype": "date",
       "storage": "physical",
-      "required": false,
       "indexed": true,
       "in_list_view": true
     },
@@ -44,9 +41,6 @@
       "label": "Assigned To",
       "fieldtype": "link",
       "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "User"
     },
     {
@@ -54,10 +48,7 @@
       "fieldname": "notes",
       "label": "Notes",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     }
   ]
 }

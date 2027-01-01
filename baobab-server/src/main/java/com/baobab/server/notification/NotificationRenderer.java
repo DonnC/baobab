@@ -2,8 +2,10 @@ package com.baobab.server.notification;
 
 import com.baobab.core.exception.BaobabNotificationException;
 import com.baobab.core.notification.SimpleTemplate;
+import com.baobab.server.template.SandboxedTemplates;
 import freemarker.template.Configuration;
 import freemarker.template.Template;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -47,7 +49,7 @@ public class NotificationRenderer {
     }
 
     /** What a notification's placeholders may start with. */
-    public static final java.util.Set<String> ROOTS = java.util.Set.of("doc", "data", "recipient", "event", "link");
+    public static final Set<String> ROOTS = Set.of("doc", "data", "recipient", "event", "link");
 
     /**
      * Checks a template without running it: a FreeMarker template compiles, and every {@code {{ ... }}} placeholder
@@ -85,12 +87,12 @@ public class NotificationRenderer {
     }
 
     private static Configuration configuration(boolean asHtml) {
-        return com.baobab.server.template.SandboxedTemplates.configuration(asHtml);
+        return SandboxedTemplates.configuration(asHtml);
     }
 
     /** Only plain values reach a template, so nothing exposes Java objects. */
     static Object model(Object value) {
-        return com.baobab.server.template.SandboxedTemplates.model(value);
+        return SandboxedTemplates.model(value);
     }
 
     private static String firstLine(String message) {

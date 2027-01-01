@@ -1,8 +1,6 @@
 {
   "resource_name": "Version",
-  "resource_label": "Version",
   "module": "core",
-  "table_name": "tabVersion",
   "tenant_scoped": true,
   "autoname": "UUID",
   "user_cannot_create": true,
@@ -43,9 +41,7 @@
       "label": "Changes",
       "fieldtype": "text",
       "storage": "jsonb",
-      "required": true,
-      "indexed": false,
-      "in_list_view": false
+      "required": true
     }
   ]
 }

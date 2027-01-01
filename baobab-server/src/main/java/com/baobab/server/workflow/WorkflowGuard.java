@@ -9,9 +9,11 @@ import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.hooks.HookManager;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
+import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.service.GenericDocumentService;
 import com.baobab.core.workflow.WorkflowDefinition;
+import java.math.BigDecimal;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -39,7 +41,7 @@ class WorkflowGuard {
     // keep ordinary saves from touching them, so a workflow's locked fields never stop a cancel.
     private static final Set<String> SYSTEM_FIELDS = Set.of("name", "owner", "created_by", "modified_by", "created_at", "modified_at",
             "docstatus", "version", "id", "tenant_id", "additional_data", "idx",
-            com.baobab.core.metadata.BResourceDefinition.AMENDED_FROM, com.baobab.core.metadata.BResourceDefinition.CANCEL_REASON);
+            BResourceDefinition.AMENDED_FROM, BResourceDefinition.CANCEL_REASON);
 
     private final WorkflowCatalog catalog;
     private final WorkflowStore store;
@@ -162,7 +164,7 @@ class WorkflowGuard {
         if (a.equals(b)) return true;
         if (type == BFieldType.FLOAT || type == BFieldType.CURRENCY || type == BFieldType.INT) {
             try {
-                return !a.isEmpty() && !b.isEmpty() && new java.math.BigDecimal(a).compareTo(new java.math.BigDecimal(b)) == 0;
+                return !a.isEmpty() && !b.isEmpty() && new BigDecimal(a).compareTo(new BigDecimal(b)) == 0;
             } catch (NumberFormatException notNumbers) {
                 return false;
             }

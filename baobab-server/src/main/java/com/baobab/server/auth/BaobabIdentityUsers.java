@@ -10,6 +10,10 @@ import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.*;
 import com.baobab.core.security.*;
 import com.baobab.core.service.UserService;
+import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,13 +28,13 @@ public class BaobabIdentityUsers {
     private final UserService users;
     private final BaobabDB db;
     private final BResourceRegistry registry;
-    private final org.springframework.beans.factory.ObjectProvider<BaobabSecurityService> security;
+    private final ObjectProvider<BaobabSecurityService> security;
     public BaobabIdentityUsers(JdbcTemplate jdbc, UserService users, BaobabDB db, BResourceRegistry registry) {
         this(jdbc,users,db,registry,null);
     }
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public BaobabIdentityUsers(JdbcTemplate jdbc, UserService users, BaobabDB db, BResourceRegistry registry,
-            org.springframework.beans.factory.ObjectProvider<BaobabSecurityService> security) {
+            ObjectProvider<BaobabSecurityService> security) {
         this.jdbc=jdbc; this.users=users; this.db=db; this.registry=registry; this.security=security;
     }
     /**
@@ -78,7 +82,7 @@ public class BaobabIdentityUsers {
 
     /** Disables linked users the directory no longer lists (leavers). Never deletes. Returns how many were disabled. */
     @Transactional
-    public int disableMissing(String source, java.util.Set<String> seen) {
+    public int disableMissing(String source, Set<String> seen) {
         var linked=jdbc.queryForList("SELECT external_id,user_id FROM baobab_user_identity WHERE tenant_id=? AND source=?",
                 TenantContext.requireTenantId(),source);
         int disabled=0;
@@ -139,7 +143,7 @@ public class BaobabIdentityUsers {
         if(!BaobabSecurityService.LOCAL_IDENTITY_SOURCE.equals(source)) forgetLocalPassword(email);
         if(link) try { jdbc.update("INSERT INTO baobab_user_identity(tenant_id,source,external_id,user_id) VALUES (?,?,?,?)",
                 TenantContext.requireTenantId(),source,profile.externalId(),user.getId());
-        } catch (org.springframework.dao.DuplicateKeyException conflict) {
+        } catch (DuplicateKeyException conflict) {
             throw new BaobabAuthenticationException(BaobabAuthenticationException.Reason.IDENTITY_CONFLICT,"This identity was linked concurrently. Retry the operation.",conflict);
         }
         return user;

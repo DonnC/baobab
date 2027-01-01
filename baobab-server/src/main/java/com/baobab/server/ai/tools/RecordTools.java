@@ -6,13 +6,17 @@ import com.baobab.core.ai.BaobabAiApproval;
 import com.baobab.core.ai.BaobabAiTool;
 import com.baobab.core.ai.BaobabAiToolContext;
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabConflictException;
 import com.baobab.core.exception.BaobabNotFoundException;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.ListOrder;
+import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.server.api.AuthorizedDocumentWriter;
 import com.baobab.server.api.BaobabListFilters;
+import java.util.Locale;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -161,7 +165,7 @@ public class RecordTools {
                 // The card is about this record as it is now: it must exist, and its version is pinned, so the change is
                 // refused if the record is changed, or deleted and made again, before the user allows it.
                 BaobabDocument found = writer.find(type, name)
-                        .orElseThrow(() -> new com.baobab.core.exception.BaobabValidationException(type + " " + name + " does not exist."));
+                        .orElseThrow(() -> new BaobabValidationException(type + " " + name + " does not exist."));
                 Map<String, Object> current = records.view(type, found);
                 // Refuses before the card a table change that would erase rows holding values hidden from the assistant.
                 // Checked on a copy, so the card never receives the hidden values put back into rows.
@@ -196,7 +200,7 @@ public class RecordTools {
                 String type = records.requireWritable(requireText(input, "document_type"));
                 String name = requireText(input, "name");
                 BaobabDocument found = writer.find(type, name)
-                        .orElseThrow(() -> new com.baobab.core.exception.BaobabValidationException(type + " " + name + " does not exist."));
+                        .orElseThrow(() -> new BaobabValidationException(type + " " + name + " does not exist."));
                 return BaobabAiApproval.write(type, "Delete " + type + " " + name, Map.of()).pinning(Map.of("expected", pin(found)));
             }
             public Object execute(Map<String, Object> input, BaobabAiToolContext context) {
@@ -228,7 +232,7 @@ public class RecordTools {
                 String name = requireText(input, "name");
                 // Like update and delete: only for a record that exists, and refused if it changes before the user allows.
                 BaobabDocument found = writer.find(type, name)
-                        .orElseThrow(() -> new com.baobab.core.exception.BaobabValidationException(type + " " + name + " does not exist."));
+                        .orElseThrow(() -> new BaobabValidationException(type + " " + name + " does not exist."));
                 return BaobabAiApproval.write(type, "Run " + requireText(input, "method") + " on " + type + " " + name,
                         new LinkedHashMap<>(map(input, "args"))).pinning(Map.of("expected", pin(found)));
             }
@@ -276,11 +280,11 @@ public class RecordTools {
     static void rejectHidden(AiRecords records, String type, List<FilterCriterion> criteria, String orderBy) {
         Set<String> hidden = records.hidden(type);
         if (orderBy != null && hidden.contains(orderBy.trim())) {
-            throw new com.baobab.core.exception.BaobabValidationException("The assistant cannot sort by " + orderBy.trim() + ".");
+            throw new BaobabValidationException("The assistant cannot sort by " + orderBy.trim() + ".");
         }
         for (String field : fieldsOf(criteria)) {
             if (hidden.contains(field)) {
-                throw new com.baobab.core.exception.BaobabValidationException("The assistant cannot filter by " + field + ".");
+                throw new BaobabValidationException("The assistant cannot filter by " + field + ".");
             }
         }
     }
@@ -288,7 +292,7 @@ public class RecordTools {
     private static List<String> fieldsOf(List<FilterCriterion> criteria) {
         List<String> fields = new ArrayList<>();
         for (FilterCriterion criterion : criteria) {
-            if (criterion.operator() == com.baobab.core.persistence.SqlFilterOperator.ANY_OF) {
+            if (criterion.operator() == SqlFilterOperator.ANY_OF) {
                 criterion.groups().forEach(group -> fields.addAll(fieldsOf(group)));
             } else {
                 fields.add(criterion.field());
@@ -308,7 +312,7 @@ public class RecordTools {
 
     private static void describe(List<FilterCriterion> criteria, StringJoiner joiner) {
         for (FilterCriterion criterion : criteria) {
-            if (criterion.operator() == com.baobab.core.persistence.SqlFilterOperator.ANY_OF) {
+            if (criterion.operator() == SqlFilterOperator.ANY_OF) {
                 StringJoiner any = new StringJoiner(" or ", "(", ")");
                 for (List<FilterCriterion> group : criterion.groups()) {
                     StringJoiner inner = new StringJoiner(", ");
@@ -317,7 +321,7 @@ public class RecordTools {
                 }
                 joiner.add(any.toString());
             } else {
-                joiner.add(criterion.field() + " " + criterion.operator().sqlSymbol().toLowerCase(java.util.Locale.ROOT)
+                joiner.add(criterion.field() + " " + criterion.operator().sqlSymbol().toLowerCase(Locale.ROOT)
                         + " " + criterion.value());
             }
         }
@@ -336,9 +340,9 @@ public class RecordTools {
     /** Refuses the call unless the record is still the one, at the version, its card showed. */
     static void requirePinned(AuthorizedDocumentWriter writer, String type, String name, Map<String, Object> input) {
         Object expected = input.get("expected");
-        if (expected == null) throw new com.baobab.core.exception.BaobabValidationException("This change has no card behind it. Ask the user again.");
+        if (expected == null) throw new BaobabValidationException("This change has no card behind it. Ask the user again.");
         String now = writer.find(type, name).map(RecordTools::pin).orElse("missing");
         if (!expected.toString().equals(now))
-            throw new com.baobab.core.exception.BaobabConflictException(type + " " + name + " changed since the user was asked. Ask again.");
+            throw new BaobabConflictException(type + " " + name + " changed since the user was asked. Ask again.");
     }
 }

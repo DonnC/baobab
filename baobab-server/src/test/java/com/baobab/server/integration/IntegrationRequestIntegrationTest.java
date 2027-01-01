@@ -1,8 +1,8 @@
 package com.baobab.server.integration;
 
-import com.baobab.core.Baobab;
 import com.baobab.core.document.IntegrationRequest;
 import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.integration.BaobabIntegrationRequests;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
@@ -10,6 +10,7 @@ import com.baobab.core.service.IntegrationRequestService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +42,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class IntegrationRequestIntegrationTest {
     private static final String ADMIN = BaobabSecurityService.ADMIN_EMAIL;
     @Autowired private MockMvc mvc;
+    /** Injected rather than through Baobab: the full suite runs several application contexts in one JVM. */
+    @Autowired private BaobabIntegrationRequests requests;
     private String service;
 
     @BeforeEach
@@ -56,7 +59,7 @@ class IntegrationRequestIntegrationTest {
 
     @Test
     void savesUpdatesAndFindsARequest() {
-        IntegrationRequest sent = Baobab.integrationRequests().save(IntegrationRequest.outbound(service, "submit-receipt")
+        IntegrationRequest sent = requests.save(IntegrationRequest.outbound(service, "submit-receipt")
                 .about("Task", "task-1").endpoint("POST /v1/receipts?api_key=secret#top").externalId("RCPT-9")
                 .request(Map.of("total", 12.5)));
 
@@ -65,30 +68,30 @@ class IntegrationRequestIntegrationTest {
         assertThat(sent.getEndpoint()).isEqualTo("POST /v1/receipts");
         assertThat(sent.getRequest()).contains("12.5");
 
-        IntegrationRequest done = Baobab.integrationRequests().update(sent.getName(), IntegrationRequest.COMPLETED, 200, Map.of("fiscal_code", "Z1"), null);
+        IntegrationRequest done = requests.update(sent.getName(), IntegrationRequest.COMPLETED, 200, Map.of("fiscal_code", "Z1"), null);
         assertThat(done.getStatus()).isEqualTo(IntegrationRequest.COMPLETED);
         assertThat(done.getHttpStatus()).isEqualTo(200);
         assertThat(done.getResponse()).contains("Z1");
         assertThat(done.getRequest()).contains("12.5");
 
-        assertThat(Baobab.integrationRequests().byExternalId(service, "RCPT-9")).map(IntegrationRequest::getName).contains(sent.getName());
-        assertThat(Baobab.integrationRequests().find(Map.of(IntegrationRequest.REFERENCE_TYPE, "Task", IntegrationRequest.SERVICE, service), null, 10)
+        assertThat(requests.byExternalId(service, "RCPT-9")).map(IntegrationRequest::getName).contains(sent.getName());
+        assertThat(requests.find(Map.of(IntegrationRequest.REFERENCE_TYPE, "Task", IntegrationRequest.SERVICE, service), null, 10)
                 .records()).extracting(IntegrationRequest::getName).containsExactly(sent.getName());
-        assertThatThrownBy(() -> Baobab.integrationRequests().find(Map.of("request", "x"), null, 10))
+        assertThatThrownBy(() -> requests.find(Map.of("request", "x"), null, 10))
                 .isInstanceOf(BaobabValidationException.class);
     }
 
     @Test
     void shortensHugeBodiesAndRefusesUnknownValues() {
         String huge = "x".repeat(IntegrationRequestService.MAX_BODY_CHARS + 10);
-        IntegrationRequest kept = Baobab.integrationRequests().save(IntegrationRequest.inbound(service, "webhook").request(huge));
+        IntegrationRequest kept = requests.save(IntegrationRequest.inbound(service, "webhook").request(huge));
         assertThat(kept.getTruncated()).isTrue();
         assertThat(kept.getRequest()).startsWith("xxx").endsWith((huge.length()) + " characters in all")
                 .hasSizeLessThan(IntegrationRequestService.MAX_BODY_CHARS + 100);
 
-        assertThatThrownBy(() -> Baobab.integrationRequests().save(IntegrationRequest.outbound(service, "x").status("Sent")))
+        assertThatThrownBy(() -> requests.save(IntegrationRequest.outbound(service, "x").status("Sent")))
                 .isInstanceOf(BaobabValidationException.class);
-        assertThatThrownBy(() -> Baobab.integrationRequests().save(IntegrationRequest.outbound(" ", "x")))
+        assertThatThrownBy(() -> requests.save(IntegrationRequest.outbound(" ", "x")))
                 .isInstanceOf(BaobabValidationException.class);
     }
 
@@ -103,7 +106,7 @@ class IntegrationRequestIntegrationTest {
                 .content("{\"status\":\"Completed\",\"httpStatus\":204}"), ADMIN)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("Completed"));
         as(get("/api/integration-requests/" + name), ADMIN).andExpect(status().isOk())
-                .andExpect(jsonPath("$.request").value(org.hamcrest.Matchers.containsString("amount")));
+                .andExpect(jsonPath("$.request").value(Matchers.containsString("amount")));
         as(get("/api/integration-requests").param("service", service).param("external_id", "PAY-1"), ADMIN)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.requests[0].name").value(name))
                 .andExpect(jsonPath("$.requests[0].request").doesNotExist());

@@ -2,6 +2,7 @@ package com.baobab.server.authoring;
 
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.security.BaobabSecurityService;
+import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.workflow.WorkflowCatalog;
 import com.baobab.server.workflow.WorkflowForm;
 import org.springframework.beans.factory.ObjectProvider;
@@ -46,9 +47,9 @@ public class BaobabDocumentRuntimeService {
                     clientScriptService.runnable(documentType)
                             .orElse(BaobabClientScriptDefinition.disabled(documentType)),
                     new BaobabClientScriptEditorDescriptor(
-                            com.baobab.core.utils.BaobabConstants.ClientScriptEditor.PROVIDER,
-                            com.baobab.core.utils.BaobabConstants.ClientScriptEditor.LANGUAGE,
-                            com.baobab.core.utils.BaobabConstants.ClientScriptEditor.RUNTIME_API,
+                            BaobabConstants.ClientScriptEditor.PROVIDER,
+                            BaobabConstants.ClientScriptEditor.LANGUAGE,
+                            BaobabConstants.ClientScriptEditor.RUNTIME_API,
                             true,
                             true),
                     withWorkflow(documentType, securityService.buildRuntimeMetadata(documentType)),

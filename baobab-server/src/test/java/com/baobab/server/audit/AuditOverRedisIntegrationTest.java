@@ -9,9 +9,11 @@ import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
+import com.baobab.core.service.BaobabExceptionLogger;
 import com.baobab.core.stream.StreamEvent;
 import com.baobab.server.BaobabServerApplication;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -49,7 +51,7 @@ class AuditOverRedisIntegrationTest {
     @Autowired AuditRecorder recorder;
     @Autowired JdbcTemplate jdbc;
     @Autowired BaobabDB db;
-    @Autowired com.baobab.core.service.BaobabExceptionLogger exceptions;
+    @Autowired BaobabExceptionLogger exceptions;
 
     private int rows(String id) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM " + db.table("AuditEvent") + " WHERE id = ?", Integer.class, UUID.fromString(id));
@@ -60,7 +62,7 @@ class AuditOverRedisIntegrationTest {
         String id = TenantContext.callAs(ADMIN, () -> recorder.record(AuditEventRequest.builder()
                 .action("test.streamed").referenceType("Role").referenceId("r-1").httpStatus(201).build()));
         List<StreamEvent> carried = TenantContext.callAs(ADMIN, () -> {
-            List<StreamEvent> all = new java.util.ArrayList<>();
+            List<StreamEvent> all = new ArrayList<>();
             String after = null;
             do {
                 var page = Baobab.streams().named(AuditRecorder.STREAM).read(after, 1_000);
@@ -90,7 +92,7 @@ class AuditOverRedisIntegrationTest {
     @Test
     void failuresGoOnTheirStreamAndAreWrittenAsThePersonTheyHappenedTo() throws Exception {
         String title = "Streamed failure " + UUID.randomUUID();
-        TenantContext.runAs(ADMIN, () -> exceptions.logAsync(com.baobab.core.service.BaobabExceptionLogger.ExceptionLogCommand
+        TenantContext.runAs(ADMIN, () -> exceptions.logAsync(BaobabExceptionLogger.ExceptionLogCommand
                 .builder(title).source("test").throwable(new IllegalStateException("broken on purpose")).build()));
         String table = db.table("ExceptionLog");
         long deadline = System.currentTimeMillis() + 15_000;

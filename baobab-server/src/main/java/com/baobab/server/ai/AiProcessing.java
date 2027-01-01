@@ -2,6 +2,7 @@ package com.baobab.server.ai;
 
 import java.net.InetAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.util.Locale;
 
 /**
@@ -34,7 +35,7 @@ final class AiProcessing {
             InetAddress address = InetAddress.getByName(host);
             return address.isLoopbackAddress() || address.isSiteLocalAddress() || address.isLinkLocalAddress()
                     || (address.getAddress().length == 16 && (address.getAddress()[0] & 0xfe) == 0xfc);
-        } catch (java.net.UnknownHostException notAnAddress) {
+        } catch (UnknownHostException notAnAddress) {
             return false;
         }
     }

@@ -8,11 +8,12 @@ import org.springframework.security.authentication.AuthenticationServiceExceptio
 import org.springframework.security.authentication.BadCredentialsException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RemoteApiAuthenticationTest {
     @Test void sendsCredentialsAndAcceptsUniformIdentityFromApi() throws Exception {
-        ObjectMapper mapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/login", exchange -> {
             var body = mapper.readTree(exchange.getRequestBody());
@@ -38,7 +39,7 @@ class RemoteApiAuthenticationTest {
         } finally { server.stop(0); }
     }
     @Test void insecureRemoteUrlsAreRejected() {
-        assertThrows(IllegalArgumentException.class, () -> new RemoteApiBaobabAuthenticationProvider("http://example.org/login", tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), true));
-        assertThrows(IllegalArgumentException.class, () -> new RemoteApiBaobabAuthenticationProvider("http://127.0.0.1/login", tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build(), false));
+        assertThrows(IllegalArgumentException.class, () -> new RemoteApiBaobabAuthenticationProvider("http://example.org/login", JsonMapper.builderWithJackson2Defaults().build(), true));
+        assertThrows(IllegalArgumentException.class, () -> new RemoteApiBaobabAuthenticationProvider("http://127.0.0.1/login", JsonMapper.builderWithJackson2Defaults().build(), false));
     }
 }

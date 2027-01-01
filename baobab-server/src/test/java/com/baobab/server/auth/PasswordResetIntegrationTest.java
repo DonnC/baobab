@@ -1,8 +1,10 @@
 package com.baobab.server.auth;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.security.TenantContext;
 import com.baobab.server.BaobabServerApplication;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -32,8 +34,8 @@ class PasswordResetIntegrationTest {
     @Test
     void aResetLinkWorksOnceAndOnlyForAKnownLocalAccount() throws Exception {
         String email = "reset." + Long.toString(System.nanoTime(), 36) + "@example.org";
-        TenantContext.runAs(TenantContext.system(TENANT), () -> com.baobab.core.Baobab.create("User",
-                java.util.Map.of("email", email, "first_name", "Rudo", "last_name", "Reset")));
+        TenantContext.runAs(TenantContext.system(TENANT), () -> Baobab.create("User",
+                Map.of("email", email, "first_name", "Rudo", "last_name", "Reset")));
         credentials.setPassword(TENANT, email, "Old-password-123!");
 
         resets.start(TENANT, "nobody-" + email, "http://localhost:8080");

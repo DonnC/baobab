@@ -7,6 +7,10 @@ import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.FilterCriterion;
 import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.persistence.BaobabDB;
+import com.baobab.core.utils.BaobabConstants;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -50,8 +54,8 @@ public class ExceptionLogService extends DocumentService<ExceptionLog> {
      * The entry for the same failure seen since {@code since}, if any: repeats are counted on it instead of
      * filling the log with copies.
      */
-    public java.util.Optional<ExceptionLog> findRecent(String fingerprint, java.time.Instant since) {
-        return getList(com.baobab.core.utils.BaobabConstants.Resources.EXCEPTION_LOG, List.of(
+    public Optional<ExceptionLog> findRecent(String fingerprint, Instant since) {
+        return getList(BaobabConstants.Resources.EXCEPTION_LOG, List.of(
                 new FilterCriterion("fingerprint", SqlFilterOperator.EQ, fingerprint),
                 new FilterCriterion("last_seen", SqlFilterOperator.GTE, since)), 1, 0).stream().findFirst();
     }
@@ -62,14 +66,14 @@ public class ExceptionLogService extends DocumentService<ExceptionLog> {
      *
      * @return false when the entry is gone, so the caller logs a new one
      */
-    public boolean recordRepeat(ExceptionLog entry, java.time.Instant seenAt, String requestId, String clientIp) {
-        BResourceDefinition definition = resourceRegistry.getRequired(com.baobab.core.utils.BaobabConstants.Resources.EXCEPTION_LOG);
+    public boolean recordRepeat(ExceptionLog entry, Instant seenAt, String requestId, String clientIp) {
+        BResourceDefinition definition = resourceRegistry.getRequired(BaobabConstants.Resources.EXCEPTION_LOG);
         ExceptionLog current = entry;
         for (int attempt = 0; attempt < 5 && current != null; attempt++) {
             int seen = current.getOccurrences() == null ? 1 : current.getOccurrences();
-            Map<String, Object> expected = new java.util.HashMap<>();
+            Map<String, Object> expected = new HashMap<>();
             expected.put("occurrences", current.getOccurrences());
-            Map<String, Object> changes = new java.util.HashMap<>();
+            Map<String, Object> changes = new HashMap<>();
             changes.put("occurrences", seen + 1);
             changes.put("last_seen", seenAt);
             changes.put("request_id", requestId);
@@ -80,7 +84,7 @@ public class ExceptionLogService extends DocumentService<ExceptionLog> {
                 return true;
             }
             // Read from the table, not a cache, so the next attempt starts from the stored count.
-            current = getList(com.baobab.core.utils.BaobabConstants.Resources.EXCEPTION_LOG, List.of(
+            current = getList(BaobabConstants.Resources.EXCEPTION_LOG, List.of(
                     new FilterCriterion("name", SqlFilterOperator.EQ, current.getName())), 1, 0).stream().findFirst().orElse(null);
         }
         return current != null;

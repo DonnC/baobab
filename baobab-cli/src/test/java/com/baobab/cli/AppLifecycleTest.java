@@ -1,8 +1,18 @@
 package com.baobab.cli;
 
+import com.baobab.core.backup.BackupTar;
+import com.baobab.core.backup.H2Backup;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.module.BaobabAppManifest;
 import com.baobab.core.module.InstalledAppsState.InstalledAppEntry;
+import com.github.luben.zstd.ZstdInputStream;
+import com.github.luben.zstd.ZstdOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.TreeMap;
+import java.util.stream.Stream;
+import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -191,7 +201,7 @@ class AppLifecycleTest {
         Apps.install(workspace, Apps.read(module), false);
         Path metadata = module.resolve("src/main/resources/baobab/metadata/Visit.bresource.json");
         Files.writeString(metadata, """
-                {"resource_name": "Visit", "table_name": "tabvisit", "fields": [{"fieldname": "customer", "fieldtype": "Data"}]}
+                {"resource_name": "Visit", "fields": [{"fieldname": "customer", "fieldtype": "Data"}]}
                 """);
         sql(workspace, "CREATE TABLE tabvisit (id VARCHAR(36) PRIMARY KEY, customer VARCHAR(140))",
                 "INSERT INTO tabvisit VALUES ('1', 'Acme')",
@@ -220,7 +230,7 @@ class AppLifecycleTest {
 
         Path backup = Backups.create(workspace, Database.of(workspace), root.resolve("backups"), true, passphrase);
         assertThat(backup.getFileName().toString()).endsWith(".tar.zst");
-        String plain = new String(new com.github.luben.zstd.ZstdInputStream(Files.newInputStream(backup)).readAllBytes(), java.nio.charset.StandardCharsets.ISO_8859_1);
+        String plain = new String(new ZstdInputStream(Files.newInputStream(backup)).readAllBytes(), StandardCharsets.ISO_8859_1);
         assertThat(plain).doesNotContain(key, "tabnote", "confidential");
         sql(workspace, "INSERT INTO tabnote VALUES ('2', 'later')");
 
@@ -230,7 +240,7 @@ class AppLifecycleTest {
         Backups.restore(workspace, Database.of(workspace), backup, passphrase);
         assertThat(count(workspace, "tabnote")).isEqualTo(1);
         assertThat(Files.readString(upload)).isEqualTo("a confidential report");
-        try (java.util.stream.Stream<Path> staging = Files.list(root.resolve(".baobab/staging"))) {
+        try (Stream<Path> staging = Files.list(root.resolve(".baobab/staging"))) {
             assertThat(staging).isEmpty();
         }
     }
@@ -310,7 +320,7 @@ class AppLifecycleTest {
         sql(workspace, "CREATE TABLE tabnote (id INT)", "INSERT INTO tabnote VALUES (1)");
         Path backup = Backups.create(workspace, null, true);
         byte[] bytes = Files.readAllBytes(backup);
-        Files.write(backup, java.util.Arrays.copyOf(bytes, bytes.length / 2));
+        Files.write(backup, Arrays.copyOf(bytes, bytes.length / 2));
         sql(workspace, "INSERT INTO tabnote VALUES (2)");
         assertThatThrownBy(() -> Backups.restore(workspace, backup)).isInstanceOf(RuntimeException.class);
         assertThat(count(workspace, "tabnote")).isEqualTo(2);
@@ -335,27 +345,27 @@ class AppLifecycleTest {
     /** A hand-made archive holding {@code sql} as its H2 database and {@code files} as its uploads. */
     private Path archive(String name, String sql, String keyId, Map<String, String> files) throws IOException {
         Path archive = root.resolve(name + ".tar.zst");
-        java.io.ByteArrayOutputStream dump = new java.io.ByteArrayOutputStream();
-        try (OutputStream out = new java.util.zip.GZIPOutputStream(dump)) {
+        ByteArrayOutputStream dump = new ByteArrayOutputStream();
+        try (OutputStream out = new GZIPOutputStream(dump)) {
             out.write(sql.getBytes());
         }
-        java.io.ByteArrayOutputStream index = new java.io.ByteArrayOutputStream();
-        try (OutputStream out = new java.util.zip.GZIPOutputStream(index)) {
-            for (var file : new java.util.TreeMap<>(files).entrySet()) out.write((name + "\t" + file.getValue().length() + "\t1000\t" + file.getKey() + "\n").getBytes());
+        ByteArrayOutputStream index = new ByteArrayOutputStream();
+        try (OutputStream out = new GZIPOutputStream(index)) {
+            for (var file : new TreeMap<>(files).entrySet()) out.write((name + "\t" + file.getValue().length() + "\t1000\t" + file.getKey() + "\n").getBytes());
         }
         String manifest = "{\"scope\": \"baobab-backup\", \"format\": 2, \"name\": \"" + name + "\", \"created_at\": \"2026-12-30T00:00:00Z\", "
                 + "\"database\": \"h2\", \"files_included\": " + !files.isEmpty() + ", \"files_full\": true, \"files_total\": " + files.size()
                 + (keyId != null ? ", \"secret_key_id\": \"" + keyId + "\"" : "") + "}";
-        try (com.baobab.core.backup.BackupTar.Writer tar = new com.baobab.core.backup.BackupTar.Writer(new com.github.luben.zstd.ZstdOutputStream(Files.newOutputStream(archive)))) {
+        try (BackupTar.Writer tar = new BackupTar.Writer(new ZstdOutputStream(Files.newOutputStream(archive)))) {
             entry(tar, "manifest.json", manifest.getBytes());
             entry(tar, "files.index", index.toByteArray());
-            entry(tar, "database/" + com.baobab.core.backup.H2Backup.FILE, dump.toByteArray());
-            for (var file : new java.util.TreeMap<>(files).entrySet()) entry(tar, "files/" + file.getKey(), file.getValue().getBytes());
+            entry(tar, "database/" + H2Backup.FILE, dump.toByteArray());
+            for (var file : new TreeMap<>(files).entrySet()) entry(tar, "files/" + file.getKey(), file.getValue().getBytes());
         }
         return archive;
     }
 
-    private static void entry(com.baobab.core.backup.BackupTar.Writer tar, String name, byte[] bytes) throws IOException {
+    private static void entry(BackupTar.Writer tar, String name, byte[] bytes) throws IOException {
         try (OutputStream out = tar.entry(name, bytes.length, 1_000_000L)) {
             out.write(bytes);
         }

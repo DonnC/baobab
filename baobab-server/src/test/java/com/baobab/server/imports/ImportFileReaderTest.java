@@ -1,5 +1,11 @@
 package com.baobab.server.imports;
 
+import com.baobab.core.exception.BaobabValidationException;
+import java.util.Collections;
+import java.util.function.UnaryOperator;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -18,7 +24,7 @@ class ImportFileReaderTest {
     }
     @Test void rejectsOversizedColumnsAndCells() {
         assertThatThrownBy(()->read("name\n"+"a".repeat(32769))).hasMessageContaining("Cell");
-        assertThatThrownBy(()->read(String.join(",",java.util.Collections.nCopies(129,"col"))+"\nrow")).hasMessageContaining("columns");
+        assertThatThrownBy(()->read(String.join(",",Collections.nCopies(129,"col"))+"\nrow")).hasMessageContaining("columns");
     }
     @Test void rejectsInvalidUtf8AndWorkbookRelationships() {
         assertThatThrownBy(()->reader.read(new ByteArrayInputStream(new byte[]{(byte)0xff}),"data.csv",null,",")).hasMessageContaining("UTF-8");
@@ -40,7 +46,7 @@ class ImportFileReaderTest {
         byte[] external=change(workbook,"xl/_rels/workbook.xml.rels",xml->xml.replace("Target=\"worksheets/sheet1.xml\"","Target=\"https://example.org/data.xml\" TargetMode=\"External\""));
         assertThatThrownBy(()->reader.read(new ByteArrayInputStream(external),"data.xlsx",null,",")).hasMessageContaining("relationship");
         byte[] entities=change(workbook,"xl/workbook.xml",xml->"<!"+"DOC"+"TYPE workbook [<!ENTITY external SYSTEM 'file:///not-readable'>]>"+xml);
-        assertThatThrownBy(()->reader.read(new ByteArrayInputStream(entities),"data.xlsx",null,",")).isInstanceOf(com.baobab.core.exception.BaobabValidationException.class);
+        assertThatThrownBy(()->reader.read(new ByteArrayInputStream(entities),"data.xlsx",null,",")).isInstanceOf(BaobabValidationException.class);
     }
     @Test void streamsFiveThousandRowsBeforeReachingEndOfFile() throws Exception {
         StringBuilder text=new StringBuilder("subject,description\n");
@@ -50,13 +56,13 @@ class ImportFileReaderTest {
         var result=reader.stream(input,"large.csv",row->{if(seen[0]++==0)unreadAtFirst[0]=input.available()>0;});
         assertThat(result.rows()).isEqualTo(5000);assertThat(seen[0]).isEqualTo(5000);assertThat(unreadAtFirst[0]).isTrue();
     }
-    private static byte[] change(byte[] bytes,String path,java.util.function.UnaryOperator<String> transform) throws Exception {
+    private static byte[] change(byte[] bytes,String path,UnaryOperator<String> transform) throws Exception {
         var output=new ByteArrayOutputStream();
-        try(var input=new java.util.zip.ZipInputStream(new ByteArrayInputStream(bytes));var zip=new java.util.zip.ZipOutputStream(output)) {
+        try(var input=new ZipInputStream(new ByteArrayInputStream(bytes));var zip=new ZipOutputStream(output)) {
             for(var entry=input.getNextEntry();entry!=null;entry=input.getNextEntry()) {
                 byte[] data=input.readAllBytes();
                 if(entry.getName().equals(path)) data=transform.apply(new String(data,StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
-                zip.putNextEntry(new java.util.zip.ZipEntry(entry.getName()));zip.write(data);zip.closeEntry();
+                zip.putNextEntry(new ZipEntry(entry.getName()));zip.write(data);zip.closeEntry();
             }
         }return output.toByteArray();
     }

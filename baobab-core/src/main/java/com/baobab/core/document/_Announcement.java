@@ -1,5 +1,7 @@
 package com.baobab.core.document;
 
+import java.time.Instant;
+import java.util.Arrays;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -24,10 +26,10 @@ public abstract class _Announcement extends BaobabDocument {
     private String actionLabel;
     private String actionLink;
     private String template;
-    private java.time.Instant showFrom;
-    private java.time.Instant showUntil;
+    private Instant showFrom;
+    private Instant showUntil;
     private String status;
-    private java.time.Instant sentAt;
+    private Instant sentAt;
     private Integer reached;
     /** How many people confirmed a pop-up that needs acknowledgement. */
     private Integer acknowledged;
@@ -41,7 +43,7 @@ public abstract class _Announcement extends BaobabDocument {
         Object value = getData().get("recipients");
         if (value instanceof List<?> list) return list.stream().map(String::valueOf).map(String::trim).filter(text -> !text.isEmpty()).toList();
         if (value == null) return List.of();
-        return java.util.Arrays.stream(value.toString().split("[\\n,]")).map(String::trim).filter(text -> !text.isEmpty()).toList();
+        return Arrays.stream(value.toString().split("[\\n,]")).map(String::trim).filter(text -> !text.isEmpty()).toList();
     }
     public void setRecipients(List<String> value) { putDataValue("recipients", value); }
 }

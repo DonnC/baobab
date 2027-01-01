@@ -6,6 +6,7 @@ import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
+import com.baobab.core.security.BaobabSecretKeys;
 import com.baobab.core.security.BaobabSecrets;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.service.DocumentService;
@@ -13,6 +14,9 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.security.TenantContext;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
+import java.sql.Connection;
+import java.util.Locale;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -63,21 +67,21 @@ class SecretFieldIntegrationTest {
     @BeforeEach
     void defineProbe() {
         if (registry.find(TYPE).isPresent()) return;
-        postgres = jdbc.execute((java.sql.Connection connection) -> connection.getMetaData().getDatabaseProductName())
-                .toLowerCase(java.util.Locale.ROOT).contains("postgres");
+        postgres = jdbc.execute((Connection connection) -> connection.getMetaData().getDatabaseProductName())
+                .toLowerCase(Locale.ROOT).contains("postgres");
         String json = postgres ? "jsonb" : "clob";
-        jdbc.execute("CREATE TABLE IF NOT EXISTS secret_probe (id uuid PRIMARY KEY, name varchar(140) NOT NULL, tenant_id varchar(140) NOT NULL,"
+        jdbc.execute("CREATE TABLE IF NOT EXISTS tabSecretProbe (id uuid PRIMARY KEY, name varchar(140) NOT NULL, tenant_id varchar(140) NOT NULL,"
                 + " owner varchar(140), created_at timestamp with time zone NOT NULL, modified_at timestamp with time zone NOT NULL,"
                 + " created_by varchar(140), modified_by varchar(140), docstatus integer NOT NULL, version integer NOT NULL,"
                 + " additional_data " + json + " NOT NULL, label varchar(255), api_key TEXT)");
-        jdbc.execute("CREATE TABLE IF NOT EXISTS secret_probe_row (id uuid PRIMARY KEY, name varchar(140) NOT NULL, tenant_id varchar(140) NOT NULL,"
+        jdbc.execute("CREATE TABLE IF NOT EXISTS tabSecretProbeRow (id uuid PRIMARY KEY, name varchar(140) NOT NULL, tenant_id varchar(140) NOT NULL,"
                 + " owner varchar(140), created_at timestamp with time zone NOT NULL, modified_at timestamp with time zone NOT NULL,"
                 + " created_by varchar(140), modified_by varchar(140), docstatus integer NOT NULL, version integer NOT NULL,"
                 + " parent_id uuid, parenttype varchar(140), parentfield varchar(140), idx integer, additional_data " + json + " NOT NULL)");
-        registry.register(new BResourceDefinition("SecretProbeRow", "Secret Probe Row", "Test", "secret_probe_row", true, "UUID", List.of(
+        registry.register(new BResourceDefinition("SecretProbeRow", "Secret Probe Row", "Test", null, true, "UUID", List.of(
                 new BFieldDefinition("row-label", "row_label", "Row label", BFieldType.DATA, FieldStorage.JSONB, false, null, false, false),
                 new BFieldDefinition("row-token", "token", "Token", BFieldType.SECRET, FieldStorage.JSONB, false, null, false, false))));
-        registry.register(new BResourceDefinition(TYPE, "Secret Probe", "Test", "secret_probe", true, "UUID", true, List.of(
+        registry.register(new BResourceDefinition(TYPE, "Secret Probe", "Test", null, true, "UUID", true, List.of(
                 new BFieldDefinition("f-label", "label", "Label", BFieldType.DATA, FieldStorage.PHYSICAL, false, null, false, true),
                 new BFieldDefinition("f-key", "api_key", "API key", BFieldType.SECRET, FieldStorage.PHYSICAL, false, null, false, true),
                 new BFieldDefinition("f-pin", "pin", "PIN", BFieldType.SECRET, FieldStorage.JSONB, false, null, false, false),
@@ -96,11 +100,11 @@ class SecretFieldIntegrationTest {
         assertThat(body).doesNotContain("plain-api-key-1", "4821", "row-token-1", "bsec:");
         String id = JsonPath.read(body, "$.id");
 
-        Map<String, Object> row = jdbc.queryForMap("SELECT api_key, CAST(additional_data AS varchar) AS data FROM secret_probe WHERE id = ?", java.util.UUID.fromString(id));
+        Map<String, Object> row = jdbc.queryForMap("SELECT api_key, CAST(additional_data AS varchar) AS data FROM tabSecretProbe WHERE id = ?", UUID.fromString(id));
         assertThat((String) row.get("api_key")).startsWith(BaobabSecrets.PREFIX);
         assertThat((String) row.get("data")).doesNotContain("4821", "row-token-1", "rows").contains(BaobabSecrets.PREFIX);
-        assertThat(jdbc.queryForObject("SELECT CAST(additional_data AS varchar) FROM secret_probe_row WHERE parent_id = ?", String.class,
-                java.util.UUID.fromString(id))).doesNotContain("row-token-1").contains(BaobabSecrets.PREFIX);
+        assertThat(jdbc.queryForObject("SELECT CAST(additional_data AS varchar) FROM tabSecretProbeRow WHERE parent_id = ?", String.class,
+                UUID.fromString(id))).doesNotContain("row-token-1").contains(BaobabSecrets.PREFIX);
 
         BaobabDocument stored = TenantContext.callAs(TenantContext.system(TENANT), () -> documents.getDocument(TYPE, id).orElseThrow());
         assertThat(secrets.reveal(stored, "api_key")).isEqualTo("plain-api-key-1");
@@ -172,18 +176,18 @@ class SecretFieldIntegrationTest {
     void backfillEncryptsPlainValuesAndWipesRetiredColumns() throws Exception {
         String id = JsonPath.read(as(post("/api/document/" + TYPE).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"label\":\"Legacy\"}")).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
-        jdbc.execute("ALTER TABLE secret_probe ADD COLUMN IF NOT EXISTS __del_1_api_key varchar(255)");
-        jdbc.update("UPDATE secret_probe SET __del_1_api_key = 'legacy-plain', api_key = NULL WHERE id = ?", java.util.UUID.fromString(id));
+        jdbc.execute("ALTER TABLE tabSecretProbe ADD COLUMN IF NOT EXISTS __del_1_api_key varchar(255)");
+        jdbc.update("UPDATE tabSecretProbe SET __del_1_api_key = 'legacy-plain', api_key = NULL WHERE id = ?", UUID.fromString(id));
         jdbc.update("DELETE FROM baobab_secret_backfill WHERE document_type = ?", TYPE);
 
         backfill.run();
 
         assertThat(stored(id)).startsWith(BaobabSecrets.PREFIX);
         assertThat(reveal(id, "api_key")).isEqualTo("legacy-plain");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM secret_probe WHERE __del_1_api_key IS NOT NULL", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tabSecretProbe WHERE __del_1_api_key IS NOT NULL", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM baobab_secret_backfill WHERE document_type = ?", Integer.class, TYPE)).isPositive();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM baobab_secret_key WHERE key_id = ?", Integer.class,
-                com.baobab.core.security.BaobabSecretKeys.Key.of(Base64.getDecoder().decode(KEY)).id())).isOne();
+                BaobabSecretKeys.Key.of(Base64.getDecoder().decode(KEY)).id())).isOne();
     }
 
     @Test
@@ -199,11 +203,11 @@ class SecretFieldIntegrationTest {
     }
 
     private String stored(String id) {
-        return jdbc.queryForObject("SELECT api_key FROM secret_probe WHERE id = ?", String.class, java.util.UUID.fromString(id));
+        return jdbc.queryForObject("SELECT api_key FROM tabSecretProbe WHERE id = ?", String.class, UUID.fromString(id));
     }
 
     private String reveal(String id, String field) {
-        return secrets.reveal(stored(id), TENANT, TYPE, java.util.UUID.fromString(id), field);
+        return secrets.reveal(stored(id), TENANT, TYPE, UUID.fromString(id), field);
     }
 
     private ResultActions as(MockHttpServletRequestBuilder request) throws Exception {

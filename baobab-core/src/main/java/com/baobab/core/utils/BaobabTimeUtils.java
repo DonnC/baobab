@@ -2,7 +2,10 @@ package com.baobab.core.utils;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 
 public final class BaobabTimeUtils {
 
@@ -24,14 +27,14 @@ public final class BaobabTimeUtils {
             return timestamp.toInstant();
         }
         // Baobab writes times in UTC, so a time read back without a zone (such as from a query row) is UTC.
-        if (value instanceof java.time.LocalDateTime local) {
-            return local.toInstant(java.time.ZoneOffset.UTC);
+        if (value instanceof LocalDateTime local) {
+            return local.toInstant(ZoneOffset.UTC);
         }
         String text = value.toString();
         try {
             return Instant.parse(text);
-        } catch (java.time.format.DateTimeParseException noZone) {
-            return java.time.LocalDateTime.parse(text.replace(' ', 'T')).toInstant(java.time.ZoneOffset.UTC);
+        } catch (DateTimeParseException noZone) {
+            return LocalDateTime.parse(text.replace(' ', 'T')).toInstant(ZoneOffset.UTC);
         }
     }
 }

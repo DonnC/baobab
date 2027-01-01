@@ -1,7 +1,9 @@
 package com.baobab.core.security;
 
+import com.baobab.core.module.AppsTurnedOff;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,7 +28,7 @@ public record BaobabSecuritySnapshot(
     }
 
     public boolean canAccessModule(String moduleId) {
-        if (com.baobab.core.module.AppsTurnedOff.app(moduleId)) return false; // an app turned off is closed to everyone
+        if (AppsTurnedOff.app(moduleId)) return false; // an app turned off is closed to everyone
         if (systemMode) {
             return true;
         }
@@ -35,7 +37,7 @@ public record BaobabSecuritySnapshot(
     }
 
     public boolean canDesignModule(String moduleId) {
-        if (com.baobab.core.module.AppsTurnedOff.app(moduleId)) return false;
+        if (AppsTurnedOff.app(moduleId)) return false;
         if (systemMode) {
             return true;
         }
@@ -44,7 +46,7 @@ public record BaobabSecuritySnapshot(
     }
 
     public boolean canAccessDocument(String documentType, String action) {
-        if (com.baobab.core.module.AppsTurnedOff.document(documentType)) return false;
+        if (AppsTurnedOff.document(documentType)) return false;
         if (systemMode) {
             return true;
         }
@@ -55,14 +57,14 @@ public record BaobabSecuritySnapshot(
     public Set<String> visibleDocuments() {
         return documents.entrySet().stream()
                 .filter(entry -> entry.getValue() != null && entry.getValue().access())
-                .filter(entry -> !com.baobab.core.module.AppsTurnedOff.document(entry.getKey()))
+                .filter(entry -> !AppsTurnedOff.document(entry.getKey()))
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toUnmodifiableSet());
     }
 
     /** This snapshot with only {@code types} left open: what a Connected App limited to those documents may reach. */
     public BaobabSecuritySnapshot limitedTo(Set<String> types) {
-        Map<String, BaobabDocumentPermission> kept = new java.util.LinkedHashMap<>();
+        Map<String, BaobabDocumentPermission> kept = new LinkedHashMap<>();
         documents.forEach((type, permission) -> { if (types.contains(type)) kept.put(type, permission); });
         // An administrator's snapshot opens everything at once; limited, it holds only these types' rights.
         return new BaobabSecuritySnapshot(tenantId, false, currentUser, modules, Map.copyOf(kept), principals);

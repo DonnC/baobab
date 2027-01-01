@@ -1,5 +1,6 @@
 package com.baobab.core.unique;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.shared.BaobabSharedStore;
 import com.baobab.core.shared.SharedKeys;
 import java.time.Clock;
@@ -41,7 +42,7 @@ public final class BaobabUniques {
     /** The workspace's time zone from its settings, or the server's outside a running application. */
     private static ZoneId workspaceZone() {
         try {
-            return com.baobab.core.Baobab.settings().regional().timeZone();
+            return Baobab.settings().regional().timeZone();
         } catch (RuntimeException notRunning) {
             return ZoneId.systemDefault();
         }

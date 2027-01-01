@@ -1,17 +1,33 @@
 package com.baobab.server.audit;
 
 import com.baobab.core.audit.*;
+import com.baobab.core.context.BaobabExecution;
 import com.baobab.core.document.*;
+import com.baobab.core.exception.BaobabPersistenceException;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.metadata.BResourceRegistry;
+import com.baobab.core.persistence.BaobabListQueryPlanner;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.security.*;
 import com.baobab.core.utils.BaobabConstants;
+import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.server.BaobabServerApplication;
+import com.baobab.server.imports.ImportPostgresIntegrationTest;
+import java.time.Duration;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -24,38 +40,38 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(classes=BaobabServerApplication.class,properties="baobab.scheduling.enabled=false")
 @AutoConfigureMockMvc
-@org.springframework.context.annotation.Import(AuditIntegrationTest.Policies.class)
+@Import(AuditIntegrationTest.Policies.class)
 @ActiveProfiles("test")
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 class AuditIntegrationTest {
-    @org.springframework.boot.test.context.TestConfiguration
+    @TestConfiguration
     static class Policies {
-        @org.springframework.context.annotation.Bean BaobabFieldPolicy historicalPolicy() {
+        @Bean BaobabFieldPolicy historicalPolicy() {
             return new BaobabFieldPolicy() {
                 @Override public void beforeResponse(String type,Map<String,Object> record) {
                     if("Role".equals(type)) record.remove("description");
                 }
             };
         }
-        @org.springframework.context.annotation.Bean BaobabRecordScope roleScope() {
-            return type -> "Role".equals(type)?List.of(new com.baobab.core.persistence.FilterCriterion("role_name",com.baobab.core.persistence.SqlFilterOperator.NE,"Audit hidden role")):List.of();
+        @Bean BaobabRecordScope roleScope() {
+            return type -> "Role".equals(type)?List.of(new FilterCriterion("role_name",SqlFilterOperator.NE,"Audit hidden role")):List.of();
         }
     }
-    @org.springframework.test.context.DynamicPropertySource
-    static void database(org.springframework.test.context.DynamicPropertyRegistry properties) {
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry properties) {
         if (System.getenv("BAOBAB_IMPORT_TEST_URL") != null)
-            com.baobab.server.imports.ImportPostgresIntegrationTest.database(properties);
+            ImportPostgresIntegrationTest.database(properties);
     }
-    @Autowired com.baobab.core.utils.BaobabJsonUtils json;
+    @Autowired BaobabJsonUtils json;
     @Autowired AuditRecorder audit;
     @Autowired DocumentService<BaobabDocument> documents;
     @Autowired PlatformTransactionManager transactions;
     @Autowired JdbcTemplate jdbc;
-    @Autowired com.baobab.core.persistence.BaobabListQueryPlanner planner;
-    @Autowired com.baobab.core.metadata.BResourceRegistry registry;
+    @Autowired BaobabListQueryPlanner planner;
+    @Autowired BResourceRegistry registry;
     private String table(String type) {return planner.sqlDialect().tableName(registry.getRequired(type).tableName());}
     @Autowired MockMvc mvc;
-    private <T> T as(String tenant,java.util.function.Supplier<T> work) {
+    private <T> T as(String tenant,Supplier<T> work) {
         return TenantContext.callAs(new TenantExecution(tenant,"audit-test-user",Set.of(),false),work);
     }
     private long count(String reference) {
@@ -67,16 +83,16 @@ class AuditIntegrationTest {
             GenericDocument doc=new GenericDocument();doc.setResourceType("Role");doc.getData().put("role_name",key);
             BaobabDocument saved=documents.insert("Role",doc);
             String id=saved.getId().toString();
-            await().atMost(java.time.Duration.ofSeconds(5)).untilAsserted(()->assertThat(count(id)).isEqualTo(1));
+            await().atMost(Duration.ofSeconds(5)).untilAsserted(()->assertThat(count(id)).isEqualTo(1));
             assertThat(jdbc.queryForObject("SELECT action FROM " + table("AuditEvent") + " WHERE reference_id = ?",String.class,id)).isEqualTo(AuditFields.DOCUMENT_CREATED);
             saved.getData().put("description","Updated");
-            documents.save(saved);await().atMost(java.time.Duration.ofSeconds(5)).untilAsserted(()->assertThat(count(id)).isEqualTo(2));
+            documents.save(saved);await().atMost(Duration.ofSeconds(5)).untilAsserted(()->assertThat(count(id)).isEqualTo(2));
             new TransactionTemplate(transactions).executeWithoutResult(status->{
                 audit.recordSync("app.rolled_back","Role",id);
                 status.setRollbackOnly();
             });
             assertThat(count(id)).isEqualTo(2);
-            documents.delete(saved);await().atMost(java.time.Duration.ofSeconds(5)).untilAsserted(()->assertThat(count(id)).isEqualTo(3));
+            documents.delete(saved);await().atMost(Duration.ofSeconds(5)).untilAsserted(()->assertThat(count(id)).isEqualTo(3));
             assertThat(jdbc.queryForList("SELECT action FROM " + table("AuditEvent") + " WHERE reference_id = ?",String.class,id)).contains(AuditFields.DOCUMENT_DELETED);
             return null;
         });
@@ -84,10 +100,10 @@ class AuditIntegrationTest {
     @Test void customEventsAreBoundedMaskedScopedAndCorrelated() throws Exception {
         String name=as("default",()->{
             var request=AuditExecutionContext.create("external-id","POST","/api/test","127.0.0.1","test-agent");
-            return com.baobab.core.context.BaobabExecution.current().withAudit(request).call(()->{
+            return BaobabExecution.current().withAudit(request).call(()->{
                 String id=audit.recordSync(AuditEventRequest.builder().action("custom.reviewed").details(Map.of("password","sensitive-one","nested",List.of(Map.of("token","sensitive-two")))).build());
                 assertThat(documents.toDocumentMap("AuditEvent",documents.getDocument("AuditEvent",id).orElseThrow()).toString()).contains("***","external-id").doesNotContain("sensitive-one","sensitive-two");
-                assertThatThrownBy(()->audit.recordSync(AuditEventRequest.builder().action("custom.big").details(Map.of("value","x".repeat(20000))).build())).isInstanceOf(com.baobab.core.exception.BaobabValidationException.class);
+                assertThatThrownBy(()->audit.recordSync(AuditEventRequest.builder().action("custom.big").details(Map.of("value","x".repeat(20000))).build())).isInstanceOf(BaobabValidationException.class);
                 return id;
             });
         });
@@ -102,7 +118,7 @@ class AuditIntegrationTest {
                 .andExpect(status().isForbidden()).andReturn();
         String id=result.getResponse().getHeader(BaobabConstants.HEADER_AUDIT_ID);
         assertThat(id).isNotBlank().isNotEqualTo("spoofed-request-id");
-        await().atMost(java.time.Duration.ofSeconds(5)).untilAsserted(()->assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table("AuditEvent") + " WHERE request_id = ?",Long.class,id)).isEqualTo(1));
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(()->assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table("AuditEvent") + " WHERE request_id = ?",Long.class,id)).isEqualTo(1));
         assertThat(jdbc.queryForObject("SELECT actor FROM " + table("AuditEvent") + " WHERE request_id = ? AND category = ?",String.class,id,AuditCategory.REQUEST.name())).isEqualTo(BaobabSecurityService.ADMIN_EMAIL);
         assertThat(jdbc.queryForObject("SELECT external_request_id FROM " + table("AuditEvent") + " WHERE request_id = ? AND category = ?",String.class,id,AuditCategory.REQUEST.name())).isEqualTo("spoofed-request-id");
         assertThat(AuditExecutionContext.current()).isEmpty();
@@ -113,7 +129,7 @@ class AuditIntegrationTest {
                 .content("{\"username\":\"unknown-user\",\"password\":\"never-store-this\"}"))
                 .andExpect(status().isUnauthorized()).andReturn();
         String id=result.getResponse().getHeader(BaobabConstants.HEADER_AUDIT_ID);
-        await().atMost(java.time.Duration.ofSeconds(5)).untilAsserted(()->assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table("AuditEvent") + " WHERE request_id = ?",Long.class,id)).isEqualTo(1));
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(()->assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table("AuditEvent") + " WHERE request_id = ?",Long.class,id)).isEqualTo(1));
         var row=jdbc.queryForMap("SELECT tenant_id,actor,action,outcome,additional_data FROM " + table("AuditEvent") + " WHERE request_id = ?",id);
         assertThat(row.values().toString()).contains("__baobab_security__","anonymous","auth.login","DENIED").doesNotContain("never-store-this",BaobabSecurityService.ADMIN_EMAIL);
     }
@@ -140,7 +156,7 @@ class AuditIntegrationTest {
             GenericDocument version=new GenericDocument();version.getData().put("ref_type","Role");version.getData().put("ref_id",visible.getId().toString());
             version.getData().put("changed_by","audit-test-user");version.getData().put("changes",json.writeSnapshot(Map.of("description",Map.of("old","private-history-one","new","private-history-two"))));
             var change=documents.insert("Version",version);
-            await().atMost(java.time.Duration.ofSeconds(5)).untilAsserted(()->assertThat(count(visible.getId().toString())).isEqualTo(1));
+            await().atMost(Duration.ofSeconds(5)).untilAsserted(()->assertThat(count(visible.getId().toString())).isEqualTo(1));
             return new String[]{visible.getName(),privateRole.getName(),change.getName()};
         });
         mvc.perform(get("/api/audit/document/Role/{name}",refs[0]).header(BaobabConstants.HEADER_ACTOR,BaobabSecurityService.ADMIN_EMAIL))
@@ -161,7 +177,7 @@ class AuditIntegrationTest {
         as("default",()->{
             String id=audit.recordSync("custom.retention_fixture","Role","maintenance-test");
             var event=documents.getDocument("AuditEvent",id).orElseThrow();
-            assertThatThrownBy(()->documents.save(event)).isInstanceOf(com.baobab.core.exception.BaobabValidationException.class);
+            assertThatThrownBy(()->documents.save(event)).isInstanceOf(BaobabValidationException.class);
             documents.delete(event);assertThat(documents.getDocument("AuditEvent",id)).isEmpty();return null;
         });
     }
@@ -174,7 +190,7 @@ class AuditIntegrationTest {
                 GenericDocument role=new GenericDocument();role.setId(id);role.getData().put("role_name",roleName);
                 assertThatThrownBy(()->new TransactionTemplate(transactions).executeWithoutResult(status->{
                     documents.insert("Role",role);audit.recordSync("custom.required_evidence","Role",id.toString());
-                })).isInstanceOf(com.baobab.core.exception.BaobabPersistenceException.class);
+                })).isInstanceOf(BaobabPersistenceException.class);
                 assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM "+table("Role")+" WHERE role_name = ?",Long.class,roleName)).isZero();
                 assertThat(count(id.toString())).isZero();
             } finally {jdbc.execute("ALTER TABLE "+table("AuditEvent")+" DROP CONSTRAINT "+constraint);}

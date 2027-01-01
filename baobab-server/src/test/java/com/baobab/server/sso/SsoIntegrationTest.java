@@ -4,6 +4,8 @@ import com.baobab.core.Baobab;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.ConnectedApp;
 import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.persistence.SqlFilterOperator;
 import com.baobab.core.security.BaobabAuthenticatedUser;
 import com.baobab.core.security.BaobabAuthenticationProvider;
 import com.baobab.core.security.BaobabSecurityService;
@@ -13,7 +15,20 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.server.BaobabServerApplication;
 import com.baobab.server.auth.BaobabSignIn;
 import com.jayway.jsonpath.JsonPath;
+import com.sun.net.httpserver.HttpServer;
 import jakarta.servlet.http.Cookie;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
+import org.awaitility.Awaitility;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -94,7 +109,7 @@ class SsoIntegrationTest {
         @Bean
         BaobabSignInClaims branchClaim() {
             return (user, app, scopes, claims) -> {
-                claims.put("branch", new java.util.concurrent.atomic.AtomicReference<>("Harare"));
+                claims.put("branch", new AtomicReference<>("Harare"));
                 claims.put("sub", "someone-else");
             };
         }
@@ -107,7 +122,7 @@ class SsoIntegrationTest {
 
     @Test
     void aPersonSignsInAllowsTheAppOnceAndTheAppLearnsWhoTheyAre() throws Exception {
-        ConnectedApp app = app(Map.of("scopes", java.util.List.of("profile", "email", "roles")));
+        ConnectedApp app = app(Map.of("scopes", List.of("profile", "email", "roles")));
         String secret = secret(app);
 
         visit(authorize(app, "openid profile email roles")).andExpect(status().is3xxRedirection())
@@ -197,8 +212,8 @@ class SsoIntegrationTest {
 
     @Test
     void anAppMayUseTheApiAsThePersonUntilTheyTakeThatBack() throws Exception {
-        ConnectedApp reader = trusted(Map.of("scopes", java.util.List.of("profile")));
-        ConnectedApp user = trusted(Map.of("scopes", java.util.List.of("profile", "api")));
+        ConnectedApp reader = trusted(Map.of("scopes", List.of("profile")));
+        ConnectedApp user = trusted(Map.of("scopes", List.of("profile", "api")));
         String secret = secret(user), readerSecret = secret(reader);
         signInTo(user, "openid");
         String tokens = exchange(user, secret, location(visit(authorize(user, "openid api")))).andReturn().getResponse().getContentAsString();
@@ -224,10 +239,10 @@ class SsoIntegrationTest {
     @Test
     void aServerAppCallsAsItsServiceUserWithClientCredentials() throws Exception {
         // What Desk saves in the Acts As link: the user's id.
-        String adminUser = system(() -> Baobab.service(com.baobab.core.document.BaobabDocument.class).getList("User",
-                java.util.List.of(new com.baobab.core.persistence.FilterCriterion("email", com.baobab.core.persistence.SqlFilterOperator.EQ, ADMIN)), 1, 0)
+        String adminUser = system(() -> Baobab.service(BaobabDocument.class).getList("User",
+                List.of(new FilterCriterion("email", SqlFilterOperator.EQ, ADMIN)), 1, 0)
                 .getFirst().getId().toString());
-        ConnectedApp service = app(Map.of("scopes", java.util.List.of("api", "profile"), "service_user", adminUser));
+        ConnectedApp service = app(Map.of("scopes", List.of("api", "profile"), "service_user", adminUser));
         String secret = secret(service);
         var answer = mvc.perform(token(service, secret).param("grant_type", "client_credentials")).andReturn().getResponse();
         assertThat(answer.getStatus()).as(answer.getContentAsString()).isEqualTo(200);
@@ -245,11 +260,11 @@ class SsoIntegrationTest {
         // The audit names the app and records a machine, not the service user as a person (a refused write is audited).
         mvc.perform(post("/api/document/AuditEvent").header("Authorization", "Bearer " + access)
                 .contentType("application/json").content("{}")).andExpect(status().is4xxClientError());
-        java.util.function.Supplier<java.util.List<com.baobab.core.document.BaobabDocument>> audited = () -> system(() ->
-                Baobab.service(com.baobab.core.document.BaobabDocument.class).getList("AuditEvent",
-                java.util.List.of(new com.baobab.core.persistence.FilterCriterion("connected_app",
-                        com.baobab.core.persistence.SqlFilterOperator.LIKE, "%" + service.getClientId() + "%")), 5, 0));
-        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(5)).until(() -> !audited.get().isEmpty());
+        Supplier<List<BaobabDocument>> audited = () -> system(() ->
+                Baobab.service(BaobabDocument.class).getList("AuditEvent",
+                List.of(new FilterCriterion("connected_app",
+                        SqlFilterOperator.LIKE, "%" + service.getClientId() + "%")), 5, 0));
+        Awaitility.await().atMost(Duration.ofSeconds(5)).until(() -> !audited.get().isEmpty());
         assertThat(audited.get()).allSatisfy(event -> {
             assertThat(String.valueOf(event.fieldValue("connected_app"))).endsWith("· client_credentials");
             assertThat(event.fieldValue("actor_kind")).isEqualTo("MACHINE");
@@ -265,9 +280,9 @@ class SsoIntegrationTest {
         api(access).andExpect(status().isUnauthorized());
 
         // Without a service user, or without API, an app gets no token of its own.
-        ConnectedApp person = app(Map.of("scopes", java.util.List.of("api")));
+        ConnectedApp person = app(Map.of("scopes", List.of("api")));
         mvc.perform(token(person, secret(person)).param("grant_type", "client_credentials")).andExpect(status().isBadRequest());
-        assertThatThrownBy(() -> app(Map.of("scopes", java.util.List.of("profile"), "service_user", adminUser)))
+        assertThatThrownBy(() -> app(Map.of("scopes", List.of("profile"), "service_user", adminUser)))
                 .hasMessageContaining("Acts As needs API or Read-only API");
     }
 
@@ -368,7 +383,7 @@ class SsoIntegrationTest {
         ConnectedApp portal = app(Map.of("app_type", ConnectedApp.BROWSER));
         String back = location(visit(authorize(portal, "openid profile api")));
         assertThat(back).startsWith(RETURN + "?error=invalid_scope");
-        assertThat(java.net.URLDecoder.decode(back, java.nio.charset.StandardCharsets.UTF_8))
+        assertThat(URLDecoder.decode(back, StandardCharsets.UTF_8))
                 .contains("under May Use in Connected Apps: Everything the person can, through the API.").doesNotContain("Name;");
         assertThat(system(() -> Baobab.connectedApps().setup(portal.getName())).problems())
                 .anyMatch(problem -> problem.contains("Everything the person can, through the API"));
@@ -388,13 +403,13 @@ class SsoIntegrationTest {
                 .andExpect(jsonPath("$.client_id").value(server.getClientId()))
                 .andExpect(jsonPath("$.scopes").value("openid profile email"))
                 .andExpect(jsonPath("$.problems").isEmpty())
-                .andExpect(jsonPath("$.examples[*].label").value(org.hamcrest.Matchers.contains("Spring Boot", "Node.js", "Python (FastAPI)", "Any other application")))
+                .andExpect(jsonPath("$.examples[*].label").value(Matchers.contains("Spring Boot", "Node.js", "Python (FastAPI)", "Any other application")))
                 .andExpect(jsonPath("$.examples[2].code").value(containsString("client_id=\"" + server.getClientId() + "\"")))
                 .andExpect(jsonPath("$.examples[2].code").value(containsString("\"code_challenge_method\": \"S256\"")))
                 .andExpect(jsonPath("$.examples[0].code").value(containsString("client-id: " + server.getClientId())))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString(secret))));
+                .andExpect(content().string(Matchers.not(containsString(secret))));
 
-        ConnectedApp browserApp = app(Map.of("app_type", ConnectedApp.BROWSER, "scopes", java.util.List.of("profile", "api")));
+        ConnectedApp browserApp = app(Map.of("app_type", ConnectedApp.BROWSER, "scopes", List.of("profile", "api")));
         visit("/api/connected-apps/" + browserApp.getName() + "/setup")
                 .andExpect(jsonPath("$.problems[0]").value(containsString("https://portal.example.com may not call the API yet")))
                 .andExpect(jsonPath("$.examples[0].code").value(containsString("signInWithBaobab")));
@@ -421,7 +436,7 @@ class SsoIntegrationTest {
 
         visit(signInTo(app(Map.of()), "openid profile"));
         jdbc.update("UPDATE oauth2_authorization SET created_at = ? WHERE state IS NOT NULL",
-                java.sql.Timestamp.from(java.time.Instant.now().minus(java.time.Duration.ofDays(2))));
+                Timestamp.from(Instant.now().minus(Duration.ofDays(2))));
         signIns.removeExpired();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM oauth2_authorization WHERE state IS NOT NULL", Integer.class)).isZero();
     }
@@ -430,7 +445,7 @@ class SsoIntegrationTest {
 
     @Test
     void aReadOnlyTokenReadsButChangesNothingAndNamesBaobabsApiAsItsAudience() throws Exception {
-        ConnectedApp app = trusted(Map.of("scopes", java.util.List.of("profile", "api.read")));
+        ConnectedApp app = trusted(Map.of("scopes", List.of("profile", "api.read")));
         String secret = secret(app);
         signInTo(app, "openid");
         String access = JsonPath.read(exchange(app, secret, location(visit(authorize(app, "openid api.read"))))
@@ -443,8 +458,8 @@ class SsoIntegrationTest {
 
     @Test
     void anAppLimitedToSomeDocumentsReachesOnlyThoseWhateverItsUserMayDo() throws Exception {
-        ConnectedApp service = app(Map.of("scopes", java.util.List.of("api.read"), "service_user", adminId(), "redirect_uris", "",
-                "document_types", java.util.List.of("Role")));
+        ConnectedApp service = app(Map.of("scopes", List.of("api.read"), "service_user", adminId(), "redirect_uris", "",
+                "document_types", List.of("Role")));
         String access = JsonPath.read(mvc.perform(token(service, secret(service)).param("grant_type", "client_credentials"))
                 .andReturn().getResponse().getContentAsString(), "$.access_token");
         // The service user is an administrator, yet the token reaches Roles only.
@@ -452,17 +467,17 @@ class SsoIntegrationTest {
         mvc.perform(get("/api/resource/PrintLayout").header("Authorization", "Bearer " + access)).andExpect(status().isForbidden());
         mvc.perform(get("/api/resource/WebPage").header("Authorization", "Bearer " + access)).andExpect(status().isForbidden());
 
-        assertThatThrownBy(() -> app(Map.of("scopes", java.util.List.of("api.read"), "service_user", adminId(), "redirect_uris", "",
-                "document_types", java.util.List.of("NoSuchThing")))).hasMessageContaining("no document type named NoSuchThing");
-        assertThatThrownBy(() -> app(Map.of("scopes", java.util.List.of("profile"), "document_types", java.util.List.of("Role"))))
+        assertThatThrownBy(() -> app(Map.of("scopes", List.of("api.read"), "service_user", adminId(), "redirect_uris", "",
+                "document_types", List.of("NoSuchThing")))).hasMessageContaining("no document type named NoSuchThing");
+        assertThatThrownBy(() -> app(Map.of("scopes", List.of("profile"), "document_types", List.of("Role"))))
                 .hasMessageContaining("Only These Documents needs API");
     }
 
     @Test
     void aServiceOnlyAppNeedsNoReturnAddressAndItsPreviousSecretWorksUntilItsTimeRunsOut() throws Exception {
-        ConnectedApp service = app(Map.of("scopes", java.util.List.of("api.read"), "service_user", adminId(), "redirect_uris", ""));
+        ConnectedApp service = app(Map.of("scopes", List.of("api.read"), "service_user", adminId(), "redirect_uris", ""));
         String first = secret(service), second = secret(service);
-        for (String secret : java.util.List.of(first, second)) {
+        for (String secret : List.of(first, second)) {
             var answer = mvc.perform(token(service, secret).param("grant_type", "client_credentials")).andReturn().getResponse();
             assertThat(answer.getStatus()).as(answer.getContentAsString()).isEqualTo(200);
         }
@@ -481,7 +496,7 @@ class SsoIntegrationTest {
         mvc.perform(token(service, second).param("grant_type", "client_credentials")).andExpect(status().isOk());
         system(() -> {
             ConnectedApp saved = Baobab.service(ConnectedApp.class).getDocument("ConnectedApp", service.getName()).orElseThrow();
-            saved.setPreviousSecretUntil(java.time.Instant.now().minusSeconds(1).toString());
+            saved.setPreviousSecretUntil(Instant.now().minusSeconds(1).toString());
             return Baobab.service(ConnectedApp.class).save(saved);
         });
         mvc.perform(token(service, second).param("grant_type", "client_credentials")).andExpect(status().isUnauthorized());
@@ -490,8 +505,8 @@ class SsoIntegrationTest {
 
     @Test
     void anAppWithASignOutNoticeAddressIsToldWhenSomeoneSignsOutAndEndingAllSignInsEndsTheirTokens() throws Exception {
-        var received = new java.util.concurrent.LinkedBlockingQueue<String>();
-        var notices = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        var received = new LinkedBlockingQueue<String>();
+        var notices = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         notices.createContext("/signed-out", exchange -> {
             received.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             exchange.sendResponseHeaders(200, -1);
@@ -499,7 +514,7 @@ class SsoIntegrationTest {
         });
         notices.start();
         try {
-            ConnectedApp app = trusted(Map.of("scopes", java.util.List.of("profile", "api"), "app_type", ConnectedApp.SERVER,
+            ConnectedApp app = trusted(Map.of("scopes", List.of("profile", "api"), "app_type", ConnectedApp.SERVER,
                     "backchannel_logout_uri", "http://127.0.0.1:" + notices.getAddress().getPort() + "/signed-out"));
             String secret = secret(app);
             signInTo(app, "openid");
@@ -514,9 +529,9 @@ class SsoIntegrationTest {
                     .andReturn().getResponse().getContentAsString(), "$.access_token");
             api(again).andExpect(status().isOk());
             submit("/sso/apps/remove", Map.of("app", app.getClientId())).andExpect(status().is3xxRedirection());
-            String body = received.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+            String body = received.poll(5, TimeUnit.SECONDS);
             assertThat(body).startsWith("logout_token=");
-            Map<String, Object> notice = claims(java.net.URLDecoder.decode(body.substring("logout_token=".length()), StandardCharsets.UTF_8));
+            Map<String, Object> notice = claims(URLDecoder.decode(body.substring("logout_token=".length()), StandardCharsets.UTF_8));
             assertThat(String.valueOf(notice.get("aud"))).contains(app.getClientId());
             assertThat(String.valueOf(notice.get("events"))).contains(SignOutNotices.EVENT);
             assertThat(notice.get("sub")).isNotNull();
@@ -527,8 +542,8 @@ class SsoIntegrationTest {
     }
 
     private static String adminId() {
-        return system(() -> Baobab.service(com.baobab.core.document.BaobabDocument.class).getList("User",
-                java.util.List.of(new com.baobab.core.persistence.FilterCriterion("email", com.baobab.core.persistence.SqlFilterOperator.EQ, ADMIN)), 1, 0)
+        return system(() -> Baobab.service(BaobabDocument.class).getList("User",
+                List.of(new FilterCriterion("email", SqlFilterOperator.EQ, ADMIN)), 1, 0)
                 .getFirst().getId().toString());
     }
 
@@ -544,12 +559,12 @@ class SsoIntegrationTest {
 
     private static ConnectedApp create(Map<String, Object> values) {
         Map<String, Object> all = new HashMap<>(Map.of("app_name", "Portal " + System.nanoTime(), "redirect_uris", RETURN,
-                "scopes", java.util.List.of("profile", "email")));
+                "scopes", List.of("profile", "email")));
         all.putAll(values);
         return (ConnectedApp) Baobab.create("ConnectedApp", all);
     }
 
-    private static <T> T system(java.util.function.Supplier<T> work) {
+    private static <T> T system(Supplier<T> work) {
         return TenantContext.callAs(TenantContext.system("default"), work);
     }
 

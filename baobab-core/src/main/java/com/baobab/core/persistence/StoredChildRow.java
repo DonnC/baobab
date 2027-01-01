@@ -1,8 +1,11 @@
 package com.baobab.core.persistence;
 
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.exception.BaobabPersistenceException;
 import com.baobab.core.utils.BaobabTimeUtils;
 import com.baobab.core.utils.BaobabUuidUtils;
+import java.sql.Date;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -80,7 +83,7 @@ record StoredChildRow(Map<String, Object> row) {
             if (stored instanceof UUID) {
                 return stored.equals(BaobabUuidUtils.toUuid(incoming));
             }
-            if (stored instanceof java.sql.Date date) {
+            if (stored instanceof Date date) {
                 return date.toLocalDate().equals(incoming instanceof LocalDate day ? day : LocalDate.parse(incoming.toString()));
             }
             if (stored instanceof Timestamp || stored instanceof OffsetDateTime) {
@@ -113,8 +116,8 @@ record StoredChildRow(Map<String, Object> row) {
         // Written and read back, so both sides went through the same serialization.
         try {
             return mapper.readTree(mapper.writeValueAsString(present));
-        } catch (tools.jackson.core.JacksonException exception) {
-            throw new com.baobab.core.exception.BaobabPersistenceException("Failed to compare additional_data", exception);
+        } catch (JacksonException exception) {
+            throw new BaobabPersistenceException("Failed to compare additional_data", exception);
         }
     }
 

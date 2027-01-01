@@ -1,5 +1,6 @@
 package com.baobab.core.document;
 
+import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -22,7 +23,7 @@ public abstract class _ExceptionLog extends BaobabDocument {
     private String requestMethod;
     private String requestPath;
     private Integer occurrences;
-    private java.time.Instant lastSeen;
+    private Instant lastSeen;
     private String fingerprint;
     private String origin;
     private String requestId;

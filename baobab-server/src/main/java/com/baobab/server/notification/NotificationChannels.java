@@ -2,6 +2,12 @@ package com.baobab.server.notification;
 
 import com.baobab.core.exception.BaobabNotificationException;
 import com.baobab.core.notification.BaobabNotificationChannel;
+import com.baobab.core.notification.NotificationAddress;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -18,16 +24,16 @@ public class NotificationChannels {
     /** Messages to a phone number; the provider decides whether they go as SMS, WhatsApp or otherwise. */
     public static final String PHONE = "phone";
     /** Types that were separate before Phone covered them; still accepted from app code and old settings. */
-    private static final java.util.Set<String> FORMER_PHONE_TYPES = java.util.Set.of("sms", "whatsapp");
+    private static final Set<String> FORMER_PHONE_TYPES = Set.of("sms", "whatsapp");
 
     /** A channel type trimmed; null becomes blank, and the former {@code sms} and {@code whatsapp} become {@code phone}. */
     public static String normalize(String type) {
         String trimmed = type == null ? "" : type.trim();
-        return FORMER_PHONE_TYPES.contains(trimmed.toLowerCase(java.util.Locale.ROOT)) ? PHONE : trimmed;
+        return FORMER_PHONE_TYPES.contains(trimmed.toLowerCase(Locale.ROOT)) ? PHONE : trimmed;
     }
 
     /** The former type names, for the one-time move of stored settings. */
-    static java.util.Set<String> formerPhoneTypes() {
+    static Set<String> formerPhoneTypes() {
         return FORMER_PHONE_TYPES;
     }
 
@@ -46,7 +52,7 @@ public class NotificationChannels {
     /** Installed types that reach people, which people can mute; a webhook reaches a system. */
     public SortedSet<String> personalTypes() {
         SortedSet<String> types = new TreeSet<>();
-        channels.stream().filter(channel -> channel.address() != com.baobab.core.notification.NotificationAddress.NONE)
+        channels.stream().filter(channel -> channel.address() != NotificationAddress.NONE)
                 .forEach(channel -> types.add(channel.type()));
         return types;
     }
@@ -58,8 +64,8 @@ public class NotificationChannels {
     }
 
     /** Every installed type's name in Desk, by type. */
-    public java.util.SortedMap<String, String> typeLabels() {
-        java.util.SortedMap<String, String> labels = new java.util.TreeMap<>();
+    public SortedMap<String, String> typeLabels() {
+        SortedMap<String, String> labels = new TreeMap<>();
         types().forEach(type -> labels.put(type, typeLabel(type)));
         return labels;
     }
@@ -70,10 +76,10 @@ public class NotificationChannels {
     }
 
     /** Each installed type with its providers, in the same order as {@link #ofType}. */
-    public java.util.SortedMap<String, List<String>> providers() {
-        java.util.SortedMap<String, List<String>> providers = new java.util.TreeMap<>();
+    public SortedMap<String, List<String>> providers() {
+        SortedMap<String, List<String>> providers = new TreeMap<>();
         for (BaobabNotificationChannel channel : channels)
-            providers.computeIfAbsent(channel.type(), ignored -> new java.util.ArrayList<>()).add(channel.provider());
+            providers.computeIfAbsent(channel.type(), ignored -> new ArrayList<>()).add(channel.provider());
         return providers;
     }
 

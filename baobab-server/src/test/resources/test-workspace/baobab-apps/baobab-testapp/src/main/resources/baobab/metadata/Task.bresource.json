@@ -1,8 +1,6 @@
 {
   "resource_name": "Task",
-  "resource_label": "Task",
   "module": "testapp",
-  "table_name": "tabTask",
   "tenant_scoped": true,
   "autoname": "TSK-{YYYY}-{#####}",
   "fields": [
@@ -21,10 +19,7 @@
       "fieldname": "description",
       "label": "Description",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "task-status",
@@ -56,7 +51,6 @@
       "label": "Due Date",
       "fieldtype": "date",
       "storage": "physical",
-      "required": false,
       "indexed": true,
       "in_list_view": true
     },
@@ -66,8 +60,6 @@
       "label": "Assigned To",
       "fieldtype": "link",
       "storage": "jsonb",
-      "required": false,
-      "indexed": false,
       "options": "User"
     },
     {
@@ -76,7 +68,6 @@
       "label": "Project",
       "fieldtype": "link",
       "storage": "physical",
-      "required": false,
       "indexed": true,
       "in_list_view": true,
       "options": "Project"
@@ -86,10 +77,7 @@
       "fieldname": "completion_artifact_url",
       "label": "Completion Artifact URL",
       "fieldtype": "data",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "task-sub-task-items",
@@ -97,9 +85,6 @@
       "label": "Sub Task Items",
       "fieldtype": "table",
       "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false,
       "options": "SubTaskItem"
     }
   ]

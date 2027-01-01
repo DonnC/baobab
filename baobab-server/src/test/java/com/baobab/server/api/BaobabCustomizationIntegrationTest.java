@@ -3,6 +3,7 @@ package com.baobab.server.api;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.server.BaobabServerApplication;
 import com.jayway.jsonpath.JsonPath;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -147,7 +148,7 @@ class BaobabCustomizationIntegrationTest {
                 """;
         as(put("/api/core/document/User/customizations/hr").contentType(MediaType.APPLICATION_JSON).content(nested))
                 .andExpect(status().isBadRequest())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("A table inside table rows is not supported yet")));
+                .andExpect(content().string(Matchers.containsString("A table inside table rows is not supported yet")));
         assertThat(USER_CUSTOMIZATIONS.resolve("custom_hr_team.json")).doesNotExist();
         // Other spellings of a table are caught too, and a row type must be named exactly.
         as(put("/api/core/document/User/customizations/hr").contentType(MediaType.APPLICATION_JSON).content(nested.replace("\"Table\"", "\"JSON Table\"")))
@@ -155,7 +156,7 @@ class BaobabCustomizationIntegrationTest {
         as(put("/api/core/document/User/customizations/hr").contentType(MediaType.APPLICATION_JSON)
                         .content(nested.replace("\"options\": \"User\"", "\"options\": \"user\"")))
                 .andExpect(status().isBadRequest())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("is not a document type here")));
+                .andExpect(content().string(Matchers.containsString("is not a document type here")));
 
         String fine = """
                 { "owner": "hr", "fields": [ { "field": { "fieldname": "custom_hr_note", "fieldtype": "Data", "label": "Note" }, "placement": {} } ] }

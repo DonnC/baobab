@@ -1,10 +1,13 @@
 package com.baobab.server.api;
 
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.*;
 import com.baobab.core.security.*;
 import com.baobab.core.audit.*;
 import com.baobab.core.service.DocumentService;
 import com.baobab.server.auth.*;
+import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import java.util.*;
 
@@ -14,12 +17,12 @@ public class UserManagementController {
     private final BaobabAuthenticationGateway gateway;
     private final IdentityLifecycleService lifecycle;
     private final AuthorizedDocumentWriter writer;
-    private final DocumentService<com.baobab.core.document.BaobabDocument> documents;
+    private final DocumentService<BaobabDocument> documents;
     private final BaobabSecurityService security;
     private final BaobabFieldPolicies policies;
     private final AdSettings adSettings;
     public UserManagementController(BaobabAuthenticationGateway gateway,IdentityLifecycleService lifecycle,
-            AuthorizedDocumentWriter writer,DocumentService<com.baobab.core.document.BaobabDocument> documents,BaobabSecurityService security, BaobabFieldPolicies policies, AdSettings adSettings) {
+            AuthorizedDocumentWriter writer,DocumentService<BaobabDocument> documents,BaobabSecurityService security, BaobabFieldPolicies policies, AdSettings adSettings) {
         this.gateway=gateway; this.lifecycle=lifecycle; this.writer=writer; this.documents=documents; this.security=security; this.policies=policies;this.adSettings=adSettings;
     }
     @GetMapping("/provider")
@@ -46,9 +49,9 @@ public class UserManagementController {
         AuditExecutionContext.action(AuditFields.USERS_REFETCH,AuditCategory.SECURITY);
         return Map.of("job",lifecycle.refetch(name));
     }
-    @org.springframework.transaction.annotation.Transactional
+    @Transactional
     @PostMapping("/{name}/api-credentials")
-    public org.springframework.http.ResponseEntity<Map<String,String>> rotate(@PathVariable String name) {
+    public ResponseEntity<Map<String,String>> rotate(@PathVariable String name) {
         AuditExecutionContext.action(AuditFields.USER_API_ROTATE,AuditCategory.SECURITY);
         requireCredentialFields();
         writer.require("User","WRITE");
@@ -59,7 +62,7 @@ public class UserManagementController {
         var saved=writer.write("User",name,Map.of("client_auth_enabled",true,"client_id",id,"client_secret",secret,"version",current.getVersion()),null);
         if(!Boolean.TRUE.equals(saved.fieldValue("client_auth_enabled")) || !id.equals(Objects.toString(saved.fieldValue("client_id"),"")))
             throw new BaobabPermissionDeniedException("API credential fields are protected by policy");
-        return org.springframework.http.ResponseEntity.ok().header("Cache-Control","no-store").body(Map.of("clientId",id,"clientSecret",secret));
+        return ResponseEntity.ok().header("Cache-Control","no-store").body(Map.of("clientId",id,"clientSecret",secret));
     }
     @DeleteMapping("/{name}/api-credentials")
     public void revoke(@PathVariable String name) {

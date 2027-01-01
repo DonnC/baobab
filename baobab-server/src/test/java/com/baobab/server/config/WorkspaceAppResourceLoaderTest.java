@@ -9,6 +9,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -19,7 +20,7 @@ class WorkspaceAppResourceLoaderTest {
 
     @Test
     void shouldLoadInstalledAppResourcesFromDeployedLayout() throws Exception {
-        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
         Path workspaceRoot = tempDir.resolve("runtime-workspace");
         Path appRoot = workspaceRoot.resolve("baobab-apps").resolve("baobab-testapp");
         Files.createDirectories(appRoot.resolve("baobab/metadata"));
@@ -84,7 +85,7 @@ class WorkspaceAppResourceLoaderTest {
         Files.createDirectories(workspaceRoot.resolve(".baobab"));
 
         WorkspaceAppResourceLoader loader = new WorkspaceAppResourceLoader(
-                workspaceLocator(workspaceRoot), tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build());
+                workspaceLocator(workspaceRoot), JsonMapper.builderWithJackson2Defaults().build());
 
         assertThat(loader.configuredAppModules()).isEmpty();
         assertThat(loader.loadInstalledAppMetadata()).isEmpty();

@@ -1,13 +1,9 @@
 {
   "resource_name": "NotificationDelivery",
-  "resource_label": "Notification Delivery",
   "module": "core",
-  "table_name": "tabNotificationDelivery",
   "tenant_scoped": true,
   "autoname": "UUID",
-  "track_changes": false,
   "user_cannot_create": true,
-  "virtual_document": false,
   "fields": [
     {
       "field_id": "notification-delivery-notification",
@@ -15,7 +11,6 @@
       "label": "Notification",
       "fieldtype": "link",
       "storage": "physical",
-      "required": false,
       "indexed": true,
       "in_list_view": true,
       "options": "Notification"
@@ -26,7 +21,6 @@
       "label": "Channel Type",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
       "indexed": true,
       "in_list_view": true
     },
@@ -36,8 +30,6 @@
       "label": "Channel",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -46,7 +38,6 @@
       "label": "Recipient",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
       "indexed": true,
       "in_list_view": true
     },
@@ -55,40 +46,28 @@
       "fieldname": "address",
       "label": "Address",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "notification-delivery-subject",
       "fieldname": "subject",
       "label": "Subject",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "notification-delivery-body",
       "fieldname": "body",
       "label": "Body",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "notification-delivery-text-body",
       "fieldname": "text_body",
       "label": "Text",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "notification-delivery-status",
@@ -96,7 +75,6 @@
       "label": "Status",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
       "indexed": true,
       "in_list_view": true,
       "default_value": "Queued",
@@ -108,8 +86,6 @@
       "label": "Attempts",
       "fieldtype": "int",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true,
       "default_value": "0"
     },
@@ -119,29 +95,21 @@
       "label": "Next Attempt",
       "fieldtype": "datetime",
       "storage": "physical",
-      "required": false,
-      "indexed": true,
-      "in_list_view": false
+      "indexed": true
     },
     {
       "field_id": "notification-delivery-lease-until",
       "fieldname": "lease_until",
       "label": "Lease Until",
       "fieldtype": "datetime",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "notification-delivery-last-error",
       "fieldname": "last_error",
       "label": "Last Error",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "notification-delivery-sent-at",
@@ -149,8 +117,6 @@
       "label": "Sent At",
       "fieldtype": "datetime",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -158,10 +124,7 @@
       "fieldname": "provider_message_id",
       "label": "Provider Message Id",
       "fieldtype": "data",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     }
   ],
   "indexes": [
@@ -177,7 +140,5 @@
         "recipient"
       ]
     }
-  ],
-  "authoring_editable": false,
-  "core_document": true
+  ]
 }

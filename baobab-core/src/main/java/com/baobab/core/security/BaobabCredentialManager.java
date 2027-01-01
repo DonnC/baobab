@@ -1,5 +1,7 @@
 package com.baobab.core.security;
 
+import com.baobab.core.exception.BaobabValidationException;
+
 /**
  * Sets and changes passwords for the identities an app authenticates itself. Baobab's local
  * accounts provide one; an app whose users sign in elsewhere (a directory, an identity server)
@@ -21,6 +23,6 @@ public interface BaobabCredentialManager {
      * Managers that cannot do this keep the default, which refuses.
      */
     default void requirePasswordChange(String tenantId, String username) {
-        throw new com.baobab.core.exception.BaobabValidationException("This deployment cannot ask users for a new password at sign-in");
+        throw new BaobabValidationException("This deployment cannot ask users for a new password at sign-in");
     }
 }

@@ -1,13 +1,9 @@
 {
   "resource_name": "WebPage",
-  "resource_label": "Web Page",
   "module": "core",
-  "table_name": "tabWebPage",
   "tenant_scoped": true,
   "autoname": "UUID",
   "track_changes": true,
-  "user_cannot_create": false,
-  "virtual_document": false,
   "fields": [
     {
       "field_id": "web-page-title",
@@ -46,9 +42,7 @@
       "label": "Enabled",
       "fieldtype": "boolean",
       "storage": "physical",
-      "required": false,
       "default_value": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -57,9 +51,7 @@
       "label": "Public",
       "fieldtype": "boolean",
       "storage": "physical",
-      "required": false,
       "default_value": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -68,53 +60,36 @@
       "label": "Opens",
       "fieldtype": "select",
       "storage": "physical",
-      "required": false,
       "default_value": "Own page",
-      "options": "Own page\nDesk",
-      "indexed": false,
-      "in_list_view": false
+      "options": "Own page\nDesk"
     },
     {
       "field_id": "web-page-template",
       "fieldname": "template",
       "label": "Template",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "web-page-script",
       "fieldname": "script",
       "label": "Script",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "web-page-styles",
       "fieldname": "styles",
       "label": "Styles",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "web-page-shipped-fingerprint",
       "fieldname": "shipped_fingerprint",
       "label": "Shipped Version",
       "fieldtype": "data",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     }
-  ],
-  "authoring_editable": false,
-  "core_document": true
+  ]
 }

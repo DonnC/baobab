@@ -2,6 +2,7 @@ package com.baobab.server.api;
 
 import com.baobab.core.security.*;
 import com.baobab.server.BaobabServerApplication;
+import org.hamcrest.Matchers;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -102,6 +103,6 @@ class BaobabAuthenticationIntegrationTest {
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"username\":\"alice\",\"password\":never-print-this-password}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("never-print-this-password"))));
+                .andExpect(content().string(Matchers.not(Matchers.containsString("never-print-this-password"))));
     }
 }

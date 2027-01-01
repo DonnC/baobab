@@ -4,6 +4,8 @@ import com.baobab.core.files.BaobabFileStorageProvider;
 import com.baobab.core.exception.BaobabPersistenceException;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.config.BaobabFileStorageProperties;
+import java.io.InputStream;
+import java.nio.file.StandardCopyOption;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 
@@ -47,8 +49,8 @@ public class FilesystemBaobabFileStorageProvider implements BaobabFileStoragePro
             Path targetPath = rootPath.resolve(relativePath).normalize();
             verifyInsideRoot(targetPath);
             Files.createDirectories(targetPath.getParent());
-            try (java.io.InputStream content = request.content().getInputStream()) {
-                Files.copy(content, targetPath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            try (InputStream content = request.content().getInputStream()) {
+                Files.copy(content, targetPath, StandardCopyOption.REPLACE_EXISTING);
             }
             return new StoredFile(
                     key(),

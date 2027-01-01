@@ -1,5 +1,6 @@
 package com.baobab.core.servers;
 
+import com.baobab.core.cache.CacheUse;
 import java.util.List;
 
 /**
@@ -28,7 +29,7 @@ public interface BaobabServers {
      * Each shared cache's hits and misses added up across the running servers since they started, busiest first.
      * Counted in each server's memory, so reading a cache costs nothing extra.
      */
-    List<com.baobab.core.cache.CacheUse> caches();
+    List<CacheUse> caches();
 
     /**
      * Drops every entry of one shared cache in every workspace the running servers used it in, every person's

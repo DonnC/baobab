@@ -1,13 +1,9 @@
 {
   "resource_name": "WorkflowStep",
-  "resource_label": "Workflow Step",
   "module": "core",
-  "table_name": "tabWorkflowStep",
   "tenant_scoped": true,
   "autoname": "UUID",
-  "track_changes": false,
   "user_cannot_create": true,
-  "virtual_document": false,
   "fields": [
     {
       "field_id": "workflow-step-instance",
@@ -16,8 +12,7 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": true,
-      "in_list_view": false
+      "indexed": true
     },
     {
       "field_id": "workflow-step-reference-type",
@@ -26,7 +21,6 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -36,7 +30,6 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -46,7 +39,6 @@
       "fieldtype": "data",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -55,9 +47,7 @@
       "label": "Round",
       "fieldtype": "int",
       "storage": "physical",
-      "required": true,
-      "indexed": false,
-      "in_list_view": false
+      "required": true
     },
     {
       "field_id": "workflow-step-revision",
@@ -65,9 +55,7 @@
       "label": "Revision",
       "fieldtype": "int",
       "storage": "physical",
-      "required": true,
-      "indexed": false,
-      "in_list_view": false
+      "required": true
     },
     {
       "field_id": "workflow-step-status",
@@ -76,7 +64,6 @@
       "fieldtype": "select",
       "storage": "physical",
       "required": true,
-      "indexed": false,
       "in_list_view": true,
       "options": "Open\nDone"
     },
@@ -86,8 +73,6 @@
       "label": "Outcome",
       "fieldtype": "data",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -96,9 +81,7 @@
       "label": "Entered",
       "fieldtype": "datetime",
       "storage": "physical",
-      "required": true,
-      "indexed": false,
-      "in_list_view": false
+      "required": true
     },
     {
       "field_id": "workflow-step-due-at",
@@ -106,8 +89,6 @@
       "label": "Due",
       "fieldtype": "datetime",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -116,8 +97,6 @@
       "label": "Closed",
       "fieldtype": "datetime",
       "storage": "physical",
-      "required": false,
-      "indexed": false,
       "in_list_view": true
     },
     {
@@ -125,30 +104,21 @@
       "fieldname": "snapshot",
       "label": "Approvers at Start",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     },
     {
       "field_id": "workflowstep-remind-at",
       "fieldname": "remind_at",
       "label": "Reminder Due",
       "fieldtype": "datetime",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflowstep-reminded-at",
       "fieldname": "reminded_at",
       "label": "Reminded",
       "fieldtype": "datetime",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflowstep-overdue-at",
@@ -156,7 +126,6 @@
       "label": "Late Since",
       "fieldtype": "datetime",
       "storage": "physical",
-      "required": false,
       "indexed": true,
       "in_list_view": true
     },
@@ -165,22 +134,14 @@
       "fieldname": "held_since",
       "label": "On Hold Since",
       "fieldtype": "datetime",
-      "storage": "physical",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "physical"
     },
     {
       "field_id": "workflowstep-held-reason",
       "fieldname": "held_reason",
       "label": "Hold Reason",
       "fieldtype": "text",
-      "storage": "jsonb",
-      "required": false,
-      "indexed": false,
-      "in_list_view": false
+      "storage": "jsonb"
     }
-  ],
-  "authoring_editable": false,
-  "core_document": true
+  ]
 }

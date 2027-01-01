@@ -1,5 +1,6 @@
 package com.baobab.server.print;
 
+import com.baobab.core.exception.BaobabPrintException;
 import com.baobab.core.utils.BaobabFieldValues;
 
 import com.baobab.core.document.BaobabDocument;
@@ -69,7 +70,7 @@ class PrintLayoutRules {
         try {
             design.check(type, text(layout, "design"));
             printing.checkDesign(text(layout, "design"));
-        } catch (com.baobab.core.exception.BaobabPrintException wrong) {
+        } catch (BaobabPrintException wrong) {
             throw new BaobabValidationException("Design: " + wrong.getMessage());
         }
         boolean asDefault = BaobabFieldValues.isTruthy(layout.fieldValue("is_default")) && enabled(layout);

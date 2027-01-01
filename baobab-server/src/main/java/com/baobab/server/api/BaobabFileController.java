@@ -4,17 +4,27 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.audit.*;
 import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.files.BaobabFiles;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.security.BaobabRecordAccess;
 import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
+import com.baobab.core.service.FileService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.server.files.BaobabFileService;
 import com.baobab.server.files.BaobabFileUploadCommand;
 import com.baobab.server.files.BaobabStoredMediaResponse;
+import com.baobab.server.files.FileReadAccess;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -41,11 +51,11 @@ public class BaobabFileController {
     private final BResourceRegistry registry;
     private final BaobabDB database;
     private final AuthorizedDocumentWriter writer;
-    private final com.baobab.server.files.FileReadAccess readAccess;
+    private final FileReadAccess readAccess;
 
     public BaobabFileController(BaobabFileService fileService, BaobabSecurityService security,
             BaobabRecordAccess access, BResourceRegistry registry, BaobabDB database,
-            AuthorizedDocumentWriter writer, com.baobab.server.files.FileReadAccess readAccess) {
+            AuthorizedDocumentWriter writer, FileReadAccess readAccess) {
         this.readAccess = readAccess;
         this.fileService = fileService;
         this.security = security;
@@ -67,7 +77,7 @@ public class BaobabFileController {
             @RequestParam(value = BaobabConstants.FileStorage.FORM_FIELD_STORAGE_PROVIDER, required = false) String storageProvider) {
         String recordId = requireAttachable(documentType, documentId, attachmentDraftId);
         // A public file is served to anyone on this site's address, so publishing is its own right.
-        if (!isPrivate && !security.hasDocumentPermission(BaobabConstants.Resources.FILE, com.baobab.core.service.FileService.PUBLISH))
+        if (!isPrivate && !security.hasDocumentPermission(BaobabConstants.Resources.FILE, FileService.PUBLISH))
             throw new BaobabPermissionDeniedException("Not permitted to publish files. Upload it as private, or ask for the File publish right.");
         BaobabStoredMediaResponse response = fileService.upload(
                 new BaobabFileUploadCommand(documentType, recordId, attachmentDraftId, isPrivate, folderPath, storageProvider),
@@ -84,28 +94,28 @@ public class BaobabFileController {
      */
     @GetMapping("/api/core/files/metadata")
     @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<java.util.Map<String, Object>> metadataOf(@org.springframework.web.bind.annotation.RequestParam String ids) {
-        java.util.LinkedHashSet<UUID> wanted = new java.util.LinkedHashSet<>();
+    public ResponseEntity<Map<String, Object>> metadataOf(@RequestParam String ids) {
+        LinkedHashSet<UUID> wanted = new LinkedHashSet<>();
         for (String id : ids.split(",")) {
             if (id.isBlank()) continue;
             try {
                 wanted.add(UUID.fromString(id.trim()));
             } catch (IllegalArgumentException notAnId) {
-                throw new com.baobab.core.exception.BaobabValidationException("ids: " + id.trim() + " is not a file id.");
+                throw new BaobabValidationException("ids: " + id.trim() + " is not a file id.");
             }
         }
         if (wanted.size() > MOST_METADATA)
-            throw new com.baobab.core.exception.BaobabValidationException("ids: at most " + MOST_METADATA + " files in one read, and this asks for "
+            throw new BaobabValidationException("ids: at most " + MOST_METADATA + " files in one read, and this asks for "
                     + wanted.size() + ". Ask in parts.");
-        java.util.Set<UUID> readable = readAccess.readable(wanted);
-        java.util.Map<String, Object> found = new java.util.LinkedHashMap<>();
-        java.util.List<String> missing = new java.util.ArrayList<>();
+        Set<UUID> readable = readAccess.readable(wanted);
+        Map<String, Object> found = new LinkedHashMap<>();
+        List<String> missing = new ArrayList<>();
         for (UUID id : wanted) {
             if (readable.contains(id)) found.put(id.toString(), fileService.getMedia(id));
             else missing.add(id.toString());
         }
         AuditExecutionContext.action(AuditFields.FILE_METADATA, AuditCategory.REQUEST);
-        return ResponseEntity.ok(java.util.Map.of("files", found, "missing", missing));
+        return ResponseEntity.ok(Map.of("files", found, "missing", missing));
     }
 
     /**
@@ -114,14 +124,14 @@ public class BaobabFileController {
      */
     @GetMapping("/api/core/files/folder")
     @PreAuthorize("hasPermission('File', 'READ_RECORDS')")
-    public ResponseEntity<com.baobab.core.files.BaobabFiles.Folder> folder(
-            @org.springframework.web.bind.annotation.RequestParam(required = false) String path,
-            @org.springframework.web.bind.annotation.RequestParam(required = false) String search,
-            @org.springframework.web.bind.annotation.RequestParam(required = false) String sort,
-            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "1") int page,
-            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "50") int size) {
+    public ResponseEntity<BaobabFiles.Folder> folder(
+            @RequestParam(required = false) String path,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String sort,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "50") int size) {
         return ResponseEntity.ok(fileService.folder(path,
-                new com.baobab.core.files.BaobabFiles.Browse(search, "name".equalsIgnoreCase(sort), page, size)));
+                new BaobabFiles.Browse(search, "name".equalsIgnoreCase(sort), page, size)));
     }
 
     @GetMapping("/api/core/files/{fileId}")
@@ -202,14 +212,14 @@ public class BaobabFileController {
     }
 
     private static final String FILE_POLICY = "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'";
-    private static final java.util.Set<String> IN_PAGE = java.util.Set.of("image/png", "image/jpeg", "image/gif", "image/webp",
+    private static final Set<String> IN_PAGE = Set.of("image/png", "image/jpeg", "image/gif", "image/webp",
             "image/bmp", "image/avif", "image/x-icon", "image/vnd.microsoft.icon", "application/pdf", "text/plain", "text/csv");
 
     /** Types shown in the browser; anything a browser could run as a page or script is downloaded instead. */
     static boolean opensInPage(MediaType type) {
         if (type == null) return false;
         String base = type.getType() + "/" + type.getSubtype();
-        return IN_PAGE.contains(base.toLowerCase(java.util.Locale.ROOT))
+        return IN_PAGE.contains(base.toLowerCase(Locale.ROOT))
                 || "audio".equalsIgnoreCase(type.getType()) || "video".equalsIgnoreCase(type.getType());
     }
 

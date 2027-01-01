@@ -15,6 +15,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
+import org.springframework.test.web.servlet.ResultActions;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
@@ -187,7 +188,7 @@ class BaobabMetadataControllerTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("This is not a form layout: it has no sections or steps."));
     }
 
-    private org.springframework.test.web.servlet.ResultActions design(String path, String fields) throws Exception {
+    private ResultActions design(String path, String fields) throws Exception {
         return mockMvc.perform(put("/api/core/document/" + path.replaceFirst("(\\?.*)?$", "/authoring$1"))
                 .header("X-Baobab-Tenant", TENANT).header("X-Baobab-Actor", ACTOR).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"vant_schema\": {\"name\": \"Crew\", \"module\": \"testapp\", \"sections\": [{\"id\": \"s\", \"columns\": [{\"id\": \"c\", \"fields\": [" + fields + "]}]}]}}"));

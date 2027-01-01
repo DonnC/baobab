@@ -1,12 +1,19 @@
 package com.baobab.server.report;
 
+import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.query.BaobabQueries;
 import com.baobab.core.query.BaobabQuery;
+import com.baobab.core.security.BaobabReadableRecords;
 import com.baobab.server.api.RecordTitle;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -20,10 +27,10 @@ import java.util.Map;
 public class LinkTitles {
     private final BResourceRegistry registry;
     private final BaobabQueries queries;
-    private final org.springframework.beans.factory.ObjectProvider<com.baobab.core.security.BaobabReadableRecords> readable;
+    private final ObjectProvider<BaobabReadableRecords> readable;
 
     public LinkTitles(BResourceRegistry registry, BaobabQueries queries,
-            org.springframework.beans.factory.ObjectProvider<com.baobab.core.security.BaobabReadableRecords> readable) {
+            ObjectProvider<BaobabReadableRecords> readable) {
         this.registry = registry;
         this.queries = queries;
         this.readable = readable;
@@ -43,22 +50,22 @@ public class LinkTitles {
             BResourceDefinition target = registry.find(link.options().trim()).orElse(null);
             if (target == null) continue;
             String name = names.get(i);
-            java.util.Set<java.util.UUID> ids = new java.util.LinkedHashSet<>();
+            Set<UUID> ids = new LinkedHashSet<>();
             for (Map<String, Object> row : rows) {
                 Object value = row.get(name);
                 if (value == null) continue;
                 try {
-                    ids.add(java.util.UUID.fromString(value.toString()));
+                    ids.add(UUID.fromString(value.toString()));
                 } catch (IllegalArgumentException notAnId) {
                     // already a name
                 }
             }
             if (ids.isEmpty()) continue;
-            Map<String, String> titles = new java.util.HashMap<>();
+            Map<String, String> titles = new HashMap<>();
             try {
                 readable.getObject().of(target.resourceName()).load(ids)
-                        .forEach((id, payload) -> titles.put(id.toString(), com.baobab.server.api.RecordTitle.of(target, payload)));
-            } catch (com.baobab.core.exception.BaobabPermissionDeniedException unreadable) {
+                        .forEach((id, payload) -> titles.put(id.toString(), RecordTitle.of(target, payload)));
+            } catch (BaobabPermissionDeniedException unreadable) {
                 continue;
             }
             for (Map<String, Object> row : rows) {

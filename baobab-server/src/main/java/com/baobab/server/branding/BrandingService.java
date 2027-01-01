@@ -8,6 +8,8 @@ import com.baobab.core.security.TenantContext;
 import com.baobab.core.service.DocumentService;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.files.BaobabFileService;
+import java.io.InputStream;
+import java.util.Base64;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 
@@ -111,10 +113,10 @@ public class BrandingService extends DocumentService<Branding> {
         try {
             MediaType type = files.resolveMediaType(fileId.get());
             if (!IMAGES.contains(type.getType() + "/" + type.getSubtype()) || "x-icon".equals(type.getSubtype())) return Optional.empty();
-            try (java.io.InputStream in = files.loadContent(fileId.get()).getInputStream()) {
+            try (InputStream in = files.loadContent(fileId.get()).getInputStream()) {
                 byte[] bytes = in.readNBytes(512 * 1024 + 1);
                 if (bytes.length > 512 * 1024) return Optional.empty();
-                return Optional.of("data:" + type.getType() + "/" + type.getSubtype() + ";base64," + java.util.Base64.getEncoder().encodeToString(bytes));
+                return Optional.of("data:" + type.getType() + "/" + type.getSubtype() + ";base64," + Base64.getEncoder().encodeToString(bytes));
             }
         } catch (Exception unreadable) {
             return Optional.empty();

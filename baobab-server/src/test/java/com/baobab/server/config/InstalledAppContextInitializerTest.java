@@ -1,5 +1,7 @@
 package com.baobab.server.config;
 
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -26,8 +28,8 @@ class InstalledAppContextInitializerTest {
             "-d", libraryClasses.toString(), libraryJava.toString()));
         Path libraryJar = app.resolve("target/runtime-lib/example-library.jar");
         Files.createDirectories(libraryJar.getParent());
-        try (var jar = new java.util.jar.JarOutputStream(Files.newOutputStream(libraryJar))) {
-            jar.putNextEntry(new java.util.jar.JarEntry("example/library/LibraryValue.class"));
+        try (var jar = new JarOutputStream(Files.newOutputStream(libraryJar))) {
+            jar.putNextEntry(new JarEntry("example/library/LibraryValue.class"));
             Files.copy(libraryClasses.resolve("example/library/LibraryValue.class"), jar);
             jar.closeEntry();
         }
