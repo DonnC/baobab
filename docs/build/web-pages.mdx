@@ -47,7 +47,7 @@ page.onCleanup(() => {
 });
 ```
 
-The endpoint is illustrative and must be implemented by your app; resolve the deployment context instead of hardcoding a root-relative URL in a prefixed deployment. The `baobab` helper supplies `get_doc`, `list`, `count`, `create_doc`, `update_doc`, `delete_doc`, `call_method`, `navigate`, `msgprint`, `notify`, `today`, `now` and `context` through the normal backend transport.
+The endpoint is illustrative and must be implemented by your app; resolve the deployment context instead of hardcoding a root-relative URL in a prefixed deployment. The `baobab` helper supplies `get_doc`, `list`, `count`, `create_doc`, `update_doc`, `delete_doc`, `call_method`, `get`, `navigate`, `msgprint`, `notify`, `today`, `now` and `context` through the normal backend transport.
 
 Ask only for what the page shows. `count` returns how many records match without fetching them, and `list` can name the fields, conditions and order it needs:
 
@@ -61,6 +61,18 @@ const due = await baobab.list('Task', {
 ```
 
 `where` takes the same `[field, operator, value]` conditions as the list API. A list with `fields`, `where` or `order_by` returns at most 500 rows.
+
+`baobab.get(path, params)` reads any Baobab `GET` endpoint under `/api/` with the person's own rights, for pages that show what a framework or app endpoint returns. Other paths are refused. A refused read throws an error whose `status` is the HTTP status:
+
+```javascript
+try {
+  const usage = await baobab.get('/api/usage');
+} catch (error) {
+  if (error.status === 403) page.query('[data-note]').textContent = 'Only System Managers can see usage.';
+}
+```
+
+Baobab's own Usage page (`/system/usage`) is built this way.
 
 ## Debug a page
 

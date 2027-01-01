@@ -149,6 +149,7 @@ export class WebPageHostComponent {
         firstValueFrom(this.http.deleteDocument(documentType, name)),
       call_method: (documentType: string, name: string, method: string, args: Record<string, unknown> = {}) =>
         firstValueFrom(this.http.callMethod(documentType, name, method, args)),
+      get: (path: string, params: Record<string, string | number> = {}) => firstValueFrom(this.http.getApi(path, params)),
       navigate: (path: string) => this.router.navigateByUrl(path),
       msgprint: (message: string, title = this.branding.productName()) => this.overlay.showInfo(title, message),
       notify: (message: string, title = this.branding.productName()) => this.overlay.showSuccess(title, message),

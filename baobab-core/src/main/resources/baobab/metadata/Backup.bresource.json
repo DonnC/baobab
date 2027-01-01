@@ -1,0 +1,81 @@
+{
+  "resource_name": "Backup",
+  "module": "core",
+  "autoname": "UUID",
+  "user_cannot_create": true,
+  "virtual_document": true,
+  "persistence_adapter": "backups",
+  "fields": [
+    {
+      "field_id": "backup-made-at",
+      "fieldname": "made_at",
+      "label": "Made",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "in_list_view": true
+    },
+    {
+      "field_id": "backup-state",
+      "fieldname": "state",
+      "label": "State",
+      "fieldtype": "select",
+      "storage": "physical",
+      "options": "Kept\nQueued\nRunning\nFailed",
+      "in_list_view": true
+    },
+    {
+      "field_id": "backup-size",
+      "fieldname": "size",
+      "label": "Size",
+      "fieldtype": "data",
+      "storage": "physical",
+      "in_list_view": true
+    },
+    {
+      "field_id": "backup-uploaded-files",
+      "fieldname": "uploaded_files",
+      "label": "Uploaded files",
+      "fieldtype": "data",
+      "storage": "physical",
+      "in_list_view": true
+    },
+    {
+      "field_id": "backup-made-by",
+      "fieldname": "made_by",
+      "label": "By",
+      "fieldtype": "data",
+      "storage": "physical",
+      "in_list_view": true
+    },
+    {
+      "field_id": "backup-encrypted",
+      "fieldname": "encrypted",
+      "label": "Encrypted",
+      "fieldtype": "check",
+      "storage": "physical"
+    },
+    {
+      "field_id": "backup-needs",
+      "fieldname": "needs",
+      "label": "Needs",
+      "fieldtype": "text",
+      "storage": "physical",
+      "description": "Earlier backups this one takes unchanged files from; they are kept while it is."
+    },
+    {
+      "field_id": "backup-message",
+      "fieldname": "message",
+      "label": "Message",
+      "fieldtype": "text",
+      "storage": "physical"
+    },
+    {
+      "field_id": "backup-background-job",
+      "fieldname": "background_job",
+      "label": "Background job",
+      "fieldtype": "link",
+      "storage": "physical",
+      "options": "BackgroundJob"
+    }
+  ]
+}

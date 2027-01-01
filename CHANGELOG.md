@@ -4,6 +4,17 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Backups, Usage and pausing jobs
+- **Backups** is a read-only document (Logs → Backups): every backup kept at the destination, including those the
+  command line made, and any queued, running or failed, newest first, with size, uploaded files, who made it, whether
+  it is encrypted and which earlier backups it needs. It reads the destination each time, pages like any list, and is
+  for System Managers of the main workspace. System Settings → Backups keeps the settings, when the next backup runs
+  and **Back up now**, with a link to the list instead of a table that grew with the site.
+- **Usage** moved out of System Settings to its own page, Logs → Usage, a core web page.
+- Web page scripts have `baobab.get(path, params)`: any Baobab `GET` under `/api/`, with the person's own rights. It
+  lets read-only report pages use existing endpoints instead of new ones.
+- Scheduled Jobs have **Pause** and **Resume** buttons; they switch **Enabled** and save.
+
 ### Leaner definition files
 - A `.bresource.json` file keeps only what was chosen. Baobab always names the table `tab` and the document name, so
   `table_name` is left out. No definition may choose another table, whether it comes from a file, the form builder or

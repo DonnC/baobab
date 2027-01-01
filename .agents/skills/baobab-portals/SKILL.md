@@ -181,6 +181,7 @@ The script runs with `baobab`, `host`, `page` and `metadata`, inside an async fu
 | `count(type, filters, where)` | How many match, without fetching them |
 | `create_doc`, `update_doc`, `delete_doc` | Write |
 | `call_method(type, name, method, args)` | Call a `@BaobabMethod` |
+| `get(path, params)` | Any Baobab `GET` under `/api/`, with the person's rights; a refusal throws with `status` (403). For report pages over existing endpoints, e.g. core `/system/usage` |
 | `navigate(path)`, `msgprint`, `notify`, `today`, `now`, `context` | Utilities |
 
 `page` has its root, query helpers, `html(value)`, an abort `signal` and `onCleanup`:

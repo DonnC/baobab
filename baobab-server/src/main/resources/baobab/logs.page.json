@@ -43,6 +43,27 @@
       }
     },
     {
+      "id": "backups",
+      "fieldname": "backups",
+      "type": "Shortcut",
+      "label": "Backups",
+      "width": "quarter",
+      "settings": {
+        "document": "Backup"
+      }
+    },
+    {
+      "id": "usage",
+      "fieldname": "usage",
+      "type": "Shortcut",
+      "label": "Usage",
+      "width": "quarter",
+      "settings": {
+        "open": "page",
+        "page": "/system/usage"
+      }
+    },
+    {
       "id": "room",
       "fieldname": "room",
       "type": "Spacer",

@@ -98,7 +98,7 @@ A Spring cron with seconds (`second minute hour day month weekday`), or `@hourly
 
 Each becomes a **Scheduled Job** record named `<bean>.<method>`, with its next and last run. Each run also appears under Background Job.
 
-In Desk, administrators can clear **Enabled** to pause, and edit **Schedule**. An edit survives restarts and releases. A job whose schedule still equals the code's default follows a new default. A method removed from code is switched off as `Not found in code`.
+In Desk, administrators can press **Pause** / **Resume** (they switch **Enabled** and save), and edit **Schedule**. An edit survives restarts and releases. A job whose schedule still equals the code's default follows a new default. A method removed from code is switched off as `Not found in code`.
 
 **A scheduled run always runs in the `default` tenant**, because scheduled jobs belong to the installation rather than a tenant. To work in another tenant, wrap the work in `TenantContext.runAs(TenantContext.system(tenantId), ...)`, once per tenant.
 

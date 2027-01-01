@@ -2,12 +2,11 @@
 // Housekeeping and Backups apply to the whole site, so only the main workspace's values count: other workspaces don't see them.
 // Servers lists what GET /api/system/servers returns: every running server and what is wrong between them.
 // Shared caches lists GET /api/system/caches (reads counted since each server started); Clear a cache empties one everywhere.
-// Usage shows GET /api/usage: people who signed in, and the document types opened most in this workspace.
 // App keys in Redis lists GET /api/system/redis/{app}/keys: one app's own keys in the main workspace, names only, no values.
-// Backups kept lists what GET /api/system/backups returns; Back up now asks the server for one (it asks the person to confirm it is them).
+// Backups says when the next one runs and links to the Backup list (GET /api/system/backups); Back up now asks the server
+// for one (it asks the person to confirm it is them). Usage is its own page: /desk/page/system/usage.
 
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const size = (bytes) => bytes >= 1073741824 ? `${(bytes / 1073741824).toFixed(1)} GB` : bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 const when = (value) => value ? new Date(value).toLocaleString() : '';
 
 async function showBackups(frm) {
@@ -22,12 +21,7 @@ async function showBackups(frm) {
   if (failed && (!status.backups?.length || new Date(failed.startedAt) > new Date(status.backups[0].createdAt))) {
     lines.push(`<p><b>The last backup failed</b> (${escape(when(failed.startedAt))}): ${escape(failed.message)}</p>`);
   }
-  lines.push(status.backups?.length
-    ? '<table><tr><th>Made</th><th>Size</th><th>Uploaded files</th><th>By</th></tr>'
-      + status.backups.map((backup) => `<tr><td>${escape(when(backup.createdAt))}</td><td>${escape(size(backup.bytes))}</td>`
-        + `<td>${!backup.files ? 'Not included' : backup.filesFull ? 'All' : `${escape(backup.filesInArchive)} changed`}</td>`
-        + `<td>${escape(backup.trigger === 'schedule' ? 'Schedule' : backup.trigger ?? '')}</td></tr>`).join('') + '</table>'
-    : '<p>No backups yet.</p>');
+  lines.push('<p><a href="/desk/app/Backup">See backups</a></p>');
   frm.set_df_property('backup_status', 'options', lines.join(''));
 }
 
@@ -59,19 +53,6 @@ async function showCaches(frm) {
   return caches.map((cache) => cache.name);
 }
 
-async function showUsage(frm) {
-  const response = await frm.call({ method: '/api/usage', type: 'GET' });
-  if (!response.success) return;
-  const { signIns, mostOpened = [] } = response.message;
-  const lines = [`<p>People who signed in: <b>${escape(signIns.today)}</b> today, <b>${escape(signIns.lastWeek)}</b> in the last 7 days, `
-    + `<b>${escape(signIns.lastMonth)}</b> in the last 30 days.</p>`];
-  lines.push(mostOpened.length
-    ? '<table><tr><th>Opened most</th><th>Times</th></tr>'
-      + mostOpened.map((type) => `<tr><td>${escape(type.label)}</td><td>${escape(type.count)}</td></tr>`).join('') + '</table>'
-    : '<p>Nothing opened yet.</p>');
-  frm.set_df_property('usage_status', 'options', lines.join(''));
-}
-
 frm.on('refresh', (_value, frm) => {
   const workspace = frm.metadata?.tenant?.id;
   const main = !workspace || workspace === 'default';
@@ -80,8 +61,6 @@ frm.on('refresh', (_value, frm) => {
   frm.set_step_hidden('system-settings-tab-servers', !main);
   const roles = frm.metadata?.currentUser?.roles ?? [];
   const manager = roles.includes('System Manager');
-  frm.set_step_hidden('system-settings-tab-usage', !manager);
-  if (manager) showUsage(frm);
   if (!main || !manager) return;
   showBackups(frm);
   showServers(frm);

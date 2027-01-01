@@ -60,6 +60,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -136,6 +137,46 @@ public class SiteBackups implements BaobabBackups, ApplicationRunner {
         boolean on = serverAllows() && chosen.enabled();
         return new Status(on, serverAllows(), describeDestination(), chosen.at(), site.regional().timeZone(), chosen.files(), chosen.keepDays(),
                 chosen.keepAtLeast(), passphrase() != null, on ? nextSlot(chosen, site.regional().timeZone(), Instant.now()) : null, stored, runs);
+    }
+
+    /** One Backup record: a backup kept at the destination, or one queued, running or failed. */
+    record BackupRecord(String name, Instant madeAt, String state, long bytes, String uploadedFiles, String madeBy,
+                        boolean encrypted, List<String> needs, String message, String job) {
+    }
+
+    /**
+     * Every backup kept at the destination, including those the command line made, then every backup queued, running
+     * or failed in the last {@value #RUNS_KEPT_DAYS} days; newest first. Bounded by the keeping rules, not by how long
+     * the site has run. The Backup document reads this.
+     */
+    List<BackupRecord> records() {
+        requireManager();
+        List<BackupRecord> records = new ArrayList<>();
+        Map<String, String> jobsByArchive = new HashMap<>();
+        List<BackupRecord> runs = jdbc.query("SELECT job_name, slot, started_at, queued_at, finished_at, status, archive, message, trigger_by FROM baobab_backup_run"
+                        + " WHERE status <> ? ORDER BY queued_at DESC",
+                (row, index) -> {
+                    if (row.getString(7) != null && row.getString(1) != null) jobsByArchive.put(row.getString(7), row.getString(1));
+                    return new BackupRecord(row.getString(1) != null ? row.getString(1) : row.getString(2), instant(row.getTimestamp(3), row.getTimestamp(4)),
+                            row.getString(6), 0, null, by(row.getString(9)), false, List.of(), row.getString(8), row.getString(1));
+                }, SKIPPED);
+        try {
+            for (BackupManifest manifest : BackupCatalog.read(destination())) {
+                records.add(new BackupRecord(manifest.name(), manifest.createdAt(), "Kept", manifest.archiveBytes(),
+                        !manifest.filesIncluded() ? "Not included" : manifest.filesFull() ? "All" : manifest.filesInArchive() + " changed",
+                        by(manifest.trigger()), manifest.encrypted(), manifest.needs(), null, jobsByArchive.get(manifest.archive())));
+            }
+        } catch (IOException | RuntimeException unreadable) {
+            log.warn("Backups at {} could not be listed: {}", describeDestination(), unreadable.getMessage());
+        }
+        runs.stream().filter(run -> !DONE.equals(run.state())).forEach(records::add);
+        records.sort(Comparator.comparing(BackupRecord::madeAt, Comparator.nullsLast(Comparator.reverseOrder())));
+        return records;
+    }
+
+    private static String by(String trigger) {
+        if (trigger == null || trigger.isBlank() || "command line".equalsIgnoreCase(trigger)) return "Command line";
+        return "schedule".equals(trigger) ? "Schedule" : trigger;
     }
 
     private BaobabProgressTracker progress;
@@ -354,7 +395,7 @@ public class SiteBackups implements BaobabBackups, ApplicationRunner {
         return provider == null ? new BaobabSettings(BaobabSettings.Regional.defaults(), null, null, null, null) : provider.of(BaobabConstants.DEFAULT_TENANT);
     }
 
-    private void requireManager() {
+    void requireManager() {
         var snapshot = security.currentSnapshot();
         if (snapshot.systemMode()) return;
         if (!snapshot.roles().contains(BaobabSecurityService.ROLE_SYSTEM_MANAGER)

@@ -1,7 +1,7 @@
 import { HttpClient, HttpContext, HttpParams, HttpResourceRequest } from '@angular/common/http';
 import { NOTIFICATION_OPTIONS_PATH, NotificationSetupOptions } from '../../features/notifications/notification-form-options';
 import { Injectable, inject } from '@angular/core';
-import { Observable, map } from 'rxjs';
+import { Observable, map, throwError } from 'rxjs';
 
 import { countedUpTo, totalCount, totalMore } from './page-resource';
 import { HANDLES_RECORD_CONFLICT, silentHttpContext } from '../../core/interceptors/http-context-tokens';
@@ -472,6 +472,17 @@ export class BaobabHttpService {
   /** Silent: asked for every app, and a person may not be allowed to open one of them. */
   getAppPages(appId: string): Observable<BaobabAppPages> {
     return this.http.get<BaobabAppPages>(this.toUrl(`/api/system/apps/${encodeURIComponent(appId)}/pages`), { context: silentHttpContext() });
+  }
+
+  /**
+   * A read for web page scripts: any Baobab GET under /api/, answered with the person's own rights. Other paths are
+   * refused in the browser; the server still decides what each endpoint returns.
+   */
+  getApi<T = unknown>(path: string, params: Record<string, string | number> = {}): Observable<T> {
+    if (!/^\/api\/[A-Za-z0-9/_\-.%]*$/.test(path) || path.includes('..')) {
+      return throwError(() => new Error('baobab.get reads Baobab API paths only, such as /api/usage.'));
+    }
+    return this.http.get<T>(this.toUrl(path), { params, context: silentHttpContext() });
   }
 
   private toUrl(path: string): string {

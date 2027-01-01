@@ -85,3 +85,12 @@ const explain = (frm, fieldname) => frm.set_df_property(fieldname, 'description'
 
 frm.on('refresh', (_value, frm) => ['schedule', 'default_schedule'].forEach(fieldname => explain(frm, fieldname)));
 frm.on('schedule', (_value, frm) => explain(frm, 'schedule'));
+
+// Pause and Resume switch Enabled and save, like clearing the box and pressing Save.
+frm.on('refresh', (_value, frm) => {
+  if (!frm.metadata?.document_name) return;
+  const enabled = Number(frm.get_value('enabled')) === 1;
+  frm.add_custom_button(enabled ? 'Pause' : 'Resume', () => {
+    frm.set_value('enabled', enabled ? 0 : 1);
+  }, enabled ? 'secondary' : 'primary', false);
+});

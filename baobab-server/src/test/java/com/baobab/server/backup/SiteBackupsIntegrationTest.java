@@ -1,5 +1,11 @@
 package com.baobab.server.backup;
 
+import java.util.List;
+import com.baobab.core.persistence.SqlFilterOperator;
+import com.baobab.core.persistence.FilterCriterion;
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.exception.BaobabPermissionDeniedException;
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.Baobab;
 import com.baobab.core.backup.BaobabBackups;
 import com.baobab.core.exception.BaobabConflictException;
@@ -100,12 +106,31 @@ class SiteBackupsIntegrationTest {
             assertThat(stored.map(file -> file.getFileName().toString())).anyMatch(name -> name.endsWith(".tar.zst")).anyMatch(name -> name.endsWith(".json"));
         }
 
+        // The Backup document lists the same backups, read-only, to System Managers of the main workspace only.
+        List<FilterCriterion> kept = List.of(new FilterCriterion("state", SqlFilterOperator.EQ, "Kept"));
+        List<BaobabDocument> listed = TenantContext.callAs(MANAGER, () -> backupDocuments.getList(null, BaobabDocument.class, kept, 20, 0));
+        assertThat(listed).isNotEmpty().allSatisfy(backup -> {
+            assertThat(backup.getData()).containsEntry("state", "Kept").containsKey("size").containsKey("made_at");
+            assertThat(backup.getData().get("made_by")).isNotNull();
+        });
+        assertThat(TenantContext.callAs(MANAGER, () -> backupDocuments.count(null, kept)).getAsLong()).isEqualTo(listed.size());
+        String first = listed.getFirst().getName();
+        assertThat(TenantContext.callAs(MANAGER, () -> backupDocuments.getDocument(null, BaobabDocument.class, first))).isPresent();
+        assertThatThrownBy(() -> TenantContext.callAs(CLERK, () -> backupDocuments.getList(null, BaobabDocument.class, List.of(), 20, 0)))
+                .isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> TenantContext.callAs(MANAGER, () -> backupDocuments.getList(null, BaobabDocument.class,
+                List.of(new FilterCriterion("size", SqlFilterOperator.LIKE, "%MB")), 20, 0))).isInstanceOf(BaobabValidationException.class);
+        assertThatThrownBy(() -> TenantContext.runAs(MANAGER, () -> backupDocuments.delete(null, BaobabDocument.class, first)))
+                .isInstanceOf(BaobabPermissionDeniedException.class);
+
         mvc.perform(get("/api/system/backups")).andExpect(status().is4xxClientError());
         mvc.perform(post("/api/system/backups/run")).andExpect(status().is4xxClientError());
     }
 
     @Autowired
     private BaobabProgressTracker progress;
+    @Autowired
+    private BackupDocuments backupDocuments;
 
     private void waitForRuns() {
         for (int i = 0; i < 240; i++) {
