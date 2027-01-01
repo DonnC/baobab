@@ -17,7 +17,7 @@ shows the framework's bot API, not a real integration.
 1. Install the app: `baobab app install bots-demo`, then start Baobab with `baobab up`.
 2. Playwright downloads its browser on first use. Selenium needs Chrome installed (or set **Browser** on the
    `check-supplier` Bot to Edge, Firefox or Safari).
-3. In Desk, open each bot in the Bot list (`/desk/documents/Bot`) and set **Run as** to a user that may read and write Supplier Request.
+3. In Desk, open **Bots** in the sidebar, then each bot, and set **Run as** to a user that may read and write Supplier Request.
 4. Create a Supplier Request, set its status to **Ready** and save. Its bot tab shows the run; open it to see the
    steps, the screenshot, the child run and the result.
 

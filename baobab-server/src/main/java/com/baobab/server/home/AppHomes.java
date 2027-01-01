@@ -140,7 +140,7 @@ public class AppHomes extends DocumentService<AppHome> implements BaobabAppHomes
 
     /** Homes Baobab ships itself rather than an app: Desk's first page and the Workflows, Users, Notifications, Jobs, Logs and Build homes. */
     private static boolean builtIn(String appId) {
-        return Set.of(DESK, WORKFLOWS, USERS, NOTIFICATIONS, JOBS, LOGS, BUILD).contains(appId);
+        return Set.of(DESK, WORKFLOWS, USERS, NOTIFICATIONS, JOBS, BOTS, LOGS, BUILD).contains(appId);
     }
 
     private static Optional<String> builtInHome(String appId) {

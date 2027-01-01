@@ -205,8 +205,8 @@ public class PlaywrightBrowser implements BotResource<PlaywrightBrowser.Session>
 resource's or the bot's own business: Baobab assumes nothing about it.
 
 **Browser** and **Headless** on the Bot are for bots that drive a browser; the bot's code reads them from
-`run.settings()`. Headless is on by default. The Bot form warns when it is off, because a window on a server only
-helps while someone watches the bot.
+`run.settings()`. A blank Browser means the bot's own default. Headless is on by default. The Bot form warns when it
+is off, because a window on a server only helps while someone watches the bot.
 
 ## Control runs
 
@@ -223,10 +223,12 @@ Controls need the **operate** action on Bot Run. Starting needs **start** on Bot
 
 ## In Desk
 
-- **Bot runs** in the sidebar opens the Bot Run list: filter by bot, state or record.
+- **Bots** in the sidebar opens the Bots home: the bots, all runs, counts of running, waiting, failed and
+  needs-checking runs, the runs that need someone and the latest runs.
 - A **Bot Run** shows its state, reason, input, result, files and steps, with Pause, Resume, Stop and Try again as its
   state allows. Reload it to see new steps.
-- A **Bot** shows its settings, where it came from, and its latest runs, with **Start**.
+- A **Bot** shows what it does, its settings (State, Run as, Runs at once, Pause after failures in a row, Browser,
+  Headless), its last 10 runs with **See all runs**, and **Start**.
 - A record whose type a bot names in `documents` gets a bot tab beside its activity: its runs and a Start button for
   each bot.
 

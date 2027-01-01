@@ -24,6 +24,8 @@ public interface BaobabAppHomes {
     String NOTIFICATIONS = "notifications";
     /** The Jobs home under Operations: background jobs, scheduled jobs and app events. */
     String JOBS = "jobs";
+    /** The Bots home: bots, their runs, and runs that need someone. */
+    String BOTS = "bots";
     /** The Logs home under Operations: exceptions, record versions and metrics. */
     String LOGS = "logs";
     /** The Build home: document types, apps, workflows, client scripts, web pages and files. */

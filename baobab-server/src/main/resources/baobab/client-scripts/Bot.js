@@ -13,13 +13,15 @@ async function showRuns(frm) {
   const body = rows.map(row => `<tr><td><a href="/desk/documents/BotRun/${encodeURIComponent(row.name)}">${escape(row.name)}</a></td>`
     + `<td>${escape(row.state)}</td><td>${escape(row.reference_type ? `${row.reference_type} ${row.reference_name ?? ''}` : '')}</td>`
     + `<td>${escape(when(row.started_at))}</td><td>${escape(row.reason)}</td></tr>`).join('');
+  const all = `/desk/documents/BotRun?filters=${encodeURIComponent(JSON.stringify([['bot', '=', id]]))}`;
   frm.set_df_property('runs_view', 'options',
-    `<table><thead><tr><th>Run</th><th>State</th><th>About</th><th>Started</th><th>Reason</th></tr></thead><tbody>${body}</tbody></table>`);
+    `<table><thead><tr><th>Run</th><th>State</th><th>About</th><th>Started</th><th>Reason</th></tr></thead><tbody>${body}</tbody></table>`
+    + `<p><a href="${all}">See all runs</a></p>`);
 }
 
 frm.on('refresh', async (_value, frm) => {
   if (frm.is_new()) return;
-  if (frm.get_value('browser') && !frm.get_value('headless'))
+  if (!frm.get_value('headless'))
     frm.set_intro('Headless is off: the browser opens in a window on the server. Turn it back on once you have watched the bot.', 'orange');
   frm.add_custom_button('Start', () => {
     frm.prompt([{ fieldname: 'input', label: 'Input (JSON, optional)', fieldtype: 'Code', options: 'JSON' },

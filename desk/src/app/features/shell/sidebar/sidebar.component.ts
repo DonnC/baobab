@@ -8,7 +8,7 @@ import { FrequentLinksComponent } from './frequent-links.component';
 import { AboutDialogComponent } from './about-dialog.component';
 
 import { BaobabSystemStatus, WorkspaceCatalog } from '../../../data-access/models/baobab-api.models';
-import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE, SHARED_ROUTE, APPROVALS_ROUTE, WORKFLOWS_ROUTE, USERS_ROUTE, NOTIFICATIONS_ROUTE, JOBS_ROUTE, LOGS_ROUTE, BUILD_ROUTE } from '../../../utils/constants/routes.const';
+import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE, BOTS_ROUTE, SHARED_ROUTE, APPROVALS_ROUTE, WORKFLOWS_ROUTE, USERS_ROUTE, NOTIFICATIONS_ROUTE, JOBS_ROUTE, LOGS_ROUTE, BUILD_ROUTE } from '../../../utils/constants/routes.const';
 import { isWorkspaceBuilder } from '../../../utils/helpers/workspace-catalog.helper';
 
 const COLLAPSED_GROUPS_KEY = 'baobab.desk.sidebar.collapsed';
@@ -57,6 +57,7 @@ export class SidebarComponent {
   protected readonly appRoute = APP_ROUTE;
   protected readonly coreDocumentsRoute = CORE_DOCUMENTS_ROUTE;
   protected readonly devRoute = DEV_ROUTE;
+  protected readonly botsRoute = BOTS_ROUTE;
   protected readonly moduleRoute = MODULE_ROUTE;
   // Related screens share a home (Users, Workflows, Notifications, Build, Jobs, Logs) so the sidebar stays short; each home links to
   // the rest of its group.

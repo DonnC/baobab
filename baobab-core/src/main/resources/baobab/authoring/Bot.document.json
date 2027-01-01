@@ -55,6 +55,29 @@
                   "fieldtype": "Data",
                   "label": "App",
                   "read_only": true
+                },
+                {
+                  "id": "bot-description",
+                  "fieldname": "description",
+                  "fieldtype": "Text",
+                  "label": "What it does",
+                  "read_only": true
+                },
+                {
+                  "id": "bot-documents",
+                  "fieldname": "documents",
+                  "fieldtype": "Data",
+                  "label": "Works on",
+                  "read_only": true,
+                  "hidden": true
+                },
+                {
+                  "id": "bot-uses",
+                  "fieldname": "uses",
+                  "fieldtype": "Data",
+                  "label": "Uses",
+                  "read_only": true,
+                  "hidden": true
                 }
               ]
             },
@@ -125,7 +148,7 @@
                   "fieldtype": "Select",
                   "label": "Browser",
                   "options": "\nChrome\nEdge\nFirefox\nSafari / WebKit",
-                  "description": "Only for bots that drive a browser. The bot\u2019s code reads it."
+                  "description": "Blank: the bot\u2019s own default."
                 }
               ]
             },
@@ -138,7 +161,7 @@
                   "fieldtype": "Check",
                   "label": "Headless",
                   "default": "1",
-                  "depends_on": "eval:doc.browser"
+                  "description": "Off opens a window. Use it only to watch a bot while fixing it."
                 }
               ]
             }
@@ -146,51 +169,12 @@
         },
         {
           "id": "bot-section-2",
-          "label": "From its code",
-          "description": "",
-          "columns_count": 2,
-          "columns": [
-            {
-              "id": "bot-section-2-0",
-              "fields": [
-                {
-                  "id": "bot-description",
-                  "fieldname": "description",
-                  "fieldtype": "Text",
-                  "label": "What it does",
-                  "read_only": true
-                }
-              ]
-            },
-            {
-              "id": "bot-section-2-1",
-              "fields": [
-                {
-                  "id": "bot-documents",
-                  "fieldname": "documents",
-                  "fieldtype": "Data",
-                  "label": "Works on",
-                  "read_only": true
-                },
-                {
-                  "id": "bot-uses",
-                  "fieldname": "uses",
-                  "fieldtype": "Data",
-                  "label": "Uses",
-                  "read_only": true
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "id": "bot-section-3",
           "label": "Recent runs",
           "description": "",
           "columns_count": 1,
           "columns": [
             {
-              "id": "bot-section-3-0",
+              "id": "bot-section-2-0",
               "fields": [
                 {
                   "id": "bot-runs-view",

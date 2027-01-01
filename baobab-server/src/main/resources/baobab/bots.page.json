@@ -1,0 +1,144 @@
+{
+  "name": "bots-home",
+  "title": "Bots",
+  "blocks": [
+    {
+      "id": "bots",
+      "fieldname": "bots",
+      "type": "Shortcut",
+      "label": "Bots",
+      "width": "quarter",
+      "settings": {
+        "document": "Bot"
+      }
+    },
+    {
+      "id": "runs",
+      "fieldname": "runs",
+      "type": "Shortcut",
+      "label": "Bot runs",
+      "width": "quarter",
+      "settings": {
+        "document": "BotRun"
+      }
+    },
+    {
+      "id": "room",
+      "fieldname": "room",
+      "type": "Spacer",
+      "width": "full",
+      "settings": {
+        "size": "small"
+      }
+    },
+    {
+      "id": "running",
+      "fieldname": "running",
+      "type": "Number",
+      "label": "Running",
+      "width": "quarter",
+      "settings": {
+        "document": "BotRun",
+        "filters": [
+          {
+            "field": "state",
+            "op": "=",
+            "value": "Running"
+          }
+        ]
+      }
+    },
+    {
+      "id": "waiting",
+      "fieldname": "waiting",
+      "type": "Number",
+      "label": "Waiting",
+      "width": "quarter",
+      "settings": {
+        "document": "BotRun",
+        "filters": [
+          {
+            "field": "state",
+            "op": "=",
+            "value": "Waiting"
+          }
+        ]
+      }
+    },
+    {
+      "id": "checking",
+      "fieldname": "checking",
+      "type": "Number",
+      "label": "Needs checking",
+      "width": "quarter",
+      "settings": {
+        "document": "BotRun",
+        "filters": [
+          {
+            "field": "state",
+            "op": "=",
+            "value": "Needs checking"
+          }
+        ]
+      }
+    },
+    {
+      "id": "failed",
+      "fieldname": "failed",
+      "type": "Number",
+      "label": "Failed",
+      "width": "quarter",
+      "settings": {
+        "document": "BotRun",
+        "filters": [
+          {
+            "field": "state",
+            "op": "=",
+            "value": "Failed"
+          }
+        ]
+      }
+    },
+    {
+      "id": "attention",
+      "fieldname": "attention",
+      "type": "List",
+      "label": "Need someone",
+      "width": "half",
+      "settings": {
+        "document": "BotRun",
+        "badge": "state",
+        "limit": "5",
+        "filters": [
+          {
+            "field": "state",
+            "op": "in",
+            "value": [
+              "Needs checking",
+              "Failed",
+              "Paused",
+              "Not started"
+            ]
+          }
+        ],
+        "empty": "Nothing needs checking.",
+        "show": "bot"
+      }
+    },
+    {
+      "id": "recent",
+      "fieldname": "recent",
+      "type": "List",
+      "label": "Recent runs",
+      "width": "half",
+      "settings": {
+        "document": "BotRun",
+        "badge": "state",
+        "limit": "5",
+        "filters": [],
+        "empty": "No runs yet.",
+        "show": "bot"
+      }
+    }
+  ]
+}

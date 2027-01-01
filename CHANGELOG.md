@@ -30,7 +30,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   wakes parked runs. Alerts are Notification Rules.
 - REST: `POST /api/bots/{bot}/runs` (needs the `start` action on Bot) and `POST /api/bots/runs/{id}/commands`
   (`operate` on Bot Run). Bots, runs and steps are read through `/api/document`.
-- Desk: **Bot runs** in the sidebar, Bot and Bot Run forms with Start, recent runs, steps and controls, and a bot tab
+- Desk: **Bots** in the sidebar opens a Bots home (bots, runs, counts by state, runs that need someone), Bot and Bot Run forms with Start, recent runs, steps and controls, and a bot tab
   on records a bot works on. `baobab bot list | start | runs | run | control`; `@baobab/web` `bots`, `startBot`,
   `run`, `runs`, `runSteps`, `controlRun`.
 - `baobab-apps/baobab-bots-demo`: a Playwright bot and a Selenium bot on a sample registry page, one starting the

@@ -86,7 +86,7 @@
       "fieldtype": "select",
       "storage": "physical",
       "options": "\nChrome\nEdge\nFirefox\nSafari / WebKit",
-      "description": "Only for bots that drive a browser. The bot\u2019s code reads it."
+      "description": "Blank: the bot\u2019s own default."
     },
     {
       "field_id": "bot-headless",
@@ -94,7 +94,8 @@
       "label": "Headless",
       "fieldtype": "check",
       "storage": "physical",
-      "default_value": "1"
+      "default_value": "1",
+      "description": "Off opens a window. Use it only to watch a bot while fixing it."
     },
     {
       "field_id": "bot-description",
