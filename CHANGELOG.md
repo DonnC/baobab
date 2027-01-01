@@ -4,6 +4,23 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Bots: started from any code, scheduled as Scheduled Jobs
+- `Baobab.bots()` starts, reads, pauses, resumes and stops bots from any Java code: a hook, a workflow action, a
+  scheduled job or a step of another bot, in the same app or another. It is the `AutomationManager` contract the Java
+  SDK's `AutomationClient` already had, with the same rules as REST. New on it: `busy(bot)`, true while a run of the
+  bot is unfinished. Throws a configuration error while bots are off.
+- A bot's steps run as the run's user. Start roles are now checked against that user's stored roles, so a bot's step
+  that starts another bot works; before, it was refused because the step ran without roles in its context.
+- Timed starts are Scheduled Jobs: cron, time zone, **Pause** and **Resume** in Desk. A scheduled job now receives
+  `scheduled_at` (its slot) beside `scheduled_job`, to start one run per slot. `AutomationSchedule`, its interval
+  scheduler and the `baobab_automation_schedule` table are removed. **Breaking** for apps that declared
+  `AutomationSchedule` beans: move them to `@BaobabJob(schedule = ...)` calling `Baobab.bots()`.
+- Runs about a record can be listed by the record's name: `reference_type` with `reference_name` on
+  `/api/document/AutomationRun`, resolved on the server as the caller.
+- Fixed: `@baobab/web`'s `bots`, `run`, `runs` and `controlRun` called endpoints removed in this release; they read the
+  AutomationBot and AutomationRun documents and send commands. The Java SDK's `start` without a version no longer
+  fails.
+
 ### Bots: fewer endpoints, runs as documents, `baobab bot`
 - The automation REST went from 29 endpoints to six: `GET /api/automation/overview`, `POST /api/automation/bots`,
   `POST /api/automation/runs`, `POST /api/automation/runs/{id}/commands`, `POST /api/automation/work` and

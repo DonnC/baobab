@@ -37,7 +37,7 @@ The fixed demo target is https://the-internet.herokuapp.com/login, not a real ba
 4. `steps/LoginStep.java` and `InspectStep.java`: separate operations sharing one session.
 5. `steps/ReviewStep.java`: releases browser, saves a checkpoint and waits durably.
 6. `steps/RecoveryStep.java`: optional injected uncertainty, never blindly replayed.
-7. `automation/DemoSchedule.java`: explicit opt-in hourly submission, SKIP/LATEST.
+7. `automation/DemoSchedule.java`: an opt-in hourly Scheduled Job that starts the bot with `Baobab.bots()`, one run per slot and none while one is going.
 
 Pause at review; resume later even after restarting Baobab. The browser is intentionally
 closed at that point, not serialized. With `simulateUncertain:true`, inspect checkpoint
@@ -50,11 +50,11 @@ represent exclusive target accounts; use a different key when the target account
 
 ## Scheduled and Continuous Work
 
-The optional schedule is off. Set Spring properties under `baobab.rpa.java-rpa-playwright`:
-`schedule-enabled=true`, explicit `actor`, `tenant`, a stable `first-at` UTC instant and
-`interval-seconds` (3600). Scheduled input contains only `scheduledAt`; the default demo
-uncertainty is therefore enabled and needs manual reconciliation. Do not run this public-site
-schedule unattended. Removing the bean disables scheduling; its cursor remains in the DB.
+The optional schedule is off. Set `baobab.rpa.java-rpa-playwright.schedule-enabled=true`, the bot user as `actor`
+and the `tenant`. It is a Scheduled Job like any other: administrators change when it runs, or pause it, under
+Scheduled Jobs in Desk. Each hourly slot starts one run, keyed by the slot, and a slot is skipped while the last run
+is still going. The run's input holds only `scheduledAt`, so the demo's recovery step waits for someone to reconcile it: do not
+run this public-site schedule unattended.
 
 For production, use finite runs per business item. Keep ingestion/worker services running,
 not an endless step. Use durable ingress keys and acknowledgements, bounded batches, waits

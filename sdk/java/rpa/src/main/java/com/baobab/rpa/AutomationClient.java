@@ -130,7 +130,12 @@ public final class AutomationClient implements AutomationManager {
     public String scope() { return base + "\n" + tenant; }
     public URI runUrl(String id) { return URI.create(base + "/desk/automation?run=" + URLEncoder.encode(id,StandardCharsets.UTF_8)); }
     public Map<String, Object> start(String workflow, String version, String key, Map<String, Object> input, StartOptions options) {
-        var body = new LinkedHashMap<String, Object>(Map.of("workflow", workflow, "version", version, "instanceKey", key, "input", input));
+        var body = new LinkedHashMap<String, Object>();
+        body.put("workflow", workflow);
+        // No version: the server starts the latest.
+        if (version != null) body.put("version", version);
+        if (key != null) body.put("instanceKey", key);
+        body.put("input", input == null ? Map.of() : input);
         if (options.referenceType() != null) { body.put("referenceType", options.referenceType()); body.put("reference", options.reference()); }
         if (options.parentRun() != null) body.put("parentRun", options.parentRun());
         return request("/api/automation/runs", body);
@@ -158,6 +163,13 @@ public final class AutomationClient implements AutomationManager {
                 .filter(bot -> document == null || document.isBlank() || Arrays.stream(String.valueOf(bot.getOrDefault("documents", "")).split(",\\s*"))
                         .anyMatch(document::equals))
                 .toList();
+    }
+    /** Unfinished states, one small read each: exact, and cheap however many finished runs the bot has. */
+    private static final List<String> UNFINISHED = List.of("READY", "RUNNING", "QUIESCING", "WAITING", "BLOCKED", "PAUSED", "RECONCILING");
+    public boolean busy(String workflow) {
+        String bot = URLEncoder.encode(workflow, StandardCharsets.UTF_8);
+        return UNFINISHED.stream().anyMatch(state ->
+                !((List<?>) requestAny("/api/document/AutomationRun?limit=1&workflow=" + bot + "&state=" + state)).isEmpty());
     }
     public Map<String, Object> pause(String id) { return command(id, Map.of("command", "pause")); }
     public Map<String, Object> resume(String id) { return command(id, Map.of("command", "resume")); }

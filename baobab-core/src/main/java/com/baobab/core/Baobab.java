@@ -26,6 +26,7 @@ import com.baobab.core.home.BaobabAppHomes;
 import com.baobab.core.hooks.HookManager;
 import com.baobab.core.idempotency.BaobabIdempotencies;
 import com.baobab.core.idempotency.BaobabIdempotency;
+import com.baobab.rpa.AutomationManager;
 import com.baobab.core.integration.BaobabIntegrationRequests;
 import com.baobab.core.limit.BaobabLimits;
 import com.baobab.core.lock.BaobabLocks;
@@ -727,6 +728,15 @@ public class Baobab implements ApplicationContextAware, DisposableBean,
     /** Shares one record with a user or role: {@code Baobab.sharing().share(task, RecordGrant.user(email).edit())}. */
     public static BaobabRecordSharing sharing() {
         return getInstance(BaobabRecordSharing.class);
+    }
+
+    /**
+     * Bots: start one, read a run or pause it, from any code including another bot's step, with the same rules as
+     * REST: {@code Baobab.bots().start("supplier-onboarding", null, "supplier:" + name, Map.of(), StartOptions.about("Supplier", name))}.
+     * The same contract as the Java SDK's AutomationClient. Throws a configuration error while bots are off.
+     */
+    public static AutomationManager bots() {
+        return getInstance(AutomationManager.class);
     }
 
     /** Approval workflows: {@code Baobab.workflow().act(loan, "Approve", Act.reason("Within limit"))}. */

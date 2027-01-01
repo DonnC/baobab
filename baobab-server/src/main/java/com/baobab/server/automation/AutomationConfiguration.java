@@ -45,14 +45,13 @@ public class AutomationConfiguration {
     }
     @Bean(destroyMethod = "close") @Lazy AutomationDispatcher automationDispatcher(JdbcAutomationStore store, AutomationEngine engine,
             NativeAutomationExecutor executor, ObjectProvider<AutomationDelivery> destinations,
-            ObjectProvider<AutomationSchedule> schedules, ObjectProvider<AutomationTriggers> automationTriggers,
+            ObjectProvider<AutomationTriggers> automationTriggers,
             @Value("${baobab.bootstrap.workspaceRoot:${baobab.bootstrap.workspace-root:}}") String workspaceRoot,
             @Value("${baobab.automation.concurrency:4}") int concurrency) {
         var dispatcher = new AutomationDispatcher(store, engine, executor, destinations.orderedStream().toList(), concurrency);
         dispatcher.executionAllowed(() -> !BaobabUpgradeMaintenance.isActive(Path.of(workspaceRoot)));
-        var timed = new AutomationSchedules(store, engine, schedules.orderedStream().toList(), Clock.systemUTC());
+        // Timed starts are Scheduled Jobs that call Baobab.bots(); the scan only runs document polls and the inbox.
         dispatcher.beforeScan(() -> {
-            timed.tick();
             var triggers = automationTriggers.getIfAvailable();
             if (triggers != null) triggers.tick();
         });

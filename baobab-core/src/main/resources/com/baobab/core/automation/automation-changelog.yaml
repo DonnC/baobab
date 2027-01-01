@@ -304,3 +304,11 @@ databaseChangeLog:
         - sql:
             dbms: "!postgresql"
             sql: ALTER TABLE IF EXISTS baobab_automation_definition RENAME TO tabAutomationBot
+
+  # Timed starts moved to Scheduled Jobs; the schedule cursor table held no business data.
+  - changeSet:
+      id: automation-007-drop-schedules
+      author: baobab
+      changes:
+        - sql:
+            sql: DROP TABLE IF EXISTS baobab_automation_schedule

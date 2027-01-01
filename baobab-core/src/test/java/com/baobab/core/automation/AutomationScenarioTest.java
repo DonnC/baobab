@@ -73,20 +73,15 @@ class AutomationScenarioTest {
                     } finally { pool.shutdownNow(); }
                 }
                 case "IN-05" -> {
-                    var schedule = new AutomationSchedule("daily", "tenant-a", "scheduler", flow, now, 60, AutomationSchedule.Overlap.QUEUE, AutomationSchedule.CatchUp.EACH);
-                    var first = new AutomationSchedules(store, engine, List.of(schedule), Clock.fixed(now, ZoneOffset.UTC)); first.tick();
-                    assertThat(store.list("tenant-a", 20, 0)).hasSize(1);
-                    var restarted = new AutomationSchedules(store, engine, List.of(schedule), Clock.fixed(now.plusSeconds(121), ZoneOffset.UTC)); restarted.tick();
-                    assertThat(store.list("tenant-a", 20, 0)).hasSize(1);
-                    complete(store.list("tenant-a", 20, 0).get(0)); restarted.tick();
-                    assertThat(store.list("tenant-a", 20, 0)).hasSize(2);
-                    for (var policy : List.of(AutomationSchedule.Overlap.SKIP, AutomationSchedule.Overlap.REJECT)) {
-                        var latest = new AutomationSchedule("latest-" + policy, "tenant-a", "scheduler", flow, now, 60, policy, AutomationSchedule.CatchUp.LATEST);
-                        new AutomationSchedules(store, engine, List.of(latest), Clock.fixed(now.plusSeconds(121), ZoneOffset.UTC)).tick();
-                        assertThat(jdbc.queryForObject("SELECT outcome FROM baobab_automation_schedule WHERE name=?", String.class, latest.name())).isEqualTo(policy.name());
-                        assertThat(jdbc.queryForObject("SELECT next_at FROM baobab_automation_schedule WHERE name=?", OffsetDateTime.class, latest.name()).toInstant()).isEqualTo(now.plusSeconds(180));
-                        assertThat(store.list("tenant-a", 20, 0)).hasSize(2);
-                    }
+                    // Timed starts are Scheduled Jobs keyed by their slot: a second job for the same slot starts
+                    // nothing new, and the bot counts as busy until its run finishes.
+                    String slot = "schedule:daily:" + now;
+                    var first = TenantContext.callAs(new TenantExecution("tenant-a", "scheduler", Set.of(), false), () -> engine.submit(flow, slot, Map.of()));
+                    var again = TenantContext.callAs(new TenantExecution("tenant-a", "scheduler", Set.of(), false), () -> engine.submit(flow, slot, Map.of()));
+                    assertThat(again.id).isEqualTo(first.id);
+                    assertThat(store.active("tenant-a", flow.name())).isTrue();
+                    complete(engine.get(first.id));
+                    assertThat(store.active("tenant-a", flow.name())).isFalse();
                 }
                 case "IN-06" -> {
                     var fetched = new AtomicInteger(); var run = run();

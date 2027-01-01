@@ -364,9 +364,15 @@ export class BaobabApi {
     return this.request('/api/notifications/preferences', { method: 'PUT', body: JSON.stringify({ muted }) });
   }
 
-  /** Bots the signed-in user can see, by any part of their name, title, description or app, and by document type. */
-  bots({ search, document } = {}) {
-    return this.#automation('/bots' + query({ search, document }));
+  /**
+   * Bots the signed-in user can see, by any part of their name, title, description or app, and by document type. A
+   * site has a bounded number of bots: they are read as AutomationBot documents and matched here.
+   */
+  async bots({ search, document } = {}) {
+    const text = (search ?? '').toLowerCase();
+    const rows = await this.request('/api/document/AutomationBot?limit=200');
+    return rows.map(toBot).filter(bot => (!text || [bot.name, bot.title, bot.description, bot.app].some(v => v?.toLowerCase().includes(text)))
+      && (!document || bot.documents.includes(document)));
   }
 
   /**
@@ -379,21 +385,23 @@ export class BaobabApi {
     return this.#automation('/runs', { method: 'POST', body: JSON.stringify(body) });
   }
 
-  run(id) {
-    return this.#automation(`/runs/${encodeURIComponent(id)}`);
+  /** One run, read as the AutomationRun document. */
+  async run(id) {
+    return toRun(await this.request(`/api/document/AutomationRun/${encodeURIComponent(id)}`));
   }
 
   /** Runs newest first, optionally about one record, under one parent run, in one state or of one bot. */
-  runs({ reference, parentRun, state, bot, limit } = {}) {
-    return this.#automation('/runs' + query({ referenceType: reference?.documentType, reference: reference?.name,
-      parentRun, state, workflow: bot, limit }));
+  async runs({ reference, parentRun, state, bot, limit } = {}) {
+    const rows = await this.request('/api/document/AutomationRun' + query({ reference_type: reference?.documentType,
+      reference_name: reference?.name, parent_run: parentRun, state, workflow: bot, limit }));
+    return rows.map(toSummary);
   }
 
   /** `action` is `pause`, `resume` or `stop`; it takes effect at the bot's next safe point. */
-  controlRun(id, action) {
-    const control = { pause: 'PAUSE', resume: 'RUN', stop: 'STOP' }[action];
-    if (!control) throw new Error('Action must be pause, resume or stop');
-    return this.#automation(`/runs/${encodeURIComponent(id)}/control/${control}`, { method: 'POST', body: '{}' });
+  async controlRun(id, action) {
+    if (!['pause', 'resume', 'stop'].includes(action)) throw new Error('Action must be pause, resume or stop');
+    await this.#automation(`/runs/${encodeURIComponent(id)}/commands`, { method: 'POST', body: JSON.stringify({ command: action }) });
+    return this.run(id);
   }
 
   #automation(path, options = {}) {
@@ -401,6 +409,25 @@ export class BaobabApi {
     headers.set('X-Baobab-Automation-Protocol', 'experimental-1');
     return this.request('/api/automation' + path, { ...options, headers });
   }
+}
+
+function toBot(row) {
+  return { name: String(row.workflow), version: String(row.version), title: row.title ?? null, description: row.description ?? null,
+    documents: String(row.documents ?? '').split(/,\s*/).filter(Boolean), runtime: String(row.runtime ?? ''), app: String(row.app ?? ''),
+    steps: Number(row.steps ?? 0), triggers: Number(row.triggers ?? 0) };
+}
+
+function toSummary(row) {
+  return { id: String(row.name), workflow: String(row.workflow), version: String(row.version), state: String(row.state),
+    node: String(row.node ?? ''), reason: row.reason ?? null, instanceKey: row.instance_key, createdAt: String(row.created_at ?? ''),
+    updatedAt: String(row.modified_at ?? ''), revision: Number(row.revision ?? 0), referenceType: row.reference_type ?? null,
+    referenceId: row.reference_id ?? null, parentRun: row.parent_run ?? null };
+}
+
+function toRun(row) {
+  const parse = value => { if (typeof value !== 'string' || !value) return undefined; try { return JSON.parse(value); } catch { return undefined; } };
+  const { workflow, version, ...summary } = toSummary(row);
+  return { ...summary, definition: parse(row.definition) ?? { name: workflow, version }, outputs: parse(row.outputs), data: parse(row.data) };
 }
 
 function query(values) {

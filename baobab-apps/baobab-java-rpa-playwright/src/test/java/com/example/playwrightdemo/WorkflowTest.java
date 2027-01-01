@@ -57,23 +57,6 @@ class WorkflowTest {
         assertEquals("VERIFIED", step.execute(context(Map.of("simulateUncertain", false), Map.of(), x -> {})).code());
     }
 
-    @Test void scheduleSkipsOverlapAndRetainsCursorAcrossRestart() {
-        var config = new BotConfiguration();
-        var mapper = JsonMapper.builderWithJackson2Defaults().build();
-        var jdbc = new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", ""));
-        var store = new JdbcAutomationStore(jdbc, mapper);
-        var at = Instant.parse("2026-01-01T00:00:00Z");
-        var engine = new AutomationEngine(store, mapper, Clock.fixed(at, ZoneOffset.UTC));
-        var schedule = new AutomationSchedule("example", "example", "worker", config.workflow(), at, 3600,
-            AutomationSchedule.Overlap.SKIP, AutomationSchedule.CatchUp.LATEST);
-        new AutomationSchedules(store, engine, List.of(schedule), Clock.fixed(at, ZoneOffset.UTC)).tick();
-        assertEquals(1, store.list("example", 10, 0).size());
-        new AutomationSchedules(store, engine, List.of(schedule), Clock.fixed(at.plusSeconds(7201), ZoneOffset.UTC)).tick();
-        assertEquals(1, store.list("example", 10, 0).size());
-        assertEquals("SKIP", jdbc.queryForObject("SELECT outcome FROM baobab_automation_schedule WHERE name='example'", String.class));
-        assertEquals(at.plusSeconds(10800), jdbc.queryForObject("SELECT next_at FROM baobab_automation_schedule WHERE name='example'", OffsetDateTime.class).toInstant());
-    }
-
     @Test
     @EnabledIfSystemProperty(named = "baobab.liveBrowserTest", matches = "true")
     void liveNativeEngineReusesSessionAndReleasesBeforeWait() {

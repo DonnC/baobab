@@ -1,8 +1,9 @@
 package com.baobab.server.automation;
 
+import java.util.Objects;
+import com.baobab.core.security.TenantContext;
 import com.baobab.core.automation.*;
 import java.util.LinkedHashMap;
-import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.ObjectProvider;
@@ -100,7 +101,8 @@ public class AutomationController extends AutomationEndpoint {
      */
     @PostMapping("/runs") public AutomationRun submit(@RequestBody Submission body) {
         var definition = resolve(body.workflow(), body.version());
-        var origin = AutomationStartAuthorization.authorize(definition, body.parentRun(), body.referenceType(), body.reference());
+        var origin = AutomationStartAuthorization.authorize(definition, body.parentRun(), body.referenceType(), body.reference(),
+                TenantContext.requireCurrent().roles());
         definition.nodes().values().stream().map(AutomationDefinition.Node::resource).filter(Objects::nonNull).distinct().forEach(store::registerResource);
         return engine.submit(definition, body.instanceKey(), body.input(), origin);
     }

@@ -1,5 +1,6 @@
 package com.baobab.server.automation;
 
+import java.util.Collection;
 import com.baobab.core.Baobab;
 import com.baobab.core.automation.AutomationDefinition;
 import com.baobab.core.automation.RunOrigin;
@@ -22,8 +23,9 @@ final class AutomationStartAuthorization {
     /**
      * @param reference the document's name or id; resolved as the current user, so a document outside their
      *                  record scope is reported as not found
+     * @param roles     the caller's roles, for bots that name start roles
      */
-    static RunOrigin authorize(AutomationDefinition definition, String parentRun, String referenceType, String reference) {
+    static RunOrigin authorize(AutomationDefinition definition, String parentRun, String referenceType, String reference, Collection<String> roles) {
         if ((referenceType == null || referenceType.isBlank()) != (reference == null || reference.isBlank()))
             throw new IllegalArgumentException("A reference needs both a document type and a document name");
         RunOrigin origin;
@@ -35,7 +37,6 @@ final class AutomationStartAuthorization {
                     .orElseThrow(() -> new BaobabNotFoundException(referenceType, reference));
             origin = RunOrigin.reference(referenceType, String.valueOf(document.getId()));
         } else {
-            var roles = TenantContext.requireCurrent().roles();
             boolean allowed = AutomationAuthorization.operates()
                     || definition.startRoles().stream().anyMatch(roles::contains);
             if (!allowed) throw new BaobabPermissionDeniedException("Not permitted to start " + definition.name());

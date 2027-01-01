@@ -70,19 +70,35 @@ test('portals find, start and follow bots with the signed-in session and the aut
       tenant: options.headers.get('X-Baobab-Tenant'), body: options.body });
     return new Response('[]');
   };
-  await api.bots({ search: 'invoice', document: 'Invoice' });
+  global.fetch = async (url, options) => {
+    calls.push({ url, method: options.method ?? 'GET', protocol: options.headers.get('X-Baobab-Automation-Protocol'),
+      tenant: options.headers.get('X-Baobab-Tenant'), body: options.body });
+    const bot = { workflow: 'invoice-bot', version: '1', title: 'Invoice bot', documents: 'Invoice, Order', app: 'billing' };
+    const run = { name: 'run 1', workflow: 'invoice-bot', version: '1', state: 'PAUSED', instance_key: 'k1', data: '{"x":1}' };
+    return new Response(JSON.stringify(url.includes('AutomationBot') ? [bot] : url.includes('AutomationRun/') ? run
+      : url.includes('AutomationRun') ? [run] : run));
+  };
+  const bots = await api.bots({ search: 'invoice', document: 'Invoice' });
+  assert.deepEqual(bots.map(b => [b.name, b.documents]), [['invoice-bot', ['Invoice', 'Order']]]);
+  assert.deepEqual(await api.bots({ document: 'Payment' }), []);
   await api.startBot('invoice-bot', 'k1', { reference: { documentType: 'Invoice', name: 'INV-001' } });
-  await api.runs({ reference: { documentType: 'Invoice', name: 'INV-001' }, state: 'PAUSED' });
-  await api.controlRun('run 1', 'pause');
+  const runs = await api.runs({ reference: { documentType: 'Invoice', name: 'INV-001' }, state: 'PAUSED' });
+  assert.equal(runs[0].instanceKey, 'k1');
+  const paused = await api.controlRun('run 1', 'pause');
+  assert.deepEqual(paused.data, { x: 1 });
   assert.deepEqual(calls.map(c => `${c.method} ${c.url}`), [
-    'GET /api/automation/bots?search=invoice&document=Invoice',
+    'GET /api/document/AutomationBot?limit=200',
+    'GET /api/document/AutomationBot?limit=200',
     'POST /api/automation/runs',
-    'GET /api/automation/runs?referenceType=Invoice&reference=INV-001&state=PAUSED',
-    'POST /api/automation/runs/run%201/control/PAUSE']);
-  assert.ok(calls.every(c => c.protocol === 'experimental-1' && c.tenant === 'default'));
-  assert.deepEqual(JSON.parse(calls[1].body), { workflow: 'invoice-bot', instanceKey: 'k1', input: {},
+    'GET /api/document/AutomationRun?reference_type=Invoice&reference_name=INV-001&state=PAUSED',
+    'POST /api/automation/runs/run%201/commands',
+    'GET /api/document/AutomationRun/run%201']);
+  assert.ok(calls.every(c => c.tenant === 'default'));
+  assert.ok(calls.filter(c => c.url.startsWith('/api/automation')).every(c => c.protocol === 'experimental-1'));
+  assert.deepEqual(JSON.parse(calls[2].body), { workflow: 'invoice-bot', instanceKey: 'k1', input: {},
     referenceType: 'Invoice', reference: 'INV-001' });
-  assert.throws(() => api.controlRun('run-1', 'delete'), /pause, resume or stop/);
+  assert.deepEqual(JSON.parse(calls[4].body), { command: 'pause' });
+  await assert.rejects(() => api.controlRun('run-1', 'delete'), /pause, resume or stop/);
 });
 
 test('inbox and notification preferences use the notification endpoints', async () => {

@@ -1,5 +1,11 @@
 package com.baobab.server.automation;
 
+import java.util.Set;
+import java.util.HashSet;
+import java.util.UUID;
+import java.util.Objects;
+import com.baobab.core.security.TenantContext;
+import com.baobab.core.security.BaobabSecurityService;
 import com.baobab.core.automation.*;
 import com.baobab.rpa.AutomationManager;
 import com.baobab.rpa.StartOptions;
@@ -11,7 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import java.util.Map;
 
-/** Injectable by any native Baobab app; external Java uses AutomationClient for this same contract. */
+/** {@code Baobab.bots()} and injectable by any native Baobab app; external Java uses AutomationClient for this same contract. */
 @Service
 @ConditionalOnProperty(name="baobab.automation.enabled",havingValue="true")
 public class AutomationManagement implements AutomationManager {
@@ -19,13 +25,29 @@ public class AutomationManagement implements AutomationManager {
     private final AutomationCatalog catalog;
     private final ObjectMapper mapper;
     private final AutomationBots bots;
-    public AutomationManagement(AutomationEngine engine, AutomationCatalog catalog, AutomationBots bots, ObjectMapper mapper) {
-        this.engine=engine; this.catalog=catalog; this.bots=bots; this.mapper=mapper;
+    private final JdbcAutomationStore store;
+    private final BaobabSecurityService security;
+    public AutomationManagement(AutomationEngine engine, AutomationCatalog catalog, AutomationBots bots, ObjectMapper mapper,
+                                JdbcAutomationStore store, BaobabSecurityService security) {
+        this.engine=engine; this.catalog=catalog; this.bots=bots; this.mapper=mapper; this.store=store; this.security=security;
     }
     public Map<String,Object> start(String workflow, String version, String key, Map<String,Object> input, StartOptions options) {
         var definition=bots.resolve(workflow, version); // No version: the latest.
-        var origin=AutomationStartAuthorization.authorize(definition, options.parentRun(), options.referenceType(), options.reference());
-        return execute(()->engine.submit(definition, key, input, origin));
+        var origin=AutomationStartAuthorization.authorize(definition, options.parentRun(), options.referenceType(), options.reference(),
+                roles());
+        // A login or other shared resource the bot names must exist before a run can wait for it.
+        definition.nodes().values().stream().map(AutomationDefinition.Node::resource).filter(Objects::nonNull).distinct().forEach(store::registerResource);
+        String businessKey = key == null || key.isBlank() ? "run:" + UUID.randomUUID() : key;
+        return execute(()->engine.submit(definition, businessKey, input == null ? Map.of() : input, origin));
+    }
+    /** The request's roles, and the user's stored ones: a bot's step runs as its user without roles in the context. */
+    private Set<String> roles() {
+        var roles = new HashSet<>(TenantContext.requireCurrent().roles());
+        if (security != null) roles.addAll(security.currentSnapshot().roles());
+        return roles;
+    }
+    public boolean busy(String workflow) {
+        return store.active(TenantContext.requireCurrent().tenantId(), workflow);
     }
     public List<Map<String,Object>> bots(String search, String document) {
         AutomationAuthorization.reader();

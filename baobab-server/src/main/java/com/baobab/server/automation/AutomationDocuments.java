@@ -1,5 +1,7 @@
 package com.baobab.server.automation;
 
+import com.baobab.core.exception.BaobabValidationException;
+import com.baobab.core.Baobab;
 import com.baobab.core.controller.BaobabActions;
 import com.baobab.core.utils.BaobabConstants;
 import com.baobab.server.config.BaobabSecurityBootstrapper;
@@ -144,7 +146,7 @@ public class AutomationDocuments {
 
     static final class RunAdapter extends ReadOnlyAdapter {
         private static final Set<String> FILTERS = Set.of("name", "workflow", "version", "state", "control", "node", "actor",
-                "instance_key", "parent_run", "root_run", "reference_type", "reference_id");
+                "instance_key", "parent_run", "root_run", "reference_type", "reference_id", "reference_name");
         private final JdbcAutomationStore store;
 
         RunAdapter(JdbcAutomationStore store, ObjectMapper mapper) {
@@ -164,6 +166,16 @@ public class AutomationDocuments {
         @Override
         public <T extends BaobabDocument> List<T> getList(BResourceDefinition definition, Class<T> type, List<FilterCriterion> filters, int limit, int offset) {
             var columns = equalities(filters, FILTERS);
+            // Runs keep the record's id; a caller that knows its name gets it resolved here, as themselves, so a
+            // record outside their reach matches nothing.
+            String referenceName = columns.remove("reference_name");
+            if (referenceName != null) {
+                String referenceType = columns.get("reference_type");
+                if (referenceType == null) throw new BaobabValidationException("reference_name needs reference_type");
+                var record = Baobab.get(referenceType, referenceName);
+                if (record.isEmpty()) return List.of();
+                columns.put("reference_id", String.valueOf(record.get().getId()));
+            }
             String id = columns.remove("name");
             if (id != null) return store.find(TenantContext.requireTenantId(), id)
                     .filter(run -> columns.entrySet().stream().allMatch(c -> c.getValue().equals(column(run, c.getKey()))))

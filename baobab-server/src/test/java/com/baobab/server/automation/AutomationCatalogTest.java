@@ -68,7 +68,7 @@ class AutomationCatalogTest {
     }
     @Test void anyAuthorizedAppCanManageAnotherBotButDataWritesRequireSafeBoundaryAndRevision() {
         catalog.register(new AutomationCatalog.Registration(definition(),"worker","java"),engine);
-        AutomationManager manager=new AutomationManagement(engine,catalog,new AutomationBots(catalog,beans.getBeanProvider(AutomationStep.class),beans.getBeanProvider(BaobabAppRegistry.class),beans.getBeanProvider(BResourceRegistry.class)),mapper);
+        AutomationManager manager=new AutomationManagement(engine,catalog,new AutomationBots(catalog,beans.getBeanProvider(AutomationStep.class),beans.getBeanProvider(BaobabAppRegistry.class),beans.getBeanProvider(BResourceRegistry.class)),mapper,store,null);
         var run=manager.start("external-demo","0.1.0","business-key",Map.of("customer","synthetic"));
         String id=(String)run.get("id");
         assertThrows(AutomationValidationException.class,()->manager.updateData(id,((Number)run.get("revision")).longValue(),Map.of("review",true)));

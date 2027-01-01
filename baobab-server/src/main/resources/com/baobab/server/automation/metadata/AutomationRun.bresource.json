@@ -80,6 +80,14 @@
       "indexed": true
     },
     {
+      "field_id": "automation-run-reference-name",
+      "fieldname": "reference_name",
+      "label": "Reference Name",
+      "fieldtype": "data",
+      "storage": "physical",
+      "description": "Only for finding runs about a record by its name; runs keep the record id."
+    },
+    {
       "field_id": "automation-run-parent-run",
       "fieldname": "parent_run",
       "label": "Parent Run",

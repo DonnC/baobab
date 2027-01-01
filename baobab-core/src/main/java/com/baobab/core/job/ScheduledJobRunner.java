@@ -119,7 +119,9 @@ public class ScheduledJobRunner {
                 "last_status", BaobabConstants.JOB_STATUS_QUEUED));
         if (claimed) {
             String jobName = jobManager.enqueue(
-                    (String) row.get("bean_name"), (String) row.get("method_name"), Map.of("scheduled_job", name));
+                    (String) row.get("bean_name"), (String) row.get("method_name"),
+                    // The slot this run is for: a job that must act once per slot keys its work by it.
+                    Map.of("scheduled_job", name, "scheduled_at", next.toString()));
             baobabDB.updateIf(definition, name, Map.of(), Map.of("last_job", jobName));
         }
         return claimed;

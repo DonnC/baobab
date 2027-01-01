@@ -1,5 +1,7 @@
 package com.baobab.server.automation;
 
+import com.baobab.core.Baobab;
+import com.baobab.rpa.StartOptions;
 import com.baobab.core.automation.*;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.security.*;
@@ -49,6 +51,16 @@ class AutomationHttpIntegrationTest {
                 return StepResult.completed("NEXT", Map.of("native", true));
             }
         }; }
+        /** A bot whose one step starts another bot as part of its own run: bots compose like app code. */
+        @Bean AutomationDefinition parentBot() { return new AutomationDefinition("parent-bot", "1", "hand-off", Map.of(
+            "hand-off", new AutomationDefinition.Node("fixture.hand-off@1", Map.of("HANDED_OFF", "done"))), Set.of("done")); }
+        @Bean AutomationStep handOff() { return new AutomationStep() {
+            public String implementation() { return "fixture.hand-off@1"; }
+            public StepResult execute(AutomationStepContext ctx) {
+                var child = Baobab.bots().start("real-http", null, "child-of:" + ctx.runId(), Map.of(), StartOptions.childOf(ctx.runId()));
+                return StepResult.completed("HANDED_OFF", Map.of("child", child.get("id")));
+            }
+        }; }
         /** Stands in for a message queue: the test pushes messages through the submitter the framework hands over. */
         @Bean FakeQueue fakeQueue() { return new FakeQueue(); }
                 @Bean AutomationWorkerGrant workerGrant() { return new AutomationWorkerGrant("tenant-a", "worker", Set.of("external.verify@1")); }
@@ -95,6 +107,36 @@ class AutomationHttpIntegrationTest {
         assertThat(started.statusCode()).withFailMessage(started.body()).isEqualTo(200);
         assertThat(documents.declaredActions("AutomationRun")).contains("operate");
     }
+    /** Baobab.bots() from Java: one run per key, busy while unfinished, commands, and a bot step starting another bot. */
+    @Test void javaApiStartsOncePerKeyAndABotStepStartsAnotherBot() throws Exception {
+        // The bot's own user ("bot profile"): a stored user whose role the administrator chose. Code running as it,
+        // including the bot's steps, has that role's rights.
+        var created = request("POST", "/api/document/User", login("admin"),
+                Map.of("email", "bot.runner@example.org", "first_name", "Bot", "primary_role", "Automation Operator"));
+        assertThat(created.statusCode()).withFailMessage(created.body()).isIn(200, 201, 409);
+        var operator = new TenantExecution("tenant-a", "bot.runner@example.org", Set.of(), false);
+        var first = TenantContext.callAs(operator, () -> Baobab.bots().start("real-http", null, "java-key-1", Map.of()));
+        var again = TenantContext.callAs(operator, () -> Baobab.bots().start("real-http", null, "java-key-1", Map.of()));
+        assertThat(again.get("id")).isEqualTo(first.get("id"));
+        assertThat(TenantContext.callAs(operator, () -> Baobab.bots().busy("real-http"))).isTrue();
+        assertThat(TenantContext.callAs(operator, () -> Baobab.bots().stop((String) first.get("id"))).get("control")).isEqualTo("STOP");
+
+        var parent = TenantContext.callAs(operator, () -> Baobab.bots().start("parent-bot", null, "parent-1", Map.of()));
+        String body = "[]";
+        for (int i = 0; i < 200 && mapper.readTree(body).isEmpty(); i++) {
+            body = request("GET", "/api/document/AutomationRun?parent_run=" + parent.get("id"), login("admin"), null).body();
+            Thread.sleep(25);
+        }
+        // Runs about a record can be asked for by the record's name; a record the caller cannot reach matches nothing.
+        var byName = request("GET", "/api/document/AutomationRun?reference_type=User&reference_name=nobody@example.org", login("admin"), null);
+        assertThat(mapper.readTree(byName.body())).isEmpty();
+        assertThat(request("GET", "/api/document/AutomationRun?reference_name=x", login("admin"), null).statusCode()).isEqualTo(400);
+        var children = mapper.readTree(body);
+        assertThat(children).hasSize(1);
+        assertThat(children.get(0).get("workflow").asString("")).isEqualTo("real-http");
+        assertThat(children.get(0).get("instance_key").asString("")).isEqualTo("child-of:" + parent.get("id"));
+    }
+
     @Autowired BaobabSecurityBootstrapper security;
     @Autowired BaobabPermissionCache permissions;
     @Autowired DocumentService<BaobabDocument> documents;
