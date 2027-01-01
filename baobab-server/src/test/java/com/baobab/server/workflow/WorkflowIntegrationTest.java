@@ -1,6 +1,11 @@
 package com.baobab.server.workflow;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.ai.BaobabAiApproval;
+import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.document.Stage;
+import com.baobab.core.hooks.HookContext;
+import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.metadata.FieldStorage;
@@ -190,6 +195,39 @@ class WorkflowIntegrationTest {
     }
 
     @Test
+    void stageSaysWhereARequestStandsWhateverItsStatesAreCalled() throws Exception {
+        String name = create("Chairs", 4000);
+        stageOf(name).andExpect(jsonPath("$.progress").value("draft")).andExpect(jsonPath("$.state").value("Draft"))
+                .andExpect(jsonPath("$.final_document").value(false));
+        act(name, "Submit", null, maker);
+        stageOf(name).andExpect(jsonPath("$.progress").value("in_review"));
+        act(name, "Return for corrections", "Attach the quote", manager);
+        stageOf(name).andExpect(jsonPath("$.progress").value("returned"));
+        BaobabDocument returned = asUser(ADMIN, () -> Baobab.get(TYPE, name).orElseThrow());
+        act(name, "Resubmit", null, maker);
+        act(name, "Approve", null, manager);
+        act(name, "Approve", null, committee.get(0));
+        act(name, "Approve", null, committee.get(1)).andExpect(jsonPath("$.state").value("Approved"));
+        stageOf(name).andExpect(jsonPath("$.progress").value("approved"));
+
+        // The same from Java, and in a hook only on the save that got there.
+        BaobabDocument approved = asUser(ADMIN, () -> Baobab.get(TYPE, name).orElseThrow());
+        Stage stage = asUser(maker, () -> Baobab.stage(TYPE, name));
+        Assertions.assertTrue(stage.isApproved() && stage.isFinished() && !stage.isDraft() && !stage.isSubmitted());
+        Assertions.assertEquals("Approved", stage.stateName());
+        Assertions.assertTrue(asUser(ADMIN, () -> HookContext.fromTenantContext(approved, returned, HookEvent.AFTER_SAVE, null)
+                .became(Stage::isApproved)));
+        Assertions.assertFalse(asUser(ADMIN, () -> HookContext.fromTenantContext(approved, approved, HookEvent.AFTER_SAVE, null)
+                .became(Stage::isApproved)));
+
+        String rejected = create("Sofa", 9000);
+        act(rejected, "Submit", null, maker);
+        act(rejected, "Reject", "Not needed", manager);
+        stageOf(rejected).andExpect(jsonPath("$.progress").value("rejected"));
+        Assertions.assertTrue(asUser(maker, () -> Baobab.stage(TYPE, rejected)).isRejected());
+    }
+
+    @Test
     void itsFormShowsTheWorkflowAndHistory() throws Exception {
         as(get("/api/core/document/" + TYPE + "/form-runtime"), ADMIN)
                 .andExpect(jsonPath("$.runtime_metadata.workflow").value(true))
@@ -270,6 +308,10 @@ class WorkflowIntegrationTest {
 
     private ResultActions stateOf(String name, String actor) throws Exception {
         return as(get("/api/workflow/" + TYPE + "/" + name), actor).andExpect(status().isOk());
+    }
+
+    private ResultActions stageOf(String name) throws Exception {
+        return as(get("/api/workflow/" + TYPE + "/" + name + "/stage"), maker).andExpect(status().isOk());
     }
 
     private ResultActions act(String name, String action, String reason, String actor) throws Exception {

@@ -16,9 +16,11 @@ import com.baobab.core.document.WorkflowInstance;
 import com.baobab.core.document.WorkflowStep;
 import com.baobab.core.exception.BaobabException;
 import com.baobab.core.exception.BaobabWorkflowException;
+import com.baobab.core.document.Stage;
 import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
 import com.baobab.core.hooks.HookManager;
+import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.notification.SystemEvents;
 import com.baobab.core.security.BaobabSecurityService;
@@ -177,6 +179,53 @@ public class WorkflowEngine implements BaobabWorkflows {
             manage.addAll(revisable(instance, definition, record));
             return steps.status(instance, definition, now, record, manage);
         });
+    }
+
+    // ---------------------------------------------------------------- stage
+
+    @Override
+    public Stage stage(String documentType, String name) {
+        return stage(steps.readable(documentType, name));
+    }
+
+    /**
+     * From the record's state field and the cached published workflow, so a hook pays no query. Only a state the
+     * published version doesn't know (a record still on an older version, or a document without the state field) reads
+     * the record's workflow row. A record saved before its workflow started counts as being in the first state.
+     */
+    @Override
+    public Stage stage(BaobabDocument record) {
+        String documentType = record.getResourceType() != null ? record.getResourceType() : record.getClass().getSimpleName();
+        BResourceDefinition type = registry.getRequired(documentType);
+        boolean finalType = type.submittable();
+        int docstatus = record.getDocstatus() == null ? 0 : record.getDocstatus();
+        Object from = type.fieldMap().containsKey(BResourceDefinition.AMENDED_FROM) ? record.fieldValue(BResourceDefinition.AMENDED_FROM) : null;
+        boolean amendment = from != null && !from.toString().isBlank();
+
+        Optional<WorkflowCatalog.Published> published = catalog.forDocument(documentType);
+        if (published.isEmpty()) return new Stage(Stage.Progress.NONE, null, finalType, docstatus, amendment);
+        WorkflowDefinition definition = published.get().definition();
+        Object written = type.fieldMap().containsKey(definition.stateField()) ? record.fieldValue(definition.stateField()) : null;
+        Optional<WorkflowDefinition.State> state = written == null ? Optional.empty() : definition.state(written.toString());
+        if (state.isEmpty() && record.getId() != null) {
+            state = store.instance(documentType, record.getId().toString())
+                    .flatMap(instance -> catalog.version(instance.getWorkflow()).state(instance.getState()));
+        }
+        WorkflowDefinition.State now = state.orElse(definition.first());
+        return new Stage(progress(now), now.name(), finalType, docstatus, amendment);
+    }
+
+    private static Stage.Progress progress(WorkflowDefinition.State state) {
+        return switch (state.kind()) {
+            case DRAFT -> Stage.Progress.DRAFT;
+            case REVIEW -> Stage.Progress.IN_REVIEW;
+            case CORRECTIONS -> Stage.Progress.RETURNED;
+            case FINAL -> switch (state.outcome()) {
+                case "approved" -> Stage.Progress.APPROVED;
+                case "rejected" -> Stage.Progress.REJECTED;
+                default -> Stage.Progress.DONE;
+            };
+        };
     }
 
     /**

@@ -116,6 +116,12 @@ state with `submits` is refused at publish.
 
 ## Code and REST
 
+`Baobab.stage(record)` / `Baobab.stage(type, name)` (REST `GET /api/workflow/{type}/{name}/stage`, web SDK `api.stage`)
+returns `Stage`: `isDraft`, `isInReview`, `isReturned`, `isApproved`, `isRejected`, `isSubmitted`, `isCancelled`,
+`isAmendment`, `isFinished`, `stateName`. Approved/rejected come from the final state's `outcome`, never its name; use it
+instead of comparing state names. `context.became(Stage::isApproved)` in a hook is true only on the save that got there.
+No query in hooks (record plus cached definition). Works for documents without a workflow (`progress` none).
+
 `Baobab.workflow()` is `BaobabWorkflows`: `status`, `act`, `journey`, `preview`, `pending`, `pendingCount`, `decided`, `actMany`
 (100 at most), `requests`, `definition`, `validate`. `Pending` filters: `of(type)`, `at(state)`, `matching(text)` (title or
 name, ignoring case), `overdue()`; REST `/pending?document=&state=&q=&overdue=`. `Task.summary` holds up to three

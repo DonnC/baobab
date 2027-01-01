@@ -113,7 +113,9 @@ String job = Baobab.documents("Timesheet").submitAll(List.of(new FilterCriterion
 Baobab.documents("Timesheet").cancelAll(filters, "Duplicate import");
 ```
 
-`BaobabDocument` has `isDraft()`, `isSubmitted()` and `isCancelled()`.
+`BaobabDocument` has `isDraft()`, `isSubmitted()` and `isCancelled()`. `Baobab.stage(record)` answers the same and also
+covers the record's workflow, if it has one: `isSubmitted()`, `isCancelled()`, `isAmendment()`, `isApproved()`. See
+[where a record stands](/build/workflows#where-a-record-stands).
 
 ## REST
 

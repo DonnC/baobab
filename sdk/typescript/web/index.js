@@ -286,6 +286,14 @@ export class BaobabApi {
   }
 
   /**
+   * Where a record stands, whatever its workflow calls its states: `{ progress, state, final_document, docstatus,
+   * amendment }`. `progress` is none, draft, in_review, returned, approved, rejected or done.
+   */
+  stage(document, name) {
+    return this.request(`/api/workflow/${encodeURIComponent(document)}/${encodeURIComponent(name)}/stage`);
+  }
+
+  /**
    * Takes a workflow action as the signed-in user, through the same checks as Desk's buttons. Pass the step the user
    * saw (`expectedStep`, from the status) so an action on a step someone else already moved is refused, not repeated.
    */

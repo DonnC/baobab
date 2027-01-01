@@ -16,6 +16,7 @@ import com.baobab.core.coalesce.BaobabCoalescing;
 import com.baobab.core.coalesce.Coalesce;
 import com.baobab.core.counter.BaobabCounters;
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.document.Stage;
 import com.baobab.core.document.GenericDocument;
 import com.baobab.core.ephemeral.BaobabEphemeral;
 import com.baobab.core.ephemeral.Ephemeral;
@@ -742,6 +743,20 @@ public class Baobab implements ApplicationContextAware, DisposableBean,
     /** Approval workflows: {@code Baobab.workflow().act(loan, "Approve", Act.reason("Within limit"))}. */
     public static BaobabWorkflows workflow() {
         return getInstance(BaobabWorkflows.class);
+    }
+
+    /**
+     * Where a record stands, whatever its workflow calls its states: {@code Baobab.stage(loan).isApproved()},
+     * {@code isDraft()}, {@code isInReview()}, {@code isReturned()}, {@code isRejected()}, {@code isSubmitted()},
+     * {@code isCancelled()}, {@code isFinished()}. See {@link Stage}.
+     */
+    public static Stage stage(BaobabDocument record) {
+        return workflow().stage(record);
+    }
+
+    /** Where a record the signed-in user may read stands: {@code Baobab.stage("Loan", "LN-0042").isApproved()}. */
+    public static Stage stage(String documentType, String name) {
+        return workflow().stage(documentType, name);
     }
 
     /** Applications people sign in to with their Baobab account: {@code Baobab.connectedApps().newSecret(name)}. */

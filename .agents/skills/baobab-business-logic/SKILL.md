@@ -142,6 +142,7 @@ context.documentType(); context.documentName(); context.documentId();
 context.value("status", String.class);
 context.oldValue("status", String.class);
 context.hasChanged("status");
+context.became(Stage::isApproved);   // this save moved it there (workflow or final-document stage; see Baobab.stage)
 context.sharedState().put("project.statusChanged", true);   // Survives across the stages of one save
 ```
 

@@ -1,5 +1,6 @@
 package com.baobab.core.hooks;
 
+import com.baobab.core.Baobab;
 import com.baobab.core.audit.AuditExecutionContext;
 import com.baobab.core.audit.BaobabReference;
 import com.baobab.core.exception.BaobabValidationException;
@@ -7,6 +8,7 @@ import com.baobab.core.utils.BaobabJsonUtils;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import com.baobab.core.document.BaobabDocument;
+import com.baobab.core.document.Stage;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
 import org.springframework.beans.BeanWrapper;
@@ -18,6 +20,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 /**
  * Execution metadata and lifecycle state passed to document hooks.
@@ -187,6 +190,16 @@ public final class HookContext {
         Object oldValue = readFieldValue(oldDocument, fieldName);
         Object newValue = readFieldValue(document, fieldName);
         return !Objects.equals(oldValue, newValue);
+    }
+
+    /**
+     * Whether this save moved the record into a stage: true when the record is there now and was not before (or is new).
+     * Use it to act once, on the save that got there:
+     * {@code if (context.became(Stage::isApproved)) openAccount(request);}
+     */
+    public boolean became(Predicate<Stage> stage) {
+        if (document == null || !stage.test(Baobab.stage(document))) return false;
+        return oldDocument == null || !stage.test(Baobab.stage(oldDocument));
     }
 
     /** The saved record's field as {@code targetType}, converted like {@link BaobabDocument#fieldValue(String, Class)}. */

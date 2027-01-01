@@ -4,6 +4,15 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Where a record stands, whatever its workflow calls its states
+- `Baobab.stage(record)` (or `Baobab.stage(type, name)` for a record the caller may read) says where a record stands in
+  the framework's words: `isDraft`, `isInReview`, `isReturned`, `isApproved`, `isRejected`, `isSubmitted`,
+  `isCancelled`, `isAmendment`, `isFinished`, plus `stateName` for the workflow's own name. Approved and rejected come
+  from each final state's outcome, never its name. It works for records with a workflow, final documents, both or
+  neither, and costs no query in a hook.
+- `HookContext.became(Stage::isApproved)` is true only on the save that moved the record there.
+- REST `GET /api/workflow/{document}/{name}/stage`; web SDK `api.stage(document, name)`.
+
 ### Bots: started from any code, scheduled as Scheduled Jobs
 - `Baobab.bots()` starts, reads, pauses, resumes and stops bots from any Java code: a hook, a workflow action, a
   scheduled job or a step of another bot, in the same app or another. It is the `AutomationManager` contract the Java

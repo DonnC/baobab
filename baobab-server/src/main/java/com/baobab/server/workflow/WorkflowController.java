@@ -1,6 +1,7 @@
 package com.baobab.server.workflow;
 
 import com.baobab.core.exception.BaobabWorkflowException;
+import com.baobab.core.document.Stage;
 import com.baobab.core.workflow.BaobabWorkflows;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -43,6 +44,15 @@ class WorkflowController {
     @GetMapping("/{documentType}/{name}")
     ResponseEntity<BaobabWorkflows.Status> status(@PathVariable String documentType, @PathVariable String name) {
         return workflows.status(documentType, name).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    /**
+     * Where the record stands in the framework's words ({@code progress}: none, draft, in_review, returned, approved,
+     * rejected, done; plus {@code docstatus} for final documents). Also answers for documents without a workflow.
+     */
+    @GetMapping("/{documentType}/{name}/stage")
+    Stage stage(@PathVariable String documentType, @PathVariable String name) {
+        return workflows.stage(documentType, name);
     }
 
     @PostMapping("/{documentType}/{name}/actions")

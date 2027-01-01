@@ -51,6 +51,8 @@ export class BaobabApi {
   createDocument<T>(document: string, data: Record<string, unknown>, options?: { idempotencyKey?: string }): Promise<T>;
   saveDocument<T>(document: string, name: string, data: Record<string, unknown>): Promise<T>;
   workflowStatus(document: string, name: string): Promise<BaobabWorkflowStatus | null>;
+  /** Where a record stands, whatever its workflow calls its states. Works for documents without a workflow too. */
+  stage(document: string, name: string): Promise<BaobabStage>;
   workflowAct(document: string, name: string, action: string,
     options?: { reason?: string; expectedStep?: string; to?: string; group?: number; idempotencyKey?: string }): Promise<BaobabWorkflowResult>;
   workflowJourney(document: string, name: string, page?: number): Promise<Record<string, unknown>>;
@@ -123,4 +125,17 @@ export interface BaobabNotificationPreferences {
   events: { name: string; label: string; mandatory: boolean }[];
   channel_types: string[];
   muted: BaobabMutedNotification[];
+}
+
+/** Where a record stands in the framework's words. */
+export interface BaobabStage {
+  progress: 'none' | 'draft' | 'in_review' | 'returned' | 'approved' | 'rejected' | 'done';
+  /** The workflow state's own name; null without a workflow. */
+  state: string | null;
+  /** Whether its document has submit, cancel and amend. */
+  final_document: boolean;
+  /** 0 draft, 1 submitted, 2 cancelled. */
+  docstatus: 0 | 1 | 2;
+  /** An amended copy of a cancelled record. */
+  amendment: boolean;
 }

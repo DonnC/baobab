@@ -82,6 +82,9 @@ String status = context.value("status", String.class);
 if (context.hasChanged("status")) {
     context.sharedState().put("project.statusChanged", true);
 }
+if (context.became(Stage::isApproved)) {
+    // Only on the save that moved the record to an approving end of its workflow.
+}
 ```
 
 ### Listen to another app's documents

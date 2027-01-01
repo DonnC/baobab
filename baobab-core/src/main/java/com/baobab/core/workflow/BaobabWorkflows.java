@@ -3,6 +3,7 @@ package com.baobab.core.workflow;
 import com.baobab.core.document.BaobabDocument;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.LinkedHashMap;
+import com.baobab.core.document.Stage;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
@@ -73,6 +74,16 @@ public interface BaobabWorkflows {
 
     /** Problems a workflow file has; empty when it would publish. */
     List<String> validate(JsonNode file);
+
+    /**
+     * Where a record stands in the framework's words: draft, in review, returned, approved, rejected, submitted,
+     * cancelled. Read from the record and the cached workflow, so it is cheap enough for hooks; works for documents
+     * with a workflow, final documents, both or neither. The record is used as given, with no permission check.
+     */
+    Stage stage(BaobabDocument record);
+
+    /** The same, for a record the signed-in user may read. */
+    Stage stage(String documentType, String name);
 
     default Optional<Status> status(BaobabDocument record) {
         return status(record.getResourceType(), record.getName());

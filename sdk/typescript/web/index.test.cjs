@@ -231,11 +231,13 @@ test('workflow helpers call the workflow API as the signed-in user', async () =>
   await api.workflowAct('Loan', 'L 1', 'Approve', { expectedStep: 's1', idempotencyKey: 'k1' });
   await api.workflowPending({ overdue: true, limit: 5 });
   await api.workflowPreview('Loan', { amount: 10 });
+  await api.stage('Loan', 'L 1');
   assert.deepEqual(seen, [
     ['/api/workflow/Loan/T-2', 'GET', null, null],
     ['/api/workflow/Loan/L%201/actions', 'POST', '{"action":"Approve","reason":null,"expected_step":"s1","to":null,"group":null}', 'k1'],
     ['/api/workflow/pending?overdue=true&limit=5', 'GET', null, null],
     ['/api/workflow/Loan/preview', 'POST', '{"amount":10}', null],
+    ['/api/workflow/Loan/L%201/stage', 'GET', null, null],
   ]);
 });
 
