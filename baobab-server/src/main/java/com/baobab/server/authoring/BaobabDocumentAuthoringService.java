@@ -26,6 +26,7 @@ import com.baobab.server.config.WorkspaceAppResourceLoader;
 import com.baobab.server.runtime.BaobabRuntimeModeGuard;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -88,8 +89,10 @@ public class BaobabDocumentAuthoringService {
     }
 
     /** The design as {@link #save} would keep it, or why it is refused. Changes nothing. */
-    public BaobabDocumentAuthoringRecord check(String documentType, BaobabDocumentAuthoringRequest request) {
+    public BaobabDocumentAuthoringRecord check(String requested, BaobabDocumentAuthoringRequest request) {
+        String documentType = BResourceDefinition.nameFor(requested);
         LayoutRules.requireValid(request.vantSchema());
+        requireSameName(documentType, request);
         if (resourceRegistry.find(documentType).isEmpty()) {
             LayoutRules.requireUsableName(documentType);
         }
@@ -127,7 +130,8 @@ public class BaobabDocumentAuthoringService {
         }
     }
 
-    public BaobabDocumentAuthoringRecord save(String documentType, BaobabDocumentAuthoringRequest request) {
+    public BaobabDocumentAuthoringRecord save(String requested, BaobabDocumentAuthoringRequest request) {
+        String documentType = BResourceDefinition.nameFor(requested);
         BaobabDocumentAuthoringRecord record = check(documentType, request);
         BResourceDefinition definition = extractedSchemaMapper.map(record.extractedSchema());
         boolean single = definition.single() && !definition.virtualDocument() && definition.persistenceAdapter() == null;
@@ -240,9 +244,29 @@ public class BaobabDocumentAuthoringService {
         }
     }
 
+    /**
+     * A document type keeps the name it was created with: its table, class, files and links all carry it. A design
+     * that names another type is refused; to use another name, create a new document type and delete this one.
+     */
+    private void requireSameName(String documentType, BaobabDocumentAuthoringRequest request) {
+        JsonNode named = request.vantSchema() == null ? null : request.vantSchema().get("name");
+        if (named == null || !named.isString() || named.asString().isBlank()) return;
+        String design = BResourceDefinition.nameFor(named.asString());
+        if (!design.equals(documentType)) {
+            throw new BaobabValidationException("This design is for " + design + ", not " + documentType + ". A document type keeps"
+                    + " the name it was created with; to use another name, create a new document type and delete this one.");
+        }
+    }
+
     private BaobabDocumentAuthoringRecord buildRecord(String documentType, BaobabDocumentAuthoringRequest request) {
         JsonNode sanitizedSchema = contractFactory.stripDetachedClientScript(request.vantSchema());
         VantSchemaFields.helpLast(sanitizedSchema); // a form's Help tab is always its last
+        if (sanitizedSchema instanceof ObjectNode form) {
+            // The form carries the real name; what was typed, such as "Supplier payment", stays as the label.
+            String typed = form.path("name").asString("");
+            if (!form.hasNonNull("description") && !typed.isBlank() && !typed.equals(documentType)) form.put("description", typed);
+            form.put("name", documentType);
+        }
         BaobabExtractedSchemaContract normalizedContract = contractFactory.build(
                 documentType,
                 sanitizedSchema,

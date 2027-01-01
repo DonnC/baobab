@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -269,6 +270,23 @@ public record BResourceDefinition(
     }
 
     /** The table of a document type: {@code tab} and its name, as Baobab always makes it. */
+    /**
+     * The name a document type gets from what a person calls it: "Supplier payment" becomes {@code SupplierPayment}.
+     * Capitals inside a word stay as typed ("RegBranch"); a word in capitals is read as a word ("HR policy" becomes
+     * {@code HrPolicy}). A name that is already letters and digits is kept as it is. The label stays what was typed.
+     */
+    public static String nameFor(String label) {
+        String text = label == null ? "" : label.trim();
+        if (text.matches("[A-Za-z][A-Za-z0-9]*")) return text;
+        StringBuilder name = new StringBuilder();
+        for (String word : text.replaceAll("[^A-Za-z0-9 ]+", " ").trim().split("\\s+")) {
+            if (word.isEmpty()) continue;
+            name.append(Character.toUpperCase(word.charAt(0)))
+                    .append(word.equals(word.toUpperCase(Locale.ROOT)) ? word.substring(1).toLowerCase(Locale.ROOT) : word.substring(1));
+        }
+        return name.toString();
+    }
+
     public static String tableFor(String resourceName) {
         return "tab" + resourceName.replaceAll("[^A-Za-z0-9]", "");
     }

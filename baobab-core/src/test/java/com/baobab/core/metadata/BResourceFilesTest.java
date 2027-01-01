@@ -44,6 +44,15 @@ class BResourceFilesTest {
                 .rootCause().isInstanceOf(BaobabConfigurationException.class).hasMessageContaining("table_name is chosen by Baobab");
     }
 
+    @Test
+    void aDocumentTypeIsNamedFromWhatPeopleCallIt() {
+        assertThat(BResourceDefinition.nameFor("Supplier payment")).isEqualTo("SupplierPayment");
+        assertThat(BResourceDefinition.nameFor("HR policy")).isEqualTo("HrPolicy");
+        assertThat(BResourceDefinition.nameFor("RegBranch")).isEqualTo("RegBranch");
+        assertThat(BResourceDefinition.nameFor("  stock-transfer (new) ")).isEqualTo("StockTransferNew");
+        assertThat(BResourceDefinition.tableFor(BResourceDefinition.nameFor("Supplier payment"))).isEqualTo("tabSupplierPayment");
+    }
+
     /** Definition files tracked in this repository: the framework's and the shipped apps'. */
     static List<Path> shippedDefinitions() throws IOException {
         Path root = Path.of("").toAbsolutePath().getParent();

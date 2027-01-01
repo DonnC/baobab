@@ -236,26 +236,27 @@ public class BaobabMetadataController {
 
     /** Saves a design, or with {@code check} only says whether it could be saved. */
     @PutMapping("/{documentType}/authoring")
-    @PreAuthorize("hasPermission(#documentType, 'DESIGN')")
+    @PreAuthorize("hasPermission(T(com.baobab.core.metadata.BResourceDefinition).nameFor(#documentType), 'DESIGN')")
     public ResponseEntity<BaobabDocumentAuthoringRecord> saveAuthoring(
             @PathVariable String documentType,
             @RequestParam(defaultValue = "false") boolean check,
             @RequestBody BaobabDocumentAuthoringRequest request) {
+        String type = BResourceDefinition.nameFor(documentType); // "Supplier payment" names SupplierPayment
         runtimeModeGuard.requireAuthoringMutationAllowed();
-        requireAuthoringEditable(documentType);
-        request = withoutWorkflowParts(documentType, request);
+        requireAuthoringEditable(type);
+        request = withoutWorkflowParts(type, request);
         if (check) {
-            return ResponseEntity.ok(authoringService.check(documentType, request));
+            return ResponseEntity.ok(authoringService.check(type, request));
         }
-        var before = resourceRegistry.find(documentType).orElse(null);
-        BaobabDocumentAuthoringRecord record = authoringService.save(documentType, request);
-        resourceRegistry.find(documentType).ifPresent(after -> DesignChanges.saved(before, after));
+        var before = resourceRegistry.find(type).orElse(null);
+        BaobabDocumentAuthoringRecord record = authoringService.save(type, request);
+        resourceRegistry.find(type).ifPresent(after -> DesignChanges.saved(before, after));
         if (record.clientScript() != null) {
-            clientScriptService.save(documentType, record.clientScript());
+            clientScriptService.save(type, record.clientScript());
         }
 
-        caches.shared(BaobabConstants.CacheRegions.METADATA_SCHEMA).evict(documentType);
-        caches.shared(BaobabConstants.CacheRegions.METADATA_AUTHORING).evict(documentType);
+        caches.shared(BaobabConstants.CacheRegions.METADATA_SCHEMA).evict(type);
+        caches.shared(BaobabConstants.CacheRegions.METADATA_AUTHORING).evict(type);
         caches.workspace(BaobabConstants.CacheRegions.METADATA_FORM_RUNTIME).clear();
 
         return ResponseEntity.ok(withWorkflowParts(record));

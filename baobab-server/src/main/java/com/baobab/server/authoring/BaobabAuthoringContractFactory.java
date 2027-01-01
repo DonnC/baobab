@@ -251,6 +251,7 @@ public class BaobabAuthoringContractFactory {
         }
         // The layout's name is the document type; its readable label is kept in metadata.
         String label = text(metadataNode(vantSchema), "resource_label", null);
+        if (!hasText(label)) label = text(vantSchema, "description", null); // the builder keeps the label here
         return hasText(label) ? label : text(vantSchema, "name", documentType);
     }
 

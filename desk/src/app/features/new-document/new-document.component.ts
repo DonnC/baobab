@@ -40,7 +40,7 @@ import { NamingRuleComponent } from '../../shared/ui/naming-rule/naming-rule.com
           <form [formRoot]="form" class="space-y-6">
             <div>
               <label class="mb-1.5 block text-xs font-semibold text-foreground">Document Label (Name)</label>
-              <p class="mb-2 text-[11px] text-muted-foreground">Human-readable name. Used as the document type identifier.</p>
+              <p class="mb-2 text-[11px] text-muted-foreground">What people call it, such as Supplier payment. Baobab names the document type and its table from it, and the name cannot change later.</p>
               <input
                 type="text"
                 [formField]="form.resource_label"
@@ -182,9 +182,9 @@ export class NewDocumentComponent {
     const resourceLabel = entered.resource_label.trim();
     const autoname = renameNamingFields(entered.autoname.trim(), toFieldname);
     const isChild = entered.is_child_table;
-    const documentType = this.toDocumentType(resourceLabel);
+    // Baobab names the document type from the label ("Supplier payment" becomes SupplierPayment) and its table from that.
     const schema = this.buildInitialSchema(
-      documentType,
+      resourceLabel,
       resourceLabel,
       entered.module.trim(),
       autoname,
@@ -201,8 +201,9 @@ export class NewDocumentComponent {
       client_script: null
     };
 
+    let documentType: string;
     try {
-      await firstValueFrom(this.http.saveAuthoring(documentType, request));
+      documentType = (await firstValueFrom(this.http.saveAuthoring(resourceLabel, request))).document_type;
     } catch {
       return; // The request interceptor already said why.
     }
@@ -220,24 +221,6 @@ export class NewDocumentComponent {
     } else {
       this.router.navigate(['/', DESK_ROUTE, DEV_ROUTE]);
     }
-  }
-
-  /**
-   * "Stock transfer" → StockTransfer. Capitals inside a word stay as typed ("RegBranch" → RegBranch);
-   * a word in capitals is read as a word ("HR policy" → HrPolicy).
-   */
-  private toDocumentType(label: string): string {
-    const cleaned = label
-      .replace(/[^A-Za-z0-9 ]+/g, ' ')
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean)
-      .map(token => token === token.toUpperCase()
-        ? token.charAt(0) + token.slice(1).toLowerCase()
-        : token.charAt(0).toUpperCase() + token.slice(1))
-      .join('');
-
-    return cleaned || 'NewDocument';
   }
 
   /** Records cannot be named from a field that is not there, so the document starts with it. */
