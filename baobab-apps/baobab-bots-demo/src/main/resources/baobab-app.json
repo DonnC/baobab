@@ -1,0 +1,16 @@
+{
+  "app_id": "bots-demo",
+  "app_name": "baobab-bots-demo",
+  "app_label": "Bots Demo",
+  "package_name": "com.example.botsdemo",
+  "artifact_id": "baobab-bots-demo",
+  "version": "0.1.0",
+  "manifest_version": "1",
+  "dependencies": [
+    "baobab-core"
+  ],
+  "installed": false,
+  "enabled": false,
+  "author": "Baobab",
+  "description": "Two bots, one in Playwright and one in Selenium, registering suppliers on a made-up registry site"
+}

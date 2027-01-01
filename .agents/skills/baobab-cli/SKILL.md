@@ -59,15 +59,15 @@ New apps load with `baobab up`.
 
 ## Bots
 
-Automation must be on (`baobab.automation.enabled=true`). These use the same REST as Desk.
+These use the same REST as Desk.
 
 | Command | What it does |
 | --- | --- |
-| `baobab bot list [--search TEXT]` | The bots, their versions, where they run and what they work on |
-| `baobab bot start BOT [--version V] [--key KEY] [--input JSON\|@FILE] [--reference TYPE/NAME] [--parent RUN]` | Starts a run. The same `--key` returns the same run |
+| `baobab bot list [--search TEXT]` | The bots, their state, app, the documents they work on and what they use |
+| `baobab bot start BOT [--key KEY] [--input JSON\|@FILE] [--record TYPE/NAME]` | Starts a run. While a run with the same `--key` is unfinished, that run comes back |
 | `baobab bot runs [--bot BOT] [--state STATE] [--limit N]` | Runs, newest first |
-| `baobab bot run RUN` | One run: state, step, why, and its last 15 events |
-| `baobab bot control RUN COMMAND [--evidence TEXT] [--at TIME] [--event ID --key KEY] [--delivery ID]` | pause, resume, stop, retry, reconcile, cleanup, event, deadline or retry-delivery |
+| `baobab bot run RUN` | One run: state, why, what it waits for, and its steps |
+| `baobab bot control RUN COMMAND [--signal NAME] [--data JSON\|@FILE]` | pause, resume, stop, try-again, or signal |
 
 ## Backups
 

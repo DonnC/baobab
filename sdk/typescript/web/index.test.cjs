@@ -62,43 +62,43 @@ test('custom API calls preserve explicit headers and multipart upload boundaries
   assert.equal(await api.request('/api/custom/upload', {method:'POST', body:form, headers:{'X-Request-Purpose':'demo'}}), undefined);
 });
 
-test('portals find, start and follow bots with the signed-in session and the automation protocol', async () => {
+test('portals find, start and follow bots with the signed-in session', async () => {
   const api = new BaobabApi('default', '');
   const calls = [];
   global.fetch = async (url, options) => {
-    calls.push({ url, method: options.method ?? 'GET', protocol: options.headers.get('X-Baobab-Automation-Protocol'),
-      tenant: options.headers.get('X-Baobab-Tenant'), body: options.body });
-    return new Response('[]');
-  };
-  global.fetch = async (url, options) => {
-    calls.push({ url, method: options.method ?? 'GET', protocol: options.headers.get('X-Baobab-Automation-Protocol'),
-      tenant: options.headers.get('X-Baobab-Tenant'), body: options.body });
-    const bot = { workflow: 'invoice-bot', version: '1', title: 'Invoice bot', documents: 'Invoice, Order', app: 'billing' };
-    const run = { name: 'run 1', workflow: 'invoice-bot', version: '1', state: 'PAUSED', instance_key: 'k1', data: '{"x":1}' };
-    return new Response(JSON.stringify(url.includes('AutomationBot') ? [bot] : url.includes('AutomationRun/') ? run
-      : url.includes('AutomationRun') ? [run] : run));
+    calls.push({ url, method: options.method ?? 'GET', tenant: options.headers.get('X-Baobab-Tenant'), body: options.body });
+    const bot = { id: 'bot-id', bot_name: 'invoice-bot', label: 'Invoice bot', documents: 'Invoice, Order', uses: 'billing-site', app: 'billing', state: 'On' };
+    const run = { id: 'run-id', name: 'BR-1', state: 'Waiting', run_key: 'k1', reference_type: 'Invoice', reference_name: 'INV-001', result: '{"x":1}' };
+    const step = { seq: 1, step: 'open', status: 'Done', tries: 1 };
+    const answer = url.startsWith('/api/document/Bot?') ? [bot] : url.startsWith('/api/document/Bot/') ? bot
+      : url.startsWith('/api/document/BotRun/') ? run : url.startsWith('/api/document/BotRun?') ? [run]
+      : url.startsWith('/api/document/BotRunStep') ? [step] : { id: 'BR-1', state: 'Queued' };
+    return new Response(JSON.stringify(answer));
   };
   const bots = await api.bots({ search: 'invoice', document: 'Invoice' });
-  assert.deepEqual(bots.map(b => [b.name, b.documents]), [['invoice-bot', ['Invoice', 'Order']]]);
+  assert.deepEqual(bots.map(b => [b.name, b.documents, b.uses]), [['invoice-bot', ['Invoice', 'Order'], ['billing-site']]]);
   assert.deepEqual(await api.bots({ document: 'Payment' }), []);
-  await api.startBot('invoice-bot', 'k1', { reference: { documentType: 'Invoice', name: 'INV-001' } });
-  const runs = await api.runs({ reference: { documentType: 'Invoice', name: 'INV-001' }, state: 'PAUSED' });
-  assert.equal(runs[0].instanceKey, 'k1');
-  const paused = await api.controlRun('run 1', 'pause');
-  assert.deepEqual(paused.data, { x: 1 });
+  assert.equal((await api.startBot('invoice-bot', { key: 'k1', record: { documentType: 'Invoice', name: 'INV-001' } })).state, 'Queued');
+  const runs = await api.runs({ record: { documentType: 'Invoice', name: 'INV-001' }, bot: 'invoice-bot', state: 'Waiting' });
+  assert.equal(runs[0].key, 'k1');
+  assert.deepEqual((await api.run('BR-1')).result, { x: 1 });
+  assert.deepEqual((await api.runSteps('BR-1')).map(s => s.step), ['open']);
+  await api.controlRun('BR-1', 'signal', { signal: 'approved', data: { by: 'me' } });
+  await assert.rejects(() => api.controlRun('BR-1', 'explode'));
+  const filters = JSON.stringify([['reference_type', '=', 'Invoice'], ['reference_name', '=', 'INV-001'], ['bot', '=', 'bot-id'], ['state', '=', 'Waiting']]);
   assert.deepEqual(calls.map(c => `${c.method} ${c.url}`), [
-    'GET /api/document/AutomationBot?limit=200',
-    'GET /api/document/AutomationBot?limit=200',
-    'POST /api/automation/runs',
-    'GET /api/document/AutomationRun?reference_type=Invoice&reference_name=INV-001&state=PAUSED',
-    'POST /api/automation/runs/run%201/commands',
-    'GET /api/document/AutomationRun/run%201']);
+    'GET /api/document/Bot?limit=1000&order_by=bot_name&order=asc',
+    'GET /api/document/Bot?limit=1000&order_by=bot_name&order=asc',
+    'POST /api/bots/invoice-bot/runs',
+    'GET /api/document/Bot/invoice-bot',
+    'GET /api/document/BotRun?' + new URLSearchParams({ limit: '20', order_by: 'created_at', order: 'desc', filters }),
+    'GET /api/document/BotRun/BR-1',
+    'GET /api/document/BotRun/BR-1',
+    'GET /api/document/BotRunStep?' + new URLSearchParams({ limit: '200', order_by: 'seq', order: 'asc', filters: JSON.stringify([['run', '=', 'run-id']]) }),
+    'POST /api/bots/runs/BR-1/commands']);
   assert.ok(calls.every(c => c.tenant === 'default'));
-  assert.ok(calls.filter(c => c.url.startsWith('/api/automation')).every(c => c.protocol === 'experimental-1'));
-  assert.deepEqual(JSON.parse(calls[2].body), { workflow: 'invoice-bot', instanceKey: 'k1', input: {},
-    referenceType: 'Invoice', reference: 'INV-001' });
-  assert.deepEqual(JSON.parse(calls[4].body), { command: 'pause' });
-  await assert.rejects(() => api.controlRun('run-1', 'delete'), /pause, resume or stop/);
+  assert.deepEqual(JSON.parse(calls[2].body), { input: {}, key: 'k1', reference_type: 'Invoice', reference_name: 'INV-001' });
+  assert.deepEqual(JSON.parse(calls[8].body), { command: 'signal', signal: 'approved', data: { by: 'me' } });
 });
 
 test('inbox and notification preferences use the notification endpoints', async () => {

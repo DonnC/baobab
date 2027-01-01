@@ -373,69 +373,74 @@ export class BaobabApi {
   }
 
   /**
-   * Bots the signed-in user can see, by any part of their name, title, description or app, and by document type. A
-   * site has a bounded number of bots: they are read as AutomationBot documents and matched here.
+   * Bots the signed-in user can see, by any part of their name, label, description or app, and by document type. A
+   * site has a bounded number of bots: they are read as Bot documents and matched here.
    */
   async bots({ search, document } = {}) {
     const text = (search ?? '').toLowerCase();
-    const rows = await this.request('/api/document/AutomationBot?limit=200');
-    return rows.map(toBot).filter(bot => (!text || [bot.name, bot.title, bot.description, bot.app].some(v => v?.toLowerCase().includes(text)))
+    const rows = await this.request('/api/document/Bot?limit=1000&order_by=bot_name&order=asc');
+    return rows.map(toBot).filter(bot => (!text || [bot.name, bot.label, bot.description, bot.app].some(v => v?.toLowerCase().includes(text)))
       && (!document || bot.documents.includes(document)));
   }
 
   /**
-   * Starts a bot as the signed-in user. Without `version`, its latest. A `reference` ({ documentType, name }) needs
-   * edit access to that record; the same `key` returns the same run.
+   * Starts a bot as the signed-in user, who needs the "start" permission on Bot. A `record` ({ documentType, name })
+   * must be one they can read. While a run with the same `key` is unfinished, that run comes back.
    */
-  startBot(bot, key, { input = {}, version, reference, parentRun } = {}) {
-    const body = { workflow: bot, version, instanceKey: key, input, parentRun };
-    if (reference) Object.assign(body, { referenceType: reference.documentType, reference: reference.name });
-    return this.#automation('/runs', { method: 'POST', body: JSON.stringify(body) });
+  startBot(bot, { input, record, key } = {}) {
+    const body = { input: input ?? {}, key, reference_type: record?.documentType, reference_name: record?.name };
+    return this.request(`/api/bots/${encodeURIComponent(bot)}/runs`, { method: 'POST', body: JSON.stringify(body) });
   }
 
-  /** One run, read as the AutomationRun document. */
+  /** One run, read as the BotRun document. */
   async run(id) {
-    return toRun(await this.request(`/api/document/AutomationRun/${encodeURIComponent(id)}`));
+    return toRun(await this.request(`/api/document/BotRun/${encodeURIComponent(id)}`));
   }
 
-  /** Runs newest first, optionally about one record, under one parent run, in one state or of one bot. */
-  async runs({ reference, parentRun, state, bot, limit } = {}) {
-    const rows = await this.request('/api/document/AutomationRun' + query({ reference_type: reference?.documentType,
-      reference_name: reference?.name, parent_run: parentRun, state, workflow: bot, limit }));
-    return rows.map(toSummary);
+  /** Runs newest first, optionally about one record, of one bot or in one state. */
+  async runs({ record, bot, state, limit = 20 } = {}) {
+    const filters = [];
+    if (record) filters.push(['reference_type', '=', record.documentType], ['reference_name', '=', record.name]);
+    // A link holds the linked record's id.
+    if (bot) filters.push(['bot', '=', (await this.request(`/api/document/Bot/${encodeURIComponent(bot)}`)).id]);
+    if (state) filters.push(['state', '=', state]);
+    const rows = await this.request('/api/document/BotRun' + query({ limit, order_by: 'created_at', order: 'desc',
+      filters: filters.length ? JSON.stringify(filters) : undefined }));
+    return rows.map(toRun);
   }
 
-  /** `action` is `pause`, `resume` or `stop`; it takes effect at the bot's next safe point. */
-  async controlRun(id, action) {
-    if (!['pause', 'resume', 'stop'].includes(action)) throw new Error('Action must be pause, resume or stop');
-    await this.#automation(`/runs/${encodeURIComponent(id)}/commands`, { method: 'POST', body: JSON.stringify({ command: action }) });
-    return this.run(id);
+  /** A run's steps in order, for a live view. */
+  async runSteps(id, { limit = 200 } = {}) {
+    const run = await this.request(`/api/document/BotRun/${encodeURIComponent(id)}`);
+    const rows = await this.request('/api/document/BotRunStep' + query({ limit, order_by: 'seq', order: 'asc',
+      filters: JSON.stringify([['run', '=', run.id]]) }));
+    return rows.map(row => ({ seq: Number(row.seq ?? 0), step: String(row.step ?? ''), status: String(row.status ?? ''),
+      tries: Number(row.tries ?? 0), note: row.note ?? null, startedAt: row.started_at ?? null, finishedAt: row.finished_at ?? null }));
   }
 
-  #automation(path, options = {}) {
-    const headers = new Headers(options.headers);
-    headers.set('X-Baobab-Automation-Protocol', 'experimental-1');
-    return this.request('/api/automation' + path, { ...options, headers });
+  /** `command` is pause, resume, stop, try-again or signal; a signal takes `signal` and optional `data`. */
+  async controlRun(id, command, { signal, data } = {}) {
+    if (!['pause', 'resume', 'stop', 'try-again', 'signal'].includes(command)) throw new Error('Command must be pause, resume, stop, try-again or signal');
+    return this.request(`/api/bots/runs/${encodeURIComponent(id)}/commands`, { method: 'POST',
+      body: JSON.stringify({ command, signal, data }) });
   }
+}
+
+function list(value) {
+  return String(value ?? '').split(/,\s*/).filter(Boolean);
 }
 
 function toBot(row) {
-  return { name: String(row.workflow), version: String(row.version), title: row.title ?? null, description: row.description ?? null,
-    documents: String(row.documents ?? '').split(/,\s*/).filter(Boolean), runtime: String(row.runtime ?? ''), app: String(row.app ?? ''),
-    steps: Number(row.steps ?? 0), triggers: Number(row.triggers ?? 0) };
-}
-
-function toSummary(row) {
-  return { id: String(row.name), workflow: String(row.workflow), version: String(row.version), state: String(row.state),
-    node: String(row.node ?? ''), reason: row.reason ?? null, instanceKey: row.instance_key, createdAt: String(row.created_at ?? ''),
-    updatedAt: String(row.modified_at ?? ''), revision: Number(row.revision ?? 0), referenceType: row.reference_type ?? null,
-    referenceId: row.reference_id ?? null, parentRun: row.parent_run ?? null };
+  return { name: String(row.bot_name), label: row.label ?? null, description: row.description ?? null, app: String(row.app ?? ''),
+    state: String(row.state ?? ''), documents: list(row.documents), uses: list(row.uses) };
 }
 
 function toRun(row) {
-  const parse = value => { if (typeof value !== 'string' || !value) return undefined; try { return JSON.parse(value); } catch { return undefined; } };
-  const { workflow, version, ...summary } = toSummary(row);
-  return { ...summary, definition: parse(row.definition) ?? { name: workflow, version }, outputs: parse(row.outputs), data: parse(row.data) };
+  const parse = value => { if (typeof value !== 'string' || !value) return value ?? undefined; try { return JSON.parse(value); } catch { return undefined; } };
+  return { id: String(row.name), state: String(row.state), reason: row.reason ?? null, key: row.run_key ?? null,
+    referenceType: row.reference_type ?? null, referenceName: row.reference_name ?? null, waitingFor: row.waiting_for ?? null,
+    progress: { done: Number(row.progress_done ?? 0), total: Number(row.progress_total ?? 0) },
+    startedAt: row.started_at ?? null, finishedAt: row.finished_at ?? null, input: parse(row.input), result: parse(row.result) };
 }
 
 function query(values) {

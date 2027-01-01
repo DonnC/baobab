@@ -13,37 +13,32 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - `HookContext.became(Stage::isApproved)` is true only on the save that moved the record there.
 - REST `GET /api/workflow/{document}/{name}/stage`; web SDK `api.stage(document, name)`.
 
-### Bots: started from any code, scheduled as Scheduled Jobs
-- `Baobab.bots()` starts, reads, pauses, resumes and stops bots from any Java code: a hook, a workflow action, a
-  scheduled job or a step of another bot, in the same app or another. It is the `AutomationManager` contract the Java
-  SDK's `AutomationClient` already had, with the same rules as REST. New on it: `busy(bot)`, true while a run of the
-  bot is unfinished. Throws a configuration error while bots are off.
-- A bot's steps run as the run's user. Start roles are now checked against that user's stored roles, so a bot's step
-  that starts another bot works; before, it was refused because the step ran without roles in its context.
-- Timed starts are Scheduled Jobs: cron, time zone, **Pause** and **Resume** in Desk. A scheduled job now receives
-  `scheduled_at` (its slot) beside `scheduled_job`, to start one run per slot. `AutomationSchedule`, its interval
-  scheduler and the `baobab_automation_schedule` table are removed. **Breaking** for apps that declared
-  `AutomationSchedule` beans: move them to `@BaobabJob(schedule = ...)` calling `Baobab.bots()`.
-- Runs about a record can be listed by the record's name: `reference_type` with `reference_name` on
-  `/api/document/AutomationRun`, resolved on the server as the caller.
-- Fixed: `@baobab/web`'s `bots`, `run`, `runs` and `controlRun` called endpoints removed in this release; they read the
-  AutomationBot and AutomationRun documents and send commands. The Java SDK's `start` without a version no longer
-  fails.
-
-### Bots: fewer endpoints, runs as documents, `baobab bot`
-- The automation REST went from 29 endpoints to six: `GET /api/automation/overview`, `POST /api/automation/bots`,
-  `POST /api/automation/runs`, `POST /api/automation/runs/{id}/commands`, `POST /api/automation/work` and
-  `POST /api/automation/work/{assignment}`. Operator actions (pause, resume, stop, retry, reconcile, cleanup, event,
-  deadline, retry-delivery, data) are one `command` field; worker reports (heartbeat, checkpoint, result, release,
-  file, exception) are one `type` field. **Breaking** for external workers: the Java SDK speaks the new protocol; the
-  Python SDK and its examples are on hold and still speak the old one.
-- Runs and bots are read as the AutomationRun and AutomationBot documents through `/api/document`, with their filters
-  and paging. A run's detail has its history, attempts and deliveries; input, evidence and delivery payloads are shown
-  only to operators. `/access`, `/definitions`, `GET /runs` and `GET /runs/{id}` are gone; `/overview` says what you
-  may do.
-- `baobab bot list | start | runs | run | control` starts and watches bots from the command line.
-- Fixed: documents served by a persistence adapter (virtual documents such as runs and backups) were cached like
-  stored records, so a second reader could get the first reader's view. They are no longer cached.
+### Bots, rebuilt on Baobab's own parts
+- A bot is a class in an app: `@BaobabBot(name, label, help, documents, uses)` implementing `Bot`. Each start makes a
+  **Bot Run** document and each step a **Bot Run Step**; each workspace has a **Bot** record per bot, where people set
+  On, Paused or Off, the user it runs as, how many runs at once, auto-pause after failures in a row, and an optional
+  browser and headless setting for bots that drive one.
+- `BotRun` gives steps that run once and resume after a restart (with an optional check for a step that stopped
+  halfway, and tries), remembered values, progress, files, a result, waits for signals, starting other bots and
+  waiting for their answer, holds when a system is down, resources (a browser, a session) opened per visit, and
+  `needsPerson`/`fail`. `BaobabBotException.tryLater` and `.needsPerson` park or stop a run; other exceptions fail it.
+- `Baobab.bots()` starts, signals, pauses, resumes, stops, retries and holds from any code. A key keeps one unfinished
+  run per key. Hooks start bots with `context.became(Stage::isApproved)`; schedules are Scheduled Jobs.
+- A scheduled job's `Map` argument now carries `scheduled_at` (the slot it runs for) beside `scheduled_job`, to do
+  once-per-slot work such as one bot run per slot.
+- Visits are background jobs on the `bots` queue, runs at once are lock permits, holds are shared values and a waker
+  wakes parked runs. Alerts are Notification Rules.
+- REST: `POST /api/bots/{bot}/runs` (needs the `start` action on Bot) and `POST /api/bots/runs/{id}/commands`
+  (`operate` on Bot Run). Bots, runs and steps are read through `/api/document`.
+- Desk: **Bot runs** in the sidebar, Bot and Bot Run forms with Start, recent runs, steps and controls, and a bot tab
+  on records a bot works on. `baobab bot list | start | runs | run | control`; `@baobab/web` `bots`, `startBot`,
+  `run`, `runs`, `runSteps`, `controlRun`.
+- `baobab-apps/baobab-bots-demo`: a Playwright bot and a Selenium bot on a sample registry page, one starting the
+  other and waiting for its answer.
+- **Breaking:** the experimental automation engine is removed: `baobab.automation.*`, `AutomationManager`,
+  `AutomationClient`, workers, triggers, ingress adapters, the Java and Python RPA SDKs (`baobab-rpa-sdk` is no
+  longer published), the `/api/automation` endpoints, the Automation page, the Automation Run and Automation Bot
+  documents and the old example apps. Their tables are dropped once on start. Rewrite bots as `@BaobabBot` classes.
 
 ### Backups, Usage and pausing jobs
 - **Backups** is a read-only document (Logs → Backups): every backup kept at the destination, including those the
@@ -72,8 +67,6 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
   `SupplierPayment`, with "Supplier payment" as its label, through Desk, REST authoring or
   `BResourceDefinition.nameFor`. A document type cannot be renamed: a design that names another type, a definition
   file whose name differs from its `resource_name`, and an app update that is missing an installed type are refused.
-- The automation tables behind the Automation Bot and Automation Run documents are renamed to `tabAutomationBot` and
-  `tabAutomationRun` on start, like every other document's table. Existing data moves with them.
 - Framework, app and test code, and generated document classes, use imports instead of full class names.
 - The Task portal's overview counts through `Baobab.query`-style queries, so each number follows the reader's
   permissions, record limits and hidden fields.

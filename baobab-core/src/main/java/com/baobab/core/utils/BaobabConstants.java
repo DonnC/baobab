@@ -116,14 +116,17 @@ public final class BaobabConstants {
         public static final String RECORD_SHARE = "RecordShare";
         /** Changed copies of an app's home: the workspace's, and each person's. */
         public static final String APP_HOME = "AppHome";
-        public static final String AUTOMATION_RUN = "AutomationRun";
-        public static final String AUTOMATION_BOT = "AutomationBot";
+        /** A bot from an app and its settings; registered from code. */
+        public static final String BOT = "Bot";
+        /** One run of a bot, and its steps: written by the bot engine only. */
+        public static final String BOT_RUN = "BotRun";
+        public static final String BOT_RUN_STEP = "BotRunStep";
         /** The site's backups: those kept at the destination and any queued, running or failed. Read from the destination, never stored twice. */
         public static final String BACKUP = "Backup";
         /** Execution/evidence records are written by services, never generic Desk/REST CRUD. */
         public static final Set<String> SERVER_MANAGED = Set.of(
                 BACKGROUND_JOB, EXCEPTION_LOG, INTEGRATION_REQUEST, VERSION, SYSTEM_METRIC, AUDIT_EVENT,
-                INSTALLED_APP, INSTALLED_APP_EVENT, WORKFLOW_INSTANCE, WORKFLOW_STEP, WORKFLOW_STEP_POOL, WORKFLOW_ACTION, AUTOMATION_RUN, AUTOMATION_BOT, BACKUP,
+                INSTALLED_APP, INSTALLED_APP_EVENT, WORKFLOW_INSTANCE, WORKFLOW_STEP, WORKFLOW_STEP_POOL, WORKFLOW_ACTION, BOT_RUN, BOT_RUN_STEP, BACKUP,
                 AI_CONVERSATION, AI_MESSAGE, NOTIFICATION, NOTIFICATION_DELIVERY, USER_NOTIFICATION, RECORD_SHARE, APP_HOME);
 
         private Resources() {
@@ -200,9 +203,6 @@ public final class BaobabConstants {
         public static final String METADATA_AUTHORING = "metadata.authoring";
         /** A document's form runtime, built per tenant; a design change clears it. */
         public static final String METADATA_FORM_RUNTIME = "metadata.form-runtime";
-        /** The bots registered from outside; short-lived, as workers on every server read it. */
-        public static final String AUTOMATION_CATALOG = "automation-catalog";
-
         private CacheRegions() {
         }
     }

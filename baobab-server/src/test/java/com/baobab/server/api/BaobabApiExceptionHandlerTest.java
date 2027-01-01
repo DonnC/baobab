@@ -1,6 +1,5 @@
 package com.baobab.server.api;
 
-import com.baobab.core.automation.AutomationValidationException;
 import com.baobab.core.exception.BaobabNotFoundException;
 import com.baobab.core.exception.BaobabPersistenceException;
 import com.baobab.core.exception.BaobabValidationException;
@@ -32,16 +31,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 class BaobabApiExceptionHandlerTest {
-    @Test void shouldRenderTypedAutomationFailuresOutsideAutomationControllers() {
-        var logger=Mockito.mock(BaobabExceptionLogger.class);
-        var advice=new BaobabApiExceptionHandler(logger, DataSize.ofMegabytes(1));
-        var request=new ServletWebRequest(new MockHttpServletRequest("POST","/api/method/other-app"));
-        var response=advice.handleAutomationException(new AutomationValidationException("INVALID_CREDENTIAL_REFERENCE","Use an approved reference"),request);
-        assertThat(response.getStatusCode().value()).isEqualTo(400);
-        assertThat(response.getBody().getProperties().get("reason")).isEqualTo("INVALID_CREDENTIAL_REFERENCE");
-        verify(logger,never()).logAsync(any());
-    }
-
     private BaobabExceptionLogger exceptionLogger;
     private BaobabApiExceptionHandler handler;
 

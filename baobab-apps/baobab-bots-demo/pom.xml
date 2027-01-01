@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.baobab</groupId><artifactId>baobab-parent</artifactId><version>0.4.0</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+    <artifactId>baobab-bots-demo</artifactId>
+    <properties>
+        <selenium-demo.version>4.55.0</selenium-demo.version>
+    </properties>
+    <!-- Spring Boot pins Selenium's modules to an older release; keep every module on selenium-java's version. -->
+    <dependencyManagement>
+        <dependencies>
+            <!-- Playwright and Selenium bring other versions of this annotations-only jar; use Baobab's. -->
+            <dependency><groupId>com.google.errorprone</groupId><artifactId>error_prone_annotations</artifactId><version>2.50.0</version></dependency>
+            <dependency><groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-api</artifactId><version>${selenium-demo.version}</version></dependency>
+            <dependency><groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-chrome-driver</artifactId><version>${selenium-demo.version}</version></dependency>
+            <dependency><groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-chromium-driver</artifactId><version>${selenium-demo.version}</version></dependency>
+            <dependency><groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-devtools-latest</artifactId><version>${selenium-demo.version}</version></dependency>
+            <dependency><groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-devtools-v157</artifactId><version>${selenium-demo.version}</version></dependency>
+            <dependency><groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-devtools-v158</artifactId><version>${selenium-demo.version}</version></dependency>
+            <dependency><groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-devtools-v159</artifactId><version>${selenium-demo.version}</version></dependency>
+            <dependency><groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-edge-driver</artifactId><version>${selenium-demo.version}</version></dependency>
+            <dependency><groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-firefox-driver</artifactId><version>${selenium-demo.version}</version></dependency>
+            <dependency><groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-http</artifactId><version>${selenium-demo.version}</version></dependency>
+            <dependency><groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-ie-driver</artifactId><version>${selenium-demo.version}</version></dependency>
+            <dependency><groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-json</artifactId><version>${selenium-demo.version}</version></dependency>
+            <dependency><groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-manager</artifactId><version>${selenium-demo.version}</version></dependency>
+            <dependency><groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-os</artifactId><version>${selenium-demo.version}</version></dependency>
+            <dependency><groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-remote-driver</artifactId><version>${selenium-demo.version}</version></dependency>
+            <dependency><groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-safari-driver</artifactId><version>${selenium-demo.version}</version></dependency>
+            <dependency><groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-support</artifactId><version>${selenium-demo.version}</version></dependency>
+        </dependencies>
+    </dependencyManagement>
+    <dependencies>
+        <dependency><groupId>com.baobab</groupId><artifactId>baobab-core</artifactId><version>${project.version}</version><scope>provided</scope></dependency>
+        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-autoconfigure</artifactId><scope>provided</scope></dependency>
+        <!-- The two browser libraries are the app's own choice; the framework needs neither. -->
+        <dependency><groupId>com.microsoft.playwright</groupId><artifactId>playwright</artifactId><version>1.56.0</version></dependency>
+        <!-- Selenium's annotations-only jar is newer than Baobab's; Baobab's copy is used. -->
+        <dependency>
+            <groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-java</artifactId><version>${selenium-demo.version}</version>
+            <exclusions><exclusion><groupId>org.jetbrains</groupId><artifactId>annotations</artifactId></exclusion></exclusions>
+        </dependency>
+        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
+    </dependencies>
+</project>

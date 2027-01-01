@@ -60,14 +60,12 @@ Baobab is plumbing. It gives interfaces and enforcement points; it holds no doma
 | `extensions/` | Optional framework modules kept out of the core runtime's dependencies, such as `baobab-ai` (assistant model providers) |
 | `sdk/typescript/web/` | `@baobab/web`: the browser API client, design tokens, `bb-` CSS classes and Tailwind theme |
 | `desk/projects/ui-angular/` | `@baobab/ui-angular`, the Angular components Desk and portals share |
-| `sdk/java/rpa/`, `sdk/python/rpa/` | Independent automation SDKs |
 | `baobab-cli/` | The Python `baobab` command |
-| `baobab-apps/` | Custom apps use separate repositories. Task and Java Playwright are optional reference apps |
-| `baobab-apps/python-rpa-selenium/` | Standalone Python bot, not an installed Java app |
+| `baobab-apps/` | Custom apps use separate repositories. Task, Organization and Bots Demo are optional reference apps |
 | `baobab-apps/baobab-task/` | The reference app: read it for working examples of everything |
 | `docs/` | The documentation site |
-| `scripts/` | Installer scripts (`install/`), smoke and upgrade checks (`smoke/`) and automation proofs (`automation/`) |
-| `sdk/` | Portal and RPA client libraries |
+| `scripts/` | Installer scripts (`install/`), and smoke and upgrade checks (`smoke/`) |
+| `sdk/` | Portal client libraries |
 
 Business rules never go in `baobab-core`, `baobab-server` or `desk`. If a change is specific to one domain, it goes in an app.
 
@@ -130,7 +128,7 @@ State these honestly rather than promising them:
 - No built-in one-time codes (extension point only) and no email verification for self-registered customers. Single sign-on, Desk password screens and a forgotten-password email for local accounts ship.
 - Field policies do not cover `Version` history, list filters on the protected field, or raw SQL.
 - Realtime uses an in-process broker, so it does not span servers.
-- Built on Spring Boot 4.2, Spring Framework 7.1 and Jackson 3 (`tools.jackson`). The server and apps use Java 25; external bots on the RPA SDK can use 17 or newer.
+- Built on Spring Boot 4.2, Spring Framework 7.1 and Jackson 3 (`tools.jackson`). The server and apps use Java 25.
 - No demonstrated capacity figure. Size with workload-specific tests.
 - Baobab is a developer preview, under active development.
 

@@ -74,25 +74,31 @@ export class BaobabApi {
   notificationPreferences(): Promise<BaobabNotificationPreferences>;
   saveNotificationPreferences(muted: BaobabMutedNotification[]): Promise<BaobabNotificationPreferences>;
   bots(filter?: { search?: string; document?: string }): Promise<BaobabBot[]>;
-  startBot(bot: string, key: string, options?: { input?: Record<string, unknown>; version?: string;
-    reference?: BaobabRecordReference; parentRun?: string }): Promise<BaobabRun>;
-  run(id: string): Promise<BaobabRun>;
-  runs(filter?: { reference?: BaobabRecordReference; parentRun?: string; state?: string; bot?: string; limit?: number }): Promise<BaobabRunSummary[]>;
-  controlRun(id: string, action: 'pause' | 'resume' | 'stop'): Promise<BaobabRun>;
+  startBot(bot: string, options?: { input?: Record<string, unknown>; record?: BaobabRecordReference; key?: string }): Promise<BaobabBotRunView>;
+  run(id: string): Promise<BaobabBotRun>;
+  runs(filter?: { record?: BaobabRecordReference; bot?: string; state?: string; limit?: number }): Promise<BaobabBotRun[]>;
+  runSteps(id: string, options?: { limit?: number }): Promise<BaobabBotRunStep[]>;
+  controlRun(id: string, command: 'pause' | 'resume' | 'stop' | 'try-again' | 'signal',
+    options?: { signal?: string; data?: Record<string, unknown> }): Promise<BaobabBotRunView>;
 }
 export interface BaobabRecordReference { documentType: string; name: string; }
 export interface BaobabBot {
-  name: string; version: string; title?: string | null; description?: string | null;
-  documents: string[]; runtime: string; app: string; steps: number; triggers: number;
+  name: string; label: string | null; description: string | null; app: string; state: string;
+  documents: string[]; uses: string[];
 }
-export interface BaobabRunSummary {
-  id: string; workflow: string; version: string; state: string; node: string; reason: string | null;
-  instanceKey: string; createdAt: string; updatedAt: string; revision: number;
-  referenceType?: string | null; referenceId?: string | null; parentRun?: string | null;
+/** What start and the commands answer. */
+export interface BaobabBotRunView {
+  id: string; bot: string; state: string; reason: string | null; reference_type: string | null; reference_name: string | null;
+  parent_run: string | null; input: Record<string, unknown>; result: Record<string, unknown>;
+  started: string | null; finished: string | null; timed_out: boolean;
 }
-export interface BaobabRun extends Omit<BaobabRunSummary, 'workflow' | 'version'> {
-  definition: { name: string; version: string };
-  outputs?: Record<string, Record<string, unknown>>; data?: Record<string, unknown>;
+export interface BaobabBotRun {
+  id: string; state: string; reason: string | null; key: string | null; referenceType: string | null; referenceName: string | null;
+  waitingFor: string | null; progress: { done: number; total: number }; startedAt: string | null; finishedAt: string | null;
+  input?: Record<string, unknown>; result?: Record<string, unknown>;
+}
+export interface BaobabBotRunStep {
+  seq: number; step: string; status: string; tries: number; note: string | null; startedAt: string | null; finishedAt: string | null;
 }
 export interface BaobabInboxItem {
   name: string; title: string | null; message: string | null; link: string | null;

@@ -16,9 +16,9 @@
                 : 'flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
               Comments@if (comments().length > 0) { <span class="rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">{{ comments().length }}</span> }
             </button>
-            @if (automation.access().read) {
-            <button type="button" ngTab value="automation" title="Bot runs on this record" aria-label="Bot runs"
-              [class]="activeTab() === 'automation'
+            @if (bots.canRead()) {
+            <button type="button" ngTab value="bots" title="Bot runs on this record" aria-label="Bot runs"
+              [class]="activeTab() === 'bots'
                 ? 'flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs font-medium text-foreground'
                 : 'flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
               <bb-icon name="bot" [size]="14"></bb-icon>
@@ -112,11 +112,11 @@
           }
           </ng-template>
         </div>
-        @if (automation.access().read) {
-        <div ngTabPanel value="automation" class="flex min-h-0 flex-1 flex-col">
+        @if (bots.canRead()) {
+        <div ngTabPanel value="bots" class="flex min-h-0 flex-1 flex-col">
           <ng-template ngTabContent>
-          <app-document-automation [documentType]="documentType()" [documentName]="documentName() ?? documentId()" [documentId]="documentId()"
-            [refresh]="automationRefresh()"></app-document-automation>
+          <app-document-bots [documentType]="documentType()" [documentName]="documentName() ?? documentId()"
+            [refresh]="botsRefresh()"></app-document-bots>
           </ng-template>
         </div>
         }

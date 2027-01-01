@@ -3,7 +3,6 @@ package com.baobab.server.config;
 import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.security.TenantContext;
 import com.baobab.core.security.TenantExecution;
-import com.baobab.core.utils.BaobabConstants;
 import com.github.benmanes.caffeine.cache.Cache;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -56,15 +55,6 @@ class BaobabCacheIntegrationTest {
 
             assertThat(entries(caches, "small")).isEqualTo(10);
             assertThat(entries(caches, "long")).isEqualTo(2);
-        });
-    }
-
-    @Test
-    void botRegistrationsExpireSooner() {
-        context.run(beans -> {
-            Cache<?, ?> registrations = (Cache<?, ?>) beans.getBean(BaobabCaches.class)
-                    .shared(BaobabConstants.CacheRegions.AUTOMATION_CATALOG).getNativeCache();
-            assertThat(registrations.policy().expireAfterWrite().orElseThrow().getExpiresAfter()).hasSeconds(10);
         });
     }
 

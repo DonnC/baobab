@@ -19,17 +19,17 @@ import {
   normalizeVersionChangesPayload
 } from '../../../utils/helpers/version-changes.helper';
 import { ActivityItem } from '../document-view.facade';
-import { AutomationService } from '../../automation/automation.service';
+import { BotsService } from '../../bots/bots.service';
 import { AuditService } from '../../audit/audit.service';
 import { BaobabDocument } from '../../../data-access/models/baobab-api.models';
 import { MentionInputComponent } from '../../mentions/mention-input.component';
 import { SeenByComponent } from './seen-by.component';
 import { MentionTextComponent } from '../../mentions/mention-text.component';
-import { DocumentAutomationComponent } from '../../automation/document-automation.component';
+import { DocumentBotsComponent } from '../../bots/document-bots.component';
 import { ResizablePanelDirective } from '../../../shared/ui/resizable/resizable-panel.directive';
 import { FeedEntryComponent } from '../../../shared/ui/feed-entry/feed-entry.component';
 
-export type ActivityTab = 'trail' | 'comments' | 'automation';
+export type ActivityTab = 'trail' | 'comments' | 'bots';
 
 interface CommentRecord {
   id: string;
@@ -63,7 +63,7 @@ interface VersionRecord {
 @Component({
   selector: 'app-activity-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SeenByComponent, ResizablePanelDirective, FeedEntryComponent, Tab, TabContent, TabList, TabPanel, Tabs, RouterLink, BbIcon, DocumentAutomationComponent, MentionInputComponent, MentionTextComponent],
+  imports: [SeenByComponent, ResizablePanelDirective, FeedEntryComponent, Tab, TabContent, TabList, TabPanel, Tabs, RouterLink, BbIcon, DocumentBotsComponent, MentionInputComponent, MentionTextComponent],
   templateUrl: './activity-panel.component.html'
 })
 export class ActivityPanelComponent {
@@ -90,8 +90,8 @@ export class ActivityPanelComponent {
   });
   private readonly context = inject(RequestContextService);
   private readonly overlay = inject(BbOverlay);
-  protected readonly automation = inject(AutomationService);
-  protected readonly automationRefresh = signal(0);
+  protected readonly bots = inject(BotsService);
+  protected readonly botsRefresh = signal(0);
   private readonly loadedKey = signal<string | null>(null);
   private readonly commentsRequestKey = signal<string | null>(null);
   private readonly versionsRequestKey = signal<string | null>(null);
@@ -213,8 +213,8 @@ export class ActivityPanelComponent {
     }
 
     const key = `${documentType}:${target}`;
-    if (this.activeTab() === 'automation') {
-      this.automationRefresh.update(value => value + 1);
+    if (this.activeTab() === 'bots') {
+      this.botsRefresh.update(value => value + 1);
       return;
     }
     if (this.activeTab() === 'trail') {

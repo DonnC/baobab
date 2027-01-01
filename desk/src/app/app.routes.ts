@@ -57,7 +57,6 @@ export const routes: Routes = [
       { path: `${ASSISTANT_ROUTE}/:id`, loadComponent: () => import('./features/assistant/assistant.component').then(m => m.AssistantComponent) },
       { path: TIMELINE_ROUTE, loadComponent: () => import('./features/timeline/timeline.component').then(m => m.TimelineComponent) },
       { path: TRACE_ROUTE, loadComponent: () => import('./features/trace/trace.component').then(m => m.TraceComponent) },
-      { path: 'automation', loadComponent: () => import('./features/automation/automation.component').then(m => m.AutomationComponent) },
       { path: '', pathMatch: 'full', redirectTo: DEV_ROUTE },
       { path: DEV_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.DESK_HOME_ROUTES) },
       { path: WORKFLOWS_ROUTE, loadChildren: () => import('./features/module-home/module-home.routes').then(m => m.WORKFLOWS_HOME_ROUTES) },

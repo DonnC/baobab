@@ -1,296 +1,267 @@
 ---
-title: Automation orchestration (experimental)
-description: The opt-in sequential engine, Java app contracts, external Python worker and current verification boundaries.
+title: Bots
+description: Bots are app code that does work on other systems or in Baobab, one recorded run at a time, with steps that survive a restart.
 ---
 
-## Availability
+A bot is a class in an app. It does a piece of work (register a supplier on a portal, open an account in another
+system, collect a report) and Baobab keeps a record of every time it runs: what it was asked, each step it took and
+what it answered. Bots use nothing new: runs are documents, visits are background jobs, limits are locks, holds are
+shared values, alerts are Notification Rules and permissions are roles.
 
-This feature branch contains an opt-in sequential automation engine and Desk management. It is disabled by default and remains a developer preview. The [design](/reference/automation-design) is the longer-term contract; use this page for the actual `experimental-1` API.
+Baobab does not pick a browser or a tool. A bot may drive a browser with Playwright or Selenium, call an API, read
+files, or only work with Baobab records. It may sign in to something or not; a bot that needs a session keeps it in a
+[resource](#resources-a-browser-or-a-session).
 
-Set `baobab.automation.enabled=true` to register the engine, repository and `/api/automation` endpoints. It adds isolated run, resource and immutable-definition tables to the configured datasource. Existing jobs, hooks and document APIs are unchanged. Additive `CREATE TABLE/ALTER TABLE ... IF NOT EXISTS` upgrades the experimental schema. Real PostgreSQL and packaged upgrade certification remain separate from the H2 PostgreSQL-dialect mock tests.
-
-Implemented: durable sequential outcome routing, submission/result/release deduplication, worker-incarnation leases, sequenced checkpoints, prior-node outputs, early/expiring events, wait deadlines, timer waits, cooperative pause/stop, explicit prerequisite repair, bounded no-effect transient retries/backoff, exclusive shared resource reservations, cleanup quarantine and evidence-based reconciliation. Completed effects can atomically persist independent delivery intents.
-
-Also available: bounded automatic dispatch/recovery scans, external-worker polling, durable delivery retries, immutable workflow/native-artifact pins, Java/Python/external CLI templates, and a permission-gated Desk screen. All 39 scenario IDs have framework lifecycle regressions in normal H2 and PostgreSQL compatibility mode; this is not proof of 39 real-world deployments. Broker acknowledgements, target role enforcement, secrets, notification recipients and external idempotency remain app-owned adapters. Generic process supervision, parallel joins, worker fleet enrollment, visual graph authoring and JSON-pointer bindings are not implemented.
-
-## Dispatch, Recovery and Scheduling
-
-Enabling automation starts durable discovery after Spring's application-ready event. `baobab.automation.concurrency` defaults to 4 (1-64); the execution queue is bounded to the same size. `baobab.automation.scan-interval-ms` defaults to 1000 (minimum 100). Set `baobab.automation.dispatch-enabled=false` to retain management/worker APIs without the scanner. `baobab.automation.environments` is an optional comma-separated set of native host capabilities such as `gui`; no browser/mode is selected implicitly. Node `options.requirements` must be satisfied by a claiming worker's advertised environment.
-
-Runs route to stable single-threaded worker slots, preserving thread-affine native sessions across visits as well as process affinity. Queue capacity is bounded across slots; hash collisions can affect utilization, so configured concurrency is not a capacity guarantee. Direct callers of the native executor must preserve their own resource/thread discipline.
-
-The scanner restores tenant and submitter identity without adding system privileges, discovers READY work, wakes durable waits, expires lost assignments into reconciliation, and settles owned native cleanup. No DB transaction spans a handler or delivery call. A restarted manager never blindly replays an uncertain write. External workers use `POST /claims` to poll granted implementations in their own tenant. Resources remain affine to their acquiring process.
-
-Dispatch scans respect the existing upgrade-maintenance gate, including work queued just before the gate changes. This prevents new dispatch; it does not preempt already-running handlers or supervise remote processes. Drain external/native writers before a backup or upgrade. Background execution bounds tenant/actor/correlation logging context to each run and restores the thread's previous context afterward.
-
-### Starting bots from code
-
-`Baobab.bots()` starts, reads, pauses, resumes and stops bots from any Java code: a hook, a workflow action, a
-scheduled job, a REST endpoint, or a step of another bot. It is the same `AutomationManager` contract as the Java
-SDK's `AutomationClient`, with the same rules as REST: starting needs edit rights on the record the run is about, or,
-for a run about no record, one of the bot's start roles (or the `operate` action). The same business key returns the
-same run.
+## Write a bot
 
 ```java
-// About a record.
-Baobab.bots().start("supplier-onboarding", null, "supplier:" + name, Map.of(), StartOptions.about("Supplier", name));
+@BaobabBot(name = "register-supplier", label = "Register supplier",
+        help = "Registers the supplier on the registry and keeps the reference.",
+        documents = "SupplierRequest",            // its tab shows on these records, with Start
+        uses = {"supplier-registry", "playwright"}) // systems it works on (for holds) and resources it opens
+public class RegisterSupplierBot implements Bot {
 
-// From inside a bot step: another bot, as part of this run. Its history links back to this run.
-Baobab.bots().start("bank-details-check", null, "bank:" + name, Map.of(), StartOptions.childOf(context.runId()));
-```
+    @Override
+    public void run(BotRun run) {
+        BaobabDocument request = run.document(BaobabDocument.class); // the record the run is about, if any
+        String supplier = String.valueOf(request.getData().get("supplier_name"));
 
-Bots compose the way apps do. One app can ship several bots that start each other, or a bot in one app can start a
-bot shipped by an app it depends on. A step is ordinary app code, so it can read and write documents, act on a
-workflow, attach files, send notifications or announcements, and call any other Baobab API.
+        // A step runs once. Its answer is saved, so a run that resumes gets the saved answer back.
+        String reference = run.step("register", () -> registerOnTheRegistry(run, supplier));
 
-### A bot's own user
-
-A run acts as the user who started it, or, for a scheduled start, the user the start names. Give each bot its own
-Baobab user (a "bot profile") with the roles it needs: its steps then have exactly that user's rights, and records,
-Version history and notifications show that user. Permission checks in a step use the user's stored roles.
-
-`AutomationIngress.accept(definition, businessKey, input, acknowledge)` acknowledges the source only after durable acceptance. REST, MQ and database pollers must agree on business keys. Their source cursors, poison-message handling and external claim recovery remain adapter responsibilities.
-
-### Scheduled and Continuous Bots
-
-A **worker** may stay running continuously; a **run** should represent bounded business work. Neither Java nor Python requires Desk to stay open. External workers belong under systemd/another process supervisor; native Java steps run inside the Baobab service. Separate ingestion, execution and supervision. An infinite business step occupies a worker slot, delays controls and may lose its lease.
-
-| Need | Pattern |
-| --- | --- |
-| Hourly reconciliation or periodic polling | A Scheduled Job (`@BaobabJob(schedule = ...)`) that starts a finite run per slot with `Baobab.bots()`. |
-| Always-on customer/account queue | REST/MQ/DB adapter submits one run per stable business key through `AutomationIngress`; workers claim finite steps. |
-| EOD, approval or a blocked prerequisite | Durable timer/event wait; release the browser and validate a newly acquired session afterward. |
-| Thousands of records | Bounded batches, durable source cursor, per-item business keys and explicit no-effect retries; bounded checkpoints. |
-
-A timed start is a Scheduled Job like any other: cron with seconds, the server's time zone, and **Pause**, **Resume**
-and an editable schedule in Desk. The job receives `scheduled_job` and `scheduled_at`; key the run by them so a slot
-starts one run however often its job runs, and skip a slot while the bot is still busy:
-
-```java
-@BaobabJob(schedule = "0 0 6 * * MON-FRI", description = "Starts the stock count bot")
-public void startStockCount(Map<String, Object> job) {
-    TenantContext.runAs(new TenantExecution(tenant, botUser, Set.of(), false), () -> {
-        if (Baobab.bots().busy("stock-count")) return;
-        Baobab.bots().start("stock-count", null, "schedule:" + job.get("scheduled_job") + ":" + job.get("scheduled_at"), Map.of());
-    });
-}
-```
-
-Scheduled jobs run in the `default` workspace as the system; `runAs` starts the run as the bot's user in its
-workspace. Source backpressure, acknowledgements, poison-message handling, idempotency and shutdown/drain policies of
-ingress adapters remain adapter responsibilities. No process supervisor or exactly-once external effects are promised.
-
-## CLI and Desk
-
-```sh
-# A bot inside a Baobab app, in Java
-baobab app create "Customer Bot" --package com.example.customerbot
-```
-
-A bot inside an app is ordinary app code: copy the workflow configuration and step from the [Java Playwright example](https://github.com/DonnC/baobab/tree/main/baobab-apps/baobab-java-rpa-playwright). A standalone bot is a normal Java or Python project, not an installed app: a Java project depends on `com.baobab:baobab-rpa-sdk`, and a Python project uses `sdk/python/rpa`. Publish a standalone bot with the SDK's `Client.register` (`POST /api/automation/external/workflows`), which also grants one worker identity; the [Selenium example](https://github.com/DonnC/baobab/tree/main/baobab-apps/python-rpa-selenium) has a `tools/register.py` for it. Set `BAOBAB_MANAGER_URL`, `BAOBAB_TENANT`, `BAOBAB_TOKEN` and a private `BAOBAB_RESULT_SPOOL` before running a managed worker. Grants do not create accounts or issue tokens. Generic templates add no browser library; the live samples below show Selenium and Playwright.
-
-Open `/desk/automation`. The sidebar link appears only when enabled and authorized. Access is two permissions on **Automation Run**: `read` shows redacted state and history, and the `operate` action submits and controls runs. The roles `Automation Viewer` and `Automation Operator` come with them, `Developer` and `System Manager` hold both, and you can grant them to any role of your own. Server checks are authoritative; worker grants never imply management access.
-
-The screen provides submission, refresh, pagination, activity, delivery status, confirmed controls and evidence-required recovery. Viewer snapshots strip input, checkpoints, outputs, pending results and delivery payloads. Framework history stores output codes rather than raw customer output. Operators remain privileged; apps must classify sensitive data and keep credentials out of payloads/artifacts.
-
-Invalid/late results retain privileged evidence without advancing a visit; viewers do not receive those payloads. Reconciliation must satisfy required output fields as well as a declared outcome. The repair form accepts verified JSON output, and failed deliveries can be repaired without replaying the business action. Summary pages are ordered by creation time descending, including subsecond timestamps.
-
-## Live browser samples
-
-Two examples drive a public test site (`https://the-internet.herokuapp.com/login`) with published test credentials. Install the Java app like any other:
-
-```bash
-baobab app install baobab-apps/baobab-java-rpa-playwright
-```
-
-| Example | What it shows | Read |
-| --- | --- | --- |
-| `baobab-apps/baobab-java-rpa-playwright` | A native bot inside a Baobab app: Playwright steps for login, inspect, a durable review wait and recovery, run by Baobab's own dispatcher. No separate worker. | [README](https://github.com/DonnC/baobab/blob/main/baobab-apps/baobab-java-rpa-playwright/README.md) |
-| `baobab-apps/python-rpa-selenium` | An ordinary Python project that runs on its own or connects to Baobab as an external worker for dispatch, controls and evidence. It also serves a second bot that follows up urgent tasks. | [README](https://github.com/DonnC/baobab/blob/main/baobab-apps/python-rpa-selenium/README.md) |
-
-Neither starts a browser when installed. Both need automation enabled (`baobab.automation.enabled=true`) and a browser installed; each README lists the exact commands, then how to submit a run in Desk under **Automation**, pause it at the review step, resume it, and reconcile a deliberately uncertain result.
-
-## Java app contracts
-
-### Dashboard Reports
-
-The overview aggregates the whole tenant, not only the current run page: total/last-24-hour runs, running, waiting/paused, attention needed, completed share of terminal runs (including failed/stopped), and recent external-worker heartbeats. Runs have server-side state/workflow filters and whole-row keyboard/click selection; their inspector collapses. Bots distinguish in-app Java, explicit Python grants, generic external, hybrid and unassigned implementations. Worker rows are authenticated process incarnations, not workflows guessed to be online. Online means heartbeat within 90 seconds, not proof of target health; the latest 200 processes are displayed and heartbeats prune entries older than 30 days. The visible page refreshes every 10 seconds except while editing submission/confirmation forms.
-
-### Framework Operations
-
-```python
-# Existing lifecycle APIs: permissions, validation and hooks still apply.
-saved = ctx.client.save_document("Task", {"subject": "Synthetic review", "status": "Open", "priority": "Medium"})
-current = ctx.client.get_document("Task", saved["name"])
-ctx.client.save_document("Task", {"status": "Done", "version": current["version"]}, name=current["name"])
-page.screenshot(path="review.png")  # Browser choice stays app-owned.
-ctx.attach_file("review.png", "Review screenshot")
-try:
-    raise ValueError("Synthetic failure")
-except ValueError as error:
-    ctx.log_exception("Review failed", error, message="Custom safe explanation")
-```
-
-`save_document` returns the save response without refetching; read explicitly only when needed, and include the read version on updates. No write is automatically retried. A worker grant does not grant document/File permissions. The Task example requires the optional Task app. `attach_file` uses normal private Baobab File storage/file-manager providers (SDK cap 8 MiB) and registers the run/step reference. `register_file(fileId,title,message_id=...)` can link an existing upload. Files stay standalone unless a real document type/id is supplied; the evidence reference is not a fake business-document attachment.
-
-`log_exception` queues the existing asynchronous ExceptionLog event, correlated to run, step, worker and operation key, and returns its generated entry reference. Async logging remains best-effort, not an outbox: a link may be pending or missing after process loss. New evidence requires a live owned assignment; stable message IDs replay accepted references, conflicting reuse is rejected, and each run is bounded to 100 entries. File references must be private and owned by that worker. Operator-only evidence links still enforce normal File/ExceptionLog read permissions when opened; viewers never receive these payloads. Never include credentials in screenshots/messages/stacks/titles. Lost upload acknowledgement is not proof no upload occurred; do not blindly retry it.
-
-Java handlers reuse normal Baobab document services and `BaobabExceptionLogger`, not a second persistence API. `ctx.runId()` supplies correlation for `.referenceType("AutomationRun").referenceId(UUID.fromString(ctx.runId()))`. Trusted Java services still require entry-point authorization. Any language can call the same document/file/automation HTTP contracts.
-
-Ordinary installed apps supply Spring beans. Another app can depend on an app that exports a step or resource provider. Do not put target-specific browser code in the framework. No browser library is included or required by the core contracts.
-
-```java
-@Configuration
-@ConditionalOnProperty(name = "baobab.automation.enabled", havingValue = "true")
-public class CustomerAutomation {
-    @Bean
-    AutomationDefinition customerOpening() {
-        return new AutomationDefinition("customers.open", "1", "lookup", Map.of(
-            "lookup", new AutomationDefinition.Node("customers.lookup@1",
-                Map.of("FOUND", "done", "NOT_FOUND", "create"), "cbs-service-account"),
-            "create", new AutomationDefinition.Node("customers.create@1",
-                Map.of("CREATED", "done"), "cbs-service-account")
-        ), Set.of("done"));
-    }
-
-    @Bean
-    AutomationStep lookupCustomer(CustomerLookup lookup) {
-        return new AutomationStep() {
-            public String implementation() { return "customers.lookup@1"; }
-            public StepResult execute(AutomationStepContext ctx) {
-                ctx.checkControl();
-                var session = ctx.resource(CustomerSession.class);
-                var found = lookup.find(session, (String) ctx.input().get("customerKey"));
-                return StepResult.completed(found == null ? "NOT_FOUND" : "FOUND",
-                    found == null ? Map.of() : Map.of("customerReference", found.reference()));
-            }
-        };
+        run.result(Map.of("reference", reference));
     }
 }
 ```
 
-`CustomerLookup` and `CustomerSession` above are app-owned examples, not framework types. Register a second `AutomationStep` for `customers.create@1`. That handler owns target validation and must use `ctx.operationKey()` as the target's idempotency key where supported. A framework key alone cannot make a non-idempotent website safe.
+`@BaobabBot` makes the class a Spring bean. At start-up each bot gets a **Bot** record in every workspace. Its name,
+label, help, documents and uses come from code; people choose the rest there.
 
-Register an `AutomationResourceProvider` with `key()`, `acquire()`, `ensureValid(Object)` and `release(Object)`. It can return a Selenium driver, Playwright context, API session, desktop handle or another app-defined object. The provider chooses browser and headless/GUI configuration. A live session stays in its worker process. Consecutive nodes using the same key retain it; a wait, pause, stop, terminal outcome, resource change or uncertain failure requires release. Unconfirmed cleanup quarantines the key. Resource keys are installation-wide so different tenants cannot accidentally double-use the same target account; names must not contain credentials.
+### What a run can do
 
-`NativeAutomationExecutor.execute(runId)` executes **one** visit on its caller's thread. The dispatcher invokes it on bounded background capacity, never on a request thread. Direct callers must provide the same discipline. Reinvoke only when READY or to settle owned QUIESCING cleanup. Call `checkControl()` at safe boundaries, within the 300-second lease, and before external actions. Arbitrary handler exceptions mean the effect is unknown; return `StepResult.failed(code, "none")` only when no effect is provable. A provider may throw `AutomationSessionExpiredException` before business execution for one bounded release/reacquisition, not a general business-operation retry.
+| Call | Does |
+|---|---|
+| `run.document(Type.class)`, `run.input()`, `run.input(key, Type.class)` | What the run is about and what it was given |
+| `run.step(name, action)` | Runs once; later visits return the saved answer |
+| `run.step(name, check, action)` | If the step stopped halfway, `check` says whether it went through (return a value) or not (return `null`, and the action runs again) |
+| `run.step(name, tries, check, action)` | The same, trying the action up to `tries` times, 1 s, 2 s, 4 s apart |
+| `run.remember(key, value)`, `run.recall(key, Type.class)` | Keep a value between visits (up to 64 KB in all) |
+| `run.progress(done, total)` | "12 of 40", for people watching |
+| `run.attach(fileName, bytes)` | Keep a file, such as a screenshot, on the run (folder `Bots/<bot>`) |
+| `run.result(map)` | The run's answer, for whoever started it |
+| `run.waitFor(signal, limit)` | Wait for a signal sent to this run (see [waiting](#waiting)) |
+| `run.start(...)`, `run.startAndWait(...)`, `run.startAll(...)`, `run.waitForAll(...)` | Start other bots as children of this run |
+| `run.hold(target, time, reason)` | Tell every bot that uses `target` to wait (see [holds](#when-a-system-is-down)) |
+| `run.resource(name)` | A resource, opened on first use (see [resources](#resources-a-browser-or-a-session)) |
+| `run.needsPerson(reason)` | Stop here until a person checks: the run goes to **Needs checking** |
+| `run.fail(reason)` | End the run as **Failed** |
+| `run.settings()` | The Bot's **Browser** and **Headless** settings, for code that opens a browser |
 
-`ctx.input()` contains submission input, `ctx.outputs()` contains latest outputs per node, and `ctx.checkpoint()` contains the prior checkpoint. Loops replace latest output but retain history. `ctx.saveCheckpoint(map)` persists a sequenced, owned mid-step checkpoint. An empty result checkpoint preserves it. Node `options.requiredOutput` declares required output keys. `options.retries` and `retryDelaySeconds` apply only to explicitly no-effect `TRANSIENT` failures. Other failures block or reconcile.
+Steps with the same name in a loop are told apart by how many times they ran: the third `"open page"` is its own step.
+There is no cap on steps. Each one is a **Bot Run Step** record.
 
-Workflow name/version pairs are immutable. Native implementations pin their containing JAR or compiled-class tree, not only a handler method. Changed code needs new implementation IDs/versions. Startup refuses removal of a pinned native implementation needed by active runs. Drain/migrate before removing an app. This is not hot classloader versioning or proof of an external worker's claimed binary contents.
+### Throwing
 
-## Delivery Intents
-
-Return completed `StepResult` values with `DeliveryIntent(key, destination, payload)` entries. They persist atomically with business progression and checkpoints. Apps register `AutomationDelivery` destinations. Stable operation-derived IDs, independent leases, bounded retries and delivery status prevent a failed email from repeating account creation. Delivery is at least once: recipients must deduplicate IDs. After five unsuccessful attempts, an operator can call the delivery retry endpoint with repair evidence. For a barrier, wait on `delivery:<delivery-id>`; successful delivery publishes a durable wake event. Cleanup uncertainty does not discard accepted pending intents.
-
-## External worker contract
-
-Authenticate through Baobab's existing authentication mechanism. An app must register a trusted grant matching tenant, principal and exact implementation:
+An exception in a step fails the run, unless it is a `BaobabBotException`:
 
 ```java
-@Bean
-AutomationWorkerGrant customerWorkerGrant() {
-    return new AutomationWorkerGrant("tenant-a", "customer-worker",
-        Set.of("customers.lookup@1", "customers.create@1"), "python");
+throw BaobabBotException.tryLater("The registry is closed for the night");           // wait 1, 5, 15, then 60 minutes, then the same step again
+throw BaobabBotException.tryLater("Too many requests", Duration.ofMinutes(10));     // wait this long
+throw BaobabBotException.needsPerson("The portal shows a question we can't answer"); // Needs checking
+```
+
+`onFailure(run, exception)` on the bot runs when a run fails, for the developer's own evidence, such as a screenshot.
+
+## Start a bot
+
+| From | How |
+|---|---|
+| A person | **Start** on the Bot record, or on a record's bot tab; `baobab bot start` |
+| Java code | `Baobab.bots().start(...)` |
+| A hook or workflow | `if (context.became(Stage::isApproved)) Baobab.bots().start(...)` |
+| A schedule | A [Scheduled Job](/build/background-work) whose method starts the bot, keyed by its time slot |
+| Another bot | `run.start`, `run.startAndWait`, `run.startAll` |
+| Another system | `POST /api/bots/{bot}/runs` |
+
+```java
+Baobab.bots().start("register-supplier");                                         // about nothing
+Baobab.bots().start("register-supplier", request);                                // about a record
+Baobab.bots().start("register-supplier", BotStart.about(request)
+        .with(Map.of("priority", "high"))                                          // input
+        .key(request.getName()));                                                  // one unfinished run per key
+```
+
+Every start makes a new **Bot Run**. With a key, a start while a run with that key is unfinished gives back that run
+instead. Starting from Java is trusted. Over REST the caller needs the **start** action on Bot in their role, and read
+access to the record the run is about.
+
+A hook that starts a bot when a record reaches a state:
+
+```java
+@BaobabHook(resource = "SupplierRequest", event = HookEvent.AFTER_SAVE)
+public void startWhenApproved(HookContext context) {
+    if (context.became(Stage::isApproved)) {
+        Baobab.bots().start("register-supplier", BotStart.about(context.document()).key(context.document().getName()));
+    }
 }
 ```
 
-Grants do not create accounts, issue tokens or authorize another tenant. The `read` and `operate` permissions on Automation Run govern management access; workers cannot read complete management snapshots or report another worker's assignment. Authenticated principal supplies worker identity, never a body field. Trusted Java engine calls are not a permission boundary: app entry points must authorize their callers.
+### Bot states
 
-Every route requires `X-Baobab-Automation-Protocol: experimental-1`. These endpoints deliberately do not claim compatibility with the richer proposed `baobab.automation.v1` design. The Python SDK is local prerelease `0.1.0a1`, not a published package. Install it from this checkout into a worker-owned virtual environment:
+| | Bot **On** | Bot **Paused** | Bot **Off** |
+|---|---|---|---|
+| A start | Queued, runs | Queued, runs when the bot is on again | Saved as **Not started** ("The bot is off."); **Try again** starts it later |
+
+Baobab pauses a bot by itself after **Pause after failures in a row** runs in a row ended **Failed** or **Needs
+checking** (default 5; 0 never). Add a [Notification Rule](/build/notifications) on Bot for when State becomes Paused
+to be told.
+
+## How runs run
+
+- Each **visit** is one background job on the `bots` queue. A visit runs steps until the run ends, or it parks
+  (waiting, trying later, held) or is paused. A parked run holds no thread, browser or lock.
+- **Runs at once** (default 1) is a lock permit per bot across all servers. Extra runs wait their turn.
+- Every run acts as the Bot's **Run as** user, with that user's permissions. Give each bot its own user with a role
+  that can do only what it needs. A run with no Run as user goes to Needs checking.
+- A waker looks every 15 seconds for parked runs that are due. Signals, finished children and lifted holds wake their
+  runs at once.
+- If a server stops mid-visit, the job is picked up again and the run carries on from the first unfinished step. A
+  step that was halfway uses its `check`; without one the run goes to **Needs checking**, because doing it twice
+  might do the work twice.
+
+### Run states
+
+| State | Means |
+|---|---|
+| Queued | Waiting to start or for its turn |
+| Running | A visit is working on it |
+| Waiting | For a signal, another run, a hold, or a time to try again. **Waiting for** and **Next try** say which |
+| Paused | A person paused it; **Resume** carries on |
+| Needs checking | A step stopped halfway, or the bot asked for a person. Check the other system, then **Try again** or **Stop** |
+| Failed, Done, Stopped | Finished |
+| Not started | Its bot was off |
+
+## Waiting
+
+```java
+BotSignal approval = run.waitFor("approved", Duration.ofDays(2));
+if (approval.timedOut()) run.fail("Nobody approved in two days");
+String by = (String) approval.data().get("by");
+```
+
+A signal is sent with `Baobab.bots().signal(run, "approved", data)`, `POST /api/bots/runs/{id}/commands` or
+`baobab bot control RUN signal --signal approved`. Waits under 30 seconds wait in place; longer ones park the run.
+Every wait needs a limit, at most `baobab.bots.longest-wait` (default 30 days).
+
+### Waiting for another bot
+
+```java
+BotRunView check = run.startAndWait("check-supplier", request, Duration.ofMinutes(10),
+        Map.of("supplier", supplier, "reference", reference));
+if (check.isDone() && Boolean.TRUE.equals(check.result("found", Boolean.class))) { ... }
+```
+
+A wait is always on one run, so a parent only ever gets its own child's answer. The answer comes back whatever the
+child's end: `isDone()`, `isProblem()` (Failed, Needs checking or Stopped), or `timedOut()` (the child keeps going).
+Start and wait are steps, so a parent that resumes waits for the same child rather than starting another. Bots in
+another app are started by name; declare that app as a dependency.
+
+## When a system is down
+
+```java
+run.hold("core-system", Duration.ofHours(2), "Closed for end of day");
+Baobab.bots().hold("core-system", Duration.ofHours(2), "Maintenance");   // from code or a Scheduled Job
+Baobab.bots().release("core-system");
+```
+
+A hold is a shared value with an expiry, seen by every server. Runs of every bot whose `uses` names the target wait
+before their next step and carry on when it ends or is lifted. Holding needs the **operate** action on Bot Run.
+
+## Resources: a browser or a session
+
+A resource is something a run opens once and closes when it ends or parks, such as a browser, a signed-in session or a
+connection. Implement `BotResource` as a Spring bean and name it in the bot's `uses`:
+
+```java
+@Component
+public class PlaywrightBrowser implements BotResource<PlaywrightBrowser.Session> {
+    public record Session(Playwright playwright, Browser browser, Page page) {}
+
+    public String name() { return "playwright"; }
+
+    public Session open(BotRun run) {
+        Playwright playwright = Playwright.create();
+        Browser browser = playwright.chromium().launch(new BrowserType.LaunchOptions().setHeadless(run.settings().headless()));
+        return new Session(playwright, browser, browser.newPage());
+    }
+
+    public boolean stillValid(Session session) { return session.browser().isConnected(); }
+
+    public void close(Session session) { session.playwright().close(); }
+}
+```
+
+`run.resource("playwright")` opens it on first use in a visit and reopens it if `stillValid` says no. Signing in is the
+resource's or the bot's own business: Baobab assumes nothing about it.
+
+**Browser** and **Headless** on the Bot are for bots that drive a browser; the bot's code reads them from
+`run.settings()`. Headless is on by default. The Bot form warns when it is off, because a window on a server only
+helps while someone watches the bot.
+
+## Control runs
+
+| Control | From | Allowed when |
+|---|---|---|
+| Pause | Bot Run form, REST, CLI, `Baobab.bots().pause(run)` | Queued, Waiting, or Running (it pauses before its next step) |
+| Resume | | Paused |
+| Stop | | Not finished (a running run stops before its next step) |
+| Try again | | Failed, Needs checking or Not started. Steps that were halfway or failed run again |
+| Signal | | Any time; it wakes the run if it waits for that signal |
+
+Controls need the **operate** action on Bot Run. Starting needs **start** on Bot. Give these in
+[Role Permissions](/build/security#roles-and-permissions) like any other action.
+
+## In Desk
+
+- **Bot runs** in the sidebar opens the Bot Run list: filter by bot, state or record.
+- A **Bot Run** shows its state, reason, input, result, files and steps, with Pause, Resume, Stop and Try again as its
+  state allows. Reload it to see new steps.
+- A **Bot** shows its settings, where it came from, and its latest runs, with **Start**.
+- A record whose type a bot names in `documents` gets a bot tab beside its activity: its runs and a Start button for
+  each bot.
+
+## REST
+
+| Method and path | Does |
+|---|---|
+| `POST /api/bots/{bot}/runs` | Start. Body: `input`, `reference_type` and `reference_name`, `key`. Answers the run |
+| `POST /api/bots/runs/{id}/commands` | Body: `command` (`pause`, `resume`, `stop`, `try-again`, `signal`), with `signal` and `data` for a signal |
+
+Bots, runs and steps are read through the [document API](/build/document-api) as `Bot`, `BotRun` and `BotRunStep`.
+A Bot Run's `bot` and a step's `run` are links, so filter them by the linked record's id. Bot Run and Bot Run Step are
+read-only outside the engine.
+
+## Command line
 
 ```sh
-python -m pip install ./baobab-rpa-sdk
+baobab bot list
+baobab bot start register-supplier --record SupplierRequest/SR-00001 --key SR-00001
+baobab bot runs --bot register-supplier --state "Needs checking"
+baobab bot run BR-20270101-000001
+baobab bot control BR-20270101-000001 try-again
+baobab bot control BR-20270101-000001 signal --signal approved --data '{"by":"ops"}'
 ```
 
-```python
-import os
-from baobab_rpa import Client, Worker, completed, waiting, failed
+## Limits
 
-client = Client(os.environ["BAOBAB_MANAGER_URL"],
-                os.environ["BAOBAB_TENANT"], os.environ["BAOBAB_TOKEN"])
-worker = Worker(client, os.environ["BAOBAB_RESULT_SPOOL"])
+- Runs at once per bot: 1 to 100.
+- Input, result, remembered values and signals: 64 KB each. A step's saved answer: 16 KB.
+- `startAll`: 500 children per call; start more from a background job.
+- Waits: at most `baobab.bots.longest-wait` (default 30 days).
+- No cap on runs or steps.
 
-def lookup(ctx):
-    ctx.check_control()
-    # Your integration chooses its own library and target.
-    return completed("FOUND", {"customerReference": "synthetic-001"})
+## Example app
 
-worker.deliver_pending()
-receipt = worker.execute(os.environ["BAOBAB_RUN_ID"], "customers.lookup@1", lookup)
-```
-
-Keep tokens out of source control. Remote manager URLs require HTTPS; loopback HTTP is accepted for testing. Redirects are rejected so credentials are not forwarded. The manager URL may include the deployed servlet context path. SDK requests append `/api/automation/...`.
-
-The SDK atomically spools a result before sending it. Lost acknowledgements replay the same result/message ID, not the handler. Cleanup evidence is also spooled before release acknowledgement. After a process dies, a session that cannot be verified as closed is not assumed clean: it is quarantined. Protect the spool with host ACLs and encrypted storage where needed; results can contain sensitive data. One worker/spool is single-owner and sequential; do not share it between concurrent processes. Long handlers must explicitly renew/check control within their assignment lease. No background heartbeat thread or remote process supervisor is installed.
-
-A Python provider implements `acquire()`, `ensure_valid(session)` and `release(session)` and is passed as `resource_providers={"cbs-service-account": provider}`. `ctx.resource` holds the live object. `ctx.input`, `ctx.outputs`, `ctx.checkpoint`, and `ctx.operation_key` have the same meanings as the Java context. Any language can implement the HTTP contract without the Python SDK.
-
-## HTTP messages
-
-Automation has six endpoints under `/api/automation`, all sent with the header `X-Baobab-Automation-Protocol: experimental-1`. Bots and runs are read like any other document, with the same filters, paging and permissions.
-
-| Call | What it does |
-| --- | --- |
-| `GET /api/document/AutomationBot` | The bots: name, version, where each runs, the documents it works on and the user its worker signs in as |
-| `GET /api/document/AutomationRun` | Runs, newest first. Filter with `workflow`, `state`, `reference_type` and `reference_id`, `instance_key`, `parent_run` and `root_run` |
-| `GET /api/document/AutomationRun/{id}` | One run with its history, attempts and deliveries. Input, evidence and delivery payloads are shown only to operators |
-| `GET /api/automation/overview` | What you may do (`enabled`, `read`, `operate`), counters by state and the worker processes seen lately |
-| `POST /api/automation/bots` | Register a bot: either `{definition}` or `{descriptor, principal, runtime}` for an external worker |
-| `POST /api/automation/runs` | Start a run: `{workflow, version, instanceKey, input, referenceType, reference, parentRun}`. The same `instanceKey` returns the same run |
-| `POST /api/automation/runs/{id}/commands` | An operator command, `{command, ...}`; see below |
-| `POST /api/automation/work` | A worker takes work: `{implementation, incarnation, leaseSeconds, runId?, environment?, label, implementations}`. Returns the assignment, input, outputs, checkpoint and resource, or `{}` when there is none |
-| `POST /api/automation/work/{assignment}` | A worker reports on its assignment: `{type, incarnation, ...}` |
-
-Commands on a run:
-
-| `command` | Other fields | Use |
-| --- | --- | --- |
-| `pause`, `resume`, `stop` | | Ask the bot to stop at its next safe point, carry on, or end. A stop cannot be taken back |
-| `retry` | `evidence` | Try a `BLOCKED` step again after proving it had no effect; the operation key is kept |
-| `reconcile` | `effectConfirmed`, `result`, `evidence` | Settle a step whose outcome was unknown, with what you checked |
-| `cleanup` | `evidence` | Confirm the target system was cleaned up |
-| `event` | `eventId`, `key`, optional `expiresAt` | Wake a run waiting on that key |
-| `deadline` | `at` (ISO-8601) | Set when a wait gives up |
-| `retry-delivery` | `delivery`, `evidence` | Send a failed delivery again without redoing the business work |
-| `data` | `data`, `expectedRevision` | Change the run's shared data |
-
-Worker reports (`type`):
-
-| `type` | Other fields |
-| --- | --- |
-| `heartbeat` | `leaseSeconds`; the answer carries the control the operator asked for |
-| `checkpoint` | `messageId`, `sequence`, `checkpoint`; sequences only go up |
-| `result` | `messageId`, `result`; answers with state, revision and whether cleanup is needed |
-| `release` | `cleaned`; the same release can be sent again |
-| `file` | `messageId`, `title`, `fileId`; attaches a stored file to the run |
-| `exception` | `messageId`, `title`, `message`, `exceptionClass`, `stackTrace`; logged as an Exception Log |
-
-A successful result example:
-
-```json
-{
-  "type": "result",
-  "incarnation": "worker-process-uuid",
-  "messageId": "stable-result-uuid",
-  "result": {
-    "status": "completed",
-    "code": "FOUND",
-    "output": {"customerReference": "synthetic-001"},
-    "eventKey": null,
-    "wakeAt": null,
-    "effect": "confirmed",
-    "checkpoint": {}
-  }
-}
-```
-
-Result statuses are `completed`, `waiting`, `failed`, `outcome_unknown`. Effect certainty is `none`, `confirmed`, `unknown`. Completed and failed results require a code. A wait specifies exactly one `eventKey` or ISO-8601 `wakeAt`. Outcomes choose manager-defined routes, never an arbitrary worker-provided destination. Unknown effects and undeclared outcomes enter `RECONCILING`, never an automatic retry. Cleanup and business reconciliation are separate operations.
-
-Instance keys deduplicate within tenant and workflow name; conflicting input/definition is a conflict. Duplicate messages/releases cannot advance a visit twice. A new visit gets a new operation key; retries retain it. Input map and terminal-set ordering do not change submission digests. This is not a cross-language canonical JSON standard or a remote executable attestation mechanism.
-
-Safety limits: leases 1-300 seconds, 200 attempts per run, up to 20 declared transient retries per visit and a 1 MiB UTF-8 snapshot. History/payloads share the budget; use references for large files. Full input and prior outputs go to the assigned trusted implementation; per-node least-data bindings remain pending. Events have run-local keys and optional expiry, not rich event-payload schemas. The H2 PostgreSQL-mode suite mocks dialect compatibility, not PostgreSQL transaction isolation, driver behavior or production capacity.
-
-## Verification and reproducibility
-
-See [automation verification](/reference/automation-verification) for actual scenarios, commands, environment and gaps. Public websites test browser integrations; they do not certify financial safety, production capacity, permission completeness or every state transition.
+`baobab-apps/baobab-bots-demo` ships a made-up supplier registry as a public web page, and two bots that use it:
+`register-supplier` in Playwright and `check-supplier` in Selenium. Setting a Supplier Request to **Ready** starts
+the first; it starts the second and waits for its answer. See its README to run it.

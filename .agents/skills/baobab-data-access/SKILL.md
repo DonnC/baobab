@@ -343,7 +343,7 @@ execution/error downloads retain full source values. The current 5 MiB/5000-row 
 ## Read-only execution/evidence and summary lists
 
 Core schema responses include derived `read_only` ownership metadata. Server-managed jobs, exceptions,
-versions, metrics, installation state/history, workflow evidence and automation read models reject generic
+versions, metrics, installation state/history, workflow evidence and bot runs reject generic
 REST create/update/delete/method calls, even with broad role grants. Trusted services remain writable.
 Developer custom execution/evidence submission uses JobManager/BaobabExceptionLogger; no generic REST
 enqueue/log creation API. Configuration and user content retain their intended administration APIs.

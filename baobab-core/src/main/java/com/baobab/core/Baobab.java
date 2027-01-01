@@ -15,6 +15,7 @@ import com.baobab.core.cache.BaobabSharedCaches;
 import com.baobab.core.coalesce.BaobabCoalescing;
 import com.baobab.core.coalesce.Coalesce;
 import com.baobab.core.counter.BaobabCounters;
+import com.baobab.core.bot.BaobabBots;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.Stage;
 import com.baobab.core.document.GenericDocument;
@@ -27,7 +28,6 @@ import com.baobab.core.home.BaobabAppHomes;
 import com.baobab.core.hooks.HookManager;
 import com.baobab.core.idempotency.BaobabIdempotencies;
 import com.baobab.core.idempotency.BaobabIdempotency;
-import com.baobab.rpa.AutomationManager;
 import com.baobab.core.integration.BaobabIntegrationRequests;
 import com.baobab.core.limit.BaobabLimits;
 import com.baobab.core.lock.BaobabLocks;
@@ -732,12 +732,11 @@ public class Baobab implements ApplicationContextAware, DisposableBean,
     }
 
     /**
-     * Bots: start one, read a run or pause it, from any code including another bot's step, with the same rules as
-     * REST: {@code Baobab.bots().start("supplier-onboarding", null, "supplier:" + name, Map.of(), StartOptions.about("Supplier", name))}.
-     * The same contract as the Java SDK's AutomationClient. Throws a configuration error while bots are off.
+     * Bots: start one, signal, read or control a run, from any code including another bot:
+     * {@code Baobab.bots().start("supplier-onboarding", BotStart.about(supplier).key("supplier:" + supplier.getName()))}.
      */
-    public static AutomationManager bots() {
-        return getInstance(AutomationManager.class);
+    public static BaobabBots bots() {
+        return getInstance(BaobabBots.class);
     }
 
     /** Approval workflows: {@code Baobab.workflow().act(loan, "Approve", Act.reason("Within limit"))}. */

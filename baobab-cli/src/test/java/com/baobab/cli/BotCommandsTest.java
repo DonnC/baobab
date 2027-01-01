@@ -16,7 +16,7 @@ import picocli.CommandLine;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** `baobab bot` speaks the automation REST: what it sends, and to which endpoint. */
+/** `baobab bot` speaks the bots REST and reads the Bot, BotRun and BotRunStep documents: what it sends, and where. */
 class BotCommandsTest {
     private HttpServer server;
     private final List<String> calls = new ArrayList<>();
@@ -27,12 +27,14 @@ class BotCommandsTest {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-            calls.add(exchange.getRequestMethod() + " " + exchange.getRequestURI() + " protocol=" + exchange.getRequestHeaders().getFirst("X-Baobab-Automation-Protocol"));
+            calls.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath()
+                    + (exchange.getRequestURI().getQuery() == null ? "" : "?" + exchange.getRequestURI().getQuery()));
             if (!body.isBlank()) bodies.add(BaobabJsonUtils.toMap(body));
-            String answer = exchange.getRequestURI().getPath().startsWith("/api/document/AutomationRun") && exchange.getRequestURI().getPath().length() > 28
-                    ? "{\"name\":\"run-1\",\"workflow\":\"supplier-onboarding\",\"version\":\"1\",\"state\":\"PAUSED\",\"history\":\"[]\"}"
-                    : exchange.getRequestURI().getPath().startsWith("/api/document/") ? "[]"
-                    : "{\"id\":\"run-1\",\"state\":\"READY\",\"control\":\"PAUSE\"}";
+            String path = exchange.getRequestURI().getPath();
+            String answer = path.equals("/api/document/Bot/supplier-onboarding") ? "{\"id\":\"bot-id-1\",\"bot_name\":\"supplier-onboarding\"}"
+                    : path.equals("/api/document/BotRun/BR-1") ? "{\"id\":\"run-id-1\",\"name\":\"BR-1\",\"state\":\"Waiting\"}"
+                    : path.startsWith("/api/document/") ? "[]"
+                    : "{\"id\":\"BR-1\",\"state\":\"Queued\"}";
             byte[] bytes = answer.getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(200, bytes.length);
             exchange.getResponseBody().write(bytes);
@@ -53,24 +55,32 @@ class BotCommandsTest {
     }
 
     @Test
-    void startSendsTheBotKeyInputAndReference() {
-        assertThat(run("bot", "start", "supplier-onboarding", "--key", "REQ-1007", "--input", "{\"priority\":\"normal\"}", "--reference", "Supplier/SUP-0042")).isZero();
-        assertThat(calls).containsExactly("POST /api/automation/runs protocol=experimental-1");
-        assertThat(bodies.getFirst()).containsEntry("workflow", "supplier-onboarding").containsEntry("instanceKey", "REQ-1007")
-                .containsEntry("referenceType", "Supplier").containsEntry("reference", "SUP-0042")
-                .containsEntry("input", Map.of("priority", "normal"));
+    void startSendsTheKeyInputAndRecord() {
+        assertThat(run("bot", "start", "supplier-onboarding", "--key", "REQ-1007", "--input", "{\"priority\":\"normal\"}", "--record", "Supplier/SUP-0042")).isZero();
+        assertThat(calls).containsExactly("POST /api/bots/supplier-onboarding/runs");
+        assertThat(bodies.getFirst()).containsEntry("key", "REQ-1007").containsEntry("reference_type", "Supplier")
+                .containsEntry("reference_name", "SUP-0042").containsEntry("input", Map.of("priority", "normal"));
     }
 
     @Test
     void controlSendsOneCommandAndRunsReadTheDocuments() {
-        assertThat(run("bot", "control", "run-1", "pause")).isZero();
-        assertThat(run("bot", "runs", "--bot", "supplier-onboarding", "--state", "blocked")).isZero();
-        assertThat(run("bot", "run", "run-1")).isZero();
+        assertThat(run("bot", "control", "BR-1", "signal", "--signal", "approved", "--data", "{\"by\":\"ops\"}")).isZero();
+        assertThat(run("bot", "runs", "--bot", "supplier-onboarding", "--state", "Waiting")).isZero();
+        assertThat(run("bot", "run", "BR-1")).isZero();
         assertThat(calls).containsExactly(
-                "POST /api/automation/runs/run-1/commands protocol=experimental-1",
-                "GET /api/document/AutomationRun?limit=20&workflow=supplier-onboarding&state=BLOCKED protocol=null",
-                "GET /api/document/AutomationRun/run-1 protocol=null");
-        assertThat(bodies.getFirst()).containsEntry("command", "pause");
+                "POST /api/bots/runs/BR-1/commands",
+                "GET /api/document/Bot/supplier-onboarding",
+                "GET /api/document/BotRun?limit=20&order_by=created_at&order=desc&filters=[[\"bot\",\"=\",\"bot-id-1\"],[\"state\",\"=\",\"Waiting\"]]",
+                "GET /api/document/BotRun/BR-1",
+                "GET /api/document/BotRunStep?limit=200&order_by=seq&order=asc&filters=[[\"run\",\"=\",\"run-id-1\"]]");
+        assertThat(bodies.getFirst()).containsEntry("command", "signal").containsEntry("signal", "approved").containsEntry("data", Map.of("by", "ops"));
+    }
+
+    @Test
+    void unknownCommandsAndSignalsWithoutANameAreRefused() {
+        assertThat(run("bot", "control", "BR-1", "explode")).isNotZero();
+        assertThat(run("bot", "control", "BR-1", "signal")).isNotZero();
+        assertThat(calls).isEmpty();
     }
 
     @Test

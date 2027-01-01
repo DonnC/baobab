@@ -1,2 +1,0 @@
--e ../../sdk/python/rpa
--e .

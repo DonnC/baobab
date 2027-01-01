@@ -20,7 +20,6 @@
     <description>Baobab document-driven business application framework</description>
 
     <modules>
-        <module>sdk/java/rpa</module>
         <module>baobab-core</module>
         <module>extensions/baobab-ai</module>
         <module>extensions/baobab-pdf</module>

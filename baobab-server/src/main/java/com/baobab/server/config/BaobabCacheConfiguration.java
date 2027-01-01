@@ -1,15 +1,12 @@
 package com.baobab.server.config;
 
 import com.baobab.core.cache.BaobabCaches;
-import com.baobab.core.utils.BaobabConstants;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.boot.cache.autoconfigure.CacheManagerCustomizer;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CachingConfigurer;
 import org.springframework.cache.annotation.EnableCaching;
-import org.springframework.cache.caffeine.CaffeineCacheManager;
 import org.springframework.cache.interceptor.CacheResolver;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -25,17 +22,9 @@ import java.time.Duration;
 @EnableConfigurationProperties(BaobabCacheProperties.class)
 public class BaobabCacheConfiguration {
 
-    private static final Duration AUTOMATION_CATALOG_TTL = Duration.ofSeconds(10);
-
     @Bean
     public Caffeine<Object, Object> baobabCacheLimits(BaobabCacheProperties properties) {
         return limits(properties, properties.ttl());
-    }
-
-    @Bean
-    public CacheManagerCustomizer<CaffeineCacheManager> baobabAutomationCatalogCache(BaobabCacheProperties properties) {
-        return manager -> manager.registerCustomCache(BaobabConstants.CacheRegions.AUTOMATION_CATALOG,
-                limits(properties, AUTOMATION_CATALOG_TTL).build());
     }
 
     @Bean

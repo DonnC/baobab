@@ -1,7 +1,6 @@
 package com.baobab.server.api;
 
 import com.baobab.core.audit.BaobabReference;
-import com.baobab.core.automation.AutomationException;
 import com.baobab.core.exception.BaobabConflictException;
 import com.baobab.core.exception.BaobabErrors;
 import com.baobab.core.exception.BaobabException;
@@ -66,10 +65,6 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
         if (exception instanceof BaobabPermissionDeniedException && paused(servletRequest) != null) {
             return BaobabProblem.response(new BaobabMaintenanceException(paused(servletRequest)), paused(servletRequest));
         }
-        if (exception instanceof BaobabHookInvocationException
-                && exception.getCause() instanceof AutomationException automation) {
-            return handleAutomationException(automation, request);
-        }
         // A rule that waited on another save (a deadlock inside a hook) is a conflict to retry, not a server fault.
         if (exception instanceof BaobabHookInvocationException && lockConflict(exception)) {
             // A rule's own conflict keeps its message; a database deadlock gets the plain "try again".
@@ -126,16 +121,6 @@ public class BaobabApiExceptionHandler extends ResponseEntityExceptionHandler {
                 translation.status(),
                 translation.message(),
                 translation.code());
-    }
-
-    @ExceptionHandler(AutomationException.class)
-    public ResponseEntity<ProblemDetail> handleAutomationException(
-            AutomationException exception, WebRequest request) {
-        HttpStatus status=exception.effect()==AutomationException.Effect.NONE
-            ? HttpStatus.BAD_REQUEST : HttpStatus.CONFLICT;
-        ProblemDetail problem = BaobabProblem.of(status, exception.getMessage(), BaobabErrors.ofStatus(status.value()));
-        problem.setProperty("reason", exception.code());
-        return ResponseEntity.status(status).body(problem);
     }
 
     /** Spring's own refusals: an unreadable body, a missing parameter, a wrong method, an unknown path or API version. */

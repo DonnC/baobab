@@ -1,0 +1,121 @@
+{
+  "resource_name": "Bot",
+  "module": "core",
+  "tenant_scoped": true,
+  "autoname": "field:bot_name",
+  "user_cannot_create": true,
+  "fields": [
+    {
+      "field_id": "bot-bot-name",
+      "fieldname": "bot_name",
+      "label": "Bot",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "bot-label",
+      "fieldname": "label",
+      "label": "Label",
+      "fieldtype": "data",
+      "storage": "physical",
+      "in_list_view": true
+    },
+    {
+      "field_id": "bot-app",
+      "fieldname": "app",
+      "label": "App",
+      "fieldtype": "data",
+      "storage": "physical"
+    },
+    {
+      "field_id": "bot-state",
+      "fieldname": "state",
+      "label": "State",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true,
+      "options": "On\nPaused\nOff",
+      "default_value": "On",
+      "description": "Paused: new runs wait until you turn it on. Off: new runs are saved as Not started."
+    },
+    {
+      "field_id": "bot-run-as",
+      "fieldname": "run_as",
+      "label": "Run as",
+      "fieldtype": "link",
+      "storage": "physical",
+      "in_list_view": true,
+      "options": "User",
+      "description": "The user the bot acts as. Its runs have this user\u2019s permissions."
+    },
+    {
+      "field_id": "bot-runs-at-once",
+      "fieldname": "runs_at_once",
+      "label": "Runs at once",
+      "fieldtype": "int",
+      "storage": "physical",
+      "default_value": "1",
+      "description": "Across all servers. Extra runs wait their turn."
+    },
+    {
+      "field_id": "bot-pause-after-failures",
+      "fieldname": "pause_after_failures",
+      "label": "Pause after failures in a row",
+      "fieldtype": "int",
+      "storage": "physical",
+      "default_value": "5",
+      "description": "0 never pauses."
+    },
+    {
+      "field_id": "bot-failures-in-a-row",
+      "fieldname": "failures_in_a_row",
+      "label": "Failures in a row",
+      "fieldtype": "int",
+      "storage": "physical",
+      "default_value": "0"
+    },
+    {
+      "field_id": "bot-browser",
+      "fieldname": "browser",
+      "label": "Browser",
+      "fieldtype": "select",
+      "storage": "physical",
+      "options": "\nChrome\nEdge\nFirefox\nSafari / WebKit",
+      "description": "Only for bots that drive a browser. The bot\u2019s code reads it."
+    },
+    {
+      "field_id": "bot-headless",
+      "fieldname": "headless",
+      "label": "Headless",
+      "fieldtype": "check",
+      "storage": "physical",
+      "default_value": "1"
+    },
+    {
+      "field_id": "bot-description",
+      "fieldname": "description",
+      "label": "What it does",
+      "fieldtype": "text",
+      "storage": "jsonb"
+    },
+    {
+      "field_id": "bot-documents",
+      "fieldname": "documents",
+      "label": "Works on",
+      "fieldtype": "data",
+      "storage": "physical"
+    },
+    {
+      "field_id": "bot-uses",
+      "fieldname": "uses",
+      "label": "Uses",
+      "fieldtype": "data",
+      "storage": "physical"
+    }
+  ]
+}

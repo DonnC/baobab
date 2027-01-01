@@ -1,0 +1,237 @@
+{
+  "name": "Bot",
+  "module": "core",
+  "description": "A bot from an app, and the settings it runs with",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": true,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Bot",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "autoname": "field:bot_name",
+    "user_cannot_create": true
+  },
+  "sections": [],
+  "is_tabbed": true,
+  "steps": [
+    {
+      "id": "bot-tab-main",
+      "title": "Bot",
+      "sections": [
+        {
+          "id": "bot-section-0",
+          "label": "Bot",
+          "description": "",
+          "columns_count": 2,
+          "columns": [
+            {
+              "id": "bot-section-0-0",
+              "fields": [
+                {
+                  "id": "bot-bot-name",
+                  "fieldname": "bot_name",
+                  "fieldtype": "Data",
+                  "label": "Bot",
+                  "mandatory": true,
+                  "indexed": true,
+                  "in_list_view": true,
+                  "read_only": true
+                },
+                {
+                  "id": "bot-label",
+                  "fieldname": "label",
+                  "fieldtype": "Data",
+                  "label": "Label",
+                  "in_list_view": true,
+                  "read_only": true
+                },
+                {
+                  "id": "bot-app",
+                  "fieldname": "app",
+                  "fieldtype": "Data",
+                  "label": "App",
+                  "read_only": true
+                }
+              ]
+            },
+            {
+              "id": "bot-section-0-1",
+              "fields": [
+                {
+                  "id": "bot-state",
+                  "fieldname": "state",
+                  "fieldtype": "Select",
+                  "label": "State",
+                  "mandatory": true,
+                  "indexed": true,
+                  "in_list_view": true,
+                  "options": "On\nPaused\nOff",
+                  "default": "On",
+                  "description": "Paused: new runs wait until you turn it on. Off: new runs are saved as Not started."
+                },
+                {
+                  "id": "bot-run-as",
+                  "fieldname": "run_as",
+                  "fieldtype": "Link",
+                  "label": "Run as",
+                  "in_list_view": true,
+                  "options": "User",
+                  "description": "The user the bot acts as. Its runs have this user\u2019s permissions."
+                },
+                {
+                  "id": "bot-runs-at-once",
+                  "fieldname": "runs_at_once",
+                  "fieldtype": "Int",
+                  "label": "Runs at once",
+                  "default": "1",
+                  "description": "Across all servers. Extra runs wait their turn."
+                },
+                {
+                  "id": "bot-pause-after-failures",
+                  "fieldname": "pause_after_failures",
+                  "fieldtype": "Int",
+                  "label": "Pause after failures in a row",
+                  "default": "5",
+                  "description": "0 never pauses."
+                },
+                {
+                  "id": "bot-failures-in-a-row",
+                  "fieldname": "failures_in_a_row",
+                  "fieldtype": "Int",
+                  "label": "Failures in a row",
+                  "default": "0",
+                  "read_only": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "bot-section-1",
+          "label": "Browser",
+          "description": "",
+          "columns_count": 2,
+          "columns": [
+            {
+              "id": "bot-section-1-0",
+              "fields": [
+                {
+                  "id": "bot-browser",
+                  "fieldname": "browser",
+                  "fieldtype": "Select",
+                  "label": "Browser",
+                  "options": "\nChrome\nEdge\nFirefox\nSafari / WebKit",
+                  "description": "Only for bots that drive a browser. The bot\u2019s code reads it."
+                }
+              ]
+            },
+            {
+              "id": "bot-section-1-1",
+              "fields": [
+                {
+                  "id": "bot-headless",
+                  "fieldname": "headless",
+                  "fieldtype": "Check",
+                  "label": "Headless",
+                  "default": "1",
+                  "depends_on": "eval:doc.browser"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "bot-section-2",
+          "label": "From its code",
+          "description": "",
+          "columns_count": 2,
+          "columns": [
+            {
+              "id": "bot-section-2-0",
+              "fields": [
+                {
+                  "id": "bot-description",
+                  "fieldname": "description",
+                  "fieldtype": "Text",
+                  "label": "What it does",
+                  "read_only": true
+                }
+              ]
+            },
+            {
+              "id": "bot-section-2-1",
+              "fields": [
+                {
+                  "id": "bot-documents",
+                  "fieldname": "documents",
+                  "fieldtype": "Data",
+                  "label": "Works on",
+                  "read_only": true
+                },
+                {
+                  "id": "bot-uses",
+                  "fieldname": "uses",
+                  "fieldtype": "Data",
+                  "label": "Uses",
+                  "read_only": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "bot-section-3",
+          "label": "Recent runs",
+          "description": "",
+          "columns_count": 1,
+          "columns": [
+            {
+              "id": "bot-section-3-0",
+              "fields": [
+                {
+                  "id": "bot-runs-view",
+                  "fieldname": "runs_view",
+                  "fieldtype": "Html",
+                  "label": "Recent runs",
+                  "virtual": true,
+                  "options": ""
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bot-tab-help",
+      "title": "Help",
+      "sections": [
+        {
+          "id": "bot_help",
+          "label": "Help",
+          "description": "",
+          "columns_count": 1,
+          "columns": [
+            {
+              "id": "bot_help_col",
+              "fields": [
+                {
+                  "id": "bot-help",
+                  "fieldname": "help",
+                  "fieldtype": "Html",
+                  "label": "Help",
+                  "virtual": true,
+                  "options": "<h4>What a bot is</h4>\n<p>Code from an app that does work on other systems or in Baobab, and records each run. Its developer wrote what it does; here you decide whether it runs, who it acts as and how many runs go at once.</p>\n<h4>State</h4>\n<ul><li><b>On</b>: runs start when asked.</li><li><b>Paused</b>: new runs wait, and start when you turn it on again. Baobab also pauses a bot by itself after <b>Pause after failures in a row</b> runs failed one after another, and tells the people who look after bots.</li><li><b>Off</b>: new runs are saved as <b>Not started</b>, so nothing is lost; <b>Try again</b> on a run starts it later. Scheduled times are skipped.</li></ul>\n<h4>Run as</h4>\n<p>Every run acts as this user, with its permissions. Give the bot its own user, with a role that can do only what the bot needs.</p>\n<h4>Browser and Headless</h4>\n<p>For bots that drive a browser. <b>Headless</b> runs it without a window, which is faster and keeps working when nobody is signed in to the server. Turn it off only to watch a bot while fixing it.</p>\n<h4>Runs</h4>\n<p>Each run is a <b>Bot Run</b> record with its steps, files and result. Pause, Resume, Stop and Try again are on the run.</p>"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

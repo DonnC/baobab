@@ -1,0 +1,152 @@
+{
+  "name": "BotRunStep",
+  "module": "core",
+  "description": "One step of a bot run",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": true,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Bot Run Step",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "autoname": "UUID",
+    "user_cannot_create": true,
+    "indexes": [
+      {
+        "fields": [
+          "run",
+          "seq"
+        ]
+      }
+    ]
+  },
+  "sections": [],
+  "is_tabbed": true,
+  "steps": [
+    {
+      "id": "botrunstep-tab-main",
+      "title": "Step",
+      "sections": [
+        {
+          "id": "botrunstep-section-0",
+          "label": "Step",
+          "description": "",
+          "columns_count": 2,
+          "columns": [
+            {
+              "id": "botrunstep-section-0-0",
+              "fields": [
+                {
+                  "id": "bot-run-step-run",
+                  "fieldname": "run",
+                  "fieldtype": "Link",
+                  "label": "Run",
+                  "mandatory": true,
+                  "indexed": true,
+                  "in_list_view": true,
+                  "options": "BotRun",
+                  "read_only": true
+                },
+                {
+                  "id": "bot-run-step-step",
+                  "fieldname": "step",
+                  "fieldtype": "Data",
+                  "label": "Step",
+                  "mandatory": true,
+                  "in_list_view": true,
+                  "read_only": true
+                },
+                {
+                  "id": "bot-run-step-status",
+                  "fieldname": "status",
+                  "fieldtype": "Select",
+                  "label": "Status",
+                  "mandatory": true,
+                  "in_list_view": true,
+                  "options": "Running\nDone\nFailed\nWaiting\nSkipped",
+                  "default": "Running",
+                  "read_only": true
+                },
+                {
+                  "id": "bot-run-step-note",
+                  "fieldname": "note",
+                  "fieldtype": "Text",
+                  "label": "Note",
+                  "read_only": true
+                }
+              ]
+            },
+            {
+              "id": "botrunstep-section-0-1",
+              "fields": [
+                {
+                  "id": "bot-run-step-seq",
+                  "fieldname": "seq",
+                  "fieldtype": "Int",
+                  "label": "Order",
+                  "mandatory": true,
+                  "read_only": true
+                },
+                {
+                  "id": "bot-run-step-occurrence",
+                  "fieldname": "occurrence",
+                  "fieldtype": "Int",
+                  "label": "Repeat",
+                  "default": "0",
+                  "read_only": true
+                },
+                {
+                  "id": "bot-run-step-tries",
+                  "fieldname": "tries",
+                  "fieldtype": "Int",
+                  "label": "Tries",
+                  "default": "1",
+                  "read_only": true
+                },
+                {
+                  "id": "bot-run-step-started-at",
+                  "fieldname": "started_at",
+                  "fieldtype": "Datetime",
+                  "label": "Started",
+                  "in_list_view": true,
+                  "read_only": true
+                },
+                {
+                  "id": "bot-run-step-finished-at",
+                  "fieldname": "finished_at",
+                  "fieldtype": "Datetime",
+                  "label": "Finished",
+                  "read_only": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "botrunstep-section-1",
+          "label": "Result",
+          "description": "",
+          "columns_count": 1,
+          "columns": [
+            {
+              "id": "botrunstep-section-1-0",
+              "fields": [
+                {
+                  "id": "bot-run-step-result",
+                  "fieldname": "result",
+                  "fieldtype": "Code",
+                  "label": "Result",
+                  "options": "JSON",
+                  "read_only": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

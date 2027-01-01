@@ -1,0 +1,188 @@
+databaseChangeLog:
+  - changeSet:
+      id: retire-baobab_automation_attempt
+      author: baobab
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: baobab_automation_attempt
+      changes:
+        - dropTable:
+            tableName: baobab_automation_attempt
+            cascadeConstraints: true
+  - changeSet:
+      id: retire-baobab_automation_definition
+      author: baobab
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: baobab_automation_definition
+      changes:
+        - dropTable:
+            tableName: baobab_automation_definition
+            cascadeConstraints: true
+  - changeSet:
+      id: retire-baobab_automation_delivery
+      author: baobab
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: baobab_automation_delivery
+      changes:
+        - dropTable:
+            tableName: baobab_automation_delivery
+            cascadeConstraints: true
+  - changeSet:
+      id: retire-baobab_automation_event
+      author: baobab
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: baobab_automation_event
+      changes:
+        - dropTable:
+            tableName: baobab_automation_event
+            cascadeConstraints: true
+  - changeSet:
+      id: retire-baobab_automation_evidence
+      author: baobab
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: baobab_automation_evidence
+      changes:
+        - dropTable:
+            tableName: baobab_automation_evidence
+            cascadeConstraints: true
+  - changeSet:
+      id: retire-baobab_automation_external
+      author: baobab
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: baobab_automation_external
+      changes:
+        - dropTable:
+            tableName: baobab_automation_external
+            cascadeConstraints: true
+  - changeSet:
+      id: retire-baobab_automation_inbox
+      author: baobab
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: baobab_automation_inbox
+      changes:
+        - dropTable:
+            tableName: baobab_automation_inbox
+            cascadeConstraints: true
+  - changeSet:
+      id: retire-baobab_automation_journal
+      author: baobab
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: baobab_automation_journal
+      changes:
+        - dropTable:
+            tableName: baobab_automation_journal
+            cascadeConstraints: true
+  - changeSet:
+      id: retire-baobab_automation_late
+      author: baobab
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: baobab_automation_late
+      changes:
+        - dropTable:
+            tableName: baobab_automation_late
+            cascadeConstraints: true
+  - changeSet:
+      id: retire-baobab_automation_poll
+      author: baobab
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: baobab_automation_poll
+      changes:
+        - dropTable:
+            tableName: baobab_automation_poll
+            cascadeConstraints: true
+  - changeSet:
+      id: retire-baobab_automation_receipt
+      author: baobab
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: baobab_automation_receipt
+      changes:
+        - dropTable:
+            tableName: baobab_automation_receipt
+            cascadeConstraints: true
+  - changeSet:
+      id: retire-baobab_automation_resource
+      author: baobab
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: baobab_automation_resource
+      changes:
+        - dropTable:
+            tableName: baobab_automation_resource
+            cascadeConstraints: true
+  - changeSet:
+      id: retire-baobab_automation_run
+      author: baobab
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: baobab_automation_run
+      changes:
+        - dropTable:
+            tableName: baobab_automation_run
+            cascadeConstraints: true
+  - changeSet:
+      id: retire-baobab_automation_schedule
+      author: baobab
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: baobab_automation_schedule
+      changes:
+        - dropTable:
+            tableName: baobab_automation_schedule
+            cascadeConstraints: true
+  - changeSet:
+      id: retire-baobab_automation_worker
+      author: baobab
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: baobab_automation_worker
+      changes:
+        - dropTable:
+            tableName: baobab_automation_worker
+            cascadeConstraints: true
+  - changeSet:
+      id: retire-tabAutomationRun
+      author: baobab
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: tabAutomationRun
+      changes:
+        - dropTable:
+            tableName: tabAutomationRun
+            cascadeConstraints: true
+  - changeSet:
+      id: retire-tabAutomationBot
+      author: baobab
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: tabAutomationBot
+      changes:
+        - dropTable:
+            tableName: tabAutomationBot
+            cascadeConstraints: true

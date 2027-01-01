@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
-import { AutomationService } from '../../automation/automation.service';
+import { BotsService } from '../../bots/bots.service';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { BbIcon } from '@baobab/ui-angular';
 import { WorkflowService } from '../../workflow/workflow.service';
@@ -26,7 +26,7 @@ function readCollapsedGroups(): ReadonlySet<string> {
   templateUrl: './sidebar.component.html'
 })
 export class SidebarComponent {
-  protected readonly automation = inject(AutomationService);
+  protected readonly bots = inject(BotsService);
   protected readonly branding = inject(BrandingService);
   readonly catalog = input<WorkspaceCatalog | null>(null);
   readonly collapsed = input(false);

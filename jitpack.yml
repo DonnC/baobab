@@ -1,4 +1,4 @@
-# JitPack builds the framework's Java packages from a git tag: baobab-parent, baobab-rpa-sdk, baobab-core, and the
+# JitPack builds the framework's Java packages from a git tag: baobab-parent, baobab-core, and the
 # test kit baobab-test with what it needs (baobab-ai, baobab-server's plain classes as the `lib` jar).
 # It publishes only modules whose POM states its own version, so those do.
 before_install:

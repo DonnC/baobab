@@ -5,7 +5,7 @@ import { of, Subject } from 'rxjs';
 import { BbOverlay } from '@baobab/ui-angular';
 import { ActivityPanelComponent } from './activity-panel.component';
 import { AuditService } from '../../audit/audit.service';
-import { AutomationService } from '../../automation/automation.service';
+import { BotsService } from '../../bots/bots.service';
 import { RequestContextService } from '../../../core/auth/request-context.service';
 import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { BaobabHttpService } from '../../../data-access/api/baobab-http.service';
@@ -18,7 +18,7 @@ describe('Document field change activity', () => {
     const audit = { replay: () => of(false), forDocument: vi.fn(), versions: vi.fn().mockReturnValue(of(Array.from({ length: count }, (_, index) => version(index)))), version: vi.fn().mockReturnValue(of(version(50))) };
     TestBed.configureTestingModule({ imports: [ActivityPanelComponent], providers: [provideRouter([]),
         { provide: AuditService, useValue: audit }, { provide: RealtimeService, useValue: { documentEvents$: events } },
-        { provide: AutomationService, useValue: { access: signal({ enabled: false, read: false, operate: false }) } },
+        { provide: BotsService, useValue: { canRead: signal(false) } },
         { provide: RequestContextService, useValue: { actor: () => 'reviewer' } }, { provide: BaobabHttpService, useValue: {} },
         { provide: BbOverlay, useValue: { showError: vi.fn(), showSuccess: vi.fn() } }
       ] });

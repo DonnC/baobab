@@ -11,7 +11,7 @@ import java.util.*;
 public class JobQueues {
     public static final String SHORT = "short", NORMAL = "normal", LONG = "long";
     private final Map<String,Integer> workers;
-    public JobQueues(@Value("${baobab.jobs.queues:short:1,normal:${baobab.jobs.workers:2},long:1,reports:2}") String specification) {
+    public JobQueues(@Value("${baobab.jobs.queues:short:1,normal:${baobab.jobs.workers:2},long:1,reports:2,bots:2}") String specification) {
         Map<String,Integer> parsed = new LinkedHashMap<>();
         for (String entry : specification.split(",")) {
             String[] pair = entry.trim().split(":", -1);

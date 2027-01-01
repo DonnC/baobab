@@ -5,7 +5,7 @@ description: Create and structure Baobab apps. Use when creating a new app, unde
 
 # Baobab apps
 
-An app packages documents, Spring components and optional portals. Custom apps use their own repositories inside `baobab-apps/`. Task, Organization and Java Playwright are optional reference apps (Organization: units in a tree, assignments, superiors for workflows, records by unit, `OrganizationDirectory` and `/api/organization`); source presence does not imply installation. Apps run with the framework's privileges. `baobab-apps/python-rpa-selenium` is a normal standalone Python project, not an installed Java app; its worker lifecycle is independent of Desk.
+An app packages documents, Spring components and optional portals. Custom apps use their own repositories inside `baobab-apps/`. Task, Organization and Bots Demo are optional reference apps (Organization: units in a tree, assignments, superiors for workflows, records by unit, `OrganizationDirectory` and `/api/organization`); source presence does not imply installation. Apps run with the framework's privileges.
 
 ## Create an app
 
@@ -19,7 +19,7 @@ baobab app create Expenses --description "Employee expense requests" \
 
 This creates `baobab-apps/baobab-expenses`, registers it and runs `git init`. The author and email default to git's `user.name` and `user.email`; both are required, and Installed App shows them.
 
-Bots are ordinary app code (copy the workflow configuration and step from the `java-rpa-playwright` example) or standalone Java or Python projects on the SDKs (`python-rpa-selenium`, whose `tools/register.py` enrolls a worker through `POST /api/automation/external/workflows`). Enable the experimental engine explicitly. SDK artifacts are local preview builds, not promised public packages.
+Bots are ordinary app code: a class with `@BaobabBot` implementing `Bot` (see the `baobab-background-work` skill and `baobab-apps/baobab-bots-demo`, which has a Playwright bot and a Selenium bot). An app brings its own browser or client library; the framework needs none.
 
 ```text
 baobab-expenses/
@@ -115,7 +115,7 @@ Do not commit an app into the framework repository, and run git commands for an 
 
 ## Build without a clone
 
-The framework's Java packages are on JitPack from each release tag (group `com.github.DonnC.baobab`, version = the tag): `baobab-parent`, `baobab-core`, `baobab-rpa-sdk`, and the test kit `baobab-test` (with `baobab-ai` and `baobab-server`'s `lib` jar, which it needs). An app outside a clone sets `<parent>` to `com.github.DonnC.baobab:baobab-parent:TAG` with an empty `<relativePath/>`, adds the `https://jitpack.io` repository, its own `groupId` and `version`, and depends on `com.github.DonnC.baobab:baobab-core:TAG` as `provided`. `jitpack.yml` builds only those; a framework module JitPack should publish must state its own group and version. docs/build/documents.mdx has the full POM. In a project (`baobab-cli` skill), `baobab app create` writes this POM for the pinned version, and `up` moves it when `baobab.json` changes.
+The framework's Java packages are on JitPack from each release tag (group `com.github.DonnC.baobab`, version = the tag): `baobab-parent`, `baobab-core`, and the test kit `baobab-test` (with `baobab-ai` and `baobab-server`'s `lib` jar, which it needs). An app outside a clone sets `<parent>` to `com.github.DonnC.baobab:baobab-parent:TAG` with an empty `<relativePath/>`, adds the `https://jitpack.io` repository, its own `groupId` and `version`, and depends on `com.github.DonnC.baobab:baobab-core:TAG` as `provided`. `jitpack.yml` builds only those; a framework module JitPack should publish must state its own group and version. docs/build/documents.mdx has the full POM. In a project (`baobab-cli` skill), `baobab app create` writes this POM for the pinned version, and `up` moves it when `baobab.json` changes.
 
 ## Depend on another app
 

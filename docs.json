@@ -53,7 +53,7 @@
       {"title": "Exception logs", "href": "/build/exception-logs"},
       {"title": "Activity and audit", "href": "/build/activity-audit"},
       {"title": "Assistant", "href": "/build/assistant"},
-      {"title": "Automation (experimental)", "href": "/build/automation"},
+      {"title": "Bots", "href": "/build/automation"},
       {"title": "Vant and client scripts", "href": "/build/scripts"},
       {"title": "Customize other documents", "href": "/build/customization"},
       {"title": "Web Pages", "href": "/build/web-pages"},
@@ -80,8 +80,6 @@
       {"title": "CLI command guide", "href": "/reference/cli"},
       {"title": "Agent skills", "href": "/reference/agent-skills"},
       {"title": "Capabilities and limitations", "href": "/reference/status"},
-      {"title": "Automation orchestration design (proposed)", "href": "/reference/automation-design"},
-      {"title": "Automation verification", "href": "/reference/automation-verification"},
       {"title": "Contributing to the docs", "href": "/reference/documentation"}
     ]}
   ],

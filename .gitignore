@@ -19,10 +19,7 @@ baobab-server/.baobab/*
 /baobab-apps/*
 !/baobab-apps/baobab-task/
 !/baobab-apps/baobab-organization/
-!/baobab-apps/baobab-java-rpa-playwright/
-!/baobab-apps/python-rpa-selenium/
-baobab-apps/python-rpa-selenium/.demo/
-baobab-apps/python-rpa-selenium/.venv/
+!/baobab-apps/baobab-bots-demo/
 /dist/
 # Passwords for compose.yaml.
 /.env

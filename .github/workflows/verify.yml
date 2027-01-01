@@ -2,7 +2,7 @@ name: Verify framework
 # One Linux job per pull request: build, unit and integration tests, Desk, CLI, SDKs and docs.
 # A merge into develop does not run it again: the pull request already did. Pushes to main (releases) do, and their
 # caches serve every pull request. Maven, npm and Angular build caches are reused between runs.
-# Heavier checks stay on developers' machines: real PostgreSQL and Redis, the Python RPA SDK, bots end to end, Desk screens.
+# Heavier checks stay on developers' machines: real PostgreSQL and Redis, bots in a browser, Desk screens.
 # Contributors cover Windows and macOS by running the same commands locally.
 on:
   push:
