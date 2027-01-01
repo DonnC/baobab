@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
 
@@ -44,7 +44,7 @@
         <liquibase.version>5.0.5</liquibase.version>
         <!-- The version Spring Boot's OpenTelemetry starter uses, so that an app can add the starter as it is. -->
         <okhttp.version>5.5.1</okhttp.version>
-        <spring-ai.version>2.1.0</spring-ai.version>
+        <spring-ai.version>2.1.1</spring-ai.version>
         <lombok.version>1.18.48</lombok.version>
         <mapstruct.version>1.6.3</mapstruct.version>
     </properties>

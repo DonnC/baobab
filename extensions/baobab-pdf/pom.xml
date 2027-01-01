@@ -19,7 +19,7 @@
     <description>Turns Baobab's print HTML into PDF files with OpenHTMLtoPDF (LGPL), on PDFBox.</description>
 
     <properties>
-        <openhtmltopdf.version>1.5.5</openhtmltopdf.version>
+        <openhtmltopdf.version>1.5.8</openhtmltopdf.version>
         <jsoup.version>1.24.1</jsoup.version>
     </properties>
 
