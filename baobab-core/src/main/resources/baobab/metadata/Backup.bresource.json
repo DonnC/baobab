@@ -59,7 +59,7 @@
       "fieldname": "needs",
       "label": "Needs",
       "fieldtype": "text",
-      "storage": "physical",
+      "storage": "jsonb",
       "description": "Earlier backups this one takes unchanged files from; they are kept while it is."
     },
     {
@@ -67,7 +67,7 @@
       "fieldname": "message",
       "label": "Message",
       "fieldtype": "text",
-      "storage": "physical"
+      "storage": "jsonb"
     },
     {
       "field_id": "backup-background-job",

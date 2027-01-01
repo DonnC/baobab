@@ -131,7 +131,7 @@ export class AutomationComponent {
     const run = this.selected(), action = this.confirmation();
     if (!run || !action) return;
     if ((['cleanup', 'retry', 'reconcile'].includes(action) || action.startsWith('deliveries/')) && !this.decision.evidence().value().trim()) { this.error.set('Evidence is required.'); return; }
-    let body: unknown = {};
+    let body: Record<string, unknown> = {};
     if (action === 'cleanup' || action === 'retry' || action.startsWith('deliveries/')) body = { evidence: this.decision.evidence().value() };
     if (action === 'reconcile') {
       const code = this.decision.outcome().value().trim();

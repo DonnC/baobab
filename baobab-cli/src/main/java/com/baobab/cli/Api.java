@@ -72,6 +72,10 @@ final class Api {
         return send("PUT", path, body);
     }
 
+    Object post(String path, Object body) {
+        return send("POST", path, body);
+    }
+
     static String encode(String value) {
         return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
     }
@@ -82,6 +86,8 @@ final class Api {
                 .method(method, body == null ? HttpRequest.BodyPublishers.noBody()
                         : HttpRequest.BodyPublishers.ofString(BaobabJsonUtils.toJson(body)));
         if (body != null) request.header("Content-Type", "application/json");
+        // The automation API is experimental and asks callers to name the protocol they speak.
+        if (path.startsWith("/api/automation/")) request.header("X-Baobab-Automation-Protocol", "experimental-1");
         if (token != null && !token.isBlank()) request.header("Authorization", "Bearer " + token);
         else request.header("X-Baobab-Actor", target.user);
         HttpResponse<String> answer;

@@ -40,13 +40,13 @@ class AutomationMonitoringTest {
         assertThatThrownBy(() -> store.list("a",50,0,"sql injection",null)).isInstanceOf(IllegalArgumentException.class);
     }
     @Test void onlyGrantedWorkerCanAnnounceAndOnlineIsActualRecentHeartbeat() {
-        assertThatThrownBy(() -> monitor.heartbeat(new AutomationMonitoring.Presence("process","Bot",Set.of("py@1")))).isInstanceOf(BaobabPermissionDeniedException.class);
-        identity("bot-worker","a",Set.of()); monitor.heartbeat(new AutomationMonitoring.Presence("process","Bot",Set.of("py@1")));
+        assertThatThrownBy(() -> monitor.presence(new AutomationMonitoring.Presence("process","Bot",Set.of("py@1")))).isInstanceOf(BaobabPermissionDeniedException.class);
+        identity("bot-worker","a",Set.of()); monitor.presence(new AutomationMonitoring.Presence("process","Bot",Set.of("py@1")));
         identity("viewer","a",Set.of("Automation Viewer"));
         assertThat(monitor.overview().workers()).singleElement().satisfies(w -> { assertThat(w.online()).isTrue(); assertThat(w.runtime()).isEqualTo("python"); });
         jdbc.update("UPDATE baobab_automation_worker SET last_seen=?",Instant.now().minusSeconds(100).toString());
         assertThat(monitor.overview().workers().get(0).online()).isFalse();
         identity("viewer","b",Set.of("Automation Viewer")); assertThat(monitor.overview().workers()).isEmpty();
-        identity("ordinary","a",Set.of()); assertThatThrownBy(monitor::overview).isInstanceOf(BaobabPermissionDeniedException.class);
+        identity("ordinary","a",Set.of()); assertThat(monitor.overview().read()).isFalse(); assertThat(monitor.overview().total()).isZero();
     }
 }

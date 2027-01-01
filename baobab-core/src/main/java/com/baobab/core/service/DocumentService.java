@@ -773,7 +773,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
                 && !TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
             return Optional.empty();
         }
-        if (!cachesDocuments() || documentCaches == null || objectMapper == null || key == null || key.isBlank()) {
+        if (!cachesDocuments() || !cacheable(definition) || documentCaches == null || objectMapper == null || key == null || key.isBlank()) {
             return Optional.empty();
         }
         Cache cache = documentCache(definition);
@@ -786,6 +786,14 @@ public abstract class DocumentService<T extends BaobabDocument> {
                 });
     }
 
+    /**
+     * Records a persistence adapter serves are read fresh every time: they change outside this service (a run moves
+     * on, a backup is removed at its destination) and the adapter may answer each person differently.
+     */
+    private static boolean cacheable(BResourceDefinition definition) {
+        return !definition.virtualDocument() && (definition.persistenceAdapter() == null || definition.persistenceAdapter().isBlank());
+    }
+
     private Cache documentCache(BResourceDefinition definition) {
         return definition.tenantScoped()
                 ? documentCaches.workspace(BaobabConstants.CacheRegions.DOCUMENTS)
@@ -793,7 +801,7 @@ public abstract class DocumentService<T extends BaobabDocument> {
     }
 
     private void cacheDocument(BResourceDefinition definition, String documentType, T document) {
-        if (!cachesDocuments() || documentCaches == null || objectMapper == null
+        if (!cachesDocuments() || !cacheable(definition) || documentCaches == null || objectMapper == null
                 || document.getName() == null || document.getName().isBlank()) {
             return;
         }

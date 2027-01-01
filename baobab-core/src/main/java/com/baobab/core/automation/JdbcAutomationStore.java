@@ -116,6 +116,12 @@ public final class JdbcAutomationStore {
         return existing;
     }
 
+    /** The run a worker's assignment belongs to, in this workspace: workers address their updates by assignment. */
+    public Optional<String> runOfAssignment(String tenant, String assignment) {
+        return jdbc.query("SELECT a.run_id FROM baobab_automation_attempt a JOIN " + runs + " r ON r.id = a.run_id WHERE a.id = ? AND r.tenant = ?",
+                (row, index) -> row.getString(1), assignment, tenant).stream().findFirst();
+    }
+
     /** A run with its history, consumed events and late results, for display and status. */
     public AutomationRun get(String tenant, String id) {
         AutomationRun run = load(tenant, id, false);

@@ -12,7 +12,12 @@ import java.nio.channels.FileChannel;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** External Java worker. No Spring/Baobab host dependency and no browser dependency. One polling thread per instance. */
+/**
+ * An external Java worker: takes steps from Baobab and reports back over the worker protocol
+ * ({@code POST /api/automation/work} and {@code /work/{assignment}}). No Spring or Baobab host and no browser library:
+ * the step code brings whatever tool it needs. One polling thread per instance. Results are written to a local spool
+ * before they are sent, so a crash between finishing a step and reporting it never loses or repeats the result.
+ */
 public final class Worker {
     private final AutomationClient client;
     private final Path spool;
@@ -35,11 +40,13 @@ public final class Worker {
     public boolean poll(AutomationStep handler) throws IOException {
         if (!implementations.contains(handler.implementation())) throw new AutomationValidationException("UNDECLARED_STEP","Declare every worker implementation");
         if (pending().size()>0) throw new AutomationValidationException("PENDING_RECEIPTS","Deliver pending receipts before claiming new effects");
+        var take=new LinkedHashMap<String,Object>(Map.of("implementation",handler.implementation(),"incarnation",incarnation,"leaseSeconds",300,"environment",Set.of()));
+        // Every 30 seconds the claim also says this worker is alive and which steps it serves.
         if (presenceAt==0 || System.nanoTime()-presenceAt>30_000_000_000L) {
-            client.request("/api/automation/workers/heartbeat",Map.of("incarnation",incarnation,"label",label,"implementations",implementations));
+            take.put("label",label); take.put("implementations",implementations);
             presenceAt=System.nanoTime();
         }
-        var claim=client.request("/api/automation/claims",Map.of("implementation",handler.implementation(),"incarnation",incarnation,"leaseSeconds",300,"environment",Set.of()));
+        var claim=client.request("/api/automation/work",take);
         if (claim.isEmpty()) return false;
         execute(claim,handler); return true;
     }
@@ -47,13 +54,13 @@ public final class Worker {
         String id=(String)claim.get("runId"), resource=(String)claim.get("resource");
         String providerKey=(String)claim.getOrDefault("resourceProvider",resource);
         var assignment=(Map<String,Object>)claim.get("assignment");
-        String path="/api/automation/runs/" + id + "/";
+        String path="/api/automation/work/" + assignment.get("id");
         var sequence=new AtomicLong();
         var context=new AutomationStepContext((Map<String,Object>)claim.get("input"),(Map<String,Object>)claim.get("checkpoint"),
             (Map<String,Map<String,Object>>)claim.getOrDefault("outputs",Map.of()),(String)assignment.get("operationKey"),null,() -> {
-                var receipt=client.request(path+"heartbeat",Map.of("assignmentId",assignment.get("id"),"incarnation",incarnation,"leaseSeconds",300));
+                var receipt=client.request(path,Map.of("type","heartbeat","incarnation",incarnation,"leaseSeconds",300));
                 if (!"RUN".equals(receipt.get("control"))) throw new AutomationControlRequestedException(String.valueOf(receipt.get("control")));
-            }, checkpoint -> client.request(path+"checkpoint",Map.of("assignmentId",assignment.get("id"),"incarnation",incarnation,
+            }, checkpoint -> client.request(path,Map.of("type","checkpoint","incarnation",incarnation,
                 "messageId",UUID.randomUUID().toString(),"sequence",sequence.incrementAndGet(),"checkpoint",checkpoint)))
             .withData((Map<String,Object>)claim.getOrDefault("data",Map.of()))
             .withMetadata((Map<String,Object>)claim.getOrDefault("metadata",Map.of()));
@@ -75,7 +82,7 @@ public final class Worker {
         } catch (Exception unexpected) {
             result=StepResult.failed("HANDLER_EXCEPTION","unknown"); report(path,assignment,unexpected);
         }
-        var body=Map.of("assignmentId",assignment.get("id"),"incarnation",incarnation,"messageId",UUID.randomUUID().toString(),"result",result);
+        var body=Map.of("type","result","incarnation",incarnation,"messageId",UUID.randomUUID().toString(),"result",result);
         Map<String,Object> envelope=new LinkedHashMap<>();
         envelope.put("path",path); envelope.put("runId",id); envelope.put("resource",resource); envelope.put("provider",providerKey); envelope.put("body",body);
         Path file=spool.resolve(body.get("messageId")+".json"); persist(file,envelope); deliver(file);
@@ -84,7 +91,7 @@ public final class Worker {
         var stack=new StringWriter(); failure.printStackTrace(new PrintWriter(stack));
         String trace=stack.toString(), message=String.valueOf(failure.getMessage());
         try {
-            client.request(path+"exceptions",Map.of("assignmentId",assignment.get("id"),"incarnation",incarnation,
+            client.request(path,Map.of("type","exception","incarnation",incarnation,
                 "messageId",UUID.randomUUID().toString(),"title","Java automation step failed",
                 "message",message.substring(0,Math.min(message.length(),4000)),"exceptionClass",failure.getClass().getName(),
                 "stackTrace",trace.substring(0,Math.min(trace.length(),32000))));
@@ -98,16 +105,16 @@ public final class Worker {
         var envelope=mapper.readValue(file.toFile(),new TypeReference<Map<String,Object>>(){});
         String path=(String)envelope.get("path");
         var body=(Map<String,Object>)envelope.get("body");
-        var receipt=client.request(path+"result",body);
+        var receipt=client.request(path,body);
         if (Boolean.TRUE.equals(receipt.get("cleanupRequired")) && envelope.get("resource")!=null && !envelope.containsKey("release")) {
             boolean cleaned=false;
             Object session=sessions.remove(envelope.get("runId"));
             try { if (session!=null) { providers.get(envelope.getOrDefault("provider",envelope.get("resource"))).release(session); cleaned=true; } }
             catch (Exception uncertainCleanup) { /* Report uncertainty instead of inventing cleanup success. */ }
-            envelope.put("release",Map.of("assignmentId",body.get("assignmentId"),"incarnation",body.get("incarnation"),"cleaned",cleaned));
+            envelope.put("release",Map.of("type","release","incarnation",body.get("incarnation"),"cleaned",cleaned));
             persist(file,envelope);
         }
-        if (envelope.containsKey("release")) client.request(path+"release",envelope.get("release"));
+        if (envelope.containsKey("release")) client.request(path,envelope.get("release"));
         Files.delete(file);
     }
     private void persist(Path file, Map<String,Object> value) throws IOException {

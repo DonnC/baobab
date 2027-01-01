@@ -137,6 +137,55 @@
       "label": "Checkpoint",
       "fieldtype": "text",
       "storage": "physical"
+    },
+    {
+      "storage": "physical",
+      "fieldname": "resource",
+      "label": "Resource",
+      "fieldtype": "data",
+      "field_id": "automation-run-resource"
+    },
+    {
+      "storage": "physical",
+      "fieldname": "pending_deliveries",
+      "label": "Pending Deliveries",
+      "fieldtype": "int",
+      "field_id": "automation-run-pending-deliveries"
+    },
+    {
+      "storage": "physical",
+      "fieldname": "definition",
+      "label": "Definition",
+      "fieldtype": "text",
+      "field_id": "automation-run-definition"
+    },
+    {
+      "storage": "physical",
+      "fieldname": "history",
+      "label": "History",
+      "fieldtype": "text",
+      "field_id": "automation-run-history"
+    },
+    {
+      "storage": "physical",
+      "fieldname": "attempts",
+      "label": "Attempts",
+      "fieldtype": "text",
+      "field_id": "automation-run-attempts"
+    },
+    {
+      "storage": "physical",
+      "fieldname": "evidence",
+      "label": "Evidence",
+      "fieldtype": "text",
+      "field_id": "automation-run-evidence"
+    },
+    {
+      "storage": "physical",
+      "fieldname": "deliveries",
+      "label": "Deliveries",
+      "fieldtype": "text",
+      "field_id": "automation-run-deliveries"
     }
   ]
 }

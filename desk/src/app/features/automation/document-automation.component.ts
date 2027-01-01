@@ -64,6 +64,8 @@ export class DocumentAutomationComponent {
   protected readonly api = inject(AutomationService);
   readonly documentType = input<string | null>(null);
   readonly documentName = input<string | null>(null);
+  /** The record's id: runs record which document they are about by id. */
+  readonly documentId = input<string | null>(null);
   /** Bump to reload, for example from the panel's refresh button. */
   readonly refresh = input(0);
 
@@ -109,7 +111,7 @@ export class DocumentAutomationComponent {
   private load(type: string, name: string): void {
     this.loading.set(true);
     this.error.set(null);
-    this.api.forDocument(type, name).pipe(finalize(() => this.loading.set(false))).subscribe({
+    this.api.forDocument(type, this.documentId() ?? name).pipe(finalize(() => this.loading.set(false))).subscribe({
       next: runs => this.runs.set(runs),
       error: () => this.runs.set([])
     });

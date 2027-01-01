@@ -115,7 +115,7 @@
         @if (automation.access().read) {
         <div ngTabPanel value="automation" class="flex min-h-0 flex-1 flex-col">
           <ng-template ngTabContent>
-          <app-document-automation [documentType]="documentType()" [documentName]="documentName() ?? documentId()"
+          <app-document-automation [documentType]="documentType()" [documentName]="documentName() ?? documentId()" [documentId]="documentId()"
             [refresh]="automationRefresh()"></app-document-automation>
           </ng-template>
         </div>

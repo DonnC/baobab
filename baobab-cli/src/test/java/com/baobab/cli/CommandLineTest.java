@@ -21,6 +21,7 @@ class CommandLineTest {
         assertThat(root.getSubcommands()).containsKeys("up", "down", "status", "logs", "doctor", "app", "document", "backup", "restore", "upgrade", "help");
         assertThat(root.getSubcommands().get("app").getSubcommands()).containsOnlyKeys("list", "create", "build", "install", "disable", "enable", "uninstall", "export-data");
         assertThat(root.getSubcommands().get("document").getSubcommands()).containsOnlyKeys("export", "import", "check");
+        assertThat(root.getSubcommands().get("bot").getSubcommands()).containsOnlyKeys("list", "start", "runs", "run", "control");
     }
 
     @Test

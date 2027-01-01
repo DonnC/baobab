@@ -21,7 +21,7 @@ class ResponseDeadlineTest {
     void aStalledBodyEndsAtTheLimitWithTheEffectUnknown() throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         CountDownLatch release = new CountDownLatch(1);
-        server.createContext("/api/automation/runs/stalled", exchange -> {
+        server.createContext("/api/document/AutomationRun/stalled", exchange -> {
             exchange.sendResponseHeaders(200, 0);
             var stream = exchange.getResponseBody();
             stream.write('{');

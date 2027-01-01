@@ -22,8 +22,9 @@ class AutomationOffController {
         this.security = security;
     }
 
-    @GetMapping("/access")
-    Map<String, Boolean> access() {
+    /** Automation is off on this server: Desk shows how to turn it on to those who could use it. */
+    @GetMapping("/overview")
+    Map<String, Object> overview() {
         return Map.of("enabled", false, "read", AutomationAuthorization.reads() || security.hasAuthoringAccess(), "operate", false);
     }
 }

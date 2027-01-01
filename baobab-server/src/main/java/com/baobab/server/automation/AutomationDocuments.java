@@ -156,7 +156,9 @@ public class AutomationDocuments {
 
         @Override
         public <T extends BaobabDocument> Optional<T> getDocument(BResourceDefinition definition, Class<T> type, String name) {
-            return store.find(TenantContext.requireTenantId(), name).map(run -> toDocument(type, run));
+            // One run: its history, evidence, deliveries and attempts too, as Desk's run page shows them.
+            String tenant = TenantContext.requireTenantId();
+            return store.find(tenant, name).map(found -> store.get(tenant, found.id)).map(run -> toDocument(type, run, true, null));
         }
 
         @Override
@@ -165,12 +167,14 @@ public class AutomationDocuments {
             String id = columns.remove("name");
             if (id != null) return store.find(TenantContext.requireTenantId(), id)
                     .filter(run -> columns.entrySet().stream().allMatch(c -> c.getValue().equals(column(run, c.getKey()))))
-                    .map(run -> List.of(toDocument(type, run))).orElse(List.of());
-            return store.find(TenantContext.requireTenantId(), columns, Math.min(Math.max(limit, 1), LIST_LIMIT), Math.max(offset, 0))
-                    .stream().map(run -> toDocument(type, run)).toList();
+                    .map(run -> List.of(toDocument(type, run, false, null))).orElse(List.of());
+            var runs = store.find(TenantContext.requireTenantId(), columns, Math.min(Math.max(limit, 1), LIST_LIMIT), Math.max(offset, 0));
+            // One query for the whole page, not one per run.
+            var pending = store.pendingDeliveries(runs.stream().map(run -> run.id).toList());
+            return runs.stream().map(run -> toDocument(type, run, false, pending.getOrDefault(run.id, 0L))).toList();
         }
 
-        private <T extends BaobabDocument> T toDocument(Class<T> type, AutomationRun run) {
+        private <T extends BaobabDocument> T toDocument(Class<T> type, AutomationRun run, boolean detail, Long pendingDeliveries) {
             // Run contents can hold customer data; only operators see them, as in the automation API.
             boolean operator = AutomationAuthorization.operates();
             var values = new LinkedHashMap<String, Object>();
@@ -191,6 +195,17 @@ public class AutomationDocuments {
             values.put("data", operator ? text(run.data) : null);
             values.put("outputs", operator ? text(run.outputs) : null);
             values.put("checkpoint", operator ? text(run.checkpoint) : null);
+            values.put("resource", run.resource);
+            values.put("pending_deliveries", pendingDeliveries);
+            if (detail) {
+                values.put("definition", text(run.definition));
+                values.put("history", text(run.history));
+                values.put("attempts", text(run.attempts));
+                // Evidence and delivery payloads can hold customer data; readers see that they exist, not what they hold.
+                values.put("evidence", operator ? text(run.evidence) : null);
+                values.put("deliveries", text(operator ? run.deliveries : run.deliveries.stream().map(d -> new AutomationRun.Delivery(
+                        d.id(), d.destination(), Map.of(), d.state(), d.attempts(), d.retryAt(), d.owner(), d.leaseUntil())).toList()));
+            }
             values.values().removeIf(Objects::isNull);
             T document = document(type, run.id, UUID.fromString(run.id), values);
             document.setOwner(run.actor);

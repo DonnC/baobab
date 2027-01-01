@@ -17,7 +17,7 @@ import java.util.List;
         description = "Start, stop and look after a Baobab workspace.", usageHelpAutoWidth = true,
         footer = {"", "Run `baobab help COMMAND` for a command's options.", "Tab completion: source <(baobab generate-completion)"},
         subcommands = {ServerCommands.Up.class, ServerCommands.Build.class, ServerCommands.Down.class, ServerCommands.Status.class,
-                LogsCommand.class, AppCommands.class, PortalCommands.class, DocumentCommands.class, Backups.Backup.class, Backups.Restore.class,
+                LogsCommand.class, AppCommands.class, PortalCommands.class, DocumentCommands.class, BotCommands.class, Backups.Backup.class, Backups.Restore.class,
                 UpgradeCommand.class, DoctorCommand.class, HelpCommand.class, AutoComplete.GenerateCompletion.class})
 public final class BaobabCli {
 

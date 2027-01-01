@@ -11,8 +11,10 @@ import java.net.http.*;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -21,6 +23,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.Stream;
 
 /** Ordinary Java 17 HTTP client, usable without Spring or Baobab runtime classes. No automatic write retries. */
 public final class AutomationClient implements AutomationManager {
@@ -43,7 +46,8 @@ public final class AutomationClient implements AutomationManager {
         return send(path, body, new TypeReference<Map<String, Object>>() {});
     }
     private <T> T send(String path, Object body, TypeReference<T> type) {
-        if (!path.startsWith("/api/automation/") || path.contains("..") || path.contains("\\") || path.contains("#"))
+        if (!(path.startsWith("/api/automation/") || path.startsWith("/api/document/AutomationRun") || path.startsWith("/api/document/AutomationBot"))
+                || path.contains("..") || path.contains("\\") || path.contains("#"))
             throw new IllegalArgumentException("Use a local automation API path");
         try {
             var builder = HttpRequest.newBuilder(URI.create(base + path)).timeout(requestLimit)
@@ -121,6 +125,8 @@ public final class AutomationClient implements AutomationManager {
     }
 
     private String path(String runId) { return "/api/automation/runs/" + URLEncoder.encode(runId, StandardCharsets.UTF_8); }
+    private Map<String, Object> command(String runId, Map<String, Object> body) { return request(path(runId) + "/commands", body); }
+    private static final Set<String> JSON_FIELDS = Set.of("input", "data", "outputs", "checkpoint", "definition", "history", "attempts", "evidence", "deliveries");
     public String scope() { return base + "\n" + tenant; }
     public URI runUrl(String id) { return URI.create(base + "/desk/automation?run=" + URLEncoder.encode(id,StandardCharsets.UTF_8)); }
     public Map<String, Object> start(String workflow, String version, String key, Map<String, Object> input, StartOptions options) {
@@ -129,20 +135,34 @@ public final class AutomationClient implements AutomationManager {
         if (options.parentRun() != null) body.put("parentRun", options.parentRun());
         return request("/api/automation/runs", body);
     }
-    public Map<String, Object> get(String id) { return request(path(id), null); }
+    /** The run as the AutomationRun document, with its JSON fields (input, data, outputs, checkpoint...) read back into maps. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> get(String id) {
+        var run = new LinkedHashMap<String, Object>(request("/api/document/AutomationRun/" + URLEncoder.encode(id, StandardCharsets.UTF_8), null));
+        run.putIfAbsent("id", run.get("name"));
+        for (String field : JSON_FIELDS) {
+            if (run.get(field) instanceof String text && !text.isBlank()) {
+                try { run.put(field, mapper.readValue(text, Object.class)); }
+                catch (Exception unreadable) { throw new IllegalStateException("Run field " + field + " is not JSON", unreadable); }
+            } else if (run.get(field) == null) run.remove(field);
+        }
+        return run;
+    }
     @SuppressWarnings("unchecked")
     public List<Map<String, Object>> bots(String search, String document) {
-        var query = new StringBuilder();
-        if (search != null && !search.isBlank()) query.append("search=").append(URLEncoder.encode(search, StandardCharsets.UTF_8));
-        if (document != null && !document.isBlank())
-            query.append(query.length() == 0 ? "" : "&").append("document=").append(URLEncoder.encode(document, StandardCharsets.UTF_8));
-        Object bots = requestAny("/api/automation/bots" + (query.length() == 0 ? "" : "?" + query));
-        return (List<Map<String, Object>>) bots;
+        // A site has a bounded number of bots; read them as documents and match here.
+        var bots = (List<Map<String, Object>>) requestAny("/api/document/AutomationBot?limit=200");
+        String text = search == null ? "" : search.toLowerCase(Locale.ROOT);
+        return bots.stream().filter(bot -> text.isBlank() || Stream.of("workflow", "title", "description", "app")
+                        .map(bot::get).anyMatch(value -> value != null && value.toString().toLowerCase(Locale.ROOT).contains(text)))
+                .filter(bot -> document == null || document.isBlank() || Arrays.stream(String.valueOf(bot.getOrDefault("documents", "")).split(",\\s*"))
+                        .anyMatch(document::equals))
+                .toList();
     }
-    public Map<String, Object> pause(String id) { return request(path(id) + "/control/PAUSE", Map.of()); }
-    public Map<String, Object> resume(String id) { return request(path(id) + "/control/RUN", Map.of()); }
-    public Map<String, Object> stop(String id) { return request(path(id) + "/control/STOP", Map.of()); }
+    public Map<String, Object> pause(String id) { return command(id, Map.of("command", "pause")); }
+    public Map<String, Object> resume(String id) { return command(id, Map.of("command", "resume")); }
+    public Map<String, Object> stop(String id) { return command(id, Map.of("command", "stop")); }
     public Map<String, Object> updateData(String id, long revision, Map<String, Object> data) {
-        return request(path(id) + "/data", Map.of("expectedRevision", revision, "data", data));
+        return command(id, Map.of("command", "data", "expectedRevision", revision, "data", data));
     }
 }

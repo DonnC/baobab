@@ -12,16 +12,20 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.util.*;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Run references reuse normal File and asynchronously written ExceptionLog records. */
-@RestController
-@RequestMapping(value="/api/automation/runs/{id}",headers="X-Baobab-Automation-Protocol=experimental-1")
+/**
+ * Evidence a worker attaches to its run while it holds the step: one of its own private files (a screenshot, a
+ * downloaded statement) or an exception, written to the Exception Log with the run as its reference. Nothing is
+ * stored twice; the run keeps a reference and a digest, at most 100 per run. Workers send it through
+ * {@code POST /api/automation/work/{assignment}} with type {@code file} or {@code exception}.
+ */
+@Component
 @ConditionalOnProperty(name="baobab.automation.enabled",havingValue="true")
-public class AutomationEvidenceController extends AutomationEndpoint {
+public class AutomationEvidence {
     private final AutomationEngine engine;
     private final JdbcAutomationStore store;
     private final ObjectProvider<AutomationWorkerGrant> grants;
@@ -30,19 +34,14 @@ public class AutomationEvidenceController extends AutomationEndpoint {
     void catalog(AutomationCatalog value) { catalog = value; }
     private final BaobabExceptionLogger logger;
     private final BaobabFileService files;
-    public AutomationEvidenceController(AutomationEngine engine, JdbcAutomationStore store, ObjectProvider<AutomationWorkerGrant> grants,
+    public AutomationEvidence(AutomationEngine engine, JdbcAutomationStore store, ObjectProvider<AutomationWorkerGrant> grants,
             BaobabExceptionLogger logger, BaobabFileService files) {
         this.engine=engine; this.store=store; this.grants=grants; this.logger=logger; this.files=files;
     }
     public record EvidenceRequest(String assignmentId,String incarnation,String messageId,String title,String fileId,
                                   String message,String exceptionClass,String stackTrace) {}
-    @PostMapping("/artifacts") public AutomationRun.Evidence artifact(@PathVariable String id,@RequestBody EvidenceRequest body) {
-        return append(id,body,"file");
-    }
-    @PostMapping("/exceptions") public AutomationRun.Evidence exception(@PathVariable String id,@RequestBody EvidenceRequest body) {
-        return append(id,body,"exception");
-    }
-    private AutomationRun.Evidence append(String id,EvidenceRequest body,String kind) {
+    /** {@code kind} is {@code file} or {@code exception}; a repeated message id returns the first answer. */
+    AutomationRun.Evidence append(String id,EvidenceRequest body,String kind) {
         if(body.messageId()==null || !body.messageId().matches("[a-zA-Z0-9_.-]{1,120}") || body.title()==null || body.title().isBlank() || body.title().length()>140
             || size(body.message())>4000 || size(body.stackTrace())>32000 || size(body.exceptionClass())>200)
             throw new IllegalArgumentException("Invalid evidence payload");

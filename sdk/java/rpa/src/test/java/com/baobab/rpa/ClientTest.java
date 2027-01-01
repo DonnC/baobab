@@ -24,12 +24,13 @@ class ClientTest {
                 var body=json.readValue(exchange.getRequestBody(),Map.class);
                 String path=exchange.getRequestURI().getPath();
                 Object response;
-                if (path.endsWith("/claims")) response=Map.of("runId","run-a","resource","session",
+                String type=String.valueOf(body==null?"":body.get("type"));
+                if (path.endsWith("/api/automation/work")) response=Map.of("runId","run-a","resource","session",
                     "assignment",Map.of("id","assignment","incarnation",body.get("incarnation"),"operationKey","run-a:visit"),"input",Map.of("account","A"),"checkpoint",Map.of());
-                else if (path.endsWith("/result")) {
+                else if (type.equals("result")) {
                     if (results.incrementAndGet()==1) { exchange.close(); return; }
                     response=Map.of("state","QUIESCING","cleanupRequired",true);
-                } else if (path.endsWith("/release")) response=Map.of("state","COMPLETED");
+                } else if (type.equals("release")) response=Map.of("state","COMPLETED");
                 else response=Map.of("control","RUN");
                 byte[] bytes=json.writeValueAsBytes(response);
                 exchange.sendResponseHeaders(200,bytes.length); exchange.getResponseBody().write(bytes);

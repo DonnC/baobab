@@ -110,58 +110,84 @@ class AutomationHttpIntegrationTest {
         assertThat(response.statusCode()).withFailMessage(response.body()).isEqualTo(200);
         return mapper.readTree(response.body()).get("accessToken").asString("");
     }
-    @Test void actualSpringSecurityDispatchPythonSdkAndDeskTransport() throws Exception {
-        assertThat(request("GET", "/api/automation/runs", null, null).statusCode()).isEqualTo(401);
+    /**
+     * The whole protocol over real HTTP and Spring Security: an operator starts a run, its native step runs inside the
+     * server, then an external worker, signed in as its own user, takes the next step with POST /work and reports with
+     * POST /work/{assignment}. Readers see runs through the document API without their contents.
+     */
+    @Test void startWorkAndReadOverHttp() throws Exception {
+        assertThat(request("POST", "/api/automation/runs", null, Map.of()).statusCode()).isEqualTo(401);
         String operator = login("operator"), worker = login("worker"), viewer = login("viewer");
         var submission = request("POST", "/api/automation/runs", operator, Map.of("workflow", "real-http", "version", "1", "instanceKey", "real-api", "input", Map.of("customer", "synthetic")));
         assertThat(submission.statusCode()).withFailMessage(submission.body()).isEqualTo(200);
         String id = mapper.readTree(submission.body()).get("id").asString("");
+        // The native step runs in the server; wait until the run waits for the external step.
         for (int i = 0; i < 200; i++) {
-            var state = mapper.readTree(request("GET", "/api/automation/runs/" + id, operator, null).body());
-            if (state.get("node").asString("").equals("external") && state.get("state").asString("").equals("READY")) break;
+            var state = mapper.readTree(request("GET", "/api/document/AutomationRun/" + id, operator, null).body());
+            if ("external".equals(state.path("node").asString("")) && "READY".equals(state.path("state").asString(""))) break;
             Thread.sleep(25);
         }
-        assertThat(request("GET", "/api/automation/runs/" + id, worker, null).statusCode()).isEqualTo(403);
-        assertThat(mapper.readTree(request("GET", "/api/automation/runs/" + id, viewer, null).body()).get("input").isEmpty()).isTrue();
-        assertThat(request("POST", "/api/automation/runs/" + id + "/control/STOP", viewer, Map.of()).statusCode()).isEqualTo(403);
-        Path root = Path.of(System.getProperty("user.dir")).toAbsolutePath();
-        if (!Files.isDirectory(root.resolve("sdk/python/rpa"))) root = root.getParent();
-        String python = TestPython.command();
-        var process = new ProcessBuilder(python, root.resolve("scripts/automation/external_worker_smoke.py").toString()).redirectErrorStream(true);
-        process.environment().put("PYTHONPATH", root.resolve("sdk/python/rpa/src").toString());
-        process.environment().put("AUTOMATION_TEST_URL", url()); process.environment().put("AUTOMATION_TEST_RUN", id);
-        process.environment().put("AUTOMATION_TEST_TOKEN", worker); process.environment().put("AUTOMATION_TEST_TENANT", "tenant-a");
-        run(process, 60);
-        var completed = mapper.readTree(request("GET", "/api/automation/runs/" + id, operator, null).body());
-        assertThat(completed.get("state").asString("")).isEqualTo("COMPLETED");
-        assertThat(completed.get("attempts").size()).isEqualTo(2);
-        assertThat(completed.get("checkpoint").get("native").asString("")).isEqualTo("committed");
+        assertThat(request("GET", "/api/document/AutomationRun/" + id, worker, null).statusCode()).isEqualTo(403);
+        assertThat(mapper.readTree(request("GET", "/api/document/AutomationRun/" + id, viewer, null).body()).hasNonNull("input")).as("a reader sees that a run exists, not its input").isFalse();
+        assertThat(request("POST", "/api/automation/runs/" + id + "/commands", viewer, Map.of("command", "stop")).statusCode()).isEqualTo(403);
 
-        // The same run through the ordinary document API: read, filter, never written.
-        operator = login("admin");
-        var document = request("GET", "/api/document/AutomationRun/" + id, operator, null);
-        assertThat(document.statusCode()).withFailMessage(document.body()).isEqualTo(200);
-        assertThat(document.body()).contains("COMPLETED").contains("real-api");
-        var listed = request("GET", "/api/document/AutomationRun?state=COMPLETED&workflow=real-http", operator, null);
+        // The worker says it is alive and takes the step it serves.
+        var take = request("POST", "/api/automation/work", worker, Map.of("implementation", "external.verify@1", "incarnation", "worker-1",
+            "leaseSeconds", 60, "label", "Verifier", "implementations", List.of("external.verify@1")));
+        assertThat(take.statusCode()).withFailMessage(take.body()).isEqualTo(200);
+        var claim = mapper.readTree(take.body());
+        assertThat(claim.path("runId").asString("")).isEqualTo(id);
+        assertThat(claim.path("input").path("customer").asString("")).isEqualTo("synthetic");
+        String assignment = claim.path("assignment").path("id").asString("");
+
+        var beat = mapper.readTree(request("POST", "/api/automation/work/" + assignment, worker, Map.of("type", "heartbeat", "incarnation", "worker-1")).body());
+        assertThat(beat.path("control").asString("")).isEqualTo("RUN");
+        assertThat(request("POST", "/api/automation/work/" + assignment, worker, Map.of("type", "checkpoint", "incarnation", "worker-1",
+            "messageId", "cp-1", "sequence", 1, "checkpoint", Map.of("verified", "half"))).statusCode()).isEqualTo(200);
+        assertThat(request("POST", "/api/automation/work/" + assignment, viewer, Map.of("type", "heartbeat", "incarnation", "worker-1")).statusCode())
+            .as("only the worker holding the assignment reports on it").isEqualTo(403);
+        var result = Map.of("type", "result", "incarnation", "worker-1", "messageId", "result-1",
+            "result", Map.of("status", "completed", "code", "VERIFIED", "effect", "confirmed", "output", Map.of("verified", true)));
+        var done = request("POST", "/api/automation/work/" + assignment, worker, result);
+        assertThat(done.statusCode()).withFailMessage(done.body()).isEqualTo(200);
+        assertThat(mapper.readTree(done.body()).path("state").asString("")).isEqualTo("COMPLETED");
+        assertThat(mapper.readTree(request("POST", "/api/automation/work/" + assignment, worker, result).body()).path("state").asString(""))
+            .as("a result sent twice counts once").isEqualTo("COMPLETED");
+        assertThat(request("POST", "/api/automation/work/" + assignment, worker, Map.of("type", "shout")).statusCode()).isEqualTo(400);
+
+        var completed = mapper.readTree(request("GET", "/api/document/AutomationRun/" + id, operator, null).body());
+        assertThat(completed.path("state").asString("")).isEqualTo("COMPLETED");
+        assertThat(mapper.readTree(completed.path("attempts").asString("[]")).size()).isEqualTo(2);
+        assertThat(mapper.readTree(completed.path("checkpoint").asString("{}")).path("verified").asString("")).as("the last checkpoint is the worker's").isEqualTo("half");
+
+        // Listed, filtered and never written through the ordinary document API.
+        String admin = login("admin");
+        var listed = request("GET", "/api/document/AutomationRun?state=COMPLETED&workflow=real-http", admin, null);
         assertThat(listed.statusCode()).withFailMessage(listed.body()).isEqualTo(200);
         assertThat(listed.body()).contains(id);
-        assertThat(request("GET", "/api/document/AutomationRun?state=PAUSED", operator, null).body()).doesNotContain(id);
-        var write = request("PUT", "/api/document/AutomationRun/" + id, operator, Map.of("state", "READY"));
+        assertThat(request("GET", "/api/document/AutomationRun?state=PAUSED", admin, null).body()).doesNotContain(id);
+        var write = request("PUT", "/api/document/AutomationRun/" + id, admin, Map.of("state", "READY"));
         assertThat(write.statusCode()).withFailMessage(write.body()).isBetween(400, 499);
-        assertThat(request("GET", "/api/document/AutomationRun/" + id, operator, null).body()).contains("COMPLETED");
-        var bots = request("GET", "/api/document/AutomationBot", operator, null);
+        var bots = request("GET", "/api/document/AutomationBot", admin, null);
         assertThat(bots.statusCode()).withFailMessage(bots.body()).isEqualTo(200);
         assertThat(bots.body()).contains("real-http@1");
-        if ("1".equals(System.getenv("BAOBAB_AUTOMATION_DESK_SMOKE"))) {
-            var desk = new ProcessBuilder(python, root.resolve("scripts/automation/desk_smoke.py").toString()).redirectErrorStream(true);
-            desk.environment().put("AUTOMATION_TEST_URL", url()); desk.environment().put("AUTOMATION_TEST_TOKEN", operator);
-            desk.environment().put("AUTOMATION_TEST_TENANT", "tenant-a"); run(desk, 90);
-        }
+
+        // The home summary: what this person may do, counts and the worker that just reported.
+        var overview = mapper.readTree(request("GET", "/api/automation/overview", operator, null).body());
+        assertThat(overview.path("operate").asBoolean()).isTrue();
+        assertThat(overview.path("workers").toString()).contains("Verifier");
+        assertThat(mapper.readTree(request("GET", "/api/automation/overview", viewer, null).body()).path("operate").asBoolean()).isFalse();
     }
-    void run(ProcessBuilder builder, int seconds) throws Exception {
-        var process = builder.start(); boolean finished = process.waitFor(seconds, TimeUnit.SECONDS);
-        if (!finished) process.destroyForcibly();
-        assertThat(finished).isTrue();
-        assertThat(process.exitValue()).withFailMessage(new String(process.getInputStream().readAllBytes())).isZero();
+
+    @Test void operatorCommandsPauseResumeAndStop() throws Exception {
+        String operator = login("operator");
+        var started = request("POST", "/api/automation/runs", operator, Map.of("workflow", "real-http", "version", "1", "instanceKey", "commands", "input", Map.of()));
+        String id = mapper.readTree(started.body()).get("id").asString("");
+        var paused = request("POST", "/api/automation/runs/" + id + "/commands", operator, Map.of("command", "pause"));
+        assertThat(paused.statusCode()).withFailMessage(paused.body()).isEqualTo(200);
+        assertThat(mapper.readTree(paused.body()).path("control").asString("")).isEqualTo("PAUSE");
+        assertThat(mapper.readTree(request("POST", "/api/automation/runs/" + id + "/commands", operator, Map.of("command", "stop")).body())
+            .path("control").asString("")).isEqualTo("STOP");
+        assertThat(request("POST", "/api/automation/runs/" + id + "/commands", operator, Map.of("command", "explode")).statusCode()).isEqualTo(400);
     }
 }

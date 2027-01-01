@@ -4,6 +4,21 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Bots: fewer endpoints, runs as documents, `baobab bot`
+- The automation REST went from 29 endpoints to six: `GET /api/automation/overview`, `POST /api/automation/bots`,
+  `POST /api/automation/runs`, `POST /api/automation/runs/{id}/commands`, `POST /api/automation/work` and
+  `POST /api/automation/work/{assignment}`. Operator actions (pause, resume, stop, retry, reconcile, cleanup, event,
+  deadline, retry-delivery, data) are one `command` field; worker reports (heartbeat, checkpoint, result, release,
+  file, exception) are one `type` field. **Breaking** for external workers: the Java SDK speaks the new protocol; the
+  Python SDK and its examples are on hold and still speak the old one.
+- Runs and bots are read as the AutomationRun and AutomationBot documents through `/api/document`, with their filters
+  and paging. A run's detail has its history, attempts and deliveries; input, evidence and delivery payloads are shown
+  only to operators. `/access`, `/definitions`, `GET /runs` and `GET /runs/{id}` are gone; `/overview` says what you
+  may do.
+- `baobab bot list | start | runs | run | control` starts and watches bots from the command line.
+- Fixed: documents served by a persistence adapter (virtual documents such as runs and backups) were cached like
+  stored records, so a second reader could get the first reader's view. They are no longer cached.
+
 ### Backups, Usage and pausing jobs
 - **Backups** is a read-only document (Logs → Backups): every backup kept at the destination, including those the
   command line made, and any queued, running or failed, newest first, with size, uploaded files, who made it, whether

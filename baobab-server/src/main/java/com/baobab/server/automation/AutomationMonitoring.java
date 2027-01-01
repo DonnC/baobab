@@ -36,9 +36,11 @@ public class AutomationMonitoring extends AutomationEndpoint {
     public record Presence(String incarnation, String label, Set<String> implementations) {}
     public record Worker(String principal, String incarnation, String label, String runtime, String lastSeen, boolean online, Set<String> implementations) {}
     public record Bot(String name, String version, String runtime, int steps, long runs) {}
-    public record Overview(long total, Map<String,Long> states, long last24Hours, double completionRate,
-                           int nativeImplementations, List<Worker> workers, List<Bot> bots) {}
-    @PostMapping("/workers/heartbeat") public Map<String,Boolean> heartbeat(@RequestBody Presence body) {
+    /** {@code enabled}, {@code read} and {@code operate} say what this person may do; the rest is the summary. */
+    public record Overview(boolean enabled, boolean read, boolean operate, long total, Map<String,Long> states, long last24Hours,
+                           double completionRate, int nativeImplementations, List<Worker> workers, List<Bot> bots) {}
+    /** A worker says it is alive and which steps it serves; recorded on its claims, at most every call. */
+    void presence(Presence body) {
         if (body.incarnation()==null || !body.incarnation().matches("[a-zA-Z0-9_.-]{1,200}") || body.label()==null || body.label().isBlank()
                 || body.label().length()>140 || body.implementations()==null || body.implementations().isEmpty() || body.implementations().size()>100)
             throw new IllegalArgumentException("Invalid worker presence");
@@ -52,10 +54,11 @@ public class AutomationMonitoring extends AutomationEndpoint {
         if (changed==0) try { jdbc.update("INSERT INTO baobab_automation_worker VALUES(?,?,?,?,?,?)",tenant,user,body.incarnation(),body.label(),json,now); }
         catch (DuplicateKeyException race) { jdbc.update("UPDATE baobab_automation_worker SET label=?,implementations=?,last_seen=? WHERE tenant=? AND principal=? AND incarnation=?",body.label(),json,now,tenant,user,body.incarnation()); }
         jdbc.update("DELETE FROM baobab_automation_worker WHERE tenant=? AND last_seen<?",tenant,now.minusDays(30));
-        return Map.of("accepted",true);
     }
+    /** The automation home in one read: what this person may do, run counts by state, workers and bots. */
     @GetMapping("/overview") public Overview overview() {
-        AutomationAuthorization.reader(); String tenant=TenantContext.requireTenantId();
+        if (!AutomationAuthorization.reads()) return new Overview(true,false,false,0,Map.of(),0,0,0,List.of(),List.of());
+        String tenant=TenantContext.requireTenantId();
         Map<String,Long> states=new LinkedHashMap<>();
         jdbc.query("SELECT state,COUNT(*) AS n FROM " + runs + " WHERE tenant=? GROUP BY state",rs -> { states.put(rs.getString(1),rs.getLong(2)); },tenant);
         long total=states.values().stream().mapToLong(Long::longValue).sum();
@@ -76,7 +79,7 @@ public class AutomationMonitoring extends AutomationEndpoint {
         var bots=available.map(d -> new Bot(d.name(),d.version(),kind(d.nodes().values().stream().map(AutomationDefinition.Node::implementation).collect(Collectors.toSet()),natives,tenant,null),d.nodes().size(),workflows.getOrDefault(d.name(),0L))).toList();
         Long recent=jdbc.queryForObject("SELECT COUNT(*) FROM " + runs + " WHERE tenant=? AND created_at>=?",Long.class,tenant,
             OffsetDateTime.now(ZoneOffset.UTC).minusDays(1));
-        return new Overview(total,states,recent==null?0:recent,terminal==0?0:100.0*states.getOrDefault("COMPLETED",0L)/terminal,natives.size(),workers,bots);
+        return new Overview(true,true,AutomationAuthorization.operates(),total,states,recent==null?0:recent,terminal==0?0:100.0*states.getOrDefault("COMPLETED",0L)/terminal,natives.size(),workers,bots);
     }
     private String kind(Set<String> implementations, Set<String> natives, String tenant, String principal) {
         Set<String> kinds=new HashSet<>();

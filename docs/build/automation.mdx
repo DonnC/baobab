@@ -197,40 +197,49 @@ A Python provider implements `acquire()`, `ensure_valid(session)` and `release(s
 
 ## HTTP messages
 
-Paths are relative to `/api/automation`. Reads are marked `GET`; other entries use `POST`. JSON field names match the Java records. Three-argument grants remain generic `external`; the optional fourth argument is `python` or `external` for explicit runtime classification, not executable attestation.
+Automation has six endpoints under `/api/automation`, all sent with the header `X-Baobab-Automation-Protocol: experimental-1`. Bots and runs are read like any other document, with the same filters, paging and permissions.
 
-| Path | Body / behavior |
+| Call | What it does |
 | --- | --- |
-| `GET /access` | Enabled/read/operate capabilities for Desk |
-| `GET /runs?limit=50&offset=0` | Tenant-scoped summary page; no input/output payloads |
-| `GET /definitions` | Read registered definitions; operator only |
-| `GET /overview` | Tenant-wide counters, bot kinds and recent authenticated worker processes |
-| `/workers/heartbeat` | `{incarnation,label,implementations}`; all implementations must be granted to this tenant/principal |
-| `/runs/{id}/artifacts` | `{assignmentId,incarnation,messageId,title,fileId}`; owned private File reference |
-| `/runs/{id}/exceptions` | `{assignmentId,incarnation,messageId,title,message,exceptionClass,stackTrace}`; bounded async ExceptionLog correlation |
-| `/runs` | `{workflow, version, instanceKey, input}`; select exactly one registered definition |
-| `GET /runs/{id}` | Read durable state; operator only, tenant-scoped |
-| `/runs/{id}/claim` | `{implementation, incarnation, leaseSeconds}`; return assignment, input, outputs, checkpoint and resource key |
-| `/claims` | Same claim body, optionally `environment`; poll next authorized tenant-local READY assignment |
-| `/runs/{id}/checkpoint` | `{assignmentId, incarnation, messageId, sequence, checkpoint}`; monotonic per assignment |
-| `/runs/{id}/heartbeat` | `{assignmentId, incarnation, leaseSeconds}`; return desired control and lease expiry |
-| `/runs/{id}/result` | `{assignmentId, incarnation, messageId, result}`; return state, revision, cleanupRequired |
-| `/runs/{id}/release` | `{assignmentId, incarnation, cleaned}`; same release is replayable, conflicting evidence is rejected |
-| `/runs/{id}/control/{RUN\|PAUSE\|STOP}` | Operator requests cooperative control; stop cannot be revoked |
-| `/runs/{id}/events` | `{eventId, key}`; durable early-or-late wake signal |
-| `/runs/{id}/tick` | Expire a lost assignment and check timer/event eligibility; operator only |
-| `/runs/{id}/retry` | `{evidence}`; repair a proven no-effect `BLOCKED` prerequisite, preserving operation key |
-| `/runs/{id}/deadline` | `{at}` ISO-8601; expired wait blocks without dispatching while paused |
-| `/runs/{id}/timed-event` | `{eventId, key, expiresAt}`; expired evidence does not wake a wait |
-| `/runs/{id}/deliveries/{deliveryId}/retry` | `{evidence}`; reset an exhausted delivery budget without replaying business work |
-| `/runs/{id}/cleanup` | `{evidence}`; verify target cleanup, not business success |
-| `/runs/{id}/reconcile` | `{effectConfirmed, result, evidence}`; verified declared outcome or proof of no effect |
+| `GET /api/document/AutomationBot` | The bots: name, version, where each runs, the documents it works on and the user its worker signs in as |
+| `GET /api/document/AutomationRun` | Runs, newest first. Filter with `workflow`, `state`, `reference_type` and `reference_id`, `instance_key`, `parent_run` and `root_run` |
+| `GET /api/document/AutomationRun/{id}` | One run with its history, attempts and deliveries. Input, evidence and delivery payloads are shown only to operators |
+| `GET /api/automation/overview` | What you may do (`enabled`, `read`, `operate`), counters by state and the worker processes seen lately |
+| `POST /api/automation/bots` | Register a bot: either `{definition}` or `{descriptor, principal, runtime}` for an external worker |
+| `POST /api/automation/runs` | Start a run: `{workflow, version, instanceKey, input, referenceType, reference, parentRun}`. The same `instanceKey` returns the same run |
+| `POST /api/automation/runs/{id}/commands` | An operator command, `{command, ...}`; see below |
+| `POST /api/automation/work` | A worker takes work: `{implementation, incarnation, leaseSeconds, runId?, environment?, label, implementations}`. Returns the assignment, input, outputs, checkpoint and resource, or `{}` when there is none |
+| `POST /api/automation/work/{assignment}` | A worker reports on its assignment: `{type, incarnation, ...}` |
+
+Commands on a run:
+
+| `command` | Other fields | Use |
+| --- | --- | --- |
+| `pause`, `resume`, `stop` | | Ask the bot to stop at its next safe point, carry on, or end. A stop cannot be taken back |
+| `retry` | `evidence` | Try a `BLOCKED` step again after proving it had no effect; the operation key is kept |
+| `reconcile` | `effectConfirmed`, `result`, `evidence` | Settle a step whose outcome was unknown, with what you checked |
+| `cleanup` | `evidence` | Confirm the target system was cleaned up |
+| `event` | `eventId`, `key`, optional `expiresAt` | Wake a run waiting on that key |
+| `deadline` | `at` (ISO-8601) | Set when a wait gives up |
+| `retry-delivery` | `delivery`, `evidence` | Send a failed delivery again without redoing the business work |
+| `data` | `data`, `expectedRevision` | Change the run's shared data |
+
+Worker reports (`type`):
+
+| `type` | Other fields |
+| --- | --- |
+| `heartbeat` | `leaseSeconds`; the answer carries the control the operator asked for |
+| `checkpoint` | `messageId`, `sequence`, `checkpoint`; sequences only go up |
+| `result` | `messageId`, `result`; answers with state, revision and whether cleanup is needed |
+| `release` | `cleaned`; the same release can be sent again |
+| `file` | `messageId`, `title`, `fileId`; attaches a stored file to the run |
+| `exception` | `messageId`, `title`, `message`, `exceptionClass`, `stackTrace`; logged as an Exception Log |
 
 A successful result example:
 
 ```json
 {
-  "assignmentId": "manager-issued-id",
+  "type": "result",
   "incarnation": "worker-process-uuid",
   "messageId": "stable-result-uuid",
   "result": {

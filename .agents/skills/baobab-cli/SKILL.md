@@ -57,6 +57,18 @@ New apps load with `baobab up`.
 | `baobab document import FILE [--check]` | Saves a layout with the form builder's checks (the server must run in builder mode). `--check` lists fields added, removed and changed and saves nothing. A new document needs its app (`module`) installed |
 | `baobab document check [TYPE] [--json]` | Where the database differs from the document definitions; changes nothing, exits 1 when something needs doing |
 
+## Bots
+
+Automation must be on (`baobab.automation.enabled=true`). These use the same REST as Desk.
+
+| Command | What it does |
+| --- | --- |
+| `baobab bot list [--search TEXT]` | The bots, their versions, where they run and what they work on |
+| `baobab bot start BOT [--version V] [--key KEY] [--input JSON\|@FILE] [--reference TYPE/NAME] [--parent RUN]` | Starts a run. The same `--key` returns the same run |
+| `baobab bot runs [--bot BOT] [--state STATE] [--limit N]` | Runs, newest first |
+| `baobab bot run RUN` | One run: state, step, why, and its last 15 events |
+| `baobab bot control RUN COMMAND [--evidence TEXT] [--at TIME] [--event ID --key KEY] [--delivery ID]` | pause, resume, stop, retry, reconcile, cleanup, event, deadline or retry-delivery |
+
 ## Backups
 
 | Command | What it does |

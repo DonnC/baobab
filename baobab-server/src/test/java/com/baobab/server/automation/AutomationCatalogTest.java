@@ -1,5 +1,6 @@
 package com.baobab.server.automation;
 
+import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.automation.*;
 import com.baobab.core.cache.BaobabCaches;
 import com.baobab.core.metadata.BResourceRegistry;
@@ -75,8 +76,9 @@ class AutomationCatalogTest {
         var updated=manager.updateData(id,((Number)paused.get("revision")).longValue(),Map.of("review",true));
         assertEquals(Map.of("review",true),manager.status(id).data());
         identity("tenant-a","viewer",Set.of("Automation Viewer"));
-        var controller=new AutomationController(engine,store,beans.getBeanProvider(AutomationDefinition.class),beans.getBeanProvider(AutomationWorkerGrant.class), JsonMapper.builderWithJackson2Defaults().build());
-        assertTrue(controller.read(id).data.isEmpty());
+        // A viewer reads the run as a document without its data.
+        var runs=new AutomationDocuments.RunAdapter(store, JsonMapper.builderWithJackson2Defaults().build());
+        assertTrue(runs.getDocument(null, BaobabDocument.class, id).orElseThrow().getData().get("data") == null);
         identity("tenant-a","admin",Set.of("Developer"));
         assertThrows(AutomationValidationException.class,()->manager.updateData(id,((Number)paused.get("revision")).longValue(),Map.of()));
         assertEquals("READY",manager.resume(id).get("state"));
