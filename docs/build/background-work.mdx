@@ -27,7 +27,7 @@ Failures of both are recorded in `ExceptionLog` with source `hook` or `job`.
 
 ## Asynchronous hooks
 
-Mark a hook `mode = HookExecutionMode.ASYNC` (see [Write hooks](/build/lifecycle#write-hooks)). It runs on the shared Baobab executor after the save commits, so it cannot veto the save and does not run if the save rolls back.
+Mark a hook `mode = HookExecutionMode.ASYNC` (see [Write hooks](/build/lifecycle#write-hooks)). It runs on a virtual thread after the save commits, so it cannot veto the save and does not run if the save rolls back. At most 20 hooks run at once on a server (`baobab.async.limits`, name `hooks`), and each may run for ten minutes. When the server already has its limit of background work, a hook is skipped and its Exception Log entry says so; the save is never slowed or failed for it. A hook that must run is a background job.
 
 ```java
 @BaobabHook(resource = "Project", event = HookEvent.AFTER_SAVE, mode = HookExecutionMode.ASYNC)
@@ -84,7 +84,7 @@ String id = jobs.enqueue("reports", "refresh", Map.of("month", "2026-12"),
 baobab.jobs.queues=short:1,normal:2,long:1,reports:2
 ```
 
-Each pair reserves that many worker slots on this server; the pool stays bounded. Zero declares a known queue without consuming it on this server, so a web server can submit work consumed elsewhere. Queues may be consumed on dedicated servers. All names used for submission must be configured on the submitting server as well. Unknown names fail before saving a job. Keep `normal` configured for older callers. Without `baobab.jobs.queues`, `baobab.jobs.workers` sets the normal worker count (default two), alongside one short and one long worker. Size total worker capacity with the database pool.
+Each pair reserves that many worker slots on this server; the pool stays bounded. `JobWorker.workers(queue)` says how many a queue got after fitting to the connection pool, and `activeWorkers(queue)` how many are busy now (`activeWorkers()` for all queues). Zero declares a known queue without consuming it on this server, so a web server can submit work consumed elsewhere. Queues may be consumed on dedicated servers. All names used for submission must be configured on the submitting server as well. Unknown names fail before saving a job. Keep `normal` configured for older callers. Without `baobab.jobs.queues`, `baobab.jobs.workers` sets the normal worker count (default two), alongside one short and one long worker. Size total worker capacity with the database pool.
 
 Labels may repeat. The returned job ID is unique and can be passed to `jobs.find(id)` or `jobs.result(id)` later. These are trusted Java APIs; user-facing endpoints must enforce document permissions and scopes. A reference labels the work; it grants no access and does not restore a submitter's authorization automatically.
 
@@ -113,22 +113,96 @@ public JobContinuation process(JobContext job) {
 
 Arguments, checkpoint and inline result JSON are capped at 64 KiB each, measured as UTF-8. Large outputs belong in normal private Files or app records; the job stores their reference. `jobs.result(id)` returns a value only after Completed. Non-void job methods return `JobResult` or `JobContinuation`; do not rely on arbitrary return values. Void methods remain supported.
 
+The job's own progress is saved when a step yields. To show progress during a long step, or for work that is not a
+job, use [`Baobab.progress(key)`](/build/shared-caches-and-locks#progress): the person sees it move as it happens.
+
 Checkpoint, result and progress changes commit when an invocation yields. They are not atomic with independently committed app transactions. For reliable resume, app item outcomes must commit with their business writes and be safe to revisit. Imports retain that per-record boundary.
 
 `timeout(Duration)` accepts an arbitrary positive duration of at least one millisecond. It limits accumulated execution time across chunks, excluding time waiting in the queue. No execution duration is imposed when omitted. `JobContext.remaining()` exposes the remaining budget; configure external clients with their own connection/read deadlines. The worker interrupts at expiry and records a timeout failure when the invocation exits. Java code that ignores interruption retains its slot and database fence until it actually exits; it is never detached and replayed in parallel. A server crash can lose the uncommitted chunk's time accounting.
 
 ![Job progress with checkpoint, execution time and custom queue](/assets/screens/desk-background-job-details.png)
 
-### Your own threads
+### Work at the same time: `Baobab.async()`
 
-The workspace, user and permissions belong to the request, job or hook that is running. A thread you start yourself has none of them. Capture the context and run the work in it:
+For work that mostly waits, such as other systems, the database or files, `Baobab.async()` runs it on virtual threads as the person who started it: their workspace, user, permissions and audit details, and the request id in the logs. Every run has a time limit (30 seconds unless you give one, at most an hour); work still running then is stopped.
+
+**Several waits at once, all or nothing.** The first failure or the time limit stops the rest and is thrown; a Baobab exception the work threw is thrown as it is, so a refusal keeps its status. Closing the group stops what still runs and waits up to five seconds for it to end. Stopping is a request (Java interrupts the work): work that waits on I/O or checks interruption ends at once, but a busy loop or a call with no time limit of its own keeps going, is logged, and keeps its place until it ends. Give outside calls their own time limits. Forks don't share the caller's database transaction.
 
 ```java
-BaobabExecution context = BaobabExecution.capture();
-executor.execute(() -> context.run(() -> bank.refresh(account)));
+try (var group = Baobab.async().within(Duration.ofSeconds(3)).group()) {
+    var balance = group.fork(() -> bank.balance(account));
+    var kyc     = group.fork(() -> kyc.status(customerId));
+    var limits  = group.fork(() -> Baobab.query("Limit").where("account", EQ, account).rows());
+    group.join();
+    return new Overview(balance.get(), kyc.get(), limits.get());
+}
 ```
 
-Prefer a background job when the work must survive a restart. Threads for work that mostly waits, such as calls to other systems, can be virtual: `Executors.newVirtualThreadPerTaskExecutor()`. Baobab serves requests, asynchronous hooks and notifications on virtual threads; background jobs keep ordinary ones, because their work can keep a processor busy.
+**Many items, a few at a time.** One outcome per item, in order; a failure doesn't stop the others. `eachOrFail` is all or nothing instead.
+
+```java
+List<Outcome<Receipt>> sent = Baobab.async().name("sms.reminders").limit(20)
+        .each(phones, phone -> sms.send(phone, text));
+long failed = sent.stream().filter(Outcome::failed).count();
+```
+
+**One call with a limit and a fallback.**
+
+```java
+Rate rate = Baobab.async().within(Duration.ofMillis(800))
+        .call(() -> fx.rate("USD", "ZWG"))
+        .orElse(lastKnownRate);
+```
+
+**Without waiting.** `background(...)` starts now; `afterCommit(...)` starts once the save commits and never after a rollback. Neither is kept: a restart loses them, so work that must happen is a background job. A failure, or running past the limit, goes to the Exception Log with source `async` and the name.
+
+```java
+Baobab.async().name("crm.push").afterCommit(() -> crm.push(invoice.name()));
+```
+
+**Fast normally, never lost.** `job(bean, method, args)` runs a `@BaobabJob` method in memory, after commit, as the workspace that asked. When the server is full it becomes an ordinary background job instead, which survives a restart. Methods that take a `JobContext` always become a job.
+
+```java
+Baobab.async().name("crm.push").job("crmSync", "push", Map.of("invoice", invoice.name()));
+```
+
+#### When a name is busy
+
+Work beyond a name's limit waits in memory, and each workspace waits in its own queue: a free place goes to the next workspace in turn, so one workspace importing 4,000 records doesn't hold up another workspace's single save. A workspace alone on the server gets every place.
+
+A name is **full** when its oldest waiting task has waited `baobab.async.queue-wait-seconds` (30), or the server holds `baobab.async.background-limit` (5,000) tasks. What happens then:
+
+| Work | When full |
+| --- | --- |
+| Async hooks | Become a background job (Run a hook that waited) and run later as the person who saved. The job keeps the event: the hook sees the record as it was saved and its previous version, as it would have at once. When the two copies are over 48 KiB together, it sees the record as it is when the job runs, with no previous version; `context.metadata().get("replayed")` is `"event"` or `"current"` to tell them apart. State shared between hooks in memory is not kept. A delete hook, which has no record to load, runs on the saving request's thread instead. |
+| `job(...)` | Becomes a background job. |
+| `background(...)`, `afterCommit(...)` | `whenFull(...)` decides: `REFUSE` (the default) throws `BUSY`, or logs it for `afterCommit`; `RUN_HERE` runs it on the caller's thread; `WAIT` waits for room up to the run's time limit. |
+
+Work whose time limit passes while it waits never starts, and goes to the Exception Log. Once a minute per name, the server log says how many were moved to jobs, refused or run on the caller's thread, and the `baobab.async.wait` metric shows how long work waited.
+
+```java
+Baobab.async().name("audit.mirror").whenFull(WhenFull.RUN_HERE).afterCommit(() -> mirror.copy(event));
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `name("crm.push")` | Names the threads (`baobab-async-crm.push`), the `baobab.async` metric (by name and outcome) and Exception Log entries. |
+| `within(Duration)` | The time limit, from 1 ms to an hour. |
+| `limit(n)` | How many of this group or `each` run at once, 1 to 100 (10 for `each` unless given). |
+| `whenFull(WhenFull)` | What `background` and `afterCommit` do when the name is full: `REFUSE`, `RUN_HERE` or `WAIT`. |
+
+Limits it keeps:
+
+- `baobab.async.limits` (`BAOBAB_ASYNC_LIMITS`), such as `crm.push:10`, caps how many of a name run at once on the server, whoever starts them, so a slow system ties up only that many. Baobab's own: `hooks` (half the main database pool, so 7 with the default 14, because hooks usually read or write records and each borrows a connection), `reports.setup:1`, `tree.fill:1`. Raise `hooks` only for hooks that mostly wait on other systems.
+- At most `baobab.async.background-limit` (`BAOBAB_ASYNC_BACKGROUND_LIMIT`, default 5,000) background tasks wait or run on a server; see [When a name is busy](#when-a-name-is-busy) for what happens past it.
+- At most 10,000 items for one `each` or group: page through larger sets, or use a job.
+- The database is still bounded by its connection pool. Fifty queries at once wait for connections; one query fetching all fifty is better.
+- It runs as the caller. For framework rights, call `Baobab.asSystem(...)` inside the work.
+- Not for work that keeps a processor busy, such as PDFs, large exports or imports: those are background jobs, which keep ordinary threads.
+
+Failures are `BaobabAsyncException` with a reason (`FAILED`, `TIMED_OUT` as `BB-53`, `BUSY` as `BB-54`, `INTERRUPTED`), the name, and the original as its cause. There is no REST for it: it is threads inside your own request or job, and the REST side of background work is the jobs API.
+
+The lower-level piece is `BaobabExecution.capture()`, which carries the context to a thread you manage yourself: `context.run(() -> ...)`.
 
 ### Real-world shapes
 
@@ -159,9 +233,105 @@ The runner commits a claim token, then holds a database row lock as an execution
 
 Recovery defaults to 30 seconds (`baobab.jobs.recovery-delay-seconds`, minimum 5). Only `resumable = true` methods may continue after interruption. Ordinary interrupted jobs become Failed and need reconciliation before an operator queues them again. A failed method is not automatically retried. Idempotent work or transactional per-item checkpoints remain the app's responsibility; external effects are not exactly-once.
 
-Each execution fence holds one database connection while the job runs; independently committed item work needs additional connections. Each running job therefore counts as two connections. At startup Baobab fits the workers into the pool (`baobab.datasource.maximum-pool-size`, default 10), keeping a fifth of it and at least two connections for requests. The default four workers fit the default pool. If you configure more than fit, the largest queue gives way first, every queue keeps one worker, and a warning names both settings. Raise the pool by two for each extra worker. A job that opens a separate transaction inside another one needs a third connection while it does.
+Each execution fence holds one database connection while the job runs; independently committed item work needs additional connections. Each running job therefore counts as two connections. At startup Baobab fits the workers into the pool (`baobab.datasource.maximum-pool-size`, default 14), keeping a fifth of it and at least two connections for requests. The default six workers fit the default pool. If you configure more than fit, the largest queue gives way first, every queue keeps one worker, and a warning names both settings. Raise the pool by two for each extra worker. A job that opens a separate transaction inside another one needs a third connection while it does.
 
 `baobab.scheduling.enabled=false` and upgrade maintenance prevent new dispatch. The poll interval defaults to 1 second; a completed chunk immediately offers the next fair queue turn without waiting for that poll.
+
+## Work over many records: `Baobab.batches()`
+
+For work over every record that matches, or over many people, such as a notice to a whole branch, a price change on
+50,000 items or a nightly sync, use a batch. It reads the records a page at a time and hands each page to a method of
+yours, inside one resumable background job:
+
+```java
+String job = Baobab.batches()
+        .over("Invoice", List.of(new FilterCriterion("status", SqlFilterOperator.EQ, "Overdue")))
+        .select("customer", "total", "due_date")   // read only these fields, as rows: a narrow page
+        .pageSize(200)                       // default baobab.pages.size (200); more than 1000 is read as 1000
+        .label("Remind overdue invoices")
+        .run("invoiceReminders", "send", Map.of("template", "overdue"));
+
+@Component("invoiceReminders")
+public class InvoiceReminders {
+    public BatchOutcome send(BatchPage page) {
+        List<Map<String, Object>> invoices = page.rows();     // with select; page.items(Invoice.class) without
+        // One page: update, send or call out. Make each page safe to run again.
+        return BatchOutcome.of(done, failed, skipped);    // or return nothing: every item counts as done
+    }
+}
+```
+
+- **Every record, once.** Pages follow the record id, so records added or changed while it runs don't shift a page
+  and none is read twice or missed. The last page is always delivered, empty if need be, with `page.last()` true, for
+  work that closes the run.
+- **Resumes.** After each page the job saves where it got to and its counts. A restart carries on from the next page;
+  the page that was running when it stopped runs again, so make a page safe to repeat.
+- **Tries a failed page again.** A page whose method throws (a deadlock, a failover, a busy service) runs again after
+  1, 2, 4 and 8 seconds, up to five tries (`BatchPage.MAX_ATTEMPTS`), before the batch fails. `page.attempt()` says
+  which try this is, and `page.lastAttempt()` is true on the last one, so your method can record what the run did not
+  reach before it rethrows. Reading the page and counting the records are tried the same way. Retrying the failed job
+  later carries on from that page.
+- **When it gives up.** `.whenFailed("method")` names a method on the same bean, `method(Map<String, Object> arguments,
+  String reason)`, called once when a page, its read or its count has failed on every try. Use it to settle what the
+  batch was doing, so nothing waits for a batch that has stopped:
+
+  ```java
+  Baobab.batches().over("Invoice", filters).whenFailed("importStopped").run("invoiceImport", "page", args);
+
+  public void importStopped(Map<String, Object> arguments, String reason) {
+      // mark the import as stopped, say how far it got
+  }
+  ```
+- **Who reads.** By default pages are read as the person who started the batch: their record limits apply and
+  fields hidden from them are left out. `.asSystem()` reads everything, for trusted framework or app work.
+- **Your own source.** `Baobab.batches().from("beanName")` reads pages from a bean that implements
+  `BaobabBatchSource` (`next(arguments, after, size)` returns the items and the key to carry on after), for things that
+  are not one document type, such as the people of several roles. A page may come back empty with a key to carry on
+  after (everything on it was left out); the batch ends only when there is no key, or the key stops moving.
+- **Results.** The job's result gives the items read, done, failed and skipped, and the number of pages. Each page is
+  one step of the job, so other work gets its turn between pages.
+- **Narrow rows.** `select(fields)` reads only those fields, as rows with `id`, through the query builder, which
+  applies the reader's record limits and hidden fields. A page of 200 narrow rows is a fraction of 200 records with
+  hundreds of fields.
+- **Limits.** Arguments are stored with the job and capped at 64 KiB: pass ids and filters, not records. A page size
+  is fitted to 1 to 1,000, not refused.
+
+### Size never fails a read
+
+Baobab keeps five kinds of limit apart:
+
+| Kind | Example | What happens |
+|---|---|---|
+| How much is read | every overdue invoice, a role's people, an export | Never refused, never cut quietly: pages (`more`, a cursor), a stream or a batch |
+| Too much at once | 600 saves with hooks, 20,000 messages | Waits its turn, with turns between workspaces, in a background job when it must happen |
+| One request's size | ids in one call, named recipients, job arguments, a file | May be refused, with the number and what to do instead |
+| Data shape | shares on one record, layouts per type | Refused when saved, with advice |
+| Cost | a 20,000-person SMS | Paced (Sends per second), never dropped |
+
+Memory follows pages in progress × page size × row width. Pages in progress are bounded by the job workers and async
+limits (4 per server by default), and row width by reading only the fields the work needs, so a batch over a million
+records holds a few pages.
+
+**Test with tight limits.** `./mvnw test -pl baobab-server -Ptight` runs the server tests with every framework page,
+queue and worker limit at 1 or 2 (`baobab.pages.size=2` and so on), so a handful of records crosses every page
+boundary, a full queue and a resume. Large numbers hide paging bugs; small limits show them. Set `baobab.pages.size`
+low in your app's own tests the same way.
+
+### Reading every record in code: `BaobabPages`
+
+`getList(type, filters, limit, offset)` returns at most `limit` records. Code that means "all of them" must not pick a
+large number and hope. The query builder's `each` and `pageAfter` (see [Queries](/build/queries)) are the usual way;
+`BaobabPages` does the same for typed `getList` reads:
+
+```java
+long count = BaobabPages.each((filters, order, size) -> service.getList("Invoice", filters, order, size, 0),
+        filters, 0, page -> page.forEach(this::check));          // 0: the framework page size
+List<RolePermission> all = BaobabPages.all((f, o, size) -> db.getList(RolePermission.class, f, o, size, 0), filters);
+```
+
+Pages follow the id, like a batch's. Use `each` in the request when the total is known to be small (a role's
+permissions), and a batch when it may be large or slow. A fixed number in the framework stays only where it is a stated
+limit that is refused or shown, and a build check fails on a new one.
 
 ## Scheduled jobs
 
@@ -195,7 +365,7 @@ Baobab ships these scheduled jobs:
 
 Every minute each server copies its [metrics](/operate/configuration#metrics) into **System Metric** records: one per metric and tag set, with count, average and maximum milliseconds. **Instance** names the server, and values count from that server's start, shown as **Counting Since**. Set `baobab.metrics.publish-enabled=false` to stop publishing.
 
-1. Open **Metrics** from Desk's Operations navigation.
+1. Open **Logs** under Operations in Desk's sidebar, then **Metrics**.
 2. Filter metric names, an exact server instance or tags; sort by publication time, count or timings.
 3. Open a series for its count, average/maximum milliseconds, tags and counting start.
 4. Use **Refresh metrics** to fetch the latest published snapshot. Refresh is manual.
@@ -217,8 +387,9 @@ manual Desk refresh and can be disabled with the existing property above.
 
 | Property | Default | Effect |
 | --- | --- | --- |
-| `baobab.jobs.poll-interval` | `1000` | Milliseconds between queue polls; free slots also dispatch after a chunk finishes |
-| `baobab.jobs.queues` | `short:1,normal:2,long:1` | Named queue worker allocations; 0–16 per queue, at most 64 total, fitted to the connection pool |
+| `baobab.jobs.poll-interval` | `10000` | Milliseconds between queue checks. A job added on this server starts as soon as its transaction commits, so this check only finds jobs added on other servers or that became due; free slots also dispatch after a chunk finishes. Each check first asks once whether any job waits; while none does, checks back off (10, 20, 40 seconds, then `baobab.jobs.idle-poll-max`) |
+| `baobab.jobs.idle-poll-max` | `60000` | Longest wait between checks on an idle server. A job added on another server wakes this one at once through [Redis](/build/shared-caches-and-locks#site-events); this wait only covers a missed message |
+| `baobab.jobs.queues` | `short:1,normal:2,long:1,reports:2` | Named queue worker allocations (`reports` runs report and list exports); 0–16 per queue, at most 64 total, fitted to the connection pool |
 | `baobab.jobs.workers` | `2` | Normal allocation when queues are not explicitly configured |
 | `baobab.jobs.recovery-delay-seconds` | `30` | Stale execution recovery threshold, minimum 5 seconds |
 | `baobab.jobs.initial-delay` | `5000` | Milliseconds before the first poll |
@@ -226,12 +397,9 @@ manual Desk refresh and can be disabled with the existing property above.
 | `baobab.scheduling.enabled` | `true` | `false` stops the job worker and scheduler on this instance |
 | `baobab.jobs.completed-retention-days` | `7` | Age at which completed jobs are deleted |
 | `baobab.jobs.failed-retention-days` | `30` | Age at which failed jobs are deleted |
-| `baobab.metrics.publish-interval` | `60000` | Milliseconds between System Metric updates |
-| `baobab.async.core-pool-size` | `5` | Threads kept for async hooks and log writes |
-| `baobab.async.max-pool-size` | `20` | Upper thread limit |
-| `baobab.async.queue-capacity` | `500` | Waiting tasks before the pool grows |
-
-When the async pool and its queue are full, new work runs on the calling thread instead of being refused, so a burst slows requests rather than failing saves that already committed.
+| `baobab.metrics.publish-interval` | `300000` | Milliseconds between System Metric updates |
+| `baobab.async.background-limit` | `500` | Background tasks (`Baobab.async()` and async hooks) waiting or running on a server; more are refused |
+| `baobab.async.limits` | empty | How many of a name run at once, such as `crm.push:10`; Baobab's own are `hooks:20`, `reports.setup:1`, `tree.fill:1` |
 
 Jobs and scheduled runs do not start while an upgrade holds the maintenance gate.
 
@@ -241,6 +409,7 @@ Instances that share a database can all run the worker and scheduler. Job claims
 
 ## Limits
 
+- A batch page holds 1 to 1,000 items (a bigger size is read as 1,000); a batch's arguments and saved place are capped at 64 KiB.
 - A scheduled run always runs in the `default` tenant, because scheduled jobs belong to the installation. To work in another tenant, wrap the work in `TenantContext.runAs(TenantContext.system(tenantId), ...)`.
 - After the recovery delay, an unlocked interrupted job is reclaimed. Ordinary jobs are marked `Failed` without replaying their work; resumable jobs continue from their own durable checkpoints. A live execution on another server is left alone.
 - Each server admits at most the sum of configured queue worker slots concurrently (default 4). A free slot immediately takes the next fair turn. Legacy jobs occupy a slot until they return; resumable jobs should yield bounded chunks.

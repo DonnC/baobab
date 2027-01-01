@@ -32,7 +32,7 @@ When a document is saved from its form, the server decides each field's storage:
 | Data, Url, Color, Select, Link to a non-Baobab target | `varchar(255)` |
 | Link to a Baobab document | `uuid` |
 | Int | `integer` |
-| Float, Currency | `decimal(18,2)` |
+| Float, Currency | `decimal(16+p, p)`, where p is the field's `precision` (decimal places, 0 to 9, default 2) |
 | Date | `date` |
 | Datetime, Time | `timestamp with time zone` |
 | Check | `boolean` |
@@ -91,6 +91,31 @@ Raw SQL is read-only. A query must be a single `SELECT` or `WITH` statement, and
 
 Always bind values as parameters and never build SQL from request text.
 
+### Locking a record
+
+Some rules read and then write: a stock count, a balance, the next number in a series. Two requests at once can both
+read the same value and both write, breaking the rule. Lock the record that guards it, inside one transaction:
+
+```java
+Baobab.transaction(() -> {
+    Baobab.lock("Branch", branch);        // a second request for this branch waits here
+    long onHand = countOnHand(branch);    // read...
+    if (onHand < quantity) throw new BaobabValidationException("Only " + onHand + " in stock.");
+    issue(branch, quantity);              // ...and write, with nobody in between
+    return null;
+});
+```
+
+- `Baobab.transaction(work)` runs `work` in one transaction (joining one already running): all of it is kept, or none
+  when it throws.
+- `Baobab.lock(type, name)` holds the record's row until that transaction ends; requests for other records go on. It
+  returns false when the record isn't there, and refuses to run outside a transaction, where it would hold nothing.
+- It writes the SQL for whichever database runs, so the table name is never written by hand (PostgreSQL needs it
+  quoted). For SQL of your own, `baobabDB.table("Task")` gives the table name as the database needs it.
+- When a command locks several records, lock them in one order, such as by name, so two commands can't wait on each
+  other. Keep the work inside short: everything else for that record waits.
+- There is no REST form: a lock lasts one transaction, and one request is already one.
+
 ### Acting for the user
 
 REST requests are checked against the caller's permissions before any code runs. Code inside your app is trusted, so decide whose rights it uses:
@@ -104,11 +129,11 @@ Baobab.requirePermission("Invoice", "DELETE");               // 403 unless permi
 Baobab.asSystem(() -> projectService.save(project));
 ```
 
-Document services (`Baobab.service(...)`) apply hooks, validation and history but never check permissions. Before you call one with input from a request, check with `Baobab.requirePermission`.
+Document services (`Baobab.service(...)`) apply hooks, validation and history but never check permissions. `Baobab.service(...)` returns the same transactional service Spring injects, so a save a hook refuses after writing leaves nothing behind on either path. Before you call one with input from a request, check with `Baobab.requirePermission`.
 
 ### Your own SQL for the current user
 
-Raw SQL knows nothing about permissions. When a report or portal answers a user, `Baobab.readable` gives your query the same limits as REST and Desk:
+For columns, totals and groups, [`Baobab.query`](/build/queries) does this for you in one statement. Raw SQL knows nothing about permissions. When a report or portal answers a user, `Baobab.readable` gives your query the same limits as REST and Desk:
 
 ```java
 var tasks = Baobab.readable("Task");          // 403 if they read no tasks
@@ -123,6 +148,9 @@ Long blocked = jdbc.queryForObject("SELECT COUNT(*) FROM " + baobabDB.table("Tas
 - Call `readable` once for each document type a query joins.
 
 `TaskPortalReadModel` in the Task app is a complete example, with totals, search and a joined project name.
+
+For a few fields of linked records, such as a task's project client, `Baobab.linked("Task", task, "project.client")`
+reads them by path with the same limits, without SQL. See [Printing](printing#linked-records-from-code).
 
 ### Choosing between the document API and raw SQL
 
@@ -142,7 +170,7 @@ Tenant-scoped operations require trusted `TenantContext`. The request boundary v
 
 Service caches and direct database writes are different layers. A direct SQL update can leave a service cache stale and omit tracking records. If you bypass the lifecycle, explicitly own coherence, audit and required notifications.
 
-Single records are cached in each server's memory for up to five minutes. A save or delete through Baobab clears the record on the server that made it, once the change commits. Other servers are not told, so with several servers a read outside a transaction can be up to five minutes old. Inside a write transaction the cache is skipped, and saving a record you loaded compares its `version` with the database, so an old copy cannot overwrite a newer one. The size is limited; see [cache settings](/operate/configuration#cache).
+Single records are cached in each server's memory for up to five minutes. A save or delete through Baobab clears the record on the server that made it, once the change commits, and the other servers of the site drop it at once through a [site event](/build/shared-caches-and-locks#site-events). A server that was cut off from Redis at that moment can show the old copy until it expires. Inside a write transaction the cache is skipped, and saving a record you loaded compares its `version` with the database, so an old copy cannot overwrite a newer one. The size is limited; see [cache settings](/operate/configuration#cache).
 
 Do not expose an unrestricted SQL endpoint to achieve throughput. Narrow, authorized projection or command endpoints are safer contracts for integrations.
 

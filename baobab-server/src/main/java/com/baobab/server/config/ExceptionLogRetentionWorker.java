@@ -18,17 +18,24 @@ public class ExceptionLogRetentionWorker {
     private final ExpiredDocumentPurger purger;
     private final BaobabExceptionLogProperties properties;
 
-    public ExceptionLogRetentionWorker(ExpiredDocumentPurger purger, BaobabExceptionLogProperties properties) {
+    private final org.springframework.beans.factory.ObjectProvider<com.baobab.core.settings.BaobabSettingsProvider> settings;
+
+    public ExceptionLogRetentionWorker(ExpiredDocumentPurger purger, BaobabExceptionLogProperties properties,
+                                       org.springframework.beans.factory.ObjectProvider<com.baobab.core.settings.BaobabSettingsProvider> settings) {
         this.purger = purger;
         this.properties = properties;
+        this.settings = settings;
     }
 
     @BaobabJob(schedule = "@daily",
-            description = "Deletes exception log entries older than baobab.exceptions.retention-days (default 14).")
+            description = "Deletes exception log entries older than System Settings → Housekeeping says (default 14 days, baobab.exceptions.retention-days).")
     public void purgeExpiredLogs() {
-        int purged = purgeOlderThan(LocalDateTime.now().minusDays(Math.max(1, properties.getRetentionDays())));
+        var chosen = settings.getIfAvailable();
+        int days = Math.max(1, chosen == null ? properties.getRetentionDays()
+                : chosen.of(BaobabConstants.DEFAULT_TENANT).housekeeping().exceptionLogDays());
+        int purged = purgeOlderThan(LocalDateTime.now().minusDays(days));
         if (purged > 0) {
-            log.info("Purged {} expired exception log record(s) older than {} day(s)", purged, properties.getRetentionDays());
+            log.info("Purged {} expired exception log record(s) older than {} day(s)", purged, days);
         }
     }
 

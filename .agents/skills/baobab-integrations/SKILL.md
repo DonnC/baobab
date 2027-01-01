@@ -57,6 +57,22 @@ A synchronous call runs inside the save, holding a request thread and a database
 - Decide whether an outage blocks the save or is retried separately.
 - A rollback cannot undo a call that reached the other system.
 
+## Integration requests
+
+`Baobab.integrationRequests()` keeps one call to or from another system as an Integration Request record. It is a plain
+record: saving one sends, waits for and retries nothing.
+
+- `save(IntegrationRequest.outbound(service, action).about(record).endpoint("POST /v1/x").externalId(id).parent(name).request(body))`;
+  `inbound(...)` for webhooks. Returns the record, named `IR-YYYYMMDD-######` (a new sequence each day), status Pending unless `.status(...)` says otherwise.
+- `update(name, status, httpStatus, response, error)`: null leaves a value as it was. Statuses: Pending, Completed, Failed, Cancelled.
+- `get(name)`, `byExternalId(service, id)`, `find(Map.of("status", "Failed"), after, size)`: a cursor page, newest first, on
+  `service_name`, `action`, `direction`, `status`, `external_id`, `reference_type`, `reference_id`, `parent_request`.
+- Bodies are text or JSON, capped at 256 KB (error 16 KB), shortened past that with `truncated` set. The endpoint's query
+  string is dropped. Leave secrets out of bodies.
+- Read-only in Desk and the generic document API. REST: `POST /api/integration-requests` (Create), `PATCH /{name}`
+  (Write), `GET /{name}` and `GET ?service=&status=&external_id=&after=&size=` (Read, record limits applied; lists omit bodies).
+- Retention is the app's policy, with a scheduled job. See `docs/build/integrations.mdx`.
+
 ## Reliable delivery
 
 Hooks do not guarantee delivery. For it, build a durable outbox: in the same transaction, save a document describing the message; a scheduled job sends pending ones, marks them, and retries. Consumers must be idempotent. Decide whether a downstream failure blocks the business action or becomes a separately retried operation.
@@ -148,7 +164,7 @@ Give each integration its own `User` with a machine client and narrow roles (`ba
 - Version a changed endpoint with `@GetMapping(version = "2")`. Callers send `X-Baobab-Api-Version`; without it they get version 1.
 - Bound request sizes and paginate reads.
 - Define timeouts and retries.
-- Design idempotency where a repeat could create a duplicate. Generic CRUD provides none.
+- Send `Idempotency-Key` on any POST/PUT/PATCH/DELETE a retry could repeat: the same person and key within `baobab.api.idempotency-hours` (24) gets the first answer with `Idempotency-Replayed: true`, on any server; another request with that key is 422 BB-35, a repeat while the first runs is 409 BB-36. 5xx answers are not kept. In Java, `Baobab.idempotent(name, ttl).run(key, Type.class, work)` does work once for a key (charges, outbound orders).
 - Send `version` on updates to detect conflicts.
 - Large imports use a job with per-row outcomes, not one huge HTTP transaction.
 
@@ -173,9 +189,10 @@ Do not move every service into Baobab, or let services edit its database directl
 The Desk assistant runs as the signed-in user. Full guide: `docs/build/assistant.mdx`.
 
 - **Knowledge:** markdown with `title`/`description` front matter under `src/main/resources/baobab/knowledge/<app-id>/` is found automatically. Write it for a reader who asks "how do I…": one topic per heading, because search returns sections.
-- **Tools:** a `@BaobabAiTools` bean with Spring AI `@Tool` methods; `requiresConfirmation = true` asks the user first. Implement `com.baobab.core.ai.BaobabAiTool` to word the question or limit who gets the tool: return `BaobabAiApproval.read(...)` or `write(...)` from `approval` for anything that touches records, so the user is asked first. Use the document APIs, not raw SQL, so permissions and field rules apply. Keep results small; never return secrets.
-- **Agents:** a Spring bean implementing `BaobabAiAgent` (id, label, guidance, `offers(tool)`, `available(context)`), or a `BaobabAiAgentCatalog` for agents stored as records. Build on the existing engine; never give an agent its own approvals or guardrails.
-- **The model in your own code:** `Baobab.ai().client()` is Spring AI's `ChatClient` on the workspace's model, within its limits. Check `Baobab.ai().available()` first. Tools given to it run without asking.
+- **Tools:** a `@BaobabAiTools` bean with Spring AI `@Tool` methods; `requiresConfirmation = true` asks the user first; mark a tool that returns record data `@BaobabAiReadsRecords("Read …")` so it asks like a record read, honours "allow for this chat" and is audited. Implement `com.baobab.core.ai.BaobabAiTool` to word the question or limit who gets the tool: return `BaobabAiApproval.read(...)` or `write(...)` from `approval` for anything that touches records, so the user is asked first. Use the document APIs, not raw SQL, so permissions and field rules apply. Keep results small; never return secrets. A tool with neither `@BaobabAiReadsRecords` nor `@BaobabAiNoRecords` (and a `BaobabAiTool` keeping the default `approval`) is treated as reading records: asked and audited. App tool results are always scanned for planted instructions. Tools reading with SQL or own services must check access themselves.
+- **Agents:** a Spring bean implementing `BaobabAiAgent` (id, label, guidance, `tools()`: the tool names it may use, nothing else, so later tools never widen it; or override `offers(tool)`; `available(context)`), or a `BaobabAiAgentCatalog` for agents stored as records. Only the default `assistant` offers every tool. `GET /api/ai/agents/{agent}/tools` lists an agent's effective tools for the caller.
+- **Chat privacy and usage:** the chat shows where questions go (`processing`: `network` or `outside` in `GET /api/ai/status`), the types allowed for the chat with revoke (`DELETE /api/ai/conversations/{id}/allowed-reads/{type}`; the conversation response lists `allowed_reads`), and the last answer's tokens. Streaming holds back 400 characters so a reply repeating the instructions is stopped before it reaches the browser. Each step's message stores `usage` (provider, model, `answered_by`, input/output/cached tokens, reported); a stopped step keeps its estimate. A conversation reads its newest 200 messages (`earlier`/`before`, `?before=` for the previous page); usage totals are SQL aggregates.
+- **The model in your own code:** `Baobab.ai().client()` is Spring AI's `ChatClient` on the workspace's model, within its limits. Check `Baobab.ai().available()` first. Tools given to it run without asking. Its tokens count on the same shared daily and monthly counters as the chat (checked before the call, added after); the chat additionally reserves each step, stops on **Stop** or a closed connection, keeps approved batches within Max tool calls and stops starting steps after 10 minutes. It has no approval cards or guardrails of its own: tools you attach run without asking. Don't keep the client; it carries the current user. MCP: no cards; changes and SQL refused unless `baobab.ai.mcp.allow-changes`, then the client asks; `asked_by_client` is unverified; tokens not counted. See "What each way of using the model guarantees" in `docs/build/assistant.mdx`.
 - **Providers:** a Spring bean implementing `BaobabAiProvider` that returns a Spring AI `ChatModel`. Its `id` appears in AI Settings. Never log the key or message content.
 - **Other AI clients:** `spring.ai.mcp.server.enabled=true` offers the tools at `/mcp` to signed-in callers; changes and SQL need `baobab.ai.mcp.allow-changes`.
 - **Methods:** the assistant runs only `@BaobabMethod(assistant = true)` methods. Mark only methods that change that record and nothing outside Baobab.

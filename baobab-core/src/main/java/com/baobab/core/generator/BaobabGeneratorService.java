@@ -1,5 +1,7 @@
 package com.baobab.core.generator;
 
+import com.baobab.core.metadata.BTreeSettings;
+
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
@@ -100,6 +102,7 @@ public class BaobabGeneratorService {
         return !Boolean.TRUE.equals(model.get("tableExists"))
                 || !((List<?>) model.get("newFields")).isEmpty()
                 || !((List<?>) model.get("retypedFields")).isEmpty()
+                || !((List<?>) model.get("rescaledFields")).isEmpty()
                 || !((List<?>) model.get("retiredFields")).isEmpty()
                 || (Boolean.TRUE.equals(model.get("includeForeignKeys"))
                     && (!((List<?>) model.get("linkForeignKeys")).isEmpty() || Boolean.TRUE.equals(model.get("childForeignKeyMissing"))));
@@ -120,8 +123,12 @@ public class BaobabGeneratorService {
             // already matches, so skip reading its structure and generating the changelog again.
             String inputsKey = "inputs/" + changelogName;
             // A child's columns also depend on which parents name it, so they are part of the inputs.
-            String inputs = definition + "|" + options + "|" + parentsOf(definition) + "|" + changelogTemplate();
-            if (migrationService.alreadyApplied(inputsKey, inputs)) {
+            // Whether trigram search indexes can be built is an input too, so adding pg_trgm later builds them.
+            // The index rules are an input as well: raise INDEX_RULES whenever planBaseIndexes changes, so tables
+            // that already match their definition are checked once more and get the new indexes.
+            String inputs = definition + "|" + options + "|" + parentsOf(definition) + "|" + changelogTemplate()
+                    + "|trigram=" + migrationService.trigramAvailable() + "|indexes=" + INDEX_RULES;
+            if (!migrationService.needsResync(definition.tableName()) && migrationService.alreadyApplied(inputsKey, inputs)) {
                 return false;
             }
             Files.createDirectories(bootstrapRoot);
@@ -132,6 +139,10 @@ public class BaobabGeneratorService {
             // content means there is nothing to change.
             boolean applied = migrationService.executeMigrationIfChanged(
                     "runtime/" + changelogName, changelogPath.toString());
+            // Only a real sync removes indexes no longer wanted; planning (the read-only schema check) never does.
+            for (Object stale : (List<?>) model.get("staleIndexes")) {
+                migrationService.dropIndex((String) stale);
+            }
             // A unique index held back by duplicate values is tried again on the next sync, once they are fixed.
             List<?> waiting = (List<?>) model.get("waitingIndexes");
             if (waiting.isEmpty()) {
@@ -193,6 +204,10 @@ public class BaobabGeneratorService {
             relationAwareFields.add(relationSystemField("parentfield", "varchar(140)"));
             relationAwareFields.add(relationSystemField("idx", "integer"));
         }
+        if (definition.isTree()) {
+            relationAwareFields.add(relationSystemField(BTreeSettings.PATH_COLUMN, "varchar(" + BTreeSettings.PATH_LENGTH + ")"));
+            relationAwareFields.add(relationSystemField(BTreeSettings.DEPTH_COLUMN, "integer"));
+        }
         if (existingColumns == null || existingColumns.isEmpty()) {
             return relationAwareFields;
         }
@@ -217,6 +232,27 @@ public class BaobabGeneratorService {
                 .toList();
     }
 
+    /**
+     * Decimal columns whose decimal places changed: altered in place, keeping their values (more places add zeros,
+     * fewer round), unlike a change of type, which starts a new column.
+     */
+    private List<FieldModel> detectRescaledFields(BResourceDefinition definition, List<String> existingColumns, List<FieldModel> retyped) {
+        if (existingColumns == null || existingColumns.isEmpty()) return List.of();
+        Map<String, Integer> scales = migrationService.getExistingDecimalScales(definition.tableName());
+        Set<String> retypedColumns = retyped.stream().map(FieldModel::getDbColumnName).collect(Collectors.toSet());
+        return definition.fields().stream()
+                .filter(this::isSchemaColumnField)
+                .filter(field -> field.fieldtype() == BFieldType.FLOAT || field.fieldtype() == BFieldType.CURRENCY)
+                .map(field -> java.util.Map.entry(field, mapField(definition, field)))
+                .filter(entry -> !retypedColumns.contains(entry.getValue().getDbColumnName()))
+                .filter(entry -> {
+                    Integer current = scales.get(entry.getValue().getDbColumnName().toLowerCase(Locale.ROOT));
+                    return current != null && current != entry.getKey().decimals();
+                })
+                .map(java.util.Map.Entry::getValue)
+                .toList();
+    }
+
     private List<String> detectRetiredFields(BResourceDefinition definition,
             List<String> existingColumns) {
         if (existingColumns == null || existingColumns.isEmpty())
@@ -231,7 +267,7 @@ public class BaobabGeneratorService {
         // System columns to ignore
         List<String> systemColumns = List.of("id", "name", "tenant_id", "owner", "created_at", "modified_at",
                 "created_by", "modified_by", "docstatus", "version", "additional_data",
-                "parent_id", "parenttype", "parentfield", "idx");
+                "parent_id", "parenttype", "parentfield", "idx", BTreeSettings.PATH_COLUMN, BTreeSettings.DEPTH_COLUMN);
 
         return existingColumns.stream()
                 .filter(col -> !currentFieldNames.contains(col))
@@ -266,6 +302,7 @@ public class BaobabGeneratorService {
         // a new one of the right type, so saves never meet a column of the wrong type.
         List<FieldModel> retypedFields = detectRetypedFields(definition, existingColumns);
         model.put("retypedFields", retypedFields);
+        model.put("rescaledFields", detectRescaledFields(definition, existingColumns, retypedFields));
         Set<String> existingForeignKeys = migrationService.getExistingForeignKeys(definition.tableName());
         ChildRelationModel childRelation = detectChildRelation(definition).orElse(null);
         model.put("childRelation", childRelation);
@@ -274,6 +311,9 @@ public class BaobabGeneratorService {
 
         List<FieldModel> newFields = detectNewFields(definition, existingColumns, childRelation);
         model.put("newFields", newFields);
+        // A path prefix is estimated badly with the default statistics, and PostgreSQL then scans the table.
+        model.put("treeStatistics", definition.isTree() && newFields.stream()
+                .anyMatch(field -> BTreeSettings.PATH_COLUMN.equals(field.getDbColumnName())));
         model.put("linkForeignKeys", definition.fields().stream()
                 .filter(this::isManagedLinkField)
                 .filter(field -> field.options() != null && !field.options().isBlank())
@@ -299,13 +339,125 @@ public class BaobabGeneratorService {
                 ? planFieldIndexes(definition, existingColumns, retypedFields, dropIndexes, createIndexes) : List.of());
         model.put("dropIndexes", dropIndexes);
         model.put("createIndexes", createIndexes);
+        List<String> staleIndexes = new ArrayList<>();
+        model.put("baseIndexes", options.isIncludeIndexes() ? planBaseIndexes(definition, childRelation, staleIndexes) : List.of());
+        model.put("staleIndexes", staleIndexes);
 
         return model;
+    }
+
+    /** Indexes every table gets whatever its fields: rows by their record, and the newest-first list order. */
+    static final String BASE_INDEX_PREFIX = "bidx_";
+
+    /** The version of the rules in {@link #planBaseIndexes}; part of the sync inputs, so a change reaches every table. */
+    static final int INDEX_RULES = 9;
+
+    /**
+     * The indexes every list and table-row read needs: {@code (parent_id, parentfield, idx)} on table rows, so a
+     * record's rows load without scanning every row of the type, and {@code ([tenant_id,] modified_at, created_at)},
+     * which serves the newest-first default order (read backwards) with a short stop at the page size.
+     * Only missing ones are returned; on PostgreSQL they are built without blocking writes. Search indexes no longer
+     * wanted go into {@code stale}, for the sync to drop.
+     */
+    private List<IndexModel> planBaseIndexes(BResourceDefinition definition, ChildRelationModel childRelation, List<String> stale) {
+        Set<String> existing = migrationService.getExistingIndexes(definition.tableName());
+        List<IndexModel> wanted = new ArrayList<>();
+        if (childRelation != null) {
+            wanted.add(IndexModel.builder().indexName(baseIndexName(definition.resourceName(), "parent"))
+                    .column("parent_id").columns(List.of("parent_id", "parentfield", "idx")).build());
+        }
+        wanted.add(IndexModel.builder().indexName(baseIndexName(definition.resourceName(), "recent"))
+                .column("modified_at")
+                .columns(definition.tenantScoped() ? List.of("tenant_id", "modified_at", "created_at")
+                        : List.of("modified_at", "created_at"))
+                .build());
+        if (definition.isTree()) {
+            // One page of a record's children in tree order, read from the index alone; and everything under a record,
+            // where the path index serves "starts with" on PostgreSQL too.
+            String parent = definition.tree().parentField().toLowerCase(Locale.ROOT);
+            String order = BTreeSettings.childOrderColumn(definition).toLowerCase(Locale.ROOT);
+            List<String> child = new ArrayList<>();
+            if (definition.tenantScoped()) child.add("tenant_id");
+            child.addAll(List.of(parent, order, "modified_at", "created_at"));
+            wanted.add(IndexModel.builder().indexName(baseIndexName(definition.resourceName(), "tchild_" + order)).column(parent)
+                    .columns(child.stream().distinct().toList()).build());
+            wanted.add(IndexModel.builder().indexName(baseIndexName(definition.resourceName(), "tpath"))
+                    .column(BTreeSettings.PATH_COLUMN).pgOpclass("varchar_pattern_ops")
+                    .columns(definition.tenantScoped() ? List.of("tenant_id", BTreeSettings.PATH_COLUMN) : List.of(BTreeSettings.PATH_COLUMN))
+                    .build());
+        }
+        boolean searched = com.baobab.core.metadata.BaobabSearchFields.searched(definition, childRelation != null);
+        // Existing search indexes are kept even when pg_trgm cannot be used now (off the search path, or the check
+        // failed): they still serve searches. Whether it can be used only decides what is built.
+        Set<String> keepSearch = new java.util.HashSet<>();
+        if (searched) {
+            boolean trigram = migrationService.trigramAvailable();
+            searchedColumns(definition).forEach((column, expression) -> {
+                // Values in extra data get "searchx_", so a field moved to its own column gets a new index, not the old one.
+                String name = baseIndexName(definition.resourceName(), (expression == null ? "search_" : "searchx_") + column);
+                keepSearch.add(name);
+                if (trigram) {
+                    wanted.add(IndexModel.builder().indexName(name).column(column).columns(List.of(column))
+                            .expression(expression).trigram(true).build());
+                }
+            });
+        }
+        if (searched) {
+            // A search matching a dropdown's wording becomes an exact match on its values: an ordinary index serves it.
+            // A field already indexed has the same (tenant_id, column) index, so it needs no second one.
+            com.baobab.core.metadata.BaobabSearchFields.selects(definition).stream().limit(com.baobab.core.metadata.BaobabSearchFields.MAX)
+                    .filter(field -> !field.indexed() && !field.unique())
+                    .map(field -> mapField(definition, field).getDbColumnName().toLowerCase(Locale.ROOT))
+                    .forEach(column -> wanted.add(IndexModel.builder()
+                            .indexName(baseIndexName(definition.resourceName(), "sel_" + column)).column(column)
+                            .columns(definition.tenantScoped() ? List.of("tenant_id", column) : List.of(column)).build()));
+        }
+        // Search indexes no longer wanted (the field left the list, or the type became rows or a log) cost every write.
+        Set<String> keep = wanted.stream().map(IndexModel::getIndexName).collect(java.util.stream.Collectors.toSet());
+        keep.addAll(keepSearch);
+        String own = BASE_INDEX_PREFIX + definition.resourceName().toLowerCase(Locale.ROOT) + "_";
+        existing.stream().filter(name -> (name.startsWith(own + "search_") || name.startsWith(own + "searchx_") || name.startsWith(own + "sel_")
+                        || name.equals(baseIndexName(definition.resourceName(), "tparent")) || name.equals(baseIndexName(definition.resourceName(), "tpath"))
+                        || name.startsWith(own + "tchild_"))
+                        && !keep.contains(name))
+                .forEach(stale::add);
+        return wanted.stream().filter(index -> !existing.contains(index.getIndexName())).toList();
+    }
+
+    /**
+     * What "contains" searches read, by the column (or fieldname) each index is named after: {@code null} for a real
+     * column, or the PostgreSQL expression for a name kept in extra data, written as the search writes it.
+     */
+    private Map<String, String> searchedColumns(BResourceDefinition definition) {
+        Map<String, String> columns = new java.util.LinkedHashMap<>();
+        for (String name : com.baobab.core.metadata.BaobabSearchFields.of(definition)) {
+            BFieldDefinition field = definition.fields().stream().filter(candidate -> candidate.fieldname().equals(name)).findFirst().orElse(null);
+            if (field == null) {
+                columns.put(name, null);
+            } else if (com.baobab.core.metadata.BaobabSearchFields.nameInExtraData(field)) {
+                columns.put(name.toLowerCase(Locale.ROOT),
+                        "(" + com.baobab.core.persistence.BaobabSqlDialect.POSTGRESQL.jsonTextExpression(null, field.fieldname()) + ")");
+            } else {
+                columns.put(mapField(definition, field).getDbColumnName().toLowerCase(Locale.ROOT), null);
+            }
+        }
+        return columns;
+    }
+
+    static String baseIndexName(String resourceName, String purpose) {
+        String name = BASE_INDEX_PREFIX + resourceName.toLowerCase(Locale.ROOT) + "_" + purpose;
+        if (name.length() <= MAX_INDEX_NAME_LENGTH) {
+            return name;
+        }
+        String hash = Integer.toHexString(name.hashCode() & 0x7fffffff);
+        return name.substring(0, MAX_INDEX_NAME_LENGTH - hash.length() - 1) + "_" + hash;
     }
 
     /** Index names schema sync owns start with these; other indexes on the table are never touched. */
     static final String FIELD_INDEX_PREFIX = "fidx_";
     static final String UNIQUE_FIELD_INDEX_PREFIX = "fuq_";
+    /** Indexes a document type declares over several fields; see {@link com.baobab.core.metadata.BIndexDefinition}. */
+    static final String COMPOSITE_INDEX_PREFIX = "cidx_";
     private static final int MAX_INDEX_NAME_LENGTH = 63;
 
     /**
@@ -327,27 +479,49 @@ public class BaobabGeneratorService {
             }
             FieldModel column = mapField(definition, field);
             String columnName = column.getDbColumnName().toLowerCase(Locale.ROOT);
-            String indexName = fieldIndexName(definition.resourceName(), columnName, field.unique());
+            // An indexed Link also serves "records of these units, newest first" (record scopes, filtered lists) from
+            // the index alone, so it carries the list order; its own name lets existing tables move to it.
+            boolean recent = field.fieldtype() == BFieldType.LINK && !field.unique();
+            String indexName = fieldIndexName(definition.resourceName(), recent ? columnName + "_r" : columnName, field.unique());
             boolean text = "text".equals(BaobabMigrationService.typeFamily(column.getSqlType()));
+            List<String> columns = new ArrayList<>(definition.tenantScoped() ? List.of("tenant_id", columnName) : List.of(columnName));
+            if (recent) columns.addAll(List.of("modified_at", "created_at"));
             wanted.put(indexName, IndexModel.builder()
                     .indexName(indexName)
                     .column(columnName)
-                    .columns(definition.tenantScoped() ? List.of("tenant_id", columnName) : List.of(columnName))
+                    .columns(columns)
                     .unique(field.unique())
                     .clearBlanks(field.unique() && text)
                     .build());
         }
+        // Declared indexes over several fields, in their order, after the workspace.
+        for (com.baobab.core.metadata.BIndexDefinition declared : definition.indexes()) {
+            List<String> columns = new ArrayList<>(definition.tenantScoped() ? List.of("tenant_id") : List.of());
+            for (String name : declared.fields()) {
+                BFieldDefinition field = definition.getRequiredField(name);
+                if (effectiveStorage(field) != FieldStorage.PHYSICAL || field.fieldtype() == BFieldType.TABLE) {
+                    throw new com.baobab.core.exception.BaobabConfigurationException(definition.resourceName()
+                            + ": the index on " + declared.fields() + " names " + name
+                            + ", which is not stored in its own column; only such fields can be indexed");
+                }
+                columns.add(mapField(definition, field).getDbColumnName().toLowerCase(Locale.ROOT));
+            }
+            List<String> own = columns.subList(definition.tenantScoped() ? 1 : 0, columns.size());
+            String indexName = compositeIndexName(definition.resourceName(), own);
+            wanted.put(indexName, IndexModel.builder().indexName(indexName).column(own.get(0)).columns(columns).build());
+        }
         for (String name : existing) {
-            boolean managed = name.startsWith(FIELD_INDEX_PREFIX) || name.startsWith(UNIQUE_FIELD_INDEX_PREFIX);
+            boolean managed = name.startsWith(FIELD_INDEX_PREFIX) || name.startsWith(UNIQUE_FIELD_INDEX_PREFIX)
+                    || name.startsWith(COMPOSITE_INDEX_PREFIX);
             IndexModel keep = wanted.get(name);
-            if (managed && (keep == null || retyped.contains(keep.getColumn()))) {
+            if (managed && (keep == null || touches(keep, retyped))) {
                 drops.add(name);
             }
         }
         List<String> waiting = new ArrayList<>();
         for (IndexModel index : wanted.values()) {
             boolean columnHasRows = existingColumns.contains(index.getColumn()) && !retyped.contains(index.getColumn());
-            if (existing.contains(index.getIndexName()) && !retyped.contains(index.getColumn())) {
+            if (existing.contains(index.getIndexName()) && !touches(index, retyped)) {
                 continue;
             }
             if (index.isUnique() && columnHasRows && migrationService.hasDuplicateValues(
@@ -358,6 +532,21 @@ public class BaobabGeneratorService {
             creates.add(index);
         }
         return waiting;
+    }
+
+    /** Whether any column of {@code index} changed type, so it must be built again. */
+    private static boolean touches(IndexModel index, Set<String> retyped) {
+        return index.getColumns() != null && index.getColumns().stream().anyMatch(retyped::contains);
+    }
+
+    /** {@code cidx_<document>_<column>_<column>…}, shortened with a hash past 63 characters. */
+    static String compositeIndexName(String resourceName, List<String> columns) {
+        String name = COMPOSITE_INDEX_PREFIX + resourceName.toLowerCase(Locale.ROOT) + "_" + String.join("_", columns);
+        if (name.length() <= MAX_INDEX_NAME_LENGTH) {
+            return name;
+        }
+        String hash = Integer.toHexString(name.hashCode() & 0x7fffffff);
+        return name.substring(0, MAX_INDEX_NAME_LENGTH - hash.length() - 1) + "_" + hash;
     }
 
     /** {@code fuq_<document>_<column>} or {@code fidx_<document>_<column>}, shortened with a hash past 63 characters. */
@@ -396,7 +585,8 @@ public class BaobabGeneratorService {
                 break;
             case FLOAT, CURRENCY:
                 javaType = "java.math.BigDecimal";
-                sqlType = "decimal(18,2)";
+                // Sixteen whole digits whatever the decimal places: decimal(18,2) by default, decimal(22,6) for 6.
+                sqlType = "decimal(" + (16 + field.decimals()) + "," + field.decimals() + ")";
                 break;
             case DATE:
                 javaType = "java.time.LocalDate";
@@ -668,6 +858,12 @@ public class BaobabGeneratorService {
         private List<String> columns;
         private boolean unique;
         private boolean clearBlanks;
+        /** A PostgreSQL trigram index on the lower-case value, for "contains" searches. */
+        private boolean trigram;
+        /** For a trigram index on a value kept in extra data: the expression in place of the column. */
+        private String expression;
+        /** On PostgreSQL, the operator class for {@code column}, such as {@code varchar_pattern_ops} for "starts with". */
+        private String pgOpclass;
     }
 
     @Data

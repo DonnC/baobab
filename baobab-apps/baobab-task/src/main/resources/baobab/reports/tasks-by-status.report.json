@@ -1,0 +1,20 @@
+{
+  "report_key": "task.tasks-by-status",
+  "title": "Tasks by status and priority",
+  "source": "Query",
+  "document_type": "Task",
+  "description": "How many tasks sit in each status and priority, optionally for one project or person.",
+  "query": {
+    "columns": [
+      {"as": "status", "expression": "status"},
+      {"as": "priority", "expression": "priority"},
+      {"as": "tasks", "aggregate": "count"}
+    ],
+    "group_by": ["status", "priority"],
+    "order_by": [{"column": "status"}, {"column": "tasks", "descending": true}]
+  },
+  "filters": [
+    {"fieldname": "project", "label": "Project", "fieldtype": "Link", "options": "Project"},
+    {"fieldname": "assigned_to", "label": "Assigned to", "fieldtype": "Link", "options": "User"}
+  ]
+}

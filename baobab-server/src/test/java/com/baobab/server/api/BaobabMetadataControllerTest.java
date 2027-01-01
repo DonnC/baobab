@@ -114,11 +114,11 @@ class BaobabMetadataControllerTest {
                         .header("X-Baobab-Tenant", TENANT)
                         .header("X-Baobab-Actor", ACTOR))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.vant_schema.sections[0].columns[0].fields[1].fieldtype").value("Url"))
-                .andExpect(jsonPath("$.vant_schema.sections[0].columns[0].fields[1].link_config.data_source")
+                .andExpect(jsonPath("$.vant_schema.steps[0].sections[0].columns[0].fields[1].fieldtype").value("Url"))
+                .andExpect(jsonPath("$.vant_schema.steps[0].sections[0].columns[0].fields[1].link_config.data_source")
                         .value("/api/core/document/Module/options"))
-                .andExpect(jsonPath("$.vant_schema.sections[0].columns[1].fields[0].fieldtype").value("Url"))
-                .andExpect(jsonPath("$.vant_schema.sections[0].columns[1].fields[0].link_config.data_source")
+                .andExpect(jsonPath("$.vant_schema.steps[0].sections[0].columns[1].fields[0].fieldtype").value("Url"))
+                .andExpect(jsonPath("$.vant_schema.steps[0].sections[0].columns[1].fields[0].link_config.data_source")
                         .value("/api/core/document/Document/options"));
     }
 
@@ -333,8 +333,16 @@ class BaobabMetadataControllerTest {
                 .andExpect(jsonPath("$.script_editor.provider").value("vant-monaco"))
                 .andExpect(jsonPath("$.script_editor.runtime_api").value("frm"))
                 .andExpect(jsonPath("$.runtime_metadata.currentUser.email").value(ACTOR))
-                .andExpect(jsonPath("$.runtime_metadata.permissions.modules.testapp.access").value(true))
-                .andExpect(jsonPath("$.runtime_metadata.permissions.documents.Task.read").value(true));
+                .andExpect(jsonPath("$.runtime_metadata.document_type").value("Task"))
+                .andExpect(jsonPath("$.runtime_metadata.permissions").doesNotExist());
+
+        // A list learns how fields are shown without loading the whole design.
+        mockMvc.perform(get("/api/core/document/Task/field-types")
+                        .header("X-Baobab-Tenant", TENANT)
+                        .header("X-Baobab-Actor", ACTOR))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.*.fieldtype").isNotEmpty())
+                .andExpect(jsonPath("$.*.label").doesNotExist());
 
         mockMvc.perform(put("/api/core/document/Task/client-script")
                         .header("X-Baobab-Tenant", "tenant-alpha")

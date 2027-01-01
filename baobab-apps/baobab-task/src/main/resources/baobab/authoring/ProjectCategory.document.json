@@ -1,0 +1,112 @@
+{
+  "name": "ProjectCategory",
+  "module": "task",
+  "description": "Project Category",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Project Category",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "table_name": "tabProjectCategory",
+    "autoname": "field:category_name",
+    "tree": {
+      "parent_field": "parent_category",
+      "group_field": "is_group",
+      "order_field": "sort_order",
+      "code_field": "code",
+      "value_fields": [
+        "budget"
+      ]
+    }
+  },
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "project-category-name",
+              "fieldname": "category_name",
+              "fieldtype": "Data",
+              "label": "Category Name",
+              "mandatory": true,
+              "indexed": true,
+              "in_list_view": true
+            },
+            {
+              "id": "project-category-parent",
+              "fieldname": "parent_category",
+              "fieldtype": "Link",
+              "label": "Parent Category",
+              "options": "ProjectCategory",
+              "in_list_view": true,
+              "link_config": {
+                "method": "GET",
+                "cache": true,
+                "min_query_length": 0,
+                "page_size": 20,
+                "search_param": "q",
+                "limit_param": "limit",
+                "data_source": "baobab://document/ProjectCategory",
+                "mapping": {
+                  "id": "id",
+                  "title": "title",
+                  "description": "description"
+                },
+                "results_path": "items",
+                "filters": {
+                  "is_group": 1
+                }
+              },
+              "description": "The category this one sits under. Leave empty for a top category."
+            },
+            {
+              "id": "project-category-group",
+              "fieldname": "is_group",
+              "fieldtype": "Check",
+              "label": "Is Group",
+              "description": "Tick when other categories sit under this one."
+            }
+          ]
+        },
+        {
+          "id": "generated_right",
+          "fields": [
+            {
+              "id": "project-category-code",
+              "fieldname": "code",
+              "fieldtype": "Data",
+              "label": "Code",
+              "in_list_view": true
+            },
+            {
+              "id": "project-category-order",
+              "fieldname": "sort_order",
+              "fieldtype": "Int",
+              "label": "Sort Order",
+              "description": "Lower numbers show first within a level."
+            },
+            {
+              "id": "project-category-budget",
+              "fieldname": "budget",
+              "fieldtype": "Float",
+              "label": "Annual Budget",
+              "in_list_view": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": []
+}

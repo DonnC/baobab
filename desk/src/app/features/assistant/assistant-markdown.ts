@@ -93,12 +93,19 @@ function inline(text: string): string {
   }).join('');
 }
 
+/**
+ * Only Desk's own pages become links. A reply can be steered by text in a record, so a link to another site could
+ * carry data out in one click; those are shown as text, which a person can still copy on purpose.
+ */
 function link(label: string, href: string): string {
   const decoded = href.replace(/&amp;/g, '&');
-  const safe = /^https?:\/\//i.test(decoded) || (decoded.startsWith('/') && !decoded.startsWith('//'));
-  if (!safe) return `${label} (${href})`;
-  const external = /^https?:\/\//i.test(decoded);
-  return `<a href="${href}"${external ? ' target="_blank" rel="noopener noreferrer"' : ''}>${label}</a>`;
+  if (/^\/(?![\/\\])/.test(decoded) && !/[\\\u0000-\u001f]/.test(decoded)) return `<a href="${href}">${label}</a>`;
+  if (typeof location !== 'undefined' && /^https?:\/\//i.test(decoded)) {
+    try {
+      if (new URL(decoded).origin === location.origin) return `<a href="${href}">${label}</a>`;
+    } catch { /* not a URL: text */ }
+  }
+  return `${label} (${href})`;
 }
 
 function escape(text: string): string {

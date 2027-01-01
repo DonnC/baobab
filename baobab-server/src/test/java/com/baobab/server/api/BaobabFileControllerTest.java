@@ -192,7 +192,7 @@ class BaobabFileControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.name").value("workspace-note.txt"))
                 .andExpect(jsonPath("$.metadata.attached_to_type").value("File"))
-                .andExpect(jsonPath("$.metadata.folder_path").value("/workspace"))
+                .andExpect(jsonPath("$.metadata.folder_path").value("workspace"))
                 .andReturn()
                 .getResponse()
                 .getContentAsString();

@@ -1,0 +1,23 @@
+{
+  "report_key": "task.hours-by-project",
+  "title": "Hours by project and person",
+  "source": "Query",
+  "document_type": "Timesheet",
+  "description": "Hours logged on each project by each person, over the dates you choose.",
+  "query": {
+    "columns": [
+      {"as": "project", "expression": "project.project_name"},
+      {"as": "person", "expression": "user_id"},
+      {"as": "hours", "expression": "hours", "aggregate": "sum"},
+      {"as": "entries", "aggregate": "count"},
+      {"as": "average", "expression": "hours", "aggregate": "avg"}
+    ],
+    "group_by": ["project", "person"],
+    "order_by": [{"column": "hours", "descending": true}]
+  },
+  "filters": [
+    {"fieldname": "from_date", "label": "From", "fieldtype": "Date", "field": "log_date", "operator": ">=", "default": "@today-30"},
+    {"fieldname": "to_date", "label": "To", "fieldtype": "Date", "field": "log_date", "operator": "<=", "default": "@today"},
+    {"fieldname": "project", "label": "Project", "fieldtype": "Link", "options": "Project"}
+  ]
+}

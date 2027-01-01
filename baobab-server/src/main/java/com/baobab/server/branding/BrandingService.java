@@ -11,6 +11,7 @@ import com.baobab.server.files.BaobabFileService;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -98,6 +99,25 @@ public class BrandingService extends DocumentService<Branding> {
         MediaType type = files.resolveMediaType(fileId);
         if (!IMAGES.contains(type.getType() + "/" + type.getSubtype())) {
             throw new BaobabValidationException(label + " must be a PNG, JPEG, WebP or ICO image.");
+        }
+    }
+
+    /** The workspace's logo as a data URI for printouts, when it is set, switched on and at most 512 KB. */
+    public Optional<String> logoDataUri(String workspace) {
+        Optional<Branding> record = TenantContext.callAs(TenantContext.system(workspace), () -> getDocument(BaobabConstants.Resources.BRANDING, NAME))
+                .filter(saved -> !Boolean.FALSE.equals(saved.getEnabled()));
+        Optional<UUID> fileId = record.flatMap(saved -> BaobabFileService.fileIdOf(saved.getLogo()));
+        if (fileId.isEmpty()) return Optional.empty();
+        try {
+            MediaType type = files.resolveMediaType(fileId.get());
+            if (!IMAGES.contains(type.getType() + "/" + type.getSubtype()) || "x-icon".equals(type.getSubtype())) return Optional.empty();
+            try (java.io.InputStream in = files.loadContent(fileId.get()).getInputStream()) {
+                byte[] bytes = in.readNBytes(512 * 1024 + 1);
+                if (bytes.length > 512 * 1024) return Optional.empty();
+                return Optional.of("data:" + type.getType() + "/" + type.getSubtype() + ";base64," + java.util.Base64.getEncoder().encodeToString(bytes));
+            }
+        } catch (Exception unreadable) {
+            return Optional.empty();
         }
     }
 

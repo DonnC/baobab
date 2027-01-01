@@ -1,0 +1,128 @@
+---
+title: System Settings
+description: How a workspace writes dates and numbers, tightens sign-in and upload rules, pauses changes for maintenance and keeps housekeeping.
+---
+
+**System Settings** (Settings → System Settings in Desk) is one record per workspace, changed by its System Managers. It
+has four tabs and a Help tab. Every field may be left empty: an empty field keeps the server's setting.
+
+The server's own settings, in `application.yml` or environment variables, stay the outer limit. A workspace can make
+its rules **stricter, never looser**: a shorter session, a longer password, a smaller upload. A looser value is refused
+when saving, with the server's limit in the message.
+
+## The tabs
+
+| Tab | Field | What it changes |
+| --- | --- | --- |
+| **Regional** | Time zone | What "today" and "now" are: `@today` in filters and reports, Today defaults, report schedules, deadlines, printouts, the assistant. Empty means the server's zone |
+| | Date format, Time format | How Desk lists, printouts and messages write dates and times (`15 Jan 2026`, `15/01/2026`, `2026-01-15`, …; 12 or 24 hour) |
+| | First day of the week | Given to apps and portals in `Baobab.settings()` and over REST, for calendars and weekly figures they build |
+| | Number format, Currency, Currency places | Separators (`1,234.56`, `1.234,56`, `1 234,56`, `1'234.56`), the workspace's currency and how many decimals amounts show |
+| **Security** | Idle minutes, Longest session | When a quiet session ends, and when any session ends |
+| | Shortest password | Applies to passwords set from now on (up to 72 characters) |
+| | Wrong passwords before a pause | Per account, at least 3 |
+| | Confirmation lasts | How long [confirming it is you](/build/security#confirming-it-is-you) counts (1 to 15 minutes) |
+| | Maintenance, message | Pauses changes: people can still open and read records, but saving, creating and deleting are refused with the message (`423`, code `MAINTENANCE`). System Managers keep working, and signing in and out still works |
+| **Files** | Largest upload | In MB, at most the server's `spring.servlet.multipart.max-file-size` |
+| | Blocked file types | Extensions refused on upload; programs and scripts such as .exe, .msi, .bat, .ps1 and .sh by default |
+| | Remove photo location | Removes where a JPEG or PNG photo was taken (GPS and XMP) on upload; the rest, such as which way up it is, stays |
+| **Housekeeping** | Exception logs, finished jobs, failed jobs, report files, read notifications, ended announcements | Days each is kept before the nightly clean-up removes it. Only the main workspace has this tab: the clean-up runs once for the site |
+| **Backups** | Automatic backups, time of day, uploaded files, days kept, how many always kept | When the server backs the site up and how long backups are kept; the list of kept backups and **Back up now**. Only the main workspace has this tab. See [automatic backups](#automatic-backups) |
+| **Servers** | Nothing to set | Every running server: version, when it started, whether it runs background jobs, and its site key's id. Above the list, anything wrong between them: different site keys, a files folder that is not shared, no server running jobs, versions that differ. Only the main workspace has this tab. See [Several servers](/operate/configuration#several-servers) |
+| | Shared caches | How often each shared cache was found and not found since the servers started; **Clear a cache** empties one everywhere. See [Watching and clearing caches](/build/shared-caches-and-locks#watching-and-clearing-caches) |
+| | App keys in Redis | One app's own Redis keys in the main workspace: name, type and when each expires, never values (at most 200) |
+| **Usage** | Nothing to set | People who signed in today, in the last 7 and 30 days, and the document types opened most in this workspace. Shown to System Managers. See [What Desk counts](/build/shared-caches-and-locks#what-desk-counts) |
+
+To tell people something, send an [Announcement](/build/notifications#announcements): a notification that shows as a
+banner at the top of Desk.
+
+Activity and audit records are not cleaned up here; keeping them is your organisation's policy (see
+[activity and audit](/build/activity-audit)).
+
+## Automatic backups
+
+A running server backs up the site every day: the whole database, the uploaded files that are new or changed since the day before (every file once a week), and the site keys, in one file. The backup is a [background job](/build/background-work#background-jobs) on the long queue, so it shows in Background Jobs and does not hold up requests. When a site has several servers, one of them makes each day's backup.
+
+| Field | Default | What it does |
+| --- | --- | --- |
+| Automatic backups | On | Turn off when the database is backed up another way and files are kept elsewhere |
+| Time of day | 01:00 | In the workspace's time zone. A new site makes its first backup at the next time of day |
+| Include uploaded files | Yes | Leave off when the file store has its own backups |
+| Keep backups (days) | 30 | Older backups are removed after each backup, except those a kept backup reads files from |
+| Always keep at least | 3 | However old they are |
+
+When the backup folder runs short of room, the oldest backups that may go are removed first and System Managers are told. A backup that fails is recorded in the audit log and System Managers are notified in Desk and by email. **Back up now** queues one at once; it needs a System Manager who has [confirmed it is them](/build/security#confirming-it-is-you).
+
+A backup you start with **Back up now** shows its steps in your top bar while it runs: the database, the uploaded files, then removing old backups. Scheduled backups run without it.
+
+Where backups go and whether they are encrypted are server settings, so that someone signed in to Desk cannot redirect or read them:
+
+| Setting | Default | |
+| --- | --- | --- |
+| `baobab.backup.enabled` (`BAOBAB_BACKUP_ENABLED`) | `true` | `false` turns automatic backups off on this server whatever the settings say |
+| `baobab.backup.folder` (`BAOBAB_BACKUP_FOLDER`) | `.baobab/backups` | Relative to the site folder. Put it on another disk or a mounted share |
+| `baobab.backup.destination` (`BAOBAB_BACKUP_DESTINATION`) | `folder` | The name of an app's `BaobabBackupDestination` bean to store backups elsewhere, such as object storage |
+| `baobab.backup.passphrase` (`BAOBAB_BACKUP_PASSPHRASE`) | | Encrypts every backup. Without it a backup cannot be restored |
+| `baobab.backup.full-every-days` (`BAOBAB_BACKUP_FULL_EVERY_DAYS`) | `7` | How often a backup holds every uploaded file |
+
+Restore a backup with [`baobab restore`](/reference/cli#back-up-and-restore), with the server stopped. Code reads the same through `Baobab.backups().status()` and asks for one with `Baobab.backups().backUpNow()`; REST has `GET /api/system/backups` and `POST /api/system/backups/run`.
+
+### Storing backups elsewhere
+
+An app stores backups outside the server by providing a `BaobabBackupDestination` bean: `begin(file)` returns an upload that is kept only when committed, plus `open`, `list` and `delete`. The backup is streamed to it as it is written, so nothing waits on the server's disk but the database dump.
+
+```java
+@Component
+public class ObjectStoreBackups implements BaobabBackupDestination {
+    public String name() { return "object-store"; }
+    public String describe() { return "bucket site-backups"; }
+    public Upload begin(String file) throws IOException { /* start a multipart upload */ }
+    public InputStream open(String file) throws IOException { /* read an object */ }
+    public List<Stored> list() throws IOException { /* list objects */ }
+    public void delete(String file) throws IOException { /* delete an object */ }
+}
+```
+
+Then set `baobab.backup.destination=object-store`. A restore reads files from a folder, so copy the backup and the ones it needs to the server first.
+
+## Changes apply
+
+A saved change applies on every server at once, through [Redis](/build/shared-caches-and-locks#site-events) (a server that missed the message reads it within 30 seconds). Open Desk screens get the new
+formats and maintenance message without reloading. Forms' own date pickers keep the browser's format.
+
+## In your code
+
+`Baobab.settings()` gives the current workspace's settings, read from a cache, with every empty field already filled
+from the server's setting:
+
+```java
+BaobabSettings settings = Baobab.settings();
+LocalDate today = settings.today();                                       // in the workspace's time zone
+String when = settings.regional().dateTime(Instant.now());                // "15 Jan 2026 14:30"
+String total = settings.regional().amount(new BigDecimal("1234.5"));      // "1,234.50"
+Duration idle = settings.security().idleTimeout();
+boolean refused = settings.files().blocked("setup.exe");
+boolean paused = settings.notice().maintenance();
+int bannerDays = settings.housekeeping().endedBannerDays();
+```
+
+`BaobabSettingsProvider.of(tenantId)` reads another workspace's settings in trusted code, such as a background job.
+
+During maintenance, asking whether a person may change something (`Baobab.can(type, "WRITE")`, and the
+same for create, delete and design) answers `false` instead of failing, so reads that check buttons or rows keep
+working. A change the person actually sends is refused with the maintenance message.
+
+Over REST, `GET /api/system/settings` returns what every signed-in person's screens need: the regional formats,
+maintenance, and the upload rules. Security and housekeeping values are not sent. The
+record itself is the `SystemSettings` document.
+
+## Server settings
+
+| Property | Default | Used for |
+| --- | --- | --- |
+| `spring.session.timeout` | `15m` | Idle minutes' limit |
+| `baobab.security.sessions.max-lifetime` | | Longest session's limit |
+| `baobab.security.password.min-length` | `12` | Shortest password's floor |
+| `baobab.security.login-rate-limit.account-attempts` | `10` | Wrong passwords' limit |
+| `spring.servlet.multipart.max-file-size` | `20MB` | Largest upload's limit |
+| `baobab.exceptions.retention-days`, `baobab.jobs.retention.*`, `baobab.reports.keep-files-days`, `baobab.notifications.read-retention-days`, `baobab.notifications.banner-retention-days` | `14`, `7`/`30`, `30`, `90`, `14` | Housekeeping when the field is empty |

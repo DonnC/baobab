@@ -8,7 +8,7 @@ description: Test and diagnose Baobab. Use when writing tests for an app, runnin
 ## Run tests
 
 ```bash
-./mvnw test                                    # Framework, CLI and example apps, on isolated H2
+./mvnw test                                    # Framework and CLI, on isolated H2 (apps are not in the root build)
 ./mvnw -pl baobab-cli test                     # The CLI only
 ./mvnw -pl baobab-server -am test -Dtest=MyTest -Dsurefire.failIfNoSpecifiedTests=false
 (cd desk && npx ng test --watch=false)         # Desk
@@ -21,7 +21,9 @@ description: Test and diagnose Baobab. Use when writing tests for an app, runnin
 
 ## Test an app
 
-Tests live in `src/test/java`. App poms include `spring-boot-starter-test` and test-scoped H2.
+Tests live in `src/test/java`. App POMs depend on `baobab-test` (test scope); `baobab app create` adds it with `AppStartsTest`, and `up` moves its version with the pin.
+
+`@BaobabAppTest` starts a real server once per test run: the app found from its `baobab-app.json` (`package_name` scanned), in-memory H2, folders under `target/baobab-test`, `127.0.0.1` only, profile `baobab-test`. Inject `BaobabTestClient`: `asAdmin()`, `as(email)`, `inWorkspace(tenant)`, then `get/post/put/delete(path[, json])` returning `ResultActions`. It signs in with `X-Baobab-Actor`, allowed only in that profile. See `TaskApiTest` in the Task app and docs `/build/testing`.
 
 Plain unit tests suit document classes. See `ProjectTimesheetDocumentTest` in the Task app.
 
@@ -41,6 +43,19 @@ For HTTP, prefer Spring's `RestTestClient` (`@AutoConfigureRestTestClient` besid
 Generated code is rewritten, so do not test its internals.
 
 For portals: `npm test` in the portal's folder. `baobab up` builds it and refuses a build made for the wrong base href.
+
+## Persona assessments
+
+Codex launchers read `.agents/persona-runs.md` and `.agents/persona-models.json`: explicit model/effort, no inherited
+conversation, Sol medium by default, and Astra only for an authorized targeted escalation.
+
+The framework clone's eleven assessment definitions in `.claude/agents/` run **individually**, following `.claude/persona-guide.md`.
+Choose the persona matching the question; do not launch the whole set. Use a small scenario ledger with expected/actual
+results, role and evidence, distinguishing pass, fail, blocked and not tested. Use real restricted-user sessions for
+business journeys; setup actor headers do not prove session enforcement. Keep browser/API/isolated/source-only evidence
+separate, and preserve services already running. Each run writes new private artifacts and a timestamped report; security
+and database personas use their private indexes. A finding is a proposal for a fix, not permission to implement one.
+See `CONTRIBUTING.md` (Tester personas) for the inventory and `.claude/persona-guide.md` for reporting and budget rules.
 
 ## Diagnose
 

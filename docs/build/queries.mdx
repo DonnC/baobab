@@ -1,0 +1,155 @@
+---
+title: Queries
+description: Columns, linked fields, formulas, groups and totals from one document type, as the person asking may read them.
+---
+
+# Queries
+
+A query reads one document type as the person asking may see it. You choose:
+- the columns, including fields of linked records;
+- formulas;
+- filters;
+- groups and totals.
+
+Baobab turns the whole query into one SQL statement that runs in the database, on PostgreSQL and H2 alike. It's for
+reports, summaries, dashboards and exports, where a document list falls short. Reports in Desk are built on it.
+
+```java
+List<Map<String, Object>> rows = Baobab.query("SalesInvoice")
+        .select("name", "customer.customer_name", "total")
+        .where("status", "=", "Submitted")
+        .orderBy("total", true)
+        .limit(50)
+        .rows();
+
+List<Map<String, Object>> byRegion = Baobab.query("SalesInvoice")
+        .groupBy("customer.region", "currency")
+        .sum("total", "invoiced")
+        .count("invoices")
+        .sum("total - discount", "net")
+        .rows();
+```
+
+Each row is a map from the column's name to its value: `row.get("customer.region")`, `row.get("invoiced")`.
+
+## Who sees what
+
+A query runs as the person asking, with the same rules as their lists in Desk:
+- **Records:** permissions, record limits (such as their own unit only) and shares decide which records count.
+  - Totals and counts cover only those records, so a total never reveals records the person can't see.
+- **Linked records:** a field of a linked record the person may not read comes back empty.
+  - A whole document type they may not read can't be followed at all (403).
+- **Hidden and secret fields:** a field hidden from the person can't be shown, filtered, grouped, sorted or totalled (403). Secret fields never can (400).
+
+A background job or system code queries as whoever it runs as. To read a whole workspace, run the job with system rights.
+
+## Columns
+
+| Method | Column |
+|---|---|
+| `select("total", "customer.region")` | Fields, named as written |
+| `formula("net", "total - discount")` | A calculated value |
+| `groupBy("customer.region")` | One row per value; a field not yet selected is added |
+| `count("invoices")`, `countDistinct("customer", "customers")` | How many records, or different values |
+| `sum`, `avg`, `min`, `max` (`"total"` or a formula, then the name) | Totals; `sum("total")` names it `sum_total` |
+
+When a query has totals or groups, every other column must be grouped. A column that is neither is refused with its name.
+
+**Fields of linked records:** write a link path such as `customer.region` or `project.client.city`.
+- A path follows Link fields up to 3 links deep, joined in the same statement.
+- A query may follow at most 8 different links.
+- Child table rows can't be selected. Joining them would repeat each record once per row, so its totals would count it more than once. Query the child rows' own document type instead.
+
+## Formulas
+
+Formulas run in the database, never per row in Java. Each value written in a formula is sent separately from the
+SQL, never pasted into it.
+
+| Use | Example |
+|---|---|
+| Arithmetic | `total - discount`, `quantity * rate`, `total / 3` (dividing by 0 gives empty) |
+| Comparisons and logic | `status = "Paid"`, `total >= 1000 and not overdue`, `!=` |
+| `if(condition, then, else)` | `if(status = "Paid", total, 0)` |
+| `coalesce(a, b, ...)` | `coalesce(discount, 0)`: the first that isn't empty |
+| `round(x, places)`, `abs(x)` | `round(total / 3, 2)` |
+| `concat(...)`, `lower`, `upper` | `concat(customer.customer_name, " (", currency, ")")` |
+| `year`, `month`, `day` | `month(posting_date)` |
+
+Text goes in double or single quotes. A formula has at most 500 characters. An unknown function or field is refused with its name and position.
+
+## Filters, order and pages
+
+- **Filters:** `where(field, operator, value)` takes `=` `!=` `>` `>=` `<` `<=`, `like` (ignores case; `%` matches anything), `in` (a list), and `under` and `under or self` (below a record of a [tree](/build/trees)).
+  - A filter may use one link: `where("customer.region", "=", "North")`.
+  - `where(FilterCriterion)` also takes `FilterCriterion.anyOf(...)`.
+- **Order:** `orderBy(column, descending)` sorts by a column's name. Ties keep a stable order (by group, or by record), so pages never repeat or skip rows.
+  - Without an order, records come newest first.
+- **Pages:** `limit(n)` (50 when not set; more than 1,000 is read as 1,000, never refused), `offset(n)` or
+  `page(number, size)`, for a numbered page on a screen.
+- **Cursor pages:** `pageAfter(after, size)` gives `rows`, `more` and `next`, the last row's id, to pass back for the
+  following page. It reads in id order, stays right while records are added, and page 5,000 costs the same as page 1.
+  Rows always include `id`. For "load more" lists and integrations reading everything; not for grouped queries.
+- **Every row:** `each(size, rows -> ...)` hands every matching row over, a page at a time, and returns how many.
+  Memory holds one page.
+
+```java
+// "Load more" on a portal: 50 at a time, the cursor sent back by the browser.
+QueryPage page = Baobab.query("Invoice").select("name", "customer", "total")
+        .where("status", "=", "Overdue").pageAfter(cursor, 50);
+return Map.of("rows", page.rows(), "next", page.more() ? page.next() : "");
+
+// Every rule of one role, in the request; no hidden cut, one page in memory.
+long checked = Baobab.query("RolePermission").select("document_type", "has_write")
+        .where("role", "=", roleId).each(200, rows -> rows.forEach(this::check));
+```
+
+For many records or slow work per page, use a [batch](/build/background-work#work-over-many-records-baobabbatches):
+it does the same in the background and keeps its place across restarts.
+
+| Read | Gives |
+|---|---|
+| `rows()`, `first()` | This page |
+| `total()` | Rows across every page: records, or groups when grouped |
+| `totals()` | The totalled columns over every matching record, ignoring groups and pages: one row |
+| `pageAfter(after, size)` | A cursor page: `rows`, `more`, `next` |
+| `each(size, rows -> ...)` | Every row, a page at a time; returns how many |
+| `stream(row -> ...)` | Every row in order, one at a time, for exports and background jobs; within 10 minutes, with no row limit |
+| `sql()` | The SQL and its values, to read or log |
+| `spec()` | The query as plain data, to save or send; `Baobab.query(spec)` runs it again |
+
+A page has 30 seconds. Queries are read-only and run in a transaction that is always rolled back.
+
+## REST
+
+`POST /api/query/{documentType}` runs the same query for Desk, portals and other systems:
+
+```json
+{
+  "columns": [
+    {"expression": "customer.region"},
+    {"as": "invoiced", "expression": "total", "aggregate": "sum"},
+    {"as": "invoices", "aggregate": "count"}
+  ],
+  "filters": [["status", "=", "Submitted"], ["posting_date", ">=", "@today-30"]],
+  "group_by": ["customer.region"],
+  "order_by": [{"column": "invoiced", "descending": true}],
+  "limit": 50, "offset": 0, "total": true, "totals": true
+}
+```
+
+- **Answer:** `{"rows": [...], "total": 3, "totals": {"invoiced": 380.5, "invoices": 4}}`.
+- **`aggregate`** is `count`, `count_distinct`, `sum`, `avg`, `min` or `max`.
+- **`filters`** are the [list filters](/build/document-api), including `@me` and `@today`.
+
+## Saved reports
+
+To save a query for people to open in Desk, fill in filters and export as CSV, Excel or PDF, make it a [report](/build/reports).
+
+## When to use what
+
+| Need | Use |
+|---|---|
+| Records to change or show in full | `Baobab.list` and the document API |
+| A few fields of one record's linked records | `Baobab.linked` |
+| Columns, linked fields, totals and groups for a person | `Baobab.query` |
+| SQL a query can't express, such as several unrelated types or window functions | `Baobab.sql` with `Baobab.readable` for each type ([Persistence](/build/persistence)) |

@@ -6,6 +6,23 @@ export interface RequestContext {
   accessToken: string | null;
 }
 
+/** How each field is shown, by field name: `GET /api/core/document/{document}/field-types`. */
+export type FieldTypes = Record<string, { fieldtype: string; options?: string }>;
+
+/** A document type as menus and home pages show it, without its fields: `GET /api/core/document`. */
+export interface BaobabDocumentSummary {
+  resource_name: string;
+  resource_label: string;
+  module: string;
+  single: boolean;
+  user_cannot_create: boolean;
+  virtual_document: boolean;
+  /** Held by another document as table rows, so it opens inside its parent. */
+  child: boolean;
+  /** A workflow governs this type. */
+  workflow?: boolean;
+}
+
 export interface BaobabAppSummary {
   appId: string;
   appName: string;
@@ -77,7 +94,30 @@ export interface BaobabFieldDefinition {
   no_copy?: boolean;
 }
 
+/** A document type whose records form a tree; see the framework's tree settings. */
+export interface BaobabTreeSettings {
+  parent_field: string;
+  group_field?: string | null;
+  order_field?: string | null;
+  code_field?: string | null;
+  badge_field?: string | null;
+  /** Up to 3 fields shown on the right of the tree. */
+  value_fields?: string[];
+  max_depth?: number | null;
+}
+
+/** A record named in a tree answer: its id, name and title. */
+export interface BaobabTreeNodeRef {
+  id: string;
+  name: string;
+  title: string;
+}
+
 export interface BaobabResourceDefinition {
+  /** Set when records of this type form a tree. */
+  tree?: BaobabTreeSettings | null;
+  /** Set when records of this type are final once submitted: drafts submit, submitted records cancel and amend. */
+  submittable?: boolean;
   read_only?: boolean;
   resource_name: string;
   resource_label: string;
@@ -245,6 +285,8 @@ export interface BaobabWebPageRuntime {
   route_path: string;
   enabled: boolean;
   is_public: boolean;
+  /** "Desk" shows the page inside Desk with its sidebar and top bar; otherwise it fills the window. */
+  show_in?: 'Own page' | 'Desk' | null;
   template?: string | null;
   script?: string | null;
   styles?: string | null;

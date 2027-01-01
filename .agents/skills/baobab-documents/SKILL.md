@@ -88,10 +88,26 @@ Requirements and warnings:
   creates it the first time. A second create is refused (409), and delete and rename are refused. In Java,
   `Baobab.single(MySettings.class)` (or `Baobab.single("MySettings")`) returns it, trusting the caller like
   `Baobab.service`; save it with `Baobab.service(MySettings.class).save(record)`. Desk opens the form directly,
-  without a list. A child table cannot be single. Turning `single` on keeps an existing record (renamed after the
+  without a list. A child table cannot be single, and cannot have a table of its own yet (refused on save). Turning `single` on keeps an existing record (renamed after the
   type) and is refused while a workspace holds several. Branding and AI Settings are single.
+- `tree`: records sit under records of the same type. `{"parent_field": "parent_unit"}` (a Link to the same type) is
+  required; optional `group_field` (Check: only groups get children), `order_field` (number), `code_field`,
+  `badge_field`, `value_fields` (up to 3, shown on the right in Desk) and `max_depth` (1–32). Baobab keeps hidden
+  `tree_path`/`tree_depth` columns, refuses loops, non-group parents, too many levels and deleting a record with
+  children, and moves a branch when the parent field is saved. Filter with `descendant of`; Java `Baobab.tree(type)`.
+  Not for child tables or single types. Level names, unit types and totals belong to apps. See `docs/build/trees.mdx`.
+- `submittable: true` makes records final once submitted: Draft (docstatus 0), Submitted (1), Cancelled (2).
+  Submitted and cancelled records don't change; a wrong one is cancelled and amended into an editable draft copy.
+  Adds system fields `amended_from` and `cancel_reason`. Steps: `Baobab.documents(type).submit(name) / cancel(name, reason) / amend(name)` (copy named
+  `NAME-1`), `submitAll(filters) / cancelAll(filters, reason)` as background batches; REST
+  `POST /api/document/{type}/{name}/submit|cancel|amend` and `/{type}/submit-all|cancel-all`. Rights are role
+  actions `submit`, `cancel`, `amend`. Hooks `BEFORE_SUBMIT, ON_SUBMIT, BEFORE_CANCEL, ON_CANCEL, ON_AMEND` run in the
+  step's transaction. Saves never change docstatus; submitted records refuse changes and deletes; links
+  refuse cancelled targets; cancel is refused while submitted records link to it. Turning it off is refused while
+  submitted records exist. Not for child tables, single types or master data. See `docs/build/final-documents.mdx`.
 - `table_name`: `tab` plus the document name.
 - `indexed`: adds a database index to a physical column (runtime schema sync; never written into app changelogs).
+- `indexes` (on the document type): `[{"fields": ["unit", "to_date", "from_date"]}]`, an index over 2–4 physical fields in that order (after `tenant_id`), at most 5 per type, named `cidx_<document>_<columns>`, built and dropped concurrently on PostgreSQL. Use it when lists filter on one field and narrow by others, so reads follow matching rows, not table history (`BIndexDefinition`, `definition.withIndexes(...)`). In authoring JSON: `metadata.indexes`.
 - `unique`: saves refuse a second record of the tenant with the same non-empty value (`BaobabValidationException` naming the field); blank values are stored as NULL. Physical fields also get a `(tenant_id, column)` unique index named `fuq_<document>_<column>`; existing duplicates hold the index back (logged) until they are fixed. Checked after `beforeSave`, so hooks that set the value are covered. Child-table rows saved with their parent rely on the index only.
 - Design saves write a `db/changelog/updates/*_sync_*.xml` only when the live table really differs; startup schema sync builds every table from its definition.
 
@@ -107,7 +123,7 @@ The form builder uses authoring types; metadata stores the mapped type.
 | Password | `secret` | Own column, encrypted; see `baobab-security` (Secret fields) |
 | Select | `select` | Own column |
 | Int | `int` | Own column |
-| Float | `float` | Own column |
+| Float | `float` | Own column, `decimal(16+p, p)` with `precision` p decimal places (0 to 9, default 2) |
 | Date | `date` | Own column |
 | Datetime, Time | `datetime` | Own column |
 | Check | `boolean` | Own column |
@@ -156,6 +172,8 @@ Pattern tokens: `{YYYY}`, `{YY}`, `{MM}`, `{DD}`, `{#####}` (the number of `#` s
 { "fieldname": "sub_task_items", "fieldtype": "table", "options": "SubTaskItem", "storage": "jsonb" }
 ```
 
+`link_filters` limits which records a Link can choose (`{"is_group": 0}`, up to 5 field = value conditions; `link_config.filters` in the form, checked on every save; the builder offers Groups only / Only records that are not groups for tree types).
+
 `fetch_from` fills a field from a link in the same record or row, in the form and on save: `"fetch_from": "task.project"`. A value given explicitly is kept, and only what the user may read is copied. Use it instead of a client script or hook. Put it in both `vant_schema` and `extracted_schema`.
 
 Generated Java:
@@ -184,7 +202,7 @@ public class Task extends _Task {
 }
 ```
 
-`BaobabDocument` gives `getData()`, `fieldValue(fieldname)`, `addComment`, `attachFile`, `recordWorkflowAction`, and the convenience `save()`, `insert()` and `deleteDoc()`.
+`BaobabDocument` gives `getData()`, `fieldValue(fieldname)` and typed `fieldValue(fieldname, Type.class)` (real column first, then extra data; converted like request JSON), `addComment`, `attachFile`, `recordWorkflowAction`, and the convenience `save()`, `insert()` and `deleteDoc()`.
 
 ## Migrations
 
@@ -236,3 +254,57 @@ To add fields to `User`, another core document or another app's document, custom
 - Custom fields are real columns, apply in app install order, and are read and written by the generic and typed document APIs. Records Baobab writes itself (Background Job, Exception Log, Version, Audit Event and similar) cannot be customized.
 - A document's own fields may not start with `custom_`.
 - Removing a custom field retires its column (data kept). Uninstalling the app (`baobab app uninstall`) drops its custom columns, including retired ones, and removes its keys from records' JSON data.
+
+## Printing
+
+See `docs/build/printing.mdx`. Every saved record prints from its form with no setup: Desk's **Print** button shows
+the page, a layout picker, Print and Download PDF. Hidden, password, button and `print_hide` fields are left out, and
+the saved record prints, as the person may read it. A form in steps prints every step under its title; hidden and
+`print_hide` sections are left out; tables print their listed columns (only `in_list_view` ones past 12), with a
+total row for amount-like number columns or ones with `print_total`. A **Letterhead** document
+(`header`, `footer` as cleaned HTML; `{{ branding.logo }}`, `{{ branding.name }}`, `{{ branding.color }}`; one
+`is_default`) prints its header on the first page and its footer on every page; a Print Layout's `letterhead` link picks another, and its own header or footer
+replaces it. Baobab ships two (`letterhead_key` baobab-simple, the default, and baobab-company), updated like shipped
+print layouts. Design text and headings use `{{ field }}` and `{{ document.title }}`. Fields of linked records print by
+path: `${linked.customer.tin}` in templates, `{{ customer.tin }}` in designs (only named paths are read, with the
+printing user's access; up to 3 Links). A record not reached by a Link: `record("Task", raw.task_ref).status` in templates
+and HTML blocks (exact name or id, read as the printing user, at most 20 per printout, passwords and tables left out).
+Amounts in words: `${amountInWords(raw.total, "USD")}` or `amountInWords(raw.total, "rand", "cents")`; in Java
+`com.baobab.core.utils.BaobabAmountWords`. Papers `Receipt 80mm` and `Receipt 58mm` print one roll page as long as the
+receipt. Table rows in templates are `tables.<field>.rows`. A Float with `precision` prints all its decimals. `Baobab.print().previewLetterhead(header, footer)` /
+`POST /api/print/letterhead-preview` show one on a sample page.
+- A Print Layout's `design` (JSON) holds blocks in `header`, `body` and `footer` zones: `field`, `fields`, `table`,
+  `text` and `heading` (with `{field}` placeholders), `image`, `approvals` (workflow decisions), `signoff` (signature
+  lines), `html` (a FreeMarker template like a Body, checked the same way; the builder opens a template-only layout as
+  one html block), `divider`, `spacer`, `page_break`; each with `width` (full, three_quarters, two_thirds, half, third,
+  quarter), `align`, `label`, `hide_empty`, `boxed` and a server-checked
+  `print_if` {field, op, value}. A zone with blocks replaces its template. Passwords and unknown fields are refused
+  on save. `Baobab.print().designFromForm(type)` / `GET /api/print/{type}/design-from-form` gives a starter design. In Desk,
+  the Print Layout form's **Open builder** (`/desk/build/print-builder/<layout>`) edits the design in vant-flow's page
+  builder with print blocks only, beside a live server preview of a chosen record.
+
+- **Print Layout** records (Build › Print layouts) change one document type's printout: paper (A4, A5, Letter,
+  Legal), orientation, margin 5–40 mm, header (first page), body, footer (every page, with Page X of Y), styles, and
+  one default per type. Parts are sandboxed FreeMarker HTML with `doc` (formatted), `raw`, `document`, `tables`,
+  `sections`, `branding`, `printed`; write `${doc.field!}` for values that may be empty. Templates that call Java
+  (`?new`, `?api`) are refused on save.
+- Apps ship layouts as `src/main/resources/baobab/print-layouts/*.printlayout.json` with a stable `layout_key`;
+  edited copies are kept on update, and enabled/default are never changed by an update.
+- Java: `Baobab.print().layouts(type)`, `.html(type, name, layoutTitle)`, `.pdf(type, name, layoutTitle)` and
+  `.pdf(..., OutputStream)`, checked as the current user. REST: `GET /api/print/{type}/layouts`,
+  `GET /api/print/{type}/{name}?layout=&format=html|pdf&download=` (`layout=form` forces the form's own; Java `BaobabPrinting.FORM`), `POST /api/print/preview` (Java `Baobab.print().preview(type, name, new BaobabPrinting.Draft(...))`). Templates format with FreeMarker built-ins on `raw.<field>` (`?date.iso?string("dd MMM yyyy")`, `?string["#,##0.00"]`); Text Editor values print with `?no_esc`; `tables.<field>.available` lists up to 24 columns.
+- Sending: Print dialog **Send**, `Baobab.print().send(type, name, new BaobabPrinting.Sending(to, subject, message,
+  layout))`, `POST /api/print/{type}/{name}/send`. Up to 20 of email, `role:Name` or outside address; each person
+  gets a PDF made at send time as they may read the record; outside addresses need share permission. Event
+  `baobab.printout`. Notifications attach printouts with `NotificationBuilder.attachPrintout([layout])` (add `.printoutAsWorkspace()` in server code for one complete PDF to every recipient, outside addresses included; rules: **Printed as** = The workspace, needing Notification Rule's `send_full_printouts` right) or a
+  Notification Rule's **Attach the printout**; channels opt in with `BaobabNotificationChannel.attachments()` and
+  read `ChannelMessage.attachments()` (`ChannelAttachment`, 10 MB cap); outside addresses get the file only when the
+  sender may share.
+- PDFs for anything else: `Baobab.pdf().render(html)` or `render(html, new BaobabPdfOptions(accessible, maxPages),
+  out)` (`.withRoll(80)` on the options for a receipt roll). QR codes and barcodes: `<img data-barcode="qr" data-value="..." data-size="25">` in any layout or letterhead, the `barcode` design block, `Baobab.qr(text)` / `Baobab.barcode(format, text)` (`.size()`, `.color()`, `.png()`, `.svg()`, `.dataUri()`) and `GET /api/barcode?text=`. For engine features not wrapped (SVG, bookmarks, PDF/A), depend on `extensions/baobab-pdf` and
+  start from `BaobabPdf.builder()`, which already blocks network and file access and sets limits. Without the
+  module, `Baobab.pdf()` throws `BaobabPrintException` (NOT_INSTALLED).
+- Fonts beyond Latin: `.ttf` files in the folder `baobab.pdf.fonts` (`BAOBAB_PDF_FONTS`); file name = font-family.
+- Limits: 1,000 child rows, 2,000 pages, images 2 MB each and 12 MB a page (no SVG), three PDFs at once per server
+  (a fourth waits 20 s, then "busy"), 50 layouts per type, 200,000 characters per part.
+- `frm.print()` in a form script opens the same Print dialog in Desk (vant-flow `VF_PRINT_HANDLER`).

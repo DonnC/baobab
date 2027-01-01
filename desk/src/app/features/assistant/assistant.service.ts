@@ -1,7 +1,8 @@
 import { HttpClient, HttpDownloadProgressEvent, HttpEventType } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { Observable, firstValueFrom } from 'rxjs';
 import { silentHttpContext } from '../../core/interceptors/http-context-tokens';
+import { BrowserSession } from '../../core/auth/browser-session';
 
 /** The workspace's AI Settings document type, edited by administrators. */
 export const AI_SETTINGS_DOCUMENT_TYPE = 'AiSettings';
@@ -14,11 +15,13 @@ export interface AssistantStatus {
   can_use: boolean;
   can_configure: boolean;
   can_run_sql: boolean;
-  provider: string | null;
-  model: string | null;
-  key_from_server: boolean;
+  provider?: string | null;
+  model?: string | null;
+  key_from_server?: boolean;
   knowledge_files: number;
-  providers: { id: string; label: string; requires_api_key: boolean }[];
+  /** Where questions go: `network` (a model on the organization's network) or `outside` (an AI service). */
+  processing?: 'network' | 'outside';
+  providers?: { id: string; label: string; requires_api_key: boolean }[];
 }
 
 export interface AssistantConversation {
@@ -32,6 +35,11 @@ export interface AssistantConversation {
   input_tokens?: number;
   output_tokens?: number;
   messages?: AssistantItem[];
+  /** Document types the user allowed reading for the whole chat. */
+  allowed_reads?: string[];
+  /** Older messages exist; `before` reads the page before these. */
+  earlier?: boolean;
+  before?: string;
 }
 
 /** A data action the assistant asked to run as the user. */
@@ -73,8 +81,14 @@ export type ApprovalDecision = 'allow' | 'allow_chat' | 'deny';
 @Injectable({ providedIn: 'root' })
 export class AssistantService {
   private readonly http = inject(HttpClient);
+  private readonly session = inject(BrowserSession);
   private readonly current = signal<AssistantStatus | null>(null);
   private loading: Promise<AssistantStatus | null> | null = null;
+
+  constructor() {
+    // What one person may do with the assistant is not what the next may.
+    inject(DestroyRef).onDestroy(this.session.onEnd(() => { this.current.set(null); this.loading = null; }));
+  }
 
   /** The last status read; null until {@link loadStatus} has run. */
   readonly status = this.current.asReadonly();
@@ -82,9 +96,14 @@ export class AssistantService {
   /** Reads the status once per session; pass `refresh` after settings change. */
   loadStatus(refresh = false): Promise<AssistantStatus | null> {
     if (this.current() && !refresh) return Promise.resolve(this.current());
+    const session = this.session.current();
     this.loading ??= firstValueFrom(this.http.get<AssistantStatus>('/api/ai/status', { context: silentHttpContext() }))
-      .then(status => { this.current.set(status); return status; })
-      .catch(() => { this.current.set(null); return null; })
+      .then(status => {
+        if (!this.session.isCurrent(session)) return null;
+        this.current.set(status);
+        return status;
+      })
+      .catch(() => { if (this.session.isCurrent(session)) this.current.set(null); return null; })
       .finally(() => { this.loading = null; });
     return this.loading;
   }
@@ -101,8 +120,10 @@ export class AssistantService {
     return this.http.get<AssistantConversation[]>('/api/ai/conversations', { params });
   }
 
-  conversation(id: string): Observable<AssistantConversation> {
-    return this.http.get<AssistantConversation>(`/api/ai/conversations/${encodeURIComponent(id)}`);
+  /** The conversation's newest messages, or with `before` the page before them. */
+  conversation(id: string, before?: string): Observable<AssistantConversation> {
+    return this.http.get<AssistantConversation>(`/api/ai/conversations/${encodeURIComponent(id)}`,
+      before ? { params: { before } } : {});
   }
 
   /** Remembers that suggested values were applied, so the chat shows them as applied when reopened. */
@@ -118,6 +139,12 @@ export class AssistantService {
   }
 
   /** Removes a chat from the user's lists. The server keeps it and its messages. */
+  /** Takes back "allow for this chat" for a document type; returns the types still allowed. */
+  revokeReads(id: string, documentType: string): Observable<{ allowed_reads: string[] }> {
+    return this.http.delete<{ allowed_reads: string[] }>(
+      `/api/ai/conversations/${encodeURIComponent(id)}/allowed-reads/${encodeURIComponent(documentType)}`);
+  }
+
   archive(id: string): Observable<void> {
     return this.http.post<void>(`/api/ai/conversations/${encodeURIComponent(id)}/archive`, {});
   }

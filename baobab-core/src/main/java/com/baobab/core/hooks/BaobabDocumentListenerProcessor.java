@@ -48,6 +48,16 @@ public class BaobabDocumentListenerProcessor implements BeanPostProcessor {
                 listener::onBeforeDelete, hookManager);
         registerIfOverridden(targetClass, documentType, order, HookEvent.AFTER_DELETE, "onAfterDelete",
                 listener::onAfterDelete, hookManager);
+        registerIfOverridden(targetClass, documentType, order, HookEvent.BEFORE_SUBMIT, "onBeforeSubmit",
+                listener::onBeforeSubmit, hookManager);
+        registerIfOverridden(targetClass, documentType, order, HookEvent.ON_SUBMIT, "onSubmit",
+                listener::onSubmit, hookManager);
+        registerIfOverridden(targetClass, documentType, order, HookEvent.BEFORE_CANCEL, "onBeforeCancel",
+                listener::onBeforeCancel, hookManager);
+        registerIfOverridden(targetClass, documentType, order, HookEvent.ON_CANCEL, "onCancel",
+                listener::onCancel, hookManager);
+        registerIfOverridden(targetClass, documentType, order, HookEvent.ON_AMEND, "onAmend",
+                listener::onAmend, hookManager);
         return bean;
     }
 
@@ -67,7 +77,7 @@ public class BaobabDocumentListenerProcessor implements BeanPostProcessor {
                 event,
                 order,
                 (document, context) -> invocation.invoke(context),
-                targetClass.getSimpleName() + "#" + methodName);
+                targetClass.getName() + "#" + methodName);
     }
 
     private boolean overridesMethod(Class<?> targetClass, String methodName) {

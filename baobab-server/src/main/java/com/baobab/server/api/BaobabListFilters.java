@@ -37,7 +37,8 @@ import java.util.regex.Pattern;
  *
  * <p>{@code filters} is a JSON array of {@code [field, operator, value]} triples. Operators: {@code =},
  * {@code !=}, {@code >}, {@code >=}, {@code <}, {@code <=}, {@code like} (ignores case; {@code %} matches
- * anything), {@code in} (a list of values), and {@code is} with {@code "set"} or {@code "not set"}.</p>
+ * anything), {@code in} (a list of values), and {@code is} with {@code "set"} or {@code "not set"}.
+ * {@code ["any of", [[...], [...]]]} holds when at least one of its conditions does.</p>
  *
  * <p>{@code @me} stands for the signed-in person in a link to User, and in owner, created_by and modified_by.
  * {@code @today}, {@code @today+7} and {@code @today-30} stand for a day in a date field.</p>
@@ -60,16 +61,19 @@ public class BaobabListFilters {
 
     private static final Set<String> PERSON_FIELDS = Set.of("owner", "created_by", "modified_by");
     private static final int MAX_SEARCHED = 8;
-    private static final Pattern DAY = Pattern.compile("@today([+-]\\d{1,4})?");
+    private static final Pattern DAY = Pattern.compile("@(?:today|T)([+-]\\d{1,4})?");
 
     private final BResourceRegistry registry;
     private final BaobabFieldPolicies fieldPolicies;
     private final ObjectMapper objectMapper;
     private final ObjectProvider<DocumentService<BaobabDocument>> documents;
 
+    private final ObjectProvider<com.baobab.core.security.BaobabRecordAccess> access;
+
     public BaobabListFilters(BResourceRegistry registry, BaobabFieldPolicies fieldPolicies, ObjectMapper objectMapper,
-            ObjectProvider<DocumentService<BaobabDocument>> documents) {
+            ObjectProvider<DocumentService<BaobabDocument>> documents, ObjectProvider<com.baobab.core.security.BaobabRecordAccess> access) {
         this.documents = documents;
+        this.access = access;
         this.registry = registry;
         this.fieldPolicies = fieldPolicies;
         this.objectMapper = objectMapper;
@@ -92,12 +96,72 @@ public class BaobabListFilters {
         Fields fields = fields(documentType);
         List<FilterCriterion> criteria = new ArrayList<>();
         for (JsonNode triple : root) {
-            if (!triple.isArray() || triple.size() != 3 || !triple.get(0).isString() || !triple.get(1).isString()) {
-                throw new BaobabValidationException("Each filter must be [field, operator, value].");
+            if (triple.isArray() && triple.size() == 2 && ANY_OF.equals(triple.get(0).asString("")) && triple.get(1).isArray()) {
+                criteria.add(anyOf(fields, triple.get(1)));
+                continue;
             }
-            criteria.add(criterion(fields, triple.get(0).asString(""), triple.get(1).asString(""), triple.get(2)));
+            criteria.add(one(fields, triple));
         }
         return criteria;
+    }
+
+    /** {@code ["any of", [[field, operator, value], ...]]}: holds when at least one of the conditions does. */
+    static final String ANY_OF = "any of";
+    /** At most this many conditions in one "any of", so a filter stays something people can read. */
+    static final int MAX_ALTERNATIVES = 20;
+
+    private FilterCriterion anyOf(Fields fields, JsonNode alternatives) {
+        if (alternatives.isEmpty() || alternatives.size() > MAX_ALTERNATIVES) {
+            throw new BaobabValidationException("\"any of\" takes 1 to " + MAX_ALTERNATIVES + " conditions.");
+        }
+        List<List<FilterCriterion>> groups = new ArrayList<>();
+        for (JsonNode condition : alternatives) groups.add(List.of(one(fields, condition)));
+        @SuppressWarnings("unchecked")
+        List<FilterCriterion>[] array = groups.toArray(new List[0]);
+        return FilterCriterion.anyOf(array);
+    }
+
+    private FilterCriterion one(Fields fields, JsonNode triple) {
+        if (!triple.isArray() || triple.size() != 3 || !triple.get(0).isString() || !triple.get(1).isString()) {
+            throw new BaobabValidationException("Each filter must be [field, operator, value], or [\"any of\", [conditions]].");
+        }
+        String fieldname = triple.get(0).asString("");
+        return fieldname.contains(".") ? linked(fields, fieldname, triple.get(1).asString(""), triple.get(2))
+                : criterion(fields, fieldname, triple.get(1).asString(""), triple.get(2));
+    }
+
+    /**
+     * A filter on a field of a linked record, such as {@code ["project.status", "=", "Active"]}: one link, checked and
+     * converted as that record's own field. The person must be able to read the linked type and the field.
+     */
+    @SuppressWarnings("unchecked")
+    private FilterCriterion linked(Fields fields, String path, String operator, JsonNode value) {
+        String[] parts = path.split("\\.");
+        if (parts.length != 2) throw new BaobabValidationException("Filter \"" + path + "\" follows more than one link; filter on a field of the linked record itself.");
+        BFieldDefinition link = fields.require(parts[0]);
+        if (link.fieldtype() != BFieldType.LINK || link.options() == null || link.options().isBlank()) {
+            throw new BaobabValidationException(link.label() + " is not a Link, so \"" + path + "\" can't be filtered.");
+        }
+        String type = link.options().trim();
+        var records = access.getIfAvailable();
+        // Only where the person sees every record of the linked type; otherwise the filter would tell them about
+        // linked records they cannot open.
+        if (records != null && (!records.canReach(type, com.baobab.core.security.BaobabRecordAccess.READ)
+                || !records.conditions(type, com.baobab.core.security.BaobabRecordAccess.READ).isEmpty())) {
+            throw new BaobabValidationException("You can't filter by \"" + path + "\": you may not read every " + type + ".");
+        }
+        FilterCriterion target = criterion(fields(type), parts[1], operator, value);
+        return prefixed(target, parts[0] + ".");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static FilterCriterion prefixed(FilterCriterion criterion, String prefix) {
+        if (criterion.operator() == SqlFilterOperator.ANY_OF) {
+            List<List<FilterCriterion>> groups = ((List<List<FilterCriterion>>) criterion.value()).stream()
+                    .map(group -> group.stream().map(inner -> prefixed(inner, prefix)).toList()).toList();
+            return new FilterCriterion("*", SqlFilterOperator.ANY_OF, groups);
+        }
+        return new FilterCriterion(prefix + criterion.field(), criterion.operator(), criterion.value());
     }
 
     /**
@@ -106,17 +170,56 @@ public class BaobabListFilters {
      */
     public FilterCriterion search(String documentType, String text, String fieldnames) {
         Fields fields = fields(documentType);
-        List<String> names = fieldnames == null || fieldnames.isBlank()
-                ? java.util.stream.Stream.concat(java.util.stream.Stream.of("name"), fields.definition().fields().stream()
-                        .filter(field -> field.inListView() && TEXT_TYPES.contains(field.fieldtype()) && !fields.hidden().contains(field.fieldname()))
-                        .map(BFieldDefinition::fieldname)).limit(MAX_SEARCHED).toList()
-                : java.util.Arrays.stream(fieldnames.split(",")).map(String::trim).distinct().toList();
+        if (fieldnames == null || fieldnames.isBlank()) {
+            return indexedSearch(fields, text);
+        }
+        List<String> names = java.util.Arrays.stream(fieldnames.split(",")).map(String::trim).distinct().toList();
         if (names.size() > MAX_SEARCHED) {
             throw new BaobabValidationException("Search at most " + MAX_SEARCHED + " fields.");
         }
         JsonNode pattern = objectMapper.valueToTree("%" + text.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
         return new FilterCriterion("*", SqlFilterOperator.ANY_OF, names.stream()
                 .map(name -> List.of(criterion(fields, name, "like", pattern))).toList());
+    }
+
+    /**
+     * Records whose name, title or listed text contains {@code text}, as a link picker searches: the naming field,
+     * title-like text fields (Title, Subject, Full Name...), and the list's text fields, never a hidden one.
+     */
+    public FilterCriterion searchPicker(String documentType, String text) {
+        return indexedSearch(fields(documentType), text);
+    }
+
+    /**
+     * The default search: "contains" on {@link com.baobab.core.metadata.BaobabSearchFields} (the columns with search
+     * indexes) and, for list Select fields, an exact match on the options whose label or value contains the text.
+     * Fields stored as JSON are left out (except name fields, which have an index on the value), so the database
+     * never has to read every record; name them in
+     * {@code search_in} to search them anyway. Hidden fields are never searched.
+     */
+    private FilterCriterion indexedSearch(Fields fields, String text) {
+        // Several words each match on their own, in any searched field: "Ann Moyo" finds a first and a last name
+        // kept in separate columns. Each word still uses the same indexes.
+        List<String> words = java.util.Arrays.stream(text.trim().split("\\s+")).filter(word -> !word.isBlank()).distinct().limit(3).toList();
+        if (words.size() > 1) {
+            return new FilterCriterion("*", SqlFilterOperator.ANY_OF,
+                    List.of(words.stream().map(word -> indexedWord(fields, word)).toList()));
+        }
+        return indexedWord(fields, text);
+    }
+
+    private FilterCriterion indexedWord(Fields fields, String text) {
+        BResourceDefinition definition = fields.definition();
+        JsonNode pattern = objectMapper.valueToTree("%" + text.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+        List<List<FilterCriterion>> groups = new java.util.ArrayList<>();
+        com.baobab.core.metadata.BaobabSearchFields.of(definition).stream().filter(name -> !fields.hidden().contains(name))
+                .forEach(name -> groups.add(List.of(criterion(fields, name, "like", pattern))));
+        for (BFieldDefinition select : com.baobab.core.metadata.BaobabSearchFields.selects(definition)) {
+            if (fields.hidden().contains(select.fieldname())) continue;
+            List<String> matching = com.baobab.core.utils.BaobabFieldValues.optionValuesMatching(select.options(), text);
+            if (!matching.isEmpty()) groups.add(List.of(new FilterCriterion(select.fieldname(), SqlFilterOperator.IN, matching)));
+        }
+        return new FilterCriterion("*", SqlFilterOperator.ANY_OF, groups);
     }
 
     /** {@code field = value}, as sent in a plain query parameter. */
@@ -154,7 +257,9 @@ public class BaobabListFilters {
             throw new BaobabValidationException("A list cannot be filtered by the secret " + field.label() + ".");
         }
         String name = field.fieldname();
-        switch (operator.trim().toLowerCase(Locale.ROOT)) {
+        // "under" is how queries and reports write it; lists say "descendant of". Both mean the same.
+        String spelled = operator.trim().toLowerCase(Locale.ROOT).replaceFirst("^under( or self)?$", "descendant of$1");
+        switch (spelled) {
             case "is" -> {
                 String state = value.isString() ? value.asString("").trim().toLowerCase(Locale.ROOT) : "";
                 return switch (state) {
@@ -168,6 +273,24 @@ public class BaobabListFilters {
                     throw new BaobabValidationException(field.label() + " is not text, so it cannot be searched with like.");
                 }
                 return new FilterCriterion(name, SqlFilterOperator.ILIKE, scalar(field, value));
+            }
+            case "descendant of", "descendant of or self" -> {
+                boolean ownTree = fields.definition().isTree() && (name.equals(fields.definition().tree().parentField())
+                        || BaobabConstants.FIELD_NAME.equals(name));
+                boolean linkToTree = field.fieldtype() == BFieldType.LINK && field.storage() != FieldStorage.JSONB
+                        && registry.find(field.options()).map(BResourceDefinition::isTree).orElse(false);
+                if (!ownTree && !linkToTree) {
+                    throw new BaobabValidationException("Use descendant of with a tree's name or parent field, or a Link to a tree.");
+                }
+                return new FilterCriterion(name, spelled.endsWith("self")
+                        ? SqlFilterOperator.DESCENDANT_OF_OR_SELF : SqlFilterOperator.DESCENDANT_OF, scalarText(value, field));
+            }
+            case "empty or >", "empty or >=" -> {
+                // Open-ended values, such as an end date that is empty or still ahead: "still current".
+                if (value.isNull()) throw new BaobabValidationException("Give a value to compare " + field.label() + " with.");
+                SqlFilterOperator after = spelled.endsWith(">=") ? SqlFilterOperator.GTE : SqlFilterOperator.GT;
+                return FilterCriterion.anyOf(List.of(new FilterCriterion(name, SqlFilterOperator.EQ, null)),
+                        List.of(new FilterCriterion(name, after, FilterValues.fromText(field, scalar(field, value), registry))));
             }
             case "in" -> {
                 if (!value.isArray()) {
@@ -197,8 +320,15 @@ public class BaobabListFilters {
             case "<" -> SqlFilterOperator.LT;
             case "<=" -> SqlFilterOperator.LTE;
             default -> throw new BaobabValidationException("Unknown filter operator: " + operator
-                    + ". Use =, !=, >, >=, <, <=, like, in or is.");
+                    + ". Use =, !=, >, >=, <, <=, like, in, is (set or not set), empty or >, empty or >=, under (descendant of) or under or self.");
         };
+    }
+
+    private static String scalarText(JsonNode value, BFieldDefinition field) {
+        if (value == null || !value.isValueNode() || value.isNull() || value.asString("").isBlank()) {
+            throw new BaobabValidationException("Give the record to look under for " + field.label() + ".");
+        }
+        return value.asString("").trim();
     }
 
     private String scalar(BFieldDefinition field, JsonNode value) {
@@ -221,7 +351,7 @@ public class BaobabListFilters {
         }
         Matcher day = field.fieldtype() == BFieldType.DATE || field.fieldtype() == BFieldType.DATETIME ? DAY.matcher(value) : null;
         if (day != null && day.matches()) {
-            return LocalDate.now().plusDays(day.group(1) == null ? 0 : Long.parseLong(day.group(1))).toString();
+            return com.baobab.core.Baobab.settings().today().plusDays(day.group(1) == null ? 0 : Long.parseLong(day.group(1))).toString();
         }
         return value;
     }

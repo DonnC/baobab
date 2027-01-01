@@ -121,6 +121,76 @@
       "indexed": true,
       "in_list_view": false,
       "default_value": "0"
+    },
+    {
+      "field_id": "user-notification-display",
+      "fieldname": "display",
+      "label": "Display",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "user-notification-show-until",
+      "fieldname": "show_until",
+      "label": "Show Until",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "user-notification-remind-at",
+      "fieldname": "remind_at",
+      "label": "Remind At",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "user-notification-needs-acknowledgement",
+      "fieldname": "needs_acknowledgement",
+      "label": "Needs Acknowledgement",
+      "fieldtype": "check",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "user-notification-acknowledged-at",
+      "fieldname": "acknowledged_at",
+      "label": "Acknowledged At",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "user-notification-action-label",
+      "fieldname": "action_label",
+      "label": "Action Label",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "user-notification-body",
+      "fieldname": "body",
+      "label": "Body",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
     }
   ],
   "authoring_editable": false,

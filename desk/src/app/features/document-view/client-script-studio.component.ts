@@ -272,7 +272,9 @@ export class ClientScriptStudioComponent {
         { label: 'frm.set_button_label', code: "frm.set_button_label('submit', 'Send Now');" },
         { label: 'frm.set_button_action', code: "frm.set_button_action('decline', async (frm) => {\n  if (frm.get_value('comment')) return true;\n  const vals = await frm.prompt([\n    { label: 'Reason', fieldname: 'comment', fieldtype: 'Text', mandatory: 1 }\n  ], undefined, 'Decline Reason');\n  if (!vals?.comment) return false;\n  frm.set_value('comment', vals.comment);\n  return true;\n});" },
         { label: 'baobab.get_doc', code: "const doc = await baobab.get_doc('Project', 'PROJECT-0001');\nconsole.log(doc);" },
-        { label: 'baobab.new_doc', code: "await baobab.new_doc('Project');" }
+        { label: 'baobab.new_doc', code: "await baobab.new_doc('Project');" },
+        { label: 'baobab.go_to', code: "await baobab.go_to('/desk/workflows');" },
+        { label: 'baobab.reload', code: 'baobab.reload();' }
       ]
     },
     {
@@ -289,11 +291,15 @@ export class ClientScriptStudioComponent {
   protected readonly childTarget = computed(() =>
     this.documents().find(document => document.isChild && document.documentType === this.selectedDocumentType()) ?? null
   );
-  protected readonly normalDocuments = computed(() =>
-    this.documents().filter(
-      document => !document.isChild && document.module !== 'core' && document.documentType !== 'ClientScript'
-    )
-  );
+  // Core document types are not offered for new scripts, but a core script already open (such as System Settings')
+  // still shows its own target.
+  protected readonly normalDocuments = computed(() => {
+    const selected = this.selectedDocumentType();
+    return this.documents().filter(
+      document => document.documentType === selected
+        || (!document.isChild && document.module !== 'core' && document.documentType !== 'ClientScript')
+    );
+  });
   private readonly currentScript = toSignal(
     toObservable(this.selectedDocumentType).pipe(
       switchMap(documentType => {

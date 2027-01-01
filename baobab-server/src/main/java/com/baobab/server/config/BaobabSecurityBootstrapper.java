@@ -59,7 +59,7 @@ public class BaobabSecurityBootstrapper implements ApplicationRunner {
     @Override
     public synchronized void run(ApplicationArguments args) {
         seededTargets.clear();
-        if (seedDemoCredentials && !environment.acceptsProfiles(Profiles.of("local", "test", "load-test"))) {
+        if (seedDemoCredentials && !environment.acceptsProfiles(Profiles.of("local", "test", "load-test", "baobab-test"))) {
             throw new IllegalStateException("Demo credentials require a local or isolated test profile.");
         }
         List<String> tenants = seedDemoCredentials ? BaobabSecurityService.COMPATIBILITY_SEED_TENANTS : List.of("default");

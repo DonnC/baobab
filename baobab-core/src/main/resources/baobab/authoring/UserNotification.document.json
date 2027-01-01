@@ -102,6 +102,48 @@
               "fieldtype": "Check",
               "label": "Dismissed",
               "default": "0"
+            },
+            {
+              "id": "user-notification-display",
+              "fieldname": "display",
+              "fieldtype": "Data",
+              "label": "Display"
+            },
+            {
+              "id": "user-notification-show-until",
+              "fieldname": "show_until",
+              "fieldtype": "Datetime",
+              "label": "Show Until"
+            },
+            {
+              "id": "user-notification-remind-at",
+              "fieldname": "remind_at",
+              "fieldtype": "Datetime",
+              "label": "Remind At"
+            },
+            {
+              "id": "user-notification-needs-acknowledgement",
+              "fieldname": "needs_acknowledgement",
+              "fieldtype": "Check",
+              "label": "Needs Acknowledgement"
+            },
+            {
+              "id": "user-notification-acknowledged-at",
+              "fieldname": "acknowledged_at",
+              "fieldtype": "Datetime",
+              "label": "Acknowledged At"
+            },
+            {
+              "id": "user-notification-action-label",
+              "fieldname": "action_label",
+              "fieldtype": "Data",
+              "label": "Action Label"
+            },
+            {
+              "id": "user-notification-body",
+              "fieldname": "body",
+              "fieldtype": "Text",
+              "label": "Body"
             }
           ]
         }

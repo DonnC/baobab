@@ -8,7 +8,7 @@ import static org.mockito.Mockito.*;
 
 class LoginRateLimitFilterTest {
     @Test void sourceLimitCannotBeBypassedByForwardedHeadersOrContextPrefix() throws Exception {
-        var filter = new LoginRateLimitFilter(new LoginRateLimiter(Clock.systemUTC(), 10, 1, 60, null), request -> request.getRequestURI().endsWith("/api/auth/login"));
+        var filter = new LoginRateLimitFilter(new LoginRateLimiter(10, 1, 60, limits()), request -> request.getRequestURI().endsWith("/api/auth/login"));
         var chain = mock(jakarta.servlet.FilterChain.class);
         for (int i = 0; i < 2; i++) {
             var request = new MockHttpServletRequest("POST", "/business/api/auth/login");
@@ -30,5 +30,37 @@ class LoginRateLimitFilterTest {
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(response.getContentAsString()).doesNotContain("secret");
         verifyNoInteractions(chain);
+    }
+    @Test void guessingFromElsewhereDoesNotLockTheRealPersonOut() {
+        var limits = new LoginRateLimiter(3, 100, 60, limits());
+        for (int i = 0; i < 3; i++) assertThat(limits.signIn("default", "admin@example.org", "203.0.113.9").allowed()).isTrue();
+        assertThat(limits.signIn("default", "admin@example.org", "203.0.113.9").allowed()).isFalse();
+        // The real person, from their own address, still gets in.
+        assertThat(limits.signIn("default", "admin@example.org", "192.0.2.5").allowed()).isTrue();
+        // Guessing spread over many addresses still stops, at ten times the limit.
+        int allowed = 0;
+        for (int i = 0; i < 40; i++) if (limits.signIn("default", "admin@example.org", "198.51.100." + i).allowed()) allowed++;
+        assertThat(allowed).isLessThan(30);
+    }
+    @Test void wrongSecretsAreLimitedPerAddressWhateverClientIdIsTyped() {
+        var limits = new LoginRateLimiter(3, 100, 60, limits());
+        for (int i = 0; i < 6; i++) limits.clientFailure("default", "203.0.113.9");
+        assertThat(limits.clientBlocked("default", "203.0.113.9")).isTrue();
+        assertThat(limits.clientBlocked("default", "192.0.2.5")).isFalse();
+    }
+    @Test void aFullTableNeverStopsNewcomersSigningIn() {
+        var limits = new LoginRateLimiter(3, 100, 60, limits());
+        for (int i = 0; i < 500; i++) limits.address("10.0." + (i / 250) + "." + (i % 250));
+        assertThat(limits.signIn("default", "admin@example.org", "192.0.2.1").allowed()).isTrue();
+        assertThat(limits.address("192.0.2.77").allowed()).isTrue();
+    }
+    @Test void otherPeoplesAttemptsNeverBlockAPasswordChange() {
+        var limits = new LoginRateLimiter(3, 100, 60, limits());
+        for (int i = 0; i < 20; i++) limits.verification("default", "victim@example.org");
+        for (int i = 0; i < 20; i++) limits.account("default", "victim@example.org");
+        assertThat(limits.passwordCheck("default", "victim@example.org").allowed()).isTrue();
+    }
+    private static com.baobab.core.limit.BaobabLimits limits() {
+        return new com.baobab.core.limit.BaobabLimits(new com.baobab.core.shared.MemorySharedStore(10_000));
     }
 }

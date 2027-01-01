@@ -1,0 +1,50 @@
+{
+  "resource_name" : "SupplierPayment",
+  "resource_label" : "Supplier Payment",
+  "module" : "task",
+  "table_name" : "tabSupplierPayment",
+  "tenant_scoped" : true,
+  "autoname" : "DOC-{YYYY}-{####}",
+  "track_changes" : false,
+  "user_cannot_create" : false,
+  "virtual_document" : false,
+  "single" : false,
+  "track_views" : false,
+  "fields" : [ {
+    "field_id" : "id_1_f93v1",
+    "fieldname" : "supplier",
+    "label" : "Supplier",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "unique" : false,
+    "no_copy" : false
+  }, {
+    "field_id" : "id_2_yo1gt",
+    "fieldname" : "branch",
+    "label" : "Branch",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "unique" : false,
+    "no_copy" : false
+  }, {
+    "field_id" : "id_3_mbbnd",
+    "fieldname" : "amount",
+    "label" : "Amount",
+    "fieldtype" : "float",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "unique" : false,
+    "no_copy" : false
+  } ],
+  "core_document" : false,
+  "authoring_editable" : true,
+  "read_only" : false
+}

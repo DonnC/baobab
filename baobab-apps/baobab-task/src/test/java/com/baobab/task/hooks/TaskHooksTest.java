@@ -21,6 +21,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TaskHooksTest {
+    /** Team numbers and project progress need a running server; these tests only check the hooks' own rules. */
+    private static final com.baobab.task.live.TaskActivity QUIET = new com.baobab.task.live.TaskActivity() {
+        @Override
+        public void afterTaskSave(String actor, boolean becameDone, java.util.UUID assignee, java.util.UUID project,
+                                  boolean projectWorkChanged, java.util.UUID earlierProject) {
+        }
+    };
+
 
     @AfterEach
     void tearDown() {
@@ -65,7 +73,7 @@ class TaskHooksTest {
 
     @Test
     void shouldQueueCompletionArtifactAsFileWhenTaskMovesToDone() {
-        TaskDocumentListener hooks = new TaskDocumentListener();
+        TaskDocumentListener hooks = new TaskDocumentListener(QUIET);
         Task oldTask = new Task();
         oldTask.setStatus("Open");
         Task task = new Task();
@@ -83,7 +91,7 @@ class TaskHooksTest {
     @Test
     void shouldCarrySharedStateIntoAfterSaveLifecycleStep() {
         TenantContext.setCurrent(new TenantExecution("tenant-a", "alice", Set.of("Manager"), false));
-        TaskDocumentListener hooks = new TaskDocumentListener();
+        TaskDocumentListener hooks = new TaskDocumentListener(QUIET);
         Task oldTask = new Task();
         oldTask.setStatus("Open");
         Task task = new Task();
@@ -101,7 +109,7 @@ class TaskHooksTest {
 
     @Test
     void shouldRejectDuplicateSubTaskTitles() {
-        TaskDocumentListener hooks = new TaskDocumentListener();
+        TaskDocumentListener hooks = new TaskDocumentListener(QUIET);
         Task task = new Task();
         task.setDueDate(java.time.LocalDate.of(2026, 6, 30));
         var first = new com.baobab.task.document.SubTaskItem();

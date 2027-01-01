@@ -7,7 +7,7 @@
     <parent>
         <groupId>com.baobab</groupId>
         <artifactId>baobab-parent</artifactId>
-        <version>0.3.0</version>
+        <version>0.4.0</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
 
@@ -49,6 +49,13 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- Tests against a real Baobab server on an in-memory database; see TaskApiTest. -->
+            <groupId>com.baobab</groupId>
+            <artifactId>baobab-test</artifactId>
+            <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

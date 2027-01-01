@@ -6,12 +6,15 @@ import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { SchemaCacheService } from '../../data-access/cache/schema-cache.service';
 import { BaobabDocument, BaobabResourceDefinition } from '../../data-access/models/baobab-api.models';
 import { fieldKind } from '../../utils/helpers/list-filter.helper';
+import { FETCH_FIELDS } from '../../utils/helpers/vant-schema-runtime.helper';
 
 const OPTION_LIMIT = 20;
 /** Text fields searched besides the name; each makes the search slower, so a few are enough. */
 const SEARCHED_TITLE_FIELDS = 3;
 const RECORD_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const TITLE_FIELDNAMES = ['label', 'title', 'name', 'subject'];
+const TITLE_FIELDNAMES = ['display_name', 'label', 'title', 'name', 'subject'];
+/** Labels that make a text field the record's title, as on the server (RecordTitle). */
+const TITLE_LABELS = ['title', 'name', 'display name', 'full name', 'subject', 'label', 'description'];
 
 interface LinkOptionRecord {
   id: string;
@@ -30,6 +33,8 @@ export class BaobabLinkDataSourceService {
   private readonly schemaCache = inject(SchemaCacheService);
 
   readonly dataSource: VfLinkDataSource = request => this.load(request);
+  /** Per document type, the fields that name its records (set when its options load). */
+  private readonly namingFields = new Map<string, string[]>();
 
   /** Records whose name or title contains `query`, with the title people know them by when it is not the name. */
   async findRecords(documentType: string, query: string, limit: number): Promise<Array<{ id: string; name: string; title: string }>> {
@@ -66,20 +71,55 @@ export class BaobabLinkDataSourceService {
     const query = (request.query ?? '').trim();
     const narrowing = Object.entries(this.normalizeFilters(request.filters))
       .map(([field, value]): [string, string, string] => [field, '=', String(value)]);
-    const rows = query ? await this.search(documentType, schema, query, narrowing) : await this.page(documentType, narrowing);
+    const fields = this.optionFields(schema, request);
+    const rows = query ? await this.search(documentType, schema, query, narrowing, fields) : await this.page(documentType, narrowing, undefined, fields);
     const titleFields = this.titleFields(schema);
+    this.namingFields.set(documentType, schema.fields.filter(field => this.namesRecord(schema, field)).map(field => field.fieldname));
 
-    return rows
+    const options = rows
       .map(row => this.toOption(row, titleFields, documentType))
       .filter(option => option.id.length > 0)
       .slice(0, OPTION_LIMIT);
+    return schema.tree ? this.withPaths(documentType, options) : options;
+  }
+
+  /** In a tree, each option says where it sits ("Holdings › Bank"), from one request for all of them. */
+  private async withPaths(documentType: string, options: LinkOptionRecord[]): Promise<LinkOptionRecord[]> {
+    if (!options.length) return options;
+    const paths = await firstValueFrom(this.http.getTreePaths(documentType, options.map(option => option.name)))
+      .catch(() => ({} as Record<string, Array<{ title?: string; name: string }>>));
+    return options.map(option => {
+      const above = paths[option.name] ?? [];
+      return above.length ? { ...option, description: above.map(node => node.title || node.name).join(' › ') } : option;
+    });
+  }
+
+  /**
+   * The fields an option needs: its id and name, its title fields, and the fields this form copies from the chosen
+   * record (noted on the Link by Desk). Undefined, for whole records, when one of them is not a stored column.
+   */
+  private optionFields(schema: BaobabResourceDefinition, request: VfLinkDataSourceRequest): string[] | undefined {
+    const copied = ((request.config ?? {}) as unknown as Record<string, unknown>)[FETCH_FIELDS];
+    const wanted = [...new Set(['id', 'name', 'modified_at', ...this.titleFields(schema), ...(Array.isArray(copied) ? copied.map(String) : [])])];
+    const stored = new Map(schema.fields.map(field => [field.fieldname, field]));
+    const system = new Set(['id', 'name', 'modified_at', 'created_at', 'owner']);
+    const narrow = wanted.every(name => system.has(name) || ['physical', 'system'].includes(String(stored.get(name)?.storage ?? ''))
+      || String(stored.get(name)?.fieldtype ?? '').toLowerCase() === 'link');
+    return narrow && wanted.length <= 32 ? wanted : undefined;
   }
 
   /** The fields an option shows as its title: list-view fields and the usual title names, in form order. */
   private titleFields(schema: BaobabResourceDefinition): string[] {
     return schema.fields
-      .filter(field => field.in_list_view || TITLE_FIELDNAMES.includes(field.fieldname))
+      .filter(field => field.in_list_view || TITLE_FIELDNAMES.includes(field.fieldname) || this.namesRecord(schema, field))
       .map(field => field.fieldname);
+  }
+
+  /** The server's rule for what names a record: the naming field, or a text field labelled Name, Title and the like. */
+  private namesRecord(schema: BaobabResourceDefinition, field: { fieldname: string; label?: string | null; fieldtype?: string | null }): boolean {
+    const autoname = String((schema as { autoname?: string | null }).autoname ?? '').trim();
+    if (autoname.startsWith('field:') && autoname.slice(6).trim() === field.fieldname) return true;
+    return fieldKind(field.fieldtype ?? '') === 'text' && TITLE_LABELS.includes(String(field.label ?? '').trim().toLowerCase());
   }
 
   /**
@@ -90,7 +130,8 @@ export class BaobabLinkDataSourceService {
     documentType: string,
     schema: BaobabResourceDefinition,
     query: string,
-    narrowing: Array<[string, string, string]>
+    narrowing: Array<[string, string, string]>,
+    fields?: string[]
   ): Promise<BaobabDocument[]> {
     const textTitles = schema.fields
       .filter(field => field.fieldname !== 'name' && fieldKind(field.fieldtype) === 'text'
@@ -105,7 +146,7 @@ export class BaobabLinkDataSourceService {
       return saved ? [saved] : [];
     }
     const [exact, matches] = await Promise.all([
-      byKey, this.page(documentType, narrowing, { text: query, fields: ['name', ...textTitles] })
+      byKey, this.page(documentType, narrowing, { text: query, fields: ['name', ...textTitles] }, fields)
     ]);
     const seen = new Set<string>();
     return [...(exact ? [exact] : []), ...matches].filter(row => {
@@ -117,12 +158,18 @@ export class BaobabLinkDataSourceService {
   }
 
   private async page(documentType: string, filters: Array<[string, string, string]>,
-    search?: { text: string; fields: string[] }): Promise<BaobabDocument[]> {
+    search?: { text: string; fields: string[] }, fields?: string[]): Promise<BaobabDocument[]> {
+    const request = { limit: OPTION_LIMIT, offset: 0, filters, search, count: false };
     try {
-      const result = await firstValueFrom(this.http.getListResult(documentType, { limit: OPTION_LIMIT, offset: 0, filters, search, count: false }));
-      return result.rows;
-    } catch {
-      return [];
+      return (await firstValueFrom(this.http.getListResult(documentType, fields ? { ...request, fields } : request))).rows;
+    } catch (error) {
+      // Only a field the server cannot narrow (400) is asked for again as whole records.
+      if (!fields || (error as { status?: number })?.status !== 400) return [];
+      try {
+        return (await firstValueFrom(this.http.getListResult(documentType, request))).rows;
+      } catch {
+        return [];
+      }
     }
   }
 
@@ -181,7 +228,10 @@ export class BaobabLinkDataSourceService {
   private toOption(row: BaobabDocument, titleFields: string[], documentType: string): LinkOptionRecord {
     const id = String(row['id'] ?? row['name'] ?? '');
     const name = String(row['name'] ?? row['id'] ?? '');
-    const primaryFields = ['name', ...titleFields];
+    // A person's or record's own title field (Display Name, Title, ...) before its id, then any other shown field.
+    const named = [...TITLE_FIELDNAMES.filter(field => field !== 'name' && titleFields.includes(field)),
+      ...(this.namingFields.get(documentType) ?? []).filter(field => titleFields.includes(field))];
+    const primaryFields = [...named, 'name', ...titleFields.filter(field => !named.includes(field))];
     const title = this.pickFirstValue(row, primaryFields) ?? id;
     const description = this.pickFirstValue(
       row,

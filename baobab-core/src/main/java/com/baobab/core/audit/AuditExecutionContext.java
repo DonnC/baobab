@@ -25,7 +25,7 @@ public final class AuditExecutionContext {
         copy.tenant=state.tenant; copy.actor=state.actor; copy.actorKind=state.actorKind;
         copy.action=state.action; copy.category=state.category; copy.outcome=state.outcome;
         copy.errorCode=state.errorCode; copy.issue=state.issue; copy.session=state.session;
-        copy.operationId=state.operationId; copy.initiator=state.initiator;
+        copy.operationId=state.operationId; copy.initiator=state.initiator; copy.connectedApp=state.connectedApp;
         copy.details=state.details;
         copy.referenceType=state.referenceType; copy.referenceId=state.referenceId; copy.referenceName=state.referenceName;
         return copy;
@@ -54,6 +54,8 @@ public final class AuditExecutionContext {
         public final String requestId, externalId, method, path, ip, userAgent;
         /** How the work failed: its error code, and the {@link BaobabReference#issue} of what was logged. */
         public String errorCode, issue;
+        /** The Connected App the call came through, as "Name (client id) · grant"; null for other callers. */
+        public String connectedApp;
         /** Which sign-in the work belongs to; not the session id, which would let a reader use it. */
         public String session;
         public String tenant, actor, action, operationId, initiator, referenceType, referenceId, referenceName;

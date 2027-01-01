@@ -40,5 +40,5 @@ export class Projects {
   private readonly tasks = inject(Tasks);
   protected readonly desk = inject(Session).deskUrl('/app/Project');
   protected readonly problem = problem;
-  protected readonly projects = resource({ loader: () => this.tasks.projects() });
+  protected readonly projects = resource({ loader: ({ abortSignal }) => this.tasks.projects(abortSignal) });
 }

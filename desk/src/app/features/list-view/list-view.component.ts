@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, signal } from '@angular/core';
+import { ListPlaces } from '../../core/navigation/list-places.service';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, combineLatest, debounceTime, distinctUntilChanged, firstValueFrom, map, of, switchMap } from 'rxjs';
@@ -22,19 +23,22 @@ import {
 import { BaobabHttpService } from '../../data-access/api/baobab-http.service';
 import { LinkChoice, ListFilterPanelComponent } from './list-filter-panel.component';
 import { canCustomizeDocument, canManageDocument, resolveDocumentPermission } from '../../utils/helpers/workspace-catalog.helper';
+import { FinalBulkMenuComponent } from '../final-documents/final-bulk-menu.component';
 import { APP_ROUTE, CORE_DOCUMENTS_ROUTE, CUSTOMIZE_ROUTE, DEFAULT_DOCUMENT_VIEW_DATA_KEY, DESK_ROUTE, DEV_MODE_QUERY_PARAM, DEV_MODE_VALUE } from '../../utils/constants/routes.const';
 import { DEFAULT_LIST_PAGE_SIZE } from '../../utils/constants/ui-shell.const';
 import { AppHomeService } from '../module-home/app-home.service';
 import { ShellStateService } from '../shell/shell-state.service';
-import { FileBrowserComponent } from './file-browser.component';
+import { FileBrowserComponent } from './files/file-browser.component';
+import { TreeViewComponent } from './tree-view.component';
 import { ListViewFacade } from './list-view.facade';
 
 /** Most records one export downloads; the list API serves at most this many per request. */
-const EXPORT_LIMIT = 1000;
+/** Where the List or Tree choice for a tree type is kept, per document type. */
+const TREE_CHOICE_KEY = 'baobab.treeView.';
 
 @Component({
   selector: 'app-list-view',
-  imports: [RouterLink, BbStatusBadge, BbIcon, FileBrowserComponent, BbDatetime, ListFilterPanelComponent, BbEmptyState],
+  imports: [RouterLink, BbStatusBadge, BbIcon, FileBrowserComponent, TreeViewComponent, BbDatetime, ListFilterPanelComponent, BbEmptyState, FinalBulkMenuComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './list-view.component.html',
   host: {
@@ -57,11 +61,22 @@ export class ListViewComponent {
   protected readonly filterPanelOpen = signal(false);
   protected readonly selectedColumnKeys = signal<string[]>([]);
   protected readonly linkChoices = signal<Record<string, LinkChoice[]>>({});
+  /** Titles of linked records named in the filters (such as a unit opened from a tree), read once by id. */
+  private readonly filterTitles = signal<Record<string, string>>({});
 
   private readonly documentType$ = this.route.paramMap.pipe(
     map(params => params.get('documentType') ?? this.route.snapshot.data['documentType'] ?? 'Task')
   );
   private readonly query = toSignal(this.route.queryParamMap, { requireSync: true });
+  private readonly listPlaces = inject(ListPlaces);
+  /** Remembers where this list is, for the record's Back to list. */
+  private readonly rememberPlace = effect(() => {
+    const query = this.query();
+    const documentType = this.vm()?.documentType;
+    if (!documentType) return;
+    untracked(() => this.listPlaces.remember(documentType,
+      Object.fromEntries(query.keys.map(key => [key, query.get(key) ?? '']).filter(([, value]) => value !== ''))));
+  });
 
   /** Filters, search, sort and page live in the address, so going back to a list keeps them. */
   protected readonly filters = computed(() => decodeFilters(this.query().get('filters')));
@@ -88,7 +103,8 @@ export class ListViewComponent {
           DEFAULT_LIST_PAGE_SIZE,
           this.filters(),
           this.order(),
-          this.search()
+          this.search(),
+          storedColumns(documentType)
         ).pipe(catchError((error: unknown) => {
           this.loadFailure.set(loadFailure(error));
           return of(null);
@@ -111,6 +127,9 @@ export class ListViewComponent {
       return '';
     }
     const module = this.shellState.moduleLabel(current.schema.module);
+    if (current.atLeast !== null) {
+      return `${module} · ${current.atLeast.toLocaleString()}+ ${this.isFiltered() ? 'matching' : 'records'}`;
+    }
     if (current.total === null) {
       return module;
     }
@@ -124,6 +143,7 @@ export class ListViewComponent {
     }
     const start = current.page * current.pageSize + 1;
     const end = current.page * current.pageSize + current.rows.length;
+    if (current.atLeast !== null) return `${start}–${end} of ${current.atLeast.toLocaleString()}+`;
     return current.total === null ? `${start}–${end}` : `${start}–${end} of ${current.total.toLocaleString()}`;
   });
   protected readonly filterFields = computed<ListFilterField[]>(() => {
@@ -139,13 +159,30 @@ export class ListViewComponent {
     const label = this.searchField()?.label ?? 'ID';
     return `Search ${label === 'ID' ? label : label.toLowerCase()}`;
   });
+  // A filter that arrives in the address names a record by id; fetch only those titles, for the chips.
+  private readonly loadFilterTitles = effect(() => {
+    const fields = this.filterFields();
+    const known = untracked(() => this.filterTitles());
+    const wanted = new Map<string, string[]>();
+    for (const filter of this.filters()) {
+      const linkTo = fields.find(candidate => candidate.fieldname === filter.field)?.linkTo;
+      if (!linkTo || typeof filter.value !== 'string' || known[filter.value] || !/^[0-9a-f-]{36}$/i.test(filter.value)) continue;
+      wanted.set(linkTo, [...(wanted.get(linkTo) ?? []), filter.value]);
+    }
+    for (const [documentType, ids] of wanted) {
+      this.http.getTitles(documentType, ids).subscribe({
+        next: titles => this.filterTitles.update(all => ({ ...all, ...titles })),
+        error: () => undefined
+      });
+    }
+  });
   protected readonly filterChips = computed(() => {
     const fields = this.filterFields();
     const choices = this.linkChoices();
     return this.filters().map((filter, index) => {
       const field = fields.find(candidate => candidate.fieldname === filter.field);
       const linkTitle = field?.linkTo && typeof filter.value === 'string'
-        ? choices[field.linkTo]?.find(choice => choice.id === filter.value)?.title
+        ? choices[field.linkTo]?.find(choice => choice.id === filter.value)?.title ?? this.filterTitles()[filter.value]
         : undefined;
       return { index, label: describeFilter(filter, field, linkTitle) };
     });
@@ -168,6 +205,15 @@ export class ListViewComponent {
       ? resolveDocumentPermission(this.status(), current.documentType).create && !Boolean(current.schema.user_cannot_create) && !current.schema.read_only
       : false;
   });
+  /** Final documents submit and cancel from the list, over what its filters match; each record is checked on the server. */
+  protected readonly bulkFinal = computed(() => {
+    const current = this.vm();
+    return Boolean(current?.schema.submittable) && resolveDocumentPermission(this.status(), current!.documentType).write;
+  });
+  protected readonly serverFilters = computed(() => {
+    const current = this.vm();
+    return current ? toServerFilters(withSearch(current.schema, this.filters(), this.search())) : [];
+  });
   /** An import adds records or changes existing ones, so either right is enough to open it. */
   protected readonly canImportCurrentDocument = computed(() => {
     const current = this.vm();
@@ -176,6 +222,26 @@ export class ListViewComponent {
     return permission.create || permission.write;
   });
   protected readonly isFileView = computed(() => !this.defaultDocumentView && this.vm()?.documentType === 'File');
+  /** Tree types open as a tree unless the person chose the list; a search always shows matching records as a list. */
+  private readonly treeChoice = signal<Record<string, boolean>>({});
+  protected readonly isTreeType = computed(() => Boolean(this.vm()?.schema.tree));
+  protected readonly treeMode = computed(() => {
+    const current = this.vm();
+    if (!current?.schema.tree || this.search()) return false;
+    return this.treeChoice()[current.documentType] ?? localStorage.getItem(TREE_CHOICE_KEY + current.documentType) !== 'list';
+  });
+  protected readonly treeFilters = computed(() => toServerFilters(this.filters()), { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+  protected readonly canDeleteCurrentDocument = computed(() => {
+    const current = this.vm();
+    return current ? resolveDocumentPermission(this.status(), current.documentType).delete && !current.schema.read_only : false;
+  });
+
+  protected showTree(tree: boolean): void {
+    const documentType = this.vm()?.documentType;
+    if (!documentType) return;
+    localStorage.setItem(TREE_CHOICE_KEY + documentType, tree ? 'tree' : 'list');
+    this.treeChoice.update(choices => ({ ...choices, [documentType]: tree }));
+  }
   protected readonly availableColumns = computed<ListViewColumn[]>(() => {
     const current = this.vm();
     if (!current) {
@@ -206,6 +272,7 @@ export class ListViewComponent {
     const selectedSet = new Set(selected);
     return available.filter(column => selectedSet.has(column.key));
   });
+  protected readonly hasIdColumn = computed(() => this.activeColumns().some(column => column.key === 'name'));
   protected readonly exportableColumns = computed(() => this.activeColumns().filter(column => isExportableListField(column.fieldtype)));
   protected readonly visibleRows = computed(() => this.vm()?.rows ?? []);
 
@@ -228,7 +295,7 @@ export class ListViewComponent {
       distinctUntilChanged()
     ).subscribe(value => {
       if (value !== null && value !== this.search()) {
-        this.navigate({ q: value || null, page: null });
+        this.navigate({ q: value || null, page: null }, false);
       }
     });
     effect(() => {
@@ -430,43 +497,44 @@ export class ListViewComponent {
       globalThis.localStorage?.removeItem(`baobab:list-columns:${documentType}`);
     }
     this.selectedColumnKeys.set([]);
+    this.refresh();
     this.columnMenuOpen.set(false);
   }
 
-  /** Downloads every record matching the current filters, in the current order, up to the export limit. */
-  protected async exportRows(): Promise<void> {
+  /**
+   * Exports every record matching the current filters, columns and order. The server writes the file in a background
+   * job, as the person asking may read the records, and sends a notification with the file when it is ready.
+   */
+  protected async exportRows(format: 'csv' | 'xlsx' | 'pdf' = 'csv'): Promise<void> {
     const current = this.vm();
     if (!current) {
       return;
     }
     const columns = this.exportableColumns();
     if (columns.length === 0) {
-      this.overlay.showInfo('Nothing to export', 'None of the visible columns can go in a CSV file.');
+      this.overlay.showInfo('Nothing to export', 'None of the visible columns can go in a file.');
       return;
     }
     this.exportMenuOpen.set(false);
     this.homeMenuOpen.set(false);
-    const result = await firstValueFrom(this.http.getListResult(current.documentType, {
-      limit: EXPORT_LIMIT,
-      offset: 0,
-      filters: toServerFilters(withSearch(current.schema, this.filters(), this.search())),
-      orderBy: this.order()?.field ?? null,
-      order: this.order()?.direction
-    }));
-    const rows = result.rows.map(row =>
-      Object.fromEntries(columns.map(column => [column.label, readCellValue(row, column.key)]))
-    );
-    if (result.total !== null && result.total > EXPORT_LIMIT) {
-      this.overlay.showInfo('Export limited', `The file has the first ${EXPORT_LIMIT.toLocaleString()} of ${result.total.toLocaleString()} records. Filter the list to export the rest.`);
+    try {
+      await firstValueFrom(this.http.startListExport(current.documentType, {
+        columns: columns.map(column => ({ key: column.key, label: column.label })),
+        filters: toServerFilters(withSearch(current.schema, this.filters(), this.search())),
+        orderBy: this.order()?.field ?? null,
+        descending: this.order()?.direction === 'desc',
+        format
+      }));
+      this.overlay.showInfo('Export started', 'You will get a notification with the file when it is ready.');
+    } catch (error) {
+      const detail = (error as { error?: { detail?: string } })?.error?.detail;
+      this.overlay.showInfo('Export not started', detail ?? 'The export could not be started. Try again.');
     }
-    this.downloadBlob(
-      new Blob([this.toCsv(columns.map(column => column.label), rows)], { type: 'text/csv;charset=utf-8;' }),
-      `${current.documentType}-${new Date().toISOString().slice(0, 10)}.csv`
-    );
   }
 
-  private navigate(changes: Record<string, string | number | null>): void {
-    void this.router.navigate([], { relativeTo: this.route, queryParams: changes, queryParamsHandling: 'merge', replaceUrl: true });
+  private navigate(changes: Record<string, string | number | null>, step = true): void {
+    // Paging, sorting and filtering are steps the browser's Back retraces; typing a search only updates the address.
+    void this.router.navigate([], { relativeTo: this.route, queryParams: changes, queryParamsHandling: 'merge', replaceUrl: !step });
   }
 
   private persistSelectedColumns(keys: string[]): void {
@@ -476,23 +544,17 @@ export class ListViewComponent {
     }
     this.selectedColumnKeys.set(keys);
     globalThis.localStorage?.setItem(`baobab:list-columns:${documentType}`, JSON.stringify(keys));
+    this.refresh();
   }
 
-  private toCsv(headers: string[], rows: Array<Record<string, string>>): string {
-    const escape = (value: string) => `"${value.replace(/"/g, '""')}"`;
-    const lines = [
-      headers.map(escape).join(','),
-      ...rows.map(row => headers.map(header => escape(String(row[header] ?? ''))).join(','))
-    ];
-    return lines.join('\r\n');
-  }
+}
 
-  private downloadBlob(blob: Blob, filename: string): void {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    link.click();
-    URL.revokeObjectURL(url);
+/** The columns this person chose for a list, or null for its defaults. */
+function storedColumns(documentType: string): string[] | null {
+  try {
+    const parsed = JSON.parse(globalThis.localStorage?.getItem(`baobab:list-columns:${documentType}`) ?? 'null');
+    return Array.isArray(parsed) && parsed.length ? parsed.filter(key => typeof key === 'string') : null;
+  } catch {
+    return null;
   }
 }

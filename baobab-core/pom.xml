@@ -7,13 +7,13 @@
     <parent>
         <groupId>com.baobab</groupId>
         <artifactId>baobab-parent</artifactId>
-        <version>0.3.0</version>
+        <version>0.4.0</version>
     </parent>
 
     <!-- Stated here, not only inherited: JitPack publishes only modules that state their own group and version. -->
     <groupId>com.baobab</groupId>
     <artifactId>baobab-core</artifactId>
-    <version>0.3.0</version>
+    <version>0.4.0</version>
     <name>baobab-core</name>
 
     <dependencies>
@@ -67,8 +67,19 @@
             <artifactId>freemarker</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.google.zxing</groupId>
+            <artifactId>core</artifactId>
+            <version>${zxing.version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.liquibase</groupId>
             <artifactId>liquibase-core</artifactId>
+        </dependency>
+        <!-- Compresses backup archives (.tar.zst); no further dependencies, native code for each platform inside. -->
+        <dependency>
+            <groupId>com.github.luben</groupId>
+            <artifactId>zstd-jni</artifactId>
+            <version>1.5.7-17</version>
         </dependency>
         <dependency>
             <groupId>org.slf4j</groupId>

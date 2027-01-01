@@ -13,6 +13,31 @@ public class ConnectedApp extends _ConnectedApp {
         return BROWSER.equals(getAppType());
     }
 
+    /**
+     * The user a Server app acts as when it calls Baobab for itself (the client credentials grant), or null. Its
+     * permissions, record limits and Activity apply to those calls, as for a person.
+     */
+    public String serviceUser() {
+        return getServiceUser() == null ? null : getServiceUser().toString();
+    }
+
+    /** The previous secret's hash while it still works, otherwise null. */
+    public String previousSecretInUse(java.time.Instant now) {
+        String until = getPreviousSecretUntil();
+        if (getPreviousSecretHash() == null || until == null) return null;
+        try {
+            return now.isBefore(java.time.Instant.parse(until)) ? getPreviousSecretHash() : null;
+        } catch (java.time.format.DateTimeParseException unreadable) {
+            return null;
+        }
+    }
+
+    /** Where Baobab posts a signed sign-out notice (OpenID back-channel logout), or null. */
+    public String signOutNoticeAddress() {
+        String address = getBackchannelLogoutUri();
+        return address == null || address.isBlank() ? null : address.trim();
+    }
+
     public List<String> returnAddresses() {
         return lines(getRedirectUris());
     }
@@ -24,6 +49,12 @@ public class ConnectedApp extends _ConnectedApp {
     /** What the app may ask for, besides who the person is. */
     public List<String> allowedScopes() {
         Object value = getData().get("scopes");
+        return value instanceof Iterable<?> items ? lines(String.join("\n", toText(items))) : lines(value == null ? null : value.toString());
+    }
+
+    /** The document types its API tokens may reach, within the person's rights; empty for every type they may use. */
+    public List<String> documentTypes() {
+        Object value = getData().get("document_types");
         return value instanceof Iterable<?> items ? lines(String.join("\n", toText(items))) : lines(value == null ? null : value.toString());
     }
 

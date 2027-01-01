@@ -21,6 +21,7 @@ Desk renders forms with Vant. The runtime combines the document's metadata, its 
   "version": "1",
   "is_child_table": false,
   "is_stepper": false,
+  "is_tabbed": false,
   "show_section_navigator": false,
   "intro_color": "blue",
   "metadata": { "resource_type": "document", "tenant_scoped": true, "track_changes": true,
@@ -39,6 +40,11 @@ Desk renders forms with Vant. The runtime combines the document's metadata, its 
 }
 ```
 
+Tabs: `"is_stepper": true, "is_tabbed": true`, top-level `"sections": []`, and `"steps": [{"id", "title", "sections"}]`.
+Core forms keep their explanations in a last **Help** tab (a tab titled Help, or id `help`/`*-help`, is always
+moved last on save and on read, and fields other apps add go into the last tab before it) (an Html field `help`, its text in `options`), and long field
+explanations go there under **Fields**, not in `description`; keep `description` to a short hint.
+
 Field properties: `id`, `fieldname`, `fieldtype`, `label`, `default`, `mandatory`, `indexed`, `in_list_view`, `unique`, `virtual`, `options`, `hidden`, `read_only`, `depends_on`, `mandatory_depends_on`, `description`, `placeholder`, `fetch_from`, `regex`, `table_fields`, `data_group`, `link_config`, `attach_config`.
 
 - `options`: newline-separated choices for Select, the target document for Link and ChildTable.
@@ -48,7 +54,7 @@ Field properties: `id`, `fieldname`, `fieldtype`, `label`, `default`, `mandatory
 - `fetch_from`: `link_field.field`, fills the field when the link changes. See `baobab-documents`.
 - `depends_on`: visible when the expression is truthy; `mandatory_depends_on` likewise for required.
 
-Field types: Data, Select, MultiSelect, Url, Link, Check, Int, Text, Html, Date, Float, Password, Button, Text Editor, Code, Table, JSONTable, ChildTable, Datetime, Time, Signature, Attach. Select and MultiSelect options are `value` or `value | Label` lines. Code takes a language in `options` (`json`, `html`, `javascript`, `python`, `sql`, ...). Give fields a `placeholder` showing an example value rather than a description; `frm.set_df_property(field, 'placeholder', ...)` changes it at runtime. Which get a column is in `baobab-documents`.
+Field types: Data, Select, MultiSelect, Url, Link, Check, Int, Text, Html, Date, Float, Password, Button, Text Editor, Code, Table, JSONTable, ChildTable, Datetime, Time, Signature, Attach. Select and MultiSelect options are `value` or `value | Label` lines. Code takes a language in `options` (`json`, `html`, `javascript`, `python`, `sql`, ...). Float fields take `precision`, the decimal places kept (0 to 9, default 2; **Decimals** in the builder), for rates and measurements; changing it converts the column and keeps its values, rounded when places are removed. Give fields a `placeholder` showing an example value rather than a description; `frm.set_df_property(field, 'placeholder', ...)` changes it at runtime. Which get a column is in `baobab-documents`.
 
 Prefer the Desk form builder, which keeps layout, metadata and code aligned. In a clone, `GET` and `PUT /api/core/document/{document}/authoring` do the same with no browser.
 
@@ -89,9 +95,9 @@ Handlers may be async, but do not depend on every dispatch awaiting them.
 | `frm.msgprint(text, indicator)` | Message |
 | `frm.confirm(text, onConfirm, onCancel)` | Confirmation |
 | `frm.throw(text)` | Stop with a message |
-| `frm.prompt(fields, callback, title, readOnly)` | Ask for values in a dialog |
+| `frm.prompt(fields, callback, title, readOnly)` | Ask for values in a dialog. Desk refuses Password fields; call a server method that uses `Baobab.requireConfirmed()` instead |
 | `frm.freeze(text)`, `frm.unfreeze()` | Block the form during work |
-| `frm.print()` | Print |
+| `frm.print()` | Opens the record's Print dialog in Desk (layouts, PDF); the browser prints the page elsewhere |
 | `frm.reset()` | Reset the form |
 | `frm.validate()`, `frm.validate_step()` | Run validation |
 | `frm.set_filter(link, filters)`, `frm.refresh_link(link)` | Narrow a link's records |
@@ -101,7 +107,7 @@ Handlers may be async, but do not depend on every dispatch awaiting them.
 | `frm.set_button_label(id, label)` | Rename a form button such as `submit` |
 | `frm.set_button_property(id, prop, value)` | Change `label`, `visible`, `type`, `disable_on_readonly` |
 | `frm.set_button_action(id, action)` | Change what it does; return `true` to continue |
-| `frm.next_step()`, `frm.prev_step()`, `frm.go_to_step(id)`, `frm.set_step_hidden(id, hidden)` | Stepper forms (`is_stepper`) |
+| `frm.next_step()`, `frm.prev_step()`, `frm.go_to_step(id)`, `frm.set_step_hidden(id, hidden)` | Stepper forms (`is_stepper`), and tabbed forms (`is_stepper` with `is_tabbed`), whose tabs are steps; opening a tab fires `before_step_change` and `after_step_change` |
 
 `frm.call({ method: '/api/...', type: 'GET', args })` calls any Baobab endpoint by path through Desk's HTTP setup and resolves `{ success, message, error }` without throwing. A bare method name posts to `/api/method/<method>`, which Baobab provides only if your app maps it; for document methods use `baobab.call_method` below.
 
@@ -116,7 +122,7 @@ Who is using the form. Handle missing values.
 | `currentUser` | `email`, `display_name`, `roles`, `primary_role` |
 | `tenant.id` | Current tenant |
 | `module`, `document_type`, `document_name`, `document_id` | What is open |
-| `permissions.modules`, `permissions.documents` | Such as `documents.Project.write` |
+| `permissions.modules`, `permissions.documents` | Such as `documents.Project.write`. Desk adds them from the workspace status; `form-runtime` itself no longer carries them |
 | `lifecycle.is_new`, `lifecycle.readonly` | Form state |
 
 ## The baobab helper
@@ -182,7 +188,12 @@ Choose by threat. For display tidiness, use a script. For a value the user must 
 
 ## Production changes
 
-Stored scripts can change after deployment where permissions allow, but this is not a promotion system. Approvals, versions, rollback and cache propagation need your own policy. The script editor in Desk lists these calls with snippets.
+In production Desk runs a script's `approved_script`, not `script`. The shipped **Client Script Approval** workflow
+(`revisable`) sends each change to System Manager; the writer can't approve; approval copies `script` into
+`approved_script`, which no one else can write; **Revise** opens the next change while the approved code keeps running.
+App-shipped scripts run as shipped; scripts with no `approved_script` yet (older ones) run as saved; builder mode runs
+them as saved; disabling the workflow runs them as saved. The shipped rules **Client script changed** and **Client
+script deleted** tell System Managers in the bell. The script editor in Desk lists these calls with snippets.
 
 ## Portals
 

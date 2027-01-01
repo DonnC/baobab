@@ -34,6 +34,7 @@ class ImportIntegrationTest {
     class WorkerDrain { void poll() { for (int i=0; i<100 && backgroundWorker.runNext(); i++) { } } }
     @Autowired ImportService imports;
     @Autowired ImportStore store;
+    @Autowired com.baobab.core.progress.BaobabProgressTracker progress;
     @Autowired com.baobab.core.persistence.BaobabListQueryPlanner dialect;
     static final String ACTOR="developer@baobab.local",TENANT="tenant-alpha";
 
@@ -62,7 +63,7 @@ class ImportIntegrationTest {
         String project="Hidden-"+UUID.randomUUID();create("Project","{\"project_name\":\""+project+"\",\"start_date\":\"2026-12-06\"}");
         String linked=upload("Task","Insert","subject,project\nLinked,"+project+"\n");worker.poll();
         restrictProject=true;
-        try {check(linked);worker.poll();assertThat(run(linked).path("state").asString("")).isEqualTo("Draft");assertThat(rows(linked).get(0).path("error_message").asString("")).contains("Invalid value");}
+        try {check(linked);worker.poll();assertThat(run(linked).path("state").asString("")).isEqualTo("Draft");assertThat(rows(linked).get(0).path("error_message").asString("")).contains("not found or is not accessible");}
         finally {restrictProject=false;}
     }
     @Test void newFieldProtectionStopsPreviouslyCheckedWrites() throws Exception {
@@ -80,6 +81,12 @@ class ImportIntegrationTest {
         assertThat(store.jdbc.queryForObject("SELECT COUNT(*) FROM "+dialect.sqlDialect().tableName("tabProject")+" WHERE name=? AND tenant_id=?",Integer.class,project,TENANT)).isZero();
         start(projectRun);worker.poll();
         assertThat(run(projectRun).path("state").asString("")).isEqualTo("Completed");
+        // The job told the importer how far it got, live, and the last word is that it finished.
+        var shown = com.baobab.core.security.TenantContext.callAs(com.baobab.core.security.TenantContext.system(TENANT),
+                () -> progress.of("import:" + projectRun).read()).orElseThrow();
+        assertThat(shown.state()).isEqualTo(com.baobab.core.progress.ProgressState.State.DONE);
+        assertThat(shown.message()).isEqualTo("Project import finished");
+        assertThat(shown.owner()).isEqualTo(ACTOR);
         JsonNode saved=getRecord("Project",project);
         assertThat(saved.path("created_by").asString("")).isEqualTo(ACTOR);
         byte[] xlsx=workbook(List.of(List.of("subject","project","due_date"),List.of("Imported task",project,"2026-12-20")));

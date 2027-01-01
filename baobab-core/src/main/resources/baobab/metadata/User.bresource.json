@@ -80,6 +80,17 @@
       "options": "Role"
     },
     {
+      "field_id": "user-reports-to",
+      "fieldname": "reports_to",
+      "label": "Reports To",
+      "fieldtype": "link",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "User"
+    },
+    {
       "field_id": "user-status",
       "fieldname": "status",
       "label": "Status",

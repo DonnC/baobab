@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+  <changeSet id="workflow-indexes-1" author="baobab">
+    <createIndex tableName="tabWorkflowInstance" indexName="idx_workflow_instance_record" unique="true"><column name="tenant_id"/><column name="reference_type"/><column name="reference_id"/></createIndex>
+    <createIndex tableName="tabWorkflowStep" indexName="idx_workflow_step_instance"><column name="tenant_id"/><column name="instance"/><column name="entered_at"/></createIndex>
+    <createIndex tableName="tabWorkflowStepPool" indexName="idx_workflow_pool_inbox"><column name="tenant_id"/><column name="pool_key"/><column name="status"/><column name="entered_at"/></createIndex>
+    <createIndex tableName="tabWorkflowStepPool" indexName="idx_workflow_pool_step"><column name="tenant_id"/><column name="step"/></createIndex>
+    <createIndex tableName="tabWorkflowAction" indexName="idx_workflow_action_step"><column name="tenant_id"/><column name="step"/></createIndex>
+    <createIndex tableName="tabWorkflowAction" indexName="idx_workflow_action_record"><column name="tenant_id"/><column name="reference_type"/><column name="reference_id"/></createIndex>
+    <createIndex tableName="tabWorkflowAction" indexName="idx_workflow_action_key" unique="true"><column name="tenant_id"/><column name="idempotency_key"/></createIndex>
+    <createIndex tableName="tabWorkflow" indexName="idx_workflow_name_version"><column name="tenant_id"/><column name="workflow_name"/><column name="workflow_version"/></createIndex>
+  </changeSet>
+  <changeSet id="workflow-indexes-2" author="baobab">
+    <createIndex tableName="tabWorkflowAction" indexName="idx_workflow_action_actor"><column name="tenant_id"/><column name="completed_by"/><column name="acted_at"/></createIndex>
+  </changeSet>
+  <changeSet id="workflow-indexes-3" author="baobab">
+    <createIndex tableName="tabWorkflowStep" indexName="idx_workflow_step_due"><column name="tenant_id"/><column name="status"/><column name="due_at"/></createIndex>
+    <createIndex tableName="tabWorkflowStep" indexName="idx_workflow_step_remind"><column name="tenant_id"/><column name="status"/><column name="remind_at"/></createIndex>
+    <createIndex tableName="tabWorkflowDelegation" indexName="idx_workflow_delegation_delegate"><column name="tenant_id"/><column name="enabled"/><column name="ends_on"/></createIndex>
+  </changeSet>
+  <!-- The step field's own index (fidx_workflowsteppool_step) covers the same columns. -->
+  <changeSet id="workflow-indexes-4" author="baobab">
+    <preConditions onFail="MARK_RAN"><indexExists tableName="tabWorkflowStepPool" indexName="fidx_workflowsteppool_step"/></preConditions>
+    <dropIndex tableName="tabWorkflowStepPool" indexName="idx_workflow_pool_step"/>
+  </changeSet>
+</databaseChangeLog>

@@ -1,0 +1,196 @@
+{
+  "resource_name": "WorkflowInstance",
+  "resource_label": "Workflow Instance",
+  "module": "core",
+  "table_name": "tabWorkflowInstance",
+  "tenant_scoped": true,
+  "autoname": "UUID",
+  "track_changes": false,
+  "user_cannot_create": true,
+  "virtual_document": false,
+  "fields": [
+    {
+      "field_id": "workflow-instance-reference-type",
+      "fieldname": "reference_type",
+      "label": "Document Type",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-instance-reference-id",
+      "fieldname": "reference_id",
+      "label": "Record ID",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-instance-reference-name",
+      "fieldname": "reference_name",
+      "label": "Record",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-instance-workflow",
+      "fieldname": "workflow",
+      "label": "Workflow Version",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-instance-workflow-name",
+      "fieldname": "workflow_name",
+      "label": "Workflow",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-instance-workflow-version",
+      "fieldname": "workflow_version",
+      "label": "Version",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-instance-state",
+      "fieldname": "state",
+      "label": "State",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-instance-state-kind",
+      "fieldname": "state_kind",
+      "label": "State Kind",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-instance-status",
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": true,
+      "indexed": true,
+      "in_list_view": true,
+      "options": "Active\nDone"
+    },
+    {
+      "field_id": "workflow-instance-outcome",
+      "fieldname": "outcome",
+      "label": "Outcome",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-instance-round",
+      "fieldname": "round",
+      "label": "Round",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-instance-revision",
+      "fieldname": "revision",
+      "label": "Revision",
+      "fieldtype": "int",
+      "storage": "physical",
+      "required": true,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-instance-current-step",
+      "fieldname": "current_step",
+      "label": "Current Step",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-instance-maker",
+      "fieldname": "maker",
+      "label": "Submitted By",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": true
+    },
+    {
+      "field_id": "workflow-instance-return-to",
+      "fieldname": "return_to",
+      "label": "Return To",
+      "fieldtype": "data",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-instance-material-snapshot",
+      "fieldname": "material_snapshot",
+      "label": "Material Values",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-instance-started-at",
+      "fieldname": "started_at",
+      "label": "Started",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "workflow-instance-finished-at",
+      "fieldname": "finished_at",
+      "label": "Finished",
+      "fieldtype": "datetime",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    }
+  ],
+  "authoring_editable": false,
+  "core_document": true
+}

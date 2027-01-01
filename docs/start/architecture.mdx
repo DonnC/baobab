@@ -31,6 +31,7 @@ flowchart TD
     R --> S[Document service and hooks]
     S --> B[Persistence adapter and BaobabDB]
     B --> DB[(Configured database)]
+    S --> RD[(Redis: shared caches and locks)]
     S --> E[Configured committed effects]
     E --> W[Realtime publisher]
     W --> D

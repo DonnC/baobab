@@ -98,7 +98,26 @@ public void onProjectSaved(BaobabDocument project, HookContext context) {
 }
 ```
 
+Read fields by their fieldname (`status`, `account_balance`), as in the form builder and JSON; it works whether the other app keeps the field in a real column or as extra data. To get a value as a type, use `context.value("balance", BigDecimal.class)` for the saved record, `context.oldValue(...)` for the value before this save, or `document.fieldValue("opened_on", LocalDate.class)` on any document. Values are converted the way request JSON is (`"1500.00"` to `BigDecimal`, `"2026-12-25"` to `LocalDate`); an empty field gives `null`, and a value that cannot be converted is refused with a message naming the field.
+
 The contract is the document name and its field names. Declare the other app in your [dependencies](/build/documents#depend-on-another-app) when your app cannot work without it.
+
+### Every document type
+
+A hook can watch every document type, for monitoring or counting: a security app noticing one person deleting many
+records, or an index kept of all changes. Give `"*"` as the resource:
+
+```java
+@BaobabHook(resource = "*", event = HookEvent.AFTER_DELETE, mode = HookExecutionMode.ASYNC)
+public void anyDeleted(BaobabDocument record, HookContext context) {
+    deletions.count(context.documentType(), context.user());
+}
+```
+
+It must be `ASYNC`, and `AFTER_SAVE` or `AFTER_DELETE`: it runs after the save commits, on the bounded hook queue
+below, so it never adds time to anyone's save, and Baobab refuses to start with any other combination. What the hook
+itself saves does not call it again, so it can keep its own records without looping. Keep it quick, since it runs for
+every save on the site; move heavy work to a [background job](/build/background-work).
 
 ## Hook ordering and asynchronous work
 
@@ -109,6 +128,8 @@ The configured `AsyncHookDispatcher` uses `CommittedEffects`: with an active tra
 Do not enforce mandatory approval eligibility in an async hook. Its failure cannot veto a write that has already committed. Avoid assuming asynchronous completion order, even when registration order is deterministic.
 
 Delete has separate `beforeDelete`/`BEFORE_DELETE`, adapter deletion and `afterDelete`/`AFTER_DELETE` stages. Reading a document is not a write lifecycle replay.
+
+A [final document](/build/final-documents) type adds `BEFORE_SUBMIT`, `ON_SUBMIT`, `BEFORE_CANCEL`, `ON_CANCEL` and `ON_AMEND`, in the same transaction as the step.
 
 Version tracking is configured behaviour; do not assume every insert creates a Version row. Test the tracking and cache effects required by your document.
 

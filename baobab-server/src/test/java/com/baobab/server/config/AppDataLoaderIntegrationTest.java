@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** App data loads through the normal save path: seed records by key, sample records once, whole or not at all. */
+/** App data loads through the normal save path: each keyed record once, whole or not at all. */
 @SpringBootTest(classes = BaobabServerApplication.class)
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -93,6 +93,44 @@ class AppDataLoaderIntegrationTest {
                   "start_date": { "$days": 0 } } } ] }""".formatted(project)), false)).run(null);
 
         assertThat(projects(project)).isEmpty();
+    }
+
+    @Test
+    void aLaterVersionAddsOnlyItsNewSampleRecords() throws Exception {
+        String first = unique("Sample one");
+        String second = unique("Sample two");
+        String appId = unique("sample-upgrade");
+        String record = """
+                { "key": "%s", "document": "Project", "values": { "project_name": "%s", "status": "Planning", "start_date": { "$days": 0 } } }""";
+        loader(new WorkspaceAppResourceLoader.AppData(appId, "baobab-" + appId, files(),
+                files("10.json", "{ \"records\": [ " + record.formatted("one", first) + " ] }"), true)).run(null);
+        // Someone deletes the first sample record; the next version adds a second one, and the first stays deleted.
+        asAdmin(() -> { documents.delete(projects(first).get(0)); return null; });
+        loader(new WorkspaceAppResourceLoader.AppData(appId, "baobab-" + appId, files(), files("10.json",
+                "{ \"records\": [ " + record.formatted("one", first) + ", " + record.formatted("two", second) + " ] }"), true)).run(null);
+
+        assertThat(projects(second)).hasSize(1);
+        assertThat(projects(first)).isEmpty();
+    }
+
+    @Test
+    void sampleRecordsReferToSeedRecordsLoadedAtAnEarlierStart() throws Exception {
+        String base = unique("Seed base");
+        String sample = unique("Sample on seed");
+        String appId = unique("sample-on-seed");
+        String seed = """
+                { "records": [ { "key": "base", "document": "Project",
+                  "values": { "project_name": "%s", "status": "Planning", "start_date": { "$days": 0 } } } ] }""".formatted(base);
+        String samples = """
+                { "records": [ { "key": "on-base", "document": "Project",
+                  "values": { "project_name": "%s", "status": "Planning", "start_date": { "$days": 0 },
+                              "description": { "$ref": "base", "field": "name" } } } ] }""".formatted(sample);
+        loader(new WorkspaceAppResourceLoader.AppData(appId, "baobab-" + appId, files("10.json", seed), files(), false)).run(null);
+        loader(new WorkspaceAppResourceLoader.AppData(appId, "baobab-" + appId, files("10.json", seed), files("10.json", samples), true)).run(null);
+
+        assertThat(projects(sample)).hasSize(1);
+        assertThat(projects(sample).get(0).fieldValue("description")).isEqualTo(projects(base).get(0).getName());
+        assertThat(projects(base)).hasSize(1);
     }
 
     @Test

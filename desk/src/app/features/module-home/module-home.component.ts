@@ -42,29 +42,11 @@ export class ModuleHomeComponent {
     { initialValue: null }
   );
 
-  /** Records in each document type the user can read; absent until counted, null when it cannot be. */
-  protected readonly counts = toSignal(
-    toObservable(this.vm).pipe(
-      switchMap(vm => {
-        const readable = (vm?.documents ?? []).filter(document => document.canRead && !document.isChild);
-        if (!readable.length) {
-          return of({} as Record<string, number | null>);
-        }
-        return forkJoin(readable.map(document =>
-          this.http.getListResult(document.documentType, { limit: 1, offset: 0 }).pipe(
-            map(result => [document.documentType, result.total] as const),
-            catchError(() => of([document.documentType, null] as const))
-          )
-        )).pipe(map(entries => Object.fromEntries(entries) as Record<string, number | null>));
-      })
-    ),
-    { initialValue: {} as Record<string, number | null> }
-  );
   /** The module's web pages and portals; empty when it has none or the list cannot be read. */
   protected readonly pages = toSignal(
     this.route.paramMap.pipe(
       map(params => params.get('appId') ?? ''),
-      switchMap(appId => this.http.getAppPages(appId).pipe(catchError(() => of({ web_pages: [], portals: [] }))))
+      switchMap(appId => this.cache.getAppPages(appId).pipe(catchError(() => of({ web_pages: [], portals: [] }))))
     ),
     { initialValue: { web_pages: [], portals: [] } }
   );
@@ -84,6 +66,25 @@ export class ModuleHomeComponent {
     const home = this.home();
     return !!home?.settled() && !home.editing() && (this.documentsView() || !home.filled());
   });
+  private readonly countedDocuments = computed(() => this.showDocuments() ? this.vm() : null);
+  /** Records in each document type the user can read, counted only once the documents view shows; absent until counted, null when it cannot be. */
+  protected readonly counts = toSignal(
+    toObservable(this.countedDocuments).pipe(
+      switchMap(vm => {
+        const readable = (vm?.documents ?? []).filter(document => document.canRead && !document.isChild);
+        if (!readable.length) {
+          return of({} as Record<string, number | null>);
+        }
+        return forkJoin(readable.map(document =>
+          this.http.getListResult(document.documentType, { limit: 1, offset: 0, fields: ['name'] }).pipe(
+            map(result => [document.documentType, result.total] as const),
+            catchError(() => of([document.documentType, null] as const))
+          )
+        )).pipe(map(entries => Object.fromEntries(entries) as Record<string, number | null>));
+      })
+    ),
+    { initialValue: {} as Record<string, number | null> }
+  );
   protected readonly currentAppId = toSignal(
     this.route.paramMap.pipe(map(p => p.get('appId') ?? '')),
     { initialValue: '' }

@@ -24,8 +24,11 @@ describe('Uniform datetime display', () => {
     expect(datetimeDisplay(result.iso, now, 'Africa/Harare').full).toBe('03 Oct 2026, 17:42:19 GMT+2');
   });
   it('handles missing and invalid values without displaying raw garbage or guessing civil dates', () => {
-    for (const value of [null, undefined, '', 'invalid', '2026-10-03', new Date(NaN)]) {
+    for (const value of ['invalid', '2026-10-03', new Date(NaN)]) {
       expect(datetimeDisplay(value, now)).toEqual({ label: 'Unknown date', full: '', iso: null });
+    }
+    for (const value of [null, undefined, '']) {
+      expect(datetimeDisplay(value, now)).toEqual({ label: '', full: '', iso: null });
     }
     expect(datetimeDisplay('Not yet created', now).label).toBe('Not yet created');
     expect(datetimeDisplay(0, now).iso).toBe('1970-01-01T00:00:00.000Z');

@@ -31,7 +31,7 @@ class TimesheetHooksTest {
     @BeforeEach
     void setUp() {
         projectService = mock(ProjectService.class);
-        hooks = new TimesheetHooks(projectService);
+        hooks = new TimesheetHooks(projectService, new com.baobab.task.live.TaskActivity());
     }
 
     @AfterEach

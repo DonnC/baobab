@@ -191,6 +191,13 @@ final class PortalCommands {
                         ((Map<String, Object>) project).getOrDefault("targets", Map.of()));
                 if (targets.get("build") instanceof Map<?, ?> build) {
                     ((Map<String, Object>) ((Map<String, Object>) build).computeIfAbsent("options", key -> new LinkedHashMap<>())).put("preserveSymlinks", true);
+                    // A production build would add an inline script to switch its styles on; a page whose security policy
+                    // allows no inline script would then stay unstyled. The stylesheet loads as a normal link instead.
+                    Map<String, Object> configurations = (Map<String, Object>) ((Map<String, Object>) build)
+                            .computeIfAbsent("configurations", key -> new LinkedHashMap<>());
+                    Map<String, Object> production = (Map<String, Object>) configurations.computeIfAbsent("production", key -> new LinkedHashMap<>());
+                    production.put("optimization", Map.of("scripts", true, "fonts", true,
+                            "styles", Map.of("minify", true, "inlineCritical", false)));
                 }
             }
             write(angularFile, BaobabJsonUtils.toPrettyJson(angular));

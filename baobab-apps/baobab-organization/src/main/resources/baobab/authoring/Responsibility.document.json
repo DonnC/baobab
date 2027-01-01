@@ -1,0 +1,91 @@
+{
+  "name" : "Responsibility",
+  "module" : "organization",
+  "description" : "Responsibility",
+  "version" : "1",
+  "is_child_table" : false,
+  "is_stepper" : false,
+  "show_section_navigator" : false,
+  "intro_color" : "blue",
+  "metadata" : {
+    "resource_label" : "Responsibility",
+    "resource_type" : "document",
+    "tenant_scoped" : true,
+    "track_changes" : true,
+    "table_name" : "tabResponsibility",
+    "autoname" : "field:responsibility_name"
+  },
+  "sections" : [
+    {
+      "id" : "main",
+      "label" : "Responsibility",
+      "description" : "",
+      "columns_count" : 2,
+      "columns" : [
+        {
+          "id" : "main_c1",
+          "fields" : [
+            {
+              "id" : "responsibility-responsibility-name",
+              "fieldname" : "responsibility_name",
+              "fieldtype" : "Data",
+              "label" : "Responsibility Name",
+              "mandatory" : true,
+              "unique" : true,
+              "in_list_view" : true,
+              "description" : "Such as Manager, Head or Supervisor."
+            },
+            {
+              "id" : "responsibility-one-holder",
+              "fieldname" : "one_holder",
+              "fieldtype" : "Check",
+              "label" : "One holder at a time",
+              "in_list_view" : true,
+              "description" : "Only one person holds it for a unit at a time; an acting holder may cover for them."
+            },
+            {
+              "id" : "responsibility-leads-unit",
+              "fieldname" : "leads_unit",
+              "fieldtype" : "Check",
+              "label" : "Leads the unit",
+              "description" : "Its holder counts as the unit's manager, such as Branch Manager, Area Manager or Section Head. People report to them and requests go to them."
+            },
+            {
+              "id" : "responsibility-is-active",
+              "fieldname" : "is_active",
+              "fieldtype" : "Check",
+              "label" : "Active",
+              "default" : 1
+            }
+          ]
+        },
+        {
+          "id" : "main_c2",
+          "fields" : [
+            {
+              "id" : "responsibility-description",
+              "fieldname" : "description",
+              "fieldtype" : "Text",
+              "label" : "Description"
+            },
+            {
+              "id" : "responsibility-approval-limit",
+              "fieldname" : "approval_limit",
+              "fieldtype" : "Float",
+              "label" : "Approval Limit",
+              "description" : "The largest amount a holder may approve. Leave empty if this responsibility approves no amounts."
+            },
+            {
+              "id" : "responsibility-no-limit",
+              "fieldname" : "no_limit",
+              "fieldtype" : "Check",
+              "label" : "No Approval Limit",
+              "description" : "Holders may approve any amount."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions" : []
+}

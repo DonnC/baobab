@@ -51,7 +51,7 @@ Child fields are not importable in this version. Updating a Task preserves its e
 
 ## Progress and recovery
 
-Checking and execution run in the background. Each record and its successful result commit together in a separate transaction. Ordinary row errors roll back that row while other valid rows continue. Permission loss or a server error stops the run.
+Checking and execution run in the background. The person who started the import sees how far it has got, live, in the import page and in the top bar's running work, even after leaving the page. Each record and its successful result commit together in a separate transaction. Ordinary row errors roll back that row while other valid rows continue. Permission loss or a server error stops the run.
 
 **Cancel** stops between records and retains completed records. **Resume checked rows** continues unprocessed checked rows after cancellation or a stopped run; successful rows are skipped. Work left running by a server restart continues from persisted row outcomes when the worker starts again.
 

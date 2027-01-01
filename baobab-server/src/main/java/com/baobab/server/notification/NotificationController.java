@@ -5,6 +5,7 @@ import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.NotificationChannel;
 import com.baobab.core.document.UserNotification;
 import com.baobab.core.exception.BaobabNotFoundException;
+import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.exception.BaobabNotificationException;
 import com.baobab.core.exception.BaobabPermissionDeniedException;
 import com.baobab.core.notification.DeliveryResult;
@@ -44,6 +45,11 @@ import java.util.Map;
 @RequestMapping("/api/notifications")
 public class NotificationController {
     private static final int MAX_INBOX_PAGE = 100;
+    static final int BANNERS_SHOWN = 3;
+    /** Pop-ups shown one after another when Desk opens; the rest wait for the next time. */
+    static final int DIALOGS_SHOWN = 3;
+    /** How long Remind me later puts a pop-up off. */
+    static final java.time.Duration REMIND_LATER = java.time.Duration.ofHours(4);
     private static final String ROLE_PREFIX = Recipient.ROLE + ":";
 
     private final NotificationService notifications;
@@ -95,10 +101,14 @@ public class NotificationController {
     /** Your in-app notifications, newest first, with the unread count. */
     @GetMapping("/inbox")
     public Map<String, Object> inbox(@RequestParam(defaultValue = "false") boolean unread,
+                                     @RequestParam(defaultValue = "false") boolean announcements,
                                      @RequestParam(defaultValue = "30") int limit,
                                      @RequestParam(defaultValue = "0") int offset) {
         List<FilterCriterion> filters = new ArrayList<>(mine());
         if (unread) filters.add(new FilterCriterion("read", SqlFilterOperator.EQ, false));
+        // Announcements only: the notices that showed, or still show, as banners.
+        if (announcements) filters.add(new FilterCriterion("display", SqlFilterOperator.IN, List.of(
+                com.baobab.core.notification.NotificationBuilder.BANNER, com.baobab.core.notification.NotificationBuilder.DIALOG)));
         List<Map<String, Object>> items = new ArrayList<>();
         for (UserNotification item : inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, filters,
                 ListOrder.descending("created_at"), Math.max(1, Math.min(limit, MAX_INBOX_PAGE)), Math.max(0, offset))) {
@@ -111,6 +121,78 @@ public class NotificationController {
         page.put("items", items);
         page.put("unread", unreadCount);
         return page;
+    }
+
+    /**
+     * The banners to show at the top of your Desk: the newest {@value #BANNERS_SHOWN}, Warning (high priority) first,
+     * and how many there are in all. Closing one marks it read; it stays in the bell.
+     */
+    @GetMapping("/banners")
+    public Map<String, Object> banners() {
+        List<FilterCriterion> filters = new ArrayList<>(mine());
+        filters.add(new FilterCriterion("display", SqlFilterOperator.EQ, com.baobab.core.notification.NotificationBuilder.BANNER));
+        filters.add(new FilterCriterion("read", SqlFilterOperator.EQ, false));
+        filters.add(new FilterCriterion("show_until", SqlFilterOperator.GT, Instant.now()));
+        long count = inbox.count(BaobabConstants.Resources.USER_NOTIFICATION, filters).orElse(0);
+        List<Map<String, Object>> items = new ArrayList<>();
+        if (count > 0) {
+            List<UserNotification> newest = inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, filters,
+                    ListOrder.descending("created_at"), BANNERS_SHOWN * 4, 0);
+            newest.stream()
+                    .sorted(java.util.Comparator.comparing((UserNotification item) -> !"HIGH".equalsIgnoreCase(item.getPriority())))
+                    .limit(BANNERS_SHOWN).forEach(item -> items.add(view(item)));
+        }
+        return Map.of("items", items, "count", count);
+    }
+
+    /**
+     * The pop-ups to show when your Desk opens: up to {@value #DIALOGS_SHOWN}, Warning (high priority) first. A pop-up
+     * shows until it is closed (read), or, when it needs acknowledgement, until it is acknowledged; Remind me later
+     * puts it off. Reading it in the bell does not count as acknowledging it.
+     */
+    @GetMapping("/dialogs")
+    public Map<String, Object> dialogs() {
+        List<FilterCriterion> filters = new ArrayList<>(mine());
+        filters.add(new FilterCriterion("display", SqlFilterOperator.EQ, com.baobab.core.notification.NotificationBuilder.DIALOG));
+        filters.add(new FilterCriterion("acknowledged_at", SqlFilterOperator.EQ, null));
+        filters.add(new FilterCriterion("show_until", SqlFilterOperator.GT, Instant.now()));
+        Instant now = Instant.now();
+        List<Map<String, Object>> items = new ArrayList<>();
+        // Bounded: the newest few are enough to choose from; older ones follow once these are dealt with.
+        inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, filters, ListOrder.descending("created_at"), DIALOGS_SHOWN * 4, 0)
+                .stream()
+                .filter(item -> Boolean.TRUE.equals(item.getNeedsAcknowledgement()) || !Boolean.TRUE.equals(item.getRead()))
+                .filter(item -> item.getRemindAt() == null || !item.getRemindAt().isAfter(now))
+                .sorted(java.util.Comparator.comparing((UserNotification item) -> !"HIGH".equalsIgnoreCase(item.getPriority())))
+                .limit(DIALOGS_SHOWN).forEach(item -> items.add(view(item)));
+        return Map.of("items", items);
+    }
+
+    /** Puts a pop-up off until your next sign-in, or for {@link #REMIND_LATER}; it stays in the bell. */
+    @PostMapping("/inbox/{name}/remind-later")
+    public Map<String, Object> remindLater(@PathVariable String name) {
+        UserNotification item = dialog(name);
+        item.setRemindAt(Instant.now().plus(REMIND_LATER));
+        return view(inbox.save(item));
+    }
+
+    /**
+     * Confirms you have read a pop-up that needs it. Kept on your copy with the time, and saved as a normal record
+     * change, so an app can react with a {@code UserNotification} after-save hook.
+     */
+    @PostMapping("/inbox/{name}/acknowledge")
+    public Map<String, Object> acknowledge(@PathVariable String name) {
+        UserNotification item = dialog(name);
+        if (!Boolean.TRUE.equals(item.getNeedsAcknowledgement()))
+            throw new BaobabValidationException("This notice does not need acknowledging; close it instead.");
+        if (item.getAcknowledgedAt() == null) {
+            Instant now = Instant.now();
+            item.setAcknowledgedAt(now);
+            item.setRead(true);
+            if (item.getReadAt() == null) item.setReadAt(now);
+            item = inbox.save(item);
+        }
+        return view(item);
     }
 
     @PostMapping("/inbox/{name}/read")
@@ -128,13 +210,15 @@ public class NotificationController {
     public Map<String, Object> markAllRead() {
         List<FilterCriterion> filters = new ArrayList<>(mine());
         filters.add(new FilterCriterion("read", SqlFilterOperator.EQ, false));
-        int changed = 0;
-        for (UserNotification item : inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, filters, 1000, 0)) {
-            item.setRead(true);
-            item.setReadAt(Instant.now());
-            inbox.save(item);
-            changed++;
-        }
+        // Every unread notice, a page at a time, however many there are.
+        Instant now = Instant.now();
+        long changed = com.baobab.core.persistence.BaobabPages.each(
+                (where, order, size) -> inbox.getList(BaobabConstants.Resources.USER_NOTIFICATION, where, order, size, 0), filters, com.baobab.core.persistence.BaobabPages.defaultSize(),
+                page -> page.forEach(item -> {
+                    item.setRead(true);
+                    item.setReadAt(now);
+                    inbox.save(item);
+                }));
         return Map.of("marked", changed);
     }
 
@@ -217,8 +301,9 @@ public class NotificationController {
             view.put("mandatory", event.mandatory());
             known.put(event.name(), view);
         }
-        for (com.baobab.core.document.NotificationRule rule : rules.getList(BaobabConstants.Resources.NOTIFICATION_RULE,
-                List.of(new FilterCriterion("enabled", SqlFilterOperator.EQ, true)), 500, 0)) {
+        for (com.baobab.core.document.NotificationRule rule : com.baobab.core.persistence.BaobabPages.all(
+                (where, order, size) -> rules.getList(BaobabConstants.Resources.NOTIFICATION_RULE, where, order, size, 0),
+                List.of(new FilterCriterion("enabled", SqlFilterOperator.EQ, true)))) {
             String name = "rule:" + rule.getRuleName();
             known.put(name, new LinkedHashMap<>(Map.of("name", name, "label", rule.getRuleName(), "mandatory", false)));
         }
@@ -288,6 +373,11 @@ public class NotificationController {
             view.put("description", event.description());
             view.put("document_type", event.documentType());
             view.put("mandatory", event.mandatory());
+            // What the event's own wording uses, so a template for it can show which values it can count on.
+            java.util.LinkedHashSet<String> values = new java.util.LinkedHashSet<>();
+            for (String part : java.util.Arrays.asList(event.subject(), event.body(), event.text()))
+                values.addAll(com.baobab.core.notification.SimpleTemplate.placeholders(part));
+            view.put("values", List.copyOf(values));
             declared.add(view);
         }
         List<Map<String, Object>> documentTypes = registry.listAll().stream()
@@ -303,9 +393,16 @@ public class NotificationController {
         options.put("channel_types", types);
         options.put("events", declared);
         options.put("document_types", documentTypes);
-        options.put("can_send", security.hasDocumentPermission(BaobabConstants.Resources.NOTIFICATION, NotificationDocumentService.SEND));
-        options.put("can_send_external", security.hasDocumentPermission(BaobabConstants.Resources.NOTIFICATION, NotificationDocumentService.SEND_EXTERNAL));
+        options.putAll(access());
         return options;
+    }
+
+    /** Whether the caller may send notifications, and to outside channels: what a form needs to offer Send. */
+    @GetMapping("/access")
+    public Map<String, Object> access() {
+        return Map.of(
+                "can_send", security.hasDocumentPermission(BaobabConstants.Resources.NOTIFICATION, NotificationDocumentService.SEND),
+                "can_send_external", security.hasDocumentPermission(BaobabConstants.Resources.NOTIFICATION, NotificationDocumentService.SEND_EXTERNAL));
     }
 
     /**
@@ -319,6 +416,8 @@ public class NotificationController {
         List<Map<String, String>> items = new ArrayList<>();
         for (BaobabDocument user : people.search(query, size))
             items.add(Map.of("id", People.email(user), "title", People.label(user), "description", People.email(user)));
+        if (query == null || query.isBlank() || "everyone".startsWith(query.trim().toLowerCase()))
+            items.add(Map.of("id", Recipient.EVERYONE, "title", "Everyone", "description", "Every enabled user of this workspace"));
         for (BaobabDocument role : people.roles(query, size)) {
             String name = String.valueOf(role.fieldValue("role_name"));
             items.add(Map.of("id", ROLE_PREFIX + name, "title", name, "description", "Role"));
@@ -348,6 +447,13 @@ public class NotificationController {
                 .orElseThrow(() -> new BaobabNotFoundException(BaobabConstants.Resources.USER_NOTIFICATION, name));
     }
 
+    private UserNotification dialog(String name) {
+        UserNotification item = own(name);
+        if (!com.baobab.core.notification.NotificationBuilder.DIALOG.equals(item.getDisplay()))
+            throw new BaobabValidationException("This notice is not a pop-up.");
+        return item;
+    }
+
     private static String currentUser() {
         return TenantContext.current().map(execution -> execution.userId()).orElse("");
     }
@@ -361,6 +467,17 @@ public class NotificationController {
         view.put("document_type", item.getReferenceType());
         view.put("document", item.getReferenceName());
         view.put("category", item.getCategory());
+        if (item.getDisplay() != null) {
+            view.put("display", item.getDisplay());
+            view.put("show_until", item.getShowUntil());
+        }
+        if (item.getActionLabel() != null) view.put("action_label", item.getActionLabel());
+        if (item.getBody() != null) view.put("body", item.getBody());
+        if (Boolean.TRUE.equals(item.getNeedsAcknowledgement())) {
+            view.put("needs_acknowledgement", true);
+            view.put("acknowledged_at", item.getAcknowledgedAt());
+        }
+        if (item.getRemindAt() != null) view.put("remind_at", item.getRemindAt());
         view.put("priority", item.getPriority());
         view.put("read", Boolean.TRUE.equals(item.getRead()));
         view.put("created_at", item.getCreatedAt());
@@ -369,6 +486,7 @@ public class NotificationController {
 
     /** {@code role:Stock Manager}, or a user's email. */
     private static Recipient recipient(String text) {
+        if (Recipient.EVERYONE.equalsIgnoreCase(text.trim())) return Recipient.everyone();
         return text.startsWith(ROLE_PREFIX) ? Recipient.role(text.substring(ROLE_PREFIX.length()).trim()) : Recipient.user(text);
     }
 

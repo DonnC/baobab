@@ -1,0 +1,61 @@
+{
+  "resource_name" : "OrganizationUnitField",
+  "resource_label" : "Organization Unit Field",
+  "module" : "organization",
+  "table_name" : "tabOrganizationUnitField",
+  "tenant_scoped" : true,
+  "autoname" : "UUID",
+  "track_changes" : false,
+  "user_cannot_create" : false,
+  "virtual_document" : false,
+  "single" : false,
+  "track_views" : false,
+  "fields" : [ {
+    "field_id" : "organization-unit-field-document-type",
+    "fieldname" : "document_type",
+    "label" : "Document Type",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : true,
+    "indexed" : false,
+    "in_list_view" : true,
+    "unique" : false,
+    "no_copy" : false
+  }, {
+    "field_id" : "organization-unit-field-unit-field",
+    "fieldname" : "unit_field",
+    "label" : "Unit Field",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : true,
+    "indexed" : false,
+    "in_list_view" : true,
+    "unique" : false,
+    "no_copy" : false
+  }, {
+    "field_id" : "organization-unit-field-records-by-unit",
+    "fieldname" : "records_by_unit",
+    "label" : "People see only their units' records",
+    "fieldtype" : "boolean",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : true,
+    "unique" : false,
+    "no_copy" : false
+  }, {
+    "field_id" : "organization-unit-field-include-below",
+    "fieldname" : "include_below",
+    "label" : "Also records of units below",
+    "fieldtype" : "boolean",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : true,
+    "unique" : false,
+    "no_copy" : false
+  } ],
+  "core_document" : false,
+  "authoring_editable" : true,
+  "read_only" : false
+}

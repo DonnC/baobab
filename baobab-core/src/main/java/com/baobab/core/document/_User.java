@@ -22,6 +22,7 @@ public abstract class _User extends BaobabDocument {
     private String status;
     private UUID primaryRole;
     private Role primaryRoleDoc;
+    private UUID reportsTo;
     private Boolean clientAuthEnabled;
     private String clientId;
 

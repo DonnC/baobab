@@ -63,7 +63,51 @@ public class BaobabAuthoringContractFactory {
                 resolveIsChildTable(vantSchema, requestedContract),
                 resolveSingle(metadata, requestedContract),
                 resolveTrackViews(metadata, requestedContract),
-                fields);
+                fields,
+                resolveTree(metadata, requestedContract),
+                resolveIndexes(metadata, requestedContract),
+                resolveSubmittable(metadata, requestedContract));
+    }
+
+    /** Whether records become final on submit: sent with the contract, or kept in the form's metadata. */
+    private boolean resolveSubmittable(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {
+        return requestedContract != null && requestedContract.submittable()
+                || metadata != null && metadata.path("submittable").asBoolean(false);
+    }
+
+    /** The indexes sent with the contract, or kept in the form's metadata as {@code indexes}; none when absent. */
+    private List<com.baobab.core.metadata.BIndexDefinition> resolveIndexes(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {
+        if (requestedContract != null && !requestedContract.indexes().isEmpty()) {
+            return requestedContract.indexes();
+        }
+        JsonNode indexes = metadata == null ? null : metadata.get("indexes");
+        if (indexes == null || !indexes.isArray() || indexes.isEmpty()) {
+            return List.of();
+        }
+        try {
+            return List.of(objectMapper.treeToValue(indexes, com.baobab.core.metadata.BIndexDefinition[].class));
+        } catch (RuntimeException invalid) {
+            throw new com.baobab.core.exception.BaobabValidationException("The form's indexes are not valid: " + invalid.getMessage());
+        }
+    }
+
+    /** The tree settings sent with the contract, or kept in the form's metadata as {@code tree}; none when absent. */
+    private com.baobab.core.metadata.BTreeSettings resolveTree(JsonNode metadata, BaobabExtractedSchemaContract requestedContract) {
+        if (requestedContract != null && requestedContract.tree() != null) {
+            return requestedContract.tree();
+        }
+        JsonNode tree = metadata == null ? null : metadata.get("tree");
+        if (tree == null || !tree.isObject() || !tree.path("parent_field").isString()
+                || tree.path("parent_field").asString("").isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.treeToValue(tree, com.baobab.core.metadata.BTreeSettings.class);
+        } catch (RuntimeException invalid) {
+            Throwable cause = invalid;
+            while (cause.getCause() != null && !(cause instanceof com.baobab.core.exception.BaobabConfigurationException)) cause = cause.getCause();
+            throw new com.baobab.core.exception.BaobabValidationException(cause.getMessage());
+        }
     }
 
     public JsonNode stripDetachedClientScript(JsonNode schema) {
@@ -129,7 +173,9 @@ public class BaobabAuthoringContractFactory {
                 virtual,
                 hasText(field.options()) ? field.options() : text(rawField, "options", null),
                 hasText(field.fetchFrom()) ? field.fetchFrom() : text(rawField, "fetch_from", null),
-                field.noCopy() || rawField != null && rawField.path("no_copy").asBoolean(false));
+                field.noCopy() || rawField != null && rawField.path("no_copy").asBoolean(false),
+                field.precision() != null ? field.precision() : precision(rawField),
+                field.linkFilters() != null ? field.linkFilters() : linkFilters(rawField));
     }
 
     private List<BaobabExtractedFieldContract> extractFields(JsonNode vantSchema) {
@@ -162,7 +208,27 @@ public class BaobabAuthoringContractFactory {
                 resolveVirtual(field),
                 text(field, "options", null),
                 text(field, "fetch_from", null),
-                field.path("no_copy").asBoolean(false));
+                field.path("no_copy").asBoolean(false),
+                precision(field),
+                linkFilters(field));
+    }
+
+    /** A Link's choice limits from the form builder (`link_config.filters`): field names and single values only. */
+    private java.util.Map<String, Object> linkFilters(JsonNode field) {
+        JsonNode filters = field == null ? null : field.path("link_config").path("filters");
+        if (filters == null || !filters.isObject() || filters.isEmpty()) return null;
+        java.util.Map<String, Object> limits = new java.util.LinkedHashMap<>();
+        for (var entry : filters.properties()) {
+            if (entry.getValue().isValueNode() && !entry.getValue().isNull()) {
+                limits.put(entry.getKey(), objectMapper.convertValue(entry.getValue(), Object.class));
+            }
+        }
+        return limits.isEmpty() ? null : limits;
+    }
+
+    /** A Float's decimal places from the form builder, when set. */
+    private static Integer precision(JsonNode field) {
+        return field != null && field.path("precision").isNumber() ? field.path("precision").asInt() : null;
     }
 
     private JsonNode metadataNode(JsonNode vantSchema) {

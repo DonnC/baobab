@@ -39,17 +39,16 @@ public class BackgroundJobSchemaBootstrapper implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         BResourceDefinition definition = resourceRegistry.getRequired(BaobabConstants.Resources.BACKGROUND_JOB);
-        List<Map<String, Object>> rows = baobabDB.getRawList(definition, List.of(), 1000, 0, RawSqlMode.PRIVILEGED);
-        int repaired = 0;
-        for (Map<String, Object> row : rows) {
-            if (!needsRepair(row)) {
-                continue;
+        int[] repaired = {0};
+        baobabDB.eachRawPage(definition, List.of(), RawSqlMode.PRIVILEGED, com.baobab.core.persistence.BaobabPages.defaultSize(), page -> {
+            for (Map<String, Object> row : page) {
+                if (!needsRepair(row)) continue;
+                repairRow(definition, row);
+                repaired[0]++;
             }
-            repairRow(definition, row);
-            repaired++;
-        }
-        if (repaired > 0) {
-            log.info("Reconciled {} legacy BackgroundJob row(s) into the physical queue schema", repaired);
+        });
+        if (repaired[0] > 0) {
+            log.info("Reconciled {} legacy BackgroundJob row(s) into the physical queue schema", repaired[0]);
         }
     }
 

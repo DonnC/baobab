@@ -43,13 +43,19 @@ import { BaobabApi, BaobabUser } from '@baobab/web';
 const api = new BaobabApi('default'); // same-origin Baobab hosting
 const user: BaobabUser = await api.login(username, password);
 const task = await api.getDocument<MyTask>('Task', reference);
+const key = crypto.randomUUID();                              // once per thing being created
+const task = await api.createDocument('Task', {subject: 'Call back'}, {idempotencyKey: key}); // retry with the same key
+const progress = await api.getProgress('import:42'); // {state, done, total, percent, message} of your own long work
 await api.saveDocument('Task', reference, {status: 'Done'});
 const { items, unread } = await api.inbox({ unread: true }); // in-app notifications (experimental)
+const { items: banners, count } = await api.banners();       // announcements to show at the top
+const { items: popups } = await api.dialogs();               // pop-ups to show, one after another
+await api.acknowledgeNotification(popups[0].name);           // or remindLater(name), markNotificationRead(name)
 const summary = await api.request<MySummary>('/api/my-app/summary');
 await api.logout();
 ```
 
-`BaobabUser` includes the backend's extensible `metadata` map. Bearer credentials stay in private in-memory fields, never local/session storage. Requests carry the tenant header, reject traversed/arbitrary endpoint paths, preserve caller-supplied headers, and support multipart bodies without overriding their boundaries. Business commands and any custom authentication provider remain backend/app responsibilities. This thin client does not bypass permissions or implement offline document storage.
+`BaobabUser` includes the backend's extensible `metadata` map. Bearer credentials stay in private in-memory fields, never local/session storage. A portal Baobab serves on Desk's address passes `{ session: 'cookie' }` as the third argument: it signs in with Desk's HttpOnly session cookie, sends the CSRF token on changes, and `resume()` carries a session on after a reload. Requests carry the tenant header, reject traversed/arbitrary endpoint paths, preserve caller-supplied headers, and support multipart bodies without overriding their boundaries. `signInWithBaobab({ clientId, returnTo })` and `finishSignIn()` sign in on Baobab's own page with PKCE: sign-ins started in several tabs are kept apart, the browser returns to the page it started from, a scope without `api` reads the user from `/userinfo`, and `logout()` revokes the token. Business commands and any custom authentication provider remain backend/app responsibilities. This thin client does not bypass permissions or implement offline document storage.
 
 ### Development and updates
 

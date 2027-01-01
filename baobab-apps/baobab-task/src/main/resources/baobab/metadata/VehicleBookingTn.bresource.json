@@ -1,0 +1,62 @@
+{
+  "resource_name" : "VehicleBookingTn",
+  "resource_label" : "Vehicle Booking TN",
+  "module" : "task",
+  "table_name" : "tabVehicleBookingTn",
+  "tenant_scoped" : true,
+  "autoname" : "DOC-{YYYY}-{####}",
+  "track_changes" : false,
+  "user_cannot_create" : false,
+  "virtual_document" : false,
+  "single" : false,
+  "track_views" : false,
+  "fields" : [ {
+    "field_id" : "id_1_uh6qk",
+    "fieldname" : "purpose",
+    "label" : "Purpose",
+    "fieldtype" : "data",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "unique" : false,
+    "no_copy" : false
+  }, {
+    "field_id" : "id_2_kfctr",
+    "fieldname" : "branch",
+    "label" : "Branch",
+    "fieldtype" : "select",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "options" : "Harare\nBulawayo\nMutare",
+    "unique" : false,
+    "no_copy" : false
+  }, {
+    "field_id" : "id_3_nuhs3",
+    "fieldname" : "cost",
+    "label" : "Estimated cost",
+    "fieldtype" : "float",
+    "storage" : "physical",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "unique" : false,
+    "no_copy" : false
+  }, {
+    "field_id" : "id_4_muv5k",
+    "fieldname" : "notes",
+    "label" : "Notes",
+    "fieldtype" : "text",
+    "storage" : "jsonb",
+    "required" : false,
+    "indexed" : false,
+    "in_list_view" : false,
+    "unique" : false,
+    "no_copy" : false
+  } ],
+  "core_document" : false,
+  "authoring_editable" : true,
+  "read_only" : false
+}

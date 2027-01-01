@@ -29,6 +29,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 
 /** An HR app, installed from source, adds its own fields to the core User document without changing it. */
 @SpringBootTest(classes = BaobabServerApplication.class)
@@ -139,6 +140,22 @@ class BaobabCustomizationIntegrationTest {
                 """;
         as(put("/api/core/document/User/customizations/hr").contentType(MediaType.APPLICATION_JSON).content(taken))
                 .andExpect(status().isBadRequest());
+
+        // A table whose rows have a table (here the type itself) is refused, and nothing is written.
+        String nested = """
+                { "owner": "hr", "fields": [ { "field": { "fieldname": "custom_hr_team", "fieldtype": "Table", "label": "Team", "options": "User" }, "placement": {} } ] }
+                """;
+        as(put("/api/core/document/User/customizations/hr").contentType(MediaType.APPLICATION_JSON).content(nested))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("A table inside table rows is not supported yet")));
+        assertThat(USER_CUSTOMIZATIONS.resolve("custom_hr_team.json")).doesNotExist();
+        // Other spellings of a table are caught too, and a row type must be named exactly.
+        as(put("/api/core/document/User/customizations/hr").contentType(MediaType.APPLICATION_JSON).content(nested.replace("\"Table\"", "\"JSON Table\"")))
+                .andExpect(status().isBadRequest());
+        as(put("/api/core/document/User/customizations/hr").contentType(MediaType.APPLICATION_JSON)
+                        .content(nested.replace("\"options\": \"User\"", "\"options\": \"user\"")))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("is not a document type here")));
 
         String fine = """
                 { "owner": "hr", "fields": [ { "field": { "fieldname": "custom_hr_note", "fieldtype": "Data", "label": "Note" }, "placement": {} } ] }

@@ -39,7 +39,7 @@
       "indexed": false,
       "in_list_view": true,
       "default_value": "New",
-      "options": "New\nSave\nValue change\nDelete\nDays before\nDays after"
+      "options": "New\nSave\nValue change\nDelete\nDays before\nDays after\nReport sent"
     },
     {
       "field_id": "notification-rule-field",
@@ -133,6 +133,38 @@
       "required": false,
       "indexed": false,
       "in_list_view": false
+    },
+    {
+      "field_id": "notification-rule-attach-printout",
+      "fieldname": "attach_printout",
+      "label": "Attach the printout",
+      "fieldtype": "check",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
+      "field_id": "notification-rule-printout-layout",
+      "fieldname": "printout_layout",
+      "label": "Printout layout",
+      "fieldtype": "link",
+      "storage": "physical",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "PrintLayout"
+    },
+    {
+      "field_id": "notification-rule-printout-as",
+      "fieldname": "printout_as",
+      "label": "Printed as",
+      "fieldtype": "select",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "options": "Each recipient\nThe workspace"
     },
     {
       "field_id": "notification-rule-enabled",

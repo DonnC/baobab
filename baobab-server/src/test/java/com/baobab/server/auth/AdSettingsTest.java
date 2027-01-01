@@ -27,6 +27,15 @@ class AdSettingsTest {
         if(Files.getFileAttributeView(file,java.nio.file.attribute.PosixFileAttributeView.class)!=null)
             assertThat(Files.getPosixFilePermissions(file)).isEqualTo(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
     }
+    @Test void reloadingPutsSavedSettingsIntoUseWithoutARestart() throws Exception {
+        Path file=root.resolve(AdSettings.FILE);var service=new AdSettings(new MockEnvironment(),file);
+        service.save(valid());
+        assertThat(service.environment().getProperty(AdSettings.PREFIX+"enabled",Boolean.class,false)).isFalse();
+        service.reload();
+        assertThat(service.environment().getProperty(AdSettings.PREFIX+"enabled",Boolean.class,false)).isTrue();
+        assertThat(service.view()).containsEntry("restartRequired",false).containsEntry("activeEnabled",true);
+    }
+
     @Test void invalidSettingsDoNotReplaceWorkingFile() throws Exception {
         Path file=root.resolve(AdSettings.FILE);var service=new AdSettings(new MockEnvironment(),file);service.save(valid());
         byte[] previous=Files.readAllBytes(file);

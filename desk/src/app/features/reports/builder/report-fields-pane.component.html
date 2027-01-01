@@ -1,0 +1,29 @@
+<aside bbResizablePanel="report-builder-fields" class="relative flex h-full w-72 min-w-[220px] flex-col border-r border-border bg-card" aria-label="Fields">
+  <div class="space-y-2 border-b border-border p-3">
+    <label class="block text-xs">
+      <span class="text-muted-foreground">Report on</span>
+      <select class="bb-select mt-1 h-8 w-full" (change)="choose($any($event.target).value)">
+        <option value="">Choose a document…</option>
+        @for (type of store.documents(); track type.name) { <option [value]="type.name" [selected]="type.name === store.documentType()">{{ type.label }}</option> }
+      </select>
+    </label>
+    @if (store.documentType()) {
+      <input class="bb-input h-8 w-full" placeholder="Find a field" aria-label="Find a field" [value]="find()" (input)="find.set($any($event.target).value)">
+    }
+  </div>
+  <div class="min-h-0 flex-1 overflow-y-auto py-1 text-xs" cdkDropList [cdkDropListConnectedTo]="[columnsList()]"
+    cdkDropListSortingDisabled [cdkDropListEnterPredicate]="never">
+    @for (field of shown(); track field.fieldname) {
+      <bb-report-field-row cdkDrag [cdkDragData]="drag(field)" [item]="drag(field)" />
+      @if (store.linked()[field.fieldname]; as linked) {
+        @for (sub of linked; track sub.fieldname) {
+          <bb-report-field-row cdkDrag [cdkDragData]="drag(sub, field)" [item]="drag(sub, field)" [nested]="true" />
+        }
+      }
+    } @empty {
+      @if (store.documentType()) { <p class="px-3 py-4 text-muted-foreground">No fields match.</p> }
+      @else { <p class="px-3 py-4 text-muted-foreground">Choose what the report reads. Then drag fields onto the columns, or click one.</p> }
+    }
+  </div>
+</aside>
+

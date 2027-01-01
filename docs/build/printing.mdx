@@ -1,0 +1,413 @@
+---
+title: Printing and PDFs
+description: Print any record from its form or a Print Layout, as a page or a PDF, and make PDFs from your own code.
+---
+
+# Printing and PDFs
+
+Every saved record can be printed. Open it in Desk and choose **Print**: you see the page, choose a layout, then
+print it or download a PDF. Nothing has to be set up first. Without a layout, the record prints **from its form**:
+its sections, fields and child tables, as the form describes them.
+
+What prints is the **saved** record, as the person printing may read it. Hidden fields, password and button fields,
+and fields marked *Hide When Printing* are left out. If the form has unsaved changes, Desk says so: save first to
+include them.
+
+How the form prints:
+
+- **Steps and tabs:** a form in steps or tabs prints every one, one after another, each under its title. On screen you
+  see one at a time; on paper you get all of them.
+- **Sections:** hidden sections, and sections marked *Hide When Printing*, are left out. A section that only shows
+  under a condition prints when it has values.
+- **Tables:** a table prints across the full width, below its section's other fields, with the columns its form lists. When there are more than 12, only the columns marked *In list
+  view* print. With 8 or more columns the text gets smaller to fit the page.
+- **Totals:** when a table has 2 or more rows, number columns named like an amount, total, subtotal, cost, tax, VAT,
+  hours or quantity get a total row. Columns named like a unit, rate, price, percentage or "per" never do, since their
+  sum means nothing, so *Unit Cost* is not totalled. Tick *Total When Printing* (`print_total`) in the form builder to
+  total any number column, or untick it to stop one.
+- **Letterhead:** a letterhead's header tops the first page and its footer ends every page. See [Letterheads](#letterheads).
+- **Cancelled:** a cancelled [final document](/build/final-documents) prints with CANCELLED across every page, whatever
+  the layout, so a copy can't pass for a valid one.
+
+## Letterheads
+
+A **Letterhead** (**Build › Letterheads**) is a header and a footer, written in HTML so they can have their own layout,
+colours, fonts, tables and the logo. As on a business letter, the header prints at the top of the first page and the
+footer at the bottom of every page, beside the page number.
+
+- **The default:** the letterhead ticked *Default* prints on every Print Layout that chooses none, and on printouts of
+  the form itself. Only one letterhead can be the default. To change it each season, make a new one, untick *Default*
+  on the old one and tick it on the new.
+- **Per layout:** a Print Layout's *Letterhead* field picks a different one, such as a campaign letterhead for
+  invoices only. A header or footer the layout sets itself still replaces the letterhead's.
+- **Placeholders,** in double braces as in Baobab's other templates: `<img src="{{ branding.logo }}">` places the
+  Branding logo, `{{ branding.name }}` the product name and `{{ branding.color }}` the brand colour, so one letterhead
+  follows a change of branding. With no Branding logo, a workspace still named Baobab prints Baobab's logo; a renamed
+  one leaves the image out. With no brand colour, Baobab green (#16895A) is used.
+- **Plain lines:** a header with no HTML, such as an address and phone number, prints one line each under the logo.
+- **Preview** on the Letterhead form shows it on a sample page before you save.
+- **What is kept:** layout tags, inline styles, tables, and images embedded (png, jpeg, gif, webp) or placed with
+  `{{ branding.logo }}`. Links, scripts,
+  forms and anything that loads a file from elsewhere are removed when printing. Each part may hold 50,000
+  characters.
+- **Baobab's letterheads:** each workspace gets two, to use or copy.
+  - *Baobab (simple)*, the default where there is none: the logo, the product name in the brand colour and an accent
+    rule, with the name again in the footer.
+  - *Baobab (company)*: the logo and company name with a strapline, an address, phone, email and website on the right,
+    and registration details in the footer. Its details are examples to replace.
+  - Like shipped print layouts, a newer version replaces a copy nobody changed; a copy changed in Desk is kept. A
+    deleted one comes back at the next start, so untick *Default* rather than deleting it.
+  - With no default letterhead, pages show the logo and name.
+
+Letterheads are documents, so apps and integrations read and write them with the document API
+(`/api/document/Letterhead`, `Baobab.documents()`). `Baobab.print().previewLetterhead(header, footer)` and
+`POST /api/print/letterhead-preview` show one on a sample page (needs Letterhead write).
+
+## Print Layouts
+
+A **Print Layout** is a record (Build › Print layouts) that changes how one document type prints. It has:
+
+| Part | What it is |
+|---|---|
+| Document | The document type it prints |
+| Paper, Orientation, Margin | A4, A5, Letter or Legal; portrait or landscape; 5–40 mm. Or a receipt roll, below |
+| Header | Shown at the top of the first page. Empty: the logo or product name, the document and the record's title |
+| Body | The page itself. Empty: the record as its form shows it |
+| Footer | Shown at the bottom of every page, with "Page X of Y" beside it |
+| Styles | CSS for the layout |
+| Default | Use this layout unless the person chooses another. One default per document type |
+
+Header, body and footer are HTML with [FreeMarker](https://freemarker.apache.org/) values:
+
+| Value | What it holds |
+|---|---|
+| `doc.<field>` | Each field as people read it: dates formatted, Link titles, Check as Yes/No |
+| `raw.<field>` | Each field as stored |
+| `document` | `type`, `label`, `name` and `title` of the record |
+| `tables.<field>` | A child table: `rows` (each with the same formatted values), `totals`, `columns` (the 12 the form prints), `available` (up to 24 a design or template may pick) and `count` |
+| `linked.<link>.<field>` | A field of the record a Link points to, such as `linked.customer.tin`. See [Linked records](#linked-records) |
+| `sections` | The form's sections, columns and fields, as used by the form layout |
+| `branding` | `name`, `color`, `logo` (an image you can put in an `<img src>`) |
+| `printed` | `at` (date and time) and `by` (the person printing) |
+
+```html
+<h1>Invoice ${document.name}</h1>
+<p>Customer: ${doc.customer!}</p>
+<table>
+  <#list tables.items.rows as row>
+  <tr><td>${row.item!}</td><td>${row.qty!}</td><td>${row.amount!}</td></tr>
+  </#list>
+</table>
+```
+
+Write `!` after a value that may be empty (`${doc.notes!}`). Values are escaped as HTML. A Text Editor field's value is
+cleaned to safe tags, so print it as HTML with `${doc.description?no_esc}`; a Code field prints as text. A Float field with decimal places set (*Precision* in the form builder) prints
+all of them, so 2 places print 4.80, not 4.8. When a template fails, the message names the value it could not find.
+
+### Formatting dates, numbers and text
+
+FreeMarker's own built-ins format values. Use `raw.<field>` for the stored value, since `doc.<field>` is already
+formatted for reading:
+
+| To print | Write |
+|---|---|
+| A date your way | `${raw.due_date?date.iso?string("dd MMM yyyy")}` gives 27 Dec 2026 |
+| A date and time | `${raw.created_at?datetime.iso?string("d/M/yy HH:mm")}` |
+| Today, or this year | `${.now?string("dd MMM yyyy")}`, `${.now?string("yyyy")}` |
+| A number with separators | `${raw.total?string["#,##0.00"]}` gives 1,234.50 |
+| A sum or product | `${(raw.qty * raw.price)?string["0.00"]}` |
+| A whole number without separators | `${raw.receipt_counter?c}` |
+| Capitals, or the start only | `${doc.title?upper_case}`, `${doc.title?cap_first}` |
+| Shortened text | `${doc.notes?truncate(80)}` |
+| A fallback when empty | `${doc.reference!"None"}` |
+| Something only when set | `<#if doc.discount?has_content>Discount ${doc.discount}</#if>` |
+
+### Linked records
+
+A printout often needs more than a Link's title: the customer's tax number, the project's client. Name the field after
+the Link, as Fill From does:
+
+- In a template: `${linked.customer.tin}`, `${linked.project.client}`. `${linked.project.client.city}` follows one
+  more Link, up to 3.
+- In a design's text and headings: `{{ customer.tin }}`. A name that matches no field, or a dotted name after a field
+  that isn't a Link, is refused when the layout is saved, so a typo never prints as a blank.
+
+Only the paths the layout names are read, once per printout, as the person printing may read them: their permissions,
+record scopes, shares and field policies apply, so a field hidden from them prints empty. Secrets and tables cannot be
+read this way. Values print as the record's own fields do: dates formatted, Links by their titles. The same reads
+are open to code and other clients: see [Linked records from code](#linked-records-from-code).
+
+### Another record by its name
+
+When a field holds a record's name as plain text rather than a Link, a template reads that record with `record`:
+
+```html
+<#assign task = record("Task", raw.task_ref)>
+<p>Task ${task.title!} is ${task.status!}, due ${task.due_date!}</p>
+<p>Project lead: ${(record("Project", raw.project_code).project_lead)!"not set"}</p>
+```
+
+`record("Document type", name)` takes the record's exact name, or its id. It gives the record's fields formatted as a
+printout prints them: dates, numbers, ticks and Links by their titles. Passwords and tables are left out. It reads as
+the person printing: if they may not read that record, or a field is hidden from them, it prints empty, as `!` shows.
+A record that doesn't exist also prints empty.
+
+Each record is read once per printout, and a printout reads at most 20 other records this way, so a loop can't read a
+whole table. Prefer a Link field when you can: `${linked.task.status}` is read with the record, and the builder knows
+it. `record` works in templates and in a design's HTML blocks; a design's text and headings use Links only.
+
+### Amounts in words
+
+Invoices, receipts and cheques often write the total in words:
+
+| Write | Prints |
+|---|---|
+| `${amountInWords(raw.total, "USD")}` | One thousand two hundred and thirty-four US dollars and fifty cents |
+| `${amountInWords(raw.total, "ZWG")}` | One thousand two hundred and thirty-four ZiG and fifty cents |
+| `${amountInWords(raw.total, "rand", "cents")}` | One thousand two hundred and thirty-four rand and fifty cents |
+
+Use `raw.<field>`, the stored number. Known codes are USD, ZWG, ZAR, BWP, ZMW, KES, NGN, GBP, EUR, INR and CNY; any
+other code or name is used as given for the main unit, with cents. Cents are rounded to two places. Apps use the same
+words from Java: `BaobabAmountWords.amount(total, "USD")`, `BaobabAmountWords.whole(number)` and
+`BaobabAmountWords.words(12.05)` ("Twelve point zero five").
+
+### Receipts
+
+The papers *Receipt 80mm* and *Receipt 58mm* are for till printers. A receipt prints in one narrow column with small
+type and 3 mm margins, without page numbers, and its footer ends the receipt. Its PDF is one page exactly as long as
+the receipt: Baobab lays the receipt out once to measure it, then sizes the page (up to 5 m). Use the layout's own
+header for the seller's details, since a letterhead is for sheets.
+
+### QR codes and barcodes
+
+Any layout, letterhead or design can print a QR code or barcode. In HTML, write an image with what it holds:
+
+```html
+<img data-barcode="qr" data-value="https://example.com/verify/${document.name}" data-size="25">
+<img data-barcode="code_128" data-value="${doc.invoice_no}" data-size="60" data-height="12" data-label="true">
+```
+
+| Attribute | Meaning |
+|---|---|
+| `data-barcode` | `qr`, `data_matrix`, `pdf_417`, `code_128`, `code_39`, `ean_13`, `ean_8`, `upc_a` or `itf` |
+| `data-value` | What it holds. An empty value prints nothing |
+| `data-size` | Width in mm: 30 for square codes and 60 for bars by default, 5 to 160 |
+| `data-height` | Height of bars in mm, 15 by default |
+| `data-color` | The colour of the code, such as `#111827` |
+| `data-label` | `true` prints the value under bars |
+
+Baobab draws the code when the page is put together, so it shows the same in the preview, the HTML page and the PDF.
+A value a format can't hold, such as letters in an EAN-13, prints a short reason in its place, and the rest of the
+printout still prints. Attributes may use double or single quotes. A printout draws at most 500 codes; past that, a line says how many were not drawn. In a design, use the **QR code or barcode** block.
+
+**Preview** on the Print Layout form shows the layout with the newest record of its document type before you save.
+A layout must compile to be saved, and it can't call Java: `?new`, `?api` and class loading are refused.
+
+Anyone who may read a record may print it with any enabled layout of its type. Changing layouts needs the
+Print Layout permissions, which you give to roles as usual.
+
+### Designs: blocks instead of HTML
+
+A layout can be built from **blocks** instead of HTML. Its **Design** field holds them as JSON, in three zones:
+`header` (once, at the top of the first page), `body`, and `footer` (every page). A zone with blocks replaces that
+part's template; an empty zone keeps its template, or the form's own when that is empty too.
+
+**The print builder:** on a saved Print Layout, **Open builder** opens Desk's page builder for the printout's body.
+The first page's top and every page's bottom come from the layout's [letterhead](#letterheads).
+- **On the left:** the document's fields, then the blocks below. Drag one onto the page where it should go, or press it
+  to add it at the end. A field is added ready to print: a value half width with its label, a table across the page.
+- **On the page:** press a block to set it up, drag it to move it, and pick its width.
+- **Preview:** the panel button in the top bar shows the printout of a real record beside the blocks, and its left edge
+  drags to widen it. It is the server's own page, so it is what prints; choose which of the 10 newest records it uses.
+
+A design can still hold `header` and `footer` blocks, written as JSON on the layout's form or by an app; they replace
+the letterhead's header and footer.
+
+A layout written as an HTML template opens in the builder as one **HTML** block holding its Body template, so you see it
+and can change it there, or add blocks above and below it. Saving keeps it as a block; the Body template on the form is
+left as it was.
+
+**Start from the form** fills the body from the form's sections. **Save** keeps only the Design; the layout's paper, margins and templates stay on its form.
+The JSON below is what the builder saves, for apps and integrations that write designs themselves.
+
+```json
+{
+  "header": [{ "type": "image" }, { "type": "heading", "text": "Invoice {{ document.name }}", "width": "half", "align": "right" }],
+  "body": [
+    { "type": "fields", "fields": ["customer", "due_date", "currency"], "columns": 3 },
+    { "type": "table", "field": "items", "columns": ["item", "qty", "amount"] },
+    { "type": "text", "text": "Please pay {{ customer }} within 30 days.",
+      "print_if": { "field": "status", "op": "!=", "value": "Paid" } }
+  ],
+  "footer": [{ "type": "text", "text": "Thank you for your business." }]
+}
+```
+
+| Block | Prints | Settings |
+|---|---|---|
+| `field` | One field, label and value | `field` |
+| `fields` | Several fields in 1 to 3 columns | `fields` (up to 40), `columns` |
+| `table` | A table field | `field`, `columns` (fieldnames; all when left out), `totals` (default on) |
+| `text` | Text, with simple formatting such as bold and lists (links are removed) | `text`, with `{{ field }}`, `{{ document.title }}`, `{{ document.name }}`, `{{ printed.at }}`, `{{ printed.by }}` |
+| `heading` | A heading | `text` (same placeholders), `level` 1 to 3 |
+| `image` | The branding logo, or an Attach or Signature field | `field` (logo when left out), `height` in mm |
+| `barcode` | A QR code or barcode of a field or of text | `format` (`qr` by default), `field` or `text` (with placeholders), `size` and `height` in mm, `show_value` |
+| `approvals` | The record's workflow decisions: step, who, decision, reason and when | `history` (all rounds; off: since it was last sent back) |
+| `signoff` | Lines to sign on, side by side, each with its label | `lines` (one label per line, up to 6), `date` (default on) |
+| `html` | A template, written like a layout's Body: `${doc.field}`, `<#if>`, `<#list>` and the other print helpers | `html` (up to 100,000 characters), checked like a template when saved |
+| `divider`, `spacer`, `page_break` | A line, a gap (`height` in mm), a new page | |
+
+Every block can also have:
+
+- `width`: `full` (the default), `three_quarters`, `two_thirds`, `half`, `third` or `quarter`. A letterhead is often
+  an image at `third` beside the address at `two_thirds`. Blocks sit side by
+  side until a row is full; a `page_break` always starts a new page.
+- `align`: `left`, `center` or `right`.
+- `label`: `false` to print a field's value without its label.
+- `hide_empty`: `true` to leave the block out when its field is empty.
+- `boxed`: `true` to draw a box round it, as for an address or a totals summary.
+- `print_if`: `{ "field", "op", "value" }` with `=`, `!=`, `>`, `>=`, `<`, `<=`, `is set` or `is not set`. Numbers
+  compare as numbers. It is checked on the server, against the stored value.
+
+A design prints fields with the same values and formatting as the form printout. Passwords never print, and are
+refused when the layout is saved. So are unknown fields and unknown block types. A field the person printing may not
+see, or a field hidden on the form, is left out. A design has at most 300 blocks. The Approvals block reads the
+workflow journey as the person printing, so it shows only what they may see on the record's Approvals tab.
+
+**Start from the form:** `Baobab.print().designFromForm(type)`, or `GET /api/print/{type}/design-from-form`, returns
+a design with the form's sections as headings, its fields in its columns and its tables, ready to save and change.
+An app can ship a design in its `*.printlayout.json` as JSON under `design`.
+
+### Layouts apps ship
+
+An app ships layouts as `src/main/resources/baobab/print-layouts/*.printlayout.json`, one record each, with a
+stable `layout_key`:
+
+```json
+{
+  "layout_key": "task.timesheet-slip",
+  "title": "Timesheet slip",
+  "document_type": "Timesheet",
+  "paper": "A5",
+  "orientation": "Landscape",
+  "body": "<h1>Timesheet ${document.name}</h1> …",
+  "styles": ".slip { width: 100% }"
+}
+```
+
+They are added at start. A shipped layout someone has changed in Desk is kept as they left it; an unchanged one is
+updated when the app ships a new version. Whether it is enabled or the default is never changed by an update.
+
+## From code
+
+Printing is open to apps through `Baobab.print()`:
+
+```java
+List<BaobabPrinting.Layout> layouts = Baobab.print().layouts("Invoice");
+String html = Baobab.print().html("Invoice", "INV-0001", null);          // the default layout
+byte[] pdf = Baobab.print().pdf("Invoice", "INV-0001", "Delivery note"); // a layout by title
+Baobab.print().pdf("Invoice", "INV-0001", null, outputStream);
+String form = Baobab.print().html("Invoice", "INV-0001", BaobabPrinting.FORM); // the form's own, whatever the default
+String design = Baobab.print().designFromForm("Invoice");                 // a starter design to save on a layout
+String draft = Baobab.print().preview("Invoice", "INV-0001", new BaobabPrinting.Draft(
+        "Draft", "A4", "portrait", 15, "", "<h1>${document.name}</h1>", "", "", "", ""));   // an unsaved layout, as HTML
+Baobab.print().send("Invoice", "INV-0001", new BaobabPrinting.Sending(
+        List.of("ann@example.com", "role:Accounts"), null, "For your file", "Delivery note"));
+```
+
+These check that the current user may read the record, like Desk does.
+
+### Linked records from code
+
+`Baobab.linked` reads fields of the records a record links to, with the current user's access, by the same paths:
+
+```java
+Map<String, Object> values = Baobab.linked("Task", task, "project.client", "project.owner");
+Map<String, Object> byName = Baobab.linked("Task", "TASK-001", "project.client.city");
+```
+
+Up to 50 paths a call, each following up to 3 Links; the records of one type at one depth load together. A path that
+names a missing Link or field, a secret or a table, or a record the user may not read, gives null.
+`GET /api/document/{document}/{name}/linked?paths=project.client,project.owner` returns the same values to any client
+(a path that reaches nothing is left out), and a form script calls it with `frm.call`.
+
+### QR codes and barcodes from code
+
+`Baobab.qr(text)` and `Baobab.barcode(format, text)` make a code anywhere, without a printout: for an email, a file, a
+portal or a label.
+
+```java
+byte[] png = Baobab.qr("https://example.com/verify/INV-1").size(240).png();
+String svg = Baobab.barcode(BaobabBarcode.Format.CODE_128, "INV-000123").width(300).height(60).svg();
+String src = Baobab.qr(link).color("#1f2937").level(BaobabBarcode.Level.HIGH).dataUri();   // for <img src>
+```
+
+Text is at most 2,000 characters and an image at most 2,000 pixels a side. Text a format can't hold is refused with a
+`BaobabValidationException` that says what it needs, such as "it needs 12 or 13 digits".
+
+### Sending a printout
+
+**Send** in the Print dialog, `Baobab.print().send` and the REST call below email the printout as a PDF with the chosen layout. Up to 20 recipients: people's emails, `role:Name` for everyone with a role, or outside addresses. Subject and message are optional; the message is plain text.
+
+- Each person in Baobab gets the PDF as they may see the record, made when the email goes, so a field hidden from them isn't in their copy. Someone who can't open the record gets no file.
+- An outside address needs permission to share the record; without it the request is refused.
+- It is a normal notification (event `baobab.printout`, "Printout sent to you"), so it is retried, logged in Notification deliveries, and its wording can be changed with a template. The email goes through the default email channel.
+
+Notification Rules and app notifications can attach printouts too: see [Printouts as attachments](/build/notifications#printouts-as-attachments).
+
+### REST
+
+| Request | Answer |
+|---|---|
+| `GET /api/print/{type}/layouts` | The layouts offered, "From the form" first, the default marked |
+| `GET /api/print/{type}/{name}` | The page as HTML. Add `layout=<title>` (or `layout=form` for the form's own, whatever the default), `format=pdf`, `download=true` |
+| `GET /api/print/{type}/design-from-form` | A starter design from the form (needs Print Layout write) |
+| `POST /api/print/preview` | A layout as typed, with its `design`, printed with one record (needs Print Layout write) |
+| `POST /api/print/letterhead-preview` | A letterhead's `header` and `footer` as typed, on a sample page (needs Letterhead write) |
+| `GET /api/barcode?text=…` | A QR code or barcode as PNG, for anyone signed in. Also `format`, `type=svg`, `size`, `width`, `height` (pixels, up to 2000), `margin`, `color`, `background`, `level` (`L`, `M`, `Q`, `H`) |
+| `POST /api/print/{type}/{name}/send` | Email the printout. Body: `to` (a list, or text split by commas), `subject`, `message`, `layout` |
+
+The HTML is served so that it runs no script, loads nothing from outside, and isn't cached.
+
+## PDFs for your own pages
+
+The PDF engine is the optional `baobab-pdf` module, built on
+[OpenHTMLtoPDF](https://github.com/openhtmltopdf/openhtmltopdf) and PDFBox. It turns any HTML and CSS into a PDF,
+so apps and portals can use it for things that aren't record printouts: certificates, statements, letters.
+
+```java
+// The same safe settings Baobab uses: no outside requests, size and page limits.
+byte[] pdf = Baobab.pdf().render("<html><body><h1>Certificate</h1></body></html>");
+Baobab.pdf().render(html, new BaobabPdfOptions(true, 50), outputStream); // tagged for screen readers, at most 50 pages
+Baobab.pdf().render(html, BaobabPdfOptions.DEFAULT.withRoll(80), outputStream); // an 80 mm receipt, one page as long as it is
+```
+
+For engine features Baobab doesn't wrap (SVG, barcodes, bookmarks, encryption, PDF/A), depend on `baobab-pdf` and
+start from its builder, which already carries the safe settings:
+
+```java
+@Autowired BaobabPdf pdfs;
+
+PdfRendererBuilder builder = pdfs.builder();
+builder.withW3cDocument(pdfs.parse(html), null);
+builder.toStream(out);
+builder.run();
+```
+
+PDFBox is on the classpath too, for reading, merging or stamping PDFs.
+
+Without `baobab-pdf`, Desk still prints through the browser, and `Baobab.pdf()` throws a print exception
+(*not installed*).
+
+### Fonts
+
+The built-in PDF fonts cover Latin letters only. For other scripts, put `.ttf` files in a folder and set
+`baobab.pdf.fonts` (env `BAOBAB_PDF_FONTS`) to it. Each file's name is its CSS `font-family`.
+
+### Safety and limits
+
+- Pages can't load anything from the network or disk: only `data:` images. Logos and Attach or Signature images are
+  embedded by Baobab (2 MB each, 12 MB a page). SVG files are not embedded.
+- A table prints up to 10,000 rows; past that the printout says how many more were left out, and its totals still count every row. Over 1,000 rows, the Print dialog warns: "Too many records in …". A PDF has at most 2,000 pages.
+- Three PDFs are made at once per server; a fourth waits up to 20 seconds, then gets "busy, try again".
+- A layout part can be 200,000 characters, and a document type can have 50 layouts.

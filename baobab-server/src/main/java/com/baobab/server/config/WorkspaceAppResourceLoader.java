@@ -28,6 +28,10 @@ public class WorkspaceAppResourceLoader {
     private static final String DEPLOYED_AUTHORING_DIRECTORY = "baobab/authoring";
     private static final String WEB_PAGE_DIRECTORY = "src/main/resources/baobab/web-pages";
     private static final String DEPLOYED_WEB_PAGE_DIRECTORY = "baobab/web-pages";
+    private static final String PRINT_LAYOUT_DIRECTORY = "src/main/resources/baobab/print-layouts";
+    private static final String DEPLOYED_PRINT_LAYOUT_DIRECTORY = "baobab/print-layouts";
+    private static final String REPORT_DIRECTORY = "src/main/resources/baobab/reports";
+    private static final String DEPLOYED_REPORT_DIRECTORY = "baobab/reports";
     private static final String CLIENT_SCRIPT_DIRECTORY = "src/main/resources/baobab/client-scripts";
     private static final String DEPLOYED_CLIENT_SCRIPT_DIRECTORY = "baobab/client-scripts";
     private static final String DATA_DIRECTORY = "src/main/resources/baobab/data";
@@ -36,6 +40,10 @@ public class WorkspaceAppResourceLoader {
     private static final String DEPLOYED_HOME_FILE = "baobab/home.page.json";
     private static final String ROLE_DIRECTORY = "src/main/resources/baobab/roles";
     private static final String DEPLOYED_ROLE_DIRECTORY = "baobab/roles";
+    private static final String WORKFLOW_DIRECTORY = "src/main/resources/baobab/workflows";
+    private static final String DEPLOYED_WORKFLOW_DIRECTORY = "baobab/workflows";
+    private static final String RELATION_DIRECTORY = "src/main/resources/baobab/relations";
+    private static final String DEPLOYED_RELATION_DIRECTORY = "baobab/relations";
     private static final String CHANGELOG_DIRECTORY = "src/main/resources/db/changelog/updates";
     private static final String DEPLOYED_CHANGELOG_DIRECTORY = "db/changelog/updates";
 
@@ -96,6 +104,26 @@ public class WorkspaceAppResourceLoader {
                 .toList();
     }
 
+    /** Print layouts installed apps ship as {@code baobab/print-layouts/*.printlayout.json}. */
+    public List<JsonNode> loadInstalledAppPrintLayouts() {
+        return installedAppModules().stream()
+                .flatMap(module -> resourceFiles(firstExistingDirectory(module.moduleDir().resolve(PRINT_LAYOUT_DIRECTORY),
+                        module.moduleDir().resolve(DEPLOYED_PRINT_LAYOUT_DIRECTORY)), ".printlayout.json").stream())
+                .map(this::readJson)
+                .sorted(Comparator.comparing(layout -> layout.path("layout_key").asString("")))
+                .toList();
+    }
+
+    /** The reports installed apps ship as {@code baobab/reports/*.report.json}. */
+    public List<JsonNode> loadInstalledAppReports() {
+        return installedAppModules().stream()
+                .flatMap(module -> resourceFiles(firstExistingDirectory(module.moduleDir().resolve(REPORT_DIRECTORY),
+                        module.moduleDir().resolve(DEPLOYED_REPORT_DIRECTORY)), ".report.json").stream())
+                .map(this::readJson)
+                .sorted(Comparator.comparing(report -> report.path("report_key").asString("")))
+                .toList();
+    }
+
     /** The home page an installed app ships as {@code baobab/home.page.json}. */
     public java.util.Optional<JsonNode> loadAppHome(String appId) {
         return installedAppModules().stream()
@@ -123,6 +151,26 @@ public class WorkspaceAppResourceLoader {
     }
 
     public record AppRoleFile(String appId, String fileName, JsonNode role) {
+    }
+
+    /** Relation files of installed app folders ({@code baobab/relations/*.relations.json}). */
+    public List<AppRoleFile> loadInstalledAppRelations() {
+        return installedAppModules().stream()
+                .flatMap(module -> resourceFiles(firstExistingDirectory(
+                        module.moduleDir().resolve(RELATION_DIRECTORY),
+                        module.moduleDir().resolve(DEPLOYED_RELATION_DIRECTORY)), ".relations.json").stream()
+                        .map(path -> new AppRoleFile(module.manifest().appId(), path.getFileName().toString(), readJson(path))))
+                .toList();
+    }
+
+    /** Workflow files of installed app folders ({@code baobab/workflows/*.workflow.json}). */
+    public List<AppRoleFile> loadInstalledAppWorkflows() {
+        return installedAppModules().stream()
+                .flatMap(module -> resourceFiles(firstExistingDirectory(
+                        module.moduleDir().resolve(WORKFLOW_DIRECTORY),
+                        module.moduleDir().resolve(DEPLOYED_WORKFLOW_DIRECTORY)), ".workflow.json").stream()
+                        .map(path -> new AppRoleFile(module.manifest().appId(), path.getFileName().toString(), readJson(path))))
+                .toList();
     }
 
     /**
@@ -293,8 +341,8 @@ public class WorkspaceAppResourceLoader {
 
     public List<InstalledAppModule> installedAppModules() {
         return configuredAppModules().stream()
+                // Apps turned off load too, so turning one on needs no restart; AppsTurnedOff closes them meanwhile.
                 .filter(configured -> configured.entry().installed())
-                .filter(configured -> configured.entry().enabled())
                 .map(configured -> new InstalledAppModule(
                         configured.manifest(),
                         configured.moduleDir(),

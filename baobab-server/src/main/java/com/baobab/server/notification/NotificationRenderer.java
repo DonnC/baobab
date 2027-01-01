@@ -2,23 +2,14 @@ package com.baobab.server.notification;
 
 import com.baobab.core.exception.BaobabNotificationException;
 import com.baobab.core.notification.SimpleTemplate;
-import freemarker.cache.StringTemplateLoader;
-import freemarker.core.HTMLOutputFormat;
-import freemarker.core.PlainTextOutputFormat;
-import freemarker.core.TemplateClassResolver;
 import freemarker.template.Configuration;
-import freemarker.template.SimpleObjectWrapper;
 import freemarker.template.Template;
-import freemarker.template.TemplateExceptionHandler;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.io.Writer;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -55,9 +46,27 @@ public class NotificationRenderer {
         return out.toString();
     }
 
-    /** Checks that a template compiles, without running it. */
+    /** What a notification's placeholders may start with. */
+    public static final java.util.Set<String> ROOTS = java.util.Set.of("doc", "data", "recipient", "event", "link");
+
+    /**
+     * Checks a template without running it: a FreeMarker template compiles, and every {@code {{ ... }}} placeholder
+     * starts with one of {@link #ROOTS}. A placeholder such as {@code {{ name }}} would always print nothing, so it is
+     * refused with the form that works: {@code {{ doc.name }}}.
+     */
     public void check(String engine, String source, boolean asHtml) {
-        if (FREEMARKER.equals(engine) && source != null && !source.isEmpty()) compile(source, asHtml);
+        if (source == null || source.isEmpty()) return;
+        if (FREEMARKER.equals(engine)) {
+            compile(source, asHtml);
+            return;
+        }
+        for (String path : SimpleTemplate.placeholders(source)) {
+            String root = path.split("\\.", 2)[0];
+            if (ROOTS.contains(root)) continue;
+            throw new BaobabNotificationException(BaobabNotificationException.Reason.INVALID_REQUEST,
+                    "{{ " + path + " }} would always be empty. Placeholders start with doc. (the record), data. (values the"
+                            + " sender adds), recipient., event or link; for the record's " + root + " write {{ doc." + path + " }}.");
+        }
     }
 
     private Template compile(String source, boolean asHtml) {
@@ -76,36 +85,12 @@ public class NotificationRenderer {
     }
 
     private static Configuration configuration(boolean asHtml) {
-        Configuration configuration = new Configuration(Configuration.VERSION_2_3_32);
-        configuration.setOutputFormat(asHtml ? HTMLOutputFormat.INSTANCE : PlainTextOutputFormat.INSTANCE);
-        // A body written in Desk's Text Editor turns <#if> into text, so [#if] works too; the first tag decides.
-        configuration.setTagSyntax(Configuration.AUTO_DETECT_TAG_SYNTAX);
-        configuration.setNewBuiltinClassResolver(TemplateClassResolver.ALLOWS_NOTHING_RESOLVER);
-        configuration.setAPIBuiltinEnabled(false);
-        configuration.setObjectWrapper(new SimpleObjectWrapper(Configuration.VERSION_2_3_32));
-        configuration.setTemplateLoader(new StringTemplateLoader());   // nothing to #include or #import
-        configuration.setTemplateExceptionHandler(TemplateExceptionHandler.RETHROW_HANDLER);
-        configuration.setLogTemplateExceptions(false);
-        configuration.setWrapUncheckedExceptions(true);
-        configuration.setDefaultEncoding("UTF-8");
-        return configuration;
+        return com.baobab.server.template.SandboxedTemplates.configuration(asHtml);
     }
 
     /** Only plain values reach a template, so nothing exposes Java objects. */
-    @SuppressWarnings("unchecked")
     static Object model(Object value) {
-        if (value == null || value instanceof String || value instanceof Number || value instanceof Boolean) return value;
-        if (value instanceof Map<?, ?> map) {
-            Map<String, Object> copy = new LinkedHashMap<>();
-            map.forEach((key, entry) -> { if (key != null && entry != null) copy.put(key.toString(), model(entry)); });
-            return copy;
-        }
-        if (value instanceof Collection<?> items) {
-            List<Object> copy = new ArrayList<>();
-            for (Object item : items) copy.add(item == null ? "" : model(item));
-            return copy;
-        }
-        return value.toString();
+        return com.baobab.server.template.SandboxedTemplates.model(value);
     }
 
     private static String firstLine(String message) {

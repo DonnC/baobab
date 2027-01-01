@@ -43,7 +43,7 @@ public record Workspace(Path root, Path runtime) {
     static Workspace lookup(Path start) {
         for (Path dir = start.toAbsolutePath().normalize(); dir != null; dir = dir.getParent()) {
             if (isClone(dir)) return new Workspace(dir);
-            if (Files.isRegularFile(dir.resolve(Project.FILE))) return new Workspace(dir, Project.runtimeFor(dir));
+            if (Files.isRegularFile(dir.resolve(Project.FILE))) return new Workspace(dir, Project.withWrapper(dir, Project.runtimeFor(dir)));
             if (isServerFolder(dir)) return new Workspace(dir, dir);
         }
         return null;
@@ -158,7 +158,7 @@ public record Workspace(Path root, Path runtime) {
         }
     }
 
-    /** Apps that are installed and on, in install order. */
+    /** Apps that are installed, on or off, in install order: an app turned off stays loaded and is closed while off. */
     public List<InstalledAppEntry> loadedApps() {
         Path file = dataDir().resolve("installed-apps.json");
         if (!Files.isRegularFile(file)) {
@@ -166,7 +166,7 @@ public record Workspace(Path root, Path runtime) {
         }
         try {
             InstalledAppsState state = BaobabJsonUtils.fromJson(Files.readString(file), InstalledAppsState.class);
-            return state.apps().stream().filter(app -> app.installed() && app.enabled())
+            return state.apps().stream().filter(InstalledAppEntry::installed)
                     .sorted(Comparator.comparingInt(InstalledAppEntry::installOrder)).toList();
         } catch (IOException | RuntimeException unreadable) {
             throw new BaobabConfigurationException("Cannot read " + file + ": " + unreadable.getMessage(), unreadable);

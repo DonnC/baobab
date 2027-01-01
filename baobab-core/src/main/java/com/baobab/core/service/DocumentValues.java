@@ -100,6 +100,10 @@ final class DocumentValues {
         if (value instanceof String textValue && textValue.isBlank() && targetType != String.class) {
             return null;
         }
+        // A form's date-and-time picker sends local time without a zone ("2027-01-01T17:42"): it is the workspace's time.
+        if (targetType == java.time.Instant.class && value instanceof String textValue) {
+            return localInstant(textValue.strip());
+        }
         if (service.objectMapper != null) {
             try {
                 return service.objectMapper.convertValue(value, targetType);
@@ -108,6 +112,31 @@ final class DocumentValues {
             }
         }
         return value;
+    }
+
+    /** An instant with a zone or offset as written; one without, in the workspace's time zone (System Settings → Regional). */
+    private static java.time.Instant localInstant(String text) {
+        try {
+            return java.time.OffsetDateTime.parse(text).toInstant();
+        } catch (java.time.format.DateTimeParseException noOffset) {
+            try {
+                return java.time.Instant.parse(text);
+            } catch (java.time.format.DateTimeParseException noZone) {
+                java.time.LocalDateTime local;
+                try {
+                    local = java.time.LocalDateTime.parse(text.replace(' ', 'T'));
+                } catch (java.time.format.DateTimeParseException unreadable) {
+                    throw new IllegalArgumentException("\"" + text + "\" is not a valid date and time.", unreadable);
+                }
+                java.time.ZoneId zone;
+                try {
+                    zone = com.baobab.core.Baobab.settings().regional().timeZone();
+                } catch (RuntimeException notStarted) {
+                    zone = java.time.ZoneOffset.UTC;
+                }
+                return local.atZone(zone).toInstant();
+            }
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -388,6 +417,39 @@ final class DocumentValues {
             if (refused.isEmpty() || scriptSetsOptions(definition, field)) continue;
             refuse(field.label(), field, refused,
                     notOffered(field, java.util.Collections.singletonList(stored.get().map(old -> read(old, field)).orElse(null))));
+        }
+    }
+
+    /**
+     * Refuses a Link to a record its field does not allow, such as a record that is not a group where only groups may
+     * be chosen ({@code link_filters}). One read per limited Link whose value changed; unchanged values are not checked,
+     * so tightening a limit does not block later edits to older records.
+     */
+    void requireLinkChoices(BResourceDefinition definition, BaobabDocument doc, Supplier<Optional<? extends BaobabDocument>> stored) {
+        for (BFieldDefinition field : definition.fields()) {
+            if (field.linkFilters() == null || !isManagedLinkField(field)) continue;
+            Optional<UUID> chosen = BaobabUuidUtils.parseUuid(read(doc, field));
+            if (chosen.isEmpty()) continue;
+            Object before = stored.get().map(old -> read(old, field)).orElse(null);
+            if (chosen.equals(BaobabUuidUtils.parseUuid(before))) continue;
+            BResourceDefinition target = service.resourceRegistry.getRequired(field.options());
+            List<com.baobab.core.persistence.FilterCriterion> filters = new ArrayList<>(List.of(new com.baobab.core.persistence.FilterCriterion(
+                    BaobabConstants.FIELD_ID, com.baobab.core.persistence.SqlFilterOperator.EQ, chosen.get())));
+            List<String> rules = new ArrayList<>();
+            field.linkFilters().forEach((name, value) -> {
+                BFieldDefinition limited = target.fields().stream().filter(candidate -> candidate.fieldname().equals(name)).findFirst()
+                        .orElseThrow(() -> new BaobabValidationException(field.label() + " is limited by " + name
+                                + ", which " + target.resourceLabel() + " does not have."));
+                filters.add(new com.baobab.core.persistence.FilterCriterion(name, com.baobab.core.persistence.SqlFilterOperator.EQ,
+                        limited.fieldtype() == BFieldType.BOOLEAN ? com.baobab.core.utils.BaobabFieldValues.isTruthy(value) : value));
+                rules.add(limited.fieldtype() == BFieldType.BOOLEAN
+                        ? limited.label() + (com.baobab.core.utils.BaobabFieldValues.isTruthy(value) ? " is ticked" : " is not ticked")
+                        : limited.label() + " is " + value);
+            });
+            if (service.baobabDB.countMatching(target, filters, 1) == 0) {
+                throw new BaobabValidationException(field.label() + ": only " + target.resourceLabel() + " records where "
+                        + String.join(" and ", rules) + " can be chosen.");
+            }
         }
     }
 

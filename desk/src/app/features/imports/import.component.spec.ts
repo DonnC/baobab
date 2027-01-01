@@ -2,14 +2,15 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { NEVER, of } from 'rxjs';
+import { RealtimeService } from '../../core/realtime/realtime.service';
 import { BbOverlay } from '@baobab/ui-angular';
 import { ImportComponent } from './import.component';
 
 describe('Data import', () => {
   function setup() {
     const overlay = { showError: vi.fn().mockName('showError') };
-    TestBed.configureTestingModule({ imports: [ImportComponent], providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), { provide: BbOverlay, useValue: overlay },
+    TestBed.configureTestingModule({ imports: [ImportComponent], providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), { provide: BbOverlay, useValue: overlay }, { provide: RealtimeService, useValue: { documentEvents$: NEVER } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ documentType: 'Task' }) }, queryParamMap: of(convertToParamMap({})) } }] });
     const fixture = TestBed.createComponent(ImportComponent), http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/imports/fields?document=Task&mode=Insert').flush([{ fieldname: 'subject', label: 'Subject', required: true, fieldtype: 'data' }]);

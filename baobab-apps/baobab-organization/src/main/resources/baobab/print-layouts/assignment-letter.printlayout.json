@@ -1,0 +1,14 @@
+{
+  "layout_key": "organization.assignment-letter",
+  "title": "Assignment letter",
+  "document_type": "Assignment",
+  "module": "organization",
+  "enabled": true,
+  "is_default": false,
+  "paper": "A4",
+  "orientation": "Portrait",
+  "margin_mm": 18,
+  "body": "<p class=\"date\">${.now?string(\"d MMMM yyyy\")}</p>\n<p>To ${linked.person.display_name!doc.person!}</p>\n<h1><#if raw.is_acting?? && raw.is_acting>Acting assignment<#else>Assignment</#if>: ${doc.responsibility!\"Member\"}, ${doc.unit!}</h1>\n<p>This confirms that you <#if raw.is_acting?? && raw.is_acting>will act as<#else>are assigned as</#if> <strong>${doc.responsibility!\"a member\"}</strong>\nof <strong>${doc.unit!}</strong><#if linked.unit.parent_unit?has_content>, part of ${linked.unit.parent_unit}</#if>,\nfrom <strong>${doc.from_date!}</strong><#if doc.to_date?has_content> until <strong>${doc.to_date}</strong><#else>, until further notice</#if>.</p>\n<table class=\"terms\">\n  <tr><th>Reports to</th><td>${linked.reports_to.display_name!doc.reports_to!\"As the organization sets out\"}</td></tr>\n  <tr><th>Primary assignment</th><td><#if raw.is_primary?? && raw.is_primary>Yes<#else>No</#if></td></tr>\n  <#if doc.approval_limit?has_content><tr><th>Approval limit</th><td>${doc.approval_limit}</td></tr></#if>\n</table>\n<div class=\"signatures\"><div>Issued by</div><div>Accepted by</div></div>\n<p class=\"ref\"><img data-barcode=\"qr\" data-value=\"${document.name}\" data-size=\"18\"> Reference ${document.name}</p>",
+  "footer": "Printed by ${printed.by} on ${printed.at}",
+  "styles": ".date{color:#555;margin:0 0 14pt}\nh1{font-size:15pt;margin:14pt 0 10pt}\n.terms{width:100%;border-collapse:collapse;margin:12pt 0}\n.terms th{text-align:left;color:#555;font-weight:600;width:30%;padding:5pt}\n.terms td{padding:5pt;border-bottom:1px solid #ddd}\n.signatures{display:table;width:100%;margin-top:40pt}\n.signatures div{display:table-cell;width:50%;padding-top:18pt;border-top:1px solid #999}\n.ref{margin-top:24pt;color:#555;font-size:9pt}\n.ref img{vertical-align:middle;margin-right:6pt}"
+}

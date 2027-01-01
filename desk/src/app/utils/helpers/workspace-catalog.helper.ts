@@ -2,6 +2,7 @@ import { IconName } from '@baobab/ui-angular';
 import {
   BaobabAppSummary,
   BaobabDocumentPermission,
+  BaobabDocumentSummary,
   BaobabModulePermission,
   BaobabResourceDefinition,
   BaobabSystemStatus,
@@ -138,7 +139,7 @@ export const canCustomizeDocument = (
   && (resolveDocumentPermission(status, documentType).design || resolveModulePermission(status, module).design);
 
 const toDocumentSummary = (
-  schema: Pick<BaobabResourceDefinition, 'resource_name' | 'resource_label' | 'module' | 'user_cannot_create' | 'single'>,
+  schema: Pick<BaobabDocumentSummary, 'resource_name' | 'resource_label' | 'module'> & Partial<Pick<BaobabDocumentSummary, 'user_cannot_create' | 'single'>>,
   status: BaobabSystemStatus,
   description: string,
   isSystem: boolean
@@ -195,18 +196,13 @@ export const buildWorkspaceCatalog = (
 
 export const buildModuleDocumentSummaries = (
   appId: string,
-  schemas: BaobabResourceDefinition[],
+  documents: BaobabDocumentSummary[],
   status: BaobabSystemStatus
-): WorkspaceDocumentSummary[] => {
-  const children = childDocumentNames(schemas);
-  return schemas
-    .filter(schema => schema.module === appId)
-    .map(schema => ({
-      ...toDocumentSummary(schema, status, '', schema.module === 'core'),
-      isChild: children.has(schema.resource_name)
-    }))
+): WorkspaceDocumentSummary[] =>
+  documents
+    .filter(document => document.module === appId)
+    .map(document => ({ ...toDocumentSummary(document, status, '', document.module === 'core'), isChild: document.child }))
     .sort(sortDocuments);
-};
 
 /** Documents another document holds as table rows. They are edited inside their parent, never on their own. */
 export const childDocumentNames = (schemas: BaobabResourceDefinition[]): Set<string> =>

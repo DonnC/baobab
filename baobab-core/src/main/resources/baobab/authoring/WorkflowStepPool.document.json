@@ -1,0 +1,108 @@
+{
+  "name": "WorkflowStepPool",
+  "module": "core",
+  "description": "Who may act on an open workflow step, for My approvals",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": false,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Workflow Step Pool",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": false,
+    "table_name": "tabWorkflowStepPool",
+    "autoname": "UUID",
+    "user_cannot_create": true
+  },
+  "sections": [
+    {
+      "id": "generated_main",
+      "label": "Main",
+      "description": "",
+      "columns_count": 2,
+      "columns": [
+        {
+          "id": "generated_left",
+          "fields": [
+            {
+              "id": "workflow-step-pool-step",
+              "fieldname": "step",
+              "fieldtype": "Data",
+              "label": "Workflow Step",
+              "mandatory": true,
+              "indexed": true
+            },
+            {
+              "id": "workflow-step-pool-instance",
+              "fieldname": "instance",
+              "fieldtype": "Data",
+              "label": "Workflow Instance",
+              "mandatory": true
+            },
+            {
+              "id": "workflow-step-pool-reference-type",
+              "fieldname": "reference_type",
+              "fieldtype": "Data",
+              "label": "Document Type",
+              "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-step-pool-reference-name",
+              "fieldname": "reference_name",
+              "fieldtype": "Data",
+              "label": "Record",
+              "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-step-pool-state",
+              "fieldname": "state",
+              "fieldtype": "Data",
+              "label": "State",
+              "mandatory": true,
+              "in_list_view": true
+            }
+          ]
+        },
+        {
+          "id": "generated_right",
+          "fields": [
+            {
+              "id": "workflow-step-pool-pool-key",
+              "fieldname": "pool_key",
+              "fieldtype": "Data",
+              "label": "Approvers",
+              "mandatory": true,
+              "in_list_view": true
+            },
+            {
+              "id": "workflow-step-pool-status",
+              "fieldname": "status",
+              "fieldtype": "Select",
+              "label": "Status",
+              "mandatory": true,
+              "in_list_view": true,
+              "options": "Open\nDone"
+            },
+            {
+              "id": "workflow-step-pool-entered-at",
+              "fieldname": "entered_at",
+              "fieldtype": "Datetime",
+              "label": "Entered",
+              "mandatory": true
+            },
+            {
+              "id": "workflow-step-pool-due-at",
+              "fieldname": "due_at",
+              "fieldtype": "Datetime",
+              "label": "Due"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

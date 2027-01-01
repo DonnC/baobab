@@ -11,6 +11,11 @@ export const VERSION_RECORDED_CATEGORY = 'document.version.recorded';
 export const DOCUMENTS_CHANGED_CATEGORY = 'documents.changed';
 
 const USER_NOTIFICATIONS_DESTINATION = '/user/queue/notifications';
+/** Who else has a record open, and live progress of the person's own long work. */
+const USER_PRESENCE_DESTINATION = '/user/queue/presence';
+const USER_PROGRESS_DESTINATION = '/user/queue/progress';
+export const PRESENCE_CATEGORY = 'presence';
+export const PROGRESS_CATEGORY = 'progress';
 const tenantDocumentsDestination = (tenantId: string): string => `/topic/tenant/${tenantId}/documents`;
 const socketProtocol = (): 'ws:' | 'wss:' => (location.protocol === 'https:' ? 'wss:' : 'ws:');
 const socketUrl = (): string => `${socketProtocol()}//${location.host}${WS_BASE_PATH}`;
@@ -57,6 +62,8 @@ export class RealtimeService {
       this.connectedTenant = tenantId;
       this.connectionSubject.next('connected');
       this.subscribe(USER_NOTIFICATIONS_DESTINATION);
+      this.subscribe(USER_PRESENCE_DESTINATION);
+      this.subscribe(USER_PROGRESS_DESTINATION);
       this.subscribe(tenantDocumentsDestination(tenantId));
     };
 

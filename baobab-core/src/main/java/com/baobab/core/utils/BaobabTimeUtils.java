@@ -23,6 +23,15 @@ public final class BaobabTimeUtils {
         if (value instanceof Timestamp timestamp) {
             return timestamp.toInstant();
         }
-        return Instant.parse(value.toString());
+        // Baobab writes times in UTC, so a time read back without a zone (such as from a query row) is UTC.
+        if (value instanceof java.time.LocalDateTime local) {
+            return local.toInstant(java.time.ZoneOffset.UTC);
+        }
+        String text = value.toString();
+        try {
+            return Instant.parse(text);
+        } catch (java.time.format.DateTimeParseException noZone) {
+            return java.time.LocalDateTime.parse(text.replace(' ', 'T')).toInstant(java.time.ZoneOffset.UTC);
+        }
     }
 }

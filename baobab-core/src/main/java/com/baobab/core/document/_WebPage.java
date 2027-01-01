@@ -16,6 +16,7 @@ public abstract class _WebPage extends BaobabDocument {
     private String routePath;
     private Boolean enabled;
     private Boolean isPublic;
+    private String showIn;
 
     public String getTemplate() {
         return readDataValue("template", String.class);

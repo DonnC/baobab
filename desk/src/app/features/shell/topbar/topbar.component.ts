@@ -11,6 +11,8 @@ import { APP_ROUTE, ASSISTANT_ROUTE, DESK_ROUTE, DEV_ROUTE, MODULE_ROUTE, TRACE_
 import { AssistantService } from '../../assistant/assistant.service';
 import { InboxItem, NotificationInboxService } from '../../../core/notifications/notification-inbox.service';
 import { NotificationPreferencesService, cellState } from '../../../core/notifications/notification-preferences';
+import { WorkProgressComponent } from '../work-progress/work-progress.component';
+import { UsageService } from '../../../core/usage/usage.service';
 
 type NotificationTab = 'all' | 'unread';
 
@@ -24,7 +26,7 @@ interface SearchResult {
 
 @Component({
   selector: 'app-topbar',
-  imports: [Combobox, ComboboxPopup, ComboboxWidget, Listbox, Option, BbDatetime, BbIcon, BbMenu],
+  imports: [Combobox, ComboboxPopup, ComboboxWidget, Listbox, Option, BbDatetime, BbIcon, BbMenu, WorkProgressComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './topbar.component.html'
 })
@@ -36,7 +38,7 @@ export class TopbarComponent {
     await this.router.navigate(['/change-password'], { queryParams: { returnUrl: this.router.url } });
   }
   protected async signOut(): Promise<void> {
-    this.inbox.reset();
+    // Signing out forgets the inbox and the assistant's status with the rest of the session (BrowserSession).
     try { await this.auth.logout(); }
     catch { this.overlays.showError('Signed out', 'The server could not end the session; it expires on its own.'); }
   }
@@ -78,6 +80,14 @@ export class TopbarComponent {
     { name: '', label: 'Everything', mandatory: false },
     ...(this.preferences.preferences()?.events ?? [])
   ]);
+  private readonly usage = inject(UsageService);
+  /** The types this person opens most, shown first when the search is empty and ranked first in matches. */
+  private readonly mostUsed = computed((): SearchResult[] => this.usage.mine().map(type => ({
+    label: type.label,
+    type: 'Recent',
+    meta: 'You open this often',
+    route: ['/', DESK_ROUTE, APP_ROUTE, type.documentType]
+  })));
   protected readonly searchResults = computed((): SearchResult[] => {
     const query = this.searchQuery().trim().toLowerCase();
     const reference = findReference(query) ?? findErrorCode(query);
@@ -100,12 +110,15 @@ export class TopbarComponent {
       }))
     ];
 
+    const used = this.mostUsed();
+    const usedRoutes = new Set(used.map(item => item.route.join('/')));
+    const others = records.filter(item => !usedRoutes.has(item.route.join('/')));
     if (!query) {
-      return records.slice(0, 6);
+      return [...used.slice(0, 6), ...others].slice(0, 8);
     }
 
-    return [...traced, ...records
-      .filter(item => `${item.label} ${item.type} ${item.meta}`.toLowerCase().includes(query))].slice(0, 8);
+    const matches = (item: SearchResult) => `${item.label} ${item.type} ${item.meta}`.toLowerCase().includes(query);
+    return [...traced, ...used.filter(matches), ...others.filter(matches)].slice(0, 8);
   });
   protected readonly filteredNotifications = computed(() =>
     this.activeTab() === 'unread' ? this.inbox.items().filter(item => !item.read) : this.inbox.items());
@@ -132,6 +145,7 @@ export class TopbarComponent {
   }
 
   protected openSearch(): void {
+    this.usage.loadMine();
     this.searchOpen.set(true);
   }
 
@@ -152,7 +166,10 @@ export class TopbarComponent {
     const link = item.link?.trim();
     if (!link) return;
     this.trayOpen.set(false);
-    if (link.startsWith('/') && !link.startsWith('//')) {
+    if (link.startsWith('/api/')) {
+      // A server address such as an export's file: the browser downloads it with the session, Desk stays open.
+      window.location.assign(link);
+    } else if (link.startsWith('/') && !link.startsWith('//')) {
       void this.router.navigateByUrl(link);
     } else if (/^https?:\/\//i.test(link)) {
       window.open(link, '_blank', 'noopener');

@@ -7,7 +7,8 @@ Skills that teach a coding agent how Baobab works, so it builds apps the way the
 | [baobab](baobab/SKILL.md) | Start here: vocabulary, clone or runtime, rules that apply everywhere, known gaps |
 | [baobab-apps](baobab-apps/SKILL.md) | Creating apps, manifests, repositories, dependencies, libraries, releases |
 | [baobab-documents](baobab-documents/SKILL.md) | Metadata, field types, storage, naming, relations, generation, migrations |
-| [baobab-business-logic](baobab-business-logic/SKILL.md) | Services, hooks, document methods, commands, approvals |
+| [baobab-business-logic](baobab-business-logic/SKILL.md) | Services, hooks, document methods, commands |
+| [baobab-workflows](baobab-workflows/SKILL.md) | Approval workflows: files, committees, returns, My approvals, explaining a route |
 | [baobab-data-access](baobab-data-access/SKILL.md) | REST API, files, `Baobab`, `BaobabDB`, raw SQL |
 | [baobab-security](baobab-security/SKILL.md) | Sign-in, tokens, roles, record scopes, field policies, tenants |
 | [baobab-forms](baobab-forms/SKILL.md) | Desk forms, client scripts, `frm`, custom buttons |

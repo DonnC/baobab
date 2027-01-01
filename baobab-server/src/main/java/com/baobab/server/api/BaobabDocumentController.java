@@ -23,7 +23,7 @@ public class BaobabDocumentController {
 
     static final int MAX_LIST_LIMIT = 1000;
     /** List request parameters that are not field filters. */
-    private static final Set<String> LIST_PARAMETERS = Set.of("filters", "limit", "offset", "order_by", "order", "fields",
+    private static final Set<String> LIST_PARAMETERS = Set.of("filters", "limit", "offset", "after", "order_by", "order", "fields",
             "search", "search_in", "count");
     private final DocumentService<BaobabDocument> documentService;
     private final BaobabFileService fileService;
@@ -32,13 +32,15 @@ public class BaobabDocumentController {
     private final AuthorizedDocumentWriter writer;
     private final DocumentListProjection projection;
     private final com.baobab.server.audit.DocumentViews views;
+    private final com.baobab.core.security.BaobabLinkedValues linkedValues;
 
     public BaobabDocumentController(
             DocumentService<BaobabDocument> documentService,
             BaobabFileService fileService,
             BaobabDocumentResponseFormatter responseFormatter,
             BaobabListFilters listFilters, AuthorizedDocumentWriter writer, DocumentListProjection projection,
-            com.baobab.server.audit.DocumentViews views) {
+            com.baobab.server.audit.DocumentViews views, com.baobab.core.security.BaobabLinkedValues linkedValues) {
+        this.linkedValues = linkedValues;
         this.views = views;
         this.projection = projection;
         this.writer = writer;
@@ -50,6 +52,12 @@ public class BaobabDocumentController {
 
     /** The number of records matching a list request's filters, across all pages. */
     public static final String TOTAL_COUNT_HEADER = "X-Total-Count";
+    /** Set to {@code true} when more records match than {@link #TOTAL_COUNT_CAP}; the total then reads the cap. */
+    public static final String TOTAL_MORE_HEADER = "X-Total-Count-More";
+    /** On a full page: pass it back as {@code after} for the next page (see ListCursor). */
+    public static final String NEXT_CURSOR_HEADER = "X-Next-Cursor";
+    /** Lists count matching records up to this many, so a count never reads a whole large table. */
+    public static final int TOTAL_COUNT_CAP = 1000;
 
     @GetMapping("/{documentType}")
     @PreAuthorize("hasPermission(#documentType, 'READ_RECORDS')")
@@ -63,7 +71,8 @@ public class BaobabDocumentController {
             @RequestParam(required = false) String order,
             @RequestParam(required = false) String search,
             @RequestParam(name = "search_in", required = false) String searchIn,
-            @RequestParam(defaultValue = "true") boolean count) {
+            @RequestParam(defaultValue = "true") boolean count,
+            @RequestParam(required = false) String after) {
         return withTenant(documentType, "read", () -> {
             List<FilterCriterion> filterCriteria = new ArrayList<>(listFilters.parse(documentType, filters));
             queryParams.forEach((key, value) -> {
@@ -77,15 +86,34 @@ public class BaobabDocumentController {
             }
             ListOrder listOrder = listFilters.order(documentType, orderBy, order);
             filterCriteria.addAll(writer.conditions(documentType, filterCriteria));
-            List<?> documents = fields == null ? documentService.getList(
-                    documentType, filterCriteria, listOrder, Math.min(limit, MAX_LIST_LIMIT), offset)
-                    : projection.read(documentType, fields, filterCriteria, listOrder, Math.min(limit, MAX_LIST_LIMIT), offset);
+            // A cursor page starts right after the last row of the page before (X-Next-Cursor) through the order's index,
+            // so a deep page costs about what an early one does; an offset reads and skips every row before it. The count
+            // ignores where the page starts.
+            boolean cursor = after != null && !after.isBlank();
+            int pageSize = Math.min(limit, MAX_LIST_LIMIT);
+            int pageOffset = cursor ? 0 : offset;
+            String projected = fields == null ? null : withCursorFields(fields, listOrder);
+            List<?> documents = com.baobab.core.persistence.ListCursor.page(filterCriteria, listOrder, cursor ? after : null, pageSize,
+                    (conditions, rows) -> fields == null
+                            ? new ArrayList<Object>(documentService.getList(documentType, conditions, listOrder, rows, pageOffset))
+                            : new ArrayList<Object>(projection.read(documentType, projected, conditions, listOrder, rows, pageOffset)));
             // Same filters and record scopes as the page, so the total never reveals records out of reach.
-            java.util.OptionalLong total = count ? documentService.count(documentType, filterCriteria)
+            java.util.OptionalLong total = count ? documentService.countUpTo(documentType, filterCriteria, TOTAL_COUNT_CAP + 1)
                     : java.util.OptionalLong.empty();
             ResponseEntity.BodyBuilder response = ResponseEntity.ok();
+            if (pageSize > 0 && documents.size() == pageSize) {
+                Object last = documents.get(documents.size() - 1);
+                @SuppressWarnings("unchecked")
+                String next = last instanceof BaobabDocument document ? com.baobab.core.persistence.ListCursor.after(listOrder, document)
+                        : last instanceof Map<?, ?> row ? com.baobab.core.persistence.ListCursor.after(listOrder, (Map<String, ?>) row) : null;
+                if (next != null) response.header(NEXT_CURSOR_HEADER, next);
+            }
             if (total.isPresent()) {
-                response.header(TOTAL_COUNT_HEADER, Long.toString(total.getAsLong()));
+                boolean more = total.getAsLong() > TOTAL_COUNT_CAP;
+                response.header(TOTAL_COUNT_HEADER, Long.toString(Math.min(total.getAsLong(), TOTAL_COUNT_CAP)));
+                if (more) {
+                    response.header(TOTAL_MORE_HEADER, "true");
+                }
             }
             return response.body(documents.stream()
                     .map(document -> fields == null ? toResponsePayload(documentType, (BaobabDocument) document) : document)
@@ -109,10 +137,26 @@ public class BaobabDocumentController {
         });
     }
 
+    /**
+     * Fields of the records this record links to, named as Fill From names them: {@code ?paths=project.client,project.owner}.
+     * Up to 50 paths, each following up to 3 Links. Values come as the caller may read them; a path that reaches nothing is left out.
+     */
+    @GetMapping("/{documentType}/{name}/linked")
+    @PreAuthorize("hasPermission(#documentType, 'READ_RECORDS')")
+    public ResponseEntity<?> linked(@PathVariable String documentType, @PathVariable String name, @RequestParam String paths) {
+        return withTenant(documentType, "read", () -> {
+            List<String> wanted = java.util.Arrays.stream(paths.split(",")).map(String::strip).filter(path -> !path.isEmpty()).toList();
+            BaobabDocument record = findInScope(documentType, name)
+                    .orElseThrow(() -> new com.baobab.core.exception.BaobabNotFoundException(documentType, name));
+            return ResponseEntity.ok(linkedValues.values(documentType, record, wanted));
+        });
+    }
+
     @PostMapping("/{documentType}")
     @PreAuthorize("hasPermission(#documentType, 'CREATE')")
     public ResponseEntity<?> insert(@PathVariable String documentType, @RequestBody Map<String, Object> data) {
         return withTenant(documentType, "create", () -> {
+            refusePassword(documentType, data);
             String attachmentDraftId = readAttachmentDraftId(data);
             BaobabDocument saved = writer.write(documentType, null, data, attachmentDraftId);
             rebindAttachments(documentType, attachmentDraftId, saved);
@@ -125,11 +169,20 @@ public class BaobabDocumentController {
     public ResponseEntity<?> save(@PathVariable String documentType, @PathVariable String name,
             @RequestBody Map<String, Object> data) {
         return withTenant(documentType, "write", () -> {
+            refusePassword(documentType, data);
             String attachmentDraftId = readAttachmentDraftId(data);
             BaobabDocument saved = writer.write(documentType, name, data, attachmentDraftId);
             rebindAttachments(documentType, attachmentDraftId, saved);
             return ResponseEntity.ok(toResponsePayload(documentType, saved));
         });
+    }
+
+    /** A User record holds no password, so one sent with it would be dropped and sign-in would then fail without saying why. */
+    private static void refusePassword(String documentType, Map<String, Object> data) {
+        if (BaobabConstants.Resources.USER.equals(documentType) && data != null && (data.containsKey("password") || data.containsKey("new_password"))) {
+            throw new com.baobab.core.exception.BaobabValidationException("A User record doesn't hold a password. Save the user, then set it with "
+                    + "PUT /api/auth/users/{email}/password ({\"password\": \"...\"}), or with the key button (Set password) on the user's form in Desk.");
+        }
     }
 
     @DeleteMapping("/{documentType}/{name}")
@@ -145,16 +198,16 @@ public class BaobabDocumentController {
     }
 
     @PostMapping("/{documentType}/{name}/method/{method}")
-    @PreAuthorize("hasPermission(#documentType, 'READ')")
+    @PreAuthorize("hasPermission(#documentType, 'READ_RECORDS')")
     public ResponseEntity<?> callMethod(@PathVariable String documentType,
             @PathVariable String name,
             @PathVariable String method,
             @RequestBody(required = false) Map<String, Object> args) {
         return withTenant(documentType, "write", () -> {
             writer.requireClientMutation(documentType);
-            BaobabDocument doc = writer.requireDirect(documentType, name);
-            // The method names the action it needs (write by default, or its own, such as approve).
-            com.baobab.core.Baobab.requirePermission(documentType, documentService.requiredMethodPermission(documentType, method));
+            // The method names the action it needs (write by default, or its own, such as approve): from a role, or a
+            // relation to this record that allows it now.
+            BaobabDocument doc = writer.requireAction(documentType, name, documentService.requiredMethodPermission(documentType, method));
             Object result = documentService.callWhitelistedMethod(method, doc, args != null ? args : Map.of());
             return ResponseEntity.ok(result);
         });
@@ -186,5 +239,16 @@ public class BaobabDocumentController {
 
     private Map<String, Object> toResponsePayload(String documentType, BaobabDocument document) {
         return responseFormatter.format(documentType, documentService.toDocumentMap(documentType, document));
+    }
+
+    /** The requested fields plus what a cursor needs from the last row (id, modified_at, created_at, the sort field). */
+    private static String withCursorFields(String fields, ListOrder order) {
+        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>();
+        for (String field : fields.split(",", -1)) {
+            // An empty or repeated field is the caller's mistake: left as sent, so the projection check refuses it.
+            if (field.isBlank() || !all.add(field.trim())) return fields;
+        }
+        all.addAll(com.baobab.core.persistence.ListCursor.fieldsNeeded(order));
+        return String.join(",", all);
     }
 }

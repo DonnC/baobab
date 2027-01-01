@@ -13,7 +13,8 @@
                      "tenant_scoped":  true,
                      "track_changes":  false,
                      "table_name":  "tabTimesheet",
-                     "autoname":  "autoincrement"
+                     "autoname":  "autoincrement",
+                     "submittable":  true
                  },
     "sections":  [
                      {

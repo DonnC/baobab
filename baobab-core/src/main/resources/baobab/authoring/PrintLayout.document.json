@@ -1,0 +1,238 @@
+{
+  "name": "PrintLayout",
+  "module": "core",
+  "description": "Print Layout",
+  "version": "1",
+  "is_child_table": false,
+  "is_stepper": true,
+  "show_section_navigator": false,
+  "intro_color": "blue",
+  "metadata": {
+    "resource_label": "Print Layout",
+    "resource_type": "document",
+    "tenant_scoped": true,
+    "track_changes": true,
+    "user_cannot_create": false,
+    "table_name": "tabPrintLayout",
+    "autoname": "UUID"
+  },
+  "sections": [],
+  "actions": {
+    "save": {
+      "label": "Save Draft",
+      "visible": false,
+      "type": "secondary"
+    },
+    "submit": {
+      "label": "Save",
+      "visible": true,
+      "type": "primary"
+    }
+  },
+  "track_changes": true,
+  "is_tabbed": true,
+  "steps": [
+    {
+      "id": "print-layout-tab-main",
+      "title": "Print Layout",
+      "sections": [
+        {
+          "id": "print-layout-main",
+          "label": "Layout",
+          "description": "",
+          "columns_count": 2,
+          "columns": [
+            {
+              "id": "print-layout-main-left",
+              "fields": [
+                {
+                  "id": "print-layout-title",
+                  "fieldname": "title",
+                  "fieldtype": "Data",
+                  "label": "Title",
+                  "mandatory": true,
+                  "indexed": true,
+                  "in_list_view": true,
+                  "description": "What people pick when they print, such as Standard Invoice."
+                },
+                {
+                  "id": "print-layout-document-type",
+                  "fieldname": "document_type",
+                  "fieldtype": "Select",
+                  "label": "Document",
+                  "mandatory": true,
+                  "indexed": true,
+                  "in_list_view": true,
+                  "description": "The document this layout prints."
+                },
+                {
+                  "id": "print-layout-enabled",
+                  "fieldname": "enabled",
+                  "fieldtype": "Check",
+                  "label": "Enabled",
+                  "default": true,
+                  "in_list_view": true
+                },
+                {
+                  "id": "print-layout-default",
+                  "fieldname": "is_default",
+                  "fieldtype": "Check",
+                  "label": "Default",
+                  "default": false,
+                  "in_list_view": true,
+                  "description": "Print uses this layout first for its document."
+                }
+              ]
+            },
+            {
+              "id": "print-layout-main-right",
+              "fields": [
+                {
+                  "id": "print-layout-paper",
+                  "fieldname": "paper",
+                  "fieldtype": "Select",
+                  "label": "Paper",
+                  "options": "A4\nA5\nLetter\nLegal\nReceipt 80mm\nReceipt 58mm",
+                  "default": "A4"
+                },
+                {
+                  "id": "print-layout-orientation",
+                  "fieldname": "orientation",
+                  "fieldtype": "Select",
+                  "label": "Orientation",
+                  "options": "Portrait\nLandscape",
+                  "default": "Portrait"
+                },
+                {
+                  "id": "print-layout-margin",
+                  "fieldname": "margin_mm",
+                  "fieldtype": "Int",
+                  "label": "Margin (mm)",
+                  "default": 15,
+                  "description": "Space around the page, 5 to 40 mm."
+                },
+                {
+                  "id": "print-layout-letterhead",
+                  "fieldname": "letterhead",
+                  "fieldtype": "Link",
+                  "options": "Letterhead",
+                  "label": "Letterhead",
+                  "description": ""
+                },
+                {
+                  "id": "print-layout-module",
+                  "fieldname": "module",
+                  "fieldtype": "Data",
+                  "label": "App",
+                  "read_only": true,
+                  "description": "Set for layouts an app ships."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "print-layout-parts",
+          "label": "Parts",
+          "description": "Leave a part empty to print it from the form.",
+          "columns_count": 1,
+          "columns": [
+            {
+              "id": "print-layout-parts-col",
+              "fields": [
+                {
+                  "id": "print-layout-design",
+                  "fieldname": "design",
+                  "fieldtype": "Code",
+                  "label": "Design",
+                  "virtual": true,
+                  "options": "json",
+                  "description": "Blocks for the header, body and footer. A zone with blocks replaces its template below."
+                },
+                {
+                  "id": "print-layout-header",
+                  "fieldname": "header",
+                  "fieldtype": "Code",
+                  "label": "Header",
+                  "virtual": true,
+                  "options": "html",
+                  "description": "Once, at the top of the first page."
+                },
+                {
+                  "id": "print-layout-body",
+                  "fieldname": "body",
+                  "fieldtype": "Code",
+                  "label": "Body",
+                  "virtual": true,
+                  "options": "html",
+                  "description": "Replaces the form's sections."
+                },
+                {
+                  "id": "print-layout-footer",
+                  "fieldname": "footer",
+                  "fieldtype": "Code",
+                  "label": "Footer",
+                  "virtual": true,
+                  "options": "html",
+                  "description": "On every page, beside the page number."
+                },
+                {
+                  "id": "print-layout-styles",
+                  "fieldname": "styles",
+                  "fieldtype": "Code",
+                  "label": "Styles",
+                  "virtual": true,
+                  "options": "css"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "print-layout-tab-help",
+      "title": "Help",
+      "sections": [
+        {
+          "id": "print_layout_help",
+          "label": "Help",
+          "collapsible": false,
+          "collapsed": false,
+          "columns_count": 1,
+          "columns": [
+            {
+              "id": "print-layout-help-col",
+              "fields": [
+                {
+                  "id": "print-layout-help",
+                  "fieldname": "help",
+                  "fieldtype": "Html",
+                  "label": "",
+                  "options": "<h4>How printing works</h4><p>Every record prints from its own form without any layout: its sections, labels and values, its tables in full, with your branding's logo in the header and page numbers in the footer. A layout changes that for one <b>Document</b>.</p><h4>Design</h4><p><b>Design</b> builds the printout from blocks (fields, tables, text, headings, images) placed side by side, with no HTML. A zone (header, body or footer) with blocks replaces its template below. See the Printing page of the docs for the blocks.</p><h4>Parts</h4><p><b>Header</b> appears once, at the top of the first page. <b>Body</b> replaces the form's sections; leave it empty to keep them. <b>Footer</b> repeats on every page, beside the page number. <b>Styles</b> is CSS for all three.</p><h4>Writing a part</h4><p>Parts are HTML with FreeMarker: <code>${doc.customer}</code> prints a field as shown on the form, <code>${raw.amount}</code> its stored value, <code>${document.title}</code> the record's title. A table: <code>&lt;#list tables.items.rows as row&gt;${row.item}&lt;/#list&gt;</code>. Also <code>branding.name</code>, <code>branding.logo</code> (an image address), <code>printed.at</code> and <code>printed.by</code>. Only fields the person printing may see are filled in.</p><h4>Default</h4><p><b>Default</b> makes this layout the one Print uses first for its document; people can still choose another. One layout per document can be the default. A layout an app ships is updated with the app until someone edits it here.</p>\n<h4>Fields</h4>\n<p><b>Letterhead</b>: Its header tops the first page and its footer ends every page. Empty uses the Default letterhead. A header or footer this layout sets itself replaces it.</p>\n"
+                },
+                {
+                  "id": "layout_key",
+                  "fieldname": "layout_key",
+                  "fieldtype": "Data",
+                  "label": "Layout Key",
+                  "hidden": true,
+                  "read_only": true,
+                  "indexed": true
+                },
+                {
+                  "id": "shipped_fingerprint",
+                  "fieldname": "shipped_fingerprint",
+                  "fieldtype": "Data",
+                  "label": "Shipped Fingerprint",
+                  "hidden": true,
+                  "read_only": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

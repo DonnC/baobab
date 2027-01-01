@@ -33,6 +33,7 @@ class BaobabWebPageControllerTest {
                 .andExpect(jsonPath("$.title").value("Overview"))
                 .andExpect(jsonPath("$.module").value("testapp"))
                 .andExpect(jsonPath("$.route_path").value("/testapp/overview"))
+                .andExpect(jsonPath("$.show_in").value("Own page"))
                 .andExpect(jsonPath("$.script").isString())
                 .andExpect(jsonPath("$.template").isString());
     }

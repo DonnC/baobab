@@ -62,6 +62,16 @@
       "default_value": "0"
     },
     {
+      "field_id": "notification-channel-sends-per-second",
+      "fieldname": "sends_per_second",
+      "label": "Sends per second",
+      "fieldtype": "int",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false
+    },
+    {
       "field_id": "notification-channel-settings",
       "fieldname": "settings",
       "label": "Settings",

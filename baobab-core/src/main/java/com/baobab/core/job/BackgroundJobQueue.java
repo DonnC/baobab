@@ -56,7 +56,38 @@ public class BackgroundJobQueue {
                 "com/baobab/core/job/job-labels-changelog.xml", getClass().getClassLoader());
         workloadSchemaReady = true;
     }
+
+    private volatile boolean waitingIndexReady;
+    /**
+     * An idle server asks "is anything waiting?" often; this index holds only waiting and running jobs, so the answer
+     * reads a page or two however long the job history grows. Tried at each check until it is there and valid.
+     */
+    private void ensureWaitingIndex() {
+        if (waitingIndexReady) return;
+        waitingIndexReady = new BaobabMigrationService(jdbc.getDataSource()).ensureIndex("idx_job_waiting",
+                "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_job_waiting ON " + table()
+                        + " (queue_name) WHERE status IN ('" + JOB_STATUS_QUEUED + "','" + JOB_STATUS_RUNNING + "')");
+    }
     public Claim next() { return next(JobWorkload.NORMAL); }
+
+    /**
+     * Whether any job is waiting or running in any queue: one indexed query, so an idle server checks cheaply before
+     * looking queue by queue. A table not created yet counts as nothing waiting.
+     */
+    public boolean anyWaiting() {
+        try {
+            ensureWorkloadSchema();
+            ensureWaitingIndex();
+        } catch (RuntimeException notYet) {
+            // Tried again on the next check; the question below is answered either way.
+        }
+        try {
+            return !jdbc.queryForList("SELECT 1 FROM " + table() + " WHERE status IN ('" + JOB_STATUS_QUEUED + "','" + JOB_STATUS_RUNNING
+                    + "') FETCH FIRST 1 ROWS ONLY").isEmpty();
+        } catch (org.springframework.dao.DataAccessException notReady) {
+            return false;
+        }
+    }
     public Claim next(JobWorkload workload) {
         return next(workload.queueName());
     }

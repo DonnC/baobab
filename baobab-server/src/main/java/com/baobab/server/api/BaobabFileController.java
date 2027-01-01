@@ -41,10 +41,12 @@ public class BaobabFileController {
     private final BResourceRegistry registry;
     private final BaobabDB database;
     private final AuthorizedDocumentWriter writer;
+    private final com.baobab.server.files.FileReadAccess readAccess;
 
     public BaobabFileController(BaobabFileService fileService, BaobabSecurityService security,
             BaobabRecordAccess access, BResourceRegistry registry, BaobabDB database,
-            AuthorizedDocumentWriter writer) {
+            AuthorizedDocumentWriter writer, com.baobab.server.files.FileReadAccess readAccess) {
+        this.readAccess = readAccess;
         this.fileService = fileService;
         this.security = security;
         this.access = access;
@@ -64,10 +66,62 @@ public class BaobabFileController {
             @RequestParam(value = BaobabConstants.FileStorage.FORM_FIELD_FOLDER_PATH, required = false) String folderPath,
             @RequestParam(value = BaobabConstants.FileStorage.FORM_FIELD_STORAGE_PROVIDER, required = false) String storageProvider) {
         String recordId = requireAttachable(documentType, documentId, attachmentDraftId);
+        // A public file is served to anyone on this site's address, so publishing is its own right.
+        if (!isPrivate && !security.hasDocumentPermission(BaobabConstants.Resources.FILE, com.baobab.core.service.FileService.PUBLISH))
+            throw new BaobabPermissionDeniedException("Not permitted to publish files. Upload it as private, or ask for the File publish right.");
         BaobabStoredMediaResponse response = fileService.upload(
                 new BaobabFileUploadCommand(documentType, recordId, attachmentDraftId, isPrivate, folderPath, storageProvider),
                 file);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    /** Files one batched read may ask for. */
+    static final int MOST_METADATA = 100;
+
+    /**
+     * The details of several files in one read, such as every attachment of a form: {@code files} holds those the
+     * user may read, {@code missing} the rest (gone, or not theirs: the answer does not say which). At most 100 ids.
+     */
+    @GetMapping("/api/core/files/metadata")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<java.util.Map<String, Object>> metadataOf(@org.springframework.web.bind.annotation.RequestParam String ids) {
+        java.util.LinkedHashSet<UUID> wanted = new java.util.LinkedHashSet<>();
+        for (String id : ids.split(",")) {
+            if (id.isBlank()) continue;
+            try {
+                wanted.add(UUID.fromString(id.trim()));
+            } catch (IllegalArgumentException notAnId) {
+                throw new com.baobab.core.exception.BaobabValidationException("ids: " + id.trim() + " is not a file id.");
+            }
+        }
+        if (wanted.size() > MOST_METADATA)
+            throw new com.baobab.core.exception.BaobabValidationException("ids: at most " + MOST_METADATA + " files in one read, and this asks for "
+                    + wanted.size() + ". Ask in parts.");
+        java.util.Set<UUID> readable = readAccess.readable(wanted);
+        java.util.Map<String, Object> found = new java.util.LinkedHashMap<>();
+        java.util.List<String> missing = new java.util.ArrayList<>();
+        for (UUID id : wanted) {
+            if (readable.contains(id)) found.put(id.toString(), fileService.getMedia(id));
+            else missing.add(id.toString());
+        }
+        AuditExecutionContext.action(AuditFields.FILE_METADATA, AuditCategory.REQUEST);
+        return ResponseEntity.ok(java.util.Map.of("files", found, "missing", missing));
+    }
+
+    /**
+     * One folder for a file browser: the folders directly in it and a page of its files the user may read, newest
+     * first or by name ({@code sort=name}). {@code path} is empty for the top; {@code size} is up to 200.
+     */
+    @GetMapping("/api/core/files/folder")
+    @PreAuthorize("hasPermission('File', 'READ_RECORDS')")
+    public ResponseEntity<com.baobab.core.files.BaobabFiles.Folder> folder(
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String path,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String search,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String sort,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "1") int page,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "50") int size) {
+        return ResponseEntity.ok(fileService.folder(path,
+                new com.baobab.core.files.BaobabFiles.Browse(search, "name".equalsIgnoreCase(sort), page, size)));
     }
 
     @GetMapping("/api/core/files/{fileId}")
@@ -142,38 +196,21 @@ public class BaobabFileController {
                 .flatMap(uuid -> database.getDocumentById(registry.getRequired(type), uuid)).isPresent();
     }
 
-    /**
-     * A private file is readable by whoever may read the record it is attached to, within their
-     * record scope; a draft not yet attached only by its uploader. Anything else answers 404, so a
-     * guessed file id reveals nothing. Files are looked up in the caller's tenant only.
-     */
+    /** A file the caller may not read answers 404, so a guessed file id reveals nothing. */
     private void requireReadable(UUID fileId) {
-        if (TenantContext.current().map(TenantExecution::systemMode).orElse(false)) {
-            return;
-        }
-        BaobabFileService.FileAccess file = fileService.access(fileId);
-        if (!file.privateFile()) {
-            return; // Public files are served to anyone, here and at their shareable link.
-        }
-        if (file.attachedToType() == null) {
-            String caller = TenantContext.current().map(TenantExecution::userId).orElse(null);
-            if (caller == null || !caller.equalsIgnoreCase(file.owner())) {
-                throw new BaobabNotFoundException("File", fileId.toString());
-            }
-            return;
-        }
-        String type = file.attachedToType();
-        if (registry.find(type).isEmpty() || !access.canReach(type, BaobabRecordAccess.READ)) {
-            throw new BaobabNotFoundException("File", fileId.toString());
-        }
-        BaobabDocument record = BaobabUuidUtils.parseUuid(file.attachedToId())
-                .flatMap(id -> database.getDocumentById(registry.getRequired(type), id)).orElse(null);
-        // A file whose record is gone stays with those who read every record of its type.
-        boolean readable = record != null ? access.within(type, BaobabRecordAccess.READ, record)
-                : security.hasDocumentPermission(type, BaobabRecordAccess.READ) && access.conditions(type, BaobabRecordAccess.READ).isEmpty();
-        if (!readable) {
-            throw new BaobabNotFoundException("File", fileId.toString());
-        }
+        if (!readAccess.readable(fileId)) throw new BaobabNotFoundException("File", fileId.toString());
+    }
+
+    private static final String FILE_POLICY = "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'";
+    private static final java.util.Set<String> IN_PAGE = java.util.Set.of("image/png", "image/jpeg", "image/gif", "image/webp",
+            "image/bmp", "image/avif", "image/x-icon", "image/vnd.microsoft.icon", "application/pdf", "text/plain", "text/csv");
+
+    /** Types shown in the browser; anything a browser could run as a page or script is downloaded instead. */
+    static boolean opensInPage(MediaType type) {
+        if (type == null) return false;
+        String base = type.getType() + "/" + type.getSubtype();
+        return IN_PAGE.contains(base.toLowerCase(java.util.Locale.ROOT))
+                || "audio".equalsIgnoreCase(type.getType()) || "video".equalsIgnoreCase(type.getType());
     }
 
     private ResponseEntity<Resource> render(UUID fileId, boolean download) {
@@ -184,6 +221,12 @@ public class BaobabFileController {
         String fileName = fileService.resolveDownloadFileName(fileId);
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(mediaType);
+        // Uploaded content never runs on Baobab's address: only types a browser cannot execute open in the page,
+        // everything else (HTML, SVG, XML, scripts, unknown) is downloaded, and no file response may run scripts.
+        boolean pdf = MediaType.APPLICATION_PDF.isCompatibleWith(mediaType);
+        if (!download && !opensInPage(mediaType)) download = true;
+        headers.set("X-Content-Type-Options", "nosniff");
+        headers.set("Content-Security-Policy", pdf ? FILE_POLICY : FILE_POLICY + "; sandbox");
         if (download) {
             headers.setContentDisposition(ContentDisposition.attachment().filename(fileName).build());
         } else {

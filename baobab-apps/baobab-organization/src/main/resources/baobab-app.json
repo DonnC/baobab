@@ -1,0 +1,15 @@
+{
+  "app_id" : "organization",
+  "app_name" : "baobab-organization",
+  "app_label" : "Organization",
+  "package_name" : "com.baobab.organization",
+  "artifact_id" : "baobab-organization",
+  "version" : "0.1.0",
+  "manifest_version" : "1",
+  "dependencies" : [ "baobab-core" ],
+  "installed" : true,
+  "enabled" : true,
+  "author" : "DonnC Lab",
+  "author_email" : "donnclab@gmail.com",
+  "description" : "Units, unit types, responsibilities and who works where, for approvals, visibility and other apps."
+}

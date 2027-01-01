@@ -16,7 +16,11 @@ public enum SqlFilterOperator {
     /** Any of several groups of conditions holds; see {@link FilterCriterion#anyOf}. Built in code, never from a request. */
     ANY_OF("OR"),
     /** The value is among another document's; see {@link RecordSelection}. Built in code, never from a request. */
-    IN_RECORDS("IN");
+    IN_RECORDS("IN"),
+    /** Records under the record named (or with the id) given, at any level, in a tree document type. */
+    DESCENDANT_OF("LIKE"),
+    /** The same, and that record itself. */
+    DESCENDANT_OF_OR_SELF("LIKE");
 
     private final String sqlSymbol;
 
@@ -30,7 +34,7 @@ public enum SqlFilterOperator {
 
     /** {@code expression} compared with {@code value}, binding the value into {@code parameters}. */
     public String predicate(String expression, Object value, java.util.List<Object> parameters) {
-        if (this == ANY_OF || this == IN_RECORDS) {
+        if (this == ANY_OF || this == IN_RECORDS || this == DESCENDANT_OF || this == DESCENDANT_OF_OR_SELF) {
             throw new IllegalArgumentException(this + " is planned as part of a document list");
         }
         if (this == EQ && value == null) {

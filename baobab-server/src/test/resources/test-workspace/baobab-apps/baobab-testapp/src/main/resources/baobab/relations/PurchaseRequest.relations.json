@@ -1,0 +1,7 @@
+{
+  "document": "PurchaseRequest",
+  "relations": {
+    "reviewer": { "label": "Reviewer", "can": ["comment"], "at": { "review": ["comment", "endorse"], "final": [] } },
+    "auditor": { "label": "Auditor", "at": { "final": ["audit"] } }
+  }
+}

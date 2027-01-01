@@ -10,7 +10,7 @@ package com.baobab.core.notification;
  * sender's transaction commits, never on the request.
  */
 public interface BaobabNotificationChannel {
-    /** The channel type, such as {@code email}, {@code sms} or your own. */
+    /** The channel type, such as {@code email}, {@code phone} or your own. */
     String type();
 
     /** The provider within the type, such as {@code smtp} or {@code twilio}. */
@@ -19,7 +19,7 @@ public interface BaobabNotificationChannel {
     /** What the channel sends to; {@link NotificationAddress#NONE} sends once per notification. */
     NotificationAddress address();
 
-    /** The channel type's name in Desk, such as {@code SMS}; the type with a capital first letter by default. */
+    /** The channel type's name in Desk, such as {@code Phone}; the type with a capital first letter by default. */
     default String typeLabel() {
         String type = type();
         return type == null || type.isEmpty() ? "" : Character.toUpperCase(type.charAt(0)) + type.substring(1);
@@ -50,4 +50,7 @@ public interface BaobabNotificationChannel {
                 "Test notification", "<p>This is a test from Baobab.</p>", "This is a test from Baobab.",
                 null, null, null, "normal", java.util.Map.of()), settings);
     }
+
+    /** True when the channel can send files with a message, such as email. Others get the message and its link. */
+    default boolean attachments() { return false; }
 }

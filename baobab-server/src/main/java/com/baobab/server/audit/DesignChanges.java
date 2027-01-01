@@ -39,6 +39,8 @@ public final class DesignChanges {
         settings.put("track_views", design.trackViews());
         settings.put("user_cannot_create", design.userCannotCreate());
         settings.put("single", design.single());
+        settings.put("tree", design.isTree() ? design.tree().toString() : "");
+        settings.put("submittable", design.submittable());
         return settings;
     }
 

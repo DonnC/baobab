@@ -42,6 +42,41 @@ public class BaobabListQueryPlanner {
         return sqlDialect;
     }
 
+    /** Finds a record's place in its tree, for the "descendant of" filter. */
+    public interface TreeLocator<N extends TreeLocator.Place> {
+        /** A record's id and the path every record under it starts with. */
+        interface Place {
+            java.util.UUID id();
+            String below();
+        }
+
+        Optional<N> locate(BResourceDefinition definition, String tenantId, String nameOrId);
+
+        /** The ids of every record under {@code place}, or empty when there are more than {@code max}. */
+        default Optional<List<java.util.UUID>> idsUnder(BResourceDefinition definition, String tenantId, Place place, int max) {
+            return Optional.empty();
+        }
+
+        /** Whether {@code select} (a whole list query without order or limit) returns at most {@code max} rows. */
+        default boolean fewRows(String select, List<Object> parameters, int max) {
+            return false;
+        }
+    }
+
+    /** Units (or other tree records) bound as one array of ids rather than a sub-select, up to this many. */
+    public static final int MAX_BOUND_TREE_IDS = 20_000;
+    /** At or below this many matching rows, sorting them beats walking the newest-first index. */
+    private static final int FEW_ROWS = 1_000;
+    /** Set while one list is planned when it has a tree filter on a Link; read and cleared by the planner. */
+    private static final ThreadLocal<Boolean> TREE_LINK = new ThreadLocal<>();
+
+    private volatile TreeLocator<?> treeLocator;
+
+    /** Set once by the framework's tree service. */
+    public void treeLocator(TreeLocator<?> locator) {
+        this.treeLocator = locator;
+    }
+
     public ListQueryPlan planListQuery(
             BResourceDefinition definition,
             List<FilterCriterion> filters,
@@ -63,7 +98,7 @@ public class BaobabListQueryPlanner {
         return planListQuery(definition, filters, limit, offset, tenantId, enforceTenantScope, false);
     }
 
-    /** Lists newest first unless {@code oldestFirst}, which suits queues processed in arrival order. */
+    /** Lists the most recently changed first unless {@code oldestFirst}, which suits queues processed in arrival order. */
     public ListQueryPlan planListQuery(
             BResourceDefinition definition,
             List<FilterCriterion> filters,
@@ -88,6 +123,18 @@ public class BaobabListQueryPlanner {
         return planListQuery(definition, filters, order, limit, offset, tenantId, true, false);
     }
 
+    /** Lists in {@code order}, with or without the workspace condition. */
+    public ListQueryPlan planListQuery(
+            BResourceDefinition definition,
+            List<FilterCriterion> filters,
+            ListOrder order,
+            int limit,
+            String tenantId,
+            boolean enforceTenantScope
+    ) {
+        return planListQuery(definition, filters, order, limit, 0, tenantId, enforceTenantScope, false);
+    }
+
     private ListQueryPlan planListQuery(
             BResourceDefinition definition,
             List<FilterCriterion> filters,
@@ -106,13 +153,36 @@ public class BaobabListQueryPlanner {
         }
         StringBuilder sql = new StringBuilder("SELECT * FROM ");
         List<Object> parameters = new ArrayList<>();
-        appendFromWhere(sql, parameters, definition, filters, tenantId, enforceTenantScope);
+        boolean treeLink;
+        try {
+            TREE_LINK.remove();
+            appendFromWhere(sql, parameters, definition, filters, tenantId, enforceTenantScope);
+            treeLink = Boolean.TRUE.equals(TREE_LINK.get());
+        } finally {
+            TREE_LINK.remove();
+        }
+        // Under a unit (or any tree record), count up to 1,001 rows with every condition of this list, the person's own
+        // limits and dates included: with few, sorting them beats walking the newest-first index through the table.
+        boolean few = treeLink && !oldestFirst && sqlDialect == BaobabSqlDialect.POSTGRESQL && treeLocator != null
+                && treeLocator.fewRows("SELECT 1" + sql.substring("SELECT *".length()),
+                        parameters.stream().map(sqlDialect::jdbcValue).toList(), FEW_ROWS);
+        if (few && order != null) {
+            // A chosen order over few rows: "OFFSET 0" keeps PostgreSQL from walking that field's index through the
+            // whole table to find them; it reads the few through the filters' indexes and sorts them.
+            sql.insert("SELECT * FROM ".length(), "(SELECT * FROM ").append(" OFFSET 0) few");
+        }
         sql.append(" ORDER BY ");
         if (order != null) {
+            // Empty values last on every database, so a cursor page (ListCursor) knows where they are.
             sql.append(orderExpression(definition, order.field())).append(order.descending() ? " DESC" : " ASC")
-                    .append(", ");
+                    .append(" NULLS LAST, ");
         }
-        sql.append(oldestFirst ? "created_at ASC" : "created_at DESC").append(" LIMIT ? OFFSET ?");
+        // With few matching rows (such as one small unit), "+ interval '0'" stops PostgreSQL walking the whole
+        // newest-first index looking for them; it sorts the few instead.
+        String newest = few && order == null && sqlDialect == BaobabSqlDialect.POSTGRESQL
+                ? "modified_at + interval '0' DESC, created_at DESC" : "modified_at DESC, created_at DESC";
+        // The id last makes the order total, so pages never swap rows that share a time (see ListCursor).
+        sql.append(oldestFirst ? "created_at ASC, id ASC" : newest + ", id DESC").append(" LIMIT ? OFFSET ?");
         parameters.add(limit);
         parameters.add(offset);
         return new ListQueryPlan(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toList());
@@ -145,6 +215,32 @@ public class BaobabListQueryPlanner {
         StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM ");
         List<Object> parameters = new ArrayList<>();
         appendFromWhere(sql, parameters, definition, filters, tenantId, true);
+        return new ListQueryPlan(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toList());
+    }
+
+    /**
+     * Counts what {@link #planListQuery} would list, stopping at {@code cap}: the database stops reading once it has
+     * found that many, so a count over millions of records costs no more than reading {@code cap} index entries.
+     */
+    public ListQueryPlan planCountQuery(BResourceDefinition definition, List<FilterCriterion> filters, String tenantId, int cap) {
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM (SELECT 1 AS one FROM ");
+        List<Object> parameters = new ArrayList<>();
+        appendFromWhere(sql, parameters, definition, filters, tenantId, true);
+        sql.append(" LIMIT ").append(Math.max(1, cap)).append(") capped");
+        return new ListQueryPlan(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toList());
+    }
+
+    /**
+     * Counts the matching records for each value of {@code field}: {@code SELECT field, COUNT(*) ... GROUP BY field},
+     * at most {@code maxGroups} groups. Callers bound the groups with a filter on the field, such as an IN list.
+     */
+    public ListQueryPlan planGroupCountQuery(BResourceDefinition definition, List<FilterCriterion> filters, String field,
+            String tenantId, int maxGroups) {
+        String column = validateProjection(definition, List.of(field)).get(0);
+        StringBuilder sql = new StringBuilder("SELECT " + column + " AS grp, COUNT(*) AS cnt FROM ");
+        List<Object> parameters = new ArrayList<>();
+        appendFromWhere(sql, parameters, definition, filters, tenantId, true);
+        sql.append(" GROUP BY ").append(column).append(" LIMIT ").append(Math.max(1, maxGroups));
         return new ListQueryPlan(sql.toString(), parameters.stream().map(sqlDialect::jdbcValue).toList());
     }
 
@@ -214,6 +310,10 @@ public class BaobabListQueryPlanner {
             appendRecordSelection(sql, parameters, definition, filter, tenantId);
             return;
         }
+        if (filter.operator() == SqlFilterOperator.DESCENDANT_OF || filter.operator() == SqlFilterOperator.DESCENDANT_OF_OR_SELF) {
+            appendTreeFilter(sql, parameters, definition, filter, tenantId);
+            return;
+        }
         if (filter.field().contains(".")) {
             appendRelationFilter(sql, parameters, definition, filter, tenantId);
             return;
@@ -225,6 +325,102 @@ public class BaobabListQueryPlanner {
                 : field.fieldname();
         sql.append(" AND ").append(filter.operator().predicate(expression,
                 FilterValues.toBind(field, filter, resourceRegistry), parameters));
+    }
+
+    /**
+     * Records under one record, by the indexed path every one of them starts with; none when that record is not found.
+     * On a tree type's own name or parent field it reads the type's own paths. On a Link to another tree type, such as a
+     * Loan's branch, it keeps records whose linked record sits under that one: one subquery on the target's path index.
+     */
+    private void appendTreeFilter(StringBuilder sql, List<Object> parameters, BResourceDefinition definition,
+            FilterCriterion filter, String tenantId) {
+        BFieldDefinition link = definition.fields().stream().filter(field -> field.fieldname().equals(filter.field())).findFirst().orElse(null);
+        boolean ownTree = definition.isTree() && (com.baobab.core.utils.BaobabConstants.FIELD_NAME.equals(filter.field())
+                || definition.tree().parentField().equals(filter.field()));
+        if (!ownTree && link != null && link.fieldtype() == com.baobab.core.metadata.BFieldType.LINK && link.storage() != FieldStorage.JSONB) {
+            BResourceDefinition target = resourceRegistry != null ? resourceRegistry.find(link.options()).orElse(null)
+                    : Baobab.meta().find(link.options()).orElse(null);
+            if (target == null || !target.isTree()) {
+                throw new IllegalArgumentException(link.label() + " does not link to a tree, so it has no \"descendant of\".");
+            }
+            appendLinkedTreeFilter(sql, parameters, definition, link, target, filter, tenantId);
+            return;
+        }
+        if (!definition.isTree()) {
+            throw new IllegalArgumentException(definition.resourceLabel() + " is not a tree, so it has no \"descendant of\".");
+        }
+        if (treeLocator == null) {
+            throw new IllegalStateException("Tree filters need the framework's tree service");
+        }
+        Optional<? extends TreeLocator.Place> place = treeLocator.locate(definition, tenantId, String.valueOf(filter.value()));
+        if (place.isEmpty()) {
+            sql.append(" AND 1 = 0");
+            return;
+        }
+        // Written into the SQL rather than bound, so PostgreSQL uses the path index for every plan, generic ones too.
+        // A path holds only ids and slashes, which the check below guarantees.
+        sql.append(" AND (").append(com.baobab.core.metadata.BTreeSettings.PATH_COLUMN).append(" LIKE '")
+                .append(pathLiteral(place.get().below())).append("%'");
+        if (filter.operator() == SqlFilterOperator.DESCENDANT_OF_OR_SELF) {
+            sql.append(" OR id = ?");
+            parameters.add(place.get().id());
+        }
+        sql.append(")");
+    }
+
+    private void appendLinkedTreeFilter(StringBuilder sql, List<Object> parameters, BResourceDefinition definition, BFieldDefinition link,
+            BResourceDefinition target, FilterCriterion filter, String tenantId) {
+        if (treeLocator == null) {
+            throw new IllegalStateException("Tree filters need the framework's tree service");
+        }
+        String targetTenant = target.tenantScoped() ? tenantId : null;
+        Optional<? extends TreeLocator.Place> place = treeLocator.locate(target, targetTenant, String.valueOf(filter.value()));
+        if (place.isEmpty()) {
+            sql.append(" AND 1 = 0");
+            return;
+        }
+        // On PostgreSQL, a subtree of at most a few thousand records is bound as ids: the planner then sees how few
+        // they are, and with few matching rows the list sorts them instead of reading the whole table in order.
+        if (sqlDialect == BaobabSqlDialect.POSTGRESQL) {
+            Optional<List<java.util.UUID>> under = treeLocator.idsUnder(target, targetTenant, place.get(), MAX_BOUND_TREE_IDS);
+            if (under.isPresent()) {
+                List<java.util.UUID> ids = new ArrayList<>(under.get());
+                if (filter.operator() == SqlFilterOperator.DESCENDANT_OF_OR_SELF) ids.add(place.get().id());
+                if (ids.isEmpty()) {
+                    sql.append(" AND 1 = 0");
+                    return;
+                }
+                // One parameter however many units: a stable statement, and the planner still sees the ids.
+                sql.append(" AND ").append(link.fieldname()).append(" = ANY (CAST(? AS uuid[]))");
+                parameters.add(ids.stream().map(java.util.UUID::toString).collect(java.util.stream.Collectors.joining(",", "{", "}")));
+                TREE_LINK.set(true);
+                return;
+            }
+        }
+        TREE_LINK.set(true);
+        sql.append(" AND (").append(link.fieldname()).append(" IN (SELECT id FROM ").append(sqlDialect.tableName(target.tableName()))
+                .append(" WHERE ").append(com.baobab.core.metadata.BTreeSettings.PATH_COLUMN).append(" LIKE '")
+                .append(pathLiteral(place.get().below())).append("%'");
+        if (target.tenantScoped() && targetTenant != null) {
+            sql.append(" AND tenant_id = ?");
+            parameters.add(targetTenant);
+        }
+        sql.append(")");
+        if (filter.operator() == SqlFilterOperator.DESCENDANT_OF_OR_SELF) {
+            sql.append(" OR ").append(link.fieldname()).append(" = ?");
+            parameters.add(place.get().id());
+        }
+        sql.append(")");
+    }
+
+    private static final java.util.regex.Pattern PATH = java.util.regex.Pattern.compile("[0-9a-fA-F/-]+");
+
+    /** A tree path, safe to write into SQL: ids and slashes only. */
+    public static String pathLiteral(String path) {
+        if (path == null || !PATH.matcher(path).matches()) {
+            throw new IllegalArgumentException("Not a tree path");
+        }
+        return path;
     }
 
     private void appendRecordSelection(StringBuilder sql, List<Object> parameters, BResourceDefinition definition,
@@ -335,6 +531,11 @@ public class BaobabListQueryPlanner {
             "created_at", BFieldType.DATETIME,
             "modified_at", BFieldType.DATETIME,
             "docstatus", BFieldType.INT);
+
+    /** A column every document table has (name, owner, created_at and so on), as a field; empty for any other name. */
+    public static Optional<BFieldDefinition> systemFieldOf(String fieldname) {
+        return systemField(fieldname);
+    }
 
     /** Columns every document table has, so filters can use them without metadata fields. */
     static Optional<BFieldDefinition> systemField(String fieldname) {

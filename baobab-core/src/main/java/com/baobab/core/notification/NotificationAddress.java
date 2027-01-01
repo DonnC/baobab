@@ -6,7 +6,7 @@ public enum NotificationAddress {
     USER,
     /** An email address. */
     EMAIL,
-    /** A phone number: SMS, WhatsApp. */
+    /** A phone number: the Phone type, sent as SMS, WhatsApp or otherwise by its provider. */
     PHONE,
     /** One destination for the whole notification, set on the channel: a webhook, a message queue. */
     NONE

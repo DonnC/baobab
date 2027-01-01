@@ -7,18 +7,19 @@ Each [release](https://github.com/DonnC/baobab/releases) has `baobab-runtime-<ve
 
 The download is used two ways:
 
-- **Run a server**: start it with a PostgreSQL database, then [install your apps](#install-apps) into it.
+- **Run a server**: start it with a PostgreSQL database and Redis, then [install your apps](#install-apps) into it.
 - **Develop apps without a clone**: put its `bin` folder on your PATH and work in a [project](#develop-apps-in-a-project).
 
 ## Start it
 
-Unzip it, check its checksum against the `.sha256` file beside it on the release page, and tell it where the database is:
+Unzip it, check its checksum against the `.sha256` file beside it on the release page, and tell it where the database and Redis are:
 
 <Tabs groupId="os">
   <TabItem label="Linux and macOS" value="unix">
     ```bash
     unzip baobab-runtime-0.2.0.zip && cd baobab-runtime-0.2.0
     export BAOBAB_DB_URL=jdbc:postgresql://127.0.0.1:5432/baobab BAOBAB_DB_USER=baobab BAOBAB_DB_PASSWORD='...'
+    export BAOBAB_REDIS_URL=redis://127.0.0.1:6379
     bin/baobab-server
     ```
   </TabItem>
@@ -28,10 +29,13 @@ Unzip it, check its checksum against the `.sha256` file beside it on the release
     set BAOBAB_DB_URL=jdbc:postgresql://127.0.0.1:5432/baobab
     set BAOBAB_DB_USER=baobab
     set BAOBAB_DB_PASSWORD=...
+    set BAOBAB_REDIS_URL=redis://127.0.0.1:6379
     bin\baobab-server.cmd
     ```
   </TabItem>
 </Tabs>
+
+Redis keeps the sign-in sessions, caches, locks and messages every server shares; the server does not start without it. Any Redis 7 or later works, such as `redis:8` in a container or a managed Redis (`rediss://` for TLS). The database keeps the truth: if Redis loses its data, nothing is lost except that people sign in again, so turn on Redis's append-only file (`appendonly yes`) or use a managed Redis that keeps its data. Give it memory to spare: with `maxmemory-policy volatile-lru`, a full Redis drops the least used values first, sessions included. See [Shared caches, locks and site events](/build/shared-caches-and-locks).
 
 Desk opens at `http://127.0.0.1:8080/desk-ui/login`. The first start writes the passwords of `admin@baobab.local` and `developer@baobab.local` to `.baobab/initial-passwords.txt`; sign in to workspace `default` and change them.
 
@@ -82,7 +86,9 @@ bin/baobab upgrade ~/baobab-runtime-0.4.0.zip
 bin/baobab-server                                   # or start your service
 ```
 
-It checks the download's checksum, refuses an older version, says which installed apps were built with another version, and backs up the database, uploaded files and keys. Then it unpacks the new runtime beside the folder, copies the apps, `.baobab/installed-apps.json` and your `config/baobab.properties` into it (the new default is kept as `config/baobab.properties.new`, to compare), renames the old folder to `<name>-<old version>`, moves the new one into its place, and moves `.baobab/` across. The folder's path does not change, so the service needs no change. The database is brought up to date when the server starts.
+It checks the download's checksum, refuses an older version, says which installed apps were built with another version, and backs up the database, uploaded files and keys (`--no-backup` skips this when the database has its own backup taken just now, such as point-in-time recovery). Then it unpacks the new runtime beside the folder, copies the apps, `.baobab/installed-apps.json` and your `config/baobab.properties` into it (the new default is kept as `config/baobab.properties.new`, to compare), renames the old folder to `<name>-<old version>`, moves the new one into its place, and moves `.baobab/` across. The folder's path does not change, so the service needs no change. The database is brought up to date when the server starts.
+
+With several servers on one database, stop all of them before upgrading and start the upgraded ones after: Baobab does not upgrade one server at a time. On PostgreSQL, a start that was stopped part way doesn't hold up the next one: migrations run under a session lock the database frees when that server's connection ends, so the next start clears the leftover migration lock at once. This needs a direct connection or a session pooler for migrations, not a transaction pooler. On H2, a lock older than 30 minutes is released; to release it sooner, run `UPDATE databasechangeloglock SET locked = false, lockedby = NULL, lockgranted = NULL;`.
 
 To go back, stop the server, move `.baobab/` into the kept folder, give it the original name, and restore the backup with `bin/baobab restore`.
 

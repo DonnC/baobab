@@ -1,0 +1,519 @@
+---
+title: Shared caches, locks and site events
+description: Keep computed values, hold locks and send messages across every server of a site with Redis, kept apart by workspace, with expiries and size caps.
+---
+
+A Baobab site runs on several servers with PostgreSQL and Redis beside them. The database keeps the truth. Redis keeps what is short-lived and shared by every server: sign-in sessions, cached answers, locks and messages between servers, rate limits and live progress.
+
+Apps reach these through `Baobab`, so keys are always kept apart by workspace and every value expires. For what none
+of them covers, [direct Redis](#direct-redis-for-an-app) works in an app's own key space. The Task app uses several
+together: a cached project progress kept fresh by a stream and coalesce, and team numbers from a ranking and a unique
+count (see its [README](https://github.com/DonnC/baobab/tree/main/baobab-apps/baobab-task#where-to-look)).
+
+| You need | Use |
+| --- | --- |
+| A computed answer that is slow to get, shared by every server | `Baobab.cache(name)`, or `@BaobabCached` on the method |
+| Work asked for many times in a burst, run once | `Baobab.coalesce(name)` |
+| Events that must all be handled, once per group, even when no server listens | `Baobab.streams()` |
+| One-time links, codes and short-lived drafts | `Baobab.ephemeral(name)` |
+| Top lists and counts of different people or things | `Baobab.rankings(name)`, `Baobab.uniques(name)` |
+| Live numbers, progress and who has a record open | `Baobab.counters()`, `Baobab.progress(key)`, `Baobab.presence()` |
+| Work that must not run on two servers at the same time | `Baobab.locks()` |
+| Work that must never happen twice, even after a crash (posting a payment) | A database claim or a [background job](/build/background-work), not a lock |
+| Every server to hear that something changed, at once | `Baobab.siteEvents()` |
+| Values cached in one server's memory with `@Cacheable` | `Baobab.cache()` (no name), see [Cache](/operate/configuration#cache); drops are repeated on every server |
+
+## Shared caches
+
+```java
+record Rates(String pair, BigDecimal buy, BigDecimal sell) {}
+
+// Computed once on a miss for the whole site, even when many requests ask at once; the others wait for that answer.
+Rates rates = Baobab.cache("billing.rates")
+        .get("USD-ZWG", Rates.class, Duration.ofMinutes(10), () -> bank.fetchRates("USD", "ZWG"));
+
+// Keep or drop values yourself.
+Baobab.cache("billing.rates").put("USD-ZWG", rates, Duration.ofMinutes(10));
+Baobab.cache("billing.rates").evict("USD-ZWG");     // after a change makes it wrong
+Baobab.cache("billing.rates").clear();              // every entry of this cache in this workspace
+
+// One set of entries per signed-in person, or one for the whole site.
+Baobab.cache("task.my-summary").perUser().put("today", summary, Duration.ofMinutes(2));
+Baobab.cache("billing.currencies").siteWide().get("all", Currencies.class, Duration.ofHours(1), this::load);
+```
+
+A generic result, such as a list of records, reads back with its full type:
+`get("all", new TypeReference<List<Rates>>() {}.getType(), Duration.ofHours(1), this::load)`.
+
+### Cached methods
+
+`@BaobabCached` keeps a bean method's result in the same shared cache, so the method runs once on a miss for the
+whole site:
+
+```java
+@BaobabCached(name = "billing.rates", ttl = 600)
+public List<Rates> rates(String from, String to) { return bank.fetchRates(from, to); }
+
+@BaobabCached(name = "task.my-summary", ttl = 120, scope = BaobabCached.Scope.USER)
+public Summary mySummary() { ... }
+
+// After a change makes an answer wrong:
+Baobab.cache("billing.rates").evict(BaobabCached.Key.of("USD", "ZWG"));
+```
+
+- The key is the call's arguments as JSON (`["USD","ZWG"]`), or a hash of it past 200 characters, so give each cached
+  method its own name. `BaobabCached.Key.of(...)` gives the key of a call, for `evict`.
+- `ttl` is in seconds (default 600). `scope` is `WORKSPACE` (default), `USER` or `SITE`.
+- Generic results such as `List<Rates>` come back with their full type. Exceptions, checked ones included, reach the
+  caller unchanged and nothing is kept.
+- The cache sits inside the method's own checks (`@PreAuthorize`, `@BaobabCan`, transactions), so a cached answer only
+  reaches a caller those checks let through.
+- A method that returns nothing cannot be cached. As with any Spring proxy, a call from inside the same bean skips the
+  cache.
+- Everything below about values, expiry, size and who may see an entry applies.
+
+- **Names.** Start with your app, such as `billing.rates`; framework caches start with `baobab.`. Names use letters, digits, dots, dashes and underscores.
+- **Values** are stored as JSON with Baobab's shared mapper, so cache records, lists and maps of plain values, not live objects or entities.
+- **Every value expires.** An expiry longer than the site's cap (`BAOBAB_REDIS_MAX_TTL`, 7 days) is shortened to it.
+- **Size.** A value larger than the cap (`BAOBAB_REDIS_MAX_VALUE_SIZE`, 1 MB of JSON) is not kept: the next request computes it again, and the log says so once. Reaching the cap is not an error.
+- **A `null` result** is returned but not kept, so it is asked for again next time.
+- **After a deploy**, an entry written by older code that no longer fits its type counts as a miss and is dropped.
+- **Who may see it.** Entries are kept apart by workspace (and by person with `perUser()`), not by permission. Cache only what everyone who can reach the code may see, or use `perUser()`.
+
+### Watching and clearing caches
+
+Each server counts, in memory, how often each cache name was found and not found since it started. System Managers of
+the main workspace see the totals of all running servers in **System Settings → Servers → Shared caches**, and **Clear a
+cache** empties one name in every workspace and for every person who used it. Entries are filled again as they are
+read, so clearing is safe; it is how you drop values made by a fault you have since fixed.
+
+```java
+List<CacheUse> caches = Baobab.servers().caches();        // name, hits, misses, workspaces used; busiest first
+long dropped = Baobab.servers().clearCache("billing.rates");
+```
+
+REST: `GET /api/system/caches`, `POST /api/system/caches/{name}/clear` → `{ "dropped": n }` (System Manager of the main
+workspace). Counts start again from zero when a server restarts.
+
+## Locks
+
+```java
+// Only one server recalculates a project's totals at a time; the others skip (empty result).
+Optional<Totals> totals = Baobab.locks().withLock("task.totals." + project, Duration.ofSeconds(30), () -> recalculate(project));
+
+// Wait up to five seconds for the lock, then give up.
+try (BaobabLock lock = Baobab.locks().acquire("stock." + item, Duration.ofSeconds(10), Duration.ofSeconds(5))
+        .orElseThrow(() -> new BaobabConflictException("The item is being changed; try again."))) {
+    adjustStock(item);
+}
+
+// At most once per hour across all servers.
+Baobab.locks().once("billing.reminders", Duration.ofHours(1), this::sendReminders);
+
+// Outside any workspace, for site-wide work.
+Baobab.locks().siteWide().tryAcquire("my-app.nightly-sync", Duration.ofMinutes(5));
+```
+
+- **Leases.** Every lock has a lease, so a server that stops cannot hold it for ever. `withLock` renews the lease every third of it while the work runs; with `tryAcquire` and `acquire`, call `lock.renew()` during long work.
+- **Lost locks.** If a lease runs out (a long pause, a lost connection), another server may take the lock. `renew()` then returns false and `withLock` logs a warning. That is why work that must never happen twice needs a database claim as well.
+- **Releasing** only ever releases your own hold: closing a lock someone else has since taken leaves it with them.
+- `once` removes its mark when the action fails, so the next call tries again.
+
+### At most so many at once
+
+A permit is a lock that several can hold: at most the number you give, across every server.
+
+```java
+// Each person runs at most three exports at once, whichever server they reach.
+try (BaobabPermit place = Baobab.locks().perUser().tryPermit("billing.exports", 3, Duration.ofMinutes(10))
+        .orElseThrow(() -> new BaobabConflictException("Your other exports are still running."))) {
+    export();
+}
+```
+
+- Taking a place checks and claims in one step on Redis, so two servers never both take the last one.
+- The lease is the longest the work may take: a server that stops loses its places when it ends. Closing gives the
+  place back at once and is safe to call twice.
+- `perUser()` gives each person their own places; `siteWide()` shares them across workspaces. Up to 10,000 places.
+- Baobab uses one itself: each person has at most two report pages loading at once.
+
+## Rate limits
+
+A limit counts what someone does on every server of the site together, so ten servers do not mean ten times the
+allowance. Each one is kept apart for each workspace, or for the whole site with `siteWide()`.
+
+```java
+// At most 100 quotes a minute for each customer, in any minute.
+BaobabLimit quotes = Baobab.limits().rate("billing.quote", 100, Duration.ofMinutes(1));
+quotes.require(customerId);              // over the limit: 429 (BB-19) with Retry-After
+LimitResult result = quotes.hit(customerId, rows.size());   // or decide yourself; a hit may cost more than one
+if (!result.allowed()) return retryLater(result.retryAfter());
+
+// Five wrong PINs, then locked for 15 minutes from the first wrong one.
+BaobabLimit pins = Baobab.limits().attempts("teller.pin", 5, Duration.ofMinutes(15));
+if (pins.reached(cardId)) throw locked();
+if (pinIsRight) pins.reset(cardId); else pins.hit(cardId);
+```
+
+- **`rate`** is a sliding window: at most `max` in any window, without the doubled burst a fixed minute allows at its edges. Use it for APIs and costly work.
+- **`attempts`** counts from the first try and, once used up, refuses until the window after that first try ends. Use it for lockouts.
+- **A refused hit is not counted**, so retrying too early does not push the end further away.
+- **Subjects are hashed** before they are stored: a key never holds an email, an address or a customer number.
+- `peek(subject)` says where someone stands without counting; `allowing(n)` gives the same limit with another number, such as a workspace's own lower one.
+
+On a REST method or a [document method](/build/document-api#document-methods), `@BaobabRateLimit` does the same per person, per workspace or per address:
+
+```java
+@BaobabRateLimit(max = 10, seconds = 60)    // ten a minute for each person
+@BaobabMethod(permission = "submit")
+public Map<String, Object> requestQuote(Loan loan, Map<String, Object> args) { ... }
+```
+
+Every answer from a limited method carries `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (seconds);
+a refusal is 429 with `Retry-After`. The framework itself runs unlimited: jobs, hooks and code running as the system.
+
+The framework counts with the same limits: wrong passwords and secrets at sign-in, heavy requests (the assistant, MCP, imports, reports and queries, `baobab.security.heavy-requests-per-minute` together a person) and notification sends.
+
+## Doing work once
+
+Work that must not happen twice when a caller retries, such as charging a card or sending an order to a supplier,
+runs once for a key. Every repeat gets the first answer, on any server, for the period you give:
+
+```java
+Charge charge = Baobab.idempotent("billing.charge", Duration.ofHours(24))
+        .run(paymentId, Charge.class, () -> gateway.charge(paymentId, amount));
+```
+
+A repeat that comes while the first still runs waits for it (up to 30 seconds, `waitingAtMost(...)` changes that),
+then gets its answer. If the work throws, nothing is kept and the next call runs it. The answer is kept as JSON, up
+to the shared store's value size. REST callers get the same with an [`Idempotency-Key`](/build/document-api#retrying-safely) header.
+
+## Counters
+
+A counter adds up on every server at once, and no add is lost when two servers add together. Each key is kept from
+its first add for 30 days (or `keptFor(...)`), then starts again from zero:
+
+```java
+BaobabCounter quotes = Baobab.counters().named("billing.quotes-today").keptFor(Duration.ofDays(1));
+long sent = quotes.add(customerId);                         // add(key, n) adds n; n may be negative
+Map<String, Long> some = quotes.getAll(List.of("c-1", "c-2")); // up to 1,000 keys in one call
+quotes.reset(customerId);
+```
+
+Counters are kept apart by workspace; `siteWide()` shares one across workspaces and `inWorkspace(name)` reads or adds
+in a named workspace, for jobs that run outside one.
+
+`Baobab.counters().recordChanges("Loan")` is a number that moves on after each committed save or delete of that type
+in the workspace. Put it in a cache key, and a cached answer stays exactly until the records change, on every server:
+
+```java
+long version = Baobab.counters().recordChanges("Loan");
+LoanSummary summary = Baobab.cache("loan-summary").get(branch + ":" + version, LoanSummary.class,
+        Duration.ofMinutes(10), () -> summarise(branch));
+```
+
+Saves and deletes through Baobab move it on by themselves. After changing records with your own SQL, call
+`Baobab.realtime().changed("Loan")`, which moves it on and tells open pages. Keep an expiry on such caches anyway: the
+count can start again from zero after 30 days.
+
+Desk uses the same counts. A home number is counted once per change of its type, so a new record shows in the number
+at once on every server. The My approvals badge is counted once per workflow change. Anything the counts cannot see,
+such as a new role or an app's own organization data, is picked up within a minute (home numbers) or half a minute
+(the badge).
+
+## Progress
+
+Long work, such as an import, a report or a backup, can show where it stands while it runs. Keys are yours to choose
+(letters, digits and `: . _ -`, such as `import:42`):
+
+```java
+BaobabProgress progress = Baobab.progress("loan-import:" + batchId).start(rows.size(), "Checking loans");
+for (Row row : rows) {
+    check(row);
+    progress.add(1);           // set(n), say("Saving") for a new line; start(-1, ...) when the total is unknown
+}
+progress.finish("All loans checked");   // or fail("Row 12 has no account number.")
+```
+
+The progress is kept in the shared store, so any server can read it, for a day after its last update. It belongs to
+the person who started it (`shownTo(userId)` names someone else, such as the person who asked for a job), and they
+get each update over WebSocket on `/user/queue/progress` (category `progress`, with `key`, `state`, `done`, `total`,
+`percent` and `message`). Updates are thinned out: a new percent, a new line or the finish is kept and sent at once,
+anything else at most once a second, so calling `add(1)` for each of a million rows is fine.
+
+`GET /api/progress/{key}` answers `state` (`RUNNING`, `DONE`, `FAILED`), `done`, `total` (-1 when unknown), `percent`
+(-1 until known), `message` and `updatedAt`, to the person it belongs to and to System Managers. For anyone else, and
+for unknown keys, it answers 404, so a key says nothing about someone else's work. The web SDK has `getProgress(key)`.
+
+A job that comes back for each slice of its work and works out its totals afresh each time uses
+`at(done, total, message)`, which says where the work stands in one step.
+
+Desk shows running work in the top bar: a spinning icon with a count, and a list of each piece of work with its line
+and a bar. Finished work leaves the list after a few seconds; work that failed stays until it is dismissed. Imports
+(`import:<import id>`) and report and list exports (`export:<job>`) report this way, so the import page moves as each
+slice is done instead of asking the server every two seconds. List exports and Query report exports count their rows
+first, with one count on the same filters, so they show a percent; SQL and app report exports show the rows written
+so far, since counting them could cost as much as the export.
+
+## Who has a record open
+
+Desk shows, beside a record's title, the avatars of the other people who have it open, on any server. A small dot on
+an avatar, and a triangle beside them, mean that person has unsaved changes too, so two people do not overwrite each
+other without knowing. Nothing shows when nobody else is there.
+
+Apps and portals use the same thing:
+
+```java
+List<BaobabPresence.Here> others = Baobab.presence().here("Loan", "LN-0042", editing); // say it again every 20 s
+Baobab.presence().leave("Loan", "LN-0042");
+List<BaobabPresence.Here> all = Baobab.presence().who("Loan", "LN-0042");             // user, editing, since
+```
+
+Someone not heard from for 45 seconds is gone. `PUT /api/presence/{type}/{name}` with `{"editing": true|false}`
+answers `others` (`user`, `name`, `editing`, `since`, longest first, at most 50) and `heartbeat_seconds`;
+`DELETE` the same path leaves. Both need read access to that record: for anyone else it is missing, so nobody learns
+who works on records they cannot open. When someone arrives, leaves or starts or stops changing the record, the
+others who have it open get a hint on `/user/queue/presence` with the type and name only, and ask again.
+
+## Site events
+
+A site event is a short message every server receives at once: "this changed, drop what you hold".
+
+```java
+// After rates change, on the server that changed them.
+Baobab.siteEvents().publish("billing.rates-changed", Map.of("pair", "USD-ZWG"));
+
+// On every server: a bean method...
+@BaobabOnSiteEvent("billing.rates-changed")
+void ratesChanged(SiteEvent event) {
+    localRates.remove(event.text("pair"));
+}
+
+// ...or a subscription in code; close it to stop.
+AutoCloseable subscription = Baobab.siteEvents().subscribe("billing.rates-changed", event -> refresh(event.text("pair")));
+```
+
+- **Send ids, not data.** At most 16,384 characters of JSON. Never put anything in an event that a person may not see: each server reads what it needs with its own checks.
+- **Where it runs.** Each handler runs on its own virtual thread, as the framework in the workspace the event came from (`event.workspace()`; `publishSiteWide` sends none). `event.fromHere()` is true on the sending server, which usually has nothing left to do.
+- **Not a queue.** A server that is cut off from Redis when an event is sent misses it. Use events to keep copies fresh, with an expiry as the safety net, and [background jobs](/build/background-work) for work that must happen.
+- **The framework uses them** so a change on one server applies on every server at once. Each event carries ids at most; the database check each one replaces stays underneath for a server that missed the message.
+
+| Topic | Sent when | The other servers |
+| --- | --- | --- |
+| `baobab.cache-dropped` | A cached record, form definition or script changes | Drop their copy |
+| `baobab.realtime` | A [live hint](/build/realtime) is sent | Pass it to the people connected to them |
+| `baobab.permissions-changed` | A User, Role or Role Permission save commits | Drop cached permissions and those records (otherwise within `baobab.security.permission-sync-seconds`) |
+| `baobab.jobs-waiting` | [Jobs](/build/background-work) are added (one message per 100 ms however many) | Look for waiting jobs (otherwise within `baobab.jobs.idle-poll-max` when idle) |
+| `baobab.app-switched` | An [app is turned off or on](/operate/apps) | Read which apps are off (otherwise within `baobab.apps.refresh-interval`) |
+| `baobab.settings-changed` | [System Settings](/operate/system-settings) are saved | Drop that workspace's settings (otherwise within 30 seconds) |
+| `baobab.site-key-rotated` | The [site key](/build/security) is rotated | Read the key folder on next use (otherwise within 30 seconds) |
+| `baobab.workflows-changed` | A [Workflow](/build/workflows) is published, turned off or changed | Read the workspace's workflows again (otherwise within 5 minutes) |
+
+Topics starting with `baobab.` belong to the framework; name your own after your app (`billing.rates-changed`).
+
+After a save, send the message only once the change commits, so the other servers read the new data and a change that
+rolls back sends nothing:
+
+```java
+Baobab.siteEvents().publishAfterCommit("billing.rates-changed", Map.of("pair", pair));
+```
+
+A failure to send is logged rather than thrown, since the save already happened. Keep an expiry on what the message
+refreshes so a server that missed it catches up. When one save can come thousands of times in a row (an import), fold
+the messages with [`Baobab.coalesce`](#folding-a-burst-of-work), as the Organization app does: at most one a second.
+
+## Short-lived values
+
+`Baobab.ephemeral(name)` keeps values every server shares that are gone by themselves when their time is up: one-time
+links and codes, confirmation tokens, a half-filled wizard. The framework's own password reset links are kept this way.
+
+```java
+var offers = Baobab.ephemeral("loan.offer-links").keptFor(Duration.ofHours(24));
+String token = offers.issue(offerName);        // put the token in a link
+Optional<String> offer = offers.take(token);   // uses it up: a second take, on any server, finds nothing
+
+var drafts = Baobab.ephemeral("loan.wizard").keptFor(Duration.ofHours(2));
+drafts.put(userId, draftJson);
+drafts.get(userId);
+
+var codes = Baobab.ephemeral("loan.sign-off").keptFor(Duration.ofMinutes(5));
+String code = codes.issueCode(user.email());           // "482913": send it by email or text, never log it
+boolean right = codes.checkCode(user.email(), typed);  // true once
+```
+
+- `issue` makes a random 256-bit, URL-safe token and stores only its SHA-256 hash, so a copy of Redis cannot redeem
+  it. `take` reads and deletes in one step, so twenty requests with one token at the same moment give it to one.
+  `peek` reads it without using it.
+- `issueCode(subject)` makes a six-digit code (`issueCode(subject, digits)`: 4 to 10) for a person, a record or a
+  phone number, replacing any earlier one; only its hash is kept. `checkCode(subject, code)` is true once. Five wrong
+  tries remove the code, so a guesser needs a new code every five guesses: still limit how often codes are sent.
+- `put`, `putIfAbsent`, `get`, `remove` (read and delete in one step), `removeIfEquals` (delete only if it still holds
+  a value, in one step) and `delete` work on names of your own, up to 200 characters without spaces.
+- A value lasts 10 minutes by default (`keptFor`, 1 second to 1 day) and is at most 64 KB of text: keep JSON in it
+  for more. Anything that must outlast a day belongs in a record.
+- Values are kept per workspace, `inWorkspace(name)` reaches one from code that runs outside it (a sign-in page),
+  and `siteWide()` shares one set across the site.
+- Rate-limit anything a stranger can guess at, such as a short numeric code, with `Baobab.limits()` (see [Rate limits](#rate-limits)).
+
+## Rankings and unique counts
+
+A **ranking** is a top list every server shares, such as the most-opened projects or the people who closed the most
+tasks. Each change is one step in Redis, however often it happens:
+
+```java
+Baobab.rankings("task.most-opened").add(projectName);           // +1
+Baobab.rankings("task.closed-by").add(user, 3);                  // +3; a negative amount lowers it
+List<Ranked> top = Baobab.rankings("task.most-opened").top(10);  // highest first: member and score
+```
+
+- A ranking keeps its highest 1,000 members by default (`keeping(n)`, up to 10,000). When a new member comes in past
+  that, the lowest is dropped. `top` returns at most 1,000.
+- It lapses 30 days after its last change (`keptFor(...)`, up to 400 days). For one ranking per period, put the period
+  in the name: `"task.closed-by.2026-12"`.
+- `score(member)` and `remove(member)` read and take out one member. Members are 1 to 200 characters.
+
+A **unique count** counts different things per day, such as how many different people signed in:
+
+```java
+Baobab.uniques("desk.people").add(userId);
+long today = Baobab.uniques("desk.people").count();
+long week = Baobab.uniques("desk.people").countLastDays(7);   // each person once across the seven days
+```
+
+- Days follow the workspace's time zone in System Settings. `countOn(date)` reads one day.
+- Each day is kept 90 days (`keepingDays(n)`, up to 400), which is as far back as `countLastDays` reaches.
+- Redis keeps each day in a fixed 12 KB, whether it counts ten people or ten million, and gives the count to within
+  about 0.8%. It cannot list who was counted: when you need the names, store records instead.
+
+Both are kept per workspace unless `siteWide()`.
+
+### What Desk counts
+
+Baobab uses both for itself, and `Baobab.usage()` reads them:
+
+```java
+BaobabUsage.SignIns people = Baobab.usage().signIns();        // today, lastWeek, lastMonth: each person once
+List<Ranked> top = Baobab.usage().mostOpened(10);  // document types opened most in this workspace
+List<Ranked> mine = Baobab.usage().myMostOpened(12);
+Baobab.usage().opened("Sales Order");                          // count an opening from your own screen
+```
+
+- **Sign-ins** count people who signed in with a password (or directory sign-in) per day, kept 31 days. Programs
+  signing in with an API secret are not counted. Reading them needs System Manager.
+- **Openings** are counted when Desk opens a list or record, once per type every 30 seconds per browser. The
+  workspace keeps its 500 most opened types for 90 days; each person their 30, which order the top-bar search, fill the sidebar's **Frequent** group (the top 5, shown once
+  two types have been opened; the other groups never move) and the **Most used** home block.
+  Lists only show types the reader may see.
+- **Seen by** counts the people who opened a record this week, for document types with **Track Views**. The Activity
+  tab of such a record says "Seen by 14 people this week"; who they were stays in the audit trail.
+  `Baobab.usage().seenThisWeek(type, name)` gives the number (-1 when the type does not track views) and needs read
+  access to the record.
+- REST: `GET /api/usage` (System Manager: sign-ins and the 10 most opened), `GET /api/usage/mine`,
+  `POST /api/usage/opened/{documentType}` (needs read access to the type; at most 120 a minute),
+  `GET /api/usage/seen/{documentType}/{name}` → `{"people": 14}`.
+- **System Settings → Usage** shows sign-ins and the most opened types to System Managers.
+
+## Folding a burst of work
+
+When the same work is asked for many times in a row, such as rebuilding a summary after each of 5,000 imported rows,
+`Baobab.coalesce(name)` runs it at most once per window across every server, plus once more when the window ends if it
+was asked for again meanwhile, so the last change is never missed:
+
+```java
+Baobab.coalesce("search.reindex." + type).atMostEvery(Duration.ofSeconds(10)).run(() -> reindex(type));
+```
+
+- `run` returns at once. It is `true` when this call started a run, and `false` when it was folded into the run already
+  in its window.
+- The work runs on a background thread, in the caller's workspace and as the caller. Each workspace has its own window;
+  `siteWide()` shares one across the site.
+- The window is 5 seconds by default, from 100 milliseconds to 1 hour. A run that lasts longer than its window keeps it,
+  so two servers never run the same work side by side.
+- Folded calls are not replayed one by one: the work should read the current state, not what one call passed.
+- If the server running it stops, the next call starts a fresh run. Work that must happen regardless should queue a
+  background job: `run(() -> jobManager.enqueue("statements", "refresh", Map.of()))` queues at most one per window.
+
+## Streams
+
+A site event reaches the servers listening at that moment and is then gone. A **stream** keeps its events, in order,
+so nothing is lost when no server is listening, and each group of handlers gets every event once:
+
+```java
+Baobab.streams().named("billing.payments").add(Map.of("account", "A-1", "cents", 1250)); // returns the event's id
+
+@BaobabOnStream(stream = "billing.payments", group = "ledger")
+void post(StreamEvent payment) {
+    ledger.post(payment.text("account"), payment.number("cents"));
+}
+```
+
+- **Once per group.** Every group gets every event added after it first started. Within a group, the servers share
+  the work: each event goes to one of them. Two groups on one stream (a ledger and a statement mailer, say) each get
+  every event.
+- **Workspaces.** An event records the workspace it was added in, and its handler runs there, as the framework.
+  An event added outside a workspace runs in the default one.
+- **Failures.** If the handler throws, the event is tried again a minute later, on any server. After five tries it
+  moves to the stream `<name>.dead` (with the group, the event and the kind of failure) and a server error is logged,
+  so one bad event never holds up the rest. Handlers should be safe to run twice: a server that stops halfway hands
+  its unfinished events to another.
+- **History.** `named(name).read(after, count)` reads the current workspace's events oldest first, up to 1,000 at a
+  time; pass the page's `next` to read on. A stream keeps about its newest 100,000 events
+  (`keepingAbout(n)` changes that). An event's data is JSON, at most 64 KB: keep large data in a record and add its name.
+- `Baobab.streams().handle(stream, group, event -> ...)` does what the annotation does, from code.
+
+Use a site event for "drop your copy" hints that only matter to running servers, and a stream for work that must
+happen, such as posting, sending or recording.
+
+Baobab uses streams itself for [audit events](/build/activity-audit) (`baobab.audit`) and
+[exception logs](/build/exception-logs) (`baobab.exceptions`), so neither is lost when a server stops. Stream names
+starting with `baobab.` belong to the framework.
+
+## Direct Redis for an app
+
+When none of the parts above fits, `Baobab.redis(app)` runs Redis commands in the app's own key space:
+
+```java
+BaobabRedis redis = Baobab.redis("loan");
+redis.command("HINCRBY", "branch-totals", "harare", "1250");   // returns 1250
+redis.command("EXPIRE", "branch-totals", "86400");
+Object totals = redis.command("HGETALL", "branch-totals");     // ["harare", "1250"]
+Object moved = redis.script(
+    "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('set', KEYS[1], ARGV[2]) end return false",
+    List.of("stage"), List.of("draft", "sent"));
+```
+
+- Every key you name is placed under `<workspace>:app:<app>:` (`siteWide()` for the whole site, `inWorkspace(name)`
+  for code outside one), so apps and workspaces never collide with each other or with the framework. `key(name)` shows
+  the full key, for logs and tools.
+- `command` runs commands that work on one key: strings, hashes (with field expiry), lists, sets, sorted sets,
+  HyperLogLogs, bitmaps, streams, geo and JSON. It refuses commands that list or reach other keys, such as `KEYS`,
+  `SCAN`, `FLUSHDB`, `RENAME` or `SUNIONSTORE`, and takes one key for `DEL`, `EXISTS` and `MGET`.
+- `script` runs Lua with its `KEYS` already placed in the app's space; it must touch only those. Scripts run as one
+  step in Redis, which suits compare-and-change work.
+- Results come back as Redis gives them: `Long` for numbers, `String` for text and floating-point numbers, `List` for
+  several values, `null` for nothing.
+- `keys(limit)` lists up to 500 of the app's keys in that scope: each name as you gave it, its Redis type and the
+  milliseconds left before it expires (-1 for none), never its value. It reads with a bounded `SCAN`, so it is safe
+  on a large Redis, but it is for looking, not for code that runs on every request. System Managers of the main
+  workspace see the same list in **System Settings → Servers → App keys in Redis**, or from
+  `GET /api/system/redis/{app}/keys?workspace=&limit=`.
+- The Task app keeps who last worked on each project in one hash (`TaskActivity.workedOn`) and serves it at
+  `GET /api/task/portal/projects/{name}/last-worked`, after a permission-checked read of the project.
+- This keeps apps from colliding by mistake. It is not a security boundary: app code runs inside the server.
+- It needs Redis. Without `BAOBAB_REDIS_URL` every call throws `BaobabConfigurationException`, and `available()`
+  says whether calls can be made. Prefer the parts above where they fit, since they also work without Redis in tests.
+
+## Redis and local development
+
+```properties
+baobab.redis.enabled=true                      # BAOBAB_REDIS_ENABLED
+baobab.redis.url=redis://127.0.0.1:6379        # BAOBAB_REDIS_URL, rediss:// for TLS, redis://user:pass@host:port/db
+baobab.redis.key-prefix=baobab                 # BAOBAB_REDIS_KEY_PREFIX, so several sites can share one Redis
+```
+
+- A server set to use Redis **does not start without it**, and says how to fix it. That way two servers never quietly keep separate caches and locks.
+- `GET /actuator/health` includes Redis.
+- `baobab up` uses your local Redis when one answers (`baobab.redis.url` in `.baobab/local.properties`, or `127.0.0.1:6379`; see [the CLI](/reference/cli#develop)). Without one it starts the server with Redis off and says so: caches and locks then live in that one server's memory (at most `BAOBAB_REDIS_MEMORY_MAX_ENTRIES` values). Never run more than one server like that.
+- Tests (`baobab-test`) keep them in memory too, unless `BAOBAB_REDIS_ENABLED=true`.
+
+Big values are not what Redis is for: keep files in [file storage](/build/persistence) and large results in reports or background job results, and cache their ids.

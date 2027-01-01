@@ -25,6 +25,14 @@ public abstract class _ClientScript extends BaobabDocument {
         putDataValue("script", script);
     }
 
+    public String getApprovedScript() {
+        return readDataValue("approved_script", String.class);
+    }
+
+    public void setApprovedScript(String approvedScript) {
+        putDataValue("approved_script", approvedScript);
+    }
+
     @SuppressWarnings("unchecked")
     public Map<String, Object> getMetadata() {
         Object value = getData().get("metadata");

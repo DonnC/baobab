@@ -56,10 +56,11 @@ class SsoPages {
             ConnectedAppService.PROFILE, "Your name",
             ConnectedAppService.EMAIL, "Your email address",
             ConnectedAppService.ROLES, "Your roles",
-            ConnectedAppService.API, "Everything you can see and change");
+            ConnectedAppService.API, "Everything you can see and change",
+            ConnectedAppService.API_READ, "Read everything you can see");
 
     private static final List<String> SCOPE_ORDER = List.of(ConnectedAppService.PROFILE, ConnectedAppService.EMAIL,
-            ConnectedAppService.ROLES, ConnectedAppService.API);
+            ConnectedAppService.ROLES, ConnectedAppService.API, ConnectedAppService.API_READ);
 
     private final BaobabSignIn signIn;
     private final PasswordChanges passwords;
@@ -211,7 +212,7 @@ class SsoPages {
 
     private void passwordForm(BaobabAuthenticatedUser user, String error, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        if (!passwords.supported()) {
+        if (!passwords.supportedFor(user.username())) {
             pages.message(request, response, user.tenantId(), null, 200, "New password needed",
                     "Change your password where your organisation manages it, then sign in again.");
             return;

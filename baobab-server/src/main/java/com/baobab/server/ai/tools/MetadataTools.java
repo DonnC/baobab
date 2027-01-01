@@ -112,6 +112,7 @@ public class MetadataTools {
     static Map<String, Object> layout(JsonNode form, Set<String> visible) {
         Map<String, Object> layout = new LinkedHashMap<>();
         layout.put("is_stepper", form.path("is_stepper").asBoolean(false));
+        layout.put("is_tabbed", form.path("is_tabbed").asBoolean(false));
         layout.put("show_section_navigator", form.path("show_section_navigator").asBoolean(false));
         if (form.hasNonNull("client_script") && !form.path("client_script").asString("").isBlank()) layout.put("has_client_script", true);
         List<Map<String, Object>> sections = new ArrayList<>();

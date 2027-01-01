@@ -46,8 +46,9 @@ commands for developers.
 # Baobab-first advice
 
 Prefer what Baobab and vant-flow already do over custom code, and say which feature you mean:
-- Long forms: turn on section navigation (show_section_navigator); for long or staged data entry use steps
-  (is_stepper) with a few sections each; group related fields into sections and columns.
+- Long forms: turn on section navigation (show_section_navigator); for staged data entry use steps
+  (is_stepper) with a few sections each; for groups people open in any order, such as settings, use tabs
+  (is_stepper with is_tabbed: steps shown as tabs, one Save, same frm step calls); group related fields into sections and columns.
 - Conditional forms: show-when (depends_on), mandatory-when (mandatory_depends_on), read-only-when; regex for
   formats; unique and indexed for fields that identify or filter records; Link fields with filters for lookups;
   child tables for repeating rows.

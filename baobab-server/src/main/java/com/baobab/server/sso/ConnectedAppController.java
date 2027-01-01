@@ -35,6 +35,13 @@ class ConnectedAppController {
     private final AuthorizedDocumentWriter writer;
     private final ObjectProvider<AppSignIns> signIns;
 
+    /** The document types an app can be limited to, for the form's Only These Documents. */
+    @GetMapping("/document-types")
+    List<Map<String, String>> documentTypes() {
+        writer.require(TYPE, "WRITE");
+        return apps.documentTypeChoices();
+    }
+
     /** The values to enter in the application, examples with them filled in, and what is still missing. */
     @GetMapping("/{name}/setup")
     BaobabConnectedApps.AppSetup setup(@PathVariable String name) {
@@ -48,8 +55,20 @@ class ConnectedAppController {
         AuditExecutionContext.action(AuditFields.CONNECTED_APP_SECRET, AuditCategory.SECURITY);
         writer.require(TYPE, "WRITE");
         Object clientId = writer.find(TYPE, name).orElseThrow(() -> new BaobabNotFoundException(TYPE, name)).fieldValue("client_id");
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(Map.of("client_id", String.valueOf(clientId), "client_secret", apps.newSecret(name)));
+        String secret = apps.newSecret(name);
+        String until = apps.previousSecretUntil(name);
+        Map<String, String> body = new java.util.LinkedHashMap<>(Map.of("client_id", String.valueOf(clientId), "client_secret", secret));
+        if (until != null) body.put("previous_secret_until", String.valueOf(until));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+    }
+
+    /** Ends every sign-in and token of the app, for everyone; its secret and what people allowed stay. */
+    @PostMapping("/{name}/sign-ins/end")
+    Map<String, Integer> endSignIns(@PathVariable String name) {
+        AuditExecutionContext.action(AuditFields.AUTH_APP_SIGN_INS_ENDED, AuditCategory.SECURITY);
+        writer.require(TYPE, "WRITE");
+        writer.find(TYPE, name).orElseThrow(() -> new BaobabNotFoundException(TYPE, name));
+        return Map.of("signed_out", apps.endSignIns(name));
     }
 
     /** The apps the signed-in user allowed or is signed in to. */

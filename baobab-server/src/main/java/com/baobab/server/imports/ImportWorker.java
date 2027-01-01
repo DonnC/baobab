@@ -11,7 +11,11 @@ import java.util.concurrent.TimeUnit;
 @Component("documentImports")
 public class ImportWorker {
     private final ImportService imports;
-    public ImportWorker(ImportService imports) { this.imports = imports; }
+    private final com.baobab.core.progress.BaobabProgressTracker progress;
+    public ImportWorker(ImportService imports, com.baobab.core.progress.BaobabProgressTracker progress) {
+        this.imports = imports;
+        this.progress = progress;
+    }
 
     @BaobabJob(resumable = true)
     public JobContinuation process(Map<String,Object> args) {
@@ -23,8 +27,18 @@ public class ImportWorker {
             if (!imports.advance(id) || System.nanoTime() >= deadline) break;
         }
         var after = imports.workState(id, phase);
-        if (after.phase().equals("Failed")) throw new BaobabValidationException(after.error());
-        if (!after.phase().equals(phase)) return JobContinuation.done();
+        // Live in the Desk of whoever started the import, and readable from any server: Baobab.progress("import:<id>").
+        var shown = progress.of("import:" + id);
+        if (after.actor() != null) shown.shownTo(after.actor());
+        if (after.phase().equals("Failed")) {
+            shown.fail("The import stopped: " + after.error());
+            throw new BaobabValidationException(after.error());
+        }
+        if (!after.phase().equals(phase)) {
+            shown.finish(phase.equals("Checking") ? after.documentType() + " rows checked" : after.documentType() + " import finished");
+            return JobContinuation.done();
+        }
+        shown.at(after.processed(), after.total(), (phase.equals("Checking") ? "Checking " : "Importing ") + after.documentType() + " rows");
         return JobContinuation.again(after.total() == 0 ? 0 : Math.min(99, after.processed() * 100 / after.total()));
     }
 }

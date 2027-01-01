@@ -132,6 +132,71 @@ class BaobabDocumentAuthoringServiceTest {
     }
 
     @Test
+    void aSaveThatFailsBeforeTheTableChangesPutsThePreviousDefinitionBack() throws Exception {
+        InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
+        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        BaobabGeneratorService generator = mock(BaobabGeneratorService.class);
+        WorkspaceBaobabDocumentBlueprintWriter writer = mock(WorkspaceBaobabDocumentBlueprintWriter.class);
+        InMemoryBaobabDocumentAuthoringStore store = new InMemoryBaobabDocumentAuthoringStore();
+        BaobabDocumentAuthoringService service = new BaobabDocumentAuthoringService(
+                store, registry, new BaobabExtractedSchemaMapper(), new BaobabAuthoringContractFactory(objectMapper), generator,
+                writer, emptyAppResourceLoader(objectMapper), runtimeModeGuard(true), mock(BaobabDB.class), workspaceLocator(),
+                mock(BaobabSecurityBootstrapper.class), new BaobabDocumentCustomizationService(emptyAppResourceLoader(objectMapper),
+                        new BaobabAuthoringContractFactory(objectMapper), registry, objectMapper),
+                ".baobab/test-runtime-schema");
+        java.util.function.BiFunction<String, List<BaobabExtractedFieldContract>, BaobabDocumentAuthoringRequest> request = (name, fields) ->
+                new BaobabDocumentAuthoringRequest(objectMapper.valueToTree(Map.of("name", name, "sections", List.of())),
+                        new BaobabExtractedSchemaContract(name, name, "stock", "tab" + name, true, "hash", true, false, false, null, false, fields), null);
+        BaobabExtractedFieldContract note = new BaobabExtractedFieldContract("note", "note", "Note", "Data", false, null, false, false, false, false, null);
+        BaobabExtractedFieldContract extra = new BaobabExtractedFieldContract("extra", "extra", "Extra", "Data", false, null, false, false, false, false, null);
+        service.save("Crate", request.apply("Crate", List.of(note)));
+
+        org.mockito.Mockito.when(generator.syncSchema(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new IllegalStateException("database unreachable"));
+        assertThatThrownBy(() -> service.save("Crate", request.apply("Crate", List.of(note, extra))))
+                .hasMessageContaining("previous definition was put back").hasMessageContaining("database unreachable");
+        assertThat(registry.getRequired("Crate").fields()).extracting(f -> f.fieldname()).doesNotContain("extra");
+        assertThat(store.find("Crate").orElseThrow().extractedSchema().fields()).hasSize(1);
+
+        // A new document type that fails is removed again, files included.
+        assertThatThrownBy(() -> service.save("Barrel", request.apply("Barrel", List.of(note)))).hasMessageContaining("database unreachable");
+        assertThat(registry.find("Barrel")).isEmpty();
+        org.mockito.Mockito.verify(writer).deleteBlueprint(org.mockito.ArgumentMatchers.argThat(d -> d.resourceName().equals("Barrel")));
+    }
+
+    @Test
+    void refusesATableInsideTableRowsBothWays() throws Exception {
+        InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
+        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();
+        BaobabDocumentAuthoringService service = new BaobabDocumentAuthoringService(
+                new InMemoryBaobabDocumentAuthoringStore(), registry, new BaobabExtractedSchemaMapper(),
+                new BaobabAuthoringContractFactory(objectMapper), mock(BaobabGeneratorService.class),
+                mock(WorkspaceBaobabDocumentBlueprintWriter.class), emptyAppResourceLoader(objectMapper), runtimeModeGuard(true),
+                mock(BaobabDB.class), workspaceLocator(), mock(BaobabSecurityBootstrapper.class),
+                new BaobabDocumentCustomizationService(emptyAppResourceLoader(objectMapper),
+                        new BaobabAuthoringContractFactory(objectMapper), registry, objectMapper),
+                ".baobab/test-runtime-schema");
+        java.util.function.BiFunction<String, List<BaobabExtractedFieldContract>, BaobabDocumentAuthoringRequest> request = (name, fields) ->
+                new BaobabDocumentAuthoringRequest(objectMapper.valueToTree(Map.of("name", name, "sections", List.of())),
+                        new BaobabExtractedSchemaContract(name, name, "stock", "tab" + name, true, "hash", true, false, false, null, false, fields), null);
+        java.util.function.BiFunction<String, String, BaobabExtractedFieldContract> table = (field, rows) ->
+                new BaobabExtractedFieldContract(field, field, field, "Table", false, null, false, false, false, false, rows);
+        BaobabExtractedFieldContract text = new BaobabExtractedFieldContract("note", "note", "Note", "Data", false, null, false, false, false, false, null);
+
+        service.save("Sub", request.apply("Sub", List.of(text)));
+        service.save("Line", request.apply("Line", List.of(text, table.apply("subs", "Sub"))));
+        // Order uses Line for its rows, but Line has a table.
+        assertThatThrownBy(() -> service.save("Order", request.apply("Order", List.of(table.apply("lines", "Line")))))
+                .isInstanceOf(BaobabValidationException.class).hasMessageContaining("A table inside table rows is not supported yet.");
+
+        service.save("Plain", request.apply("Plain", List.of(text)));
+        service.save("Holder", request.apply("Holder", List.of(table.apply("rows", "Plain"))));
+        // Plain is already used for rows, so it cannot gain a table.
+        assertThatThrownBy(() -> service.save("Plain", request.apply("Plain", List.of(text, table.apply("subs", "Sub")))))
+                .isInstanceOf(BaobabValidationException.class).hasMessageContaining("is used for the rows of a table in Holder");
+    }
+
+    @Test
     void shouldExtractBackendContractFromRealVantSchema() throws Exception {
         InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
         ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builderWithJackson2Defaults().build();

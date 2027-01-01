@@ -1,0 +1,195 @@
+{
+  "name" : "Assignment",
+  "module" : "organization",
+  "description" : "Assignment",
+  "version" : "1",
+  "is_child_table" : false,
+  "is_stepper" : false,
+  "show_section_navigator" : false,
+  "intro_color" : "blue",
+  "metadata" : {
+    "indexes" : [ {
+      "fields" : [ "unit", "to_date", "from_date" ]
+    } ],
+    "resource_label" : "Assignment",
+    "resource_type" : "document",
+    "tenant_scoped" : true,
+    "track_changes" : true,
+    "table_name" : "tabAssignment",
+    "autoname" : "ASG-{#####}"
+  },
+  "sections" : [ {
+    "id" : "who",
+    "label" : "Person and unit",
+    "description" : "",
+    "columns_count" : 2,
+    "columns" : [ {
+      "id" : "who_c1",
+      "fields" : [ {
+        "id" : "assignment-person",
+        "fieldname" : "person",
+        "fieldtype" : "Link",
+        "label" : "Person",
+        "link_config" : {
+          "method" : "GET",
+          "cache" : true,
+          "min_query_length" : 0,
+          "page_size" : 20,
+          "search_param" : "q",
+          "limit_param" : "limit",
+          "data_source" : "baobab://document/User",
+          "mapping" : {
+            "id" : "id",
+            "title" : "title",
+            "description" : "description"
+          },
+          "results_path" : "items"
+        },
+        "options" : "User",
+        "mandatory" : true,
+        "indexed" : true,
+        "in_list_view" : true
+      }, {
+        "id" : "assignment-unit",
+        "fieldname" : "unit",
+        "fieldtype" : "Link",
+        "label" : "Unit",
+        "link_config" : {
+          "method" : "GET",
+          "cache" : true,
+          "min_query_length" : 0,
+          "page_size" : 20,
+          "search_param" : "q",
+          "limit_param" : "limit",
+          "data_source" : "baobab://document/OrganizationUnit",
+          "mapping" : {
+            "id" : "id",
+            "title" : "title",
+            "description" : "description"
+          },
+          "results_path" : "items",
+          "filters" : {
+            "is_active" : 1
+          }
+        },
+        "options" : "OrganizationUnit",
+        "mandatory" : true,
+        "indexed" : true,
+        "in_list_view" : true
+      } ]
+    }, {
+      "id" : "who_c2",
+      "fields" : [ {
+        "id" : "assignment-is-primary",
+        "fieldname" : "is_primary",
+        "fieldtype" : "Check",
+        "label" : "Primary",
+        "in_list_view" : true,
+        "description" : "Where the person mainly works. One current primary assignment per person."
+      }, {
+        "id" : "assignment-reports-to",
+        "fieldname" : "reports_to",
+        "fieldtype" : "Link",
+        "label" : "Reports To",
+        "link_config" : {
+          "method" : "GET",
+          "cache" : true,
+          "min_query_length" : 0,
+          "page_size" : 20,
+          "search_param" : "q",
+          "limit_param" : "limit",
+          "data_source" : "baobab://document/User",
+          "mapping" : {
+            "id" : "id",
+            "title" : "title",
+            "description" : "description"
+          },
+          "results_path" : "items"
+        },
+        "options" : "User",
+        "description" : "Only when the person reports to someone other than their unit's manager."
+      } ]
+    } ]
+  }, {
+    "id" : "duty",
+    "label" : "Responsibility",
+    "description" : "What the person is responsible for in this unit, such as Manager.",
+    "columns_count" : 2,
+    "columns" : [ {
+      "id" : "duty_c1",
+      "fields" : [ {
+        "id" : "assignment-responsibility",
+        "fieldname" : "responsibility",
+        "fieldtype" : "Link",
+        "label" : "Responsibility",
+        "link_config" : {
+          "method" : "GET",
+          "cache" : true,
+          "min_query_length" : 0,
+          "page_size" : 20,
+          "search_param" : "q",
+          "limit_param" : "limit",
+          "data_source" : "baobab://document/Responsibility",
+          "mapping" : {
+            "id" : "id",
+            "title" : "title",
+            "description" : "description"
+          },
+          "results_path" : "items",
+          "filters" : {
+            "is_active" : 1
+          }
+        },
+        "options" : "Responsibility",
+        "indexed" : true,
+        "in_list_view" : true,
+        "description" : "Leave empty for an ordinary member of the unit."
+      } ]
+    }, {
+      "id" : "duty_c2",
+      "fields" : [ {
+        "id" : "assignment-is-acting",
+        "fieldname" : "is_acting",
+        "fieldtype" : "Check",
+        "label" : "Acting",
+        "description" : "Covers for the regular holder while these dates are current."
+      } ]
+    } ]
+  }, {
+    "id" : "when",
+    "label" : "Dates",
+    "description" : "",
+    "columns_count" : 2,
+    "columns" : [ {
+      "id" : "when_c1",
+      "fields" : [ {
+        "id" : "assignment-from-date",
+        "fieldname" : "from_date",
+        "fieldtype" : "Date",
+        "label" : "From",
+        "mandatory" : true,
+        "default" : "Today",
+        "indexed" : true,
+        "in_list_view" : true
+      } ]
+    }, {
+      "id" : "when_c2",
+      "fields" : [ {
+        "id" : "assignment-to-date",
+        "fieldname" : "to_date",
+        "fieldtype" : "Date",
+        "label" : "To",
+        "indexed" : true,
+        "in_list_view" : true,
+        "description" : "Leave empty while it lasts. The assignment ends the day before this date."
+      }, {
+        "id" : "assignment-approval-limit",
+        "fieldname" : "approval_limit",
+        "fieldtype" : "Float",
+        "label" : "Own Approval Limit",
+        "description" : "Only when this person's limit differs from their responsibility's."
+      } ]
+    } ]
+  } ],
+  "actions" : [ ]
+}

@@ -37,7 +37,18 @@ public record NotificationRequest(
         String source,
         java.time.Instant sendAt,
         String template,
-        boolean mandatory) {
+        boolean mandatory,
+        boolean printoutAsWorkspace) {
+
+    /** As below, with the printout (if any) printed as each recipient may see the record. */
+    public NotificationRequest(String event, List<String> channels, String via, List<Recipient> recipients, String subject,
+                               String body, String text, String actionUrl, String referenceType, String referenceName,
+                               Map<String, Object> data, NotificationPriority priority, String dedupeKey, Duration dedupeWindow,
+                               String source, java.time.Instant sendAt, String template, boolean mandatory) {
+        this(event, channels, via, recipients, subject, body, text, actionUrl, referenceType, referenceName, data, priority,
+                dedupeKey, dedupeWindow, source, sendAt, template, mandatory, false);
+    }
+
     public NotificationRequest {
         channels = channels == null ? List.of() : List.copyOf(channels);
         recipients = recipients == null ? List.of() : List.copyOf(recipients);

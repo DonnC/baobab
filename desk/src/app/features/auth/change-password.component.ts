@@ -57,7 +57,8 @@ export class ChangePasswordComponent {
 
   private destination(): string {
     const requested = this.route.snapshot.queryParamMap.get('returnUrl');
-    return requested?.startsWith('/desk') && !requested.startsWith('//') ? requested : `/${DESK_ROUTE}/${DEV_ROUTE}`;
+    return requested?.startsWith('/') && !requested.startsWith('//') && !requested.startsWith('/\\') && !requested.startsWith('/login')
+      ? requested : `/${DESK_ROUTE}/${DEV_ROUTE}`;
   }
 
   private message(error: unknown): string {

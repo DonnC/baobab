@@ -22,7 +22,18 @@ public record BResourceDefinition(
         @JsonProperty("persistence_adapter") String persistenceAdapter,
         @JsonProperty("single") boolean single,
         @JsonProperty("track_views") boolean trackViews,
-        @JsonProperty("fields") List<BFieldDefinition> fields) {
+        @JsonProperty("fields") List<BFieldDefinition> fields,
+        @JsonProperty("tree") BTreeSettings tree,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+        @JsonProperty("indexes") List<BIndexDefinition> indexes,
+        // Final documents: records go Draft -> Submitted -> Cancelled, and amend makes a new draft. See BaobabFinalDocuments.
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT)
+        @JsonProperty("submittable") boolean submittable) {
+    /** The field holding the record an amended copy replaces. */
+    public static final String AMENDED_FROM = "amended_from";
+    /** The field holding why a record was cancelled. */
+    public static final String CANCEL_REASON = "cancel_reason";
+
     /**
      * A single document type has one record per workspace, named after the type: settings, for example. Reading it
      * returns the saved record or a new one with default values; it cannot be created twice, renamed or deleted.
@@ -30,6 +41,8 @@ public record BResourceDefinition(
     public BResourceDefinition {
         resourceName = requireText(resourceName, "resource_name");
         resourceLabel = requireText(resourceLabel, "resource_label");
+        // A label left as the code name reads as words: LeaveRequest is shown as "Leave Request".
+        if (resourceLabel.equals(resourceName)) resourceLabel = resourceName.replaceAll("(?<=[a-z0-9])(?=[A-Z])", " ");
         module = requireText(module, "module");
         tableName = requireText(tableName, "table_name");
         autoname = autoname == null ? null : autoname.trim();
@@ -43,6 +56,82 @@ public record BResourceDefinition(
                 throw new BaobabConfigurationException("Duplicate fieldname detected: " + name);
             }
         });
+        if (tree != null) {
+            tree.check(resourceName, resourceLabel, fields);
+        }
+        indexes = BIndexDefinition.check(resourceName, indexes, fields);
+        if (submittable) {
+            if (single) throw new BaobabConfigurationException(resourceLabel + " has one record, so it cannot be submitted.");
+            if (virtualDocument) throw new BaobabConfigurationException(resourceLabel + " is not stored, so it cannot be submitted.");
+            fields = withFinalFields(resourceName, fields);
+        }
+    }
+
+    /** The original definition without the final-document settings; see the record's own components. */
+    public BResourceDefinition(String resourceName, String resourceLabel, String module, String tableName,
+                               boolean tenantScoped, String autoname, boolean trackChanges, boolean userCannotCreate,
+                               boolean virtualDocument, String persistenceAdapter, boolean single, boolean trackViews,
+                               List<BFieldDefinition> fields, BTreeSettings tree, List<BIndexDefinition> indexes) {
+        this(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges, userCannotCreate,
+                virtualDocument, persistenceAdapter, single, trackViews, fields, tree, indexes, false);
+    }
+
+    /** {@code fields} with the two fields every final document has, when a design left them out. */
+    private static List<BFieldDefinition> withFinalFields(String resourceName, List<BFieldDefinition> fields) {
+        java.util.Set<String> names = fields.stream().map(BFieldDefinition::fieldname).collect(Collectors.toSet());
+        List<BFieldDefinition> all = new java.util.ArrayList<>(fields);
+        if (!names.contains(AMENDED_FROM)) {
+            all.add(new BFieldDefinition(AMENDED_FROM, AMENDED_FROM, "Amended From", BFieldType.LINK, FieldStorage.PHYSICAL,
+                    false, null, true, false, resourceName, false, null, true));
+        }
+        if (!names.contains(CANCEL_REASON)) {
+            all.add(new BFieldDefinition(CANCEL_REASON, CANCEL_REASON, "Cancel Reason", BFieldType.TEXT, FieldStorage.JSONB,
+                    false, null, false, false, null, false, null, true));
+        }
+        return List.copyOf(all);
+    }
+
+    /** The same definition, as a final document or not. */
+    public BResourceDefinition withSubmittable(boolean value) {
+        return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges,
+                userCannotCreate, virtualDocument, persistenceAdapter, single, trackViews, fields, tree, indexes, value);
+    }
+
+    public BResourceDefinition(
+            String resourceName,
+            String resourceLabel,
+            String module,
+            String tableName,
+            boolean tenantScoped,
+            String autoname,
+            boolean trackChanges,
+            boolean userCannotCreate,
+            boolean virtualDocument,
+            String persistenceAdapter,
+            boolean single,
+            boolean trackViews,
+            List<BFieldDefinition> fields) {
+        this(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges, userCannotCreate,
+                virtualDocument, persistenceAdapter, single, trackViews, fields, null, null);
+    }
+
+    /** The same definition with these indexes over several fields; see {@link BIndexDefinition}. */
+    public BResourceDefinition withIndexes(List<BIndexDefinition> declared) {
+        return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname,
+                trackChanges, userCannotCreate, virtualDocument, persistenceAdapter, single, trackViews, fields, tree, declared,
+                submittable);
+    }
+
+    /** Whether records of this type form a tree; see {@link BTreeSettings}. */
+    public boolean isTree() {
+        return tree != null;
+    }
+
+    /** The same definition, as a tree with these settings, or not a tree when {@code settings} is null. */
+    public BResourceDefinition withTree(BTreeSettings settings) {
+        return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname,
+                trackChanges, userCannotCreate, virtualDocument, persistenceAdapter, single, trackViews, fields, settings, indexes,
+                submittable);
     }
 
     public BResourceDefinition(
@@ -81,7 +170,8 @@ public record BResourceDefinition(
     /** The same definition, single or not. */
     public BResourceDefinition withSingle(boolean value) {
         return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname,
-                trackChanges, userCannotCreate, virtualDocument, persistenceAdapter, value, trackViews, fields);
+                trackChanges, userCannotCreate, virtualDocument, persistenceAdapter, value, trackViews, fields, tree, indexes,
+                submittable);
     }
 
     public BResourceDefinition(
@@ -172,5 +262,21 @@ public record BResourceDefinition(
             throw new BaobabConfigurationException(fieldName + " must not be blank");
         }
         return value;
+    }
+
+    /** This definition with change and view tracking on. */
+    public BResourceDefinition withTracking() {
+        if (trackChanges && trackViews) return this;
+        return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, true,
+                userCannotCreate, virtualDocument, persistenceAdapter, single, true, fields, tree, indexes, submittable);
+    }
+
+    /** This definition with {@code field} added at the end, unless a field of that name is already there. */
+    public BResourceDefinition withField(BFieldDefinition field) {
+        if (fields.stream().anyMatch(existing -> existing.fieldname().equals(field.fieldname()))) return this;
+        List<BFieldDefinition> more = new java.util.ArrayList<>(fields);
+        more.add(field);
+        return new BResourceDefinition(resourceName, resourceLabel, module, tableName, tenantScoped, autoname, trackChanges,
+                userCannotCreate, virtualDocument, persistenceAdapter, single, trackViews, more, tree, indexes, submittable);
     }
 }

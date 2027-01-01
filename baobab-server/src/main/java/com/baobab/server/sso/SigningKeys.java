@@ -21,12 +21,13 @@ import java.util.UUID;
 
 /**
  * The keys that sign tokens, shared by every server and replaced every 90 days. The private half is encrypted with the
- * site key. A replaced key is still published for a day, longer than any token it signed lives.
+ * site key. A replaced key is still published for a day, or longer when tokens are set to live longer, so every token
+ * it signed can still be checked.
  */
 class SigningKeys implements JWKSource<SecurityContext> {
 
     private static final Duration LIFETIME = Duration.ofDays(90);
-    private static final Duration KEPT_AFTERWARDS = Duration.ofDays(1);
+    private static final Duration KEPT_AT_LEAST = Duration.ofDays(1);
     /** Every server has read a new key by then, so none signs with one another does not publish yet. */
     private static final Duration SETTLING = Duration.ofMinutes(2);
     private static final Duration REREAD = Duration.ofMinutes(1);
@@ -35,11 +36,26 @@ class SigningKeys implements JWKSource<SecurityContext> {
     private final BaobabSecrets secrets;
     private final Clock clock;
     private volatile Loaded loaded = new Loaded(List.of(), 0);
+    private final Duration keptAfterwards;
 
     SigningKeys(JdbcOperations jdbc, BaobabSecrets secrets, Clock clock) {
+        this(jdbc, secrets, clock, KEPT_AT_LEAST);
+    }
+
+    SigningKeys(JdbcOperations jdbc, BaobabSecrets secrets, Clock clock, Duration keptAfterwards) {
         this.jdbc = jdbc;
         this.secrets = secrets;
         this.clock = clock;
+        this.keptAfterwards = keptAfterwards;
+    }
+
+    /**
+     * How long a replaced key stays published: at least a day, and longer than an access token lives (refresh tokens are
+     * not signed, so they do not count).
+     */
+    static Duration keptAfterwards(SsoProperties settings) {
+        Duration needed = settings.accessTokenLifetime().plusHours(1);
+        return needed.compareTo(KEPT_AT_LEAST) > 0 ? needed : KEPT_AT_LEAST;
     }
 
     @Override
@@ -58,7 +74,7 @@ class SigningKeys implements JWKSource<SecurityContext> {
     /** Deletes keys that signed nothing still valid. */
     void removeOld() {
         jdbc.update("DELETE FROM baobab_signing_keys WHERE created_at < ?",
-                clock.millis() - LIFETIME.plus(KEPT_AFTERWARDS).plus(SETTLING).toMillis());
+                clock.millis() - LIFETIME.plus(keptAfterwards).plus(SETTLING).toMillis());
     }
 
     private List<Key> keys() {

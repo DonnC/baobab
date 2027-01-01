@@ -1,6 +1,6 @@
 ---
 name: baobab-business-logic
-description: Write server-side business rules in Baobab. Use when adding validation, writing a DocumentService, using @BaobabHook or BaobabDocumentListener, exposing @BaobabMethod actions, building transactional commands, designing approvals, or reacting to another app's documents.
+description: Write server-side business rules in Baobab. Use when adding validation, writing a DocumentService, using @BaobabHook or BaobabDocumentListener, exposing @BaobabMethod actions, building transactional commands, designing approvals (see baobab-workflows), or reacting to another app's documents.
 ---
 
 # Baobab business logic
@@ -30,6 +30,7 @@ Delete has its own `beforeDelete` / `BEFORE_DELETE`, adapter delete, `afterDelet
 | Derived values before saving | Service `beforeValidate` or `beforeSave` |
 | Structured rules kept apart from the service | `BaobabDocumentListener` |
 | A reaction such as a notification | `@BaobabHook`, usually `ASYNC` |
+| Watching every document type (monitoring, counting) | `@BaobabHook(resource = "*", event = AFTER_SAVE or AFTER_DELETE, mode = ASYNC)`; what it saves does not call it again |
 | A named action on one record | `@BaobabMethod` in the service |
 | A multi-step operation with ownership checks | A `@RestController` command calling services |
 | Long or heavy work | A background job, see `baobab-background-work` |
@@ -77,6 +78,10 @@ Services run in `@Transactional`. Calling `this.save(...)` from the same class d
 ```java
 Baobab.requirePermission("Expense", "WRITE");
 ```
+
+## Workspace settings
+
+`Baobab.settings()` returns the workspace's System Settings with server defaults filled in: `today()` (workspace time zone), `regional().date(..)`, `dateTime(..)`, `amount(..)`, `number(..)`, `security()`, `files().blocked(name)`, `notice().maintenance()`. Use `today()` rather than `LocalDate.now()` so dates follow the workspace. `BaobabSettingsProvider.of(tenantId)` reads another workspace in trusted code.
 
 ## Exceptions
 
@@ -208,7 +213,7 @@ public class ExpenseCommands {
 }
 ```
 
-`hasPermission('<Document>', 'READ|CREATE|WRITE|DELETE')` is the framework's evaluator. The request filter supplies tenant and actor.
+`hasPermission('<Document>', 'READ|CREATE|WRITE|DELETE')` is the framework's evaluator for the type. To check the one record the method acts on, use `hasPermission(#name, '<Document>', 'WRITE')` or `@BaobabCan(document = "<Document>", action = "submit", record = "#name")`: they apply its record scopes, shares and relations, and refuse a missing record. The request filter supplies tenant and actor.
 
 Trusted changes the user may not make directly, such as a total on a parent:
 
@@ -218,18 +223,10 @@ Baobab.asSystem(() -> projectService.save(project));
 
 ## Approvals
 
-Baobab supplies documents, services, hooks and commands; it does not infer approval policy from a status field. The app owns stages, eligibility, quorum and rejection destinations.
-
-- Represent requests, stages and decisions as documents.
-- In one concurrency-safe command, check the current stage, the eligible actor, duplicate decisions and the required count.
-- Persist the decision and the permitted transition together.
-- Use `baobabDB.updateIf(definition, name, expected, changes)`, which returns whether it won, or the `version` check, to stop two approvers racing.
-- Sending back for correction needs an explicit destination and reason.
-- A group stage must state whether all, any or a quorum advances it.
-- Design retries and downstream notification failures explicitly.
-- Client scripts may guide the user; they cannot stop an API client.
-
-Record decisions with `document.recordWorkflowAction(action, currentState, nextState, completedBy)` and notes with `addComment(commentType, content, author)`.
+Use a workflow file, not hand-built stages: see the `baobab-workflows` skill. It covers committees and quorums, vetoes,
+returns, conditions, locked fields, races between approvers and the journey. Write hooks on `HookEvent.WORKFLOW_TRANSITION`
+or `WORKFLOW_TRANSITIONED` for rules a workflow move must run, and named Java rules (`WorkflowCheck`, `WorkflowScope`,
+`WorkflowApprovers`, `WorkflowCondition`) for branch, limit and completeness checks.
 
 ## Testing rules
 

@@ -22,6 +22,11 @@ import java.util.regex.Pattern;
  *
  * <p>Only one {@code SELECT} or {@code WITH} statement runs, on a read-only connection that is rolled back, with a
  * {@value #TIMEOUT_SECONDS}s timeout and at most {@value #MAX_ROWS} rows. Every query is audited with its text.</p>
+ *
+ * <p>Checking SQL text cannot make a database account safe, so the tool runs only on a connection the deployment
+ * gives it ({@code baobab.ai.sql.url}, {@code username}, {@code password}): a database account limited to what its
+ * people may read, never the application's own. It is never offered on H2, whose functions read files and run code,
+ * and only in the one workspace that account is for ({@code baobab.ai.sql.workspace}, default {@code default}).</p>
  */
 @Component
 public class SqlQueryTool implements BaobabAiTool {
@@ -33,10 +38,25 @@ public class SqlQueryTool implements BaobabAiTool {
 
     private final JdbcTemplate jdbc;
     private final BaobabSecurityService security;
+    private final String workspace;
 
-    public SqlQueryTool(JdbcTemplate jdbc, BaobabSecurityService security) {
+    @org.springframework.beans.factory.annotation.Autowired
+    public SqlQueryTool(org.springframework.core.env.Environment env, BaobabSecurityService security) {
+        this(connection(env.getProperty("baobab.ai.sql.url", ""), env.getProperty("baobab.ai.sql.username", ""),
+                env.getProperty("baobab.ai.sql.password", "")), security, env.getProperty("baobab.ai.sql.workspace", "default"));
+    }
+
+    SqlQueryTool(JdbcTemplate jdbc, BaobabSecurityService security, String workspace) {
         this.jdbc = jdbc;
         this.security = security;
+        this.workspace = workspace;
+    }
+
+    /** The deployment's own connection for SQL, or null when there is none or it is H2. */
+    static JdbcTemplate connection(String url, String username, String password) {
+        if (url == null || url.isBlank() || url.trim().toLowerCase(Locale.ROOT).startsWith("jdbc:h2:")) return null;
+        var source = new org.springframework.jdbc.datasource.DriverManagerDataSource(url.trim(), username, password);
+        return new JdbcTemplate(source);
     }
 
     public String name() { return "run_sql_query"; }
@@ -44,7 +64,7 @@ public class SqlQueryTool implements BaobabAiTool {
     public String description() {
         return "Run one read-only SQL query (SELECT or WITH) on the database and get at most 200 rows. Tables are "
                 + "tab<DocumentName> (see describe_document_type); fields stored as jsonb live in additional_data "
-                + "(PostgreSQL: additional_data->>'field'). Always filter tenant_id = the current workspace. The user "
+                + "(PostgreSQL: additional_data->>'field'). Filter tenant_id = the current workspace. The user "
                 + "sees the SQL and must allow it. Prefer search_records unless SQL is really needed.";
     }
 
@@ -55,7 +75,8 @@ public class SqlQueryTool implements BaobabAiTool {
 
     @Override
     public boolean available(BaobabAiToolContext context) {
-        return security.hasDocumentPermission(BaobabConstants.Resources.AI_CONVERSATION, AiConversationService.RUN_SQL);
+        return jdbc != null && workspace.equals(TenantContext.current().map(e -> e.tenantId()).orElse(null))
+                && security.hasDocumentPermission(BaobabConstants.Resources.AI_CONVERSATION, AiConversationService.RUN_SQL);
     }
 
     @Override

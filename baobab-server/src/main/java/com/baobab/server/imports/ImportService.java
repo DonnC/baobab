@@ -23,9 +23,11 @@ import java.util.function.Supplier;
 @Service
 public class ImportService {
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ImportService.class);
+    static final int MAX_UNSTARTED = 10;
     private static final Set<String> SYSTEM = Set.of("id","name","tenant_id","owner","created_by","created_at","modified_by","modified_at","docstatus","version","parent_id","parenttype","parentfield","idx");
     private static final Set<String> ACTIVE = Set.of("Uploaded","Checking","Running");
     private final ImportStore store;
+    private final com.baobab.core.security.BaobabReadableRecords readableRecords;
     private final com.baobab.core.job.JobManager jobs;
     private final com.baobab.core.utils.BaobabJsonUtils json;
     private final ImportFileReader reader;
@@ -37,10 +39,10 @@ public class ImportService {
     private final BaobabListQueryPlanner sql;
     private final BaobabDocumentAuthoringService authoring;
 
-    public ImportService(ImportStore store, com.baobab.core.utils.BaobabJsonUtils json, ImportFileReader reader, BResourceRegistry registry,
+    public ImportService(com.baobab.core.security.BaobabReadableRecords readableRecords, ImportStore store, com.baobab.core.utils.BaobabJsonUtils json, ImportFileReader reader, BResourceRegistry registry,
             AuthorizedDocumentWriter writer, BaobabFieldPolicies policies, BaobabSecurityService security,
             BaobabFileService files, BaobabListQueryPlanner sql, BaobabDocumentAuthoringService authoring, com.baobab.core.job.JobManager jobs) {
-        this.jobs = jobs; this.store=store; this.json=json; this.reader=reader; this.registry=registry; this.writer=writer;
+        this.readableRecords = readableRecords; this.jobs = jobs; this.store=store; this.json=json; this.reader=reader; this.registry=registry; this.writer=writer;
         this.policies=policies; this.security=security; this.files=files; this.sql=sql; this.authoring=authoring;
     }
     public List<Map<String,Object>> fields(String type, String mode) {
@@ -112,6 +114,10 @@ public class ImportService {
         // Provider identities without persisted membership cannot be safely reauthorized by the worker.
         var identity=security.resolveFreshSnapshot(execution.tenantId(),execution.userId());
         if (!BaobabSecurityService.isActiveUser(identity)) throw bad("Background imports require an active persisted user membership");
+        // One person keeps at most a few imports that have not started; unstarted ones are removed after a week.
+        Integer waiting=store.jdbc.queryForObject("SELECT COUNT(*) FROM baobab_import_run WHERE tenant_id=? AND actor=? AND state IN ('Uploaded','Draft','Ready')",
+                Integer.class,execution.tenantId(),execution.userId());
+        if (waiting!=null && waiting>=MAX_UNSTARTED) throw bad("You have "+MAX_UNSTARTED+" imports that have not started. Start or cancel one first.");
         String id=UUID.randomUUID().toString();
         var media=files.uploadPrivateSource(file);
         store.jdbc.update("INSERT INTO baobab_import_run (id,tenant_id,actor,document_type,mode,state,file_id,file_name,sheet,delimiter,headers_json,mapping_json,clear_json,total,created_at) VALUES (?,?,?,?,?,'Uploaded',?,?,?,?,?,'{}','[]',0,?)",
@@ -200,13 +206,13 @@ public class ImportService {
         String job = jobs.enqueue("documentImports", "process", Map.of("importId", id, "phase", phase));
         store.jdbc.update("UPDATE baobab_import_run SET job_name=? WHERE id=?", job, id);
     }
-    public record WorkState(String phase, int total, int processed, String error) {}
+    public record WorkState(String phase, int total, int processed, String error, String documentType, String actor) {}
     public WorkState workState(String id, String phase) {
         var run = store.run(id);
         if (run == null) throw bad("Import no longer exists");
         String rowCondition = phase.equals("Checking") ? "state<>'Unchecked'" : "state IN ('Success','Error')";
         int processed = store.jdbc.queryForObject("SELECT COUNT(*) FROM baobab_import_row WHERE run_id=? AND " + rowCondition, Integer.class, id);
-        return new WorkState(str(run,"state"), ((Number)run.get("total")).intValue(), processed, str(run,"error_message"));
+        return new WorkState(str(run,"state"), ((Number)run.get("total")).intValue(), processed, str(run,"error_message"), str(run,"document_type"), str(run,"actor"));
     }
 
     /** A database run-row lock is held until both the document and its result commit. No stale worker can overlap. */
@@ -239,14 +245,15 @@ public class ImportService {
                                     "SELECT COUNT(*) FROM baobab_import_row WHERE run_id=? AND result_name=? AND state='Planned'", Integer.class, id, predicted) > 0)
                                 throw bad("A record with this name already exists or repeats in this file");
                         }
-                        store.jdbc.update("UPDATE baobab_import_row SET state='Planned',plan_json=?,target_id=?,result_name=? WHERE run_id=? AND row_number=?",json(plan),write.targetId(),predicted,id,rowNumber[0]);
+                        store.jdbc.update("UPDATE baobab_import_row SET state='Planned',plan_json=?,target_id=?,result_name=?,title_key=? WHERE run_id=? AND row_number=?",json(plan),write.targetId(),predicted,
+                                titleKey(com.baobab.server.api.RecordTitle.of(registry.getRequired(type),write.values())),id,rowNumber[0]);
                     } else {
                         ImportPlan plan=read(str(row,"plan_json"),new TypeReference<ImportPlan>(){}); var write=plan.writes().get(0);
                         var values=new LinkedHashMap<>(write.values());
                         // Recheck mapping eligibility and links after preflight; a new policy must not silently drop a write.
                         var allowed=new HashSet<>(eligible(type).stream().map(BFieldDefinition::fieldname).toList());
                         if(!allowed.containsAll(values.keySet())) throw new BaobabPermissionDeniedException("Mapped fields are no longer writable");
-                        for(var f:eligible(type)) if(f.fieldtype()==BFieldType.LINK && values.get(f.fieldname())!=null) resolveLink(f,values.get(f.fieldname()).toString());
+                        for(var f:eligible(type)) if(f.fieldtype()==BFieldType.LINK && values.get(f.fieldname())!=null) values.put(f.fieldname(),resolveLink(f,values.get(f.fieldname()).toString()));
                         if(write.targetId()!=null) {
                             var def=registry.getRequired(type);
                             store.query("SELECT id FROM "+sql.sqlDialect().tableName(def.tableName())+" WHERE id=? AND tenant_id=? FOR UPDATE",UUID.fromString(write.targetId()),str(run,"tenant_id"));
@@ -314,7 +321,16 @@ public class ImportService {
             if(field.equals("_target")) { key=text.trim(); continue; }
             if(!byName.containsKey(field)) throw new BaobabPermissionDeniedException("Mapped field is no longer writable");
             if(text.isBlank()) { if(mode.equals("Update") && clear.contains(field)) values.put(field,null); continue; }
-            values.put(field,convert(byName.get(field),text));
+            var definition=byName.get(field);
+            if(definition.fieldtype()==BFieldType.LINK) {
+                // By id, name or title; or a record an earlier row of this file makes, which is looked up again when written.
+                String linked=findLink(definition,text.trim());
+                if(linked==null && !madeEarlierInFile(str(run,"id"),((Number)row.get("row_number")).intValue(),definition,text.trim(),type))
+                    throw bad(definition.label()+": linked record was not found or is not accessible");
+                values.put(field,linked==null?text.trim():linked);
+                continue;
+            }
+            values.put(field,convert(definition,text));
         }
         BaobabDocument target=null;
         if(mode.equals("Update")) {
@@ -352,8 +368,38 @@ public class ImportService {
         catch(RuntimeException e) { throw bad("Invalid value for "+f.label()); }
     }
     private String resolveLink(BFieldDefinition field,String key) {
+        String found=findLink(field,key);
+        if(found==null) throw bad(field.label()+": linked record was not found or is not accessible");
+        return found;
+    }
+    /**
+     * A linked record by its id or name, else by what people call it (its naming or title field) when exactly one
+     * readable record has that title. Null when none or several match.
+     */
+    private String findLink(BFieldDefinition field,String key) {
         writer.require(field.options(),"READ");
-        return writer.find(field.options(),key).orElseThrow(()->bad(field.label()+": linked record was not found or is not accessible")).getId().toString();
+        var direct=writer.find(field.options(),key);
+        if(direct.isPresent()) return direct.get().getId().toString();
+        var target=registry.getRequired(field.options());
+        var readable=readableRecords.of(field.options());
+        for(String title:com.baobab.server.api.RecordTitle.titleFields(target)) {
+            if(readable.hiddenFields().contains(title)) continue;
+            var ids=readable.idsWhere(List.of(new com.baobab.core.persistence.FilterCriterion(title,com.baobab.core.persistence.SqlFilterOperator.EQ,key)),2);
+            if(ids.size()==1) return ids.get(0).toString();
+            if(ids.size()>1) throw bad(field.label()+": more than one "+target.resourceName()+" is called "+key+"; use its ID");
+        }
+        return null;
+    }
+    /** Whether an earlier row of this import creates the record a link names (a parent above its children in a tree file). */
+    private boolean madeEarlierInFile(String runId,int rowNumber,BFieldDefinition field,String key,String type) {
+        if(!type.equals(field.options())) return false;
+        return store.jdbc.queryForObject("SELECT COUNT(*) FROM baobab_import_row WHERE run_id=? AND row_number<? AND state='Planned' AND (result_name=? OR title_key=?)",
+                Integer.class,runId,rowNumber,key,titleKey(key))>0;
+    }
+    private static String titleKey(String title) {
+        if(title==null || title.isBlank()) return null;
+        String key=title.trim().toLowerCase(Locale.ROOT);
+        return key.length()>255?key.substring(0,255):key;
     }
     private List<BFieldDefinition> eligible(String type) {
         var hidden=new HashSet<>(policies.hiddenFields(type)); hidden.addAll(policies.protectedFields(type));

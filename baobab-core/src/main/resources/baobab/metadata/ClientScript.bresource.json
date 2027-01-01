@@ -28,6 +28,17 @@
       "in_list_view": false
     },
     {
+      "field_id": "client-script-approved-script",
+      "fieldname": "approved_script",
+      "label": "Approved code",
+      "fieldtype": "text",
+      "storage": "jsonb",
+      "required": false,
+      "indexed": false,
+      "in_list_view": false,
+      "read_only": true
+    },
+    {
       "field_id": "client-script-enabled",
       "fieldname": "enabled",
       "label": "Enabled",

@@ -29,6 +29,7 @@ public abstract class _AuditEvent extends BaobabDocument {
     private String actor;
     private String actorKind;
     private String initiator;
+    private String connectedApp;
     private String instance;
     private String source;
     private String referenceType;

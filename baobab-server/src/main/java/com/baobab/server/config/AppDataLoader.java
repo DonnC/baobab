@@ -38,8 +38,9 @@ import java.util.SortedMap;
  *   <li>{@code seed/*.json}: records the app needs, such as categories or lookup values. Every workspace gets them.
  *   Each has a {@code key}; a key loads once, so a later app version can add records, and records people have edited
  *   or deleted are left alone.</li>
- *   <li>{@code sample/*.json}: records to explore the app with. They load once, and only when someone asked for them
- *   ({@code baobab app install APP --sample-data}).</li>
+ *   <li>{@code sample/*.json}: records to explore the app with, loaded only when someone asked for them
+ *   ({@code baobab app install APP --sample-data}). Like seeds, each key loads once: a later app version adds its new
+ *   sample records, and sample records people have edited or deleted are left alone.</li>
  * </ul>
  *
  * <pre>{@code
@@ -143,13 +144,15 @@ public class AppDataLoader implements ApplicationRunner {
         }
         String eventKey = eventKey(kind, data.appId(), tenantId);
         Optional<BaobabDocument> event = documentService.getDocument(BaobabConstants.Resources.INSTALLED_APP_EVENT, eventKey);
-        if (kind == Kind.SAMPLE && event.isPresent()) {
-            return;
-        }
         Map<String, Loaded> loaded = event.map(this::loadedRecords).orElseGet(LinkedHashMap::new);
+        // Sample records may refer to the app's seed records, which an earlier start may have loaded.
+        Map<String, Loaded> seeds = kind == Kind.SAMPLE
+                ? documentService.getDocument(BaobabConstants.Resources.INSTALLED_APP_EVENT, eventKey(Kind.SEED, data.appId(), tenantId))
+                        .map(this::loadedRecords).orElseGet(LinkedHashMap::new)
+                : Map.of();
         try {
             Integer added = transactions.execute(status -> {
-                Run run = new Run(kind, loaded);
+                Run run = new Run(kind, loaded, seeds);
                 files.forEach(run::apply);
                 if (run.added == 0) {
                     return 0;
@@ -174,14 +177,16 @@ public class AppDataLoader implements ApplicationRunner {
     private final class Run {
         private final Kind kind;
         private final Map<String, Loaded> all;
+        private final Map<String, Loaded> seeds;
         private final Map<String, Map<String, Object>> fresh = new LinkedHashMap<>();
         private final Set<String> addedNow = new LinkedHashSet<>();
         private int added;
         private int unnamed;
 
-        Run(Kind kind, Map<String, Loaded> previous) {
+        Run(Kind kind, Map<String, Loaded> previous, Map<String, Loaded> seeds) {
             this.kind = kind;
             this.all = new LinkedHashMap<>(previous);
+            this.seeds = seeds;
         }
 
         void apply(String fileName, JsonNode file) {
@@ -250,7 +255,7 @@ public class AppDataLoader implements ApplicationRunner {
         }
 
         private Object reference(String key, String field, String fileName) {
-            Loaded target = all.get(key);
+            Loaded target = all.containsKey(key) ? all.get(key) : seeds.get(key);
             if (target == null) {
                 throw new IllegalArgumentException(fileName + ": {\"$ref\": \"" + key + "\"} names no record loaded before it");
             }

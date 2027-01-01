@@ -12,6 +12,9 @@ export interface BaobabDocumentChoice {
 
 export type LinkedFields = Readonly<Record<string, LinkedField[]>>;
 
+/** Ready-made limits on which records of a document a Link may choose, by document type. */
+export type FilterPresets = Readonly<Record<string, Array<{ label: string; filters: Record<string, string | number> }>>>;
+
 export interface LinkedField {
   value: string;
   label: string;
@@ -41,7 +44,8 @@ export const buildBaobabDocumentChoices = (
 export const mergeRuntimeMetadataWithDocumentChoices = (
   metadata: Record<string, unknown> | null | undefined,
   documents: WorkspaceDocumentSummary[] | null | undefined,
-  linkedFields: LinkedFields = {}
+  linkedFields: LinkedFields = {},
+  presets: FilterPresets = {}
 ): Record<string, unknown> => {
   const base = metadata ?? {};
   const existingBaobab =
@@ -49,7 +53,8 @@ export const mergeRuntimeMetadataWithDocumentChoices = (
       ? (base['baobab'] as Record<string, unknown>)
       : {};
 
-  const choices = buildBaobabDocumentChoices(documents).map(choice => ({ ...choice, fields: linkedFields[choice.value] }));
+  const choices = buildBaobabDocumentChoices(documents).map(choice => ({ ...choice, fields: linkedFields[choice.value],
+    filter_presets: presets[choice.value] }));
   // The builder reads `documents`; client scripts written earlier read `baobab.documents`.
   return {
     ...base,

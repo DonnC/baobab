@@ -67,7 +67,7 @@ import { NamingRuleComponent } from '../../shared/ui/naming-rule/naming-rule.com
             <div>
               <span class="mb-1.5 block text-xs font-semibold text-foreground">Record names</span>
               <p class="mb-2 text-[11px] text-muted-foreground">What each new record is called.</p>
-              <app-naming-rule [formField]="form.autoname" />
+              <app-naming-rule [formField]="form.autoname" [documentName]="form.resource_label().value()" />
             </div>
 
             <div class="grid gap-3 sm:grid-cols-2">
@@ -287,7 +287,6 @@ export class NewDocumentComponent {
         {
           id: 'main-section',
           label: 'Main',
-          description: 'Start adding fields for this Document.',
           columns_count: 2,
           columns: [
             { id: 'left-column', fields: this.fieldsForNames(autoname) },

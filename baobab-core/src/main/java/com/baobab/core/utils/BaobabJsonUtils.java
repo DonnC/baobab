@@ -129,6 +129,24 @@ public class BaobabJsonUtils {
         }
     }
 
+    /**
+     * Converts a value to {@code type} with the configured mapper, the same way request JSON is read: "1500.00" to
+     * BigDecimal, "2026-12-25" to LocalDate, a map to a record. Null stays null; a value already of that type is returned.
+     *
+     * @throws IllegalArgumentException when the value cannot become that type
+     */
+    public static <T> T convert(Object value, Class<T> type) {
+        if (value == null) return null;
+        if (type.isInstance(value)) return type.cast(value);
+        if (type == String.class) return type.cast(value instanceof Enum<?> constant ? constant.name() : String.valueOf(value));
+        try {
+            return mapper.convertValue(value, type);
+        } catch (RuntimeException failure) {
+            // The value itself stays out of the message: it may be one the caller is not allowed to see.
+            throw new IllegalArgumentException("Cannot read a " + value.getClass().getSimpleName() + " as " + type.getSimpleName());
+        }
+    }
+
     public static <T> T fromJson(String json, Class<T> clazz) {
         if (json == null || json.isBlank())
             return null;
@@ -137,6 +155,29 @@ public class BaobabJsonUtils {
         } catch (Exception e) {
             log.error("Failed to parse JSON string to class {}", clazz.getSimpleName(), e);
             throw new BaobabPersistenceException("JSON deserialization error", e);
+        }
+    }
+
+    /**
+     * {@code json} read as {@code type}, or empty when it is blank or does not fit, without logging: for values that
+     * may have been written by older code, such as cache entries, where a misfit is expected and harmless.
+     */
+    public static <T> java.util.Optional<T> tryFromJson(String json, Class<T> type) {
+        if (json == null || json.isBlank()) return java.util.Optional.empty();
+        try {
+            return java.util.Optional.ofNullable(mapper.readValue(json, type));
+        } catch (Exception misfit) {
+            return java.util.Optional.empty();
+        }
+    }
+
+    /** Like {@link #tryFromJson(String, Class)}, for a generic type such as {@code List<Rate>}. */
+    public static <T> java.util.Optional<T> tryFromJson(String json, java.lang.reflect.Type type) {
+        if (json == null || json.isBlank()) return java.util.Optional.empty();
+        try {
+            return java.util.Optional.ofNullable(mapper.readValue(json, mapper.getTypeFactory().constructType(type)));
+        } catch (Exception misfit) {
+            return java.util.Optional.empty();
         }
     }
 }

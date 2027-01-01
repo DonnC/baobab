@@ -105,10 +105,35 @@ const withLinkSearch = (column: TableColumnDef): TableColumnDef => {
     : column;
 };
 
+/**
+ * For each Link field, the fields of its record that other fields on the same form copy (`customer.email` copies
+ * `email` from the record in `customer`). A link search then asks only for those and the title fields, not whole records.
+ */
+export const fetchedThroughLinks = (fields: Array<{ fetch_from?: string | null }>): Map<string, string[]> => {
+  const needs = new Map<string, Set<string>>();
+  for (const field of fields) {
+    const [link, first] = String(field.fetch_from ?? '').trim().split('.');
+    if (!link || !first) continue;
+    if (!needs.has(link)) needs.set(link, new Set());
+    needs.get(link)!.add(first);
+  }
+  return new Map([...needs].map(([link, wanted]) => [link, [...wanted]]));
+};
+
+/** Where Desk notes on a Link field which fields its record must bring (see {@link fetchedThroughLinks}). */
+export const FETCH_FIELDS = 'baobab_fetch_fields';
+
+const withFetchFields = <T extends { fieldname?: string; link_config?: unknown }>(field: T, needs: Map<string, string[]>): T => {
+  const wanted = field.fieldname ? needs.get(field.fieldname) : undefined;
+  if (!wanted?.length || !field.link_config) return field;
+  return { ...field, link_config: { ...(field.link_config as object), [FETCH_FIELDS]: wanted } };
+};
+
 const cloneField = (
   field: DocumentField,
   childSchemas: ReadonlyMap<string, BaobabResourceDefinition | null>,
-  record: Record<string, unknown>
+  record: Record<string, unknown>,
+  needs: Map<string, string[]> = new Map()
 ): DocumentField => {
   const cloned = structuredClone(field);
   if (cloned.fieldtype === 'Link' && isDynamicLink(cloned.options)) {
@@ -136,20 +161,22 @@ const cloneField = (
   }
 
   if (cloned.table_fields?.length) {
-    cloned.table_fields = cloned.table_fields.map(withLinkSearch);
+    const rowNeeds = fetchedThroughLinks(cloned.table_fields as Array<{ fetch_from?: string | null }>);
+    cloned.table_fields = cloned.table_fields.map(withLinkSearch).map(column => withFetchFields(column, rowNeeds));
   }
 
-  return cloned;
+  return withFetchFields(cloned, needs);
 };
 
 const cloneColumns = (
   columns: { id: string; fields: DocumentField[] }[],
   childSchemas: ReadonlyMap<string, BaobabResourceDefinition | null>,
-  record: Record<string, unknown>
+  record: Record<string, unknown>,
+  needs: Map<string, string[]> = new Map()
 ) =>
   columns.map(column => ({
     ...column,
-    fields: column.fields.map(field => cloneField(field, childSchemas, record))
+    fields: column.fields.map(field => cloneField(field, childSchemas, record, needs))
   }));
 
 const collectDocumentFields = (document: DocumentDefinition): DocumentField[] => {
@@ -177,24 +204,27 @@ export const applyBaobabRuntimeHints = (
   schema: DocumentDefinition,
   childSchemas: ReadonlyMap<string, BaobabResourceDefinition | null> = new Map(),
   record: Record<string, unknown> = {}
-): DocumentDefinition => ({
-  ...structuredClone(schema),
-  sections: schema.sections.map(section => ({
-    ...section,
-    columns: cloneColumns(section.columns, childSchemas, record)
-  })),
-  steps: schema.steps?.map(step => ({
-    ...step,
-    sections: step.sections.map(section => ({
+): DocumentDefinition => {
+  const needs = fetchedThroughLinks(collectDocumentFields(schema));
+  return {
+    ...structuredClone(schema),
+    sections: schema.sections.map(section => ({
       ...section,
-      columns: cloneColumns(section.columns, childSchemas, record)
+      columns: cloneColumns(section.columns, childSchemas, record, needs)
+    })),
+    steps: schema.steps?.map(step => ({
+      ...step,
+      sections: step.sections.map(section => ({
+        ...section,
+        columns: cloneColumns(section.columns, childSchemas, record, needs)
+      }))
     }))
-  }))
-});
+  };
+};
 
 export const updateSchemaDocumentMetadata = (
   schema: DocumentDefinition,
-  patch: Partial<Record<'autoname' | 'track_changes' | 'track_views' | 'is_child_table' | 'readonly_after_save' | 'user_cannot_create' | 'single', unknown>>
+  patch: Partial<Record<'autoname' | 'track_changes' | 'track_views' | 'is_child_table' | 'readonly_after_save' | 'user_cannot_create' | 'single' | 'tree' | 'submittable', unknown>>
 ): DocumentDefinition => {
   const cloned = structuredClone(schema) as DocumentDefinition & Record<string, unknown> & {
     metadata?: Record<string, unknown>;

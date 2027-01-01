@@ -28,8 +28,11 @@ public class BaobabAuthenticationController {
     private final org.springframework.beans.factory.ObjectProvider<BaobabCredentialManager> credentials;
     private final BaobabSecurityService security;
     private final AuthorizedDocumentWriter writer;
+    private final org.springframework.beans.factory.ObjectProvider<com.baobab.core.service.UserService> users;
     public BaobabAuthenticationController(BaobabAuthenticationGateway provider, BaobabSignIn signIn, PasswordChanges passwords,
-            org.springframework.beans.factory.ObjectProvider<BaobabCredentialManager> credentials, BaobabSecurityService security, AuthorizedDocumentWriter writer) {
+            org.springframework.beans.factory.ObjectProvider<BaobabCredentialManager> credentials, BaobabSecurityService security, AuthorizedDocumentWriter writer,
+            org.springframework.beans.factory.ObjectProvider<com.baobab.core.service.UserService> users) {
+        this.users = users;
         this.provider = provider; this.signIn = signIn;
         this.passwords = passwords;
         this.credentials = credentials;
@@ -76,7 +79,7 @@ public class BaobabAuthenticationController {
             HttpServletResponse servletResponse) {
         if (authentication == null || !(authentication.getPrincipal() instanceof BaobabAuthenticatedUser user)) return denied();
         AuditExecutionContext.action(com.baobab.core.audit.AuditFields.AUTH_PASSWORD_CHANGED,AuditCategory.SECURITY);
-        if (!passwords.supported()) return managedElsewhere();
+        if (!passwords.supportedFor(user.username())) return managedElsewhere();
         try {
             // A session limited to this change becomes a full one, so the user carries on without signing in again.
             var session = passwords.change(authentication, request.currentPassword(), request.newPassword(), servletRequest, servletResponse);
@@ -91,9 +94,12 @@ public class BaobabAuthenticationController {
         AuditExecutionContext.action(com.baobab.core.audit.AuditFields.AUTH_PASSWORD_RESET,AuditCategory.SECURITY);
         if (!security.hasDocumentPermission(BaobabConstants.Resources.USER, "WRITE"))
             return BaobabProblem.response(HttpStatus.FORBIDDEN, "You may not set passwords for users", BaobabErrors.NOT_ALLOWED);
+        // Setting someone's password is acting as them: only for people whose roles you also hold.
+        var userService = users.getIfAvailable();
+        if (userService != null) userService.requireCanManage(username);
         BaobabCredentialManager manager = credentials.getIfAvailable();
         boolean providerPassword = provider.current().capabilities().contains(BaobabAuthenticationProvider.Capability.SET_PASSWORD);
-        if (!providerPassword && (manager == null || !java.util.Set.of("custom","spring").contains(provider.current().source()))) return managedElsewhere();
+        if (!providerPassword && (manager == null || !passwords.supportedFor(username))) return managedElsewhere();
         if (writer.find(BaobabConstants.Resources.USER, username).isEmpty()) throw new com.baobab.core.exception.BaobabNotFoundException("User",username);
         if (request.requireChange() && manager == null)
             throw new com.baobab.core.exception.BaobabValidationException("This deployment cannot ask users for a new password at sign-in");

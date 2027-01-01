@@ -48,6 +48,11 @@ public class BaobabDB {
     private final BResourceRegistry resourceRegistry;
     private final BaobabMetrics metrics;
     private final BaobabSqlDialect sqlDialect;
+
+    /** The database the workspace runs on, for code that must differ (PostgreSQL roles, H2 in development). */
+    public BaobabSqlDialect sqlDialect() {
+        return sqlDialect;
+    }
     private final DocumentRows rows;
     private final ChildRows childRows;
 
@@ -142,6 +147,21 @@ public class BaobabDB {
         return sqlDialect.tableName(metadata().getRequired(documentType).tableName());
     }
 
+    /**
+     * Locks one record until the current transaction ends, so two commands on the same record run one after the
+     * other while commands on other records go on. Read-only {@link com.baobab.core.Baobab#sql} can't lock; this is
+     * the supported way, written for whichever database runs. True when the record exists in this workspace.
+     */
+    public boolean lock(String documentType, String name) {
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new com.baobab.core.exception.BaobabPersistenceException("A record lock lasts until its transaction ends, so lock "
+                    + documentType + " inside one: Baobab.transaction(() -> ...) or a @Transactional method.");
+        }
+        List<Object> found = jdbcTemplate.queryForList("SELECT id FROM " + table(documentType)
+                + " WHERE tenant_id = ? AND name = ? FOR UPDATE", Object.class, TenantContext.requireTenantId(), name);
+        return !found.isEmpty();
+    }
+
     public BaobabDocument save(BResourceDefinition definition, BaobabDocument resource) {
         return save(definition, resource, SaveOptions.defaultSave());
     }
@@ -151,10 +171,20 @@ public class BaobabDB {
         Objects.requireNonNull(definition, "definition must not be null");
         Objects.requireNonNull(resource, "resource must not be null");
         Objects.requireNonNull(saveOptions, "saveOptions must not be null");
+        enforceTenantConsistency(definition, resource);
+        if (saveOptions.runDeltaEngine()) childRows.requireStorable(definition, resource);
+        // One transaction for the record and its rows (or the caller's, when there is one), so a refused or failed
+        // row save never leaves the record half written.
+        javax.sql.DataSource dataSource = jdbcTemplate.getDataSource();
+        if (dataSource == null) return saveInTransaction(definition, resource, saveOptions); // a template without a data source, as in unit tests
+        TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        return transaction.execute(status -> saveInTransaction(definition, resource, saveOptions));
+    }
+
+    private BaobabDocument saveInTransaction(BResourceDefinition definition, BaobabDocument resource, SaveOptions saveOptions) {
         long startedAt = System.nanoTime();
         int statementCount = 0;
 
-        enforceTenantConsistency(definition, resource);
         if (saveOptions.appendOnly()) {
             statementCount += executeInsert(definition, resource);
         } else {
@@ -227,31 +257,6 @@ public class BaobabDB {
         return doc;
     }
 
-    public <T extends BaobabDocument> List<T> getList(Class<T> type, Map<String, Object> filters, Fetch... fetches) {
-        requireJdbcTemplate();
-        String resourceName = type.getSimpleName();
-        BResourceDefinition definition = metadata().getRequired(resourceName);
-
-        List<FilterCriterion> queryFilters = new ArrayList<>();
-        if (filters != null) {
-            filters.forEach((k, v) -> queryFilters.add(new FilterCriterion(k, SqlFilterOperator.EQ, v)));
-        }
-
-        ListQueryPlan plan = planList(definition, queryFilters, 1000, 0, currentTenantId(definition));
-        long startedAt = System.nanoTime();
-        BaobabRowMapper<T> mapper = new BaobabRowMapper<>(type, objectMapper, metrics);
-        List<T> results = jdbcTemplate.query(plan.sql(), mapper, plan.parameters().toArray());
-        Fetch[] mergedFetches = mergeDefaultFetches(definition, fetches, false);
-        for (T doc : results) {
-            hydrateFetches(doc, definition, type.getPackageName(), mergedFetches);
-        }
-        recordTimer(BaobabConstants.Metrics.DB_LIST, startedAt, Map.of("resource", definition.resourceName()));
-        return results;
-    }
-
-    public <T extends BaobabDocument> List<T> getList(Class<T> type, List<FilterCriterion> filters, Fetch... fetches) {
-        return getList(type, filters, 1000, 0, fetches);
-    }
 
     public <T extends BaobabDocument> List<T> getList(Class<T> type, List<FilterCriterion> filters, int limit,
             int offset, Fetch... fetches) {
@@ -506,6 +511,31 @@ public class BaobabDB {
         return jdbcTemplate.query(plan.sql(), (resultSet, rowNum) -> rows.raw(resultSet), plan.parameters().toArray());
     }
 
+    /**
+     * Every raw row the filters match, a page at a time in id order (see {@link BaobabPages}); returns how many. For
+     * framework loops that must not stop at a page size, such as scheduled jobs and repairs.
+     */
+    public long eachRawPage(BResourceDefinition definition, List<FilterCriterion> filters, RawSqlMode mode, int size,
+                            java.util.function.Consumer<List<Map<String, Object>>> work) {
+        requireJdbcTemplate();
+        int pageSize = BaobabPages.size(size);
+        String tenantId = mode == RawSqlMode.TENANT_SCOPED ? currentTenantId(definition) : null;
+        Object after = null;
+        long seen = 0;
+        while (true) {
+            List<FilterCriterion> paged = new java.util.ArrayList<>(filters);
+            if (after != null) paged.add(new FilterCriterion(BaobabConstants.FIELD_ID, SqlFilterOperator.GT, after));
+            ListQueryPlan plan = listQueryPlanner.planListQuery(definition, paged, ListOrder.ascending(BaobabConstants.FIELD_ID),
+                    pageSize, tenantId, mode == RawSqlMode.TENANT_SCOPED);
+            List<Map<String, Object>> page = jdbcTemplate.query(plan.sql(), (resultSet, rowNum) -> rows.raw(resultSet), plan.parameters().toArray());
+            if (page.isEmpty()) return seen;
+            work.accept(page);
+            seen += page.size();
+            if (page.size() < pageSize) return seen;
+            after = page.get(page.size() - 1).get(BaobabConstants.FIELD_ID);
+        }
+    }
+
     public List<Map<String, Object>> getMapList(BResourceDefinition definition, List<FilterCriterion> filters, int limit,
             int offset) {
         requireJdbcTemplate();
@@ -561,6 +591,53 @@ public class BaobabDB {
         return count == null ? 0 : count.longValue();
     }
 
+    /** As {@link #countMatching(BResourceDefinition, List)}, but stops counting at {@code cap}. */
+    public long countMatching(BResourceDefinition definition, List<FilterCriterion> filters, int cap) {
+        requireJdbcTemplate();
+        ListQueryPlan plan = listQueryPlanner.planCountQuery(definition, filters, currentTenantId(definition), cap);
+        Number count = jdbcTemplate.queryForObject(plan.sql(), Number.class, plan.parameters().toArray());
+        return count == null ? 0 : count.longValue();
+    }
+
+    /**
+     * Makes saves that use the same {@code key} in this workspace take turns until the current transaction ends: for
+     * rules such as "one manager per unit", which read before they write and would otherwise both pass when two
+     * people save at once. Hold it only around the check and the save; use a key as narrow as the rule (the unit and
+     * the responsibility, not the whole table). On PostgreSQL a transaction-scoped advisory lock, released on commit or
+     * rollback and safe with a pooler in transaction mode; H2, for development, runs one save at a time anyway.
+     */
+    public void lockUntilCommit(String key) {
+        requireJdbcTemplate();
+        if (sqlDialect != BaobabSqlDialect.POSTGRESQL) return;
+        String tenant = com.baobab.core.security.TenantContext.current().map(com.baobab.core.security.TenantExecution::tenantId).orElse("");
+        try {
+            jdbcTemplate.query("SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))", resultSet -> null,
+                    "baobab-app:" + (tenant == null ? "" : tenant), key);
+        } catch (org.springframework.dao.PessimisticLockingFailureException busy) {
+            throw new com.baobab.core.exception.BaobabConflictException(
+                    "Someone else was saving related records at the same moment, so nothing was saved. Try again.", busy);
+        }
+    }
+
+    /** Most groups {@link #countBy} returns. */
+    public static final int MAX_GROUPS = 1_000;
+
+    /**
+     * How many records match, for each value of {@code field}, in one query: for example current assignments per unit
+     * for the units on screen. Values with no records are left out. Bound the groups with a filter on the field (an IN
+     * list); at most {@value #MAX_GROUPS} groups come back. No permission checks: callers decide what may be counted.
+     */
+    public Map<Object, Long> countBy(BResourceDefinition definition, List<FilterCriterion> filters, String field) {
+        requireJdbcTemplate();
+        ListQueryPlan plan = listQueryPlanner.planGroupCountQuery(definition, filters, field, currentTenantId(definition), MAX_GROUPS);
+        Map<Object, Long> counts = new java.util.LinkedHashMap<>();
+        jdbcTemplate.query(plan.sql(), resultSet -> {
+            Object group = resultSet.getObject("grp");
+            if (group != null) counts.put(group instanceof UUID || group instanceof String ? group : String.valueOf(group), resultSet.getLong("cnt"));
+        }, plan.parameters().toArray());
+        return counts;
+    }
+
     public boolean exists(BResourceDefinition definition, String name) {
         return count(definition, List.of(new FilterCriterion("name", SqlFilterOperator.EQ, name))) > 0;
     }
@@ -577,6 +654,13 @@ public class BaobabDB {
      * Prepares the table of a single document type: refuses when a workspace holds more than one record, then names
      * an existing record after the type, so a type that becomes single keeps its one record.
      */
+    /** Whether any record of the type, in any workspace, has this status (see {@code BaobabConstants.DOCSTATUS_*}). */
+    public boolean anyWithStatus(BResourceDefinition definition, int docstatus) {
+        String table = sqlDialect.tableName(definition.tableName());
+        return !jdbcTemplate.queryForList("SELECT 1 FROM " + table + " WHERE docstatus = ? FETCH FIRST 1 ROWS ONLY",
+                Integer.class, docstatus).isEmpty();
+    }
+
     public void adoptSingleRecord(BResourceDefinition definition) {
         requireJdbcTemplate();
         String table = sqlDialect.tableName(definition.tableName());
@@ -836,6 +920,86 @@ public class BaobabDB {
 
         String query = effectiveSql;
         return readOnly(() -> jdbcTemplate.queryForList(query, effectiveParameters.toArray()));
+    }
+
+    /**
+     * A user-written read-only query ({@code SELECT} or {@code WITH}) kept to the current workspace, as
+     * {@link #sql} does: it must select {@code tenant_id}. Each row goes to {@code rows} as it arrives; {@code limit}
+     * above 0 reads one page from {@code offset}. For SQL reports. Rows keep their {@code tenant_id} column.
+     */
+    public void tenantQuery(String sql, List<?> parameters, long offset, int limit, int timeoutSeconds, int fetchSize,
+            org.springframework.jdbc.core.RowCallbackHandler rows) {
+        Objects.requireNonNull(sql, "sql must not be null");
+        ReadOnlySql.requireReadOnly(sql);
+        if (!sql.toLowerCase(java.util.Locale.ROOT).contains("tenant_id")) {
+            throw new BaobabValidationException("The SQL must select tenant_id, so only this workspace's rows are read.");
+        }
+        List<Object> all = new ArrayList<>(parameters);
+        all.add(TenantContext.requireTenantId());
+        String query = "SELECT * FROM (" + stripTrailingSemicolon(sql) + "\n) baobab_raw WHERE tenant_id = ?"
+                + (limit > 0 ? " LIMIT " + limit + " OFFSET " + Math.max(0, offset) : "");
+        readOnlyQuery(query, all, timeoutSeconds, fetchSize, rows);
+    }
+
+    /** How many rows {@link #tenantQuery} would read across every page. */
+    public long tenantQueryCount(String sql, List<?> parameters, int timeoutSeconds) {
+        ReadOnlySql.requireReadOnly(sql);
+        if (!sql.toLowerCase(java.util.Locale.ROOT).contains("tenant_id")) {
+            throw new BaobabValidationException("The SQL must select tenant_id, so only this workspace's rows are read.");
+        }
+        List<Object> all = new ArrayList<>(parameters);
+        all.add(TenantContext.requireTenantId());
+        long[] count = {0};
+        readOnlyQuery("SELECT COUNT(*) FROM (" + stripTrailingSemicolon(sql) + "\n) baobab_raw WHERE tenant_id = ?", all,
+                timeoutSeconds, 0, rs -> count[0] = rs.getLong(1));
+        return count[0];
+    }
+
+    /**
+     * Checks a planned or user-written read the way the database would run it, without running it: names, types and
+     * functions are resolved, so a mistake shows when it is saved rather than when someone opens it.
+     */
+    public void explain(String sql, List<?> parameters, int timeoutSeconds) {
+        Objects.requireNonNull(sql, "sql must not be null");
+        ReadOnlySql.requireReadOnly(sql);
+        readOnlyQuery("EXPLAIN " + stripTrailingSemicolon(sql), parameters, timeoutSeconds, 0, rs -> { });
+    }
+
+    /** {@link #explain} for a {@link #tenantQuery}. */
+    public void tenantExplain(String sql, List<?> parameters, int timeoutSeconds) {
+        if (!sql.toLowerCase(java.util.Locale.ROOT).contains("tenant_id")) {
+            throw new BaobabValidationException("The SQL must select tenant_id, so only this workspace's rows are read.");
+        }
+        ReadOnlySql.requireReadOnly(sql);
+        List<Object> all = new ArrayList<>(parameters);
+        all.add(TenantContext.requireTenantId());
+        explain("SELECT * FROM (" + stripTrailingSemicolon(sql) + "\n) baobab_raw WHERE tenant_id = ?", all, timeoutSeconds);
+    }
+
+    private static String stripTrailingSemicolon(String sql) {
+        String trimmed = sql.strip();
+        return trimmed.endsWith(";") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
+    }
+
+    /**
+     * Runs a read-only statement and hands each row to {@code rows} as it arrives, within {@code timeoutSeconds}.
+     * A {@code fetchSize} above 0 reads that many rows at a time, so a large result is never held in memory. Nothing
+     * the statement does can last, as with {@link #sql}. For planned queries such as {@code Baobab.query(...)}: the
+     * SQL must come from a planner, never from a request.
+     */
+    public void readOnlyQuery(String sql, List<?> parameters, int timeoutSeconds, int fetchSize,
+            org.springframework.jdbc.core.RowCallbackHandler rows) {
+        requireJdbcTemplate();
+        readOnly(() -> {
+            jdbcTemplate.query(connection -> {
+                var statement = connection.prepareStatement(sql);
+                statement.setQueryTimeout(Math.max(1, timeoutSeconds));
+                if (fetchSize > 0) statement.setFetchSize(fetchSize);
+                for (int i = 0; i < parameters.size(); i++) statement.setObject(i + 1, sqlDialect.jdbcValue(parameters.get(i)));
+                return statement;
+            }, rows);
+            return null;
+        });
     }
 
     /**

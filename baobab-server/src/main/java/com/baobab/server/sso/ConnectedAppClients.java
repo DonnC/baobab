@@ -34,11 +34,17 @@ class ConnectedAppClients implements RegisteredClientRepository {
         return apps.byClientId(clientId).filter(app -> Boolean.TRUE.equals(app.getEnabled())).map(this::client).orElse(null);
     }
 
+    private static String secrets(ConnectedApp app) {
+        if (app.getClientSecretHash() == null) return "none";
+        String previous = app.previousSecretInUse(java.time.Instant.now());
+        return previous == null ? app.getClientSecretHash() : app.getClientSecretHash() + OverlapSecrets.SEPARATOR + previous;
+    }
+
     private RegisteredClient client(ConnectedApp app) {
+        boolean serviceOnly = ConnectedAppService.serviceOnly(app);
         RegisteredClient.Builder client = RegisteredClient.withId(app.getClientId())
                 .clientId(app.getClientId())
                 .clientName(app.getAppName())
-                .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                 .redirectUris(uris -> uris.addAll(app.returnAddresses()))
                 .postLogoutRedirectUris(uris -> uris.addAll(app.signOutAddresses()))
                 .scope(OidcScopes.OPENID)
@@ -47,14 +53,21 @@ class ConnectedAppClients implements RegisteredClientRepository {
                         .requireAuthorizationConsent(!Boolean.FALSE.equals(app.getAskConsent())).build())
                 .tokenSettings(TokenSettings.builder().accessTokenTimeToLive(settings.accessTokenLifetime())
                         .refreshTokenTimeToLive(settings.refreshTokenLifetime()).reuseRefreshTokens(false).build());
+        if (!serviceOnly) {
+            // People sign in through it; an app used only by services has no return address and no sign-in.
+            client.authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE).authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN);
+        }
         if (app.publicClient()) {
             return client.clientAuthenticationMethod(ClientAuthenticationMethod.NONE).build();
         }
+        if (app.serviceUser() != null) {
+            // It may also call Baobab as itself, as its service user.
+            client.authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS);
+        }
         return client.clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_POST)
-                .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
-                // Until it has a secret, no password matches.
-                .clientSecret(app.getClientSecretHash() == null ? "none" : app.getClientSecretHash())
+                // Until it has a secret, no password matches. While the previous secret still works, both are given.
+                .clientSecret(secrets(app))
                 .build();
     }
 }

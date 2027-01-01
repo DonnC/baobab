@@ -24,7 +24,7 @@ export class TaskDetails {
   protected readonly problem = problem;
   protected readonly failure = signal('');
 
-  protected readonly task = resource({ params: () => this.name(), loader: ({ params }) => this.tasks.get(params) });
+  protected readonly task = resource({ params: () => this.name(), loader: ({ params, abortSignal }) => this.tasks.get(params, abortSignal) });
   private readonly values = linkedSignal(() => {
     const task = this.task.hasValue() ? this.task.value() : null;
     return { status: task?.status ?? '', priority: task?.priority ?? '', description: task?.description ?? '' };

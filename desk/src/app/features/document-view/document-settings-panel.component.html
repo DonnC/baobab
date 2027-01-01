@@ -1,0 +1,112 @@
+<button type="button" class="absolute inset-0 z-20 bg-background/40 backdrop-blur-[1px] lg:hidden"
+  title="Close Document Settings" (click)="closed.emit()"></button>
+<aside
+  class="absolute inset-y-0 right-0 z-30 flex w-[min(22rem,calc(100vw-3rem))] flex-col border-l border-border bg-card shadow-xl lg:static lg:z-auto lg:w-80 lg:shadow-none">
+  <div class="flex h-11 shrink-0 items-center justify-between border-b border-border px-4">
+    <div class="flex items-center gap-2">
+      <bb-icon name="settings" [size]="15" class="text-brand"></bb-icon>
+      <span class="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">Document</span>
+    </div>
+    <button type="button" (click)="closed.emit()"
+      class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      title="Close">
+      <bb-icon name="x" [size]="14"></bb-icon>
+    </button>
+  </div>
+
+  <div class="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
+    <div>
+      <span class="mb-1.5 block text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Record names</span>
+      <app-naming-rule [value]="autoname()" [fields]="namingFields()" [documentName]="documentType()" (valueChange)="set('autoname', $event || null)" />
+    </div>
+
+    <label class="flex cursor-pointer items-start justify-between gap-3 border-t border-border pt-4">
+      <span>
+        <span class="block text-xs font-medium text-foreground">Track changes</span>
+        <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">Creates Version rows when saved data
+          changes.</span>
+      </span>
+      <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
+        [checked]="trackChanges()" (change)="set('track_changes', $any($event.target).checked)">
+    </label>
+
+    <label class="flex cursor-pointer items-start justify-between gap-3 border-t border-border pt-4">
+      <span>
+        <span class="block text-xs font-medium text-foreground">Track views</span>
+        <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">Record who opens each record, for Activity and timelines.</span>
+      </span>
+      <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
+        [checked]="trackViews()" (change)="set('track_views', $any($event.target).checked)">
+    </label>
+
+    <label class="flex cursor-pointer items-start justify-between gap-3 border-t border-border pt-4">
+      <span>
+        <span class="block text-xs font-medium text-foreground">Readonly after save</span>
+        <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">Saved records open in readonly
+          mode.</span>
+      </span>
+      <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
+        [checked]="readonlyAfterSave()" (change)="set('readonly_after_save', $any($event.target).checked)">
+    </label>
+
+    <label class="flex cursor-pointer items-start justify-between gap-3 border-t border-border pt-4">
+      <span>
+        <span class="block text-xs font-medium text-foreground">User cannot create</span>
+        <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">Hides create actions for this
+          Document in Desk.</span>
+      </span>
+      <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
+        [checked]="userCannotCreate()" (change)="set('user_cannot_create', $any($event.target).checked)">
+    </label>
+
+    <label class="flex cursor-pointer items-start justify-between gap-3 border-t border-border pt-4">
+      <span>
+        <span class="block text-xs font-medium text-foreground">Allow workflows</span>
+        <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">People with the workflow action on this
+          Document can set up approvals for it.</span>
+      </span>
+      <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
+        [checked]="allowWorkflow()" (change)="set('allow_workflow', $any($event.target).checked)">
+    </label>
+
+    @if (!isChildTable() && !single()) {
+    <app-final-settings [submittable]="submittable()" (submittableChange)="setSubmittable($event)" />
+    }
+
+    @if (!isChildTable() && !single()) {
+    <app-tree-settings [documentType]="documentType()" [documentLabel]="contract()?.resource_label ?? documentType()"
+      [fields]="contract()?.fields ?? []" [value]="tree()" (valueChange)="set('tree', $event)" />
+    }
+
+    <label class="flex items-start justify-between gap-3 border-t border-border pt-4"
+      [class.cursor-pointer]="!isChildTable()" [class.opacity-50]="isChildTable()">
+      <span>
+        <span class="block text-xs font-medium text-foreground">Single</span>
+        <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">One record per workspace, such as
+          settings.</span>
+      </span>
+      <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
+        [checked]="single()" [disabled]="isChildTable()" (change)="set('single', $any($event.target).checked)">
+    </label>
+
+    <label class="flex items-start justify-between gap-3 border-t border-border pt-4"
+      [class.cursor-pointer]="!isChildTable()" [class.opacity-80]="isChildTable()">
+      <span>
+        <span class="block text-xs font-medium text-foreground">Child Document</span>
+        <span class="mt-0.5 block text-[11px] leading-4 text-muted-foreground">
+          {{ isChildTable()
+          ? 'Locked after enablement to protect existing rows.'
+          : 'Only for rows used by ChildTable fields.' }}
+        </span>
+      </span>
+      <input type="checkbox" class="mt-0.5 h-4 w-4 rounded-md border-border accent-emerald-600"
+        [checked]="isChildTable()" [disabled]="isChildTable()"
+        (change)="set('is_child_table', $any($event.target).checked)">
+    </label>
+
+    <div class="border-t border-border pt-4">
+      <p class="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Source</p>
+      <p class="mt-1 font-mono text-[11px] text-muted-foreground">builder.json</p>
+    </div>
+  </div>
+</aside>

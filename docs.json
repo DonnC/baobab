@@ -35,13 +35,21 @@
       {"title": "Creation and migration", "href": "/build/generation"},
       {"title": "Change documents that hold data", "href": "/build/schema-changes"},
       {"title": "Relations", "href": "/build/relations"},
+      {"title": "Trees and levels", "href": "/build/trees"},
+      {"title": "Final documents", "href": "/build/final-documents"},
       {"title": "Lifecycle and business rules", "href": "/build/lifecycle"},
+      {"title": "Workflows and approvals", "href": "/build/workflows"},
+      {"title": "Organization app", "href": "/build/organization"},
       {"title": "Document REST API", "href": "/build/document-api"},
       {"title": "Persistence and fetch planning", "href": "/build/persistence"},
+      {"title": "Queries", "href": "/build/queries"},
+      {"title": "Reports", "href": "/build/reports"},
       {"title": "Realtime delivery", "href": "/build/realtime"},
       {"title": "Notifications", "href": "/build/notifications"},
+      {"title": "Printing and PDFs", "href": "/build/printing"},
       {"title": "Import records", "href": "/build/data-import"},
       {"title": "Background work", "href": "/build/background-work"},
+      {"title": "Caches, locks and site events", "href": "/build/shared-caches-and-locks"},
       {"title": "Exception logs", "href": "/build/exception-logs"},
       {"title": "Activity and audit", "href": "/build/activity-audit"},
       {"title": "Assistant", "href": "/build/assistant"},
@@ -55,7 +63,8 @@
       {"title": "App Home", "href": "/build/app-home"},
       {"title": "Sign in with Baobab", "href": "/build/single-sign-on"},
       {"title": "APIs and integrations", "href": "/build/integrations"},
-      {"title": "External systems and data", "href": "/build/external-data"}
+      {"title": "External systems and data", "href": "/build/external-data"},
+      {"title": "Test your app", "href": "/build/testing"}
     ]},
     {"group": "Deployment and operations", "tab": "operate", "pages": [
       {"title": "Operate Baobab", "href": "/operate"},
@@ -63,7 +72,8 @@
       {"title": "Run the runtime download", "href": "/operate/runtime"},
       {"title": "Manage apps", "href": "/operate/apps"},
       {"title": "Configuration and Nginx", "href": "/operate/configuration"},
-      {"title": "Branding", "href": "/operate/branding"}
+      {"title": "Branding", "href": "/operate/branding"},
+      {"title": "System Settings", "href": "/operate/system-settings"}
     ]},
     {"group": "Technical reference", "tab": "reference", "pages": [
       {"title": "Reference and source", "href": "/reference"},

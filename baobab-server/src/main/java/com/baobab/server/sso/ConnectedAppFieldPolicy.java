@@ -17,6 +17,6 @@ class ConnectedAppFieldPolicy implements BaobabFieldPolicy {
 
     @Override
     public Set<String> protectedFields(String documentType) {
-        return BaobabConstants.Resources.CONNECTED_APP.equals(documentType) ? Set.of("client_id", "client_secret_hash") : Set.of();
+        return BaobabConstants.Resources.CONNECTED_APP.equals(documentType) ? Set.of("client_id", "client_secret_hash", "previous_secret_hash", "previous_secret_until") : Set.of();
     }
 }

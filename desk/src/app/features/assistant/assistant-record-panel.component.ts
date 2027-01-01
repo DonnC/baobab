@@ -4,6 +4,7 @@ import { BbIcon } from '@baobab/ui-angular';
 import { ASSISTANT_ROUTE, DESK_ROUTE } from '../../utils/constants/routes.const';
 import { AssistantChatComponent } from './assistant-chat.component';
 import { AssistantService } from './assistant.service';
+import { ResizablePanelDirective } from '../../shared/ui/resizable/resizable-panel.directive';
 
 /**
  * The chat beside a form, opened by the Assistant button in the record header. For a saved record it resumes the user's latest chat
@@ -12,13 +13,13 @@ import { AssistantService } from './assistant.service';
  */
 @Component({
   selector: 'app-assistant-record-panel',
-  imports: [RouterLink, BbIcon, AssistantChatComponent],
+  imports: [ResizablePanelDirective, RouterLink, BbIcon, AssistantChatComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'contents' },
   template: `
     <button type="button" class="absolute inset-0 z-20 bg-background/40 lg:hidden" title="Close the assistant" (click)="closed.emit()"></button>
-    <aside data-assistant-panel aria-label="Assistant"
-      class="absolute inset-y-0 right-0 z-30 flex w-[min(26rem,calc(100vw-3rem))] flex-col border-l border-border bg-card shadow-xl lg:static lg:z-auto lg:w-96 lg:shadow-none">
+    <aside data-assistant-panel aria-label="Assistant" bbResizablePanel="assistant"
+      class="absolute inset-y-0 right-0 z-30 flex w-[min(26rem,calc(100vw-3rem))] flex-col border-l border-border bg-card shadow-xl lg:relative lg:z-auto lg:w-96 lg:shadow-none">
       <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
         <div class="flex min-w-0 items-center gap-2">
           <bb-icon name="sparkles" [size]="15"></bb-icon>

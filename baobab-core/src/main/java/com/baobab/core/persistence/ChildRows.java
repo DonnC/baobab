@@ -59,6 +59,7 @@ final class ChildRows {
                     incomingChildren = (List<BaobabDocument>) resource.getAdditionalData().get(field.fieldname());
                 }
                 if (incomingChildren != null) {
+                    requireNoRowsInsideRows(childDef, field, incomingChildren);
                     Map<UUID, StoredChildRow> stored = new LinkedHashMap<>();
                     jdbcTemplate.query("SELECT * FROM " + sqlDialect.tableName(childDef.tableName())
                                     + " WHERE parent_id = ? AND parenttype = ? AND parentfield = ?",
@@ -128,6 +129,41 @@ final class ChildRows {
             }
         }
         return statementCount;
+    }
+
+    /** Refuses rows inside rows before anything of the save is written. */
+    @SuppressWarnings("unchecked")
+    void requireStorable(BResourceDefinition definition, BaobabDocument resource) {
+        for (BFieldDefinition field : definition.fields()) {
+            if (field.fieldtype() != BFieldType.TABLE || field.options() == null) continue;
+            BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(resource);
+            String propertyName = toCamelCase(field.fieldname());
+            Object value = wrapper.isReadableProperty(propertyName) ? wrapper.getPropertyValue(propertyName)
+                    : resource.getAdditionalData().get(field.fieldname());
+            if (value instanceof List<?> children && !children.isEmpty())
+                requireNoRowsInsideRows(db.metadata().getRequired(field.options()), field, (List<BaobabDocument>) children);
+        }
+    }
+
+    /**
+     * Rows are stored one level deep. A row type with a table of its own (made before such types were refused, or
+     * shipped in an app) would accept rows inside rows and silently drop them, so a save that carries any is refused.
+     */
+    private void requireNoRowsInsideRows(BResourceDefinition childDef, BFieldDefinition field, List<BaobabDocument> children) {
+        List<BFieldDefinition> innerTables = childDef.fields().stream().filter(inner -> inner.fieldtype() == BFieldType.TABLE).toList();
+        if (innerTables.isEmpty()) return;
+        for (BaobabDocument child : children) {
+            BeanWrapper wrapper = PropertyAccessorFactory.forBeanPropertyAccess(child);
+            for (BFieldDefinition inner : innerTables) {
+                String property = toCamelCase(inner.fieldname());
+                Object value = wrapper.isReadableProperty(property) ? wrapper.getPropertyValue(property)
+                        : child.getAdditionalData().get(inner.fieldname());
+                if (value instanceof java.util.Collection<?> rows && !rows.isEmpty()) {
+                    throw new com.baobab.core.exception.BaobabValidationException("Rows of " + field.label() + " cannot hold rows in "
+                            + inner.label() + ": a table inside table rows is not supported yet, so they would not be kept.");
+                }
+            }
+        }
     }
 
     private int insert(BResourceDefinition def, List<BaobabDocument> docs) {

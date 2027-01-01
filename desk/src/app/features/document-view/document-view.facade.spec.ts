@@ -19,7 +19,7 @@ describe('Opening a record', () => {
     const schema = { resource_name: 'Task', resource_label: 'Task', module: 'task', single: over.single, fields: [] };
     TestBed.configureTestingModule({ providers: [
         { provide: BaobabHttpService, useValue: { getDocument: () => over.record ?? of({ id: '1', name: 'TSK-1' }) } },
-        { provide: SchemaCacheService, useValue: { getSchema: () => of(schema), getFormRuntime: () => closed(), getAuthoring: () => closed() } },
+        { provide: SchemaCacheService, useValue: { getSchema: () => of(schema), getFormRuntime: () => closed(), getAuthoring: () => closed(), getSystemStatus: () => of(null) } },
         { provide: RequestContextService, useValue: { actor: () => 'me', tenantId: () => 'default' } },
         { provide: BaobabMediaService, useValue: { hydrateInitialRecord: (_: unknown, record: unknown) => of(record) } },
         { provide: RecordSharingService, useValue: { access: () => over.access ?? closed() } }

@@ -115,6 +115,22 @@ public class AuditTrailService {
         }
     }
 
+    /** 2 and 2.0 are the same value; a record read back from the database may carry either. */
+    static boolean sameNumber(Object oldValue, Object newValue) {
+        if (!(oldValue instanceof Number a) || !(newValue instanceof Number b)) return false;
+        try {
+            return new java.math.BigDecimal(a.toString()).compareTo(new java.math.BigDecimal(b.toString())) == 0;
+        } catch (NumberFormatException notFinite) {
+            return false;
+        }
+    }
+
+    /** A final document's status as people read it: Draft, Submitted or Cancelled. */
+    public static String status(BaobabDocument document) {
+        if (document == null) return null;
+        return document.isSubmitted() ? "Submitted" : document.isCancelled() ? "Cancelled" : "Draft";
+    }
+
     private Map<String, Object> calculateDiff(
             BResourceDefinition definition,
             BaobabDocument oldDocument,
@@ -124,7 +140,7 @@ public class AuditTrailService {
         for (BFieldDefinition field : definition.fields()) {
             Object oldValue = readFieldValue(oldDocument, field);
             Object newValue = readFieldValue(newDocument, field);
-            if (!Objects.equals(oldValue, newValue) && !sameRows(definition, field, oldValue, newValue)) {
+            if (!Objects.equals(oldValue, newValue) && !sameNumber(oldValue, newValue) && !sameRows(definition, field, oldValue, newValue)) {
                 boolean secret = isSecret(field);
                 if (field.fieldtype() == BFieldType.TABLE) {
                     oldValue = rows(field, oldValue);
@@ -135,6 +151,12 @@ public class AuditTrailService {
                 values.put(BaobabConstants.VersionFields.DIFF_NEW, secret && newValue != null ? BaobabConstants.MASKED_VALUE : newValue);
                 changes.put(field.fieldname(), values);
             }
+        }
+        if (definition.submittable() && oldDocument != null && !Objects.equals(status(oldDocument), status(newDocument))) {
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put(BaobabConstants.VersionFields.DIFF_OLD, status(oldDocument));
+            values.put(BaobabConstants.VersionFields.DIFF_NEW, status(newDocument));
+            changes.put(BaobabConstants.FIELD_DOCSTATUS, values);
         }
 
         return changes;

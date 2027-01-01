@@ -92,6 +92,17 @@ class BaobabRecordScopeIntegrationTest {
                 .andExpect(jsonPath("$[*].name", not(hasItem(southName))));
         as(get("/api/core/document/Task/options?limit=100"), clerk)
                 .andExpect(jsonPath("$.items[*].id", not(hasItem(southName))));
+        String northId = JsonPath.read(north, "$.id");
+        String southId = JsonPath.read(south, "$.id");
+        as(get("/api/core/document/Task/titles").param("ids", northId + "," + southId + ",not-an-id"), clerk)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$['" + northId + "']").value("North audit " + suffix))
+                .andExpect(jsonPath("$['" + southId + "']").doesNotExist())
+                .andExpect(jsonPath("$['not-an-id']").doesNotExist());
+        as(get("/api/core/document"), clerk)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.resource_name == 'Task')].module").exists())
+                .andExpect(jsonPath("$[0].fields").doesNotExist());
 
         as(get("/api/document/Task/" + southName), clerk).andExpect(status().isNotFound());
         as(put("/api/document/Task/" + southName).contentType(MediaType.APPLICATION_JSON)

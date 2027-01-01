@@ -1,7 +1,5 @@
-import { formatDate } from '@angular/common';
-
 import { BaobabDisplayAwareDocument, BaobabDocument, BaobabResourceDefinition } from '../../data-access/models/baobab-api.models';
-import { SYSTEM_DATE_FORMAT, SYSTEM_DATE_TIME_FORMAT } from '../constants/ui-shell.const';
+import { formatDay, formatMoment, formatNumber, regionalFormat } from './regional-format';
 
 export interface ListViewColumn {
   key: string;
@@ -17,6 +15,7 @@ export interface ListCellDisplay {
   tone: 'default' | 'muted' | 'success';
 }
 
+const NUMBER_FIELD_TYPES = new Set(['int', 'float', 'currency', 'percent']);
 const NON_EXPORTABLE_FIELD_TYPES = new Set(['attach', 'attachment', 'signature', 'table', 'childtable', 'jsontable']);
 
 const DEFAULT_COLUMNS: ListViewColumn[] = [
@@ -32,8 +31,13 @@ export const buildListColumns = (schema: BaobabResourceDefinition): ListViewColu
       fieldtype: field.fieldtype
     }));
 
+  // A random id (UUID) means nothing to a person: when other columns name the record, the id column is left out.
+  // Otherwise it is labelled ID if a field already shows as "Name".
+  const randomId = (schema.autoname ?? '').toUpperCase() === 'UUID' && dynamicColumns.length > 0;
+  const nameTaken = dynamicColumns.some(column => column.label?.trim().toLowerCase() === 'name');
+  const idColumns = randomId ? [] : DEFAULT_COLUMNS.map(column => nameTaken ? { ...column, label: 'ID' } : column);
   const seen = new Set<string>();
-  return [...DEFAULT_COLUMNS, ...dynamicColumns].filter(column => {
+  return [...idColumns, ...dynamicColumns].filter(column => {
     if (seen.has(column.key)) {
       return false;
     }
@@ -100,7 +104,16 @@ export const buildCellDisplay = (
     // A date field, or a value with no time of day, has no time worth showing.
     const dateOnly = normalizedFieldType === 'date' || (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value));
     return {
-      text: formatDate(value, dateOnly ? SYSTEM_DATE_FORMAT : SYSTEM_DATE_TIME_FORMAT, 'en-GB'),
+      text: dateOnly ? formatDay(value as string) : formatMoment(value as string),
+      icon: null,
+      tone: 'default'
+    };
+  }
+
+  if (NUMBER_FIELD_TYPES.has(normalizedFieldType ?? '') && (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))))) {
+    // Amounts keep the workspace's currency places; other numbers keep the decimals they have.
+    return {
+      text: formatNumber(value, normalizedFieldType === 'currency' ? regionalFormat().currencyPrecision : undefined),
       icon: null,
       tone: 'default'
     };

@@ -27,6 +27,9 @@ public class BaobabClientScriptService {
     private final DocumentService<BaobabDocument> documentService;
     private final BResourceRegistry resourceRegistry;
     private final Cache clientScriptCache;
+    private final Cache formRuntimeCache;
+    /** The code Desk runs; see {@code ClientScriptApproval}. */
+    static final String APPROVED = "approved_script";
 
     public BaobabClientScriptService(
             BaobabDB baobabDB,
@@ -37,6 +40,7 @@ public class BaobabClientScriptService {
         this.documentService = documentService;
         this.resourceRegistry = resourceRegistry;
         this.clientScriptCache = caches.workspace(BaobabConstants.CacheRegions.CLIENT_SCRIPTS);
+        this.formRuntimeCache = caches.workspace(BaobabConstants.CacheRegions.METADATA_FORM_RUNTIME);
     }
 
     public BaobabClientScriptDefinition save(String documentType, BaobabClientScriptDefinition definition) {
@@ -60,7 +64,7 @@ public class BaobabClientScriptService {
                     saved.version(),
                     definition.metadata());
         }
-        clientScriptCache.put(cacheKey(documentType), saved);
+        forget(documentType);
         return saved;
     }
 
@@ -71,6 +75,31 @@ public class BaobabClientScriptService {
                     clientScriptCache.put(cacheKey(documentType), definition);
                     return definition;
                 }));
+    }
+
+    /**
+     * The script Desk runs: the approved code. A script saved before approval existed has none yet and runs as saved;
+     * one with nothing approved yet is off until a change is approved.
+     */
+    public Optional<BaobabClientScriptDefinition> runnable(String documentType) {
+        return Optional.ofNullable(clientScriptCache.get(runKey(documentType), BaobabClientScriptDefinition.class))
+                .or(() -> findDocument(documentType).map(document -> {
+                    BaobabClientScriptDefinition saved = toDefinition(document);
+                    Object approved = document.getData().get(APPROVED);
+                    String code = approved == null ? saved.script() : approved.toString();
+                    BaobabClientScriptDefinition runs = new BaobabClientScriptDefinition(code,
+                            saved.enabled() && code != null && !code.isBlank(), saved.version(), saved.metadata());
+                    clientScriptCache.put(runKey(documentType), runs);
+                    return runs;
+                }));
+    }
+
+    /** Drops what is cached for a document's script, after it was saved or deleted anywhere. */
+    public void forget(String documentType) {
+        clientScriptCache.evict(cacheKey(documentType));
+        clientScriptCache.evict(runKey(documentType));
+        // The form's description carries the script it runs.
+        formRuntimeCache.evict(documentType);
     }
 
     private Optional<GenericDocument> findDocument(String documentType) {
@@ -120,6 +149,10 @@ public class BaobabClientScriptService {
 
     private String cacheKey(String documentType) {
         return documentType.toLowerCase();
+    }
+
+    private String runKey(String documentType) {
+        return "run:" + documentType.toLowerCase();
     }
 
     private String stringValue(Object value) {

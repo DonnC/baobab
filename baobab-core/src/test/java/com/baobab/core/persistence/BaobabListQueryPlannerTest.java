@@ -44,6 +44,15 @@ class BaobabListQueryPlannerTest {
     }
 
     @Test
+    void aCappedCountStopsReadingAtTheCap() {
+        var definition = new BResourceDefinition("Transfer", "Transfer", "stock", "tabTransfer", true, "UUID",
+                List.of(new BFieldDefinition("a", "sender", "Sender", BFieldType.DATA, FieldStorage.PHYSICAL, false, null, true, true)));
+        var plan = planner.planCountQuery(definition, List.of(new FilterCriterion("sender", SqlFilterOperator.EQ, "North")), "default", 1001);
+        assertThat(plan.sql()).startsWith("SELECT COUNT(*) FROM (SELECT 1 AS one FROM ").endsWith(" LIMIT 1001) capped");
+        assertThat(plan.parameters()).containsExactly("default", "North");
+    }
+
+    @Test
     void shouldBuildTenantScopedQueryForPhysicalAndJsonbFilters() {
         BResourceDefinition definition = new BResourceDefinition(
                 "Task",
@@ -75,7 +84,7 @@ class BaobabListQueryPlannerTest {
                 .contains("tenant_id = ?")
                 .contains("status = ?")
                 .contains("additional_data ->> 'description' LIKE ?")
-                .contains("ORDER BY created_at DESC LIMIT ? OFFSET ?");
+                .contains("ORDER BY modified_at DESC, created_at DESC, id DESC LIMIT ? OFFSET ?");
         assertThat(plan.parameters()).containsExactly("tenant-a", "Open", "%follow up%", 20, 0);
     }
 
@@ -250,12 +259,50 @@ class BaobabListQueryPlannerTest {
                 .contains("LOWER(subject) LIKE ?")
                 .contains("(additional_data ->> 'notes' IS NULL OR additional_data ->> 'notes' <> ?)")
                 .contains("subject IS NOT NULL")
-                .endsWith("ORDER BY additional_data ->> 'notes' DESC, created_at DESC LIMIT ? OFFSET ?");
+                .endsWith("ORDER BY additional_data ->> 'notes' DESC NULLS LAST, modified_at DESC, created_at DESC, id DESC LIMIT ? OFFSET ?");
         assertThat(list.parameters()).containsExactly("tenant-a", "%north%", "x", 10, 20);
         assertThat(count.sql()).startsWith("SELECT COUNT(*) FROM \"tabTask\"").doesNotContain("ORDER BY");
         assertThat(count.parameters()).containsExactly("tenant-a", "%north%", "x");
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
                 planner.planListQuery(definition, List.of(), ListOrder.ascending("items"), 10, 0, "tenant-a"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void underATreeRecordFewSortedRowsAreSortedAloneAndUnitsBindAsOneArray() {
+        InMemoryBResourceRegistry registry = new InMemoryBResourceRegistry();
+        BResourceDefinition unit = new BResourceDefinition("Unit", "Unit", "org", "tabUnit", true, "UUID",
+                List.of(new BFieldDefinition("u-parent", "parent", "Parent", BFieldType.LINK, FieldStorage.PHYSICAL, false, null, true, true, "Unit")))
+                .withTree(new com.baobab.core.metadata.BTreeSettings("parent", null, null, null, null, null, null));
+        registry.register(unit);
+        BResourceDefinition stint = new BResourceDefinition("Stint", "Stint", "org", "tabStint", true, "UUID",
+                List.of(new BFieldDefinition("s-unit", "unit", "Unit", BFieldType.LINK, FieldStorage.PHYSICAL, false, null, true, true, "Unit"),
+                        new BFieldDefinition("s-from", "from_date", "From", BFieldType.DATE, FieldStorage.PHYSICAL, false, null, true, true)));
+        java.util.UUID top = java.util.UUID.randomUUID();
+        java.util.UUID below = java.util.UUID.randomUUID();
+        record Spot(java.util.UUID id, String below) implements BaobabListQueryPlanner.TreeLocator.Place {}
+        java.util.concurrent.atomic.AtomicBoolean few = new java.util.concurrent.atomic.AtomicBoolean(true);
+        BaobabListQueryPlanner planner = new BaobabListQueryPlanner(registry, BaobabSqlDialect.POSTGRESQL);
+        planner.treeLocator(new BaobabListQueryPlanner.TreeLocator<Spot>() {
+            public java.util.Optional<Spot> locate(BResourceDefinition definition, String tenantId, String nameOrId) {
+                return java.util.Optional.of(new Spot(top, "/" + top + "/"));
+            }
+            public java.util.Optional<List<java.util.UUID>> idsUnder(BResourceDefinition definition, String tenantId, Place place, int max) {
+                return java.util.Optional.of(List.of(below));
+            }
+            public boolean fewRows(String select, List<Object> parameters, int max) {
+                return few.get();
+            }
+        });
+        List<FilterCriterion> filters = List.of(new FilterCriterion("unit", SqlFilterOperator.DESCENDANT_OF_OR_SELF, top.toString()));
+
+        ListQueryPlan sorted = planner.planListQuery(stint, filters, ListOrder.ascending("from_date"), 20, 0, "t");
+        assertThat(sorted.sql()).startsWith("SELECT * FROM (SELECT * FROM").contains("unit = ANY (CAST(? AS uuid[]))")
+                .contains(" OFFSET 0) few ORDER BY from_date ASC");
+        assertThat(sorted.parameters()).contains("{" + below + "," + top + "}");
+
+        few.set(false);
+        assertThat(planner.planListQuery(stint, filters, ListOrder.ascending("from_date"), 20, 0, "t").sql())
+                .doesNotContain("OFFSET 0) few");
     }
 }

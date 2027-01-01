@@ -1,0 +1,6 @@
+{
+  "document": "Project",
+  "relations": {
+    "sponsor": { "label": "Sponsor", "can": ["activate"] }
+  }
+}

@@ -45,11 +45,16 @@ public class ScheduledJobService extends DocumentService<ScheduledJob> {
      * Accepts Spring cron expressions with seconds and macros such as {@code @daily}.
      */
     public static Instant nextRun(String schedule, Instant after) {
+        return nextRun(schedule, after, ZoneId.systemDefault());
+    }
+
+    /** The next run after {@code after}, reading the schedule's times in {@code zone}, such as a workspace's time zone. */
+    public static Instant nextRun(String schedule, Instant after, ZoneId zone) {
         if (schedule == null || schedule.isBlank()) {
             throw new BaobabValidationException("Schedule is required.");
         }
         try {
-            ZonedDateTime next = CronExpression.parse(schedule.trim()).next(after.atZone(ZoneId.systemDefault()));
+            ZonedDateTime next = CronExpression.parse(schedule.trim()).next(after.atZone(zone));
             if (next == null) {
                 throw new BaobabValidationException("Schedule " + schedule + " never runs.");
             }

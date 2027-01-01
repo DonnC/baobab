@@ -1,4 +1,4 @@
-import { Tab, TabList, TabPanel, Tabs } from '@angular/aria/tabs';
+import { Tab, TabContent, TabList, TabPanel, Tabs } from '@angular/aria/tabs';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -23,8 +23,11 @@ import { AutomationService } from '../../automation/automation.service';
 import { AuditService } from '../../audit/audit.service';
 import { BaobabDocument } from '../../../data-access/models/baobab-api.models';
 import { MentionInputComponent } from '../../mentions/mention-input.component';
+import { SeenByComponent } from './seen-by.component';
 import { MentionTextComponent } from '../../mentions/mention-text.component';
 import { DocumentAutomationComponent } from '../../automation/document-automation.component';
+import { ResizablePanelDirective } from '../../../shared/ui/resizable/resizable-panel.directive';
+import { FeedEntryComponent } from '../../../shared/ui/feed-entry/feed-entry.component';
 
 export type ActivityTab = 'trail' | 'comments' | 'automation';
 
@@ -39,6 +42,11 @@ interface CommentRecord {
     href: string;
   }>;
 }
+
+/** A date and time as the server writes it: 2026-12-30T15:57:21.064227Z. */
+const ISO_MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
+
+type ActivityChange = VersionRecord['changes'][number];
 
 interface VersionRecord {
   id: string;
@@ -55,194 +63,8 @@ interface VersionRecord {
 @Component({
   selector: 'app-activity-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Tab, TabList, TabPanel, Tabs, RouterLink, BbIcon, BbDatetime, DocumentAutomationComponent, MentionInputComponent, MentionTextComponent],
-  template: `
-    @if (collapsed()) {
-      <div class="h-full w-3 shrink-0 border-l border-border bg-card"></div>
-    } @else {
-      <aside ngTabs class="flex h-full w-80 shrink-0 flex-col overflow-hidden border-l border-border bg-card">
-        <div class="flex shrink-0 items-center gap-3 border-b border-border px-4 py-2.5">
-          <div ngTabList class="flex items-center gap-3" aria-label="Activity and comments" [selectedTab]="activeTab()" (selectedTabChange)="activeTab.set($any($event))">
-            <button type="button" ngTab value="trail"
-              [class]="activeTab() === 'trail'
-                ? 'flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs font-medium text-foreground'
-                : 'flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
-              Activity
-            </button>
-            <button type="button" ngTab value="comments"
-              [class]="activeTab() === 'comments'
-                ? 'flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs font-medium text-foreground'
-                : 'flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
-              Comments@if (comments().length > 0) { <span class="rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">{{ comments().length }}</span> }
-            </button>
-            @if (automation.access().read) {
-            <button type="button" ngTab value="automation" title="Bot runs on this record" aria-label="Bot runs"
-              [class]="activeTab() === 'automation'
-                ? 'flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs font-medium text-foreground'
-                : 'flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'">
-              <bb-icon name="bot" [size]="14"></bb-icon>
-            </button>
-            }
-          </div>
-            @if (timeline(); as params) {
-            <a [routerLink]="timelineLink" [queryParams]="params" title="Timeline" aria-label="Timeline"
-              class="ml-auto flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
-              <bb-icon name="play" [size]="14"></bb-icon>
-            </a>
-            }
-            <button type="button" (click)="refreshActiveTab()" [disabled]="activeTabLoading()" [class.ml-auto]="!timeline()"
-              class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
-              title="Refresh">
-              <bb-icon name="refresh-cw" [size]="14"></bb-icon>
-            </button>
-        </div>
-
-        <div ngTabPanel [value]="activeTab()" class="flex min-h-0 flex-1 flex-col">
-        @if (activeTab() === 'trail') {
-          <div class="flex-1 overflow-y-auto divide-y divide-border">
-              @for (item of activityItems(); track item.id ?? item.title + item.timestamp) {
-                <article class="px-4 py-3">
-                  <div class="flex items-start gap-2.5">
-                    <div class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-muted text-[9px] font-bold text-brand">
-                      @if (item.actor) { {{ initials(item.actor) }} } @else { <bb-icon name="plus" [size]="12"></bb-icon> }
-                    </div>
-                    <div class="min-w-0 flex-1">
-                      <div class="mb-1.5 flex flex-wrap items-baseline gap-1.5">
-                        <span class="text-[11px] font-semibold text-foreground">{{ item.title }}</span>
-                        <span class="text-[10px] text-muted-foreground">&middot; <bb-datetime [value]="item.timestamp" /></span>
-                      </div>
-                      @if (item.detail) {
-                      <p class="text-xs leading-relaxed text-muted-foreground">{{ item.detail }}</p>
-                      }
-                  @if (item.changes?.length) {
-                    <div class="mt-2 space-y-2 text-[10px] leading-relaxed">
-                      @for (change of item.changes ?? []; track change.field) {
-                        @if (change.codeDiff?.length) {
-                        <div class="overflow-hidden rounded-md border border-border/70 bg-[#0f172a]">
-                          <div class="flex items-center justify-between border-b border-white/10 px-2 py-1.5">
-                            <span class="font-semibold tracking-wide text-slate-300">{{ fieldLabel(change.field) }}</span>
-                            <span class="rounded-md border border-white/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-widest text-muted-foreground">code diff</span>
-                          </div>
-                          <div class="max-h-72 overflow-auto py-1 font-mono text-[10px] leading-4">
-                            @for (line of change.codeDiff; track $index) {
-                            <div class="grid grid-cols-[2.25rem_1rem_minmax(0,1fr)] px-2"
-                              [class.bg-emerald-950]="line.type === 'added'"
-                              [class.text-emerald-200]="line.type === 'added'"
-                              [class.bg-rose-950]="line.type === 'removed'"
-                              [class.text-rose-200]="line.type === 'removed'"
-                              [class.bg-slate-800]="line.type === 'unchanged' && line.lineNumber === null"
-                              [class.text-muted-foreground]="line.type === 'unchanged' && line.lineNumber === null"
-                              [class.text-slate-300]="line.type === 'unchanged' && line.lineNumber !== null">
-                              <span class="select-none text-right opacity-60">{{ line.lineNumber ?? '' }}</span>
-                              <span class="select-none text-center">{{ codeDiffPrefix(line) }}</span>
-                              <code class="whitespace-pre-wrap break-words">{{ line.content || ' ' }}</code>
-                            </div>
-                            }
-                          </div>
-                        </div>
-                        } @else {
-                        <div class="rounded-md border border-border/70 bg-muted/40 p-2">
-                          <p class="mb-1 font-semibold text-muted-foreground">{{ fieldLabel(change.field) }}</p>
-                          <div class="space-y-1 font-mono">
-                            <div class="text-destructive line-through decoration-rose-300">{{ display(change.field, change.from) }}</div>
-                            <div class="text-brand">+ {{ display(change.field, change.to) }}</div>
-                          </div>
-                        </div>
-                        }
-                      }
-                    </div>
-                  }
-                    </div>
-                  </div>
-                </article>
-              } @empty {
-                <p class="px-4 py-6 text-sm text-muted-foreground">{{ loadingVersions() ? 'Loading activity...' : changesError() || 'No field changes recorded.' }}</p>
-              }
-          </div>
-        }
-
-        @if (activeTab() === 'trail') {
-          @if (hasMoreVersions()) {
-            <div class="border-t border-border px-4 py-3 text-xs">
-              <a [routerLink]="versionsLink" [queryParams]="versionsQuery()" class="font-medium text-brand hover:underline">View more field changes</a>
-            </div>
-          }
-        }
-
-        @if (activeTab() === 'automation') {
-          <app-document-automation [documentType]="documentType()" [documentName]="documentName() ?? documentId()"
-            [refresh]="automationRefresh()"></app-document-automation>
-        }
-
-        @if (activeTab() === 'comments') {
-          <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
-            <div class="space-y-3">
-              @for (comment of comments(); track comment.id) {
-                <div class="flex gap-2.5">
-                  <div class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-muted text-[9px] font-bold text-brand">
-                    {{ initials(comment.createdBy) }}
-                  </div>
-                  <div class="flex-1">
-                    <div class="mb-1 flex items-baseline gap-2">
-                      <span class="text-[11px] font-semibold text-foreground">{{ comment.createdBy }}</span>
-                      <span class="text-[10px] text-muted-foreground"><bb-datetime [value]="comment.createdAt" /></span>
-                    </div>
-                    <app-mention-text class="block whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground" [text]="comment.content" />
-                    @if (comment.attachments.length > 0) {
-                    <div class="mt-2 flex flex-wrap gap-2">
-                      @for (attachment of comment.attachments; track attachment.id) {
-                      <a [href]="attachment.href" target="_blank"
-                        class="bb-btn">
-                        <bb-icon name="paperclip" [size]="12"></bb-icon>
-                        {{ attachment.label }}
-                      </a>
-                      }
-                    </div>
-                    }
-                  </div>
-                </div>
-              } @empty {
-                <p class="py-2 text-sm text-muted-foreground">{{ loadingComments() ? 'Loading comments...' : 'No comments yet.' }}</p>
-              }
-            </div>
-
-            @if (documentName()) {
-              <div class="rounded-md border border-border">
-                <app-mention-input #composer [documentType]="documentType()!" [name]="documentName()!" [canShare]="canShare()"
-                  [(text)]="newComment" placeholder="Add a comment, @ to mention" />
-                @if (pendingFiles().length > 0) {
-                <div class="border-t border-border px-3 py-2">
-                  <p class="mb-1.5 text-[11px] text-muted-foreground">These files are sent with your comment when you post it.</p>
-                  <div class="flex flex-wrap gap-2">
-                    @for (file of pendingFiles(); track file.name + file.size) {
-                    <span class="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-1 text-[11px] text-muted-foreground">
-                      <bb-icon name="paperclip" [size]="12"></bb-icon>
-                      {{ file.name }}
-                    </span>
-                    }
-                  </div>
-                </div>
-                }
-                <div class="flex items-center justify-between border-t border-border bg-muted px-2 py-1.5">
-                  <label title="Attach files to this comment"
-                    class="flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground">
-                    <bb-icon name="paperclip" [size]="14"></bb-icon>
-                    <span>Attach</span>
-                    <input type="file" multiple class="hidden" (change)="queueAttachments($event)">
-                  </label>
-                  <button type="button" [disabled]="!newComment().trim() || submitting()" (click)="submitComment(composer.stored())"
-                    class="rounded-md bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
-                    {{ submitting() ? 'Posting...' : 'Post comment' }}
-                  </button>
-                </div>
-              </div>
-            }
-          </div>
-        }
-        </div>
-      </aside>
-    }
-  `
+  imports: [SeenByComponent, ResizablePanelDirective, FeedEntryComponent, Tab, TabContent, TabList, TabPanel, Tabs, RouterLink, BbIcon, DocumentAutomationComponent, MentionInputComponent, MentionTextComponent],
+  templateUrl: './activity-panel.component.html'
 })
 export class ActivityPanelComponent {
   private readonly http = inject(BaobabHttpService);
@@ -282,6 +104,8 @@ export class ActivityPanelComponent {
   readonly documentName = input<string | null>(null);
   readonly documentId = input<string | null>(null);
   readonly collapsed = input(false);
+  /** The record's type tracks views, so the Activity tab says how many people saw it this week. */
+  readonly trackViews = input(false);
   /** Field labels by field name, so changes read "End Date" rather than "end_date". */
   readonly fieldLabels = input<Record<string, string>>({});
   /** Link fields and the document each points to. */
@@ -581,10 +405,34 @@ export class ActivityPanelComponent {
     return documentTypeMatches && referenceMatches;
   }
 
-  /** A changed value as people know it: a linked record by its name rather than its id. */
+  /** A changed value as people know it: a linked record by its name, a moment in local time, rich text as its words. */
   protected display(field: string, value: string): string {
     const target = this.linkTargets()[field];
-    return (target && this.linkNames()[`${target}:${value}`]) || value;
+    const linked = target && this.linkNames()[`${target}:${value}`];
+    if (linked) return linked;
+    if (value === 'true' || value === 'false') return value === 'true' ? 'Yes' : 'No';
+    if (ISO_MOMENT.test(value)) {
+      const moment = new Date(value);
+      if (!Number.isNaN(moment.getTime())) return moment.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    }
+    if (/<[a-z][^>]*>/i.test(value)) {
+      const text = new DOMParser().parseFromString(value, 'text/html').body.textContent?.trim() ?? '';
+      return text.length > 160 ? `${text.slice(0, 160)}…` : text;
+    }
+    return value;
+  }
+
+  protected isEmpty(value: string | null | undefined): boolean {
+    return value === null || value === undefined || value === '' || value === 'empty';
+  }
+
+  /** The changes shown as rows of one card; code changes get their own diff below it. */
+  protected plainChanges(changes: ActivityChange[] | undefined): ActivityChange[] {
+    return (changes ?? []).filter(change => !change.codeDiff?.length);
+  }
+
+  protected codeChanges(changes: ActivityChange[] | undefined): ActivityChange[] {
+    return (changes ?? []).filter(change => change.codeDiff?.length);
   }
 
   private resolveLinkNames(): void {

@@ -35,9 +35,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Sessions, tokens and machine clients, through the whole filter chain. */
+/** Sessions, tokens and machine clients, through the whole filter chain, with sessions in the database (Redis: RedisSessionsIntegrationTest). */
 @SpringBootTest(classes = BaobabServerApplication.class, properties = {
-        "baobab.security.development-actor-auth-enabled=false", "baobab.security.login-rate-limit.account-attempts=1000",
+        "baobab.redis.enabled=false", "baobab.security.development-actor-auth-enabled=false", "baobab.security.login-rate-limit.account-attempts=1000",
         "baobab.security.login-rate-limit.address-attempts=1000"})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")

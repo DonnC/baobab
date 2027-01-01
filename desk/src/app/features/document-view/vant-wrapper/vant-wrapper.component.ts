@@ -43,7 +43,8 @@ export class VantWrapperComponent {
     const data = this.initialData() ?? {};
     if (!this.readonly() && !this.metadata()['read_only']) return data;
     const display = {...data};
-    for (const section of this.effectiveDocument()?.sections ?? []) {
+    const form = this.effectiveDocument();
+    for (const section of [...(form?.sections ?? []), ...(form?.steps ?? []).flatMap(step => step.sections ?? [])]) {
       for (const column of section.columns ?? []) {
         for (const field of column.fields ?? []) {
           if (field.fieldtype === 'Datetime') display[field.fieldname] = readonlyDatetimeLocal(data[field.fieldname]);
@@ -70,11 +71,14 @@ export class VantWrapperComponent {
     const serverReadOnly = rendering && Boolean(this.metadata()['read_only']);
     const title = rendering ? this.displayTitle() : null;
     const module = rendering ? this.displayModule() : null;
-    if (!detachedScript && !loneGeneratedSection && !title && !module && !serverReadOnly) {
+    // A form whose designer named no button saves with "Save", not the form builder's generic "Submit".
+    const unnamedSubmit = rendering && !schema.actions?.submit?.label;
+    if (!detachedScript && !loneGeneratedSection && !title && !module && !serverReadOnly && !unnamedSubmit) {
       return schema;
     }
 
     const effective: DocumentDefinition = structuredClone(schema);
+    if (unnamedSubmit) effective.actions = {...effective.actions, submit: {visible: true, ...effective.actions?.submit, label: 'Save'}};
     if (serverReadOnly) {
       effective.actions = {...effective.actions, submit: {label: 'Save', ...effective.actions?.submit, visible: false}};
       // Vant1.2's per-field overlay masks Link navigation. Document-level readonly still locks every input.

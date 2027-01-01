@@ -1,0 +1,14 @@
+{
+  "layout_key": "task.timesheet-slip",
+  "title": "Timesheet slip",
+  "document_type": "Timesheet",
+  "module": "task",
+  "enabled": true,
+  "is_default": false,
+  "paper": "A5",
+  "orientation": "Landscape",
+  "margin_mm": 12,
+  "body": "<h1 class=\"slip-title\">Timesheet ${document.name}</h1>\n<table class=\"slip\">\n  <tr><th>Person</th><td>${doc.user_id!}</td><th>Date</th><td>${doc.log_date!}</td></tr>\n  <tr><th>Project</th><td>${doc.project!}</td><th>Task</th><td>${doc.task!}</td></tr>\n  <tr><th>Hours</th><td class=\"hours\">${doc.hours!}</td><th></th><td></td></tr>\n</table>\n<#if doc.notes?has_content><h2>Notes</h2><p>${doc.notes}</p></#if>\n<div class=\"signatures\"><div>Worked by</div><div>Approved by</div></div>",
+  "footer": "Printed by ${printed.by} on ${printed.at}",
+  "styles": ".slip-title{font-size:16pt;margin:0 0 8pt}\n.slip{width:100%;border-collapse:collapse}\n.slip th{text-align:left;color:#555;font-weight:600;width:18%;padding:4pt}\n.slip td{padding:4pt;border-bottom:1px solid #ddd}\n.hours{font-size:14pt;font-weight:700}\n.signatures{display:table;width:100%;margin-top:28pt}\n.signatures div{display:table-cell;width:50%;padding-top:18pt;border-top:1px solid #999;margin-right:12pt}"
+}

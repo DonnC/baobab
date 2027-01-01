@@ -71,13 +71,13 @@ public final class FieldDefaults {
             return value;
         }
         if (field.fieldtype() == BFieldType.DATE && isWord(text, "today")) {
-            return LocalDate.now().toString();
+            return LocalDate.now(zone()).toString();
         }
         if (field.fieldtype() == BFieldType.DATETIME && isWord(text, "now")) {
-            return LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS).toString();
+            return LocalDateTime.now(zone()).truncatedTo(ChronoUnit.SECONDS).toString();
         }
         if (field.fieldtype() == BFieldType.DATETIME && isWord(text, "today")) {
-            return LocalDate.now().atStartOfDay().toString();
+            return LocalDate.now(zone()).atStartOfDay().toString();
         }
         return value;
     }
@@ -136,5 +136,14 @@ public final class FieldDefaults {
 
     private static String name(BFieldDefinition field) {
         return field.label() == null || field.label().isBlank() ? field.fieldname() : field.label();
+    }
+
+    /** The workspace's time zone, or the server's outside a running application. */
+    private static java.time.ZoneId zone() {
+        try {
+            return com.baobab.core.Baobab.settings().regional().timeZone();
+        } catch (RuntimeException notRunning) {
+            return java.time.ZoneId.systemDefault();
+        }
     }
 }

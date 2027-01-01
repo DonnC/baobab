@@ -27,6 +27,15 @@ public final class SimpleTemplate {
         return out.toString();
     }
 
+    /** The paths of every {@code {{ path }}} placeholder in a template, in order, such as {@code doc.name}. */
+    public static java.util.List<String> placeholders(String template) {
+        java.util.List<String> paths = new java.util.ArrayList<>();
+        if (template == null || template.indexOf("{{") < 0) return paths;
+        Matcher matcher = PLACEHOLDER.matcher(template);
+        while (matcher.find()) paths.add(matcher.group(1));
+        return paths;
+    }
+
     @SuppressWarnings("unchecked")
     private static Object lookup(Map<String, ?> context, String path) {
         Object current = context;

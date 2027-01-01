@@ -34,7 +34,7 @@ import com.baobab.core.service.DocumentService;
 import com.baobab.core.service.GenericDocumentService;
 import com.baobab.server.authoring.BaobabDocumentAuthoringStore;
 import com.baobab.server.authoring.InMemoryBaobabDocumentAuthoringStore;
-import com.baobab.server.files.BaobabFileStorageProvider;
+import com.baobab.core.files.BaobabFileStorageProvider;
 import com.baobab.server.files.BaobabFileStorageProviderRegistry;
 import com.baobab.server.files.FilesystemBaobabFileStorageProvider;
 import tools.jackson.databind.ObjectMapper;
@@ -157,12 +157,15 @@ public class BaobabCoreConfiguration {
     }
 
     @Bean
-    public RealtimePublisher realtimePublisher(ObjectProvider<SimpMessagingTemplate> messagingTemplateProvider) {
+    public RealtimePublisher realtimePublisher(ObjectProvider<SimpMessagingTemplate> messagingTemplateProvider,
+                                               ObjectProvider<com.baobab.core.siteevent.BaobabSiteEvents> siteEvents) {
         SimpMessagingTemplate messagingTemplate = messagingTemplateProvider.getIfAvailable();
         if (messagingTemplate == null) {
             return new NoOpRealtimePublisher();
         }
-        return new com.baobab.server.realtime.StompRealtimePublisher(messagingTemplate);
+        RealtimePublisher local = new com.baobab.server.realtime.StompRealtimePublisher(messagingTemplate);
+        com.baobab.core.siteevent.BaobabSiteEvents events = siteEvents.getIfAvailable();
+        return events == null ? local : new com.baobab.server.realtime.SiteWideRealtimePublisher(local, events);
     }
 
     @Bean
@@ -201,6 +204,18 @@ public class BaobabCoreConfiguration {
         dataSource.setPassword(properties.getPassword());
         if (properties.getDriverClassName() != null && !properties.getDriverClassName().isBlank()) {
             dataSource.setDriverClassName(properties.getDriverClassName());
+        }
+        if (dataSource.getJdbcUrl() != null && dataSource.getJdbcUrl().startsWith("jdbc:postgresql:")) {
+            // The database's own views of sessions and slow statements say which are Baobab's.
+            dataSource.addDataSourceProperty("ApplicationName", "baobab");
+            // An optional limit on any one statement of Baobab's own (off by default: index builds and exports can be long).
+            String timeout = properties.getStatementTimeout();
+            if (timeout != null && !timeout.isBlank() && !"0".equals(timeout.trim())) {
+                if (!timeout.trim().matches("[0-9]+(ms|s|min|h)?")) {
+                    throw new com.baobab.core.exception.BaobabConfigurationException("baobab.datasource.statement-timeout is a duration such as 15min.");
+                }
+                dataSource.addDataSourceProperty("options", "-c statement_timeout=" + timeout.trim());
+            }
         }
         return dataSource;
     }
@@ -251,8 +266,8 @@ public class BaobabCoreConfiguration {
 
     @Bean
     public BaobabFileStorageProviderRegistry baobabFileStorageProviderRegistry(
-            ObjectProvider<List<BaobabFileStorageProvider>> providers) {
-        return new BaobabFileStorageProviderRegistry(providers.getIfAvailable(List::of));
+            ObjectProvider<List<BaobabFileStorageProvider>> providers, BaobabFileStorageProperties properties) {
+        return new BaobabFileStorageProviderRegistry(providers.getIfAvailable(List::of), properties.getStorageProvider());
     }
 
     @Bean

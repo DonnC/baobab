@@ -1,6 +1,6 @@
 ---
 title: Run with Docker
-description: Start Baobab and PostgreSQL with Docker Compose, choose the apps in the image, and update and back it up.
+description: Start Baobab, PostgreSQL and Redis with Docker Compose, choose the apps in the image, and update and back it up.
 ---
 
 Docker is how a server runs Baobab, and a quick way to try it. It needs only Docker with Compose: no Java, Node.js or Python.
@@ -15,7 +15,7 @@ cd baobab
 scripts/docker/up.sh
 ```
 
-It generates a database password, builds the image as `baobab:local`, starts Baobab and PostgreSQL, and prints the address and the sign-in passwords. The first build takes several minutes. Sign in to workspace `default` as `admin@baobab.local`.
+It generates a database password, builds the image as `baobab:local`, starts Baobab, PostgreSQL and Redis, and prints the address and the sign-in passwords. The first build takes several minutes. Sign in to workspace `default` as `admin@baobab.local`.
 
 Choose another port, or build apps into the image:
 
@@ -43,10 +43,11 @@ services:
   baobab:
     environment:
       BAOBAB_NOTIFICATIONS_SITEURL: https://desk.example.org
-      SERVER_FORWARDHEADERSSTRATEGY: framework
+      SERVER_FORWARDHEADERSSTRATEGY: native
 ```
 
-To use your own PostgreSQL server without Compose, run the image with `BAOBAB_DB_URL` (`jdbc:postgresql://host:5432/name`), `BAOBAB_DB_USER`, and `BAOBAB_DB_PASSWORD` or `BAOBAB_DB_PASSWORD_FILE`, and a volume at `/opt/baobab/.baobab`.
+To use your own PostgreSQL and Redis without Compose, run the image with `BAOBAB_DB_URL` (`jdbc:postgresql://host:5432/name`), `BAOBAB_DB_USER`, `BAOBAB_DB_PASSWORD` or `BAOBAB_DB_PASSWORD_FILE`, and `BAOBAB_REDIS_URL` (`redis://host:6379`, or `redis://:password@host:6379`), and a volume at `/opt/baobab/.baobab`.
+The image refuses to start without a Redis address; a single server without Redis sets `BAOBAB_REDIS_ENABLED=false`.
 
 The port is open to this computer only. On a shared server, put a reverse proxy with HTTPS in front of it, as in the [Nginx example](/operate/configuration#nginx), and set `SERVER_FORWARDHEADERSSTRATEGY` as above.
 

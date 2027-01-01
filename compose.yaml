@@ -1,4 +1,4 @@
-# Baobab and PostgreSQL. scripts/docker/up.sh writes .env and starts them.
+# Baobab, PostgreSQL and Redis. scripts/docker/up.sh writes .env and starts them.
 # docs/operate/docker.mdx explains the settings, updates and backups.
 name: baobab
 services:
@@ -12,6 +12,7 @@ services:
       BAOBAB_DB_URL: jdbc:postgresql://db:5432/baobab
       BAOBAB_DB_USER: baobab
       BAOBAB_DB_PASSWORD: ${BAOBAB_DB_PASSWORD:?Put BAOBAB_DB_PASSWORD in .env}
+      BAOBAB_REDIS_URL: redis://redis:6379
     ports:
       # This computer only. A reverse proxy with HTTPS belongs in front of a shared server.
       - "127.0.0.1:${BAOBAB_PORT:-8080}:8080"
@@ -19,6 +20,8 @@ services:
       - data:/opt/baobab/.baobab
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     security_opt:
       - no-new-privileges:true
@@ -39,6 +42,23 @@ services:
       timeout: 5s
       retries: 20
     restart: unless-stopped
+  redis:
+    # Sessions, caches, locks and messages every Baobab server shares. The database keeps the truth; the append-only file
+    # keeps people signed in when Redis restarts.
+    image: redis:8
+    command: ["redis-server", "--save", "", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory", "512mb",
+              "--maxmemory-policy", "volatile-lru"]
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
 volumes:
   data:
   db:
+  redis:
