@@ -1,5 +1,6 @@
 package com.baobab.server.secrets;
 
+import com.baobab.core.utils.BaobabFileAccess;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.security.BaobabSecretKeys;
 import com.baobab.core.siteevent.BaobabOnSiteEvent;
@@ -20,8 +21,6 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.PosixFilePermission;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -152,7 +151,7 @@ public class SiteSecretKeys implements BaobabSecretKeys {
                 Key key = Key.of(read(file));
                 if (key.id().equals(now) || !ids.contains(key.id())) continue;
                 Files.createDirectories(folder);
-                ownerOnly(folder, "rwx------");
+                ownerOnly(folder);
                 Files.move(file, folder.resolve(key.id() + ".key"), StandardCopyOption.REPLACE_EXISTING);
                 retired.add(key.id());
             }
@@ -177,11 +176,7 @@ public class SiteSecretKeys implements BaobabSecretKeys {
     }
 
     private static void createOwnerOnly(Path file) throws IOException {
-        if (Files.getFileStore(file.getParent()).supportsFileAttributeView("posix")) {
-            Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-        } else {
-            Files.createFile(file);
-        }
+        BaobabFileAccess.createOwnerOnly(file);
     }
 
     @Override
@@ -191,13 +186,9 @@ public class SiteSecretKeys implements BaobabSecretKeys {
         RANDOM.nextBytes(material);
         try {
             Files.createDirectories(directory);
-            ownerOnly(directory, "rwx------");
+            ownerOnly(directory);
             Path file = directory.resolve(CURRENT_FILE);
-            if (Files.getFileStore(directory).supportsFileAttributeView("posix")) {
-                Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-            } else {
-                Files.createFile(file);
-            }
+            BaobabFileAccess.createOwnerOnly(file);
             Files.writeString(file, Base64.getEncoder().encodeToString(material) + "\n", StandardCharsets.US_ASCII,
                     StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
         } catch (FileAlreadyExistsException raced) {
@@ -238,19 +229,15 @@ public class SiteSecretKeys implements BaobabSecretKeys {
     }
 
     private static byte[] read(Path file) throws IOException {
-        if (Files.getFileStore(file).supportsFileAttributeView("posix")) {
-            Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(file);
-            if (permissions.stream().anyMatch(permission -> permission.name().startsWith("GROUP_") || permission.name().startsWith("OTHERS_"))) {
-                throw new BaobabConfigurationException("The site key " + file + " must be readable by its owner only (chmod 600).");
-            }
+        if (BaobabFileAccess.othersCanRead(file)) {
+            throw new BaobabConfigurationException("The site key " + file + " must be readable by its owner only. Run: "
+                    + BaobabFileAccess.fixHint(file));
         }
         return decode(Files.readString(file, StandardCharsets.US_ASCII).trim(), file.toString());
     }
 
-    private static void ownerOnly(Path path, String permissions) throws IOException {
-        if (Files.getFileStore(path).supportsFileAttributeView("posix")) {
-            Files.setPosixFilePermissions(path, PosixFilePermissions.fromString(permissions));
-        }
+    private static void ownerOnly(Path path) throws IOException {
+        BaobabFileAccess.ownerOnly(path);
     }
 
     private static byte[] decode(String value, String where) {

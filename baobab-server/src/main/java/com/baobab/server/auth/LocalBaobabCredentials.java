@@ -1,5 +1,6 @@
 package com.baobab.server.auth;
 
+import com.baobab.core.utils.BaobabFileAccess;
 import com.baobab.core.hooks.BaobabHook;
 import com.baobab.core.hooks.HookContext;
 import com.baobab.core.hooks.HookEvent;
@@ -19,7 +20,6 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.util.*;
 
@@ -234,8 +234,7 @@ public final class LocalBaobabCredentials implements BaobabCredentialManager {
         try {
             if (entries.isEmpty()) { Files.deleteIfExists(file); return; }
             Files.createDirectories(file.getParent());
-            if (!Files.exists(file) && Files.getFileStore(file.getParent()).supportsFileAttributeView("posix"))
-                Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+            if (!Files.exists(file)) BaobabFileAccess.createOwnerOnly(file);
             StringBuilder text = new StringBuilder("# First-time passwords. Each line goes once its account chooses a new password.\n# workspace account password\n");
             entries.forEach((key, password) -> text.append(key).append(' ').append(password).append('\n'));
             Files.writeString(file, text, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);

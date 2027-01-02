@@ -155,7 +155,7 @@ public final class BackupWriter {
         Path work = (staging != null ? staging : Path.of(System.getProperty("java.io.tmpdir"))).resolve("backup-" + UUID.randomUUID().toString().substring(0, 8));
         try {
             Files.createDirectories(work);
-            FolderBackupDestination.ownerOnly(work, "rwx------");
+            FolderBackupDestination.ownerOnly(work);
             BackupCipher.Sealer sealer = passphrase == null ? null : BackupCipher.sealer(passphrase);
 
             // 1. Which files changed since the previous backup, in one pass over its index and the files on disk.

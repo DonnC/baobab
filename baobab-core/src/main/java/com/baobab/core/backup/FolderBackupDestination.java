@@ -1,5 +1,6 @@
 package com.baobab.core.backup;
 
+import com.baobab.core.utils.BaobabFileAccess;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -7,7 +8,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
@@ -40,11 +40,11 @@ public final class FolderBackupDestination implements BaobabBackupDestination {
     @Override
     public Upload begin(String file) throws IOException {
         Files.createDirectories(folder);
-        ownerOnly(folder, "rwx------");
+        ownerOnly(folder);
         Path target = resolve(file);
         Path partial = target.resolveSibling(target.getFileName() + PARTIAL);
         OutputStream out = Files.newOutputStream(partial);
-        ownerOnly(partial, "rw-------");
+        ownerOnly(partial);
         return new Upload() {
             private boolean committed;
 
@@ -115,11 +115,9 @@ public final class FolderBackupDestination implements BaobabBackupDestination {
         return resolved;
     }
 
-    static void ownerOnly(Path path, String permissions) {
+    static void ownerOnly(Path path) {
         try {
-            if (path.getFileSystem().supportedFileAttributeViews().contains("posix")) {
-                Files.setPosixFilePermissions(path, PosixFilePermissions.fromString(permissions));
-            }
+            BaobabFileAccess.ownerOnly(path);
         } catch (IOException | UnsupportedOperationException ignored) {
             // The folder's own access applies where permissions cannot be set.
         }

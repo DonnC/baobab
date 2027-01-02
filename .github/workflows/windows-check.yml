@@ -1,0 +1,71 @@
+name: Windows check
+# Started by hand (Actions → Windows check → Run workflow): Windows runners cost more, so this is not run per pull
+# request. It checks what a Windows developer does every day: build, the core and command tests, and baobab up,
+# a page from the running server, and baobab down stopping it cleanly, with the site key readable by its owner only.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    name: Windows
+    timeout-minutes: 60
+    runs-on: windows-2025
+    env:
+      # Maven Central rate-limits GitHub runners; the wrapper and the build both use Google's mirror.
+      MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
+      BAOBAB_REDIS_ENABLED: 'false'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Keep line endings as they are in the repository
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Maven mirror
+        run: |
+          New-Item -ItemType Directory -Force "$HOME\.m2" | Out-Null
+          @"
+          <settings><mirrors><mirror><id>google</id><url>$env:MVNW_REPOURL/</url><mirrorOf>central</mirrorOf></mirror></mirrors></settings>
+          "@ | Set-Content "$HOME\.m2\settings.xml"
+      - name: Build
+        run: .\mvnw.cmd -B -q -T 1C install -DskipTests
+      - name: Core and command tests on Windows
+        run: .\mvnw.cmd -B -q test -pl baobab-core,baobab-cli
+      - name: baobab doctor
+        run: .\baobab-cli\bin\baobab.cmd doctor
+      - name: baobab up, a page, baobab down
+        run: |
+          .\baobab-cli\bin\baobab.cmd up
+          if ($LASTEXITCODE -ne 0) { throw "baobab up failed" }
+          $health = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8080/actuator/health
+          if ($health.StatusCode -ne 200) { throw "The server did not answer" }
+          .\baobab-cli\bin\baobab.cmd down
+          if ($LASTEXITCODE -ne 0) { throw "baobab down failed" }
+          $log = Get-Content .baobab\logs\engine.out.log -Raw
+          if ($log -notmatch 'Stopping: baobab down asked for it') { throw "The server did not stop cleanly" }
+      - name: The site key is readable by its owner only
+        run: |
+          $key = Get-ChildItem -Recurse -File .baobab -Filter *.key -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($key) { icacls $key.FullName; $open = (icacls $key.FullName) -match 'Users|Everyone|Authenticated'; if ($open) { throw "Others can read $($key.FullName)" } }
+      - name: Logs when something failed
+        if: failure()
+        run: |
+          Get-Content .baobab\logs\engine.out.log -Tail 200 -ErrorAction SilentlyContinue
+          Get-Content .baobab\logs\build.out.log -Tail 100 -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: windows-reports
+          path: |
+            **/target/surefire-reports/*.txt
+            .baobab/logs/*.log

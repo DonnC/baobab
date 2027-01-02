@@ -1,13 +1,12 @@
 package com.baobab.cli;
 
+import com.baobab.core.utils.BaobabFileAccess;
 import com.baobab.core.exception.BaobabConfigurationException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermission;
 import java.util.Properties;
-import java.util.Set;
 
 /**
  * {@code .baobab/local.properties}: this computer's own server settings for {@code baobab up}, such as
@@ -53,15 +52,15 @@ final class LocalSettings {
 
     /** The server argument that adds the file to its settings, after the packaged ones. */
     String serverArgument() {
-        return "--spring.config.additional-location=optional:file:" + file.toAbsolutePath();
+        // Forward slashes: Spring reads them on every system, a Windows path's backslashes included.
+        return "--spring.config.additional-location=optional:file:" + file.toAbsolutePath().toString().replace('\\', '/');
     }
 
     /** True when other people on this computer can read the file. */
     boolean readableByOthers() {
         try {
-            Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(file);
-            return permissions.contains(PosixFilePermission.GROUP_READ) || permissions.contains(PosixFilePermission.OTHERS_READ);
-        } catch (IOException | UnsupportedOperationException notPosix) {
+            return BaobabFileAccess.othersCanRead(file);
+        } catch (IOException | UnsupportedOperationException unreadable) {
             return false;
         }
     }

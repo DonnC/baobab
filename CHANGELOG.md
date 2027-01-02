@@ -4,6 +4,17 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Windows for everyday development
+- Files with secrets (site keys, first-time passwords, directory settings, backup staging, the embedded database and
+  logs) are kept readable by the server's account only on Windows too, with an access list, through one helper:
+  `BaobabFileAccess` (`createOwnerOnly`, `ownerOnly`, `othersCanRead`, `fixHint`). A key others can read is refused with
+  the `chmod` or `icacls` command that fixes it.
+- `baobab up` on Windows: Ctrl+C in the terminal leaves the server and the Desk dev server running, as on Linux and
+  macOS. `baobab down` asks the server to stop through a request file and waits for a clean shutdown before ending it,
+  and stops the Desk dev server's helper processes too (on every system).
+- A Windows check in GitHub Actions, started by hand: build, the core and command tests, `baobab up`, a page,
+  `baobab down`, and the site key's access list.
+
 ### Ticked rows in final-document lists; cancels held by child rows; bot progress in the top bar
 - Lists of final documents have tick boxes; Submit drafts and Cancel submitted act on the ticked rows, or on every record
   the filters match when none is ticked. Other lists no longer show empty boxes.

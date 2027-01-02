@@ -1,5 +1,6 @@
 package com.baobab.cli;
 
+import com.baobab.core.utils.BaobabFileAccess;
 import com.baobab.cli.support.Terminal;
 import com.baobab.core.backup.BackupArchive;
 import com.baobab.core.backup.BackupCipher;
@@ -13,7 +14,6 @@ import com.baobab.core.backup.PostgresBackup;
 import com.baobab.core.backup.PostgresTools;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabValidationException;
-import java.nio.file.attribute.PosixFilePermissions;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
@@ -232,9 +232,7 @@ final class Backups {
     /** Staging folders hold the whole database and the site keys while a restore runs: readable by this account only. */
     private static void ownerOnly(Path path) {
         try {
-            if (path.getFileSystem().supportedFileAttributeViews().contains("posix")) {
-                Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rwx------"));
-            }
+            BaobabFileAccess.ownerOnly(path);
         } catch (IOException | UnsupportedOperationException ignored) {
             // The folder's own access applies where permissions cannot be set.
         }

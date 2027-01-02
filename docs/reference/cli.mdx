@@ -14,6 +14,21 @@ ln -sf "$PWD/baobab-cli/bin/baobab" ~/.local/bin/baobab
 source <(baobab generate-completion)     # Tab completion in bash and zsh
 ```
 
+### On Windows
+
+The commands are the same, in PowerShell or the Command Prompt, with `baobab-cli\bin\baobab.cmd` (or add
+`baobab-cli\bin` to your PATH and type `baobab`). You need Java 25 and Node.js 22 or later; Git for Windows is enough
+for the rest. WSL is not needed.
+
+- `baobab up` starts the server in the background. Ctrl+C in that window leaves it running; closing the window stops
+  it, so keep one open, or use `baobab down` when you are done.
+- `baobab down` asks the server to stop and waits for it to finish cleanly (as on Linux and macOS), and stops the Desk
+  dev server's helpers with it, so no port stays taken.
+- Site keys, first-time passwords and directory settings are kept readable by your account only (and SYSTEM), with an
+  access list instead of `chmod`. A key others can read is refused, with the `icacls` command that fixes it.
+- PostgreSQL and Redis run in Docker Desktop or as Windows installs; without Redis, `up` runs one server with Redis
+  off, as on any system.
+
 ## Develop
 
 ```bash

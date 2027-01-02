@@ -249,7 +249,7 @@ page with `truncated=true` when more exist; use sync for a full scan.
 
 ### Administrator directory settings
 
-Directory settings live in `.baobab/authentication-ad.properties`, kept with owner-only permissions on POSIX systems. Protect this file as deployment configuration, including in backups; Windows administrators must restrict the directory ACL.
+Directory settings live in `.baobab/authentication-ad.properties`, readable by the server's account only: owner-only permissions on Linux and macOS, an access list for that account and SYSTEM on Windows. Protect this file as deployment configuration, including in backups.
 
 To manage them in Desk, open **Users** in the sidebar, then **Authentication settings** at the top of the Users home.
 The screen is off until whoever runs the server turns it on with

@@ -1,5 +1,6 @@
 package com.baobab.cli;
 
+import com.baobab.core.utils.BaobabFileAccess;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.security.BaobabSecretKeys;
 
@@ -10,13 +11,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.PosixFilePermission;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -96,7 +94,7 @@ final class SiteKeys {
         check(carried, needed);
         try {
             Files.createDirectories(folder);
-            ownerOnly(folder, "rwx------");
+            BaobabFileAccess.ownerOnly(folder);
             Map<String, String> present = keyring();
             for (Map.Entry<String, String> key : carried.entrySet()) {
                 if (!present.containsKey(key.getKey())) write(folder.resolve(key.getKey() + ".key"), key.getValue());
@@ -149,8 +147,8 @@ final class SiteKeys {
 
     private static String read(Path file) {
         try {
-            if (supportsPosix(file) && Files.getPosixFilePermissions(file).stream().anyMatch(p -> !p.name().startsWith("OWNER"))) {
-                throw new BaobabValidationException(file + " must be readable by its owner only. Run: chmod 600 " + file);
+            if (BaobabFileAccess.othersCanRead(file)) {
+                throw new BaobabValidationException(file + " must be readable by its owner only. Run: " + BaobabFileAccess.fixHint(file));
             }
             String material = Files.readString(file, StandardCharsets.US_ASCII).strip();
             id(material);
@@ -162,17 +160,6 @@ final class SiteKeys {
 
     private static void write(Path file, String material) throws IOException {
         Files.writeString(file, material + "\n", StandardCharsets.US_ASCII, StandardOpenOption.CREATE_NEW);
-        ownerOnly(file, "rw-------");
-    }
-
-    private static void ownerOnly(Path path, String permissions) throws IOException {
-        if (supportsPosix(path)) {
-            Set<PosixFilePermission> owner = PosixFilePermissions.fromString(permissions);
-            Files.setPosixFilePermissions(path, owner);
-        }
-    }
-
-    private static boolean supportsPosix(Path path) {
-        return path.getFileSystem().supportedFileAttributeViews().contains("posix");
+        BaobabFileAccess.ownerOnly(file);
     }
 }

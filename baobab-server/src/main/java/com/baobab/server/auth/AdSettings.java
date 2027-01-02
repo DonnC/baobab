@@ -1,9 +1,9 @@
 package com.baobab.server.auth;
 
+import com.baobab.core.utils.BaobabFileAccess;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.server.config.BaobabWorkspaceLocator;
-import java.nio.file.attribute.PosixFileAttributeView;
 import javax.naming.InvalidNameException;
 import javax.naming.ldap.LdapName;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,7 +12,6 @@ import org.springframework.stereotype.Service;
 import java.io.*;
 import java.net.URI;
 import java.nio.file.*;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.*;
 
 /** Deployment-local settings, applied on restart or by Apply now; secrets never leave the server. */
@@ -111,9 +110,9 @@ public class AdSettings {
         validate(effective);
         try {
             Files.createDirectories(path.getParent());
-            Path temporary=Files.getFileAttributeView(path.getParent(),PosixFileAttributeView.class)!=null
-                ?Files.createTempFile(path.getParent(),".ad-settings-",".tmp",PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
-                :Files.createTempFile(path.getParent(),".ad-settings-",".tmp");
+            // The directory account's password is in here: readable by this account only, before anything is written.
+            Path temporary=Files.createTempFile(path.getParent(),".ad-settings-",".tmp");
+            BaobabFileAccess.ownerOnly(temporary);
             try {
                 try(var output=Files.newOutputStream(temporary)) { settings.store(output,"Baobab AD settings - private; restart to apply"); }
                 Files.move(temporary,path,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
