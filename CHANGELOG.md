@@ -36,15 +36,17 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - `baobab-apps/baobab-bots-demo`: a Playwright bot and a Selenium bot on a sample registry page, one starting the
   other and waiting for its answer. It is made like any app: `baobab app create`, then its Supplier Request document
   through the form builder's save, with the generated class and service the bots use. A third bot,
-  `ai-register-supplier`, does the same registration with the workspace's AI: the model works the page one checked
-  move at a time, never sees the password, and its "done" counts only when the page shows a reference. Its classes
+  `ai-register-supplier`, does the same registration with the workspace's AI: Spring AI runs the loop over three
+  page tools (look, fill, click) that never show the model the password, and the bot reads the reference from the
+  page. Its classes
   sit in `bot/`, `browser/`, `ai/`, `registry/` and `hooks/`. [Bots that use AI](docs/build/automation.mdx#bots-that-use-ai)
 - `baobab app create` keeps the empty `document` and `service` folders with a `.gitkeep` instead of an empty
   `package-info.java`.
 - Saving one of Baobab's own documents in contributor mode (`baobab.runtime.allow-core-document-authoring=true`)
   now writes its generated class into baobab-core, as saving an app's document does for the app. Bot, Bot Run and
   Bot Run Step were saved this way.
-- A Bot Run shows the files its run kept, with images previewed, and a record's bot tab names each run's bot and
+- A Bot Run shows the files its run kept as a grid of named thumbnails that open the file in a new tab (clickable once
+  Desk is on the next vant-flow release), and a record's bot tab names each run's bot and
   shows how many files it kept.
 - `baobab app uninstall` removes the app's bots: their Bot records, runs, steps and run files, and other bots' runs
   about the app's records (a child run elsewhere keeps its record and loses the link to its removed parent).

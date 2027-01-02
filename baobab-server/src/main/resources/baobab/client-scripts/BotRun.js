@@ -32,21 +32,26 @@ async function showSteps(frm) {
 }
 
 // Files the run kept (run.attach), such as screenshots: images show small and open full size.
+const extension = fileName => (String(fileName || '').split('.').pop() || 'file').toUpperCase();
 async function showFiles(frm) {
   const id = frm.metadata.document_id;
   if (!id) return;
   const rows = await window.baobab?.get_list('File', FILES, 0, {
     filters: [['attached_to_type', '=', 'BotRun'], ['attached_to_id', '=', id]], order_by: 'created_at', order: 'asc' }) ?? [];
   if (!rows.length) { frm.set_df_property('files_view', 'options', '<p>No files.</p>'); return; }
+  // A grid of small cards, each named underneath; a click opens the file in a new tab.
+  const card = 'display:flex;flex-direction:column;gap:6px;width:180px;text-decoration:none;color:inherit';
+  const frame = 'width:180px;height:112px;border:1px solid #e5e7eb;border-radius:6px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#f9fafb';
   const items = rows.map(row => {
     const url = `/api/core/files/${encodeURIComponent(row.name)}/content`;
     const name = escape(row.file_name || row.name);
-    return IMAGE.test(row.file_name || '')
-      ? `<p><a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="${name}" style="max-width:360px;border:1px solid #e5e7eb;border-radius:6px"></a><br>${name}</p>`
-      : `<p><a href="${url}" target="_blank" rel="noopener">${name}</a></p>`;
+    const preview = IMAGE.test(row.file_name || '')
+      ? `<img src="${url}" alt="${name}" loading="lazy" style="width:100%;height:100%;object-fit:cover;object-position:top">`
+      : `<span style="font-size:12px;color:#6b7280">${escape(extension(row.file_name))}</span>`;
+    return `<a href="${url}" target="_blank" rel="noopener" title="Open ${name}" style="${card}"><span style="${frame}">${preview}</span><span style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${name}</span></a>`;
   }).join('');
   const more = rows.length === FILES ? `<p>Showing the first ${FILES} files.</p>` : '';
-  frm.set_df_property('files_view', 'options', items + more);
+  frm.set_df_property('files_view', 'options', `<div style="display:flex;flex-wrap:wrap;gap:16px">${items}</div>${more}`);
 }
 
 frm.on('refresh', async (_value, frm) => {
