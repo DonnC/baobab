@@ -218,7 +218,7 @@ public class BaobabMetadataController {
         boolean users = BaobabConstants.Resources.USER.equals(definition.resourceName());
         // The database searches before the page limit, so a match past the first page is still offered.
         List<FilterCriterion> criteria = new ArrayList<>();
-        if (query != null && !query.isBlank()) criteria.add(listFilters.searchPicker(normalizedType, query));
+        if (query != null && !query.isBlank()) criteria.addAll(listFilters.searchPicker(normalizedType, query));
         criteria.addAll(writer.conditions(normalizedType, criteria));
         List<BaobabOptionItemResponse> items = documentService.getList(normalizedType, criteria, pageSize, 0).stream()
                 .map(document -> new LinkedHashMap<>(documentService.toDocumentMap(normalizedType, document)))

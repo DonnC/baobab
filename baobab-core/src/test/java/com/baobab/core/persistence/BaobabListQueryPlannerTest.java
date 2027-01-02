@@ -53,6 +53,20 @@ class BaobabListQueryPlannerTest {
     }
 
     @Test
+    void aRecentFilterReadsTheNewestRowsFirstThenAppliesTheRest() {
+        var definition = new BResourceDefinition("Customer", "Customer", "crm", "tabCustomer", true, "UUID",
+                List.of(new BFieldDefinition("a", "full_name", "Full Name", BFieldType.DATA, FieldStorage.PHYSICAL, false, null, true, true)));
+        var search = new FilterCriterion("full_name", SqlFilterOperator.ILIKE, "%zq%");
+        var recent = new FilterCriterion("id", SqlFilterOperator.RECENT, 10_000);
+
+        var plan = planner.planListQuery(definition, List.of(search, recent), null, 20, 0, "default");
+        assertThat(plan.sql()).startsWith("SELECT * FROM (SELECT * FROM \"tabCustomer\" WHERE tenant_id = ? ORDER BY modified_at DESC, created_at DESC LIMIT ?) recent_rows WHERE 1 = 1");
+        assertThat(plan.sql()).doesNotContain("recent_rows WHERE 1 = 1 AND tenant_id");
+        assertThat(plan.parameters()).startsWith("default", 10_000);
+        assertThat(planner.planListQuery(definition, List.of(search), null, 20, 0, "default").sql()).doesNotContain("recent_rows");
+    }
+
+    @Test
     void aCappedCountStopsReadingAtTheCap() {
         var definition = new BResourceDefinition("Transfer", "Transfer", "stock", "tabTransfer", true, "UUID",
                 List.of(new BFieldDefinition("a", "sender", "Sender", BFieldType.DATA, FieldStorage.PHYSICAL, false, null, true, true)));

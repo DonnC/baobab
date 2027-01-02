@@ -136,6 +136,10 @@ class BaobabRecordScopeIntegrationTest {
                 .andExpect(jsonPath("$[*].project_name", contains("Mine " + suffix)));
         as(get("/api/core/document/Project/options").param("q", suffix), clerk).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[*].id", not(hasItem(draft))));
+        // Two letters search the newest records only (too short for the search indexes), with the same limits.
+        as(get("/api/core/document/Project/options").param("q", "Op"), clerk).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].id", hasItem("Open " + suffix)))
+                .andExpect(jsonPath("$.items[*].id", not(hasItem("Open draft " + suffix))));
         as(post("/api/system/apps/home/data").contentType(MediaType.APPLICATION_JSON).content(
                 "{\"blocks\": [{\"fieldname\": \"all\", \"type\": \"Shortcut\", \"settings\": {\"document\": \"Project\", \"filters\": " + named + "}}]}"), clerk)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.all.value").value(2));

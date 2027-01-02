@@ -354,3 +354,5 @@ filters, ordering, total counts, secret removal and field policies still apply. 
 policies/custom storage, SQL fetches only selected columns. When policies need full record context or
 storage is virtual/custom, use the normal full-record read, apply policies, then retain selected fields.
 This fallback is intentional; do not trim fields before policy evaluation.
+
+Link picker search (`/api/core/document/{type}/options?q=`): one or two letters add `SqlFilterOperator.RECENT` (newest 10,000 via the (tenant_id, modified_at, created_at) index, applied in the planner's FROM as `recent_rows`); three or more use the trigram indexes on all rows. `RECENT` is code-only and top level.

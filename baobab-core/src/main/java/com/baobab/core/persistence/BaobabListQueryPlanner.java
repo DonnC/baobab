@@ -272,10 +272,22 @@ public class BaobabListQueryPlanner {
         if (definition.tenantScoped() && enforceTenantScope && !applyTenantScope) {
             throw new IllegalArgumentException("tenantId is required for tenant-scoped resources");
         }
-        sql.append(sqlDialect.tableName(definition.tableName())).append(" WHERE 1 = 1");
-        if (applyTenantScope) {
-            sql.append(" AND tenant_id = ?");
-            parameters.add(tenantId);
+        Integer recent = filters.stream().filter(filter -> filter.operator() == SqlFilterOperator.RECENT)
+                .map(filter -> Math.max(1, ((Number) filter.value()).intValue())).findFirst().orElse(null);
+        if (recent != null) {
+            // Only the newest rows: read them first through the (tenant_id, modified_at, created_at) index, then apply
+            // the other conditions to those alone, so the work is bounded however large the table is.
+            sql.append("(SELECT * FROM ").append(sqlDialect.tableName(definition.tableName()))
+                    .append(applyTenantScope ? " WHERE tenant_id = ?" : "")
+                    .append(" ORDER BY modified_at DESC, created_at DESC LIMIT ?) recent_rows WHERE 1 = 1");
+            if (applyTenantScope) parameters.add(tenantId);
+            parameters.add(recent);
+        } else {
+            sql.append(sqlDialect.tableName(definition.tableName())).append(" WHERE 1 = 1");
+            if (applyTenantScope) {
+                sql.append(" AND tenant_id = ?");
+                parameters.add(tenantId);
+            }
         }
         for (FilterCriterion filter : filters) {
             appendFilter(sql, parameters, definition, filter, tenantId);
@@ -316,6 +328,9 @@ public class BaobabListQueryPlanner {
         if (filter.operator() == SqlFilterOperator.IN_RECORDS) {
             appendRecordSelection(sql, parameters, definition, filter, tenantId);
             return;
+        }
+        if (filter.operator() == SqlFilterOperator.RECENT) {
+            return;   // applied to the FROM in appendFromWhere
         }
         if (filter.operator() == SqlFilterOperator.DESCENDANT_OF || filter.operator() == SqlFilterOperator.DESCENDANT_OF_OR_SELF) {
             appendTreeFilter(sql, parameters, definition, filter, tenantId);

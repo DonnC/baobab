@@ -22,6 +22,12 @@ public enum SqlFilterOperator {
     ANY_OF("OR"),
     /** The value is among another document's; see {@link RecordSelection}. Built in code, never from a request. */
     IN_RECORDS("IN"),
+    /**
+     * Among the newest records of the type, at most the number given (an {@link Integer}): the list reads those rows
+     * first through the newest-first index and applies its other conditions to them alone, for searches too short for
+     * a trigram index. Top level only; built in code, never from a request.
+     */
+    RECENT("IN"),
     /** Records under the record named (or with the id) given, at any level, in a tree document type. */
     DESCENDANT_OF("LIKE"),
     /** The same, and that record itself. */

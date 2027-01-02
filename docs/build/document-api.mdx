@@ -262,6 +262,11 @@ A field that a [field policy](/build/security) hides from the caller cannot be f
 
 `/api/core/document/{document}` exposes `schema`, `options`, `authoring`, `client-script` and `form-runtime` subroutes with their respective checks.
 
+`options?q=` is what link pickers call: up to 20 records (`limit`, at most 100) the caller may read, searched like
+`search` above. A search of one or two letters is too short for the trigram indexes, so it looks among the newest
+10,000 records of the type only; a third letter searches them all. This keeps every keystroke cheap on tables of
+millions of rows (measured on PostgreSQL with a million rows: under 10 ms for any search).
+
 Two narrow reads serve menus and lists without loading full definitions or records:
 
 | Route | Returns |

@@ -187,12 +187,22 @@ public class BaobabListFilters {
                 .map(name -> List.of(criterion(fields, name, "like", pattern))).toList());
     }
 
+    /** A picker search shorter than this looks among the newest {@link #PICKER_RECENT} records only. */
+    static final int TRIGRAM_LENGTH = 3;
+    /** How many of the newest records a one- or two-letter picker search reads. */
+    static final int PICKER_RECENT = 10_000;
+
     /**
      * Records whose name, title or listed text contains {@code text}, as a link picker searches: the naming field,
-     * title-like text fields (Title, Subject, Full Name...), and the list's text fields, never a hidden one.
+     * title-like text fields (Title, Subject, Full Name...), and the list's text fields, never a hidden one. One or two
+     * letters are too short for the trigram indexes, so they search the newest {@value #PICKER_RECENT} records (a
+     * bounded read); a third letter searches every record through the indexes.
      */
-    public FilterCriterion searchPicker(String documentType, String text) {
-        return indexedSearch(fields(documentType), text);
+    public List<FilterCriterion> searchPicker(String documentType, String text) {
+        FilterCriterion search = indexedSearch(fields(documentType), text);
+        return text.strip().length() < TRIGRAM_LENGTH
+                ? List.of(search, new FilterCriterion(BaobabConstants.FIELD_ID, SqlFilterOperator.RECENT, PICKER_RECENT))
+                : List.of(search);
     }
 
     /**

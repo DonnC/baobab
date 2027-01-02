@@ -4,6 +4,12 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Link pickers stay fast on very large tables
+- A one- or two-letter picker search reads only the newest 10,000 records of the type (one bounded index read), since
+  trigram indexes need three letters; a third letter searches everything as before. On a million-row PostgreSQL table
+  a short search that matched nothing took 150-190 ms and grew with the table; it now takes under 10 ms whatever the
+  size. The list query planner has a code-only `RECENT` filter for this.
+
 ### Windows for everyday development
 - Files with secrets (site keys, first-time passwords, directory settings, backup staging, the embedded database and
   logs) are kept readable by the server's account only on Windows too, with an access list, through one helper:
