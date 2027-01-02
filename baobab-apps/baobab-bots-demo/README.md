@@ -10,7 +10,7 @@ shows the framework's bot API, not a real integration.
 | **Sample Supplier Registry** | A public page at `/bots-demo/registry` standing in for another system: sign in, register, look up. It stores nothing |
 | `register-supplier` | Playwright. Signs in, registers the supplier, keeps a screenshot, starts `check-supplier` and waits for its answer, then saves the reference on the request |
 | `check-supplier` | Selenium. Looks the supplier up on the registry (three tries) and answers `found`. Started from a request's bot tab, it checks that request |
-| `ai-register-supplier` | Playwright and AI. Gets the same registration done by giving the workspace's model the goal and tools to look, fill and click (see below). Started from a request's bot tab with **Run now** |
+| `ai-register-supplier` | Playwright and AI. Gets the same registration done from one sentence to the workspace's AI (see below). Started from a request's bot tab with **Run now** |
 | `PlaywrightBrowser`, `SeleniumBrowser` | Resources: each opens a browser for a run, using the Bot's **Browser** and **Headless** settings, and closes it when the run ends or waits |
 | `SupplierRequestHooks` | Starts `register-supplier` when a request becomes Ready, keyed by the request's name |
 
@@ -36,17 +36,13 @@ Bots are documented in the framework's [bots page](../../docs/build/automation.m
 
 ## The AI bot
 
-`ai-register-supplier` has no selectors for the form. It tells the workspace's model the goal and gives it
-`PageTools`: three `@Tool` methods, `look`, `fill` and `click`. Spring AI runs the loop. The tools keep it safe:
+`ai-register-supplier` says what it wants in one sentence and lets the workspace's AI do it: no selectors, no steps.
+`PageTools.work(run, page, goal, secrets)` does the rest and is written once for every AI bot: it gives the model
+three tools (look, fill, click), keeps secrets as `{{password}}` placeholders the model never sees, refuses moves on
+elements that aren't there, stops after 12 moves, and keeps a screenshot per move and `ai-moves.txt` on the run. The
+bot reads the reference from the page and saves it; a page with no reference goes to **Needs checking**.
 
-- The model never sees the registry password. It types `{{password}}`, and `fill` puts in the real one. (The sample
-  page prints its demo sign-in as a hint; a real site wouldn't.)
-- A move on an element that isn't visible, or of the wrong kind, is refused, and the model is told why.
-- After 12 moves, refused ones included, it stops.
-
-The bot decides what counts: it reads the reference from the page, and check-supplier confirms it. A failed attempt
-goes to **Needs checking**, with `ai-moves.txt` and a screenshot per move on the run. `PageToolsTest` checks the tools
-on a small page in a headless browser, with no network and no model.
+`PageToolsTest` checks the tools on a small page in a headless browser, with no network and no model.
 
 ## How it was made
 

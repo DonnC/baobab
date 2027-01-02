@@ -282,30 +282,28 @@ the workspace's AI instead of a script of selectors. See its README to run it.
 
 ## Bots that use AI
 
-A bot can hand part of its work to the workspace's model (AI Settings) through `Baobab.ai().client()`, the Spring AI
-client. Give the model tools, plain methods marked `@Tool`, and Spring AI runs the loop: the model calls a tool,
-reads the answer, and decides its next call. The tokens count towards the Run as user's and the workspace's AI
-limits, like the assistant's.
-
-The demo's `ai-register-supplier` has no selectors for the form. Its `PageTools` gives the model three tools on the
-page, `look`, `fill` and `click`, and keeps them safe:
-
-- The model sees only what a person would: visible fields, buttons and text. It never sees a secret. It types
-  `{{password}}`, and the tool fills in the real value.
-- A move on an element that isn't visible, or of the wrong kind, is refused, and the model is told why.
-- It stops after a set number of moves.
+A bot can hand a page to the workspace's AI (AI Settings) and say only what it wants done. The demo's
+`ai-register-supplier` has no selectors and no steps:
 
 ```java
-PageTools tools = new PageTools(page, Map.of("password", site.password()), 12,
-        (move, line) -> run.attach("move-" + move + ".png", page.screenshot()));
-Baobab.ai().client().prompt()
-        .system("You operate a web page for a back-office bot. Use look first and after every move.")
-        .user("Sign in with password {{password}}, then register the supplier \"" + supplier + "\".")
-        .tools(tools)
-        .call().content();
-if (!page.locator("#reg-reference").isVisible()) throw BaobabBotException.needsPerson("The page shows no reference.");
+String reference = run.step("register with AI", () -> {
+    Page page = run.<PlaywrightBrowser.Session>resource(PlaywrightBrowser.NAME).page();
+    page.navigate(site.url());
+    PageTools.work(run, page, "Sign in with {{user}} and {{password}}. Register the supplier \"" + supplier
+            + "\". Stop when the page shows a registration reference.", site.secrets());
+    if (!page.isVisible("#reg-reference")) throw BaobabBotException.needsPerson("No reference on the page.");
+    return page.textContent("#reg-reference").trim();
+});
 ```
 
-The bot, not the model, decides what counts: it reads the result from the page, never from the model's words. A
-failed attempt goes to **Needs checking**, with each move and a screenshot per move on the run. Keep the browser
-session in one step: a resumed step would start on a fresh page.
+`PageTools` (in the demo, written once for every AI bot) gives the model three tools, look, fill and click, through
+`Baobab.ai().client()`, and Spring AI runs the loop. It keeps the model safe and the run explainable:
+
+- The model sees only the page's visible fields, buttons and text, never a secret: it types `{{password}}`, and the
+  tool fills in the real value.
+- A move on an element that isn't visible, or of the wrong kind, is refused, and it stops after 12 moves.
+- Each move is kept on the run with a screenshot, with its progress, and the list of moves as `ai-moves.txt`.
+- Tokens count towards the Run as user's and the workspace's AI limits.
+
+The bot reads the result from the page, not from the model's words. Keep the browser session in one step: a resumed
+step would start on a fresh page.

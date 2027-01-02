@@ -1,5 +1,6 @@
 package com.example.botsdemo.registry;
 
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -25,4 +26,6 @@ public class RegistrySite {
     public String url() { return url; }
     public String user() { return user; }
     public String password() { return password; }
+    /** The sign-in as placeholders an AI types without seeing them: {{user}} and {{password}}. */
+    public Map<String, String> secrets() { return Map.of("user", user, "password", password); }
 }

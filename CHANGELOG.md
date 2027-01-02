@@ -69,9 +69,9 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - `baobab-apps/baobab-bots-demo`: a Playwright bot and a Selenium bot on a sample registry page, one starting the
   other and waiting for its answer. It is made like any app: `baobab app create`, then its Supplier Request document
   through the form builder's save, with the generated class and service the bots use. A third bot,
-  `ai-register-supplier`, does the same registration with the workspace's AI: Spring AI runs the loop over three
-  page tools (look, fill, click) that never show the model the password, and the bot reads the reference from the
-  page. Its classes
+  `ai-register-supplier`, does the same registration from one sentence to the workspace's AI: `PageTools.work` runs
+  the loop over three page tools (look, fill, click) that never show the model the password, and the bot reads the
+  reference from the page. Its classes
   sit in `bot/`, `browser/`, `ai/`, `registry/` and `hooks/`. [Bots that use AI](docs/build/automation.mdx#bots-that-use-ai)
 - `baobab app create` keeps the empty `document` and `service` folders with a `.gitkeep` instead of an empty
   `package-info.java`.
