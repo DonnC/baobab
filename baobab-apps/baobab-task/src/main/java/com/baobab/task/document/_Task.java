@@ -2,6 +2,7 @@ package com.baobab.task.document;
 
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.document.GenericDocument;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +28,8 @@ public abstract class _Task extends BaobabDocument {
     private Project projectDoc;
     private List<SubTaskItem> subTaskItems = new ArrayList<>();
     private String priority;
+    private Long estimate;
+    private BigDecimal donePercent;
     private UUID assignedTo;
     private GenericDocument assignedToDoc;
 
@@ -37,7 +40,6 @@ public abstract class _Task extends BaobabDocument {
     public void setDescription(String description) {
         putDataValue("description", description);
     }
-
     public String getCompletionArtifactUrl() {
         return readDataValue("completion_artifact_url", String.class);
     }

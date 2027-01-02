@@ -162,7 +162,7 @@ class WorkflowGuard {
         String a = now == null ? "" : now.toString().trim();
         String b = before == null ? "" : before.toString().trim();
         if (a.equals(b)) return true;
-        if (type == BFieldType.FLOAT || type == BFieldType.CURRENCY || type == BFieldType.INT) {
+        if (type != null && type.isNumber()) {
             try {
                 return !a.isEmpty() && !b.isEmpty() && new BigDecimal(a).compareTo(new BigDecimal(b)) == 0;
             } catch (NumberFormatException notNumbers) {

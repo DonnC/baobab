@@ -52,7 +52,7 @@ in fields.
 | `run.step(name, check, action)` | If the step stopped halfway, `check` says whether it went through (return a value) or not (return `null`, and the action runs again) |
 | `run.step(name, tries, check, action)` | The same, trying the action up to `tries` times, 1 s, 2 s, 4 s apart |
 | `run.remember(key, value)`, `run.recall(key, Type.class)` | Keep a value between visits (up to 64 KB in all) |
-| `run.progress(done, total)` | "12 of 40", for people watching |
+| `run.progress(done, total)` | "12 of 40", for people watching; a run started from Desk also shows it in that person's top bar |
 | `run.attach(fileName, bytes \| Path \| InputStream)` | Keep a file on the run (folder `Bots/<bot>`): bytes for a screenshot, a `Path` or stream for a download of any size, streamed |
 | `run.result(map)` | The run's answer, for whoever started it |
 | `run.waitFor(signal, limit)` | Wait for a signal sent to this run (see [waiting](#waiting)) |

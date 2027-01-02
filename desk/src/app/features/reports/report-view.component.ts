@@ -273,7 +273,7 @@ export class ReportViewComponent {
 
   inputType(fieldtype: string): string {
     return fieldtype === 'Date' ? 'date' : fieldtype === 'Datetime' ? 'datetime-local'
-      : ['Int', 'Float', 'Currency'].includes(fieldtype) ? 'number' : 'text';
+      : ['Int', 'Float', 'Currency', 'Percent', 'Duration'].includes(fieldtype) ? 'number' : 'text';
   }
 
   linkTitle(fieldname: string): string {

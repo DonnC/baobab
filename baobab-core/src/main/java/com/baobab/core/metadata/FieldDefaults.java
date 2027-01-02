@@ -1,5 +1,6 @@
 package com.baobab.core.metadata;
 
+import com.baobab.core.utils.BaobabDurations;
 import com.baobab.core.Baobab;
 import com.baobab.core.exception.BaobabValidationException;
 
@@ -49,7 +50,8 @@ public final class FieldDefaults {
         }
         return switch (field.fieldtype()) {
             case INT -> isWholeNumber(value, text) ? null : "it is a whole-number field.";
-            case FLOAT, CURRENCY -> isNumber(value, text) ? null : "it is a number field.";
+            case FLOAT, CURRENCY, PERCENT -> isNumber(value, text) ? null : "it is a number field.";
+            case DURATION -> BaobabDurations.parse(text).isPresent() ? null : "it is a length of time; write it like 1h 30m, 90m or 1:30.";
             case DATE -> isWord(text, "today") || parses(() -> LocalDate.parse(text)) ? null
                     : "it is a date field; write a date like 2026-12-31, or Today.";
             case DATETIME -> isWord(text, "now") || isWord(text, "today") || isDateTime(text) ? null

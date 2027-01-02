@@ -54,7 +54,6 @@ public class BaobabQueries {
     static final int STREAM_TIMEOUT_SECONDS = 600;
     private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
     private static final Pattern PATH = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*");
-    private static final Set<BFieldType> NUMBERS = Set.of(BFieldType.INT, BFieldType.FLOAT, BFieldType.CURRENCY);
 
     private final BResourceRegistry registry;
     private final BaobabRecordAccess access;
@@ -322,7 +321,7 @@ public class BaobabQueries {
             boolean json = field.storage() == FieldStorage.JSONB;
             String base = json ? dialect.jsonTextExpression(alias, field.fieldname()) : alias + "." + field.fieldname();
             BFieldType type = field.fieldtype();
-            if (NUMBERS.contains(type)) {
+            if (type.isNumber()) {
                 return new QueryFormula.Sql(json ? "CAST(NULLIF(" + base + ", '') AS DECIMAL(30, 10))" : base, Kind.NUMBER, List.of());
             }
             if (type == BFieldType.DATE || type == BFieldType.DATETIME) {

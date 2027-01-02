@@ -1,4 +1,5 @@
 import { BaobabDisplayAwareDocument, BaobabDocument, BaobabResourceDefinition } from '../../data-access/models/baobab-api.models';
+import { formatDuration } from 'vant-flow';
 import { formatDay, formatMoment, formatNumber, regionalFormat } from './regional-format';
 
 export interface ListViewColumn {
@@ -110,10 +111,16 @@ export const buildCellDisplay = (
     };
   }
 
+  if (normalizedFieldType === 'duration' && Number.isFinite(Number(value))) {
+    // Stored as seconds; shown as people type it, 1h 30m.
+    return { text: formatDuration(value), icon: null, tone: 'default' };
+  }
+
   if (NUMBER_FIELD_TYPES.has(normalizedFieldType ?? '') && (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))))) {
     // Amounts keep the workspace's currency places; other numbers keep the decimals they have.
+    const text = formatNumber(value, normalizedFieldType === 'currency' ? regionalFormat().currencyPrecision : undefined);
     return {
-      text: formatNumber(value, normalizedFieldType === 'currency' ? regionalFormat().currencyPrecision : undefined),
+      text: normalizedFieldType === 'percent' ? `${text}%` : text,
       icon: null,
       tone: 'default'
     };

@@ -665,6 +665,20 @@ public class BaobabDB {
      * an existing record after the type, so a type that becomes single keeps its one record.
      */
     /** Whether any record of the type, in any workspace, has this status (see {@code BaobabConstants.DOCSTATUS_*}). */
+    /**
+     * The parents (type and id) of child rows of {@code child} whose Link column {@code linkField} holds {@code id}, at most
+     * {@code limit}: one query on the child table, for checks such as "submitted invoices still list this item".
+     */
+    public List<Map.Entry<String, UUID>> parentsOfRowsLinking(BResourceDefinition child, String linkField, UUID id, int limit) {
+        requireJdbcTemplate();
+        String table = sqlDialect.tableName(child.tableName());
+        String sql = "SELECT DISTINCT " + BaobabConstants.RelationFields.PARENTTYPE + ", " + BaobabConstants.RelationFields.PARENT_ID
+                + " FROM " + table + " WHERE " + linkField + " = ?"
+                + (child.tenantScoped() ? " AND tenant_id = ?" : "") + " FETCH FIRST " + Math.max(1, limit) + " ROWS ONLY";
+        Object[] parameters = child.tenantScoped() ? new Object[] { id, TenantContext.requireTenantId() } : new Object[] { id };
+        return jdbcTemplate.query(sql, (row, index) -> Map.entry(row.getString(1), UUID.fromString(row.getString(2))), parameters);
+    }
+
     public boolean anyWithStatus(BResourceDefinition definition, int docstatus) {
         String table = sqlDialect.tableName(definition.tableName());
         return !jdbcTemplate.queryForList("SELECT 1 FROM " + table + " WHERE docstatus = ? FETCH FIRST 1 ROWS ONLY",

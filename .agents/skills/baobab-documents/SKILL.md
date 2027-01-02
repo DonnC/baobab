@@ -118,6 +118,9 @@ The form builder uses authoring types; metadata stores the mapped type.
 | Select | `select` | Own column |
 | Int | `int` | Own column |
 | Float | `float` | Own column, `decimal(16+p, p)` with `precision` p decimal places (0 to 9, default 2) |
+| Currency | `currency` | Own column like Float (`BigDecimal`); `options` is a code (`USD`) or the field holding the code; forms, lists and prints show the code |
+| Percent | `percent` | Own column like Float (`BigDecimal`); shown with `%` |
+| Duration | `duration` | Own column, `bigint` whole seconds (`Long`); typed and shown as `1d 2h 30m`; `BaobabDurations.parse/format` in Java |
 | Date | `date` | Own column |
 | Datetime, Time | `datetime` | Own column |
 | Check | `boolean` | Own column |
@@ -131,7 +134,7 @@ The form builder uses authoring types; metadata stores the mapped type.
 
 Data, Select and plain Link columns are `varchar(255)`; saves refuse longer values with the field's name. Select/MultiSelect options are `value` or `value | Label` lines (`BaobabFieldValues.optionValues` reads them); MultiSelect values go through `BaobabFieldValues.stringList`, which accepts lists, JSON lists and comma text. Prefer Code (with a language in `options`) over Text for JSON, HTML, scripts and stack traces, and MultiSelect over comma-separated Data.
 
-`storage` is `physical` or `jsonb`. Marking a field `virtual` in authoring forces `additional_data`. The form type `Table` is treated as `JSONTable`.
+`storage` is `physical` or `jsonb`. Marking a field `virtual` in authoring forces `additional_data`. `BFieldType.isNumber()` and `keepsDecimals()` say which types hold numbers. Definition and form files are written by `BaobabJsonUtils.toFileJson` (`"key": value`, two spaces, `\n`), and generated classes import only what they use, so a save changes only what changed. The form type `Table` is treated as `JSONTable`.
 
 **Only fields with their own column can be filtered, indexed or constrained.** Choose storage for how the field is queried. Set `indexed` for fields you filter or join on.
 

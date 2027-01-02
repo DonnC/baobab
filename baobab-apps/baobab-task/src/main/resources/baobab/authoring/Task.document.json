@@ -111,6 +111,20 @@
               "options": "Low\nMedium\nHigh"
             },
             {
+              "id": "task-estimate",
+              "fieldname": "estimate",
+              "fieldtype": "Duration",
+              "label": "Time estimate",
+              "description": "Type 2h, 1d 4h or 90m."
+            },
+            {
+              "id": "task-done-percent",
+              "fieldname": "done_percent",
+              "fieldtype": "Percent",
+              "label": "Done",
+              "precision": 0
+            },
+            {
               "id": "task-assigned-to",
               "fieldname": "assigned_to",
               "fieldtype": "Link",

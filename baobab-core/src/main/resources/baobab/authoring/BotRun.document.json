@@ -195,22 +195,6 @@
           "options" : ""
         } ]
       } ]
-    }, {
-      "id" : "botrun-section-files",
-      "label" : "Files",
-      "description" : "",
-      "columns_count" : 1,
-      "columns" : [ {
-        "id" : "botrun-section-files-0",
-        "fields" : [ {
-          "id" : "botrun-files-view",
-          "fieldname" : "files_view",
-          "fieldtype" : "Html",
-          "label" : "Files",
-          "virtual" : true,
-          "options" : ""
-        } ]
-      } ]
     } ]
   }, {
     "id" : "botrun-tab-data",
@@ -253,6 +237,26 @@
           "label" : "Signals",
           "options" : "JSON",
           "read_only" : true
+        } ]
+      } ]
+    } ]
+  }, {
+    "id" : "botrun-tab-files",
+    "title" : "Files",
+    "sections" : [ {
+      "id" : "botrun-section-files",
+      "label" : "",
+      "description" : "",
+      "columns_count" : 1,
+      "columns" : [ {
+        "id" : "botrun-section-files-0",
+        "fields" : [ {
+          "id" : "botrun-files-view",
+          "fieldname" : "files_view",
+          "fieldtype" : "Html",
+          "label" : "Files",
+          "virtual" : true,
+          "options" : ""
         } ]
       } ]
     } ]

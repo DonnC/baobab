@@ -25,6 +25,26 @@ class BaobabExtractedSchemaMapperTest {
     }
 
     @Test
+    void currencyPercentAndDurationFromTheFormBuilderKeepTheirOwnTypes() {
+        var contract = new BaobabExtractedSchemaContract("Quote", "Quote", "app", "tabQuote",
+                true, "UUID", false, true, false, null, false,
+                List.of(new BaobabExtractedFieldContract("amount", "amount", "Amount", "Currency",
+                                false, null, false, false, false, false, "currency"),
+                        new BaobabExtractedFieldContract("discount", "discount", "Discount", "Percent",
+                                false, null, false, false, false, false, null),
+                        new BaobabExtractedFieldContract("time", "time_on_site", "Time on site", "Duration",
+                                false, null, false, false, false, false, null)));
+        var definition = new BaobabExtractedSchemaMapper().map(contract);
+        assertThat(definition.getRequiredField("amount"))
+                .extracting("fieldtype", "options").containsExactly(BFieldType.CURRENCY, "currency");
+        assertThat(definition.getRequiredField("discount").fieldtype()).isEqualTo(BFieldType.PERCENT);
+        assertThat(definition.getRequiredField("time_on_site").fieldtype()).isEqualTo(BFieldType.DURATION);
+        assertThat(BFieldType.DURATION.isNumber()).isTrue();
+        assertThat(BFieldType.DURATION.keepsDecimals()).isFalse();
+        assertThat(BFieldType.PERCENT.keepsDecimals()).isTrue();
+    }
+
+    @Test
     void polymorphicInspectionLinksKeepStringStorageInsteadOfUuidRelationships() {
         var contract = new BaobabExtractedSchemaContract("Evidence", "Evidence", "core", "tabEvidence",
                 true, "UUID", false, true, false, null, false,

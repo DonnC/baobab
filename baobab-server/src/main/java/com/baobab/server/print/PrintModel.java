@@ -7,6 +7,7 @@ import com.baobab.core.metadata.BResourceDefinition;
 import com.baobab.core.metadata.BResourceRegistry;
 import com.baobab.core.security.BaobabReadableRecords;
 import com.baobab.core.settings.BaobabSettings;
+import com.baobab.core.utils.BaobabDurations;
 import com.baobab.core.utils.BaobabFieldValues;
 import com.baobab.core.utils.BaobabUuidUtils;
 import com.baobab.server.api.RecordTitle;
@@ -186,7 +187,7 @@ class PrintModel {
                 if (color.matches("#[0-9A-Fa-f]{3,8}")) printed.put("color", color);
                 printed.put("value", color);
             }
-            default -> printed.put("value", decimals(field, type, value).orElseGet(() -> format(type, value, titles.getOrDefault(name, Map.of()))));
+            default -> printed.put("value", printed(field, type, value, titles.getOrDefault(name, Map.of()), record));
         }
         return printed;
     }
@@ -245,7 +246,7 @@ class PrintModel {
                 Object cell = row.get(name);
                 printed.put(name, type.equals("attach") || type.equals("signature") ? fileName(cell)
                         : type.equals("text editor") ? Jsoup.parse(cell == null ? "" : String.valueOf(cell)).text()
-                        : decimals(column, type, cell).orElseGet(() -> format(type, cell, titles.getOrDefault(name, Map.of()))));
+                        : printed(column, type, cell, titles.getOrDefault(name, Map.of()), row));
             }
             printedRows.add(printed);
         }
@@ -280,7 +281,7 @@ class PrintModel {
             String type = text(column, "fieldtype").toLowerCase(Locale.ROOT);
             boolean wanted = column.has("print_total") ? column.path("print_total").asBoolean(false)
                     : TOTALLED.matcher(text(column, "label")).find() && !PER_UNIT.matcher(text(column, "label")).find();
-            if (!wanted || !Set.of("int", "float", "currency").contains(type)) continue;
+            if (!wanted || !Set.of("int", "float", "currency", "duration").contains(type)) continue;
             BigDecimal sum = BigDecimal.ZERO;
             for (Map<String, Object> row : rows) {
                 Object cell = row.get(text(column, "fieldname"));
@@ -291,7 +292,10 @@ class PrintModel {
                     // A cell that isn't a number adds nothing.
                 }
             }
-            totals.put(text(column, "fieldname"), format(type, sum.toPlainString(), Map.of()));
+            // A currency read from each row has no single code for the total, so the total shows the number alone.
+            String code = currencyCode(column, Map.of());
+            String total = sum.toPlainString();
+            totals.put(text(column, "fieldname"), withUnit(type, code, decimals(column, type, total).orElseGet(() -> format(type, total, Map.of()))));
         }
         return totals;
     }
@@ -333,6 +337,7 @@ class PrintModel {
             case "link" -> titles.getOrDefault(String.valueOf(value), BaobabUuidUtils.parseUuid(String.valueOf(value)).isPresent() ? "" : String.valueOf(value));
             case "int" -> number(value, false);
             case "float", "currency", "percent" -> number(value, true);
+            case "duration" -> BaobabDurations.format(value);
             case "date" -> date(value, false);
             case "datetime" -> date(value, true);
             case "multiselect" -> value instanceof Collection<?> items ? String.join(", ", items.stream().map(String::valueOf).toList()) : String.valueOf(value);
@@ -340,12 +345,36 @@ class PrintModel {
         };
     }
 
-    /** A Float or Currency with its decimal places set ({@code precision}) prints all of them: 4.80, not 4.8. */
+    /** A value as printed: formatted by its type, with its currency code or % sign. */
+    private static String printed(JsonNode field, String type, Object value, Map<String, String> titles, Map<String, Object> values) {
+        String text = decimals(field, type, value).orElseGet(() -> format(type, value, titles));
+        return text.isBlank() ? text : withUnit(type, currencyCode(field, values), text);
+    }
+
+    private static String withUnit(String type, String code, String text) {
+        return switch (type) {
+            case "currency" -> code.isBlank() ? text : code + " " + text;
+            case "percent" -> text + "%";
+            default -> text;
+        };
+    }
+
+    /** A Currency field's code: fixed in its options (USD), or the value of the field its options names. */
+    static String currencyCode(JsonNode field, Map<String, Object> values) {
+        String option = text(field, "options").trim();
+        if (option.matches("[A-Z]{3}")) return option;
+        Object code = option.isBlank() ? null : values.get(option);
+        String value = code == null ? "" : String.valueOf(code).trim();
+        return value.matches("[A-Za-z]{3}") ? value.toUpperCase(Locale.ROOT) : "";
+    }
+
+    /** Float, Currency and Percent print their decimal places ({@code precision}, 2 for Currency and Percent): 4.80, not 4.8. */
     private static Optional<String> decimals(JsonNode field, String type, Object value) {
-        if (value == null || !Set.of("float", "currency", "percent").contains(type) || !field.path("precision").canConvertToInt()) {
+        boolean money = type.equals("currency") || type.equals("percent");
+        if (value == null || !Set.of("float", "currency", "percent").contains(type) || (!money && !field.path("precision").canConvertToInt())) {
             return Optional.empty();
         }
-        int places = Math.max(0, Math.min(9, field.path("precision").asInt()));
+        int places = field.path("precision").canConvertToInt() ? Math.max(0, Math.min(9, field.path("precision").asInt())) : 2;
         try {
             return Optional.of(regional().number(new BigDecimal(String.valueOf(value).trim()), places));
         } catch (NumberFormatException notANumber) {

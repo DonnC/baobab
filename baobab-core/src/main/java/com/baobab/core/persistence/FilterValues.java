@@ -1,5 +1,6 @@
 package com.baobab.core.persistence;
 
+import com.baobab.core.utils.BaobabDurations;
 import com.baobab.core.exception.BaobabValidationException;
 import com.baobab.core.metadata.BFieldDefinition;
 import com.baobab.core.metadata.BFieldType;
@@ -35,7 +36,8 @@ public final class FilterValues {
         try {
             return switch (field.fieldtype()) {
                 case INT -> Long.parseLong(value);
-                case FLOAT, CURRENCY -> new BigDecimal(value);
+                case FLOAT, CURRENCY, PERCENT -> new BigDecimal(value);
+                case DURATION -> BaobabDurations.parse(value).orElseThrow(() -> new NumberFormatException(value));
                 case DATE -> LocalDate.parse(value);
                 case DATETIME -> dateTime(value);
                 case BOOLEAN, CHECK -> bool(value);

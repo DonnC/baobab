@@ -5,9 +5,15 @@ import com.baobab.core.exception.BaobabValidationException;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Type;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Optional;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.util.DefaultIndenter;
+import tools.jackson.core.util.DefaultPrettyPrinter;
+import tools.jackson.core.util.Separators;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
@@ -98,6 +104,33 @@ public class BaobabJsonUtils {
             log.error("Failed to serialize object to JSON", e);
             throw new BaobabPersistenceException("JSON serialization error", e);
         }
+    }
+
+    /**
+     * How Baobab writes JSON files kept in an app's source (definitions, forms, customizations): {@code "key": value},
+     * one item per line, two spaces, {@code \n} line endings on every system, and a final newline. Saving a file
+     * unchanged gives the same bytes, so version control shows only real changes.
+     */
+    public static String toFileJson(Object value) {
+        try {
+            return mapper.writer().with(filePrinter()).writeValueAsString(value) + "\n";
+        } catch (JacksonException e) {
+            throw new BaobabPersistenceException("JSON serialization error", e);
+        }
+    }
+
+    /** Writes {@code value} to {@code path} as {@link #toFileJson(Object)} does. */
+    public static void writeFile(Path path, Object value) throws IOException {
+        Files.writeString(path, toFileJson(value), StandardCharsets.UTF_8);
+    }
+
+    private static DefaultPrettyPrinter filePrinter() {
+        Separators separators = Separators.createDefaultInstance()
+                .withObjectNameValueSpacing(Separators.Spacing.AFTER)
+                .withObjectEmptySeparator("")
+                .withArrayEmptySeparator("");
+        DefaultIndenter indenter = new DefaultIndenter("  ", "\n");
+        return new DefaultPrettyPrinter(separators).withObjectIndenter(indenter).withArrayIndenter(indenter);
     }
 
     /** Indented JSON for people to read, such as an example shown in a form. */

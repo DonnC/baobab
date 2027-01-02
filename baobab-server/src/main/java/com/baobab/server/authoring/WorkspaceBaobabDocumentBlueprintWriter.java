@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.core.JacksonException;
+import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.generator.BaobabSourceWrites;
 import com.baobab.core.metadata.BResourceDefinition;
@@ -52,8 +53,8 @@ public class WorkspaceBaobabDocumentBlueprintWriter {
         try {
             Files.createDirectories(metadataPath.getParent());
             Files.createDirectories(authoringPath.getParent());
-            objectMapper.writerWithDefaultPrettyPrinter().writeValue(metadataPath.toFile(), BResourceFiles.content(definition, objectMapper));
-            objectMapper.writerWithDefaultPrettyPrinter().writeValue(authoringPath.toFile(), form(record.vantSchema()));
+            BaobabJsonUtils.writeFile(metadataPath, BResourceFiles.content(definition, objectMapper));
+            BaobabJsonUtils.writeFile(authoringPath, form(record.vantSchema()));
             sourceWrites.record(metadataPath);
             sourceWrites.record(authoringPath);
         } catch (IOException | JacksonException exception) {

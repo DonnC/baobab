@@ -67,6 +67,8 @@ final class BotRunContext implements BotRun {
     private final Map<String, Integer> seen = new HashMap<>();
     private final Map<String, Object> remembered;
     private final Map<String, Object> opened = new LinkedHashMap<>();
+    /** Who started the run from Desk or REST, who then watches its progress in their top bar; null for code and child runs. */
+    private final @Nullable String watcher;
     private Map<String, Object> result = Map.of();
     private int seq;
     private long progressWritten;
@@ -86,6 +88,7 @@ final class BotRunContext implements BotRun {
         this.tryLaters = BotRecords.number(run, "try_laters", 0);
         this.referenceType = blankToNull(BotRecords.text(run, "reference_type"));
         this.referenceName = blankToNull(BotRecords.text(run, "reference_name"));
+        this.watcher = watcherOf(run, parent);
         this.records = records;
         this.bots = bots;
         this.holds = holds;
@@ -263,6 +266,18 @@ final class BotRunContext implements BotRun {
         if (now - progressWritten < 1_000 && done < total) return;
         progressWritten = now;
         system(() -> records.updateRun(id, Map.of("progress_done", done, "progress_total", total)));
+        if (watcher != null) Baobab.progress(progressKey(id)).shownTo(watcher).at(done, total, entry.name());
+    }
+
+    /** The key of a run's live progress, as the person who started it sees it. */
+    static String progressKey(String runId) {
+        return "bot-run:" + runId;
+    }
+
+    /** The person who started a top-level run; code ("code") and runs started by other runs have nobody watching. */
+    static @Nullable String watcherOf(BaobabDocument run, @Nullable String parent) {
+        String startedBy = blankToNull(BotRecords.text(run, "started_by"));
+        return parent == null && startedBy != null && !"code".equals(startedBy) ? startedBy : null;
     }
 
     @Override

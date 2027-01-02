@@ -107,7 +107,7 @@ export const FORMULA_FUNCTIONS = [
   { name: 'day', insert: 'day(date)', hint: 'Day of a date' }
 ];
 
-export const NUMERIC = ['Int', 'Float', 'Currency'];
+export const NUMERIC = ['Int', 'Float', 'Currency', 'Percent', 'Duration'];
 export const DATES = ['Date', 'Datetime'];
 const FIELD_PATH = /^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*){0,3}$/i;
 const PART_CALL = /^(year|month|day)\(([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*){0,3})\)$/i;

@@ -169,6 +169,8 @@ public class ReportService implements BaobabReporting {
             case INT -> "Int";
             case FLOAT -> "Float";
             case CURRENCY -> "Currency";
+            case PERCENT -> "Percent";
+            case DURATION -> "Duration";
             case DATE -> "Date";
             case DATETIME -> "Datetime";
             case CHECK, BOOLEAN -> "Check";

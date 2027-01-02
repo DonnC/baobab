@@ -63,7 +63,7 @@ public class BaobabExtractedSchemaMapper {
                 field.unique(),
                 field.fetchFrom(),
                 field.noCopy(),
-                mappedType == BFieldType.FLOAT || mappedType == BFieldType.CURRENCY ? field.precision() : null,
+                mappedType.keepsDecimals() ? field.precision() : null,
                 mappedType == BFieldType.LINK ? field.linkFilters() : null);
     }
 
@@ -100,6 +100,9 @@ public class BaobabExtractedSchemaMapper {
             case "multiselect", "multi select" -> BFieldType.MULTISELECT;
             case "int" -> BFieldType.INT;
             case "float" -> BFieldType.FLOAT;
+            case "currency" -> BFieldType.CURRENCY;
+            case "percent" -> BFieldType.PERCENT;
+            case "duration" -> BFieldType.DURATION;
             case "date" -> BFieldType.DATE;
             case "datetime", "time" -> BFieldType.DATETIME;
             case "link" -> BFieldType.LINK;

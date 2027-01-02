@@ -9,8 +9,13 @@ const toFieldType = (field: BaobabFieldDefinition): FieldType => {
     case 'int':
       return 'Int';
     case 'float':
-    case 'currency':
       return 'Float';
+    case 'currency':
+      return 'Currency';
+    case 'percent':
+      return 'Percent';
+    case 'duration':
+      return 'Duration';
     case 'date':
       return 'Date';
     case 'datetime':

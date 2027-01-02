@@ -58,8 +58,9 @@ record, as for any change.
 - A save never changes the status. Only submit, cancel and amend do, so a crafted request can't un-submit a record.
 - A submitted record can't be deleted; cancel it first.
 - A Link field can't be set to a cancelled record: the message says to choose its amended copy.
-- A record can't be cancelled while submitted records link to it. The refusal names up to ten of them, so they can be
-  cancelled first. This checks Link fields on the linking records themselves, not on their child table rows.
+- A record can't be cancelled while submitted records link to it, through their own Link fields or the rows of their
+  child tables (an invoice whose lines name this item). The refusal names up to ten of them, so they can be cancelled
+  first.
 - Version history records each status change, and the audit log records `document.submitted`,
   `document.cancelled` and `document.amended` with who did it.
 
@@ -137,8 +138,8 @@ and counts refused ones as failed; Background Jobs shows the counts.
 - A cancelled record shows a red note with the reason and, once made, the amended copy. **Amend** opens the new draft.
 - The cancel reason is kept on the record (`cancel_reason`), shown in Activity as part of the cancel, and recorded in
   the audit log with who cancelled it.
-- A list of a final document type has a lock button: **Submit drafts** and **Cancel submitted** act on every record
-  the list's filters match, in the background.
+- A list of a final document type has tick boxes and a lock button: **Submit drafts** and **Cancel submitted** act
+  on the ticked rows, or on every record the list's filters match when none is ticked, in the background.
 - A printout of a cancelled record has CANCELLED across every page.
 
 ## The assistant
@@ -151,4 +152,5 @@ and the status change and confirms first. If someone else moves the record befor
 - A bulk job works a page at a time over what the filters match. A record that is refused is counted and logged,
   and the rest carry on.
 - A record has at most 999 amendments. A cancel reason has at most 1,000 characters.
-- The check against cancelling a record others link to covers top-level Link fields of submittable types only.
+- The check against cancelling a record others link to covers Link fields of submittable types and of their child
+  table rows, one query per type that links here.

@@ -56,13 +56,15 @@ frm.on('status', (value, frm) => {
 | `frm.set_filter(linkField, filters)` then `frm.refresh_link(linkField)` | Narrow the records a link field offers. |
 | `frm.is_new()` | Whether the record has not been saved yet. |
 | `frm.get_value(field)`, `frm.has_field(field)` | Read a field, or check that the form has it. |
-| `frm.add_custom_button(label, action, type)` | Add a button; `frm.clear_custom_buttons()` removes them. |
+| `frm.add_custom_button(label, action, type)` | Add a button; `frm.clear_custom_buttons()` removes them. Pass `{ type, group }` to put buttons in one dropdown; past three, the rest go under ⋯. |
 | `frm.set_button_label(id, label)`, `frm.set_button_property(id, property, value)`, `frm.set_button_action(id, action)` | Change the form's own buttons, such as `submit`. |
-| `frm.prompt(fields, callback, title)` | Ask for values in a dialog. |
+| `frm.prompt(fields, callback, title)` | Ask for values in a dialog. The title may be `{ title, submit_label, cancel_label }` to name its buttons. |
 | `frm.confirm(text, onConfirm, onCancel)`, `frm.throw(text)` | Confirm an action, or stop with a message. |
 | `frm.add_row(table, row)`, `frm.remove_row(table, index)` | Change a child table's rows. |
+| `frm.get_selected(table)`, `frm.set_selected(table, rows)`, `frm.remove_rows(table, rows)` | Read, set and remove ticked rows; events `<table>_select` and `<table>_remove_rows`. |
 | `frm.set_section_property(id, property, value)` | Change a section. |
-| `frm.next_step()`, `frm.prev_step()`, `frm.go_to_step(id)`, `frm.set_step_hidden(id, hidden)` | Move through a stepper form, or open and hide tabs in a tabbed form (its tabs are steps). Opening a tab fires `before_step_change` and `after_step_change`. |
+| `frm.next_step()`, `frm.prev_step()`, `frm.go_to_step(id)`, `frm.set_step_hidden(id, hidden)` | Move through a stepper form. |
+| `frm.go_to_tab(id)`, `frm.set_tab_hidden(id, hidden)`, `frm.current_tab()` | Tabbed forms; events `before_tab_change` (return false to stay) and `after_tab_change` carry tab ids. |
 
 Scripts also get a global `baobab` helper: `get_doc`, `get_list`, `get_count`, `get_meta`, `get_context`, `call_method`, `msgprint`, `notify`, `confirm`, `set_route`, `new_doc`, `go_to` (another Desk page by address, such as `/desk/workflows`), `reload` (load the record again as saved, after a button changed it on the server), `today`, `now` and `format_date`.
 

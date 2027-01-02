@@ -1,5 +1,6 @@
 package com.baobab.server.authoring;
 
+import com.baobab.core.utils.BaobabJsonUtils;
 import com.baobab.core.metadata.BFieldType;
 import com.baobab.core.schema.BaobabExtractedSchemaMapper;
 import tools.jackson.core.JacksonException;
@@ -420,7 +421,7 @@ public class BaobabDocumentCustomizationService {
             Files.createDirectories(directory);
             for (Map.Entry<String, ObjectNode> file : files.entrySet()) {
                 Path path = directory.resolve(file.getKey());
-                objectMapper.writerWithDefaultPrettyPrinter().writeValue(path.toFile(), file.getValue());
+                BaobabJsonUtils.writeFile(path, file.getValue());
                 sourceWrites.record(path);
             }
         } catch (IOException | JacksonException exception) {

@@ -25,7 +25,7 @@ public record BFieldDefinition(
         @JsonProperty("fetch_from") String fetchFrom,
         // Left out when a record is copied; see DocumentCopy.
         @JsonProperty("no_copy") boolean noCopy,
-        // Float and Currency: decimal places kept, 0 to 9; null keeps 2. Sizes the column, see BaobabGeneratorService.
+        // Float, Currency and Percent: decimal places kept, 0 to 9; null keeps 2. Sizes the column, see BaobabGeneratorService.
         @JsonProperty("precision") Integer precision,
         // Link: only records where each of these fields has this value may be chosen, such as {"is_group": 1}.
         // Checked on save; Desk's picker offers only those records.

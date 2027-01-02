@@ -1,5 +1,11 @@
 package com.baobab.core.service;
 
+import java.util.UUID;
+import java.util.Set;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import com.baobab.core.metadata.FieldStorage;
+import com.baobab.core.persistence.BaobabDB;
 import com.baobab.core.Baobab;
 import com.baobab.core.audit.AuditCategory;
 import com.baobab.core.audit.AuditExecutionContext;
@@ -58,13 +64,15 @@ public class BaobabFinalDocuments {
     private final DocumentServiceRegistry services;
     private final HookManager hooks;
     private final BaobabRecordAccess access;
+    private final BaobabDB db;
 
     public BaobabFinalDocuments(BResourceRegistry registry, DocumentServiceRegistry services, HookManager hooks,
-                                BaobabRecordAccess access) {
+                                BaobabRecordAccess access, BaobabDB db) {
         this.registry = registry;
         this.services = services;
         this.hooks = hooks;
         this.access = access;
+        this.db = db;
     }
 
     /** Submits a draft: from now on only its fields kept editable after submit can change. */
@@ -225,10 +233,42 @@ public class BaobabFinalDocuments {
                         room, 0).forEach(found -> linked.add(other.resourceLabel() + " " + found.getName()));
             }
         }
+        linkedThroughRows(definition, record, linked);
         if (!linked.isEmpty()) {
             throw new BaobabValidationException(definition.resourceLabel() + " " + record.getName()
                     + " cannot be cancelled while these submitted records link to it: " + String.join(", ", linked)
                     + ". Cancel them first.");
+        }
+    }
+
+    /**
+     * Adds submitted records whose child rows link to {@code record}, such as invoices whose lines name this item: one
+     * query per child type that links here, then one per parent type for the submitted ones, all bounded by the list.
+     */
+    private void linkedThroughRows(BResourceDefinition definition, BaobabDocument record, List<String> linked) {
+        if (record.getId() == null) return;
+        Map<String, Set<UUID>> parents = new LinkedHashMap<>();
+        Set<String> rowTypes = new HashSet<>();
+        for (BResourceDefinition owner : registry.listAll())
+            for (BFieldDefinition field : owner.fields())
+                if (field.fieldtype() == BFieldType.TABLE && field.options() != null) rowTypes.add(field.options());
+        for (BResourceDefinition child : registry.listAll()) {
+            if (!rowTypes.contains(child.resourceName())) continue;
+            for (BFieldDefinition field : child.fields()) {
+                if (field.fieldtype() != BFieldType.LINK || field.storage() != FieldStorage.PHYSICAL
+                        || !definition.resourceName().equals(field.options())) continue;
+                db.parentsOfRowsLinking(child, field.fieldname(), record.getId(), MAX_LISTED * 10)
+                        .forEach(parent -> parents.computeIfAbsent(parent.getKey(), type -> new LinkedHashSet<>()).add(parent.getValue()));
+            }
+        }
+        for (Map.Entry<String, Set<UUID>> byType : parents.entrySet()) {
+            BResourceDefinition parent = registry.find(byType.getKey()).orElse(null);
+            int room = MAX_LISTED - linked.size();
+            if (parent == null || !parent.submittable() || room <= 0) continue;
+            service(parent.resourceName()).getList(parent.resourceName(), List.of(
+                            new FilterCriterion(BaobabConstants.FIELD_ID, SqlFilterOperator.IN, List.copyOf(byType.getValue())),
+                            new FilterCriterion(BaobabConstants.FIELD_DOCSTATUS, SqlFilterOperator.EQ, BaobabConstants.DOCSTATUS_SUBMITTED)),
+                    room, 0).forEach(found -> linked.add(parent.resourceLabel() + " " + found.getName()));
         }
     }
 

@@ -54,6 +54,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class FinalDocumentIntegrationTest {
     private static final String TYPE = "FinalProbe", USE = "FinalProbeUse", FLOW = "FinalProbeFlow";
+    private static final String SHEET = "FinalProbeSheet", LINE = "FinalProbeLine";
     private static final String ADMIN = BaobabSecurityService.ADMIN_EMAIL;
     private static final AtomicInteger SUBMITTED = new AtomicInteger(), CANCELLED = new AtomicInteger(), AMENDED = new AtomicInteger();
 
@@ -74,6 +75,17 @@ class FinalDocumentIntegrationTest {
         jdbc.execute("CREATE TABLE IF NOT EXISTS tabFinalProbe (" + columns + ", label varchar(255), amended_from uuid)");
         jdbc.execute("CREATE TABLE IF NOT EXISTS tabFinalProbeUse (" + columns + ", probe uuid, amended_from uuid)");
         jdbc.execute("CREATE TABLE IF NOT EXISTS tabFinalProbeFlow (" + columns + ", label varchar(255), amended_from uuid)");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS tabFinalProbeSheet (" + columns + ", amended_from uuid)");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS tabFinalProbeLine (" + columns + ", probe uuid, parent_id uuid, parenttype varchar(140),"
+                + " parentfield varchar(140), idx integer)");
+        registry.register(new BResourceDefinition(LINE, "Final Probe Line", "Test", null, true, "UUID", false, false, false,
+                null, false, false, List.of(
+                new BFieldDefinition("l-probe", "probe", "Probe", BFieldType.LINK, FieldStorage.PHYSICAL, false, null, false, true, TYPE)),
+                null, null, false));
+        registry.register(new BResourceDefinition(SHEET, "Final Probe Sheet", "Test", null, true, "UUID", false, false, false,
+                null, false, false, List.of(
+                new BFieldDefinition("s-lines", "lines", "Lines", BFieldType.TABLE, FieldStorage.JSONB, false, null, false, false, LINE)),
+                null, null, true));
         registry.register(new BResourceDefinition(FLOW, "Final Probe Flow", "Test", null, true, "UUID", true, false, false,
                 null, false, false, List.of(
                 new BFieldDefinition("w-label", "label", "Label", BFieldType.DATA, FieldStorage.PHYSICAL, false, null, false, true)),
@@ -172,6 +184,26 @@ class FinalDocumentIntegrationTest {
             if (!versions.contains("Cancelled")) Thread.sleep(100);
         }
         assertThat(versions).contains("docstatus").contains("Submitted").contains("Cancelled");
+    }
+
+    @Test
+    void submittedRecordsWhoseRowsLinkToItHoldTheCancelBack() throws Exception {
+        String name = create("{\"label\":\"Week 9\",\"hours\":8}");
+        as(post("/api/document/" + TYPE + "/" + name + "/submit"), ADMIN).andExpect(status().isOk());
+        String sheet = JsonPath.read(as(post("/api/document/" + SHEET).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"lines\":[{\"probe\":\"" + id(name) + "\"}]}"), ADMIN).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(), "$.name");
+        as(post("/api/document/" + SHEET + "/" + sheet + "/submit"), ADMIN).andExpect(status().isOk());
+
+        String held = as(post("/api/document/" + TYPE + "/" + name + "/cancel").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"Wrong week\"}"), ADMIN).andExpect(status().isBadRequest())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(held).contains("Final Probe Sheet " + sheet);
+
+        as(post("/api/document/" + SHEET + "/" + sheet + "/cancel").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"Redo\"}"), ADMIN).andExpect(status().isOk());
+        as(post("/api/document/" + TYPE + "/" + name + "/cancel").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"Wrong week\"}"), ADMIN).andExpect(status().isOk());
     }
 
     @Test

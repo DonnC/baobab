@@ -1,25 +1,30 @@
 {
-  "resource_name" : "SupplierPayment",
-  "module" : "task",
-  "tenant_scoped" : true,
-  "autoname" : "DOC-{YYYY}-{####}",
-  "fields" : [ {
-    "field_id" : "id_1_f93v1",
-    "fieldname" : "supplier",
-    "label" : "Supplier",
-    "fieldtype" : "data",
-    "storage" : "physical"
-  }, {
-    "field_id" : "id_2_yo1gt",
-    "fieldname" : "branch",
-    "label" : "Branch",
-    "fieldtype" : "data",
-    "storage" : "physical"
-  }, {
-    "field_id" : "id_3_mbbnd",
-    "fieldname" : "amount",
-    "label" : "Amount",
-    "fieldtype" : "float",
-    "storage" : "physical"
-  } ]
+  "resource_name": "SupplierPayment",
+  "module": "task",
+  "tenant_scoped": true,
+  "autoname": "DOC-{YYYY}-{####}",
+  "fields": [
+    {
+      "field_id": "id_1_f93v1",
+      "fieldname": "supplier",
+      "label": "Supplier",
+      "fieldtype": "data",
+      "storage": "physical"
+    },
+    {
+      "field_id": "id_2_yo1gt",
+      "fieldname": "branch",
+      "label": "Branch",
+      "fieldtype": "data",
+      "storage": "physical"
+    },
+    {
+      "field_id": "id_3_mbbnd",
+      "fieldname": "amount",
+      "label": "Amount",
+      "fieldtype": "currency",
+      "storage": "physical",
+      "options": "USD"
+    }
+  ]
 }

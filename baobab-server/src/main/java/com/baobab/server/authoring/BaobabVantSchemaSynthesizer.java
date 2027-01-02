@@ -158,7 +158,9 @@ public class BaobabVantSchemaSynthesizer {
             case SELECT -> "Select";
             case INT -> "Int";
             case FLOAT -> "Float";
-            case CURRENCY -> "Float";
+            case CURRENCY -> "Currency";
+            case PERCENT -> "Percent";
+            case DURATION -> "Duration";
             case DATE -> "Date";
             case DATETIME -> "Datetime";
             case LINK -> "Link";

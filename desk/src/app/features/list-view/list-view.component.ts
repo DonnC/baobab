@@ -31,6 +31,7 @@ import { ShellStateService } from '../shell/shell-state.service';
 import { FileBrowserComponent } from './files/file-browser.component';
 import { TreeViewComponent } from './tree-view.component';
 import { ListViewFacade } from './list-view.facade';
+import { ListSelection } from './list-selection';
 
 /** Most records one export downloads; the list API serves at most this many per request. */
 /** Where the List or Tree choice for a tree type is kept, per document type. */
@@ -275,6 +276,10 @@ export class ListViewComponent {
   protected readonly hasIdColumn = computed(() => this.activeColumns().some(column => column.key === 'name'));
   protected readonly exportableColumns = computed(() => this.activeColumns().filter(column => isExportableListField(column.fieldtype)));
   protected readonly visibleRows = computed(() => this.vm()?.rows ?? []);
+  /** Rows ticked on this page, for the final-document actions; cleared whenever the rows shown change. */
+  protected readonly selection = new ListSelection();
+  protected readonly shownNames = computed(() => this.visibleRows().map(row => this.rowName(row)));
+  protected readonly rowName = (row: Record<string, unknown>): string => String(row['name']);
 
   protected readValue = readCellValue;
   protected cellDisplay = buildCellDisplay;
@@ -289,6 +294,10 @@ export class ListViewComponent {
   };
 
   constructor() {
+    effect(() => {
+      this.visibleRows();
+      untracked(() => this.selection.clear());
+    });
     toObservable(this.searchInput).pipe(
       map(value => value?.trim() ?? null),
       debounceTime(300),

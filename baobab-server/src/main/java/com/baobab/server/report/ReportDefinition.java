@@ -29,7 +29,7 @@ record ReportDefinition(String name, String title, String source, String documen
     static final int MAX_FILTERS = 20;
     private static final Pattern NAME = Pattern.compile("[a-z_][a-z0-9_]{0,39}");
     private static final Set<String> FILTER_TYPES = Set.of("Data", "Date", "Datetime", "Link", "Select", "Int", "Float",
-            "Currency", "Check");
+            "Currency", "Percent", "Duration", "Check");
 
     /** A Query report's columns, groups, order and fixed filters, as written in its Columns field. */
     @JsonIgnoreProperties(ignoreUnknown = false)

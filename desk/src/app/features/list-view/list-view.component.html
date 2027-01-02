@@ -76,7 +76,7 @@
         </div>
         @if (bulkFinal()) {
         <app-final-bulk-menu [documentType]="viewModel.documentType" [label]="viewModel.schema.resource_label || viewModel.documentType"
-          [filters]="serverFilters()" [filtered]="isFiltered()" />
+          [filters]="serverFilters()" [filtered]="isFiltered()" [ticked]="selection.names()" (started)="selection.clear()" />
         }
         <div class="relative">
           <button type="button" (click)="toggleExportMenu()" data-list-popover-trigger="export" [attr.aria-expanded]="exportMenuOpen()"
@@ -206,9 +206,12 @@
     <table class="min-w-full text-xs">
       <thead class="sticky top-0 z-10">
         <tr class="border-b border-border bg-card">
+          @if (bulkFinal()) {
           <th class="w-10 px-4 py-3">
-            <span class="block h-3.5 w-3.5 rounded-md border-2 border-border"></span>
+            <input type="checkbox" class="h-3.5 w-3.5 cursor-pointer accent-[var(--primary)]" aria-label="Tick the rows on this page"
+              [checked]="selection.allOf(shownNames())" (change)="selection.toggleAll(shownNames())" data-list-tick-all>
           </th>
+          }
           @for (column of activeColumns(); track column.key) {
           <th
             class="whitespace-nowrap px-3 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -239,9 +242,12 @@
       <tbody class="divide-y divide-border">
         @for (row of visibleRows(); track row['name']) {
         <tr class="group cursor-pointer transition-colors hover:bg-accent" (click)="openRow(viewModel.documentType, row['name'], $event)">
-          <td class="px-4 py-2.5">
-            <span class="block h-3.5 w-3.5 rounded-md border-2 border-border"></span>
+          @if (bulkFinal()) {
+          <td class="px-4 py-2.5" (click)="$event.stopPropagation()">
+            <input type="checkbox" class="h-3.5 w-3.5 cursor-pointer accent-[var(--primary)]" [attr.aria-label]="'Tick ' + row['name']"
+              [checked]="selection.has(rowName(row))" (change)="selection.toggle(rowName(row))" data-list-tick>
           </td>
+          }
           @for (column of activeColumns(); track column.key; let first = $first) {
           <td class="px-3 py-2.5 text-xs text-muted-foreground">
             @if (first && column.key !== 'name' && !hasIdColumn()) {
@@ -281,7 +287,7 @@
         </tr>
         } @empty {
         <tr>
-          <td [attr.colspan]="activeColumns().length + 2" class="px-4 py-16 text-center">
+          <td [attr.colspan]="activeColumns().length + (bulkFinal() ? 2 : 1)" class="px-4 py-16 text-center">
             @if (isFiltered()) {
             <p class="text-sm font-medium text-foreground">No {{ pageTitle().toLowerCase() }} records match.</p>
             <button type="button" (click)="clearFilters()" class="mt-2 text-sm font-medium text-brand hover:underline">Clear filters</button>

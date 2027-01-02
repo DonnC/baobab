@@ -153,7 +153,18 @@ public class BotVisits {
         if (outcome.error() != null) logFailure(run, outcome);
         boolean settled = outcome.state().finished() || outcome.state() == BotRunState.NEEDS_CHECKING;
         if (settled) bots.wakeWaiters(tenant, id);
+        if (settled) finishProgress(run, outcome);
         if (entry != null && settled) countFailures(entry.name(), outcome.state() == BotRunState.FAILED || outcome.state() == BotRunState.NEEDS_CHECKING);
+    }
+
+    /** Closes the run's line in its starter's top bar, if it reported progress. */
+    private static void finishProgress(BaobabDocument run, BotOutcome outcome) {
+        String watcher = BotRunContext.watcherOf(run, BotRecords.text(run, "parent_run").isBlank() ? null : "parent");
+        if (watcher == null) return;
+        var shown = Baobab.progress(BotRunContext.progressKey(run.getName())).shownTo(watcher);
+        if (shown.read().isEmpty()) return;
+        if (outcome.state() == BotRunState.DONE) shown.finish(BotRecords.text(run, "bot") + " done");
+        else shown.fail(BotRecords.text(run, "bot") + ": " + outcome.state().label());
     }
 
     private void countFailures(String name, boolean failed) {

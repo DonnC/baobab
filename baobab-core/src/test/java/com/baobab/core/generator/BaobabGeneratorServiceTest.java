@@ -106,8 +106,9 @@ public class BaobabGeneratorServiceTest {
         String privateSource = Files.readString(privateFile);
         assertThat(privateSource)
                 .contains("extends BaobabDocument")
-                .contains("import com.baobab.fleet.document.Merchant;")
-                .contains("import com.baobab.fleet.document.ServiceItem;")
+                // Same-package documents need no import, and only types the fields use are imported.
+                .doesNotContain("import com.baobab.fleet.document.")
+                .doesNotContain("import java.math.BigDecimal;")
                 .contains("private String licensePlate;")
                 .contains("private UUID merchant;")
                 .contains("private Merchant merchantDoc;")

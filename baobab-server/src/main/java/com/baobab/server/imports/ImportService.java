@@ -1,5 +1,6 @@
 package com.baobab.server.imports;
 
+import com.baobab.core.utils.BaobabDurations;
 import com.baobab.core.document.BaobabDocument;
 import com.baobab.core.exception.*;
 import com.baobab.core.exception.BaobabConfigurationException;
@@ -374,7 +375,8 @@ public class ImportService {
         try {
             return switch(f.fieldtype()) {
                 case INT -> Long.valueOf(text.trim());
-                case FLOAT,CURRENCY -> new BigDecimal(text.trim());
+                case FLOAT,CURRENCY,PERCENT -> new BigDecimal(text.trim().replace("%", ""));
+                case DURATION -> BaobabDurations.parse(text).orElseThrow(() -> bad("Invalid length of time for " + f.label() + "; write it like 1h 30m"));
                 case BOOLEAN,CHECK -> switch(text.trim().toLowerCase(Locale.ROOT)) { case "true","yes","1" -> true; case "false","no","0" -> false; default -> throw bad("Invalid value for " + f.label()); };
                 case DATE -> LocalDate.parse(text.trim()).toString();
                 case DATETIME -> OffsetDateTime.parse(text.trim()).toString();

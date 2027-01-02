@@ -1,5 +1,6 @@
 package com.baobab.server.authoring;
 
+import java.util.Map;
 import com.baobab.core.generator.BaobabGeneratorService;
 import com.baobab.core.exception.BaobabConfigurationException;
 import com.baobab.core.exception.BaobabPersistenceException;

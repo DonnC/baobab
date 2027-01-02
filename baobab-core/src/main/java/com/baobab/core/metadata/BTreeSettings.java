@@ -82,7 +82,6 @@ public record BTreeSettings(
         return maxDepth == null ? MAX_DEPTH : maxDepth;
     }
 
-    private static final Set<BFieldType> NUMBERS = Set.of(BFieldType.INT, BFieldType.FLOAT, BFieldType.CURRENCY);
 
     /** Refuses settings that name missing fields or fields of the wrong kind for {@code definition}. */
     public void check(BResourceDefinition definition) {
@@ -100,7 +99,7 @@ public record BTreeSettings(
         if (groupField != null && field(definition, groupField, "group field").fieldtype() != BFieldType.BOOLEAN) {
             throw new BaobabConfigurationException(definition.resourceLabel() + ": the tree's group field must be a Check field.");
         }
-        if (orderField != null && !NUMBERS.contains(field(definition, orderField, "order field").fieldtype())) {
+        if (orderField != null && !field(definition, orderField, "order field").fieldtype().isNumber()) {
             throw new BaobabConfigurationException(definition.resourceLabel() + ": the tree's order field must be a number field.");
         }
         if (codeField != null) field(definition, codeField, "code field");

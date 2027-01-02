@@ -4,6 +4,28 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 
 ## Unreleased
 
+### Ticked rows in final-document lists; cancels held by child rows; bot progress in the top bar
+- Lists of final documents have tick boxes; Submit drafts and Cancel submitted act on the ticked rows, or on every record
+  the filters match when none is ticked. Other lists no longer show empty boxes.
+- A record can't be cancelled while a submitted record's child rows link to it (an invoice line naming it), as well as
+  its own Link fields. `BaobabDB.parentsOfRowsLinking` reads the parents in one query per child type.
+- A bot run started from Desk or REST shows its `run.progress` in the starter's top bar, and closes it when the run ends.
+
+### Currency, Percent and Duration fields; tidier form saves
+- Three field types, in the form builder, Java, REST, lists, reports and printouts. **Currency** keeps an amount
+  (`BigDecimal`, a decimal column) with its code: `options` is a code such as `USD`, or the field holding the code.
+  **Percent** is a number shown with `%`. **Duration** keeps whole seconds (`Long`, `bigint`) and is typed and shown as
+  `1d 2h 30m`; `BaobabDurations.parse` and `format` do the same in Java, and imports accept `1h 30m`.
+  `BFieldType.isNumber()` and `keepsDecimals()` say which types hold numbers. The Task app's Task has a Time estimate
+  and a Done percent, and Supplier Payment's amount is a USD Currency.
+- Forms (vant-flow): editable tables have tick boxes with Remove for ticked rows (`frm.get_selected`,
+  `frm.set_selected`, `frm.remove_rows`, events `<table>_select` and `<table>_remove_rows`); tabbed forms have
+  `frm.go_to_tab`, `frm.set_tab_hidden`, `frm.current_tab` and tab events; `frm.prompt` names its buttons; a field can
+  hide its label; `frm.add_custom_button(label, action, { group })` groups buttons in a dropdown, and past three the
+  rest go under ⋯. Links in HTML fields can be clicked on read-only forms. Needs the next vant-flow release.
+- Saving a document type changes only what changed: definition and form files are written in one style
+  (`BaobabJsonUtils.toFileJson`), and generated classes import only the types they use, by simple name.
+
 ### Where a record stands, whatever its workflow calls its states
 - `Baobab.stage(record)` (or `Baobab.stage(type, name)` for a record the caller may read) says where a record stands in
   the framework's words: `isDraft`, `isInReview`, `isReturned`, `isApproved`, `isRejected`, `isSubmitted`,
@@ -45,7 +67,7 @@ User-visible changes are recorded here. Entries under `Unreleased` are not a pub
 - Saving one of Baobab's own documents in contributor mode (`baobab.runtime.allow-core-document-authoring=true`)
   now writes its generated class into baobab-core, as saving an app's document does for the app. Bot, Bot Run and
   Bot Run Step were saved this way.
-- A Bot Run shows the files its run kept as a grid of named thumbnails that open the file in a new tab (clickable once
+- A Bot Run shows the files its run kept on a Files tab, as a grid of named thumbnails that open the file in a new tab (clickable once
   Desk is on the next vant-flow release), and a record's bot tab names each run's bot and
   shows how many files it kept.
 - `baobab app uninstall` removes the app's bots: their Bot records, runs, steps and run files, and other bots' runs

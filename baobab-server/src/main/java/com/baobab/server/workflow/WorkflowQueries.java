@@ -274,7 +274,7 @@ class WorkflowQueries {
     /** Field types that read well in one short line; long text, tables and files are left out of a summary. */
     private static final Set<BFieldType> SHORT = EnumSet.of(BFieldType.DATA,
             BFieldType.SELECT, BFieldType.INT, BFieldType.FLOAT,
-            BFieldType.CURRENCY, BFieldType.DATE, BFieldType.DATETIME,
+            BFieldType.CURRENCY, BFieldType.PERCENT, BFieldType.DURATION, BFieldType.DATE, BFieldType.DATETIME,
             BFieldType.LINK, BFieldType.CHECK, BFieldType.BOOLEAN);
 
     /**

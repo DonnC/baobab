@@ -15,6 +15,7 @@ import freemarker.template.Configuration;
 import freemarker.template.Template;
 import java.io.IOException;
 import java.util.HashSet;
+import java.util.TreeSet;
 import java.util.LinkedHashMap;
 import lombok.Builder;
 import lombok.Data;
@@ -268,7 +269,7 @@ public class BaobabGeneratorService {
         Set<String> retypedColumns = retyped.stream().map(FieldModel::getDbColumnName).collect(Collectors.toSet());
         return definition.fields().stream()
                 .filter(this::isSchemaColumnField)
-                .filter(field -> field.fieldtype() == BFieldType.FLOAT || field.fieldtype() == BFieldType.CURRENCY)
+                .filter(field -> field.fieldtype().keepsDecimals())
                 .map(field -> Map.entry(field, mapField(definition, field)))
                 .filter(entry -> !retypedColumns.contains(entry.getValue().getDbColumnName()))
                 .filter(entry -> {
@@ -320,7 +321,6 @@ public class BaobabGeneratorService {
         model.put("additionalDataSqlType", jsonPayloadSqlType());
         model.put("documentBaseImport", "com.baobab.core.document.BaobabDocument");
         model.put("documentBaseClass", "BaobabDocument");
-        model.put("relationImports", relationImports(definition, basePackage));
 
         List<String> existingColumns = migrationService.getExistingColumns(definition.tableName());
         model.put("tableExists", !existingColumns.isEmpty());
@@ -333,7 +333,9 @@ public class BaobabGeneratorService {
         ChildRelationModel childRelation = detectChildRelation(definition).orElse(null);
         model.put("childRelation", childRelation);
 
-        model.put("fields", definition.fields().stream().map(field -> mapField(definition, field)).toList());
+        List<FieldModel> fieldModels = definition.fields().stream().map(field -> mapField(definition, field)).toList();
+        model.put("fields", fieldModels);
+        model.put("imports", documentImports(basePackage, fieldModels));
 
         List<FieldModel> newFields = detectNewFields(definition, existingColumns, childRelation);
         model.put("newFields", newFields);
@@ -609,7 +611,11 @@ public class BaobabGeneratorService {
                 javaType = "Integer";
                 sqlType = "integer";
                 break;
-            case FLOAT, CURRENCY:
+            case DURATION:
+                javaType = "Long";
+                sqlType = "bigint";
+                break;
+            case FLOAT, CURRENCY, PERCENT:
                 javaType = "BigDecimal";
                 // Sixteen whole digits whatever the decimal places: decimal(18,2) by default, decimal(22,6) for 6.
                 sqlType = "decimal(" + (16 + field.decimals()) + "," + field.decimals() + ")";
@@ -657,14 +663,54 @@ public class BaobabGeneratorService {
     }
 
     private String referencedDocumentType(BResourceDefinition ownerDefinition, BFieldDefinition field, BFieldType type) {
-        if (field.options() == null || field.options().isBlank()) {
-            return "com.baobab.core.document.GenericDocument";
-        }
-        if ((type == BFieldType.LINK || type == BFieldType.TABLE) && hasResource(field.options())
-                && isSameModuleReference(ownerDefinition, definitionFor(field.options()))) {
+        if ((type == BFieldType.LINK || type == BFieldType.TABLE) && field.options() != null && !field.options().isBlank()
+                && hasResource(field.options()) && isSameModuleReference(ownerDefinition, definitionFor(field.options()))) {
             return field.options();
         }
-        return "com.baobab.core.document.GenericDocument";
+        return GENERIC_DOCUMENT;
+    }
+
+    private static final String GENERIC_DOCUMENT = "GenericDocument";
+    /** The types generated document classes may use, by simple name, and where they come from. */
+    private static final Map<String, String> IMPORTABLE = Map.of(
+            "BaobabDocument", "com.baobab.core.document.BaobabDocument",
+            GENERIC_DOCUMENT, "com.baobab.core.document.GenericDocument",
+            "BigDecimal", "java.math.BigDecimal",
+            "Instant", "java.time.Instant",
+            "LocalDate", "java.time.LocalDate",
+            "LocalDateTime", "java.time.LocalDateTime",
+            "List", "java.util.List",
+            "ArrayList", "java.util.ArrayList",
+            "UUID", "java.util.UUID");
+
+    /**
+     * The imports a generated document class uses, sorted in one block: only types its fields name, never one from its
+     * own package (same-module documents need none), so saving a document type rewrites the file the same way.
+     */
+    private List<String> documentImports(String basePackage, List<FieldModel> fields) {
+        Set<String> used = new HashSet<>(Set.of("BaobabDocument", "lombok.Getter", "lombok.NoArgsConstructor", "lombok.Setter", "lombok.ToString"));
+        for (FieldModel field : fields) {
+            boolean table = "TABLE".equals(field.getFieldType());
+            boolean link = "LINK".equals(field.getFieldType());
+            boolean declared = table || link || "PHYSICAL".equals(field.getStorage()) || "SYSTEM".equals(field.getStorage())
+                    || field.isDynamicAccessor();
+            if (!declared) continue;
+            if (table) {
+                used.add("List");
+                used.add("ArrayList");
+                used.add(field.getReferencedDocumentType());
+            } else {
+                for (String part : field.getJavaType().split("[<>, ]+")) used.add(part);
+                if (link) used.add(field.getReferencedDocumentType());
+            }
+        }
+        String ownPackage = basePackage + ".document";
+        Set<String> imports = new TreeSet<>();
+        for (String name : used) {
+            String qualified = name.contains(".") ? name : IMPORTABLE.get(name);
+            if (qualified != null && !qualified.substring(0, qualified.lastIndexOf('.')).equals(ownPackage)) imports.add(qualified);
+        }
+        return List.copyOf(imports);
     }
 
     private FieldModel relationSystemField(String fieldName, String sqlType) {
@@ -737,22 +783,6 @@ public class BaobabGeneratorService {
 
     private boolean isSchemaColumnField(BFieldDefinition field) {
         return effectiveStorage(field) == FieldStorage.PHYSICAL || effectiveStorage(field) == FieldStorage.SYSTEM;
-    }
-
-    private List<String> relationImports(BResourceDefinition definition, String basePackage) {
-        Set<String> imports = new LinkedHashSet<>();
-        for (BFieldDefinition field : definition.fields()) {
-            BResourceDefinition referencedDefinition = definitionFor(field.options());
-            if ((field.fieldtype() == BFieldType.LINK || field.fieldtype() == BFieldType.TABLE)
-                    && field.options() != null
-                    && !field.options().isBlank()
-                    && hasResource(field.options())
-                    && isSameModuleReference(definition, referencedDefinition)
-                    && !Objects.equals(field.options(), definition.resourceName())) {
-                imports.add(basePackage + ".document." + field.options());
-            }
-        }
-        return imports.stream().sorted().toList();
     }
 
     private String parentsOf(BResourceDefinition definition) {

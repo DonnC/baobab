@@ -3,6 +3,7 @@
   "module": "task",
   "tenant_scoped": true,
   "autoname": "TSK-{YYYY}-{#####}",
+  "track_changes": true,
   "fields": [
     {
       "field_id": "task-subject",
@@ -13,13 +14,6 @@
       "required": true,
       "indexed": true,
       "in_list_view": true
-    },
-    {
-      "field_id": "task-description",
-      "fieldname": "description",
-      "label": "Description",
-      "fieldtype": "text",
-      "storage": "jsonb"
     },
     {
       "field_id": "task-status",
@@ -34,18 +28,6 @@
       "options": "Open\nIn Progress\nBlocked\nDone"
     },
     {
-      "field_id": "task-priority",
-      "fieldname": "priority",
-      "label": "Priority",
-      "fieldtype": "select",
-      "storage": "physical",
-      "required": true,
-      "default_value": "Medium",
-      "indexed": true,
-      "in_list_view": true,
-      "options": "Low\nMedium\nHigh"
-    },
-    {
       "field_id": "task-due-date",
       "fieldname": "due_date",
       "label": "Due Date",
@@ -53,14 +35,6 @@
       "storage": "physical",
       "indexed": true,
       "in_list_view": true
-    },
-    {
-      "field_id": "task-assigned-to",
-      "fieldname": "assigned_to",
-      "label": "Assigned To",
-      "fieldtype": "link",
-      "storage": "jsonb",
-      "options": "User"
     },
     {
       "field_id": "task-project",
@@ -73,19 +47,61 @@
       "options": "Project"
     },
     {
-      "field_id": "task-completion-artifact-url",
-      "fieldname": "completion_artifact_url",
-      "label": "Completion Artifact URL",
-      "fieldtype": "data",
-      "storage": "jsonb"
-    },
-    {
       "field_id": "task-sub-task-items",
       "fieldname": "sub_task_items",
       "label": "Sub Task Items",
       "fieldtype": "table",
       "storage": "jsonb",
       "options": "SubTaskItem"
+    },
+    {
+      "field_id": "task-description",
+      "fieldname": "description",
+      "label": "Description",
+      "fieldtype": "text",
+      "storage": "jsonb"
+    },
+    {
+      "field_id": "task-priority",
+      "fieldname": "priority",
+      "label": "Priority",
+      "fieldtype": "select",
+      "storage": "physical",
+      "required": true,
+      "default_value": "Medium",
+      "indexed": true,
+      "in_list_view": true,
+      "options": "Low\nMedium\nHigh"
+    },
+    {
+      "field_id": "task-estimate",
+      "fieldname": "estimate",
+      "label": "Time estimate",
+      "fieldtype": "duration",
+      "storage": "physical"
+    },
+    {
+      "field_id": "task-done-percent",
+      "fieldname": "done_percent",
+      "label": "Done",
+      "fieldtype": "percent",
+      "storage": "physical",
+      "precision": 0
+    },
+    {
+      "field_id": "task-assigned-to",
+      "fieldname": "assigned_to",
+      "label": "Assigned To",
+      "fieldtype": "link",
+      "storage": "physical",
+      "options": "User"
+    },
+    {
+      "field_id": "task-completion-artifact-url",
+      "fieldname": "completion_artifact_url",
+      "label": "Completion Artifact URL",
+      "fieldtype": "data",
+      "storage": "jsonb"
     }
   ]
 }

@@ -108,7 +108,7 @@ class BaobabCustomizationIntegrationTest {
         assertThat(USER_CUSTOMIZATIONS.resolve("custom_hr_cost_centre.json")).exists();
         // Settings left at their default are not written; chosen ones are.
         assertThat(Files.readString(USER_CUSTOMIZATIONS.resolve("custom_hr_branch.json")))
-                .contains("\"mandatory\" : true").doesNotContain("hidden").doesNotContain("description");
+                .contains("\"mandatory\": true").doesNotContain("hidden").doesNotContain("description");
         assertThat(USER_CUSTOMIZATIONS.resolve("custom_hr_section_organisation.section.json")).exists();
         assertThat(columnExists("custom_hr_cost_centre")).isTrue();
         as(get("/api/core/document/User/schema"))

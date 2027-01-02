@@ -66,7 +66,6 @@ class HomeData {
     private static final int MAX_BLOCKS = 60;
     private static final int MAX_ROWS = 20;
     private static final int DEFAULT_ROWS = 5;
-    private static final Set<BFieldType> NUMBERS = Set.of(BFieldType.INT, BFieldType.FLOAT, BFieldType.CURRENCY);
 
     private final BResourceRegistry registry;
     private final DocumentService<BaobabDocument> documents;
@@ -173,7 +172,7 @@ class HomeData {
             return count > NUMBER_CAP ? String.format(Locale.ROOT, "%,d+", NUMBER_CAP) : count;
         }
         BFieldDefinition field = field(definition, sum);
-        if (!NUMBERS.contains(field.fieldtype()) || field.storage() != FieldStorage.PHYSICAL) {
+        if (!field.fieldtype().isNumber() || field.storage() != FieldStorage.PHYSICAL) {
             throw new BaobabValidationException(field.label() + " cannot be added up.");
         }
         ListQueryPlan ids = planner.planIdQuery(definition, criteria, definition.tenantScoped() ? TenantContext.requireTenantId() : null);

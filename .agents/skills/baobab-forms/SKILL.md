@@ -95,19 +95,21 @@ Handlers may be async, but do not depend on every dispatch awaiting them.
 | `frm.msgprint(text, indicator)` | Message |
 | `frm.confirm(text, onConfirm, onCancel)` | Confirmation |
 | `frm.throw(text)` | Stop with a message |
-| `frm.prompt(fields, callback, title, readOnly)` | Ask for values in a dialog. Desk refuses Password fields; call a server method that uses `Baobab.requireConfirmed()` instead |
+| `frm.prompt(fields, callback, title, readOnly)` (title may be `{ title, submit_label, cancel_label }`) | Ask for values in a dialog. Desk refuses Password fields; call a server method that uses `Baobab.requireConfirmed()` instead |
 | `frm.freeze(text)`, `frm.unfreeze()` | Block the form during work |
 | `frm.print()` | Opens the record's Print dialog in Desk (layouts, PDF); the browser prints the page elsewhere |
 | `frm.reset()` | Reset the form |
 | `frm.validate()`, `frm.validate_step()` | Run validation |
 | `frm.set_filter(link, filters)`, `frm.refresh_link(link)` | Narrow a link's records |
 | `frm.add_row(table, row)`, `frm.remove_row(table, index)` | Change child rows |
-| `frm.add_custom_button(label, action, type, disableOnReadonly)` | Add a button |
+| `frm.get_selected(table)`, `frm.set_selected(table, rows)`, `frm.remove_rows(table, rows)` | Ticked rows (editable tables tick by default; `selectable: false` off, `true` on read-only); events `<table>_select`, `<table>_remove_rows` |
+| `frm.add_custom_button(label, action, type, disableOnReadonly)` | Add a button; third argument may be `{ type, group, disable_on_readonly }`. Same group = one dropdown; past 3 buttons the rest go under ⋯ at the far right (all of them on a narrow form) |
 | `frm.clear_custom_buttons()` | Remove them |
 | `frm.set_button_label(id, label)` | Rename a form button such as `submit` |
 | `frm.set_button_property(id, prop, value)` | Change `label`, `visible`, `type`, `disable_on_readonly` |
 | `frm.set_button_action(id, action)` | Change what it does; return `true` to continue |
 | `frm.next_step()`, `frm.prev_step()`, `frm.go_to_step(id)`, `frm.set_step_hidden(id, hidden)` | Stepper forms (`is_stepper`), and tabbed forms (`is_stepper` with `is_tabbed`), whose tabs are steps; opening a tab fires `before_step_change` and `after_step_change` |
+| `frm.go_to_tab(id)`, `frm.set_tab_hidden(id, hidden)`, `frm.current_tab()`, `frm.is_tabbed()` | Tabbed forms; `before_tab_change` / `after_tab_change` with `{ from, to }` tab ids (step events still fire) |
 
 `frm.call({ method: '/api/...', type: 'GET', args })` calls any Baobab endpoint by path through Desk's HTTP setup and resolves `{ success, message, error }` without throwing. A bare method name posts to `/api/method/<method>`, which Baobab provides only if your app maps it; for document methods use `baobab.call_method` below.
 

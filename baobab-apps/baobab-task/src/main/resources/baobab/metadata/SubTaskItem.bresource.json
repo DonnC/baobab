@@ -15,6 +15,22 @@
       "in_list_view": true
     },
     {
+      "field_id": "sub-task-due-date",
+      "fieldname": "due_date",
+      "label": "Due Date",
+      "fieldtype": "date",
+      "storage": "physical",
+      "indexed": true,
+      "in_list_view": true
+    },
+    {
+      "field_id": "sub-task-notes",
+      "fieldname": "notes",
+      "label": "Notes",
+      "fieldtype": "text",
+      "storage": "jsonb"
+    },
+    {
       "field_id": "sub-task-status",
       "fieldname": "status",
       "label": "Status",
@@ -27,28 +43,12 @@
       "options": "Todo\nIn Progress\nDone"
     },
     {
-      "field_id": "sub-task-due-date",
-      "fieldname": "due_date",
-      "label": "Due Date",
-      "fieldtype": "date",
-      "storage": "physical",
-      "indexed": true,
-      "in_list_view": true
-    },
-    {
       "field_id": "sub-task-assigned-to",
       "fieldname": "assigned_to",
       "label": "Assigned To",
       "fieldtype": "link",
-      "storage": "jsonb",
+      "storage": "physical",
       "options": "User"
-    },
-    {
-      "field_id": "sub-task-notes",
-      "fieldname": "notes",
-      "label": "Notes",
-      "fieldtype": "text",
-      "storage": "jsonb"
     }
   ]
 }
