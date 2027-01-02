@@ -1,9 +1,11 @@
-package com.example.botsdemo;
+package com.example.botsdemo.bot;
 
 import com.baobab.core.bot.BaobabBot;
 import com.baobab.core.bot.Bot;
 import com.baobab.core.bot.BotRun;
+import com.example.botsdemo.browser.SeleniumBrowser;
 import com.example.botsdemo.document.SupplierRequest;
+import com.example.botsdemo.registry.RegistrySite;
 import java.util.Map;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;

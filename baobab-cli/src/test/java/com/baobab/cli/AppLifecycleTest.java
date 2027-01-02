@@ -88,7 +88,8 @@ class AppLifecycleTest {
         assertThat(app.artifactId()).isEqualTo("baobab-customer-visits");
         assertThat(app.authorEmail()).isEqualTo("donnclab@gmail.com");
         assertThat(Files.readString(module.resolve("pom.xml"))).contains("<artifactId>baobab-customer-visits</artifactId>", "<version>0.1.0</version>");
-        assertThat(module.resolve("src/main/java/com/example/customer_visits/document/package-info.java")).exists();
+        assertThat(module.resolve("src/main/java/com/example/customer_visits/document/.gitkeep")).exists();
+        assertThat(module.resolve("src/main/java/com/example/customer_visits/document/package-info.java")).doesNotExist();
         assertThat(workspace.loadedApps()).extracting(InstalledAppEntry::appId).containsExactly("customer-visits");
         assertThatThrownBy(() -> template("Customer Visits", List.of()).write(workspace)).isInstanceOf(BaobabValidationException.class);
     }

@@ -1,4 +1,4 @@
-package com.example.botsdemo;
+package com.example.botsdemo.hooks;
 
 import com.baobab.core.Baobab;
 import com.baobab.core.bot.BotStart;

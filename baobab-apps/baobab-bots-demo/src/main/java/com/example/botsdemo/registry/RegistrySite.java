@@ -1,4 +1,4 @@
-package com.example.botsdemo;
+package com.example.botsdemo.registry;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;

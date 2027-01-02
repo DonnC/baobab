@@ -1,4 +1,4 @@
-package com.example.botsdemo;
+package com.example.botsdemo.browser;
 
 import com.baobab.core.bot.BotResource;
 import com.baobab.core.bot.BotRun;

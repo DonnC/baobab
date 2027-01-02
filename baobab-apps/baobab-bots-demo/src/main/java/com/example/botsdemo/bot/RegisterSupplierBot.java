@@ -1,11 +1,13 @@
-package com.example.botsdemo;
+package com.example.botsdemo.bot;
 
 import com.baobab.core.bot.BaobabBot;
 import com.baobab.core.bot.Bot;
 import com.baobab.core.bot.BotRun;
 import com.baobab.core.bot.BotRunView;
+import com.example.botsdemo.browser.PlaywrightBrowser;
 import com.example.botsdemo.document.SupplierRequest;
-import com.example.botsdemo.service.SupplierRequestService;
+import com.example.botsdemo.registry.Registrations;
+import com.example.botsdemo.registry.RegistrySite;
 import com.microsoft.playwright.Page;
 import java.time.Duration;
 import java.util.Map;
@@ -23,11 +25,11 @@ import java.util.Map;
         documents = "SupplierRequest")
 public class RegisterSupplierBot implements Bot {
     private final RegistrySite site;
-    private final SupplierRequestService requests;
+    private final Registrations registrations;
 
-    public RegisterSupplierBot(RegistrySite site, SupplierRequestService requests) {
+    public RegisterSupplierBot(RegistrySite site, Registrations registrations) {
         this.site = site;
-        this.requests = requests;
+        this.registrations = registrations;
     }
 
     @Override
@@ -60,12 +62,8 @@ public class RegisterSupplierBot implements Bot {
         boolean found = check.isDone() && Boolean.TRUE.equals(check.result("found", Boolean.class));
 
         run.step("save on the request", () -> {
-            SupplierRequest stored = requests.getDocument("SupplierRequest", request.getName()).orElseThrow();
-            stored.setRegistryReference(reference);
-            stored.setChecked(found);
-            stored.setStatus(found ? "Registered" : "Problem");
-            stored.setBotNote(found ? "Registered and confirmed by " + check.id() + "." : "The registry check said " + check.state().label() + ".");
-            requests.save(stored);
+            registrations.save(request.getName(), reference, found,
+                    found ? "Registered and confirmed by " + check.id() + "." : "The registry check said " + check.state().label() + ".");
             return true;
         });
         run.result(Map.of("reference", reference, "checked", found));

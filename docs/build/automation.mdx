@@ -275,6 +275,36 @@ baobab bot control BR-20270101-000001 signal --signal approved --data '{"by":"op
 
 ## Example app
 
-`baobab-apps/baobab-bots-demo` ships a made-up supplier registry as a public web page, and two bots that use it:
+`baobab-apps/baobab-bots-demo` ships a made-up supplier registry as a public web page, and three bots that use it:
 `register-supplier` in Playwright and `check-supplier` in Selenium. Setting a Supplier Request to **Ready** starts
-the first; it starts the second and waits for its answer. See its README to run it.
+the first; it starts the second and waits for its answer. `ai-register-supplier` does the same registration with
+the workspace's AI instead of a script of selectors. See its README to run it.
+
+## Bots that use AI
+
+A bot can ask the workspace's model (AI Settings) what to do next, through `Baobab.ai().client()`. The tokens count
+towards the Run as user's and the workspace's AI limits, like the assistant's. The demo's `ai-register-supplier` shows
+a safe shape for letting a model work a page:
+
+- The model sees only what a person would: the page's visible fields, buttons and text. It never sees a secret.
+  It types placeholders such as `{{password}}`, which the bot fills in.
+- It answers with one move at a time (`fill`, `click`, `done` or `give_up`), as a typed record.
+- The bot checks each move before it runs: a known action, and an element that is on the page now.
+- "Done" counts only when the page shows it. The bot reads the result (here, the reference) from the page, not from
+  the model's words.
+- It stops after a set number of moves. A failed attempt goes to **Needs checking** for a person, with each move and
+  a screenshot per move attached to the run.
+
+```java
+String reference = run.step("register with AI", () -> {
+    Page page = run.<PlaywrightBrowser.Session>resource(PlaywrightBrowser.NAME).page();
+    page.navigate(site.url());
+    PagePilot pilot = new PagePilot(new BaobabDecider(), Map.of("user", site.user(), "password", site.password()), 12);
+    PagePilot.Outcome outcome = pilot.fly(new PlaywrightScreen(page), goal, AiRegisterSupplierBot::showsReference,
+            (move, line, screen) -> run.attach("move-" + move + ".png", screen.screenshot()));
+    if (!outcome.reached()) throw BaobabBotException.needsPerson(outcome.reason());
+    return page.textContent("#reg-reference").trim();
+});
+```
+
+Keep the whole browser session in one step, as here: a resumed step would start on a fresh page.

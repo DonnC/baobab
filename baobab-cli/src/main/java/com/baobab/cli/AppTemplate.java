@@ -60,8 +60,9 @@ record AppTemplate(String name, String slug, String description, String javaPack
                 + "- App details: `src/main/resources/baobab-app.json`\n"
                 + "- Tests: `src/test/java/" + folder + "` run against a real Baobab server with `@BaobabAppTest`\n");
         write(module.resolve("src/main/resources/baobab/metadata/.gitkeep"), "");
-        write(module.resolve("src/main/java/" + folder + "/document/package-info.java"), "package " + javaPackage + ".document;\n");
-        write(module.resolve("src/main/java/" + folder + "/service/package-info.java"), "package " + javaPackage + ".service;\n");
+        // Empty until the first document is made; the form builder and `baobab document import` write into them.
+        write(module.resolve("src/main/java/" + folder + "/document/.gitkeep"), "");
+        write(module.resolve("src/main/java/" + folder + "/service/.gitkeep"), "");
         write(module.resolve("src/test/java/" + folder + "/AppStartsTest.java"), """
                 package %s;
 

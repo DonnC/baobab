@@ -1,4 +1,4 @@
-package com.example.botsdemo;
+package com.example.botsdemo.hooks;
 
 import org.junit.jupiter.api.Test;
 
